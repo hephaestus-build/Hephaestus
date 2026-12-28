@@ -181,7 +181,7 @@ export function ReviewPipeline({
 				))}
 				{lastTile !== undefined && <li className="flex">{lastTile}</li>}
 			</ul>
-			{busy && <span className="sr-only">Loading what the reviews did</span>}
+			{busy && <span className="sr-only">Loading review totals…</span>}
 		</div>
 	);
 }

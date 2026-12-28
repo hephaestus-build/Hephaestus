@@ -14,7 +14,7 @@ export const RESULT_MARK_DEFS: Record<ResultMarkKind, StatusDef & { note: string
 		badgeVariant: "destructive",
 		description:
 			"A workspace admin marked this result incorrect. Its pending feedback stops and posted comments on the work are retracted.",
-		note: "Only results an admin found wrong are marked. An unmarked one is not confirmed correct.",
+		note: "An unmarked result hasn’t necessarily been verified.",
 	},
 	ACCEPTED: {
 		label: "Marked accepted",
@@ -22,7 +22,7 @@ export const RESULT_MARK_DEFS: Record<ResultMarkKind, StatusDef & { note: string
 		badgeVariant: "success",
 		description:
 			"A workspace admin accepted this result. It records the review’s quality and changes no feedback.",
-		note: "Accepted results leave the open lists. Acceptance does not change any outcome.",
+		note: "Accepted results leave the open lists. Acceptance doesn’t change any outcome.",
 	},
 };
 

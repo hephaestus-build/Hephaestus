@@ -242,7 +242,7 @@ function traceDescription(record: RecordRef): string | undefined {
 			return "The trace of its newest result, narrowed to the practice.";
 		}
 		case "problem": {
-			return "The trace of the result that records this problem. Feedback shows under that result; open a feedback to see which problem it rests on.";
+			return "Trace the result that recorded this problem. Open the feedback under the result to see which problem it refers to.";
 		}
 		case "review":
 		case "result":

@@ -193,7 +193,7 @@ export const FilteredToNothing = meta.story({
 	args: { state: { status: "empty", filtered: true, onClearFilters: clearFilters } },
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Clear all filters" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Clear filters" }));
 		await expect(clearFilters).toHaveBeenCalled();
 	},
 });
@@ -209,7 +209,7 @@ export const LoadFailed = meta.story({
 	},
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas, userEvent }) => {
-		await canvas.findByText("We could not load results");
+		await canvas.findByText("Couldn’t load results");
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
 		await expect(retry).toHaveBeenCalled();
 	},

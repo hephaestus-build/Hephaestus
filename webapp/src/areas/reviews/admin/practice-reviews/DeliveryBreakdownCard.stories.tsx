@@ -91,7 +91,7 @@ export const Default = meta.story({
 			"Partly delivered: 1",
 		]);
 		await expect(rowsOf(canvas, "Withheld by reason")).toEqual([
-			"The work moved on: 2",
+			"Too late to send: 2",
 			"Policy or settings: 1",
 			"Rejected: 1",
 		]);
@@ -109,7 +109,7 @@ export const Default = meta.story({
 			to: reviewOverviewScope.to,
 			partlyDelivered: "true",
 		});
-		await expect(linkOf(canvas, "2, The work moved on").search).toEqual({
+		await expect(linkOf(canvas, "2, Too late to send").search).toEqual({
 			from: reviewOverviewScope.from,
 			to: reviewOverviewScope.to,
 			state: "WITHHELD",

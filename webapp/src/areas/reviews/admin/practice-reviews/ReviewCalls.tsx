@@ -14,7 +14,7 @@ export function ReviewCalls({ state, ...options }: ReviewCallsProps) {
 			{state.status === "error" && (
 				<QueryErrorAlert
 					error={state.error}
-					title="We could not load the review calls"
+					title="Couldn’t load the review calls"
 					pending={state.pending}
 					onRetry={state.onRetry}
 				/>

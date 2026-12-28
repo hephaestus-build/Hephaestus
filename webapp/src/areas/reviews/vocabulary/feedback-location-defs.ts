@@ -29,7 +29,7 @@ export const FEEDBACK_LOCATION_DEFS: StatusDefs<FeedbackLocation> = {
 		icon: FEEDBACK_DESTINATION_DEFS.ON_WORK.icon,
 		badgeVariant: "outline",
 		description:
-			"Posted on the work the feedback is about, at a provider the record does not name as GitHub or GitLab.",
+			"Posted on the work the feedback is about, at a provider the record doesn’t name as GitHub or GitLab.",
 	},
 	CONVERSATION: {
 		// The destination's own word and mark, so the Destination filter and the destination tag agree.
@@ -37,7 +37,7 @@ export const FEEDBACK_LOCATION_DEFS: StatusDefs<FeedbackLocation> = {
 		icon: FEEDBACK_DESTINATION_DEFS.CONVERSATION.icon,
 		badgeVariant: "outline",
 		description:
-			"For the developer’s conversation with Hephaestus. The review does not say whether it was raised in the app or in Slack.",
+			"For the developer’s conversation with Hephaestus. The review doesn’t say whether it was raised in the app or in Slack.",
 	},
 	PRACTICE_PAGES: {
 		// The destination's own word and mark, so the Destination filter and the destination tag agree.

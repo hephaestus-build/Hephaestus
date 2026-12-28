@@ -56,13 +56,13 @@ function Group({ group }: { group: LineageStateGroup }) {
  * The other states share a verdict and differ further down the path, which their own stories assert.
  */
 const VERDICTS: Partial<Record<string, string>> = {
-	queued: "This review waits in the queue and has recorded nothing yet.",
+	queued: "This review is queued. It hasn’t recorded any results yet.",
 	running: "This review remains open and has recorded 2 results so far.",
 	complete: "This review completed after 9 min. This feedback was delivered on GitHub.",
 	failed: "This review failed after 9 min and recorded 1 result, with no feedback listed here.",
 	"timed-out": "This review failed after 20 min with nothing recorded.",
 	cancelled: "This review was cancelled after 1 min with nothing recorded.",
-	"no-review-listed": "This trace lists no review, so it cannot tell what a review did.",
+	"no-review-listed": "This trace lists no review, so it can’t tell what a review did.",
 	"not-met-silent":
 		"This review completed after 9 min and recorded 3 results, with no feedback listed here.",
 	empty: "This review completed after 9 min and recorded no result.",
@@ -76,7 +76,7 @@ function groupStory(group: LineageStateGroup) {
 			</div>
 		),
 		play: async ({ canvas, canvasElement }: StoryContext) => {
-			const traces = canvas.getAllByRole("group", { name: "How this came about" });
+			const traces = canvas.getAllByRole("group", { name: "Review trace" });
 			await expect(traces).toHaveLength(LINEAGE_STATE_CASES[group].length);
 			for (const entry of LINEAGE_STATE_CASES[group]) {
 				// Each state draws its own trace, which says in one sentence what became of the review

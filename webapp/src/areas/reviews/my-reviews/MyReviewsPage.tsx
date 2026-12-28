@@ -42,7 +42,7 @@ export function MyReviewsPage({ reviews, earlierPage = false, onPage, reviewLink
 				</div>
 			)}
 			{reviews.status === "error" && (
-				<QueryErrorAlert {...reviews} title="We could not load your reviews" />
+				<QueryErrorAlert {...reviews} title="Couldn’t load your reviews" />
 			)}
 			{reviews.status === "ready" && (
 				<>

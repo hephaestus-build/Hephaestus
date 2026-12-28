@@ -54,7 +54,7 @@ export const StoppedBeforeCounting = meta.story({
 		await expect(figure(canvasElement, "Problems")).toHaveTextContent("—Not counted");
 		await expect(canvas.queryByText("0")).not.toBeInTheDocument();
 		await expect(
-			canvas.getByText("The review stopped before it reviewed any file, so it has no counts."),
+			canvas.getByText("The review stopped before checking any files. No counts are available."),
 		).toBeVisible();
 	},
 });

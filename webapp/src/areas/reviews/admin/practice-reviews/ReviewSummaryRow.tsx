@@ -122,7 +122,7 @@ export function ReviewSummaryRow({
 				<StartedBy review={review} />
 				{!utcDay && (review.completedAt != null || isActiveReview(review.status)) && (
 					<span className="text-xs text-muted-foreground tabular-nums">
-						{review.completedAt ? "Took " : activeLabel}
+						{review.completedAt ? "Duration " : activeLabel}
 						{durationBetween(review.createdAt, review.completedAt ?? today)}
 					</span>
 				)}

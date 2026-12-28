@@ -52,7 +52,7 @@ export const Default = meta.story({
 		await userEvent.type(dialog.getByRole("textbox", { name: "Budget (USD)" }), "12.50");
 		await expect(
 			dialog.getByText(
-				"The review stops when it has spent $12.50. Its report keeps what it recorded until then.",
+				"The review stops at $12.50. The report includes results recorded up to that point.",
 			),
 		).toBeVisible();
 		await userEvent.click(dialog.getByRole("button", { name: "Review repository" }));
@@ -88,7 +88,7 @@ export const RepositoriesFailed = meta.story({
 	},
 	play: async () => {
 		const dialog = await openDialog();
-		await expect(dialog.getByText("We could not load repositories")).toBeVisible();
+		await expect(dialog.getByText("Couldn’t load repositories")).toBeVisible();
 		await expect(dialog.getByRole("button", { name: "Retry" })).toBeEnabled();
 	},
 });
@@ -110,7 +110,7 @@ export const Refused = meta.story({
 	args: { error: "A repository review is already active in this workspace." },
 	play: async () => {
 		const dialog = await openDialog();
-		await expect(dialog.getByText("We could not start the review")).toBeVisible();
+		await expect(dialog.getByText("Couldn’t start the review")).toBeVisible();
 		await expect(
 			dialog.getByText("A repository review is already active in this workspace."),
 		).toBeVisible();

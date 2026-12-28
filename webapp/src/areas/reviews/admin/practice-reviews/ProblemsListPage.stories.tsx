@@ -93,7 +93,7 @@ export const Empty = meta.story({
 	args: { problems: loadedList([]) },
 	play: async ({ canvas }) => {
 		await canvas.findByText("No problems listed");
-		await expect(canvas.getByText(/Personal reviews stay off this list/u)).toBeVisible();
+		await expect(canvas.getByText(/Personal reviews are private/u)).toBeVisible();
 	},
 });
 
@@ -107,7 +107,7 @@ export const LoadFailed = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(await canvas.findByText("We could not load problems")).toBeVisible();
+		await expect(await canvas.findByText("Couldn’t load problems")).toBeVisible();
 	},
 });
 

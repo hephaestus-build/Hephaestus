@@ -375,7 +375,7 @@ export const NoFeedbackModel = meta.story({
 	play: async () => {
 		const panel = await settledReviewPanel();
 		await expect(panel).toHaveTextContent(
-			"Hephaestus did not write feedback because this review had no model.",
+			"Hephaestus didn’t write feedback because this review had no model.",
 		);
 		await expectNoPanelOverflow(panel);
 	},
@@ -387,7 +387,7 @@ export const PersonalFeedbackNotWritten = meta.story({
 		const panel = await settledReviewPanel();
 		await expect(panel).toHaveTextContent("Complete, feedback not written");
 		await expect(panel).toHaveTextContent("Hephaestus posted feedback on the work.");
-		await expect(panel).toHaveTextContent("Hephaestus could not write your personal feedback.");
+		await expect(panel).toHaveTextContent("Couldn’t write your personal feedback.");
 		await expectNoPanelOverflow(panel);
 	},
 });

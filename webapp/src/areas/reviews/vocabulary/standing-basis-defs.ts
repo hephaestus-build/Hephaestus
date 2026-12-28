@@ -11,7 +11,7 @@ export type StandingBasis = NonNullable<PracticeStanding["basis"]>;
 export type EarlierBasis = Exclude<StandingBasis, "CURRENT_REVIEWS">;
 
 const EARLIER_OBSERVATIONS =
-	"This standing includes earlier results. They do not show whether the current criteria are met.";
+	"This standing includes earlier results. They don’t show whether the current criteria are met.";
 
 /** The words beside a standing read only off earlier reviews, with no tooltip behind them. */
 export const EARLIER_REVIEWS_LABEL = "Based on earlier reviews, the criteria might have changed";
@@ -25,7 +25,7 @@ export const STANDING_BASIS_DEFS: StatusDefs<StandingBasis> = {
 		label: "Current reviews",
 		icon: BadgeCheckIcon,
 		badgeVariant: "outline",
-		description: "Read from reviews of the work against the practice as it is now.",
+		description: "Based on reviews that used the current practice criteria.",
 	},
 	EARLIER_REVIEWS: {
 		label: EARLIER_REVIEWS_LABEL,
@@ -51,5 +51,5 @@ export function isEarlierBasis(basis: StandingBasis | null | undefined): basis i
 export const EARLIER_REVIEWS_COUNTED = {
 	title: "Some standings here are based on earlier reviews",
 	description:
-		"Those results do not show whether the current criteria are met. Your Practices page marks yours.",
+		"Those results don’t show whether the current criteria are met. Your Practices page marks yours.",
 } as const;

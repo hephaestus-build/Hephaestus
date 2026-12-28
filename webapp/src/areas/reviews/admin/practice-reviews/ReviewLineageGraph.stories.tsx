@@ -167,7 +167,7 @@ export const LegendOpen = meta.story({
 		const legend = within(await screen.findByRole("dialog", { name: "Legend" }));
 		// The popover fades in, so its contents are asserted once it has settled.
 		await expectSettledVisible(legend.getByRole("heading", { name: "How to read the trace" }));
-		await expect(legend.getByRole("heading", { name: "What the trace cannot show" })).toBeVisible();
+		await expect(legend.getByRole("heading", { name: "What the trace can’t show" })).toBeVisible();
 		await expect(legend.getByRole("button", { name: "coalesced" })).toBeVisible();
 		await expect(rail.getBoundingClientRect().top).toBe(top);
 	},
@@ -240,10 +240,10 @@ export const WorkWithoutListedReview = meta.story({
 	},
 	play: async ({ canvas, canvasElement }) => {
 		await expect(verdictOf(canvasElement)).toHaveTextContent(
-			"This trace lists no review, so it cannot tell what a review did.",
+			"This trace lists no review, so it can’t tell what a review did.",
 		);
 		canvas.getByText("No review listed");
-		canvas.getByText(/Personal reviews stay off this trace/u);
+		canvas.getByText(/Personal reviews and trials started by other admins are private/u);
 		canvas.getByText("No results listed");
 		canvas.getByText("No feedback listed.");
 		await expect(canvas.queryByText(/is gone/u)).toBeNull();
@@ -266,7 +266,7 @@ export const FeedbackWithoutListedReview = meta.story({
 			`feedback:${LINEAGE_FEEDBACK.onGitHub}`,
 		);
 		canvas.getByText("No review listed");
-		canvas.getByText(/Personal reviews stay off this trace/u);
+		canvas.getByText(/Personal reviews and trials started by other admins are private/u);
 		canvas.getByText("No results listed");
 		canvas.getByText("Work not listed");
 		canvas.getByText("Results not listed");
@@ -287,7 +287,7 @@ export const WorkWithSeveralReviews = meta.story({
 		here: { kind: "work" },
 	},
 	play: async ({ canvas }) => {
-		canvas.getByText("Open one to see what it did.");
+		canvas.getByText("Open a review to see its results.");
 		await expect(canvas.queryByText("No review listed")).toBeNull();
 		await expect(canvas.queryByText("No results listed")).toBeNull();
 	},

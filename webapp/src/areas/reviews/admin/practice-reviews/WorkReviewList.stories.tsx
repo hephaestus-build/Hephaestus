@@ -134,7 +134,7 @@ export const OnlyInOtherReviews = meta.story({
 	args: { reviews: { status: "ready", reviews: [], total: 0 }, inOtherReviews: true },
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByText(/^A review of other work, such as its repository, also includes this work/u),
+			canvas.getByText(/^A broader review, such as a repository review, includes this work/u),
 		).toBeVisible();
 		await expect(canvas.queryByText("No reviews of this work to show.")).toBeNull();
 	},
@@ -147,7 +147,7 @@ export const LoadFailed = meta.story({
 		reviews: { status: "error", pending: false, error: new Error("Network down"), onRetry: fn() },
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("We could not load the reviews of this work")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t load the reviews of this work")).toBeVisible();
 	},
 });
 

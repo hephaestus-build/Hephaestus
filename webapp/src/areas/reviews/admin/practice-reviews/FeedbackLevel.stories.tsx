@@ -54,7 +54,7 @@ const ready = (feedback: ReviewFeedbackDetail) => ({ status: "ready" as const, f
 const practicePageCard = feedbackDetail("44444444-5555-5555-5555-555555555555");
 
 const UNKNOWN_ON_WORK_NOW =
-	"A comment was being written to the work, but the provider has not confirmed whether it appeared. It does not count as delivered until that is known. Until then, later reviews post no new feedback for this developer on this work.";
+	"A comment was being written to the work, but the provider hasn’t confirmed whether it appeared. It doesn’t count as delivered until that’s known. Until then, later reviews post no new feedback for this developer on this work.";
 
 const meta = preview.meta({
 	component: FeedbackLevel,
@@ -142,7 +142,7 @@ export const Withheld = meta.story({
 			);
 		}
 		history(panelElement).getByText(
-			"Found while reviewing past work, which is measured but never sent.",
+			"Hephaestus records results for past work without sending feedback.",
 		);
 	},
 });
@@ -269,7 +269,7 @@ export const UncertainWrite = meta.story({
 		events.getByText("Summary writing");
 		events.getByText(/The connection closed before GitHub answered/u);
 		within(panelElement).getByText(
-			"A write was not confirmed. The provider is checked before anything is posted again.",
+			"A write wasn’t confirmed. The provider is checked before anything is posted again.",
 		);
 	},
 });
@@ -285,7 +285,7 @@ export const CommentNotFound = meta.story({
 		await expect(panel.queryByRole("button", { name: "Check delivery" })).toBeNull();
 		const events = history(panelElement);
 		events.getByText("Summary not found");
-		events.getByText(/A person may have removed it, so Hephaestus does not post it again/u);
+		events.getByText(/A person may have removed it, so Hephaestus doesn’t post it again/u);
 		await expect(events.queryByText(/failed before any text appeared/u)).toBeNull();
 	},
 });
@@ -372,7 +372,7 @@ export const WithheldWithoutASpecificChange = meta.story({
 		const events = history(await settledDrawerPanel());
 		await expect(
 			events.getAllByText(
-				"Hephaestus could not confirm that the result still applied, so it did not send this feedback.",
+				"Couldn’t confirm that the result still applied, so it didn’t send this feedback.",
 			),
 		).toHaveLength(1);
 		events.getByText("Summary withheld");
@@ -405,7 +405,7 @@ export const Withdrawn = meta.story({
 		const panelElement = await settledDrawerPanel();
 		const panel = within(panelElement);
 		await expectHeaderChip(panelElement, "Withdrawn");
-		panel.getByText(/It is off the developer’s practice pages/u);
+		panel.getByText(/It’s off the developer’s practice pages/u);
 		await expect(panel.queryByRole("alert")).toBeNull();
 		await expect(panel.queryByRole("button", { name: /Restore|withdrawal/u })).toBeNull();
 		const events = history(panelElement);
@@ -488,13 +488,13 @@ export const WithdrawalStoppedByAnotherAccount = meta.story({
 		const panelElement = await settledDrawerPanel();
 		const panel = within(panelElement);
 		panel.getByText(
-			"It is withdrawn, but 2 copies may still be on the work. Another account than the one Hephaestus uses now wrote them, so Hephaestus could not remove them. Someone who can delete other people’s comments there can remove them. Or connect the earlier account again and select Retry removal. The results behind it are unchanged.",
+			"It’s withdrawn, but 2 copies may still be on the work. Another account than the one Hephaestus uses now wrote them, so Hephaestus couldn’t remove them. Someone who can delete other people’s comments there can remove them. Or connect the earlier account again and select Retry removal. The results behind it are unchanged.",
 		);
 		const events = history(panelElement);
 		events.getByText("Retraction incomplete");
 		await expect(
 			events.getAllByText(
-				"Another account than the one Hephaestus uses now wrote it, so Hephaestus could not remove it.",
+				"A different account posted the comment, so Hephaestus couldn’t remove it.",
 			),
 		).toHaveLength(2);
 		await expect(events.queryByText("Last error")).toBeNull();
@@ -512,7 +512,7 @@ export const MarkedCommentOnWork = meta.story({
 	play: async ({ args, userEvent }) => {
 		const panelElement = await settledDrawerPanel();
 		const panel = within(panelElement);
-		panel.getByText(/can still be on the work\./u);
+		panel.getByText(/may still be visible\./u);
 		await expect(panel.queryByText(/retract/iu)).toBeNull();
 		await userEvent.click(panel.getByRole("button", { name: "Retry removal" }));
 		await expect(args.onRetryRemoval).toHaveBeenCalledOnce();
@@ -530,9 +530,7 @@ export const MarkedCommentTakenBack = meta.story({
 	},
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		panel.getByText(
-			"Hephaestus took back each comment that rests on a result marked as incorrect.",
-		);
+		panel.getByText("Hephaestus removed all comments based on results marked incorrect.");
 		await expect(panel.queryByRole("button", { name: "Retry removal" })).toBeNull();
 	},
 });
@@ -636,7 +634,7 @@ export const Loading = meta.story({
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.getByRole("heading", { level: 2 })).toHaveAccessibleName("Loading feedback");
 		panel.getByRole("button", { name: "Practice reviews" });
-		await expect(panel.queryByText("We could not load this feedback")).not.toBeInTheDocument();
+		await expect(panel.queryByText("Couldn’t load this feedback")).not.toBeInTheDocument();
 	},
 });
 
@@ -651,7 +649,7 @@ export const LoadFailed = meta.story({
 	},
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		await expect(panel.getByText("We could not load this feedback")).toBeVisible();
+		await expect(panel.getByText("Couldn’t load this feedback")).toBeVisible();
 		// With no record to name it, the level is named for what it is.
 		await expect(screen.getByRole("dialog")).toHaveAccessibleName("Feedback");
 		await expect(panel.getByRole("button", { name: "Retry" })).toBeEnabled();
@@ -670,7 +668,7 @@ export const HiddenSource = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		panel.getByRole("heading", { level: 2, name: titleOf(partialPackageFeedbackDetail) });
-		panel.getByText("Feedback text is hidden because access to its sources could not be verified.");
+		panel.getByText("Feedback text is hidden because access to its sources couldn’t be verified.");
 		await expect(panel.queryByText(/No feedback text is recorded/u)).toBeNull();
 	},
 });

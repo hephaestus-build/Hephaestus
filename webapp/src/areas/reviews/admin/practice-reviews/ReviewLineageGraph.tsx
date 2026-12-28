@@ -241,12 +241,7 @@ export function ReviewLineageGraph({
 		<StoryNodes value={context}>
 			<LineageDay value={day}>
 				<LineageTimes value={display.times}>
-					<div
-						ref={box}
-						role="group"
-						aria-label="How this came about"
-						className="min-w-0 space-y-3"
-					>
+					<div ref={box} role="group" aria-label="Review trace" className="min-w-0 space-y-3">
 						<p data-trace-verdict className="text-sm font-medium text-balance">
 							<TermSentence text={verdict.sentence} />
 						</p>

@@ -105,7 +105,7 @@ function ReportFileResults({
 		return (
 			<QueryErrorAlert
 				error={state.error}
-				title="We could not load the files"
+				title="Couldn’t load the files"
 				onRetry={state.onRetry}
 				pending={state.pending}
 			/>

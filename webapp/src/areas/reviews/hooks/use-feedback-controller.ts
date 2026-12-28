@@ -64,7 +64,7 @@ export function useFeedbackController(
 			toast.success("Trying to remove the comment again");
 		},
 		onError: (error) => {
-			toast.error("We could not retry the removal", { description: problemDetailOf(error) });
+			toast.error("Couldn’t retry the removal", { description: problemDetailOf(error) });
 		},
 	});
 
@@ -73,11 +73,11 @@ export function useFeedbackController(
 		onSettled: async () => invalidateWorkspaceReads(queryClient, workspaceSlug, READS_OF_FEEDBACK),
 		onSuccess: () => {
 			toast.success("Checking whether the comment appeared", {
-				description: "This posts nothing.",
+				description: "This won’t post anything.",
 			});
 		},
 		onError: (error) => {
-			toast.error("We could not check delivery", { description: problemDetailOf(error) });
+			toast.error("Couldn’t check delivery", { description: problemDetailOf(error) });
 		},
 	});
 

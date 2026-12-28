@@ -197,7 +197,7 @@ export const ThePracticesCouldNotBeLoaded = meta.story({
 	args: { practices: { options: [], status: "error" } },
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("combobox", { name: "Practice" }));
-		await screen.findByText("We could not load practices");
+		await screen.findByText("Couldn’t load practices");
 	},
 });
 

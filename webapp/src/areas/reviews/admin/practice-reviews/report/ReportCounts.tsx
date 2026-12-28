@@ -103,7 +103,7 @@ export function ReportCounts({
 			</dl>
 			<p className="text-sm text-muted-foreground">
 				{countedNothing
-					? "The review stopped before it reviewed any file, so it has no counts."
+					? "The review stopped before checking any files. No counts are available."
 					: `Each file can be reviewed against more than one practice. Reviewed, reused, withheld and not reviewed count practice and file pairs. Reviewed counts only new results from this review.${recorded ? " As recorded when the review ended." : ""}`}
 			</p>
 		</section>

@@ -37,7 +37,7 @@ describe("practiceMarker", () => {
 			whole: 20,
 		});
 		// It applied twice, so its label must not say it never applies.
-		expect(PRACTICE_MARKER_DEFS.NEVER_APPLIES.label).toBe("Mostly does not apply");
+		expect(PRACTICE_MARKER_DEFS.NEVER_APPLIES.label).toBe("Mostly doesn’t apply");
 		expect(practiceMarker(counted(2, 1, 17, 0))).toBeUndefined();
 	});
 

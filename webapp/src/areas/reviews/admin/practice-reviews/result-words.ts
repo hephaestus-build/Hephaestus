@@ -4,4 +4,4 @@ export function resultSummary(result: { summary?: string | null }): string {
 }
 
 export const RESULT_WORDS_UNAVAILABLE =
-	"The result text and evidence are unavailable because source access could not be verified.";
+	"The result text and evidence are unavailable because source access couldn’t be verified.";

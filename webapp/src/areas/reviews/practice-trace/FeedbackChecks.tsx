@@ -37,12 +37,10 @@ export function FeedbackChecks({ checks, inChecksSection = false }: FeedbackChec
 	return (
 		<section className="min-w-0 rounded-lg border bg-card p-4 text-sm">
 			{titled && (
-				<h4 className="mb-1 font-medium">
-					{stopped ? "Why this was not sent" : "Feedback checks"}
-				</h4>
+				<h4 className="mb-1 font-medium">{stopped ? "Why this wasn’t sent" : "Feedback checks"}</h4>
 			)}
 			<p className="text-xs text-muted-foreground">
-				Checks run in order. After a check stops the feedback, later checks do not run.
+				Checks run in order. If a check blocks feedback, the remaining checks are skipped.
 			</p>
 			<Accordion multiple className="mt-3">
 				{checks.map((check, index) => {

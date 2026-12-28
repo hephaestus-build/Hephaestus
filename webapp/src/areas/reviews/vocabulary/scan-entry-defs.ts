@@ -33,20 +33,19 @@ export const SCAN_ENTRY_DEFS: StatusDefs<ScanEntryStatus> = {
 		label: "Withheld",
 		icon: EyeOffIcon,
 		badgeVariant: "warning",
-		description:
-			"Admission refused the candidate result for the recorded reason. No result was recorded.",
+		description: "The proposed result was rejected for the reason shown. No result was recorded.",
 	},
 	LISTED: {
 		label: "Waiting",
 		icon: ClockIcon,
 		badgeVariant: "outline",
-		description: "Listed for review. The review has not reached it yet.",
+		description: "Listed for review. The review hasn’t reached it yet.",
 	},
 	NOT_REVIEWED: {
 		label: "Not reviewed",
 		icon: CircleSlashIcon,
 		badgeVariant: "outline",
-		description: "The review ended before this file was reviewed. This is not a result.",
+		description: "The review ended before this file was reviewed. This isn’t a result.",
 	},
 };
 

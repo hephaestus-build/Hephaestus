@@ -63,7 +63,7 @@ export function ReviewComparison({
 								<TableCell>{outcome(row.before, row.unpaired)}</TableCell>
 								<TableCell>{outcome(row.after, row.unpaired)}</TableCell>
 								<TableCell>
-									{row.unpaired ? "Results cannot be paired" : changeLabel(row.before, row.after)}
+									{row.unpaired ? "Results can’t be paired" : changeLabel(row.before, row.after)}
 								</TableCell>
 							</TableRow>
 						))}

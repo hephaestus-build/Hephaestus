@@ -95,7 +95,7 @@ export function TraceLevel({
 			<DrawerBody className="flex flex-col gap-6 pt-2">
 				{refreshFailure !== undefined && (
 					<QueryErrorAlert
-						title="We could not refresh this trace. It shows the last known state."
+						title="Couldn’t refresh this trace. It shows the last known state."
 						{...refreshFailure}
 					/>
 				)}
@@ -120,7 +120,7 @@ function TraceBody({
 			return (
 				<QueryErrorAlert
 					error={chain.error}
-					title="We could not load this trace"
+					title="Couldn’t load this trace"
 					pending={chain.pending}
 					onRetry={chain.onRetry}
 				/>
@@ -177,7 +177,7 @@ function UnreviewedTrace({
 		</>
 	);
 	return (
-		<div role="group" aria-label="How this came about" className="min-w-0 space-y-3">
+		<div role="group" aria-label="Review trace" className="min-w-0 space-y-3">
 			<p data-trace-verdict className="text-sm font-medium text-balance">
 				{verdict.sentence}
 			</p>

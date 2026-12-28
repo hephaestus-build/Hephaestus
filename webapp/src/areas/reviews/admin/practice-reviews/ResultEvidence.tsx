@@ -35,16 +35,12 @@ export function ResultEvidence({
 	if (hidden) {
 		return (
 			<p className="text-sm text-muted-foreground">
-				Quoted evidence is hidden because access to its sources could not be verified.
+				Quoted evidence is hidden because access to its sources couldn’t be verified.
 			</p>
 		);
 	}
 	if (citations.length === 0) {
-		return (
-			<p className="text-sm text-muted-foreground">
-				Nothing was quoted, so there is no passage to check this against.
-			</p>
-		);
+		return <p className="text-sm text-muted-foreground">No passage was quoted.</p>;
 	}
 	const groups = groupCitationsBySource(citations);
 

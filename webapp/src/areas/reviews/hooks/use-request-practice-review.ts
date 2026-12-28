@@ -85,7 +85,7 @@ export function useRequestPracticeReview(
 				// A newer server can answer with a status that this build does not know: claim neither.
 				toast.warning("Answer not recognized", {
 					description:
-						"This version of Hephaestus does not recognize the answer. Reload the page to see whether a review started.",
+						"This version of Hephaestus doesn’t recognize the answer. Reload the page to see whether a review started.",
 				});
 				return;
 			}
@@ -93,7 +93,7 @@ export function useRequestPracticeReview(
 			toast.success("Review requested");
 		},
 		onError: (error) =>
-			toast.error("We could not request the review", {
+			toast.error("Couldn’t request the review", {
 				description: problemDetailOf(error, "Try again in a moment."),
 			}),
 	});

@@ -17,7 +17,7 @@ import { hasText } from "@/lib/text";
 
 export const NO_RECORD_OF_ITS_RUN = "This review has no record of its run.";
 export const REUSED_OBSERVATION =
-	"Nothing that this practice reads had changed, so this review kept what an earlier review observed.";
+	"The sources for this practice haven’t changed, so the review reused an earlier result.";
 
 /** In a scan, such a practice runs once for each file. The review keeps one of those runs. */
 export function readsManyFiles(

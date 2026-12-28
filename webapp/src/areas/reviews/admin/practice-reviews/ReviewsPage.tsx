@@ -114,7 +114,7 @@ export function ReviewsPage({
 		results = (
 			<QueryErrorAlert
 				error={reviews.error}
-				title="We could not load reviews"
+				title="Couldn’t load reviews"
 				pending={reviews.pending}
 				onRetry={reviews.onRetry}
 			/>
@@ -156,12 +156,12 @@ export function ReviewsPage({
 							description={
 								hasFilter
 									? undefined
-									: "An event on the work, a recurring check or a request can start a review."
+									: "Project events, scheduled checks and review requests can start reviews."
 							}
 							action={
 								hasFilter && (
 									<Button variant="outline" size="sm" onClick={reset}>
-										Clear all filters
+										Clear filters
 									</Button>
 								)
 							}

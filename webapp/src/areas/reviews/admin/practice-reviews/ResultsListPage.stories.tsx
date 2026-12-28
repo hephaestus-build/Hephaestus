@@ -163,7 +163,7 @@ export const FilteredToNothing = meta.story({
 		await pickFacet(canvas, userEvent, "Outcome", /Met/u);
 		await canvas.findByText("No results match these filters");
 		canvas.getByRole("button", { name: "Reset" });
-		await userEvent.click(canvas.getByRole("button", { name: "Clear all filters" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Clear filters" }));
 		await canvas.findByText("16 results.");
 	},
 });
@@ -283,7 +283,7 @@ export const LoadFailed = meta.story({
 		results: { status: "error", pending: false, error: { status: 500 }, onRetry: fn() },
 	},
 	play: async ({ canvas }) => {
-		await canvas.findByText("We could not load results");
+		await canvas.findByText("Couldn’t load results");
 	},
 });
 
@@ -304,7 +304,7 @@ export const NoResultsListed = meta.story({
 	args: { results: pool([]) },
 	play: async ({ canvas }) => {
 		await canvas.findByText("No results listed");
-		await expect(canvas.getByText(/Personal reviews stay off this list/u)).toBeVisible();
+		await expect(canvas.getByText(/Personal reviews are private/u)).toBeVisible();
 	},
 });
 

@@ -156,11 +156,7 @@ afterEach(() => {
 
 /** The trace in front: the wide sheet with the story of the record it was opened for. */
 async function traceSheet() {
-	const story = await screen.findByRole(
-		"group",
-		{ name: "How this came about" },
-		ROUTE_RENDER_WAIT,
-	);
+	const story = await screen.findByRole("group", { name: "Review trace" }, ROUTE_RENDER_WAIT);
 	const sheet = story.closest<HTMLElement>('[role="dialog"]');
 	assert(sheet);
 	return sheet;
@@ -411,7 +407,7 @@ describe("the trace and a record over it", () => {
 			]),
 		);
 		const over = await screen.findByRole("dialog", { name: CACHE_404 }, ROUTE_RENDER_WAIT);
-		expect(within(over).queryByRole("group", { name: "How this came about" })).toBeNull();
+		expect(within(over).queryByRole("group", { name: "Review trace" })).toBeNull();
 		expectNoStrayRecordLinks(over, resultRelatives);
 		await within(over).findByRole("button", { name: "Mark incorrect" }, ROUTE_RENDER_WAIT);
 		const [feedbackLink] = within(
@@ -427,7 +423,7 @@ describe("the trace and a record over it", () => {
 		);
 		const feedbackSheet = await screen.findByRole("dialog", { name: /^For /u }, ROUTE_RENDER_WAIT);
 		expect(requestsTo(`/practices/reviews/feedback/${firstResultFeedback.id}`)).not.toHaveLength(0);
-		expect(within(feedbackSheet).queryByRole("group", { name: "How this came about" })).toBeNull();
+		expect(within(feedbackSheet).queryByRole("group", { name: "Review trace" })).toBeNull();
 		router.history.back();
 		await waitFor(() =>
 			expect(stackInSearch(router.state.location.search.detail)).toStrictEqual([
@@ -596,7 +592,7 @@ describe("a trace without a chain", () => {
 		const sheet = await traceSheet();
 		await waitFor(() =>
 			expect(sheet.querySelector("[data-trace-verdict]")?.textContent).toBe(
-				"No review has started on this work yet: it waits before a review starts.",
+				"No review has started for this event yet.",
 			),
 		);
 		expect(sheet.textContent).not.toMatch(/turned off/u);
@@ -628,7 +624,7 @@ describe("the reviews of a piece of work", () => {
 		).toStrictEqual([`review:${itemReview.id}`]);
 		const asked = requestsTo("/practices/reviews").at(-1)?.searchParams;
 		expect([asked?.get("itemId"), asked?.get("size")]).toStrictEqual([reviewItem.id, "20"]);
-		expect(screen.queryByText(/^A review of other work/u)).toBeNull();
+		expect(screen.queryByText(/^A broader review/u)).toBeNull();
 	});
 
 	it("lists the reviews of work whose item routes answer 404", async () => {
@@ -660,7 +656,7 @@ describe("the reviews of a piece of work", () => {
 			),
 		);
 		renderRouteAtWithRouter(`${REVIEWS}?detail=${ITEM}`);
-		await screen.findByText(/^A review of other work/u, undefined, ROUTE_RENDER_WAIT);
+		await screen.findByText(/^A broader review/u, undefined, ROUTE_RENDER_WAIT);
 		expect(screen.queryByText("No reviews of this work to show.")).toBeNull();
 	});
 

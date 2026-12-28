@@ -53,7 +53,7 @@ export function WorkReviewList({
 		return (
 			<QueryErrorAlert
 				error={state.error}
-				title="We could not load the reviews of this work"
+				title="Couldn’t load the reviews of this work"
 				pending={state.pending}
 				onRetry={state.onRetry}
 			/>
@@ -63,8 +63,7 @@ export function WorkReviewList({
 	// A review of a repository keeps the files that it did not reach, so this must not say that it read them.
 	const others = inOtherReviews && (
 		<p className="text-sm text-muted-foreground">
-			A review of other work, such as its repository, also includes this work. State and history
-			lists it.
+			A broader review, such as a repository review, includes this work. See State and history.
 		</p>
 	);
 	if (reviews.length === 0) {

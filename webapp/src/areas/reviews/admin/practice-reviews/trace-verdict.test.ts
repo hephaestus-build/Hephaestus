@@ -55,7 +55,7 @@ describe("traceVerdict on every state", () => {
 describe("traceVerdict on a review", () => {
 	it("says where a review waits or runs", () => {
 		expect(verdictOf("queued").sentence).toBe(
-			"This review waits in the queue and has recorded nothing yet.",
+			"This review is queued. It hasn’t recorded any results yet.",
 		);
 		expect(verdictOf("running")).toMatchObject({
 			sentence: "This review remains open and has recorded 2 results so far.",
@@ -125,7 +125,7 @@ describe("traceVerdict on a review", () => {
 			feedback: [],
 		});
 		expect(traceVerdict(lineage, { kind: "work" })).toMatchObject({
-			sentence: "This trace lists 2 reviews, so open one to see what it did.",
+			sentence: "This trace includes 2 reviews. Open a review to see its results.",
 			end: { kind: "none", label: "Several reviews" },
 		});
 	});
@@ -136,7 +136,7 @@ describe("traceVerdict on a result", () => {
 		const end = { kind: "none", label: "No feedback listed" };
 		expect(verdictOf("not-met-silent").end).toMatchObject(end);
 		expect(verdictOf("not-met-silent", resultNode(STATE_RESULT_ID))).toMatchObject({
-			sentence: "The practice was not met, and this trace lists no feedback for the result.",
+			sentence: "The practice wasn’t met, and this trace lists no feedback for the result.",
 			end,
 		});
 	});
@@ -217,7 +217,7 @@ describe("traceVerdict on a piece of feedback", () => {
 			deliveredAt: null,
 		});
 		expect(traceVerdict(lineage, piece).sentence).toBe(
-			`This feedback has not been delivered yet. ${sentence.replace(/^it/u, "It")}.`,
+			`This feedback hasn’t been delivered yet. ${sentence.replace(/^it/u, "It")}.`,
 		);
 	});
 
@@ -238,14 +238,14 @@ describe("traceVerdict on a piece of feedback", () => {
 		);
 		expect(verdictOf("state-awaiting-approval", piece).end).toMatchObject({
 			kind: "open",
-			reason: "it awaits an admin’s approval",
+			reason: "it needs an admin’s approval",
 		});
 		expect(verdictOf("state-unconfirmed", piece).end.label).toBe("Not known");
 	});
 
 	it.each([
 		["FAILED", "another part failed to post"],
-		["UNCONFIRMED", "the rest is not confirmed"],
+		["UNCONFIRMED", "the rest isn’t confirmed"],
 	] as const)(
 		"says a %s piece that partly reached the work was partly delivered",
 		(state, rest) => {
@@ -262,14 +262,14 @@ describe("traceVerdict on a piece of feedback", () => {
 			state: "ARCHIVED",
 		});
 		expect(traceVerdict(unknownState, piece)).toMatchObject({
-			sentence: "This version of Hephaestus does not recognize the state of this feedback.",
+			sentence: "This version of Hephaestus doesn’t recognize the state of this feedback.",
 			end: { kind: "open" },
 		});
 		const unknownPlace = withFeedback(lineageStateCase("state-ready").lineage, {
 			destination: "EMAIL",
 		});
 		expect(traceVerdict(unknownPlace, piece).sentence).toBe(
-			"This feedback has not been delivered yet. It is ready for a destination that this version of Hephaestus does not recognize.",
+			"This feedback hasn’t been delivered yet. It is ready for a destination that this version of Hephaestus does not recognize.",
 		);
 	});
 
@@ -323,9 +323,7 @@ describe("unreviewedVerdict", () => {
 
 	it("says a waiting event waits, not that practice review is off, while it is on", () => {
 		const verdict = unreviewedVerdict(event({ state: "WAITING", ...off }), true);
-		expect(verdict.sentence).toBe(
-			"No review has started on this work yet: it waits before a review starts.",
-		);
+		expect(verdict.sentence).toBe("No review has started for this event yet.");
 		expect(verdict.end).toMatchObject({ kind: "open", label: "Waiting" });
 		expect(verdict.end.reason).not.toMatch(/turned off/u);
 	});
@@ -338,7 +336,7 @@ describe("unreviewedVerdict", () => {
 	it("says practice review was off for a withheld event once it is on again", () => {
 		const verdict = unreviewedVerdict(event(off), true);
 		expect(verdict.sentence).toBe(
-			"No review started on this work: practice review was turned off for this workspace when it happened.",
+			"No review started on this work: practice reviews were off when this event occurred.",
 		);
 		expect(verdict.end.kind).toBe("lost");
 	});

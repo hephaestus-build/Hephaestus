@@ -23,7 +23,7 @@ export function ReviewActions({ pending, onCancel }: ReviewActionsProps) {
 			/>
 			<ConfirmDialogContent
 				title="Cancel this review?"
-				description="The running review stops and cannot be resumed."
+				description="The running review stops and can’t be resumed."
 				confirmLabel="Cancel review"
 				finalFocus={finalFocus}
 				confirmVariant="destructive"

@@ -233,9 +233,7 @@ export const UnknownSource = meta.story({
 export const NoEvidence = meta.story({
 	args: { citations: [] },
 	play: async ({ canvas }) => {
-		await expect(
-			canvas.getByText("Nothing was quoted, so there is no passage to check this against."),
-		).toBeVisible();
+		await expect(canvas.getByText("No passage was quoted.")).toBeVisible();
 		await expect(canvas.queryByRole("heading")).not.toBeInTheDocument();
 	},
 });
@@ -283,7 +281,7 @@ export const HiddenSource = meta.story({
 	args: { citations: [], hidden: true },
 	play: async ({ canvas }) => {
 		canvas.getByText(
-			"Quoted evidence is hidden because access to its sources could not be verified.",
+			"Quoted evidence is hidden because access to its sources couldn’t be verified.",
 		);
 		await expect(canvas.queryByText(/Nothing was quoted/u)).toBeNull();
 	},

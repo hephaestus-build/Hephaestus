@@ -51,7 +51,7 @@ export interface TraceVerdict {
 /** The end step's label for each way a path ends. */
 export const TRACE_END_LABELS: Record<TraceEndKind, string> = {
 	delivered: "Delivered",
-	lost: "Did not arrive",
+	lost: "Didn’t arrive",
 	open: "Open",
 	none: "No feedback listed",
 };
@@ -145,8 +145,8 @@ function feedbackFate(feedback: LineageFeedback, item: ItemRef | undefined): Fee
 		}
 		case "AWAITING_APPROVAL": {
 			return {
-				end: end("open", "it awaits an admin’s approval"),
-				clause: ["awaits approval", "await approval"],
+				end: end("open", "it needs an admin’s approval"),
+				clause: ["needs approval", "await approval"],
 				phrase: "awaiting approval",
 			};
 		}
@@ -248,10 +248,10 @@ function feedbackSentence(feedback: LineageFeedback, item: ItemRef | undefined):
 			return "This feedback was rejected by an admin before delivery.";
 		}
 		case "AWAITING_APPROVAL": {
-			return "This feedback awaits an admin’s approval.";
+			return "This feedback needs an admin’s approval.";
 		}
 		case "READY": {
-			return `This feedback has not been delivered yet. ${readyFor(feedback.destination).sentence.replace(/^it/u, "It")}.`;
+			return `This feedback hasn’t been delivered yet. ${readyFor(feedback.destination).sentence.replace(/^it/u, "It")}.`;
 		}
 		case "REPLACED": {
 			return feedback.deliveredAt === null
@@ -260,13 +260,13 @@ function feedbackSentence(feedback: LineageFeedback, item: ItemRef | undefined):
 		}
 		case "FAILED": {
 			return feedback.deliveredAt === null
-				? "This feedback could not be delivered."
+				? "This feedback couldn’t be delivered."
 				: `Part of this feedback was delivered ${place}, and another part failed to post.`;
 		}
 		case "UNCONFIRMED": {
 			return feedback.deliveredAt === null || feedback.destination !== "ON_WORK"
 				? "This feedback was sent, but no record confirms delivery."
-				: `Part of this feedback was delivered ${place}, and the rest is not confirmed.`;
+				: `Part of this feedback was delivered ${place}, and the rest isn’t confirmed.`;
 		}
 		case "WITHHELD": {
 			return feedback.deliveredAt === null
@@ -277,7 +277,7 @@ function feedbackSentence(feedback: LineageFeedback, item: ItemRef | undefined):
 			return `${reached}.`;
 		}
 		default: {
-			return "This version of Hephaestus does not recognize the state of this feedback.";
+			return "This version of Hephaestus doesn’t recognize the state of this feedback.";
 		}
 	}
 }
@@ -421,7 +421,7 @@ function resultVerdict(records: LineageRecords, result: LineageResult): TraceVer
 				};
 			}
 			return {
-				sentence: "The practice was not met, and this trace lists no feedback for the result.",
+				sentence: "The practice wasn’t met, and this trace lists no feedback for the result.",
 				end: end("none", "this trace covers only feedback on the work and on practice pages"),
 			};
 		}
@@ -433,13 +433,13 @@ function resultVerdict(records: LineageRecords, result: LineageResult): TraceVer
 		}
 		case "DOES_NOT_APPLY": {
 			return {
-				sentence: "The practice did not apply to the work.",
+				sentence: "The practice didn’t apply to the work.",
 				end: end("none", "the practice did not apply"),
 			};
 		}
 		case "COULD_NOT_DETERMINE": {
 			return {
-				sentence: "The review could not determine whether the practice was met.",
+				sentence: "The review couldn’t determine whether the practice was met.",
 				end: end("none", "the review could not tell"),
 			};
 		}
@@ -459,13 +459,13 @@ function reviewVerdict(records: LineageRecords): TraceVerdict {
 	const review = chainReview(records);
 	if (review === undefined && records.reviews.length > 1) {
 		return {
-			sentence: `This trace lists ${countOf(records.reviews.length, "review", "reviews")}, so open one to see what it did.`,
-			end: end("none", "each review tells what it did", { label: "Several reviews" }),
+			sentence: `This trace includes ${countOf(records.reviews.length, "review", "reviews")}. Open a review to see its results.`,
+			end: end("none", "open a review to see its results", { label: "Several reviews" }),
 		};
 	}
 	if (review === undefined) {
 		return {
-			sentence: "This trace lists no review, so it cannot tell what a review did.",
+			sentence: "This trace lists no review, so it can’t tell what a review did.",
 			end: end("none", "this trace lists no review", { label: "Not known" }),
 		};
 	}
@@ -481,8 +481,8 @@ function reviewVerdict(records: LineageRecords): TraceVerdict {
 
 	if (review.status === "QUEUED") {
 		return {
-			sentence: "This review waits in the queue and has recorded nothing yet.",
-			end: end("open", "the review waits in the queue", { since: review.createdAt }),
+			sentence: "This review is queued. It hasn’t recorded any results yet.",
+			end: end("open", "the review is queued", { since: review.createdAt }),
 		};
 	}
 	if (review.status === "RUNNING") {
@@ -577,8 +577,8 @@ export function unreviewedVerdict(
 	switch (event.state) {
 		case "WAITING": {
 			return {
-				sentence: "No review has started on this work yet: it waits before a review starts.",
-				end: end("open", reason ?? "it waits before a review starts", {
+				sentence: "No review has started for this event yet.",
+				end: end("open", reason ?? "no review has started yet", {
 					label: "Waiting",
 					since: event.occurredAt,
 				}),
@@ -599,7 +599,7 @@ export function unreviewedVerdict(
 	const why =
 		reason ??
 		(staleOff
-			? "Practice review was turned off for this workspace when it happened. It is on now."
+			? "Practice reviews were off when this event occurred. They’re on now."
 			: definitionFor(ITEM_EVENT_STATE_DEFS, event.state).description);
 	return {
 		sentence: `No review started on this work: ${lowerFirst(firstSentence(why))}.`,

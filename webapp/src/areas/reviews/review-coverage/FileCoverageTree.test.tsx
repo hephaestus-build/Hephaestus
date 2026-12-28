@@ -49,7 +49,7 @@ describe("FileCoverageTree", () => {
 
 	it("says it does not list the left-out files when their list is missing, and never a zero", () => {
 		show({ ...COVERAGE, excluded: null, excludedCount: null, excludedTruncated: null });
-		expect(screen.getByText("This review does not list the files it left out.")).not.toBeNull();
+		expect(screen.getByText("This review doesn’t list the files it left out.")).not.toBeNull();
 		expect(screen.queryByText(/^0 /u)).toBeNull();
 	});
 

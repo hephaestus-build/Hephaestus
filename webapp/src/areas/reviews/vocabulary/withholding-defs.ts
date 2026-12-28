@@ -26,17 +26,17 @@ export type WithholdingFamily =
  */
 export const WITHHOLDING_FAMILY_DEFS: StatusDefs<WithholdingFamily> = {
 	WORK_MOVED_ON: {
-		label: "The work moved on",
+		label: "Too late to send",
 		icon: ArchiveIcon,
 		badgeVariant: "outline",
-		description: "The pull request, issue or document had moved past the point of being told.",
+		description: "It was too late to send feedback on this work.",
 	},
 	RESULT_OUTDATED: {
 		label: "Result out of date",
 		icon: HistoryIcon,
 		badgeVariant: "outline",
 		description:
-			"The practice changed, or Hephaestus could not confirm that the result still applied.",
+			"The practice changed, or Hephaestus couldn’t confirm that the result still applied.",
 	},
 	POLICY: {
 		label: "Policy or settings",
@@ -62,7 +62,7 @@ export const WITHHOLDING_FAMILY_DEFS: StatusDefs<WithholdingFamily> = {
 		icon: BrushCleaningIcon,
 		badgeVariant: "outline",
 		description:
-			"The pipeline dropped it: an empty body, a conversation that never came, or feedback it could not write or confirm.",
+			"The feedback was empty, the conversation never took place, or Hephaestus couldn’t write or confirm the feedback.",
 	},
 };
 
@@ -127,10 +127,10 @@ const REASON_FAMILY: Record<WithholdingReason, WithholdingFamily> = {
  * anyone with access can open these screens and the work is usually somebody else's.
  */
 export const WITHHOLDING_REASON_DEFS: Record<WithholdingReason, string> = {
-	EVIDENCE_NOT_PERMITTED: "The evidence cannot be used for this feedback.",
+	EVIDENCE_NOT_PERMITTED: "The evidence can’t be used for this feedback.",
 	NO_EVIDENCE: "The feedback has no evidence that supports it.",
 	UNCORROBORATED:
-		"Hephaestus could not confirm this feedback against its evidence and the current work, so it was not sent.",
+		"Couldn’t confirm this feedback against its evidence and the current work, so it wasn’t sent.",
 	ITEM_GONE: "The work no longer exists.",
 	ITEM_NOT_VISIBLE: "Hephaestus can no longer see the work.",
 	CONSENT_WITHHELD: "Consent to read the channel ended.",
@@ -139,7 +139,7 @@ export const WITHHOLDING_REASON_DEFS: Record<WithholdingReason, string> = {
 	ITEM_STATE_INELIGIBLE: "The work was in a state that takes no feedback, such as a draft.",
 	ISSUE_SNAPSHOT_CHANGED: "The issue changed before this feedback could be posted.",
 	REVIEWED_VERSION_CHANGED:
-		"Hephaestus could not confirm that the result still applied, so it did not send this feedback.",
+		"Couldn’t confirm that the result still applied, so it didn’t send this feedback.",
 	WORK_CHANGED: "The work changed before Hephaestus could send this feedback.",
 	PRACTICE_CHANGED: "The practice changed before Hephaestus could send this feedback.",
 	WORK_AND_PRACTICE_CHANGED:
@@ -148,17 +148,16 @@ export const WITHHOLDING_REASON_DEFS: Record<WithholdingReason, string> = {
 	REVIEW_CANCELLED: "The review was cancelled before another write could start.",
 	VOLUME_CAPPED: "Over the limit on how much feedback one person gets from a single review.",
 	PRACTICE_REQUIRES_APPROVAL: "This feedback is waiting for a workspace admin to approve it.",
-	BACKFILL_QUIET: "Found while reviewing past work, which is measured but never sent.",
+	BACKFILL_QUIET: "Hephaestus records results for past work without sending feedback.",
 	INSTANCE_SILENCED: "Silent mode was on for the whole instance.",
-	PRACTICE_STOPPED: "An admin stopped the practice, so its waiting feedback was not sent.",
+	PRACTICE_STOPPED: "An admin stopped the practice before this feedback was sent.",
 	FEEDBACK_OFF: "The practice’s feedback mode is Off.",
-	FEEDBACK_ON_REQUEST:
-		"The practice’s feedback mode is On request, so its feedback is not sent on its own.",
-	WORKSPACE_DISABLED: "Practice feedback is not enabled for this workspace.",
+	FEEDBACK_ON_REQUEST: "This practice sends feedback only on request.",
+	WORKSPACE_DISABLED: "Practice feedback isn’t enabled for this workspace.",
 	WORKSPACE_DELIVERY_PAUSED:
-		"Sending feedback was paused for this workspace, so this feedback was not sent.",
+		"Sending feedback was paused for this workspace, so this feedback wasn’t sent.",
 	STALE_ROLLOUT_REVISION:
-		"Review settings changed after this review started, so its feedback was not sent.",
+		"Review settings changed after this review started, so its feedback wasn’t sent.",
 	OUTSIDE_CURRENT_SCOPE:
 		"The developer, repository, or base branch is no longer in the review scope.",
 	PUBLIC_SUBJECT_INELIGIBLE: "This destination gets only feedback about the author’s own work.",
@@ -171,7 +170,7 @@ export const WITHHOLDING_REASON_DEFS: Record<WithholdingReason, string> = {
 	PERSON_SUPPRESSED: "Feedback is off for this person.",
 	RECIPIENT_UNAVAILABLE: "The recipient is no longer available.",
 	REACTED_DISAGREE: "The recipient disagreed.",
-	REACTED_NOT_APPLICABLE: "The recipient said this did not apply.",
+	REACTED_NOT_APPLICABLE: "The recipient said this didn’t apply.",
 	RESULT_MARKED_INCORRECT:
 		"A workspace admin marked a result behind it as incorrect, so nothing more of it was sent.",
 	COMPOSER_WITHHELD: "The draft left this feedback out.",
@@ -179,22 +178,22 @@ export const WITHHOLDING_REASON_DEFS: Record<WithholdingReason, string> = {
 	NOTHING_NEW: "There was nothing new to send.",
 	REPEATS_DELIVERED_NOTE: "This feedback repeats an earlier note.",
 	PUBLIC_HISTORY_CHANGED:
-		"It could not be shown to account for the other feedback on the same work for the same person.",
+		"Hephaestus couldn’t verify that this feedback accounted for other feedback for the same person on this work.",
 	PUBLIC_DELIVERY_UNRESOLVED:
-		"Other feedback for the same person on this work may already have appeared, and that is still unknown.",
+		"Hephaestus hasn’t confirmed whether other feedback for this person appeared on the same work.",
 	EMPTY_AFTER_SANITIZE: "Nothing was left to send once the text had been cleaned up.",
 	CONVERSATION_EXPIRED: "It waited for a conversation that never happened, then aged out.",
 	DELIVERY_UNCONFIRMED: "It may have appeared, but that was never confirmed.",
 	NOT_COMPOSED:
-		"The feedback could not be written, for example because time or budget ran out, so nothing was sent.",
+		"The feedback couldn’t be written, for example because time or budget ran out, so nothing was sent.",
 	STEP_LIMIT: "The review reached its correction limit. Copies already posted stay on the work.",
 	DEADLINE_PASSED:
-		"It could not start posting within two hours of the review, so it was never posted.",
+		"It couldn’t start posting within two hours of the review, so it was never posted.",
 	RESTORE_HELD: "A check after a restore held the copy past its deadline.",
 	LINEAGE_CLOSED:
-		"Its first version is past the retention period, so the edit was not sent. A later review posts new feedback.",
+		"Its first version is past the retention period, so the edit wasn’t sent. A later review posts new feedback.",
 	WRITTEN_BY_ANOTHER_ACCOUNT:
-		"Another account than the one Hephaestus uses now wrote the comment, so the edit was not sent.",
+		"A different account posted the comment, so Hephaestus didn’t send the edit.",
 };
 
 export function withholdingFamily(reason: WithholdingReason): WithholdingFamily {
@@ -218,17 +217,17 @@ const FEEDBACK_WORDS = {
 		personal: "Hephaestus wrote feedback for you.",
 	},
 	PENDING: {
-		work: "Hephaestus has not confirmed a comment on the work yet.",
+		work: "Hephaestus hasn’t confirmed a comment on the work yet.",
 		personal: "Your feedback is still pending.",
 	},
 	NO_FEEDBACK: {
 		work: "Hephaestus has no comment on the work to show here.",
 		personal: "Hephaestus has no personal feedback from this review to show here.",
 	},
-	NO_MODEL: "Hephaestus did not write feedback because this review had no model.",
+	NO_MODEL: "Hephaestus didn’t write feedback because this review had no model.",
 	NOT_WRITTEN: {
-		work: "Hephaestus could not write its comment on the work.",
-		personal: "Hephaestus could not write your personal feedback.",
+		work: "Couldn’t write its comment on the work.",
+		personal: "Couldn’t write your personal feedback.",
 	},
 	REVIEW_NOT_FINISHED: "The review stopped before it finished.",
 	NEWER_REVIEW: "A newer review took its place.",
@@ -238,8 +237,8 @@ const FEEDBACK_WORDS = {
 	PERSON_ONLY: "This review gives personal feedback only.",
 	NOTHING_TO_SAY: "Hephaestus has no personal feedback to show for this review.",
 	NOT_ENABLED: "Personal feedback was turned off for this work.",
-	NO_LINKED_AUTHOR: "Hephaestus could not link the author to an account.",
-	PERSON_NOT_ELIGIBLE: "You could not receive personal feedback at the time of this review.",
+	NO_LINKED_AUTHOR: "Couldn’t link the author to an account.",
+	PERSON_NOT_ELIGIBLE: "You couldn’t receive personal feedback at the time of this review.",
 } satisfies Record<
 	(typeof ReviewFeedbackOutcomeSchema.examples)[number],
 	string | Record<"work" | "personal", string>

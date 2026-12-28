@@ -115,9 +115,7 @@ export function ReviewReportPage({
 	const content = (
 		<>
 			{state.status === "loading" && <ReviewReportSkeleton />}
-			{state.status === "error" && (
-				<QueryErrorAlert {...state} title="We could not load this report" />
-			)}
+			{state.status === "error" && <QueryErrorAlert {...state} title="Couldn’t load this report" />}
 			{state.status === "withheld" && (
 				<p className="text-sm text-muted-foreground">
 					{withheldContentWords(state.review.contentState)}
@@ -186,7 +184,7 @@ const PUBLIC_ONLY_REASON: Record<
 	NOT_PUBLIC:
 		"SARIF export covers only repositories that are public on GitHub or GitLab. Hephaestus last recorded this repository as not public.",
 	UNCONFIRMED:
-		"SARIF export covers only repositories that are public on GitHub or GitLab. Hephaestus has not confirmed recently that this repository is public.",
+		"SARIF export covers only repositories that are public on GitHub or GitLab. Hephaestus hasn’t confirmed recently that this repository is public.",
 };
 
 function ExportSarif({ report, exportSarif }: { report: ScanReport; exportSarif: SarifExport }) {
@@ -279,7 +277,7 @@ function LoadedReport({
 				{exportSarif.error !== undefined && (
 					<Alert variant="destructive">
 						<AlertCircleIcon />
-						<AlertTitle>We could not export the SARIF file</AlertTitle>
+						<AlertTitle>Couldn’t export the SARIF file</AlertTitle>
 						<AlertDescription>
 							{problemDetailOf(exportSarif.error, "Try again in a moment.")}
 						</AlertDescription>
@@ -392,7 +390,7 @@ function StoppedNote({
 			</AlertTitle>
 			<AlertDescription>
 				{nothingCounted
-					? `The review stopped before it reviewed any file.${reason} Nothing here says the code is clean. Request a new review to try again.`
+					? `The review stopped before checking any files.${reason} No conclusions can be drawn about the code. Request another review.`
 					: `${PARTIAL_SENTENCE}${reason}`}
 			</AlertDescription>
 		</Alert>
@@ -456,8 +454,8 @@ function ReportNotes({
 			<AlertRegion>
 				{report.availability.expired && (
 					<Note title="Details no longer kept">
-						This review’s file and problem lists and its SARIF export are past their retention. The
-						counts stay.
+						The retention period for file lists, problem lists and the SARIF export has ended. The
+						counts are still available.
 					</Note>
 				)}
 			</AlertRegion>
@@ -484,7 +482,7 @@ function ReportNotes({
 			{report.notReviewedReasons.length > 0 && progress !== "active" && (
 				<ReasonList
 					id={NOT_REVIEWED_REASONS}
-					title="Why practice and file pairs were not reviewed"
+					title="Why practice and file pairs weren’t reviewed"
 					reasons={report.notReviewedReasons.map((reason) => ({
 						key: reason.reason,
 						sentence:

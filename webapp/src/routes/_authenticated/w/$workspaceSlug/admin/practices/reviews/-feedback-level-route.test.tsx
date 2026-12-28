@@ -145,7 +145,7 @@ describe("checking delivery of an unconfirmed comment", () => {
 	const UNKNOWN_ID = uncertainWriteFeedbackDetail.id;
 	const UNKNOWN_LEVEL = `/w/acme/admin/practices/reviews/feedback?detail=feedback:${UNKNOWN_ID}`;
 	const RECHECK = "*/workspaces/:workspaceSlug/practices/reviews/feedback/:feedbackId/recheck";
-	const UNKNOWN_NOW = /the provider has not confirmed whether it appeared/u;
+	const UNKNOWN_NOW = /the provider hasn’t confirmed whether it appeared/u;
 
 	it("asks once, follows the check without a reload, and shows what it found", async () => {
 		// The sheet's next poll comes on a timer: the test moves the clock to it instead of waiting it out.
@@ -172,7 +172,7 @@ describe("checking delivery of an unconfirmed comment", () => {
 		await screen.findByText(UNKNOWN_NOW, undefined, ROUTE_RENDER_WAIT);
 		await userEvent.click(screen.getByRole("button", { name: "Check delivery" }));
 		await screen.findByText("Checking whether the comment appeared");
-		await screen.findByText("This posts nothing.");
+		await screen.findByText("This won’t post anything.");
 		await screen.findByText(
 			/Hephaestus is confirming whether a comment it began writing appeared/u,
 		);
@@ -212,7 +212,7 @@ describe("checking delivery of an unconfirmed comment", () => {
 		await screen.findByText(UNKNOWN_NOW, undefined, ROUTE_RENDER_WAIT);
 		const readsBefore = detailReads;
 		await userEvent.click(screen.getByRole("button", { name: "Check delivery" }));
-		await screen.findByText("We could not check delivery");
+		await screen.findByText("Couldn’t check delivery");
 		await screen.findByText("No copy of this feedback has unknown visibility to recheck.");
 		await waitFor(() => expect(detailReads).toBeGreaterThan(readsBefore));
 		// Within the level: the list under it has failed feedback of its own.

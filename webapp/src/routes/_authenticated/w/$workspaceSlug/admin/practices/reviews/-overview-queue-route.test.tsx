@@ -86,7 +86,7 @@ describe("practice review queue on the overview", () => {
 		expect(queue.reads()).toBe(2);
 		await poll(queryClient);
 		await screen.findByText(
-			"No reviews are waiting, running or on hold for budget.",
+			"No reviews queued, running or on hold for budget",
 			undefined,
 			ROUTE_RENDER_WAIT,
 		);
@@ -101,7 +101,7 @@ describe("practice review queue on the overview", () => {
 		const { queryClient } = renderRouteAtWithRouter(OVERVIEW);
 
 		await screen.findByText(
-			"No reviews are waiting, running or on hold for budget.",
+			"No reviews queued, running or on hold for budget",
 			undefined,
 			ROUTE_RENDER_WAIT,
 		);

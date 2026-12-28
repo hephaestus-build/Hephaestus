@@ -133,7 +133,7 @@ it("waits for the selected range's overview before showing its feedback reasons"
 	const card = within(
 		await screen.findByRole("region", { name: "Delivered and withheld" }, ROUTE_RENDER_WAIT),
 	);
-	await card.findByRole("link", { name: "30, The work moved on" });
+	await card.findByRole("link", { name: "30, Too late to send" });
 	try {
 		await userEvent.click(screen.getByRole("radio", { name: "All time" }));
 		const { queryKey } = countReviewFeedbackByReasonOptions({
@@ -147,7 +147,7 @@ it("waits for the selected range's overview before showing its feedback reasons"
 	} finally {
 		finishOverview();
 	}
-	await card.findByRole("link", { name: "35, The work moved on" });
+	await card.findByRole("link", { name: "35, Too late to send" });
 });
 
 /**

@@ -146,7 +146,9 @@ describe("the review's step", () => {
 	it("tells a withheld practice by its recorded reason, never as a review that saw nothing", () => {
 		const step = stepOf("withheld-practice");
 		expect(step.title).toBe("Review complete");
-		expect(step.assessedNothing).toMatch(/^2 practices were withheld with a recorded reason/u);
+		expect(step.assessedNothing).toMatch(
+			/^2 practices were withheld\. The review recorded a reason/u,
+		);
 		expect(step.assessedNothing).not.toMatch(/evidence/u);
 	});
 
@@ -159,7 +161,7 @@ describe("the review's step", () => {
 		const refused = { ...practice, status: "DONE" as const, reason: "quote_unverified" };
 		expect(
 			reviewStepState(review, { stopReason: null, practices: [refused] }).assessedNothing,
-		).toMatch(/^1 practice was withheld with a recorded reason/u);
+		).toMatch(/^1 practice was withheld\. The review recorded a reason/u);
 		expect(
 			reviewStepState(review, { stopReason: null, practices: [{ ...refused, reason: null }] })
 				.assessedNothing,
@@ -204,7 +206,7 @@ describe("what became of a piece of feedback", () => {
 
 	it("says a withdrawn piece was delivered only where a delivery is recorded", () => {
 		expect(branchOutcome(piece({ withdrawn: true }), undefined).detail).toMatch(
-			/^Delivered .+, then taken off them\.$/u,
+			/^Delivered .+, then withdrawn\.$/u,
 		);
 		expect(
 			branchOutcome(piece({ withdrawn: true, state: "READY", deliveredAt: null }), undefined)
@@ -243,7 +245,7 @@ describe("a trace value that this build does not know", () => {
 			`Delivered ${place}`,
 		);
 		expect(branchOutcome(piece({ destination: "EMAIL", withdrawn: true }), undefined).detail).toBe(
-			`Delivered ${place}, then taken off them.`,
+			`Delivered ${place}, then withdrawn.`,
 		);
 	});
 
@@ -254,7 +256,7 @@ describe("a trace value that this build does not know", () => {
 		);
 		expect(ready.text).toBe("Ready");
 		expect(ready.def.description).toBe(
-			"It is ready for a place that this version of Hephaestus does not recognize.",
+			"It’s ready for a place that this version of Hephaestus doesn’t recognize.",
 		);
 	});
 

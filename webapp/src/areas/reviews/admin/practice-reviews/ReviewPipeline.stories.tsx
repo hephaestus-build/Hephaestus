@@ -50,7 +50,7 @@ const PREVIOUS_READY: PreviousReviewPeriodState = {
 };
 
 /**
- * What the reviews did over the range, a tile per stage in the recipe of Activity's tiles: the
+ * Reviews and results over the range, a tile per stage in the recipe of Activity's tiles: the
  * total, how it compares with the period of the same length before, its volume over the range, and
  * what it split into. Volume is drawn in the neutral foreground — only an outcome carries colour
  * on a practice surface — and the bars are hidden from assistive technology, since the total and

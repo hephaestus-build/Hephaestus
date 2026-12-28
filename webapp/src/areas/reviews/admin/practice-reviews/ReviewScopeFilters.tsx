@@ -157,9 +157,7 @@ function ScopeFacetControls({
 					selected={scope.groupSlug ?? []}
 					onChange={(values) => onChange({ groupSlug: nonEmpty(values.slice(-1)) })}
 					disabled={groups.status === "pending"}
-					emptyLabel={
-						groups.status === "error" ? "We could not load groups" : "No groups available"
-					}
+					emptyLabel={groups.status === "error" ? "Couldn’t load groups" : "No groups available"}
 				/>
 			)}
 			{applies.includes("practice") && (
@@ -172,7 +170,7 @@ function ScopeFacetControls({
 					}
 					disabled={practices.status === "pending"}
 					emptyLabel={
-						practices.status === "error" ? "We could not load practices" : "No practices available"
+						practices.status === "error" ? "Couldn’t load practices" : "No practices available"
 					}
 				/>
 			)}

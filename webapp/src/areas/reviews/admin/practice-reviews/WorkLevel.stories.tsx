@@ -223,7 +223,7 @@ export const FoldedFactsFail = meta.story({
 		);
 		panel = within(await settledDrawerPanel());
 		await expect(
-			panel.getByText("We could not load what the provider reports about this work"),
+			panel.getByText("Couldn’t load the provider’s details for this work"),
 		).toBeVisible();
 		await expect(panel.getByRole("button", { name: "Retry" })).toBeVisible();
 		await expect(panel.getByRole("button", { name: "Retry" })).toBeEnabled();
@@ -268,7 +268,7 @@ export const FoldedEventsFail = meta.story({
 			</InLevelStack>,
 		);
 		panel = within(await settledDrawerPanel());
-		await expect(panel.getByText("We could not load the events on this work")).toBeVisible();
+		await expect(panel.getByText("Couldn’t load the events on this work")).toBeVisible();
 		await expect(panel.getByRole("button", { name: "Retry" })).toBeVisible();
 		await expect(panel.getByRole("button", { name: "Retry" })).toBeEnabled();
 		await mount(
@@ -372,7 +372,7 @@ export const ProviderFactsFailed = meta.story({
 	},
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		panel.getByText(/what the provider reports about this work/u);
+		panel.getByText(/the provider’s details for this work/u);
 		panel.getByRole("list", { name: "History" });
 	},
 });

@@ -173,7 +173,7 @@ export const Default = meta.story({
 		for (const name of ["System info", "Siblings", "Connections"]) {
 			await expect(showToggle(element, name)).toHaveAttribute("aria-pressed", "false");
 		}
-		const story = panel.getByRole("group", { name: "How this came about" });
+		const story = panel.getByRole("group", { name: "Review trace" });
 		await expect(story.querySelector("[data-trace-verdict]")).not.toBeNull();
 		await expect(story.querySelector("[data-step-facts]")).toBeNull();
 		await expect(story.querySelectorAll("time").length).toBeGreaterThan(0);
@@ -248,7 +248,7 @@ export const RecordOverTheTrace = meta.story({
 		const over = await screen.findByRole("dialog", {
 			name: "A cache miss and a permission failure come back as the same 404",
 		});
-		await expect(within(over).queryByRole("group", { name: "How this came about" })).toBeNull();
+		await expect(within(over).queryByRole("group", { name: "Review trace" })).toBeNull();
 		await expect(over.querySelector("[data-trace-verdict]")).toBeNull();
 		await userEvent.keyboard("{Escape}");
 		await waitFor(async () => {
@@ -326,7 +326,7 @@ export const Loading = meta.story({
 	args: { chain: { status: "loading" } },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		await expect(panel.queryByRole("group", { name: "How this came about" })).toBeNull();
+		await expect(panel.queryByRole("group", { name: "Review trace" })).toBeNull();
 	},
 });
 
@@ -336,7 +336,7 @@ export const Empty = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		panel.getByText("No trace listed");
-		panel.getByText(/Personal reviews stay off this trace/u);
+		panel.getByText(/Personal reviews and trials started by other admins are private/u);
 		await expect(panel.queryByText(/nothing was recorded/iu)).toBeNull();
 	},
 });
@@ -349,9 +349,9 @@ export const RefreshFailed = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		await expect(
-			panel.getByText("We could not refresh this trace. It shows the last known state."),
+			panel.getByText("Couldn’t refresh this trace. It shows the last known state."),
 		).toBeVisible();
-		await expect(panel.getByRole("group", { name: "How this came about" })).toBeVisible();
+		await expect(panel.getByRole("group", { name: "Review trace" })).toBeVisible();
 	},
 });
 

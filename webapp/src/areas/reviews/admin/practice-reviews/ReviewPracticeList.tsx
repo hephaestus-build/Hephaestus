@@ -51,7 +51,7 @@ export function ReviewPracticeList({ workspaceSlug, review, trace }: ReviewPract
 			<p className="text-sm text-muted-foreground">
 				{isActiveReview(review.status)
 					? "Practices appear here as the review reaches them."
-					: "This review reached no practice, so there is nothing to list here."}
+					: "The review ended before it checked any practices."}
 			</p>
 		);
 	}
@@ -103,30 +103,28 @@ export function ReviewPracticeList({ workspaceSlug, review, trace }: ReviewPract
 				)}
 			/>
 			{trace?.status === "loading" && (
-				<p className="text-xs text-muted-foreground">
-					Loading what each result says and its feedback.
-				</p>
+				<p className="text-xs text-muted-foreground">Loading results and feedback…</p>
 			)}
 			{trace?.status === "error" && (
 				<QueryErrorAlert
 					error={trace.error}
-					title="We could not load what each result says and its feedback"
+					title="Couldn’t load results and feedback"
 					pending={trace.pending}
 					onRetry={trace.onRetry}
 				/>
 			)}
 			{content !== null && !content.feedback.loaded && (
 				<p className="text-sm text-muted-foreground">
-					We could not load the feedback on these results. There may be feedback that this list does
-					not show.
+					Couldn’t load the feedback on these results. There may be feedback that this list doesn’t
+					show.
 				</p>
 			)}
 			{undescribed > 0 && (
 				<p className="text-xs text-muted-foreground">
 					{undescribed === 1
-						? "One result of this review is not described here."
-						: `${formatNumber(undescribed)} results of this review are not described here.`}{" "}
-					Select an outcome to read what it says.
+						? "One result of this review isn’t described here."
+						: `Details are unavailable for ${formatNumber(undescribed)} results in this review.`}{" "}
+					Select an outcome to read the results.
 				</p>
 			)}
 		</div>

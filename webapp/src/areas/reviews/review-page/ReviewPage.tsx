@@ -170,9 +170,7 @@ export function ReviewPage({
 					<Skeleton className="h-14 w-full" />
 				</div>
 			)}
-			{state.status === "error" && (
-				<QueryErrorAlert {...state} title="We could not load the review" />
-			)}
+			{state.status === "error" && <QueryErrorAlert {...state} title="Couldn’t load the review" />}
 			{failure !== undefined && (
 				<p role="status" className="text-sm font-medium text-destructive">
 					{failure}

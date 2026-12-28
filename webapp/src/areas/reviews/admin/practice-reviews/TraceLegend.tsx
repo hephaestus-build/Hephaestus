@@ -133,7 +133,7 @@ export function TraceLegend({ open, onOpenChange }: TraceLegendProps) {
 										))}
 									</span>
 									<span className="block text-muted-foreground">
-										The stage where the sentence on top says the path stopped or slowed
+										The stage where the review or delivery stopped or slowed down
 									</span>
 								</li>
 							</LegendGroup>
@@ -166,7 +166,7 @@ export function TraceLegend({ open, onOpenChange }: TraceLegendProps) {
 						<div className="space-y-4">
 							<LegendGroup title="Results and feedback">
 								<Entry mark={<Chip className={resultChipClass({ outcome: "NOT_MET" })}>3</Chip>}>
-									<Name>Result</Name> by number, in its outcome’s colour
+									<Name>Result</Name> by number, in the color of its outcome
 								</Entry>
 								<Entry
 									mark={<Chip className={resultChipClass({ outcome: "DOES_NOT_APPLY" })}>4</Chip>}
@@ -235,7 +235,7 @@ export function TraceLegend({ open, onOpenChange }: TraceLegendProps) {
 						</p>
 						<section aria-labelledby={cannotId} className="space-y-0.5">
 							<h4 id={cannotId} className="font-medium text-foreground">
-								What the trace cannot show
+								What the trace can’t show
 							</h4>
 							<ul className="list-disc space-y-0.5 pl-4">
 								<li>
@@ -243,8 +243,8 @@ export function TraceLegend({ open, onOpenChange }: TraceLegendProps) {
 									incorrect.
 								</li>
 								<li>
-									How the model made its decision. Hephaestus keeps only the explanation the model
-									gave.
+									How the model reached its decision. Hephaestus stores only the model’s
+									explanation.
 								</li>
 								<li>Whether the developer read a comment on the work, or learned from it.</li>
 							</ul>

@@ -7,7 +7,7 @@ import type { ReviewContentState } from "@/api/types.gen";
  * erasure read alike.
  */
 export const WITHHELD_CONTENT = {
-	HIDDEN: "Results are not shown here.",
+	HIDDEN: "Results aren’t shown here.",
 	UNAVAILABLE: "Evidence no longer available",
 } as const;
 

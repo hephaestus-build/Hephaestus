@@ -192,7 +192,7 @@ export const Default = meta.story({
 			/provider did not return them/u,
 		);
 		await expect(practiceGroup(panel, "Done (4)")).toHaveTextContent(/Met/u);
-		await expect(panel.getByText(/It says nothing about feedback\./u)).toBeVisible();
+		await expect(panel.getByText(/Feedback delivery is tracked separately\./u)).toBeVisible();
 		// One line between each two sections, one section size, and every section folds.
 		await expectSectionLines(panelElement, 3);
 		await expectSectionHeadings(panelElement);
@@ -619,7 +619,7 @@ export const CancelByKeyboard = meta.story({
 		const confirm = await screen.findByRole("alertdialog", { name: "Cancel this review?" });
 		await expectNoOverflowingElement(confirm);
 		await expect(confirm).toHaveAccessibleDescription(
-			"The running review stops and cannot be resumed.",
+			"The running review stops and can’t be resumed.",
 		);
 		const keep = within(confirm).getByRole("button", { name: "Keep review running" });
 		await waitFor(async () => expect(keep).toHaveFocus());
@@ -1072,7 +1072,7 @@ export const FoldedFeedbackChecksFail = meta.story({
 			</InLevelStack>,
 		);
 		panel = within(await settledDrawerPanel());
-		await expect(panel.getByText("We could not load the feedback checks")).toBeVisible();
+		await expect(panel.getByText("Couldn’t load the feedback checks")).toBeVisible();
 		await expect(panel.getByRole("button", { name: "Retry" })).toBeVisible();
 		await expect(panel.getByRole("button", { name: "Retry" })).toBeEnabled();
 		await mount(
@@ -1123,7 +1123,7 @@ export const StepsFailed = meta.story({
 	args: { steps: { status: "error", pending: false, error: { status: 500 }, onRetry: fn() } },
 	play: async ({ args, userEvent }) => {
 		const panel = within(await settledDrawerPanel());
-		await expect(panel.getByText("We could not load the steps")).toBeVisible();
+		await expect(panel.getByText("Couldn’t load the steps")).toBeVisible();
 		await userEvent.click(panel.getByRole("button", { name: "Retry" }));
 		await expect(args.steps?.status === "error" && args.steps.onRetry).toHaveBeenCalledOnce();
 	},
@@ -1272,7 +1272,7 @@ export const LoadFailed = meta.story({
 	args: { review: { status: "error", pending: false, error: { status: 500 }, onRetry: fn() } },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		panel.getByText("We could not load this review");
+		panel.getByText("Couldn’t load this review");
 		await expect(panel.getByRole("button", { name: "Retry" })).toBeEnabled();
 	},
 });
@@ -1286,7 +1286,7 @@ export const RefreshFailed = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		await expect(
-			panel.getByText("We could not refresh this review. It shows the last known state."),
+			panel.getByText("Couldn’t refresh this review. It shows the last known state."),
 		).toBeVisible();
 		await expect(panel.getByRole("table", { name: PRACTICES })).toBeVisible();
 	},
@@ -1348,7 +1348,7 @@ export const FeedbackNotWritten = meta.story({
 	play: async () => {
 		const panel = await settledDrawerPanel();
 		await expect(factValue(panel, "Feedback")).toHaveTextContent(
-			"Hephaestus could not write its comment on the work.",
+			"Couldn’t write its comment on the work.",
 		);
 		await expect(panel).toHaveTextContent("Complete, feedback not written");
 	},

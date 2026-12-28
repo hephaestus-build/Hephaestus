@@ -6,7 +6,7 @@ import type { PanelState } from "@/lib/panel-state";
 import { ReviewStepList } from "./ReviewStepList";
 
 export const STEPS_DESCRIPTION =
-	"What the review program says that it did. It does not prove that a source was read.";
+	"The review program reports these steps. The log doesn’t prove that it read a source.";
 
 export interface ReviewStepsProps {
 	state: PanelState<{ steps: ReviewStep[] }>;
@@ -35,7 +35,7 @@ export function ReviewSteps({ state, foldKey, onInspect }: ReviewStepsProps) {
 			{state.status === "error" ? (
 				<QueryErrorAlert
 					error={state.error}
-					title="We could not load the steps"
+					title="Couldn’t load the steps"
 					pending={state.pending}
 					onRetry={state.onRetry}
 				/>

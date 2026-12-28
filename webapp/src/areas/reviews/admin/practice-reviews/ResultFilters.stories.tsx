@@ -132,7 +132,7 @@ export const TheCatalogueCouldNotBeLoaded = meta.story({
 	},
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("combobox", { name: "Group" }));
-		await screen.findByText("We could not load groups");
+		await screen.findByText("Couldn’t load groups");
 	},
 });
 

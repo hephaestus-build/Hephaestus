@@ -126,7 +126,7 @@ const turnOffThinControllers = () =>
 
 /** The trace in front, once it tells its story. */
 const traceStory = async () =>
-	screen.findByRole("group", { name: "How this came about" }, ROUTE_RENDER_WAIT);
+	screen.findByRole("group", { name: "Review trace" }, ROUTE_RENDER_WAIT);
 
 describe("practice review levels", () => {
 	/**
@@ -229,7 +229,7 @@ describe("practice review levels", () => {
 				).toBe(`result:${problem.resultId}`),
 			ROUTE_RENDER_WAIT,
 		);
-		within(trace).getByText(/The trace of the result that records this problem\./u);
+		within(trace).getByText(/Trace the result that recorded this problem\./u);
 		const lists = await within(trace).findAllByRole("list", {
 			name: /^Problems of result \d+$/u,
 		});
@@ -356,18 +356,14 @@ describe("a review's trace while the review runs", () => {
 			] as const) {
 				served[failing] = () => unavailable("Temporarily unavailable");
 				await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS);
-				await screen.findByText(
-					/^We could not refresh this trace\./u,
-					undefined,
-					ROUTE_RENDER_WAIT,
-				);
+				await screen.findByText(/^Couldn’t refresh this trace\./u, undefined, ROUTE_RENDER_WAIT);
 				await traceStory();
 
 				// It recovers without a press: the read goes on while the review runs.
 				Object.assign(served, answers);
 				await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS);
 				await waitFor(
-					() => expect(screen.queryByText(/^We could not refresh this trace\./u)).toBeNull(),
+					() => expect(screen.queryByText(/^Couldn’t refresh this trace\./u)).toBeNull(),
 					ROUTE_RENDER_WAIT,
 				);
 				await traceStory();
@@ -417,7 +413,7 @@ describe("a review's trace while the review runs", () => {
 			answer = refuse;
 			await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS);
 			await waitFor(
-				() => expect(screen.queryByRole("group", { name: "How this came about" })).toBeNull(),
+				() => expect(screen.queryByRole("group", { name: "Review trace" })).toBeNull(),
 				ROUTE_RENDER_WAIT,
 			);
 		} finally {
@@ -440,7 +436,7 @@ describe("a review's trace while the review runs", () => {
 			review = withheldReview(review, "UNAVAILABLE");
 			await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS);
 			await waitFor(
-				() => expect(screen.queryByRole("group", { name: "How this came about" })).toBeNull(),
+				() => expect(screen.queryByRole("group", { name: "Review trace" })).toBeNull(),
 				ROUTE_RENDER_WAIT,
 			);
 		} finally {
@@ -830,7 +826,7 @@ describe("the way to a review an accepted ask created", () => {
 		assert(button !== undefined);
 		await userEvent.click(button);
 		await screen.findByText(budgetSpent, undefined, ROUTE_RENDER_WAIT);
-		screen.getByText("We could not request the review");
+		screen.getByText("Couldn’t request the review");
 		expect(screen.queryByRole("note")).toBeNull();
 
 		await waitFor(() => expect(button.getAttribute("aria-disabled")).toBeNull());
@@ -940,7 +936,7 @@ describe("the way to a review an accepted ask created", () => {
 
 		await askFrom(back, "Request another review");
 		await waitFor(() => expect(bodies).toHaveLength(4), ROUTE_RENDER_WAIT);
-		await screen.findByText("We could not request the review", undefined, ROUTE_RENDER_WAIT);
+		await screen.findByText("Couldn’t request the review", undefined, ROUTE_RENDER_WAIT);
 		expect(within(back).queryByRole("note")).toBeNull();
 		expect(region.textContent).toBe("");
 	});
@@ -965,7 +961,7 @@ describe("the way to a review an accepted ask created", () => {
 		const sheet = await screen.findByRole("dialog", { name: sheetName }, ROUTE_RENDER_WAIT);
 		await askFrom(sheet, "Request review");
 
-		await screen.findByText("We could not load this work", undefined, ROUTE_RENDER_WAIT);
+		await screen.findByText("Couldn’t load this work", undefined, ROUTE_RENDER_WAIT);
 		expect(front(router)).toStrictEqual([`item:${base.item.id}`]);
 		await userEvent.click(
 			within(screen.getByRole("note")).getByRole("link", { name: "View requested review" }),

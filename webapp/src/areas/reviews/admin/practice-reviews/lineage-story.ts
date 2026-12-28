@@ -29,7 +29,7 @@ export interface ReviewStepState {
 }
 
 export const ASSESSED_NOTHING = {
-	QUEUED: "The review has not started, so it has recorded nothing yet.",
+	QUEUED: "The review hasn’t started yet.",
 	RUNNING: "The review finishes its practice checks before recording results here.",
 	COMPLETE: "The review ran to the end and recorded no result.",
 	PARTIAL: "The review closed before it recorded a result.",
@@ -62,7 +62,7 @@ export function reviewStepState(
 		// Withheld practices have reasons, not results; an empty result list must preserve that distinction.
 		assessedNothing:
 			withheld > 0
-				? `${countOf(withheld, "practice was", "practices were")} withheld with a recorded reason, so no result stands for ${withheld === 1 ? "it" : "them"}.`
+				? `${countOf(withheld, "practice was", "practices were")} withheld. The review recorded a reason instead of a result for ${withheld === 1 ? "it" : "them"}.`
 				: definitionFor(ASSESSED_NOTHING, review.status, "This review has recorded no result."),
 	};
 }
@@ -107,7 +107,7 @@ export interface RailStage {
  * unknown one, so the words hold for both and never say that a record is gone.
  */
 export const TRACE_COVERS =
-	"You can trace operational reviews. Personal reviews stay off this trace, and so do trials that another admin started.";
+	"You can trace operational reviews. Personal reviews and trials started by other admins are private.";
 
 /** The siblings the simple story folds into one line. */
 export interface StorySiblings {

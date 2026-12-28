@@ -217,7 +217,7 @@ describe("traceBottleneck for the review itself", () => {
 	it("says a failed review without a known reason plainly", () => {
 		const { lineage } = lineageStateCase("failed");
 		expect(traceBottleneck(lineage, REVIEW, undefined, NOW).text).toBe(
-			"It stopped on an error. The error is not recorded here.",
+			"It stopped on an error. The error isn’t recorded here.",
 		);
 	});
 
@@ -382,9 +382,9 @@ describe("traceBottleneck for feedback on its way", () => {
 	it.each([
 		[
 			"ON_WORK",
-			"It may have appeared, but that was never confirmed, so it does not count as delivered.",
+			"It may have appeared, but that was never confirmed, so it doesn’t count as delivered.",
 		],
-		["CONVERSATION", "The conversation linked this feedback, but its appearance was not recorded."],
+		["CONVERSATION", "The conversation linked this feedback, but its appearance wasn’t recorded."],
 	] as const)("words an unconfirmed piece for %s by its destination", (destination, text) => {
 		const { lineage } = lineageStateCase("state-unconfirmed");
 		const piece = withFeedback(lineage, STATE_FEEDBACK_ID, { destination });
@@ -399,7 +399,7 @@ describe("traceBottleneck for feedback on its way", () => {
 		const chat = withFeedback(lineage, STATE_FEEDBACK_ID, { destination: "CONVERSATION" });
 		const both = withSecondPiece(chat, STATE_FEEDBACK_ID, { destination: "ON_WORK" });
 		expect(traceBottleneck(both, REVIEW, review, NOW).text).toBe(
-			"It may have appeared, but that was never confirmed, so it does not count as delivered.",
+			"It may have appeared, but that was never confirmed, so it doesn’t count as delivered.",
 		);
 	});
 });

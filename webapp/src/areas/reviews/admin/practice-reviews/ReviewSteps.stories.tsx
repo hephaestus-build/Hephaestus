@@ -49,6 +49,6 @@ export const Unavailable = meta.story({
 		state: { status: "error", error: new Error("Unavailable"), onRetry: fn(), pending: false },
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("We could not load the steps")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t load the steps")).toBeVisible();
 	},
 });

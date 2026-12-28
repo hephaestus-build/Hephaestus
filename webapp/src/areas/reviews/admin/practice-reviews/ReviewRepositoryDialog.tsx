@@ -108,7 +108,7 @@ function ReviewRepositoryForm({
 								<FieldTitle>Repository</FieldTitle>
 								<QueryErrorAlert
 									error={repositories.error}
-									title="We could not load repositories"
+									title="Couldn’t load repositories"
 									pending={repositories.pending}
 									onRetry={repositories.onRetry}
 								/>
@@ -137,7 +137,7 @@ function ReviewRepositoryForm({
 						)}
 						{repositories.status === "ready" && options.length === 0 && (
 							<FieldDescription>
-								This workspace monitors no repositories yet. Add one in{" "}
+								No repositories are monitored in this workspace. Add one in{" "}
 								<InlineLink
 									render={
 										<Link to="/w/$workspaceSlug/admin/integrations" params={{ workspaceSlug }} />
@@ -162,7 +162,7 @@ function ReviewRepositoryForm({
 						/>
 						<FieldDescription>
 							{budgetError === null
-								? `The review stops when it has spent ${formatCapUsd(Number(budget))}. Its report keeps what it recorded until then.`
+								? `The review stops at ${formatCapUsd(Number(budget))}. The report includes results recorded up to that point.`
 								: "Set this review’s spending limit for AI models."}
 						</FieldDescription>
 						{shownBudgetError !== null && <FieldError match>{shownBudgetError}</FieldError>}
@@ -171,7 +171,7 @@ function ReviewRepositoryForm({
 				{error !== undefined && (
 					<Alert variant="destructive">
 						<AlertCircleIcon />
-						<AlertTitle>We could not start the review</AlertTitle>
+						<AlertTitle>Couldn’t start the review</AlertTitle>
 						<AlertDescription>{error}</AlertDescription>
 					</Alert>
 				)}

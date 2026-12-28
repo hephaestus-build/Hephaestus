@@ -69,7 +69,7 @@ export const Complete = meta.story({
 		await expect(canvas.queryByRole("button", { name: "Complete" })).not.toBeInTheDocument();
 		await expect(canvas.queryByRole("link", { name: /^#1423/u })).not.toBeInTheDocument();
 		canvas.getByText("Event");
-		await expect(canvas.getByText(/^Took /u)).toBeVisible();
+		await expect(canvas.getByText(/^Duration /u)).toBeVisible();
 		await expect(canvas.queryByText("Failed")).toBeNull();
 		await expect(
 			levelsOpenedBy(canvas.getByRole("link", { name: /^Open review of #1423,/u })),

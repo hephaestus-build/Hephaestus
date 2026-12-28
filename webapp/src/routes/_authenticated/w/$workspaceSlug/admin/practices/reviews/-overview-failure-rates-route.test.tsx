@@ -75,7 +75,7 @@ describe("the overview's failure rates", () => {
 
 		const delivery = await screen.findByRole("list", { name: "Delivery" }, ROUTE_RENDER_WAIT);
 		await within(delivery).findByText(
-			"The feedback breakdown is not shown for this range.",
+			"The feedback breakdown isn’t shown for this range.",
 			undefined,
 			ROUTE_RENDER_WAIT,
 		);

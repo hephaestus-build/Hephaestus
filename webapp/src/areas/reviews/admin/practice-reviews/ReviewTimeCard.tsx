@@ -70,7 +70,7 @@ export function ReviewTimeCard({
 		body = (
 			<QueryErrorAlert
 				error={state.error}
-				title="We could not load the review time"
+				title="Couldn’t load the review time"
 				pending={state.pending}
 				onRetry={state.onRetry}
 			/>
@@ -234,7 +234,7 @@ function TimeFigures({
 		return (
 			<p className={OVERVIEW_TYPE.empty}>
 				{withheld
-					? "Review time is not shown for this range."
+					? "Review time isn’t shown for this range."
 					: `No measured review time ${during}.`}
 			</p>
 		);
@@ -246,7 +246,7 @@ function TimeFigures({
 			{showCommentTimes && typical.until === "end" && (
 				<p className={OVERVIEW_TYPE.empty}>
 					{timing.total.count === null
-						? "Time to a comment on the work is not shown for this range."
+						? "Time to a comment on the work isn’t shown for this range."
 						: `No measured time to a comment on the work ${during}.`}
 				</p>
 			)}
@@ -296,7 +296,7 @@ function finishedFigure(workspaceSlug: string, { state, list }: FinishedInRange)
 	let term = "finished";
 	if (state.status === "error") {
 		value = null;
-		term = "Finished reviews could not be loaded";
+		term = "Finished reviews couldn’t be loaded";
 	} else if (state.status === "loading") {
 		value = <Skeleton className="h-5 w-8" />;
 	} else {

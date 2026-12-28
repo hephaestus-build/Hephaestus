@@ -203,10 +203,8 @@ export const NoReviewsYet = meta.story({
 	render: (args) => <ReviewsPage {...args} />,
 	play: async ({ canvas }) => {
 		await canvas.findByText("No reviews yet");
-		canvas.getByText("An event on the work, a recurring check or a request can start a review.");
-		await expect(
-			canvas.queryByRole("button", { name: "Clear all filters" }),
-		).not.toBeInTheDocument();
+		canvas.getByText("Project events, scheduled checks and review requests can start reviews.");
+		await expect(canvas.queryByRole("button", { name: "Clear filters" })).not.toBeInTheDocument();
 	},
 });
 
@@ -217,11 +215,9 @@ export const NoReviewsMatch = meta.story({
 	play: async ({ canvas }) => {
 		await canvas.findByText("No reviews match these filters");
 		await expect(
-			canvas.queryByText(
-				"An event on the work, a recurring check or a request can start a review.",
-			),
+			canvas.queryByText("Project events, scheduled checks and review requests can start reviews."),
 		).toBeNull();
-		canvas.getByRole("button", { name: "Clear all filters" });
+		canvas.getByRole("button", { name: "Clear filters" });
 	},
 });
 
@@ -237,7 +233,7 @@ export const LoadFailed = meta.story({
 	parameters: { chromatic: { viewports: [1440] } },
 	render: (args) => <ReviewsPage {...args} />,
 	play: async ({ canvas, userEvent }) => {
-		await canvas.findByText("We could not load reviews");
+		await canvas.findByText("Couldn’t load reviews");
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
 		await expect(retryReviews).toHaveBeenCalled();
 	},

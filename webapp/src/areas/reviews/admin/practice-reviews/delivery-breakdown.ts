@@ -67,7 +67,7 @@ export function deliveredByLocation(counts: DeliveredCounts, scope: OutcomeScope
 				...DELIVERY_STATE_DEFS.UNCONFIRMED,
 				label: "Partly delivered",
 				description:
-					"Part of this feedback appeared on the work. Another part failed or is not confirmed.",
+					"Part of this feedback appeared on the work. Another part failed or isn’t confirmed.",
 			},
 			count: counts.partlyDelivered,
 			...(counts.partlyDelivered === null

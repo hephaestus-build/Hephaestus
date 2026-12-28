@@ -48,7 +48,7 @@ export function FileCoverageTree({
 		return (
 			<QueryErrorAlert
 				error={state.error}
-				title="We could not load the files this review covered"
+				title="Couldn’t load the files this review covered"
 				pending={state.pending}
 				onRetry={state.onRetry}
 			/>
@@ -182,7 +182,7 @@ function ExcludedFiles({ coverage }: { coverage: ReviewFileCoverage }) {
 	if (coverage.excluded === null) {
 		return (
 			<p className="text-sm text-muted-foreground">
-				This review does not list the files it left out.
+				This review doesn’t list the files it left out.
 			</p>
 		);
 	}

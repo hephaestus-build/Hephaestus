@@ -127,9 +127,7 @@ export const Default = meta.story({
 				level: 2,
 			}),
 		).toBeVisible();
-		await expect(
-			panel.queryByRole("group", { name: "How this came about" }),
-		).not.toBeInTheDocument();
+		await expect(panel.queryByRole("group", { name: "Review trace" })).not.toBeInTheDocument();
 		const links = panel.queryAllByRole("link");
 		// A sheet links its own relatives: its review, its problems and its feedback. A reference with nowhere
 		// to go has no address.
@@ -506,7 +504,7 @@ export const MarkedIncorrect = meta.story({
 		const popover = await screen.findByRole("dialog", { name: "Remove the incorrect mark" });
 		await expectSettledVisible(
 			within(popover).getByText(
-				"The result counts again. A comment that left the work because of the mark does not come back by itself.",
+				"The result counts again. Removed comments won’t be reposted automatically.",
 			),
 		);
 		const reason = within(popover).getByRole("textbox", { name: "Reason" });
@@ -560,7 +558,7 @@ export const Loading = meta.story({
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.getByRole("heading", { level: 2 })).toHaveAccessibleName("Loading result");
 		panel.getByRole("button", { name: "Practice reviews" });
-		await expect(panel.queryByText("We could not load this result")).not.toBeInTheDocument();
+		await expect(panel.queryByText("Couldn’t load this result")).not.toBeInTheDocument();
 		await expect(panel.queryByRole("button", { name: "Mark incorrect" })).not.toBeInTheDocument();
 	},
 });
@@ -576,7 +574,7 @@ export const LoadFailed = meta.story({
 	},
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		await expect(panel.getByText("We could not load this result")).toBeVisible();
+		await expect(panel.getByText("Couldn’t load this result")).toBeVisible();
 		await expect(screen.getByRole("dialog")).toHaveAccessibleName("Result");
 		await expect(panel.queryByRole("button", { name: "Mark incorrect" })).not.toBeInTheDocument();
 		await expect(panel.getByRole("button", { name: "Retry" })).toBeEnabled();
@@ -682,7 +680,7 @@ export const HiddenProblemEvidence = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		panel.getAllByText(
-			"Quoted evidence is hidden because access to its sources could not be verified.",
+			"Quoted evidence is hidden because access to its sources couldn’t be verified.",
 		);
 		await expect(panel.queryByText(/Nothing was quoted/u)).not.toBeInTheDocument();
 	},

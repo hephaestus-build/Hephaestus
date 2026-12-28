@@ -21,7 +21,7 @@ export const FEEDBACK_DECISION_DEFS: StatusDefs<FeedbackDecisionAction> = {
 		icon: EyeIcon,
 		badgeVariant: "secondary",
 		description:
-			"A workspace admin restored withdrawn feedback. It is sent again only after every check passes.",
+			"A workspace admin restored withdrawn feedback. It’s sent again only after every check passes.",
 	},
 };
 

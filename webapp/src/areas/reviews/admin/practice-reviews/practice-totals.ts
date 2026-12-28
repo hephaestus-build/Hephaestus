@@ -146,7 +146,7 @@ export function practiceTotalsNotes(totals: PracticeTotals): string[] {
 		);
 	if (difference !== undefined) {
 		notes.push(
-			`${difference} A piece about several practices counts in the row of each. A piece about no practice counts in none.`,
+			`${difference} Feedback counts once for each practice it covers. Feedback unrelated to a practice doesn’t count in any row.`,
 		);
 	}
 	return notes;

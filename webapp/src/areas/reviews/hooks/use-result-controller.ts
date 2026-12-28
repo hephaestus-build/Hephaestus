@@ -48,7 +48,7 @@ export function useResultController(
 	const settled = {
 		onError: (error: unknown) => {
 			void resultQuery.refetch();
-			toast.error("We could not change this result", { description: problemDetailOf(error) });
+			toast.error("Couldn’t change this result", { description: problemDetailOf(error) });
 		},
 	};
 	const mark = useMutation({

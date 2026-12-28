@@ -172,15 +172,10 @@ export function traceSpans(
 			detail?.startedBy?.occurredAt,
 			review.createdAt,
 		),
-		span(
-			"queue",
-			"From when the review was asked for to when its first attempt started",
-			review.createdAt,
-			pickedUp,
-		),
+		span("queue", "Time from the review request to the first attempt", review.createdAt, pickedUp),
 		span(
 			"run",
-			"From the first attempt's start to when all recorded attempts ended",
+			"Time from the first attempt’s start to the end of all recorded attempts",
 			pickedUp,
 			invocationCompletedAt(detail?.runtime?.jobs ?? []),
 		),
@@ -243,7 +238,7 @@ export function feedbackLoss(feedback: ReviewBoundFeedback): FeedbackLoss | unde
 			return {
 				title: "Replaced",
 				text: "Newer feedback replaced it.",
-				short: "newer feedback took its place",
+				short: "newer feedback replaced it",
 				tone: "secondary",
 			};
 		}
@@ -319,7 +314,7 @@ function reviewBottleneck(
 				kind: "failed",
 				stage: "review",
 				title: timedOut ? "Review timed out" : "Review failed",
-				text: `${error ?? because ?? "It stopped on an error. The error is not recorded here."}${tries}`,
+				text: `${error ?? because ?? "It stopped on an error. The error isn’t recorded here."}${tries}`,
 				tone: "destructive",
 				icon: timedOut ? TimerOffIcon : CircleAlertIcon,
 			};
@@ -366,13 +361,13 @@ function reviewBottleneck(
 					(job) => job.processingStatus === "NONE" || job.processingStatus === "PENDING",
 				);
 				let title = "Review still open";
-				let text = "The recorded attempts ended; this review has not closed.";
+				let text = "The recorded attempts ended; this review hasn’t closed.";
 				if (failed) {
 					title = REVIEW_JOB_PROCESSING_DEFS.FAILED.label;
 					text = `${REVIEW_JOB_PROCESSING_DEFS.FAILED.description} The review remains open.`;
 				} else if (pending) {
 					title = "Awaiting finalization";
-					text = "The recorded attempts ended; the server has not finalized this review.";
+					text = "The recorded attempts ended. The server hasn’t finalized this review yet.";
 				}
 				return {
 					kind: "waiting",
@@ -466,7 +461,7 @@ function waitBottleneck(
 			kind: "waiting",
 			stage: "feedback",
 			title: "Awaiting approval",
-			text: "It waited for a workspace admin to approve it. Approve first has ended, so nothing decides it now.",
+			text: "This feedback required a workspace admin’s approval. The Approve first mode ended before approval.",
 			tone: "warning",
 			icon: HourglassIcon,
 		};
@@ -477,7 +472,7 @@ function waitBottleneck(
 			kind: "waiting",
 			stage: "feedback",
 			title: "Waiting for a conversation",
-			text: "It reaches the developer only when they next talk with Hephaestus.",
+			text: "The developer gets this feedback the next time they talk to Hephaestus.",
 			tone: "secondary",
 			icon: HourglassIcon,
 		};
@@ -487,7 +482,7 @@ function waitBottleneck(
 			kind: "waiting",
 			stage: "feedback",
 			title: "Not sent yet",
-			text: "It is ready and not delivered yet.",
+			text: "Ready for delivery",
 			tone: "secondary",
 			icon: HourglassIcon,
 		};
@@ -571,7 +566,7 @@ export function traceBottleneck(
 			kind: "none",
 			stage: "review",
 			title: "Several reviews",
-			text: "Open one to see where its time went.",
+			text: "Open a review to see the time spent at each stage.",
 			tone: "outline",
 			icon: CircleSlashIcon,
 		};
@@ -581,7 +576,7 @@ export function traceBottleneck(
 			kind: "none",
 			stage: "review",
 			title: "Not known",
-			text: "This trace lists no review, so it cannot tell where time went.",
+			text: "This trace lists no review, so it can’t tell where time went.",
 			tone: "outline",
 			icon: CircleSlashIcon,
 		};
@@ -611,7 +606,7 @@ const SLOW_TITLE: Record<MeasuredSpanKind, string> = {
 };
 
 const SLOW_TEXT: Record<MeasuredSpanKind, (duration: string) => string> = {
-	asked: (duration) => `The review was asked for ${duration} after the event that started it.`,
+	asked: (duration) => `The review was requested ${duration} after the event.`,
 	queue: (duration) => `The review waited ${duration} in the queue for capacity.`,
 	run: (duration) => `The review ran for ${duration}.`,
 	delivery: (duration) => `The first listed delivery came ${duration} after the review finished.`,

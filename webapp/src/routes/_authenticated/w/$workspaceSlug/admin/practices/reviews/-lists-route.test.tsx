@@ -480,7 +480,7 @@ describe("practice review list routes", () => {
 		await screen.findByText("No feedback matches these filters", undefined, ROUTE_RENDER_WAIT);
 
 		expect(values(feedbackUrls.at(-1), "practiceSlug")).toStrictEqual(["thin-controllers"]);
-		screen.getByText(/Feedback from personal reviews stays off this list/u);
+		screen.getByText(/Filtering by practice or group excludes feedback from personal reviews/u);
 	});
 
 	it.each(["practiceSlug", "groupSlug"])(
@@ -494,7 +494,11 @@ describe("practice review list routes", () => {
 			await screen.findByText("No feedback matches these filters", undefined, ROUTE_RENDER_WAIT);
 
 			expect(values(feedbackUrls.at(-1), filter)).toStrictEqual([]);
-			expect(screen.queryByText(/Feedback from personal reviews stays off this list/u)).toBeNull();
+			expect(
+				screen.queryByText(
+					/Filtering by practice or group excludes feedback from personal reviews/u,
+				),
+			).toBeNull();
 		},
 	);
 

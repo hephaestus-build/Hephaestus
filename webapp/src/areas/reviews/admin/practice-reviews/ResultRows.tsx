@@ -57,12 +57,12 @@ export const RESULT_COLUMNS: readonly RecordTableColumn[] = [
 ];
 
 const RESULT_WORDS: RecordResultsWords = {
-	errorTitle: "We could not load results",
+	errorTitle: "Couldn’t load results",
 	icon: ScanSearchIcon,
 	emptyTitle: "No results listed",
 	filteredTitle: "No results match these filters",
 	emptyDescription:
-		"You can see results from operational reviews. Personal reviews stay off this list.",
+		"This list includes results from operational reviews only. Personal reviews are private.",
 	filteredNote: "Personal reviews stay off this list.",
 };
 

@@ -142,7 +142,7 @@ function kindLabel(review: ReviewDetail): string {
 	return `Review of the ${itemKindNoun(review.item.kind, 1, review.item.provider)}`;
 }
 
-export const JOBS_EXPIRED = "Details of its jobs are no longer available.";
+export const JOBS_EXPIRED = "Job details are no longer available.";
 
 /** "9 min" between two times, or undefined while either is missing or they are out of order. */
 function between(from: Date | null | undefined, to: Date | null | undefined): string | undefined {
@@ -224,7 +224,7 @@ export function ReviewLevel({
 							{requestOutcome}
 							<QueryErrorAlert
 								error={state.error}
-								title="We could not load this review"
+								title="Couldn’t load this review"
 								pending={state.pending}
 								onRetry={state.onRetry}
 							/>
@@ -244,7 +244,7 @@ export function ReviewLevel({
 			<DrawerBody className="flex flex-col gap-8 pt-2">
 				{refreshFailure !== undefined && (
 					<QueryErrorAlert
-						title="We could not refresh this review. It shows the last known state."
+						title="Couldn’t refresh this review. It shows the last known state."
 						{...refreshFailure}
 					/>
 				)}
@@ -666,7 +666,7 @@ export function reviewHistory(review: ReviewDetail, trace?: ReviewTrace): SheetE
 				utcDay,
 				at: job.availableAt,
 				title: "Retry due",
-				detail: `${attemptLabel(job.attempt)} waits until then after an earlier attempt ended.`,
+				detail: `${attemptLabel(job.attempt)} is scheduled for then because an earlier attempt ended.`,
 			});
 		}
 	}
@@ -895,7 +895,7 @@ function callFacts(usage: ReviewUsage, pending: boolean): TechnicalFact[] {
 	}
 	const writtenTokens =
 		reasoning > 0
-			? `${formatOptionalNumber(outputTokens)} (${formatOptionalNumber(reasoning)} of it reasoning)`
+			? `${formatOptionalNumber(outputTokens)} (including ${formatOptionalNumber(reasoning)} reasoning tokens)`
 			: formatOptionalNumber(outputTokens);
 	return [
 		{ label: "Review model calls", value: formatOptionalNumber(calls) },
@@ -926,7 +926,7 @@ function GeneratedPaths({ review }: { review: ReviewDetail }) {
 				<p className="text-muted-foreground">
 					{hasText(generatedPaths.reason)
 						? generatedPaths.reason
-						: "Generated paths were not checked for this review."}
+						: "Generated paths weren’t checked for this review."}
 				</p>
 			) : (
 				<>
@@ -1004,7 +1004,7 @@ function ReviewFeedbackChecks({ state }: { state: PanelState<{ checks: FeedbackC
 			{state.status === "error" && (
 				<QueryErrorAlert
 					error={state.error}
-					title="We could not load the feedback checks"
+					title="Couldn’t load the feedback checks"
 					pending={state.pending}
 					onRetry={state.onRetry}
 				/>

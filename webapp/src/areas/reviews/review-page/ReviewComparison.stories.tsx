@@ -55,6 +55,6 @@ export const UnknownPeople = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByText("Now met")).toBeNull();
-		await expect(canvas.getAllByText("Results cannot be paired")).toHaveLength(2);
+		await expect(canvas.getAllByText("Results can’t be paired")).toHaveLength(2);
 	},
 });

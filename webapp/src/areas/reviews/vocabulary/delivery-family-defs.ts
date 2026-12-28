@@ -32,13 +32,10 @@ function familyDef(family: DeliveryFamily, description: string): StatusDef {
 }
 
 export const DELIVERY_FAMILY_DEFS: StatusDefs<DeliveryFamily> = {
-	READY: familyDef(
-		"READY",
-		"Composed and waiting for the moment that delivers it, which differs by destination.",
-	),
+	READY: familyDef("READY", "Ready for delivery. Timing depends on the destination."),
 	DELIVERED: familyDef(
 		"DELIVERED",
-		"It reached the developer at its destination. Its copy counts say whether every copy landed.",
+		"Delivered. Check the copy counts to see whether every copy was delivered.",
 	),
 	UNCONFIRMED: familyDef(
 		"UNCONFIRMED",
@@ -48,5 +45,5 @@ export const DELIVERY_FAMILY_DEFS: StatusDefs<DeliveryFamily> = {
 		"WITHHELD",
 		"Deliberately not sent: a delivery check held it back, a workspace admin rejected it, or newer feedback replaced it.",
 	),
-	FAILED: familyDef("FAILED", "Sending was attempted and did not succeed."),
+	FAILED: familyDef("FAILED", "Sending was attempted and didn’t succeed."),
 };

@@ -62,7 +62,7 @@ export const Default = meta.story({
 		await expect(canvas.getAllByRole("link")).toHaveLength(reviewFeedback.length * 2);
 		// A withheld row says why in the words the "Why withheld" filter offers, and its precise reason
 		// on hover.
-		await expect(canvas.getAllByText("The work moved on").length).toBeGreaterThan(0);
+		await expect(canvas.getAllByText("Too late to send").length).toBeGreaterThan(0);
 		await expect(canvas.getAllByText("Already answered")).toHaveLength(2);
 		canvas.getByTitle("The work was already merged, so a note on it would arrive too late.");
 		await expect(canvas.getAllByTitle("The recipient already answered.")).toHaveLength(2);
@@ -329,7 +329,7 @@ export const FilteredToNothing = meta.story({
 	args: { state: { status: "empty", filtered: true, onClearFilters: clearFilters } },
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Clear all filters" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Clear filters" }));
 		await expect(clearFilters).toHaveBeenCalled();
 	},
 });
@@ -345,7 +345,7 @@ export const LoadFailed = meta.story({
 	},
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas, userEvent }) => {
-		await canvas.findByText("We could not load feedback");
+		await canvas.findByText("Couldn’t load feedback");
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
 		await expect(retry).toHaveBeenCalled();
 	},

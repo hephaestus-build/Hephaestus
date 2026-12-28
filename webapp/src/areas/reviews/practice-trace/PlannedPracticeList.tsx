@@ -89,7 +89,7 @@ export function PlannedPracticeList({ practices, ...links }: PlannedPracticeList
 			</div>
 			<p className="text-xs text-pretty text-muted-foreground">
 				{practices.some((practice) => practice.status === "WITHHELD") &&
-					"Withheld here means that Hephaestus did not review the practice. It says nothing about feedback. "}
+					"Here, “Withheld” means Hephaestus didn’t review the practice. Feedback delivery is tracked separately. "}
 				{practices.some((practice) => practice.results === null) && PERSONAL_OUTCOMES}
 			</p>
 		</div>

@@ -382,7 +382,7 @@ function ReviewStep({
 				<div className="px-1.5 py-1">
 					<p className="font-medium">{several ? "Several reviews" : "No review listed"}</p>
 					<p className="text-muted-foreground">
-						{several ? "Open one to see what it did." : TRACE_COVERS}
+						{several ? "Open a review to see its results." : TRACE_COVERS}
 					</p>
 				</div>
 			</Step>

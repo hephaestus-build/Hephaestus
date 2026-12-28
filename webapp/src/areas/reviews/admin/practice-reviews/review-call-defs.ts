@@ -13,7 +13,7 @@ export const WAITING_CALL: StatusDef = {
 	label: "Waiting",
 	icon: ClockIcon,
 	badgeVariant: "outline",
-	description: "The call was requested and has yet to start.",
+	description: "The call was requested but hasn’t started.",
 };
 
 export const REVIEW_CALL_STATE_DEFS: StatusDefs<Call["status"]> = {

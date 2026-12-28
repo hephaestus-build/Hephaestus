@@ -110,7 +110,7 @@ export const Versions = meta.story({
 		history.getByText("Changed: Guidance.");
 		history.getByText("Changed: Review criteria, Reads.");
 		// Only the version that changed what a review checks says so.
-		await expect(history.getAllByText(/What a review checks changed/u)).toHaveLength(1);
+		await expect(history.getAllByText(/The review criteria changed/u)).toHaveLength(1);
 		panel.getByText("Current version");
 	},
 });
@@ -195,7 +195,7 @@ export const FoldedVersionsFail = meta.story({
 			</InLevelStack>,
 		);
 		panel = within(await settledDrawerPanel());
-		await expect(panel.getByText("We could not load the versions of this practice")).toBeVisible();
+		await expect(panel.getByText("Couldn’t load the versions of this practice")).toBeVisible();
 		await expect(panel.getByRole("button", { name: "Retry" })).toBeVisible();
 		await expect(panel.getByRole("button", { name: "Retry" })).toBeEnabled();
 		await mount(

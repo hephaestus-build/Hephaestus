@@ -14,13 +14,13 @@ export const REVIEW_STEP_STATE_DEFS: StatusDefs<ReviewStepState> = {
 		label: "Running",
 		icon: LoaderIcon,
 		badgeVariant: "secondary",
-		description: "The step has started and has not ended yet.",
+		description: "The step is in progress.",
 	},
 	SUCCEEDED: {
 		label: "Done",
 		icon: CircleCheckIcon,
 		badgeVariant: "success",
-		description: "The step ran to its end.",
+		description: "The step finished.",
 	},
 	FAILED: {
 		label: "Failed",
@@ -50,15 +50,15 @@ export const REVIEW_STEP_KIND_LABELS: Record<ReviewStepKind, string> = {
 };
 
 export const REVIEW_STEP_REASON_SENTENCES: Record<ReviewStepReason, string> = {
-	READ_DENIED: "The step was not allowed to read what it asked for.",
-	SOURCE_UNAVAILABLE: "What the step asked for was not available.",
+	READ_DENIED: "The step didn’t have permission to read the requested data.",
+	SOURCE_UNAVAILABLE: "The requested data was unavailable.",
 	TIMED_OUT: "The step ran past its time limit.",
 	MODEL_FAILED: "The model gave no answer that the step could use.",
 	LIMIT: "The step reached a limit.",
-	INVALID_OUTPUT: "The step gave back something that Hephaestus cannot store.",
+	INVALID_OUTPUT: "The step gave back something that Hephaestus can’t store.",
 	PROGRAM_FAILED: "The review program failed in this step.",
-	CALL_UNKNOWN: "Hephaestus could not confirm a model call after a retry.",
+	CALL_UNKNOWN: "Couldn’t confirm a model call after a retry.",
 };
 
 /** For a reason that a newer server sends. */
-export const UNKNOWN_STEP_REASON = "Hephaestus recorded a reason that this page does not know yet.";
+export const UNKNOWN_STEP_REASON = "Hephaestus recorded a reason that this page doesn’t know yet.";

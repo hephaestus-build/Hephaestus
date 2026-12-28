@@ -173,7 +173,7 @@ export function FeedbackLevel({
 					{state.status === "error" ? (
 						<QueryErrorAlert
 							error={state.error}
-							title="We could not load this feedback"
+							title="Couldn’t load this feedback"
 							pending={state.pending}
 							onRetry={state.onRetry}
 						/>

@@ -174,8 +174,8 @@ export function feedbackLocation(
 /** Where feedback went when this build does not know its destination. It reads after a verb. */
 export const UNKNOWN_LOCATION_DEF: StatusDef = {
 	...UNKNOWN_STATUS_DEF,
-	label: "In a place that this version of Hephaestus does not recognize",
-	description: "This version of Hephaestus does not recognize where this feedback goes.",
+	label: "In a place that this version of Hephaestus doesn’t recognize",
+	description: "This version of Hephaestus doesn’t recognize where this feedback goes.",
 };
 
 /** The words for where feedback went, named as unknown for a destination that this build does not know. */
@@ -226,7 +226,7 @@ export function branchOutcome(
 			def: FEEDBACK_WITHDRAWN_DEF,
 			text: "Withdrawn by an admin",
 			detail: reachedDeveloper(feedback)
-				? `Delivered ${lowerFirst(location.label)}, then taken off them.`
+				? `Delivered ${lowerFirst(location.label)}, then withdrawn.`
 				: "Withdrawn before delivery.",
 			kind: "withheld",
 		};

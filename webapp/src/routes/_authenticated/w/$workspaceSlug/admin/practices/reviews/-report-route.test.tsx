@@ -163,7 +163,7 @@ describe("review report route", () => {
 			ROUTE_RENDER_WAIT,
 		);
 		expect(unconfirmed).toHaveProperty("disabled", true);
-		screen.getByText(/has not confirmed recently that this repository is public/u);
+		screen.getByText(/hasn’t confirmed recently that this repository is public/u);
 		const loaded = reads.report;
 
 		visibility = "PUBLIC";
@@ -181,7 +181,7 @@ describe("review report route", () => {
 				ROUTE_RENDER_WAIT,
 			);
 			expect(reads.report).toBeGreaterThan(loaded);
-			expect(screen.queryByText(/has not confirmed recently/u)).toBeNull();
+			expect(screen.queryByText(/hasn’t confirmed recently/u)).toBeNull();
 		} finally {
 			focusManager.setFocused(undefined);
 		}
@@ -253,7 +253,7 @@ describe("review report route", () => {
 		await within(absent).findByText("The upload ignores the server refusal.");
 		expect(within(absent).queryByText("A failed upload is logged and then ignored.")).toBeNull();
 		within(absent).getByText("Now met");
-		within(absent).getByText(/That alone does not prove a fix\./u);
+		within(absent).getByText(/That alone doesn’t prove a fix\./u);
 
 		await user.click(screen.getByRole("radio", { name: "Updated (0)" }));
 		await screen.findByText("No problems match this filter");
@@ -289,7 +289,7 @@ describe("review report route", () => {
 		[
 			"a changed review method",
 			{ comparison: "METHOD_CHANGED" },
-			"The review method changed. This review cannot show which problems were fixed.",
+			"The review method changed. This review can’t show which problems were fixed.",
 		],
 		[
 			"an incomplete listing",
@@ -298,7 +298,7 @@ describe("review report route", () => {
 				listingComplete: false,
 				removalGuard: { state: "INCOMPLETE_LISTING", previousFiles: 3, wouldRemove: 0 },
 			},
-			"Missing files are not counted as fixed.",
+			"Missing files aren’t counted as fixed.",
 		],
 	] as const)("never claims a fix after %s", async (_name, overrides, sentence) => {
 		serveReport({
@@ -380,7 +380,7 @@ describe("review report route", () => {
 		const user = userEvent.setup();
 
 		renderRouteAtWithRouter(REPORT_URL);
-		await screen.findByText("We could not load this report", undefined, ROUTE_RENDER_WAIT);
+		await screen.findByText("Couldn’t load this report", undefined, ROUTE_RENDER_WAIT);
 		report.recover();
 		await user.click(screen.getByRole("button", { name: "Retry" }));
 		await screen.findByRole("heading", { name: "ls1intum/hephaestus" });
@@ -482,7 +482,7 @@ describe("review report SARIF export", () => {
 			await screen.findByRole("button", { name: "Export SARIF" }, ROUTE_RENDER_WAIT),
 		);
 
-		await screen.findByText("We could not export the SARIF file");
+		await screen.findByText("Couldn’t export the SARIF file");
 		screen.getByText("This review's details are past their retention.");
 		expect(downloads).toHaveLength(0);
 		screen.getByRole("heading", { name: "ls1intum/hephaestus" });

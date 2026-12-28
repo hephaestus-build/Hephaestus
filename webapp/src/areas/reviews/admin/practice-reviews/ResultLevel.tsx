@@ -64,10 +64,11 @@ const WITHHELD_EVIDENCE = "The evidence of this result was withheld.";
 
 const RESULT_END_SENTENCES: Record<NonNullable<ReviewResultDetail["endReason"]>, string> = {
 	REPLACED: "A later review of the same work replaced it.",
-	OUTRANKED: "A review ordered later already held the current result, so this one is history.",
+	OUTRANKED:
+		"A newer review already supplied the current result. This result is in the review history.",
 	WORK_CHANGED: "The work changed after this result.",
 	REPAIRED: "A later review found the work repaired.",
-	REMOVED: "The work it is about was removed.",
+	REMOVED: "The work it’s about was removed.",
 };
 
 export interface ResultLevelProps {
@@ -134,7 +135,7 @@ export function ResultLevel({ nested, path, result: state, marks }: ResultLevelP
 					{state.status === "error" ? (
 						<QueryErrorAlert
 							error={state.error}
-							title="We could not load this result"
+							title="Couldn’t load this result"
 							pending={state.pending}
 							onRetry={state.onRetry}
 						/>
@@ -428,8 +429,8 @@ const MARK_COPY: Record<ResultMarkKind, CorrectionReasonCopy> = {
 		trigger: RESULT_MARK_ACTIONS.INCORRECT,
 		title: "Mark this result incorrect",
 		description:
-			"The review record stays as it was. Its pending feedback stops, and the developer sees your reason next to the result.",
-		placeholder: "What the result got wrong…",
+			"The review record stays unchanged. Pending feedback stops, and the developer sees your reason next to the result.",
+		placeholder: "Describe what’s incorrect",
 	},
 	ACCEPTED: {
 		trigger: RESULT_MARK_ACTIONS.ACCEPTED,
@@ -443,14 +444,13 @@ const REMOVE_COPY: Record<ResultMarkKind, CorrectionReasonCopy> = {
 	INCORRECT: {
 		trigger: REMOVE_MARK_ACTION,
 		title: "Remove the incorrect mark",
-		description:
-			"The result counts again. A comment that left the work because of the mark does not come back by itself.",
+		description: "The result counts again. Removed comments won’t be reposted automatically.",
 		placeholder: "Why the result was right after all…",
 	},
 	ACCEPTED: {
 		trigger: REMOVE_MARK_ACTION,
 		title: "Remove the accepted mark",
-		description: "The result goes back to the open lists. No feedback changes.",
+		description: "The result returns to the open lists. Feedback stays unchanged.",
 		placeholder: "Why the result is no longer accepted…",
 	},
 };
