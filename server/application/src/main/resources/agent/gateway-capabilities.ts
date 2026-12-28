@@ -126,7 +126,7 @@ export async function fetchGatewayInput(
 		signal.throwIfAborted();
 		try {
 			const response = await fetch(endpoint, { headers, signal });
-			if (response.status !== 503 && response.status !== 429) {
+			if (response.status < 500 && response.status !== 429) {
 				return response;
 			}
 			await response.body?.cancel();
@@ -140,6 +140,15 @@ export async function fetchGatewayInput(
 	}
 }
 
+export class GatewayInputRefusedError extends Error {
+	override name = "GatewayInputRefusedError";
+	readonly status: number;
+	constructor(status: number) {
+		super(`Gateway input refused: ${status}`);
+		this.status = status;
+	}
+}
+
 /** What the gateway advertises for this session, refused whole when any field is not as declared. */
 export async function discoverCapabilities(
 	endpoint: string,
@@ -149,7 +158,7 @@ export async function discoverCapabilities(
 	const discovery = await fetchGatewayInput(endpoint, headers, signal);
 	if (!discovery.ok) {
 		await discovery.body?.cancel();
-		throw new Error(`Gateway discovery refused: ${discovery.status}`);
+		throw new GatewayInputRefusedError(discovery.status);
 	}
 	const capabilities: unknown = await discovery.json();
 	if (

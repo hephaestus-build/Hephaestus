@@ -1,186 +1,139 @@
-// A practice is shown, may read through the loop's tools, and may cite only the sources it declares.
-// Pure rules, so a test can call them; pi-runner.ts applies them to each session.
+import { lstat, mkdir, readdir, realpath, symlink } from "node:fs/promises";
 import path from "node:path";
 
-import type { ToolCallEvent, ToolCallEventResult } from "@earendil-works/pi-coding-agent";
+import { z } from "zod";
 
-import { outsideWorkspace } from "./pi-agent-sandbox.ts";
-import { CHANGE_ROOT } from "./pi-change.ts";
-import { DIFF_SOURCE, TREE_SOURCE } from "./work/practice-scripts/kits/scm/sources.ts";
-import { isJsonObject as isRecord } from "./work/practice-scripts/lib/core/json.ts";
+const tree = "scm.repository.tree";
+const repository = "repos/reviewed";
+const manifest = z.object({
+	files: z.array(z.object({ kind: z.string(), file: z.object({ path: z.string() }) })),
+	citableTexts: z.array(z.object({ source: z.string(), stagedPath: z.string() })).default([]),
+});
 
-/** What a session of a practice that declares `declared` may read. */
-export function readableKinds(declared: Iterable<string>): Set<string> {
-	return new Set([...declared, DIFF_SOURCE, TREE_SOURCE]);
-}
-
-export interface DeclaredSources {
-	/**
-	 * The source kinds the practice's session may read: the kinds it declares, and the change and the
-	 * checkout, which every session reaches through Git.
-	 */
-	readable: ReadonlySet<string>;
-	/** The kind of each captured file, by workspace-relative path, as the manifest records it. */
-	fileKinds: ReadonlyMap<string, string>;
-	contextRoot: string;
-	repositoryRoot: string;
-}
-
-/** The kind that owns a workspace-relative path, or undefined for a path that no captured source owns. */
-function kindOf(relative: string, sources: DeclaredSources): string | undefined {
-	const known = sources.fileKinds.get(relative);
-	if (known !== undefined) {
-		return known;
-	}
-	if (relative === `${CHANGE_ROOT}/description.authored.md`) {
-		return sources.fileKinds.get(`${sources.contextRoot}/description.md`);
-	}
-	if (relative.startsWith(`${CHANGE_ROOT}/`)) {
-		return DIFF_SOURCE;
-	}
-	if (relative.startsWith(`${sources.contextRoot}/linked_work_items/`)) {
-		return sources.fileKinds.get(`${sources.contextRoot}/linked_work_items.json`);
-	}
-	return undefined;
-}
-
-function inside(relative: string, root: string): boolean {
-	return root === "" || relative === root || relative.startsWith(`${root}/`);
-}
-
-/** The captured paths, files or directories, whose kind the practice's session may not read. */
-function unreadable(sources: DeclaredSources): string[] {
-	const derived = [
-		[
-			`${CHANGE_ROOT}/description.authored.md`,
-			kindOf(`${CHANGE_ROOT}/description.authored.md`, sources),
-		],
-		[
-			`${sources.contextRoot}/linked_work_items`,
-			sources.fileKinds.get(`${sources.contextRoot}/linked_work_items.json`),
-		],
-	] as const;
-	return [...sources.fileKinds, ...derived]
-		.filter(([, kind]) => kind !== undefined && !sources.readable.has(kind))
-		.map(([owned]) => owned);
-}
-
-/**
- * Why a read or search of `target` is refused for this practice, or undefined when it may run. `target`
- * is the path the tool received, relative to `cwd`.
- * - A listing shows names, not content, so it always runs.
- * - A read of a captured file needs its kind readable. A path that no captured source owns is read.
- * - A search is refused when its target holds a captured file that the practice may not read.
- */
-export function refusedContextRead(
-	tool: "read" | "grep" | "find" | "ls",
-	target: string | undefined,
-	cwd: string,
-	sources: DeclaredSources,
-): string | undefined {
-	if (tool === "ls") {
-		return undefined;
-	}
-	// Pi's tools strip a leading @ from a path; the guard reads the path the tool will open.
-	const given = (target ?? ".").replace(/^@/u, "");
-	const relative = path.relative(cwd, path.resolve(cwd, given));
-	const kind = kindOf(relative, sources);
-	if (kind !== undefined) {
-		if (sources.readable.has(kind)) {
-			return undefined;
+export function capturedFiles(index: unknown) {
+	const { files, citableTexts } = manifest.parse(index);
+	const inventory = new Map<string, string>();
+	for (const { kind, file } of files) {
+		if (inventory.has(file.path)) {
+			throw new Error("The capture manifest lists a file twice");
 		}
-		return `${given} is \`${kind}\`, which this practice does not declare. Read only: ${[...sources.readable].toSorted().join(", ")}.`;
+		inventory.set(file.path, kind);
 	}
-	if (tool === "read" || !unreadable(sources).some((owned) => inside(owned, relative))) {
-		return undefined;
-	}
-	return `${tool} over ${given} would also search captured sources this practice does not declare. Search one of: ${declaredRoots(
-		sources,
-	)
-		.map((root) => `\`${root}\``)
-		.join(", ")}.`;
-}
-
-/** The paths a search for this practice may cover: its declared captured files and the checkout. */
-export function declaredRoots(sources: DeclaredSources): string[] {
-	const files = [...sources.fileKinds]
-		.filter(([, kind]) => sources.readable.has(kind))
-		.map(([file]) => file);
-	const change = sources.readable.has(DIFF_SOURCE) ? [CHANGE_ROOT] : [];
-	return [...new Set([...change, ...files, sources.repositoryRoot])].toSorted();
-}
-
-/** The source kinds a submitted result cites or says it consulted that its session may not read. */
-export function undeclaredCitedKinds(candidate: unknown, readable: ReadonlySet<string>): string[] {
-	const kinds = new Set<string>();
-	const citations = (value: unknown) => {
-		if (!Array.isArray(value)) {
-			return;
+	for (const text of citableTexts) {
+		if (inventory.has(text.stagedPath) && inventory.get(text.stagedPath) !== text.source) {
+			throw new Error("The capture manifest assigns a file to two sources");
 		}
-		for (const citation of value) {
-			if (isRecord(citation) && typeof citation.sourceKind === "string") {
-				kinds.add(citation.sourceKind);
+		inventory.set(text.stagedPath, text.source);
+	}
+	return inventory;
+}
+
+function relativePath(value: string) {
+	const target = value.replace(/^@/u, "").replace(/^\.\//u, "").replace(/\/$/u, "");
+	if (target === "" || target === ".") {
+		return ".";
+	}
+	if (
+		/[\\\p{Cc}]/u.test(target) ||
+		target
+			.split("/")
+			.some((part) => part === "" || part === "." || part === ".." || part === ".git")
+	) {
+		throw new Error("Use a relative path from the captured work");
+	}
+	return target;
+}
+
+async function* treeFiles(root: string, directory: string): AsyncGenerator<string> {
+	for (const entry of await readdir(path.join(root, directory), { withFileTypes: true })) {
+		const file = `${directory}/${entry.name}`;
+		if (entry.name === ".git" || /[\\\p{Cc}]/u.test(entry.name)) {
+			continue;
+		}
+		if (entry.isDirectory()) {
+			yield* treeFiles(root, file);
+		} else if (entry.isFile()) {
+			yield file;
+		}
+	}
+}
+
+/** The tool inventory is a subset of the server's capture, with no links or Git internals. */
+export async function declaredFiles(
+	folder: string,
+	index: ReadonlyMap<string, string>,
+	sources: readonly string[],
+) {
+	const root = await realpath(folder);
+	const allowed = new Set(sources);
+	const names = new Map<string, string>();
+	for (const [file, kind] of index) {
+		if (allowed.has(kind) && !file.split("/").includes(".git")) {
+			names.set(relativePath(file), kind);
+		}
+	}
+	const treeHead = `${repository}/.git/HEAD`;
+	const checkout =
+		allowed.has(tree) &&
+		index.get(treeHead) === tree &&
+		(await realpath(path.join(root, repository))) === path.join(root, repository);
+	if (checkout) {
+		for await (const file of treeFiles(root, repository)) {
+			if (!index.has(file)) {
+				names.set(file, tree);
 			}
 		}
-	};
-	if (isRecord(candidate)) {
-		citations(candidate.citations);
-		if (Array.isArray(candidate.problems)) {
-			for (const problem of candidate.problems) {
-				if (isRecord(problem)) {
-					citations(problem.citations);
+	}
+	const entries = [...names.entries()].toSorted(([a], [b]) => a.localeCompare(b));
+	async function open(target: string) {
+		const name = relativePath(target);
+		if (!names.has(name)) {
+			throw new Error("That path is outside the task's captured sources");
+		}
+		const absolute = path.join(root, name);
+		const entry = await lstat(absolute);
+		if ((await realpath(absolute)) !== absolute || !entry.isFile()) {
+			throw new Error("The captured path is not a regular file");
+		}
+		return absolute;
+	}
+	return {
+		open,
+		async populate(directory: string) {
+			// A checkout carries its pinned history. Git needs the whole directory to resolve it.
+			const useCheckout =
+				checkout &&
+				![...index].some(([name, kind]) => name.startsWith(`${repository}/`) && !allowed.has(kind));
+			if (useCheckout) {
+				const target = path.join(directory, repository);
+				await mkdir(path.dirname(target), { recursive: true });
+				await symlink(path.join(root, repository), target);
+			}
+			for (const [file] of entries) {
+				if (useCheckout && file.startsWith(`${repository}/`)) {
+					continue;
 				}
+				const target = path.join(directory, file);
+				await mkdir(path.dirname(target), { recursive: true });
+				await symlink(await open(file), target);
 			}
-		}
-		const { evidence } = candidate;
-		// Every warrant that names what it consulted: a search and an inapplicability.
-		for (const warrant of isRecord(evidence) ? [evidence.search, evidence.inapplicability] : []) {
-			const consulted =
-				isRecord(warrant) && Array.isArray(warrant.consulted) ? warrant.consulted : [];
-			for (const kind of consulted.filter((value): value is string => typeof value === "string")) {
-				kinds.add(kind);
+		},
+		select(target: string) {
+			const given = relativePath(target);
+			const result = entries.filter(
+				([name]) => given === "." || name === given || name.startsWith(`${given}/`),
+			);
+			if (result.length === 0 && given !== ".") {
+				throw new Error("That path is outside the task's captured sources");
 			}
-		}
-	}
-	return [...kinds].filter((kind) => !readable.has(kind)).toSorted();
-}
-
-/** The one hook the guard needs, so a test can drive it without a whole session. */
-export interface ToolCallHook {
-	on: (
-		event: "tool_call",
-		handler: (event: ToolCallEvent) => ToolCallEventResult | undefined,
-	) => unknown;
-}
-
-/**
- * The guard on the loop's read, grep, find and ls. Pi fires `tool_call` for a call that codemode makes too,
- * with `parentToolCallId` set, so a script's calls pass here as well.
- */
-export function declaredSourcesExtension(
-	sources: DeclaredSources,
-	cwd: string,
-): (pi: ToolCallHook) => void {
-	return (pi) => {
-		pi.on("tool_call", (event) => {
-			if (
-				event.toolName !== "read" &&
-				event.toolName !== "grep" &&
-				event.toolName !== "find" &&
-				event.toolName !== "ls"
-			) {
-				return;
-			}
-			const target: unknown = isRecord(event.input) ? event.input.path : undefined;
-			const reason =
-				outsideWorkspace(typeof target === "string" ? target : ".", cwd, cwd) ??
-				refusedContextRead(
-					event.toolName,
-					typeof target === "string" ? target : undefined,
-					cwd,
-					sources,
-				);
-			return reason === undefined ? undefined : { block: true, reason };
-		});
+			return result;
+		},
+		whole(searched: ReadonlySet<string>) {
+			return [...allowed].filter(
+				(kind) =>
+					entries.some(([, source]) => source === kind) &&
+					entries.every(([file, source]) => source !== kind || searched.has(file)),
+			);
+		},
 	};
 }

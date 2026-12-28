@@ -23,45 +23,37 @@ void test("the canary oracle fails on output, request and log bytes, including c
 	assert.equal(containsCanary(Buffer.from("workspace-b reviewed work"), marker), false);
 });
 
-void test("qualification stages the packaged JavaScript runtime and its task version", async () => {
+void test("qualification stages the compiled review kind and captured manifest", async () => {
 	const root = await mkdtemp(path.join(tmpdir(), "sandbox-packaged-runtime-"));
 	try {
 		const runtime = path.join(root, "artifact");
 		const workspace = path.join(root, "workspace");
 		await mkdir(runtime);
-		await writeFile(
-			path.join(runtime, "pi-task-paths.js"),
-			"export const SUPPORTED_SCHEMA_VERSION = 37;\n",
+		await writeFile(path.join(runtime, "review-kind.js"), "export const artifact = 'packaged';");
+		stageSecurityReview(workspace, runtime, undefined, "owned-marker");
+		const artifact = await readFile(path.join(workspace, ".runtime/review-kind.js"), "utf8");
+		assert.equal(artifact.trim(), "export const artifact = 'packaged';");
+		const capture = asRecord(
+			JSON.parse(await readFile(path.join(workspace, "INDEX.json"), "utf8")),
+			"capture",
 		);
-		await writeFile(path.join(runtime, "pi-orchestrator.md"), "Packaged orchestrator\n");
-		await writeFile(path.join(runtime, "pi-runner.js"), "export const artifact = 'packaged';\n");
-		stageSecurityReview(workspace, runtime, "202");
-		assert.equal(
-			await readFile(path.join(workspace, "pi-runner.js"), "utf8"),
-			"export const artifact = 'packaged';\n",
+		assert.ok(Array.isArray(capture.files));
+		assert.match(
+			await readFile(path.join(workspace, "evidence/metadata.json"), "utf8"),
+			/owned-marker/u,
 		);
-		await assert.rejects(readFile(path.join(workspace, "pi-runner.ts")), { code: "ENOENT" });
-		const task = asRecord(
-			JSON.parse(await readFile(path.join(workspace, "task.json"), "utf8")),
-			"task",
-		);
-		assert.equal(task.schemaVersion, 37);
-		assert.equal(task.workspaceId, "202");
 	} finally {
 		await rm(root, { recursive: true, force: true });
 	}
 });
 
-void test("qualification refuses an artifact without the compiled task contract", async () => {
+void test("qualification refuses an artifact without the compiled review kind", async () => {
 	const root = await mkdtemp(path.join(tmpdir(), "sandbox-missing-runtime-"));
 	try {
 		const runtime = path.join(root, "artifact");
 		await mkdir(runtime);
-		await writeFile(
-			path.join(runtime, "pi-task-paths.ts"),
-			"export const SUPPORTED_SCHEMA_VERSION = 37;\n",
-		);
-		assert.throws(() => stageSecurityReview(path.join(root, "workspace"), runtime, "202"), {
+		await writeFile(path.join(runtime, "review-kind.ts"), "export const artifact = 'source';");
+		assert.throws(() => stageSecurityReview(path.join(root, "workspace"), runtime), {
 			code: "ENOENT",
 		});
 	} finally {
