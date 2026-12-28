@@ -143,9 +143,9 @@ class WorkspaceNoticeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .expectStatus()
                 .isOk()
                 .expectBody()
-                .jsonPath("$.connectionFaults[?(@.workspaceId == %d)].cause", workspace.getId())
+                .jsonPath("$.connectionFaults[?(@.workspaceId == %d)].cause".formatted(workspace.getId()))
                 .isEqualTo(List.of("CREDENTIAL_REFUSED"))
-                .jsonPath("$.connectionFaults[?(@.workspaceId == %d)].closedAt", workspace.getId())
+                .jsonPath("$.connectionFaults[?(@.workspaceId == %d)].closedAt".formatted(workspace.getId()))
                 .isNotEmpty();
     }
 

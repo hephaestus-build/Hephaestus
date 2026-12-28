@@ -308,13 +308,13 @@ class WorkspaceAdminControllerIntegrationTest extends AbstractWorkspaceIntegrati
                 .expectStatus()
                 .isOk()
                 .expectBody()
-                .jsonPath("$.refusedWorkspaceIds[?(@ == %d)]", refused.getId())
+                .jsonPath("$.refusedWorkspaceIds[?(@ == %d)]".formatted(refused.getId()))
                 .isNotEmpty()
-                .jsonPath("$.refusedWorkspaceIds[?(@ == %d)]", working.getId())
+                .jsonPath("$.refusedWorkspaceIds[?(@ == %d)]".formatted(working.getId()))
                 .isEmpty()
-                .jsonPath("$.workspaces[?(@.workspaceId == %d)].lastSuccessfulSyncAt", refused.getId())
+                .jsonPath("$.workspaces[?(@.workspaceId == %d)].lastSuccessfulSyncAt".formatted(refused.getId()))
                 .isEqualTo(List.of("2026-10-25T10:00:00Z"))
-                .jsonPath("$.workspaces[?(@.workspaceId == %d)].lastSuccessfulSyncAt", working.getId())
+                .jsonPath("$.workspaces[?(@.workspaceId == %d)].lastSuccessfulSyncAt".formatted(working.getId()))
                 .isEmpty();
 
         webTestClient
@@ -325,9 +325,9 @@ class WorkspaceAdminControllerIntegrationTest extends AbstractWorkspaceIntegrati
                 .expectStatus()
                 .isOk()
                 .expectBody()
-                .jsonPath("$.refusedConnections[?(@.workspaceId == %d)].kind", refused.getId())
+                .jsonPath("$.refusedConnections[?(@.workspaceId == %d)].kind".formatted(refused.getId()))
                 .isEqualTo(List.of("GITLAB"))
-                .jsonPath("$.refusedConnections[?(@.workspaceId == %d)].since", refused.getId())
+                .jsonPath("$.refusedConnections[?(@.workspaceId == %d)].since".formatted(refused.getId()))
                 .isNotEmpty();
     }
 
