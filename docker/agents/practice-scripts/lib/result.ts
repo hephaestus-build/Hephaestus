@@ -25,8 +25,11 @@ export type Evidence = z.infer<typeof evidence>;
 
 export const SEVERITIES = ["CRITICAL", "MAJOR", "MINOR", "TRIVIAL"] as const;
 
+const SUBJECT =
+	"The first quote is what the sentence is about, the others are context. In a conversation, the first one is by the person of the review";
+
 export const problem = z.strictObject({
-	evidence: z.array(evidence).min(1),
+	evidence: z.array(evidence).min(1).describe(SUBJECT),
 	what: words.describe("What is seen, in one sentence"),
 	why: words
 		.optional()
@@ -40,7 +43,9 @@ export const problem = z.strictObject({
 		),
 	missing: words
 		.optional()
-		.describe("What is not there, if the problem is that something is missing. Always name it here then"),
+		.describe(
+			"What is not there, if the problem is that something is missing. Always name it here then",
+		),
 });
 export type Problem = z.infer<typeof problem>;
 
@@ -51,7 +56,7 @@ export const result = z.discriminatedUnion("outcome", [
 	z.strictObject({
 		reason,
 		outcome: z.literal("MET"),
-		evidence: z.array(evidence).min(1),
+		evidence: z.array(evidence).min(1).describe(SUBJECT),
 		example: z.strictObject({ evidence, note: words }).optional(),
 	}),
 	z.strictObject({ reason, outcome: z.literal("NOT_MET"), problems: z.array(problem).min(1) }),

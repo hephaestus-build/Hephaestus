@@ -10,6 +10,13 @@ import { TOOL_SPAWN_HOOK, toolEnvironment } from "./pi-agent-sandbox.ts";
 import { declaredFiles } from "./pi-declared-sources.ts";
 import type { AgentTask } from "./work/practice-scripts/host/contract.ts";
 
+export type ReviewToolSet = "four" | "six";
+
+interface FullSearch {
+	text: string;
+	whole: true;
+}
+
 const PAGE_BYTES = 16_384;
 const positive = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
 const page = positive.default(1);
@@ -35,7 +42,10 @@ function tool<S extends z.ZodType>(
 	name: string,
 	description: string,
 	schema: S,
-	execute: (value: z.output<S>, signal: AbortSignal) => Promise<string> | string,
+	execute: (
+		value: z.output<S>,
+		signal: AbortSignal,
+	) => Promise<string | FullSearch> | string | FullSearch,
 	signal: AbortSignal,
 	redact: (text: string) => string,
 ): ToolDefinition {
@@ -43,14 +53,18 @@ function tool<S extends z.ZodType>(
 		name,
 		label: name,
 		description,
-		parameters: z.toJSONSchema(schema),
+		parameters: z.toJSONSchema(schema, { io: "input" }),
 		prepareArguments: (value) => schema.parse(value),
 		execute: async (_id, value, callSignal) => {
 			const active = callSignal === undefined ? signal : AbortSignal.any([signal, callSignal]);
 			try {
 				active.throwIfAborted();
-				const text = await execute(schema.parse(value), active);
-				return { content: [{ type: "text", text: redact(text) }], details: {} };
+				const result = await execute(schema.parse(value), active);
+				const text = typeof result === "string" ? result : result.text;
+				return {
+					content: [{ type: "text", text: redact(text) }],
+					details: { whole: typeof result !== "string" },
+				};
 			} catch (error) {
 				throw new Error(
 					redact(error instanceof Error ? error.message : "The tool could not read the capture"),
@@ -236,12 +250,17 @@ async function grepPage(
 			return lines.join("\n");
 		}
 	}
-	if (options.page === 1 && options.glob === undefined && !shortened) {
-		for (const kind of files.whole(new Set(names.values()))) {
-			task.searchedWhole(kind);
-		}
+	const text = lines.join("\n") || "No matches";
+	if (
+		options.page === 1 &&
+		options.glob === undefined &&
+		!shortened &&
+		files.whole(new Set(names.values())).includes("scm.repository.tree")
+	) {
+		task.searchedWhole(options.pattern);
+		return { text, whole: true } satisfies FullSearch;
 	}
-	return lines.join("\n") || "No matches";
+	return text;
 }
 
 // Keep Git's repository configuration below the settings in SandboxGitHardening.
@@ -354,17 +373,25 @@ export async function reviewTools(
 	index: ReadonlyMap<string, string>,
 	task: AgentTask,
 	redact: (text: string) => string,
+	toolSet: ReviewToolSet,
 ) {
 	if (task.reads === false) {
 		return [];
 	}
 	const files = await declaredFiles(folder, index, task.reads.sources);
-	await files.populate(cwd);
+	const source = task.reads.sources[0];
+	const partOptions = source === undefined ? "" : `{ sources: [${JSON.stringify(source)}] }`;
+	if (toolSet === "six") {
+		await files.populate(cwd);
+	}
 	const scoped = <S extends z.ZodType>(
 		name: string,
 		description: string,
 		schema: S,
-		execute: (value: z.output<S>, signal: AbortSignal) => Promise<string> | string,
+		execute: (
+			value: z.output<S>,
+			signal: AbortSignal,
+		) => Promise<string | FullSearch> | string | FullSearch,
 	) => tool(name, description, schema, execute, task.signal, redact);
 	const listing = (name: string, offset: number, pattern?: string) =>
 		pageOf(
@@ -404,12 +431,32 @@ export async function reviewTools(
 			z.object({ path: target, pattern: z.string().max(512), page }),
 			({ path: name, pattern, page: offset }) => listing(name, offset, pattern),
 		),
-		scoped(
-			"ls",
-			"List captured file paths.",
-			z.object({ path: target, page }),
-			({ path: name, page: offset }) => listing(name, offset),
-		),
-		bashTool(cwd, scratch, outputs, task.signal, redact),
+		...(toolSet === "six"
+			? [
+					scoped(
+						"ls",
+						"List captured file paths.",
+						z.object({ path: target, page }),
+						({ path: name, page: offset }) => listing(name, offset),
+					),
+					bashTool(cwd, scratch, outputs, task.signal, redact),
+				]
+			: [
+					scoped(
+						"run",
+						"Give the body of an async TypeScript function. Use work and await in the body. " +
+							"Return a JSON value. Imports and exports are errors. " +
+							`Example: return (await work.parts(${partOptions})).length;`,
+						z.object({ program: z.string().min(1).max(32_768) }),
+						async ({ program }, signal) => {
+							const result = await task.run(program);
+							signal.throwIfAborted();
+							if ("error" in result) {
+								throw new Error(result.error);
+							}
+							return JSON.stringify(result.value);
+						},
+					),
+				]),
 	];
 }

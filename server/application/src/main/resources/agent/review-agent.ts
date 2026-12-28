@@ -1,15 +1,15 @@
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
 
 import {
+	type AssistantMessage,
 	createAssistantMessageEventStream,
 	getCurrentTools,
 	normalizeContext,
+	type ToolCall,
 } from "@earendil-works/pi-ai";
 import {
-	type AgentSession,
 	createCodemodeExtension,
 	type ExtensionFactory,
 	ModelRuntime,
@@ -17,13 +17,9 @@ import {
 	type ToolDefinition,
 } from "@earendil-works/pi-coding-agent";
 
+import { z } from "zod";
 import type { RunContext } from "./driver.ts";
-import {
-	gatewayConnectionFailure,
-	GATEWAY_RECONNECT_MS,
-	PROXY_REFUSAL_HEADER,
-} from "./gateway-connection.ts";
-import { providerFailure } from "./pi-model-failure.ts";
+import { type ModelClock, type ModelStream, providerCalls } from "./pi-model-call.ts";
 import {
 	loadProviderConfig,
 	PRACTICE_HEADER,
@@ -33,9 +29,9 @@ import {
 	submissionExtension,
 } from "./pi-provider.ts";
 import { openRunSession } from "./pi-session.ts";
-import { answerArguments } from "./pi-tool-validation.ts";
-import { AWAY_MS, reviewRedactor } from "./review-server.ts";
-import { reviewTools } from "./review-tools.ts";
+import { answerArguments, object } from "./pi-tool-validation.ts";
+import { reviewRedactor } from "./review-server.ts";
+import { type ReviewToolSet, reviewTools } from "./review-tools.ts";
 import {
 	AttemptEndedError,
 	AwayError,
@@ -43,10 +39,19 @@ import {
 	type Failure,
 	type RunAgent,
 } from "./work/practice-scripts/host/contract.ts";
+
 import type { Json } from "./work/practice-scripts/lib/workflow.ts";
 
 const ANSWER = "answer";
-type Stream = AgentSession["agent"]["streamFunction"];
+const SHORTER = "Give a shorter one.";
+
+function lastText(content: AssistantMessage["content"]) {
+	return content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n");
+}
+
+function jsonForJournal(value: unknown): Json {
+	return z.json().safeParse(value).data ?? null;
+}
 
 class AgentRunError extends Error {
 	override name = "AgentRunError";
@@ -61,18 +66,9 @@ interface AgentOptions {
 	index: ReadonlyMap<string, string>;
 	gateway: RunContext["gateway"];
 	answerBytes: number;
-	stream?: Stream;
-	awayMs?: number;
-}
-
-/** Failed partial streams never reach the session or execute a tool. */
-async function readResponse(incoming: Awaited<ReturnType<Stream>>, progress?: () => void) {
-	for await (const event of incoming) {
-		if (event.type !== "error") {
-			progress?.();
-		}
-	}
-	return incoming.result();
+	stream?: ModelStream;
+	clock?: ModelClock;
+	toolSet?: ReviewToolSet;
 }
 
 function modelConfiguration(folder: string, task: AgentTask): ProviderConfig {
@@ -84,12 +80,14 @@ function modelConfiguration(folder: string, task: AgentTask): ProviderConfig {
 	const efforts = { low: "LOW", medium: "MEDIUM", high: "HIGH" } as const;
 	return {
 		...config,
-		reasoningEffort: config.reasoningEffort === undefined ? undefined : efforts[task.effort],
+		reasoningEffort: task.effort === null ? undefined : efforts[task.effort],
 	};
 }
 
 export function reviewAgent(options: AgentOptions): RunAgent {
 	const redact = reviewRedactor(options.gateway.headers);
+	const callProvider = providerCalls(options.clock);
+	const toolSet = options.toolSet ?? "six";
 	return async (task) => {
 		try {
 			task.signal.throwIfAborted();
@@ -141,47 +139,87 @@ export function reviewAgent(options: AgentOptions): RunAgent {
 
 		let calls = 0;
 		let tokens = 0;
+		let contextTokens = 0;
+		let textTurn = false;
+		let cuts = 0;
+		let includeAnswerOnly = false;
+		let answerCount = 0;
+		let answerRefusal: string | undefined;
 		let accepted: { value: Json } | undefined;
 		let stopped: Error | undefined;
 		const stop = new AbortController();
 		const signal = AbortSignal.any([task.signal, stop.signal]);
+		const taskWithSignal: AgentTask = {
+			...task,
+			signal,
+			run: async (program) => {
+				try {
+					return await task.run(program);
+				} catch (error) {
+					if (error instanceof AttemptEndedError || error instanceof AwayError) {
+						stopped = error;
+						stop.abort(error);
+					}
+					throw error;
+				}
+			},
+		};
 		const tools = await reviewTools(
 			options.folder,
 			cwd,
 			scratch,
 			outputs,
 			options.index,
-			{ ...task, signal },
+			taskWithSignal,
 			redact,
+			toolSet,
 		);
 		const { schema } = task;
+		let answerInput: ReturnType<typeof answerArguments> | undefined;
 		if (schema !== undefined) {
 			if (schema === null || typeof schema !== "object" || Array.isArray(schema)) {
 				throw new AgentRunError("The answer tool needs a JSON Schema object");
 			}
-			const prepare = answerArguments(schema);
+			const input = answerArguments(schema);
+			answerInput = input;
 			const answerTool: ToolDefinition = {
 				name: ANSWER,
 				label: "Answer",
 				description: "Submit the complete answer for this task.",
-				parameters: schema,
+				// Pi coerces arguments against this schema. The advertised schema is for the model.
+				parameters: { type: "object" },
 				exposure: "model-only",
 				executionMode: "sequential",
-				prepareArguments: prepare,
 				execute: async (_id, value) => {
 					if (accepted !== undefined) {
 						throw new Error("The agent already answered");
 					}
 					signal.throwIfAborted();
-					const answer = prepare(value);
+					const reject = (reason: string): never => {
+						const raw = object(value)?.answer ?? value;
+						task.refuse({ answer: jsonForJournal(raw), reason });
+						throw new Error(reason);
+					};
+					if (answerRefusal !== undefined) {
+						return reject(answerRefusal);
+					}
+					let answer: Json;
+					try {
+						answer = input.parse(value);
+					} catch (error) {
+						return reject(
+							error instanceof Error ? error.message : "The answer arguments are invalid.",
+						);
+					}
 					if (Buffer.byteLength(JSON.stringify(answer)) > options.answerBytes) {
-						throw new Error("The answer is too large. Send a shorter answer");
+						return reject("The answer is too large. Send a shorter answer.");
 					}
 					let result: Awaited<ReturnType<AgentTask["answer"]>>;
 					try {
 						result = await task.answer(answer);
 					} catch (error) {
-						stopped = error instanceof Error ? error : new AgentRunError("The answer check stopped");
+						stopped =
+							error instanceof Error ? error : new AgentRunError("The answer check stopped");
 						stop.abort(stopped);
 						throw new Error("The answer check stopped", { cause: error });
 					}
@@ -198,27 +236,47 @@ export function reviewAgent(options: AgentOptions): RunAgent {
 			};
 			tools.push(answerTool);
 		}
-		const answering = () => calls >= task.maxModelCalls || accepted !== undefined || signal.aborted;
+		const recordTool = (
+			tool: string,
+			input: Record<string, unknown>,
+			result: "WHOLE" | "PART" | "ERROR",
+		) => {
+			const on =
+				[input.program, input.command, input.pattern, input.path, input.code].find(
+					(value): value is string => typeof value === "string",
+				) ?? "";
+			task.did({ tool, on: redact(on), result });
+		};
 		const guards: ExtensionFactory = (pi) => {
 			pi.on("tool_call", ({ toolName }) =>
-				answering() && toolName !== ANSWER
+				(includeAnswerOnly || answerCount > 0 || signal.aborted) && toolName !== ANSWER
 					? { block: true, reason: "Only the answer is allowed now." }
 					: undefined,
 			);
+			pi.on("tool_result", ({ toolName, input, isError, details }) => {
+				if (toolName === ANSWER) {
+					return;
+				}
+				const result = object(details)?.whole === true ? "WHOLE" : "PART";
+				recordTool(toolName, input, isError ? "ERROR" : result);
+			});
 		};
+		const codemode = toolSet === "six" && task.reads !== false;
 		const { session } = await openRunSession(
 			{ cwd, agentDir: options.agentDir },
 			{
 				modelRuntime: runtime,
 				model,
-				thinkingLevel: config.reasoningEffort === undefined ? "off" : task.effort,
+				thinkingLevel: task.effort ?? "off",
 				systemPrompt: task.system,
-				tools: [...tools.map(({ name }) => name), ...(task.reads === false ? [] : ["codemode"])],
+				tools: [...tools.map(({ name }) => name), ...(codemode ? ["codemode"] : [])],
 				customTools: tools,
 				extensions: [
 					guards,
-					...(task.reads === false ? [] : [createCodemodeExtension({ mode: "on", models: false })]),
-					submissionExtension(config, () => (schema !== undefined && answering() ? ANSWER : null)),
+					...(codemode ? [createCodemodeExtension({ mode: "on", models: false })] : []),
+					submissionExtension(config, () =>
+						schema !== undefined && includeAnswerOnly ? ANSWER : null,
+					),
 				],
 				settings: { compaction: { enabled: false }, retry: { enabled: false }, transport: "sse" },
 				sessionManager: SessionManager.inMemory(cwd),
@@ -232,91 +290,91 @@ export function reviewAgent(options: AgentOptions): RunAgent {
 				throw stopped;
 			}
 			calls += 1;
+			includeAnswerOnly =
+				schema !== undefined &&
+				(calls > task.maxModelCalls - 3 ||
+					textTurn ||
+					cuts > 0 ||
+					contextTokens > requestModel.contextWindow * 0.85);
+			const available = getCurrentTools(context.messages);
+			const answerTool = available.find(({ name }) => name === ANSWER);
+			const modelTools = includeAnswerOnly ? [] : available.filter(({ name }) => name !== ANSWER);
+			if (answerInput !== undefined && answerTool !== undefined) {
+				modelTools.push({ ...answerTool, parameters: answerInput.parameters });
+			}
 			const modelContext = normalizeContext({
 				systemPrompt: task.system,
 				messages: context.messages.filter(({ role }) => role !== "system"),
-				tools: getCurrentTools(context.messages).filter(
-					({ name }) => !answering() || name === ANSWER,
-				),
+				tools: modelTools,
 			});
 			const active =
 				request?.signal === undefined ? signal : AbortSignal.any([signal, request.signal]);
-			const away = new AbortController();
-			const patience = AbortSignal.any([active, away.signal]);
-			const idle = setTimeout(() => away.abort(), options.awayMs ?? AWAY_MS).unref();
-			let retrying = false;
-			const transport = request?.fetch ?? globalThis.fetch;
-			let refusal: string | null = null;
-			const currentRefusal = () => refusal;
-			const fetchModel: typeof fetch = async (input, init) => {
-				const response = await transport(input, { ...init, signal: patience, redirect: "error" });
-				refusal = response.headers.get(PROXY_REFUSAL_HEADER);
-				return response;
-			};
 			try {
-				for (;;) {
-					refusal = null;
-					try {
-						const incoming = await stream(requestModel, modelContext, {
-							...request,
-							headers: {
-								...request?.headers,
-								[STEP_HEADER]: task.call,
-								...(task.practice === undefined ? {} : { [PRACTICE_HEADER]: task.practice }),
-							},
-							fetch: fetchModel,
-							signal: patience,
-							maxRetries: 0,
-						});
-						const message = await readResponse(
-							incoming,
-							retrying
-								? undefined
-								: () => {
-										idle.refresh();
-									},
-						);
-						tokens += message.usage.totalTokens;
-						active.throwIfAborted();
-						const code = currentRefusal();
-						const problem = providerFailure(message);
-						if (problem.ended || code === "ATTEMPT_ENDED") {
-							throw new AttemptEndedError();
-						}
-						if (code === "BUDGET" || code === "BUDGET_HELD") {
-							throw new AwayError("BUDGET");
-						}
-						if (
-							message.stopReason !== "error" &&
-							message.stopReason !== "aborted" &&
-							message.stopReason !== "pending" &&
-							message.stopReason !== "deferred"
-						) {
-							const output = createAssistantMessageEventStream();
-							output.push({ type: "done", message, reason: message.stopReason });
-							return output;
-						}
-						if (!away.signal.aborted && !problem.retry && code !== "CONTEXT_BUSY") {
-							throw new AgentRunError("The provider could not answer this task");
-						}
-					} catch (error) {
-						active.throwIfAborted();
-						if (!away.signal.aborted && gatewayConnectionFailure(error) === undefined) {
-							throw error;
-						}
+				const message = await callProvider(
+					stream,
+					requestModel,
+					modelContext,
+					{
+						...request,
+						headers: {
+							...request?.headers,
+							[STEP_HEADER]: task.call,
+							...(task.practice === undefined ? {} : { [PRACTICE_HEADER]: task.practice }),
+						},
+						signal: active,
+					},
+					({ usage }) => {
+						tokens += usage.totalTokens;
+					},
+				);
+				const { usage } = message;
+				contextTokens = usage.input + usage.cacheRead + usage.cacheWrite + usage.output;
+				const answers = message.content.filter(
+					(part): part is ToolCall => part.type === "toolCall" && part.name === ANSWER,
+				);
+				answerCount = answers.length;
+				answerRefusal = answerCount > 1 ? "Give one answer per message." : undefined;
+				const cut = message.stopReason === "length";
+				cuts = cut ? cuts + 1 : 0;
+				if (cut && answers.length === 0) {
+					task.refuse({ answer: lastText(message.content), reason: SHORTER });
+				}
+				if (cuts > 1) {
+					for (const answer of answers) {
+						task.refuse({ answer: jsonForJournal(answer.arguments.answer), reason: SHORTER });
 					}
-					retrying = true;
-					await sleep(GATEWAY_RECONNECT_MS, undefined, { signal: patience }).catch(() => undefined);
-					active.throwIfAborted();
-					if (away.signal.aborted) {
-						throw new AwayError("PROVIDER_UNAVAILABLE");
+					throw new AgentRunError(SHORTER);
+				}
+				if (cut) {
+					answerRefusal = SHORTER;
+				}
+				for (const answer of answers) {
+					if (answer.argumentsError !== undefined) {
+						answerRefusal ??= "Send the answer as valid JSON.";
+						// Pi would reject the arguments before our answer tool could record the refusal.
+						delete answer.argumentsError;
 					}
 				}
+				if (cut || answerCount > 0) {
+					message.content = message.content.filter((part) => {
+						if (part.type !== "toolCall" || part.name === ANSWER) {
+							return true;
+						}
+						recordTool(part.name, part.arguments, "ERROR");
+						return false;
+					});
+				}
+				const toolsCalled = message.content.some((part) => part.type === "toolCall");
+				textTurn = !toolsCalled;
+				const reason = toolsCalled ? "toolUse" : "stop";
+				message.stopReason = reason;
+				const output = createAssistantMessageEventStream();
+				output.push({ type: "done", message, reason });
+				return output;
 			} catch (error) {
-				stopped = error instanceof Error ? error : new AgentRunError("The provider request stopped");
+				stopped =
+					error instanceof Error ? error : new AgentRunError("The provider request stopped");
 				throw stopped;
-			} finally {
-				clearTimeout(idle);
 			}
 		};
 
@@ -341,8 +399,14 @@ export function reviewAgent(options: AgentOptions): RunAgent {
 				signal.throwIfAborted();
 			};
 			await prompt(task.prompt);
+			if (cuts > 0 && accepted === undefined && calls < task.maxModelCalls) {
+				await prompt(SHORTER);
+			}
 			if (schema !== undefined && accepted === undefined && calls < task.maxModelCalls) {
 				await prompt("Call the answer tool with your complete answer.");
+			}
+			if (cuts > 0 && accepted === undefined) {
+				throw new AgentRunError(SHORTER);
 			}
 			if (accepted !== undefined) {
 				return { answer: accepted.value, tokens };
@@ -350,11 +414,8 @@ export function reviewAgent(options: AgentOptions): RunAgent {
 			if (schema !== undefined) {
 				throw new AgentRunError("The agent ended without an accepted answer");
 			}
-			const answer =
-				session.messages
-					.findLast((message) => message.role === "assistant")
-					?.content.flatMap((part) => (part.type === "text" ? [part.text] : []))
-					.join("\n") ?? "";
+			const finalMessage = session.messages.findLast((message) => message.role === "assistant");
+			const answer = lastText(finalMessage?.content ?? []);
 			if (!answer.trim()) {
 				throw new AgentRunError("The agent ended without a text answer");
 			}
