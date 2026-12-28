@@ -22,7 +22,6 @@ import { Route as UnsubscribeRouteImport } from './routes/unsubscribe'
 import { Route as UsageRouteImport } from './routes/usage'
 import { Route as AuthenticatedAdminRouteImport } from './routes/_authenticated/admin'
 import { Route as AuthenticatedIntegrationsRouteImport } from './routes/_authenticated/integrations'
-import { Route as AuthenticatedOurWorkRouteImport } from './routes/_authenticated/our-work'
 import { Route as AuthenticatedPairRouteImport } from './routes/_authenticated/pair'
 import { Route as AuthenticatedProductFeedbackRouteImport } from './routes/_authenticated/product-feedback'
 import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated/settings'
@@ -167,11 +166,6 @@ const AuthenticatedIntegrationsRoute =
     path: '/integrations',
     getParentRoute: () => AuthenticatedRoute,
   } as any)
-const AuthenticatedOurWorkRoute = AuthenticatedOurWorkRouteImport.update({
-  id: '/our-work',
-  path: '/our-work',
-  getParentRoute: () => AuthenticatedRoute,
-} as any)
 const AuthenticatedPairRoute = AuthenticatedPairRouteImport.update({
   id: '/pair',
   path: '/pair',
@@ -651,7 +645,6 @@ export interface FileRoutesByFullPath {
   '/usage': typeof UsageRoute
   '/admin': typeof AuthenticatedAdminRouteWithChildren
   '/integrations': typeof AuthenticatedIntegrationsRoute
-  '/our-work': typeof AuthenticatedOurWorkRoute
   '/pair': typeof AuthenticatedPairRoute
   '/product-feedback': typeof AuthenticatedProductFeedbackRoute
   '/settings': typeof AuthenticatedSettingsRoute
@@ -743,7 +736,6 @@ export interface FileRoutesByTo {
   '/unsubscribe': typeof UnsubscribeRoute
   '/usage': typeof UsageRoute
   '/integrations': typeof AuthenticatedIntegrationsRoute
-  '/our-work': typeof AuthenticatedOurWorkRoute
   '/pair': typeof AuthenticatedPairRoute
   '/product-feedback': typeof AuthenticatedProductFeedbackRoute
   '/settings': typeof AuthenticatedSettingsRoute
@@ -832,7 +824,6 @@ export interface FileRoutesById {
   '/usage': typeof UsageRoute
   '/_authenticated/admin': typeof AuthenticatedAdminRouteWithChildren
   '/_authenticated/integrations': typeof AuthenticatedIntegrationsRoute
-  '/_authenticated/our-work': typeof AuthenticatedOurWorkRoute
   '/_authenticated/pair': typeof AuthenticatedPairRoute
   '/_authenticated/product-feedback': typeof AuthenticatedProductFeedbackRoute
   '/_authenticated/settings': typeof AuthenticatedSettingsRoute
@@ -927,7 +918,6 @@ export interface FileRouteTypes {
     | '/usage'
     | '/admin'
     | '/integrations'
-    | '/our-work'
     | '/pair'
     | '/product-feedback'
     | '/settings'
@@ -1019,7 +1009,6 @@ export interface FileRouteTypes {
     | '/unsubscribe'
     | '/usage'
     | '/integrations'
-    | '/our-work'
     | '/pair'
     | '/product-feedback'
     | '/settings'
@@ -1107,7 +1096,6 @@ export interface FileRouteTypes {
     | '/usage'
     | '/_authenticated/admin'
     | '/_authenticated/integrations'
-    | '/_authenticated/our-work'
     | '/_authenticated/pair'
     | '/_authenticated/product-feedback'
     | '/_authenticated/settings'
@@ -1299,13 +1287,6 @@ declare module '@tanstack/react-router' {
       path: '/integrations'
       fullPath: '/integrations'
       preLoaderRoute: typeof AuthenticatedIntegrationsRouteImport
-      parentRoute: typeof AuthenticatedRoute
-    }
-    '/_authenticated/our-work': {
-      id: '/_authenticated/our-work'
-      path: '/our-work'
-      fullPath: '/our-work'
-      preLoaderRoute: typeof AuthenticatedOurWorkRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
     '/_authenticated/pair': {
@@ -2103,7 +2084,6 @@ const AuthenticatedWWorkspaceSlugRouteRouteWithChildren =
 interface AuthenticatedRouteChildren {
   AuthenticatedAdminRoute: typeof AuthenticatedAdminRouteWithChildren
   AuthenticatedIntegrationsRoute: typeof AuthenticatedIntegrationsRoute
-  AuthenticatedOurWorkRoute: typeof AuthenticatedOurWorkRoute
   AuthenticatedPairRoute: typeof AuthenticatedPairRoute
   AuthenticatedProductFeedbackRoute: typeof AuthenticatedProductFeedbackRoute
   AuthenticatedSettingsRoute: typeof AuthenticatedSettingsRoute
@@ -2122,7 +2102,6 @@ interface AuthenticatedRouteChildren {
 const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedAdminRoute: AuthenticatedAdminRouteWithChildren,
   AuthenticatedIntegrationsRoute: AuthenticatedIntegrationsRoute,
-  AuthenticatedOurWorkRoute: AuthenticatedOurWorkRoute,
   AuthenticatedPairRoute: AuthenticatedPairRoute,
   AuthenticatedProductFeedbackRoute: AuthenticatedProductFeedbackRoute,
   AuthenticatedSettingsRoute: AuthenticatedSettingsRoute,
