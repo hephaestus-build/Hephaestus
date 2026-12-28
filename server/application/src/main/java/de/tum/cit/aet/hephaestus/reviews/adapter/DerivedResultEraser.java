@@ -70,7 +70,7 @@ class DerivedResultEraser {
      */
     void forgetCapturedWork(long ws, ErasedWork work) {
         var ids = itemIds(ws, work);
-        if (work.person() == null) rows.lockSavedTrials(ws, work.kinds(), work.everySource(), ids);
+        if (!work.personal()) rows.lockSavedTrials(ws, work.kinds(), work.everySource(), ids);
         rows.deleteCapturedWork(ws, ids);
         rows.clearStepsOfOpenJobs(ws, ids);
         eraseCases(ws, work, ids);
@@ -78,7 +78,7 @@ class DerivedResultEraser {
 
     private void eraseCases(long ws, ErasedWork work, Long[] ids) {
         // A person's erasure uses the copy identities, not every item of that provider.
-        if (work.person() != null) return;
+        if (work.personal()) return;
         String kinds = work.kinds();
         rows.eraseCases(
                 ws,
@@ -101,7 +101,7 @@ class DerivedResultEraser {
     }
 
     private List<LockedReview> stop(long ws, ErasedWork work, Long[] itemIds) {
-        var reviews = rows.lockReviews(ws, work.kinds(), work.everySource(), itemIds, work.person());
+        var reviews = rows.lockReviews(ws, work.kinds(), work.everySource(), itemIds, work.person(), work.copiedPerson());
         var ended = new ArrayList<UUID>();
         for (var review : reviews)
             if (ReviewStatus.valueOf(review.getStatus()).isTerminal()) ended.add(review.getId());
@@ -126,6 +126,7 @@ class DerivedResultEraser {
     }
 
     private List<UUID> resultIds(long ws, ErasedWork work, Long[] itemIds) {
+        if (work.personal() && work.person() == null) return List.of();
         return rows.resultIds(ws, work.kinds(), work.everySource(), itemIds, work.person());
     }
 

@@ -33,7 +33,7 @@ class ThreadMessageEntries implements DiscussionEntries {
                 .map(Entry::id)
                 .collect(Collectors.toSet());
         if (thread == null || ids.isEmpty()) return Set.of();
-        return messages.findWithWords(item.workspaceId(), thread, ids).stream()
+        return messages.findPresentInThread(item.workspaceId(), thread, ids).stream()
                 .map(id -> new Entry(Kind.MESSAGE, id))
                 .collect(Collectors.toUnmodifiableSet());
     }

@@ -18,6 +18,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
@@ -350,6 +351,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 List.of(diffVersions),
                 Clock.systemUTC());
         var service = new ScmItemService(
+                mock(PersonDataCopyRecorder.class),
                 items,
                 access,
                 repositories,

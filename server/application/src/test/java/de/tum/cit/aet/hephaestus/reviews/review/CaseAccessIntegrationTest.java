@@ -119,6 +119,22 @@ class CaseAccessIntegrationTest extends BaseIntegrationTest {
                 .isEmpty();
     }
 
+    @Test
+    void shouldRequireTheOriginalConnectionButNoMirrorForARepositoryCase() {
+        var repository = items.require(item.workspaceId(), Objects.requireNonNull(item.parentId()));
+        long connection = Objects.requireNonNull(capture.dependencies().connection());
+        assertThat(repositoryAccess(repository, connection)).isEqualTo(Access.AVAILABLE);
+        assertThat(repositoryAccess(repository, connection + 1)).isEqualTo(Access.ENDED);
+    }
+
+    private Access repositoryAccess(ItemRef repository, long connection) {
+        var dependencies = new Dependencies(1L, repository.kind().value(), connection, List.of(), List.of(),
+                List.of(), List.of(), Set.of(), capture.dependencies().sourceRepositories(), List.of());
+        var saved = new Capture(capture.id(), capture.workspace(), capture.account(), repository.itemId(),
+                "a".repeat(40), capture.capturedAt(), capture.expiresAt(), capture.digest(), dependencies);
+        return transactions.read(() -> access.check(saved, false));
+    }
+
     private Access decision() {
         return transactions.read(() -> access.check(capture, false));
     }

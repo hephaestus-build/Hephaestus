@@ -9,6 +9,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.reviews.review.report.TrialReport;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceAdminAssurance;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.StartTrialRequestDTO;
@@ -158,6 +159,24 @@ class PracticeTrialServiceTest {
         when(removals.held(Removals.Held.TRIAL, Set.of(TRIAL))).thenReturn(Set.of(TRIAL));
         assertThat(service.forClient(WORKSPACE, loaded, REQUESTER).mayReadDetail())
                 .isFalse();
+    }
+
+    @Test
+    void shouldReturnTheClearedReportWhenErasureFinishedAfterTheFirstRead() {
+        givenPracticeVersion();
+        var trial = individualWorkTrial();
+        var before = new Trial(TRIAL, trial.origin(), REQUESTER, trial.audience(), ITEM, trial.itemVersion(),
+                trial.versionKind(), trial.status(), null, trial.createdAt(), trial.completedAt(),
+                JsonMapper.builder().build().valueToTree(TrialReport.empty()));
+        when(trials.find(WORKSPACE, TRIAL)).thenReturn(Optional.of(before));
+        var loaded = service.get(WORKSPACE, TRIAL, REQUESTER);
+        assertThat(loaded.outcomeRemoved()).isFalse();
+        when(trials.find(WORKSPACE, TRIAL)).thenReturn(Optional.of(trial));
+        var item = items.require(WORKSPACE, ITEM);
+        when(items.findAlsoRemoved(WORKSPACE, ITEM)).thenReturn(Optional.of(item));
+        var fresh = service.forClient(WORKSPACE, loaded, REQUESTER);
+        assertThat(fresh.mayReadDetail()).isTrue();
+        assertThat(fresh.trial().outcomeRemoved()).isTrue();
     }
 
     private static Trial individualWorkTrial() {

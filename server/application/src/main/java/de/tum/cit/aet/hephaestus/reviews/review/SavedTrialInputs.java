@@ -35,6 +35,7 @@ public class SavedTrialInputs {
     private final ReviewRepository reviews;
     private final CaseRows cases;
     private final CaseAccess access;
+    private final CaseSource source;
     private final CaseFiles files;
     private final CaseEvidence evidence;
     private final ReviewRequestTransactions transactions;
@@ -50,8 +51,8 @@ public class SavedTrialInputs {
     }
 
     @Transactional(readOnly = true)
-    public boolean available(long workspace, UUID review) {
-        return currentState(workspace, review) == State.READY;
+    public boolean available(Review review) {
+        return currentState(review) == State.READY;
     }
 
     public enum State {
@@ -62,22 +63,23 @@ public class SavedTrialInputs {
 
     @Transactional(readOnly = true)
     public State state(long workspace, UUID review) {
-        return currentState(workspace, review);
+        return reviews.findByIdAndWorkspaceId(review, workspace).map(this::currentState).orElse(State.GONE);
     }
 
-    private State currentState(long workspace, UUID review) {
-        var row = reviews.findByIdAndWorkspaceId(review, workspace).orElse(null);
-        if (row == null) return State.GONE;
-        if (!row.isSavedTrial()) return State.READY;
-        var state = capture(row).map(this::stateOf).orElse(State.GONE);
-        if (state == State.PAUSED
+    private State currentState(Review row) {
+        var state = row.isSavedTrial() ? capture(row).map(this::stateOf).orElse(State.GONE) : stateOf(source.live(row));
+        if (row.isSavedTrial() && state == State.PAUSED
                 && row.getStatus() == ReviewStatus.QUEUED
                 && !row.getCreatedAt().plus(MAX_PAUSED_AGE).isAfter(clock.instant())) return State.GONE;
         return state;
     }
 
     private State stateOf(CaseAccess.Capture capture) {
-        return switch (access.check(capture, false)) {
+        return stateOf(access.check(capture, false));
+    }
+
+    private static State stateOf(CaseAccess.Access permission) {
+        return switch (permission) {
             case AVAILABLE -> State.READY;
             case PAUSED -> State.PAUSED;
             case ENDED, DISCUSSION_CHANGED -> State.GONE;

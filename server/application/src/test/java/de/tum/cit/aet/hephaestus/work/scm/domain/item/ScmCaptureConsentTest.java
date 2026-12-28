@@ -351,6 +351,7 @@ class ScmCaptureConsentTest extends BaseUnitTest {
                 List.of(),
                 Clock.systemUTC());
         var service = new ScmItemService(
+                mock(PersonDataCopyRecorder.class),
                 items,
                 access,
                 mock(RepositoryRepository.class),

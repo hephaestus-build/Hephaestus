@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.result;
 
+import de.tum.cit.aet.hephaestus.reviews.review.SavedTrialInputs;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -23,6 +24,7 @@ public class ResultAdmissionPolicy {
     private final PracticeReviewCoverageService coverage;
     private final HistoryCustodyQuery custody;
     private final SharedWorkAiCheck sharedWorkAi;
+    private final SavedTrialInputs inputs;
 
     /**
      * What staging and every seal may admit for the review's job now. A review that the board review switch keeps from every
@@ -39,6 +41,8 @@ public class ResultAdmissionPolicy {
                 : !coverage.admitsWork(workspaceId, people.scope(), review.getItemId())
                         ? ReviewWithholdings.OUTSIDE_REVIEW_SCOPE
                         : null;
+        if (scopeReason == null && !inputs.available(review))
+            scopeReason = ReviewStopReason.READINESS_REFUSED.name();
         var authority = custody.find(workspaceId, List.of(jobId));
         return new Assessment(
                 boardRefused,

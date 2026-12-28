@@ -186,15 +186,15 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
             @Param("authorAccountId") @Nullable Long authorAccountId,
             @Param("text") @Nullable String text);
 
-    /** Which of the messages the thread still holds with words. */
+    /** Which of the messages the thread still holds, including messages without words. */
     @Query(value = """
         SELECT m.id FROM slack_thread t JOIN slack_message m
           ON m.workspace_id=t.workspace_id AND m.slack_channel_id=t.slack_channel_id
             AND (m.slack_thread_ts=t.slack_thread_ts OR m.slack_ts=t.slack_thread_ts)
         WHERE t.workspace_id=:workspaceId AND m.workspace_id=:workspaceId AND t.id=:threadId
-          AND m.id IN (:ids) AND m.deleted_at IS NULL AND m.text ~ '[^[:space:]]'
+          AND m.id IN (:ids) AND m.deleted_at IS NULL
         """, nativeQuery = true)
-    List<Long> findWithWords(
+    List<Long> findPresentInThread(
             @Param("workspaceId") long workspaceId, @Param("threadId") long threadId, @Param("ids") Set<Long> ids);
 
     /** The stored row of a Slack message, for the log of an edit or a deletion that erasure recovery reapplies. */

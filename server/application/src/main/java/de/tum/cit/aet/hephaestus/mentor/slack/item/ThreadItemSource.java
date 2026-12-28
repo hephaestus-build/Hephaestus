@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.item;
 
+import de.tum.cit.aet.hephaestus.work.spi.ItemToolPause;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
@@ -49,7 +50,7 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
-public class ThreadItemSource implements ItemWriterSource, ItemSourceAccess {
+public class ThreadItemSource implements ItemWriterSource, ItemSourceAccess, ItemToolPause {
     private final SlackThreadRepository threads;
     private final SlackMessageRepository messages;
     private final SlackThreadProjector projection;
@@ -266,6 +267,12 @@ public class ThreadItemSource implements ItemWriterSource, ItemSourceAccess {
     private static ItemCaptureException participantsRefuse() {
         return new ItemCaptureException(
                 ItemCaptureCode.CONSENT_WITHHELD, "The consent of the thread's participants does not allow it");
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean paused(ItemRef item) {
+        return supports(item) && threads.isPaused(item.workspaceId(), Objects.requireNonNull(item.sourceId()));
     }
 
     @Override

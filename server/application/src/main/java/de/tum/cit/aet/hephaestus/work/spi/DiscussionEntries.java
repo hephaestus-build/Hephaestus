@@ -23,7 +23,7 @@ public interface DiscussionEntries {
     Set<ItemKind> kinds();
 
     /**
-     * A comment or message with null, empty or whitespace-only text counts as removed.
+     * A comment with null, empty or whitespace-only text counts as removed. A message can have no words.
      * For reviews and linked issues only existence matters. An approval or issue can have no text.
      */
     Set<Entry> present(ItemRef item, Set<Entry> requested);

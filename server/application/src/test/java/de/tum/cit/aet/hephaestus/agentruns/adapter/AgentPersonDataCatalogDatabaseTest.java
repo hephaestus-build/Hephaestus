@@ -11,6 +11,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipWorkspaces;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
@@ -231,6 +232,7 @@ class AgentPersonDataCatalogDatabaseTest {
                         mock(ItemIndexService.class),
                         List.of(),
                         mock(BoardReviewRequesters.class)),
+                mock(RecordedScmWork.class),
                 mock(ScanReferenceErasure.class),
                 lateFeedback,
                 new StaticListableBeanFactory().getBeanProvider(SlackReplyDeletion.class),

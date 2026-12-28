@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.adapter.privacy;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
+import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipWorkspaces;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
@@ -46,7 +47,8 @@ class CopiedIdentityErasureOrderTest {
                                 mock(ItemIndexService.class),
                                 List.of(),
                                 mock(BoardReviewRequesters.class)),
-                        mock(ScanReferenceErasure.class),
+                        mock(RecordedScmWork.class),
+                mock(ScanReferenceErasure.class),
                         mock(FeedbackResultErasure.class),
                         new StaticListableBeanFactory().getBeanProvider(SlackReplyDeletion.class),
                         mock(ConversationContextLocks.class),

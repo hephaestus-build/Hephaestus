@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.adapter;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
@@ -52,8 +53,9 @@ class SlackParticipantRecoveryAdapter implements RestoredSlackParticipants {
         account.ifPresent(accountId -> {
             messages.deleteByWorkspaceIdAndAuthorAccountId(workspaceId, accountId);
             threads.pruneParticipant(workspaceId, accountId);
-            feedback.eraseConversationFeedbackAboutUser(workspaceId, accountId);
         });
+        feedback.eraseConversationFeedbackAboutUser(workspaceId, account.orElse(null), new PersonCopyIdentity(
+                "SLACK", SlackConversationIdentityResolver.SLACK_SERVER_URL, slackUserId, slackTeamId));
         provider.ifPresent(id -> actions.eraseRecipient(workspaceId, new PersonIdentity(id, slackUserId, slackTeamId)));
     }
 }

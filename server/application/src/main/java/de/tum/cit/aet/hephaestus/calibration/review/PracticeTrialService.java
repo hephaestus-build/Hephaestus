@@ -184,7 +184,8 @@ public class PracticeTrialService {
 
     /** Checks a loaded trial again as the response is built, because an erasure can start after the load. */
     public ClientTrial forClient(long workspaceId, TrialDTO loaded, long accountId) {
-        return new ClientTrial(loaded, mayReadDetail(workspaceId, loaded.id(), accountId));
+        boolean detail = mayReadDetail(workspaceId, loaded.id(), accountId);
+        return new ClientTrial(get(workspaceId, loaded.id(), accountId), detail);
     }
 
     /**

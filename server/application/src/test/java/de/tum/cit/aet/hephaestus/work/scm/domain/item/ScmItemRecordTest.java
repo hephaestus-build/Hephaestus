@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -77,6 +78,7 @@ class ScmItemRecordTest extends BaseUnitTest {
     private final RepositoryRepository repositories = mock(RepositoryRepository.class);
     private final ScmWorkLookup workLookup = mock(ScmWorkLookup.class);
     private final ScmItemService service = new ScmItemService(
+                mock(PersonDataCopyRecorder.class),
             items,
             access,
             repositories,

@@ -2,6 +2,17 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer.WaitReason;
+import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
+import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission;
+import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackPersonErasureService;
+import de.tum.cit.aet.hephaestus.mentor.adapter.privacy.PracticesPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
@@ -36,6 +47,8 @@ import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
+import org.springframework.util.FileSystemUtils;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -44,6 +57,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import tools.jackson.databind.JsonNode;
@@ -115,12 +129,14 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
     @Autowired
     private CaseRetention retention;
 
-    @ParameterizedTest
-    @EnumSource(Kind.class)
-    void shouldTestAPracticeOnTheWorkAndCompareItsVersionsOnOneSavedCopy(Kind kind) throws Exception {
-        var tried = tried(kind);
+    @Autowired
+    private ReviewRequestTransactions transactions;
 
-        var trial = Objects.requireNonNull(client.post()
+    @Autowired
+    private ReviewPermission permission;
+
+    private UUID start(Tried tried) {
+        return Objects.requireNonNull(client.post()
                 .uri("/workspaces/{slug}/practice-trials", tried.slug())
                 .headers(h -> h.setBearerAuth("mock-jwt-user-sub-" + tried.admin()))
                 .header("Idempotency-Key", UUID.randomUUID().toString())
@@ -130,14 +146,25 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
                 .isAccepted()
                 .expectBody(TrialDTO.class)
                 .returnResult()
-                .getResponseBody());
-        assertTried(trial.id());
+                .getResponseBody()).id();
+    }
+
+    @ParameterizedTest
+    @EnumSource(Kind.class)
+    void shouldTestAPracticeOnTheWorkAndCompareItsVersionsOnOneSavedCopy(Kind kind, @Autowired FabricLayout layout) throws Exception {
+        var tried = tried(kind);
+
+        assertTried(start(tried));
 
         var saved = save(tried);
+        var mirror = layout.root().resolve("mirrors").resolve(Long.toString(tried.workspace()))
+                .resolve(tried.item().sourceId() + ".git");
+        if (kind == Kind.REPOSITORY) assertThat(FileSystemUtils.deleteRecursively(mirror)).isTrue();
         var act = PersonActFixture.self(tried.admin());
         assertThat(cases.list(act, tried.workspace(), null, 10).content())
                 .extracting(SavedCaseDTO::caseRef)
                 .containsExactly(saved.caseRef());
+        if (kind == Kind.REPOSITORY) assertThat(mirror).doesNotExist();
         var second = versions.append(
                 tried.practice(),
                 DefinitionTestFixtures.withCriteria(
@@ -157,6 +184,7 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
                                 Objects.requireNonNull(second.getId()).toString())));
         assertThat(started.reviewIds()).hasSize(2);
         for (var compared : started.reviewIds()) assertTried(compared);
+        if (kind == Kind.REPOSITORY) assertThat(mirror).isDirectory();
         assertThat(comparisons
                         .report(act, tried.workspace(), started.comparisonId())
                         .models())
@@ -164,15 +192,125 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
 
         endAccess(kind, tried);
         assertThat(cases.list(act, tried.workspace(), null, 10).content()).isEmpty();
+        if (kind == Kind.THREAD) {
+            purge();
+            assertThat(storedCases(tried)).isOne();
+            jdbc.update("UPDATE slack_monitored_channel SET consent_state='ACTIVE' WHERE workspace_id=?", tried.workspace());
+            assertThat(cases.list(act, tried.workspace(), null, 10).content())
+                    .extracting(SavedCaseDTO::caseRef).containsExactly(saved.caseRef());
+            jdbc.update("UPDATE slack_monitored_channel SET consent_state='REVOKED' WHERE workspace_id=?", tried.workspace());
+            purge();
+            assertThat(storedCases(tried)).isZero();
+        }
+    }
+
+    private AgentRunRef run(Tried tried, UUID trial) {
+        return new AgentRunRef(Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT run_id FROM review_job WHERE workspace_id=? AND review_id=?", UUID.class, tried.workspace(), trial)),
+                tried.workspace());
+    }
+
+    @Test
+    void shouldWithholdTheAnswerAndWaitBeforeAnotherCallWhenTheChannelPauses() throws Exception {
+        var tried = tried(Kind.THREAD);
+        var trial = start(tried);
+        var next = new AtomicReference<ReviewPermission.Decision>();
+        runtime.settleWith(trial, () -> {
+            endAccess(Kind.THREAD, tried);
+            next.set(transactions.write(() -> permission.askHeld(run(tried, trial))));
+        });
+        assertThat(next.get()).isEqualTo(new ReviewPermission.Later(WaitReason.PAUSED));
+        assertThat(jdbc.queryForMap("SELECT state,reason FROM review_item WHERE review_id=?", trial))
+                .containsEntry("state", "WITHHELD").containsEntry("reason", "READINESS_REFUSED");
+        assertThat(hasReport(trial)).isFalse();
+    }
+
+    @Test
+    void shouldEndAnOpenTrialAndItsCaseWhenTheRepositoryLeavesTheWorkspace() throws Exception {
+        var tried = tried(Kind.REPOSITORY);
+        save(tried);
+        var trial = start(tried);
+        assertThat(jdbc.update("DELETE FROM repository_to_monitor WHERE workspace_id=?", tried.workspace())).isOne();
+        assertThat(permission.ask(run(tried, trial))).isEqualTo(new ReviewPermission.Never(ReviewPermission.Why.GONE, null));
+        runtime.settle(trial);
+        assertThat(jdbc.queryForObject("SELECT status FROM review WHERE id=?", String.class, trial)).isEqualTo("CANCELLED");
+        assertThat(hasReport(trial)).isFalse();
+        purge();
+        assertThat(storedCases(tried)).isZero();
+        assertThat(refusal(tried)).contains("work-unreadable.item-not-visible");
+    }
+
+    private boolean hasReport(UUID trial) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT report IS NOT NULL FROM review WHERE id=?", Boolean.class, trial));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldStopAndClearTrialsThatCopiedAnotherParticipantEvenWithoutAnAccount(
+            boolean deferred, @Autowired SlackPersonErasureService erasure) throws Exception {
+        var tried = tried(Kind.THREAD);
+        long ws = tried.workspace();
+        jdbc.update("UPDATE slack_message SET author_slack_user_id='U2',author_account_id=NULL WHERE workspace_id=? AND slack_ts=?", ws, REPLY_TS);
+        var complete = start(tried);
+        assertTried(complete);
+        assertThat(hasReport(complete)).isTrue();
+        var open = start(tried);
+        var provider = providers.findByTypeAndServerUrl(IdentityProviderType.SLACK, "https://slack.com").orElseThrow();
+        var team = jdbc.queryForObject("SELECT slack_team_id FROM slack_monitored_channel WHERE workspace_id=?", String.class, ws);
+        var identity = new PersonIdentity(Objects.requireNonNull(provider.getId()), "U2", team);
+        sandbox.crashAfterNextStage(ignored -> {
+            if (deferred) {
+                transactions.run(() -> erasure.onOptOutResultErasure(
+                        new SlackPersonErasureService.OptOutResultErasure(ws, null, identity)));
+            } else erasure.erasePerson(ws, null, "U2");
+            assertThat(hasReport(complete)).isFalse();
+        });
+        runtime.settle(open);
+        assertThat(jdbc.queryForObject("SELECT status FROM review WHERE id=?", String.class, open)).isEqualTo("CANCELLED");
+        assertThat(hasReport(open)).isFalse();
+    }
+
+    @Test
+    void shouldExportAndEraseCopiesForAContributorOfTheRepository(
+            @Autowired EvidenceFolderPersonDataCatalog captures, @Autowired PracticesPersonDataCatalog practices) throws Exception {
+        var tried = tried(Kind.REPOSITORY);
+        long contributor = Objects.requireNonNull(persistUser("contributor-" + System.nanoTime()).getId());
+        new SchemaRowSeeder(jdbc).insert("git_commit", Map.of(
+                "repository_id", Objects.requireNonNull(tried.item().sourceId()), "sha", "a".repeat(40),
+                "author_id", contributor, "message", "Return the cups"));
+        var person = new PersonScope(null, List.of(), List.of(contributor));
+        save(tried);
+        var trial = start(tried);
+        assertTried(trial);
+        var reports = store(practices, "trial");
+        var casesOfPerson = store(captures, "calibration_capture");
+        transactions.run(() -> {
+            var selected = reports.select(person);
+            assertThat(reports.export(selected, person)).singleElement().satisfies(row -> {
+                assertThat(row.path("id").asString()).isEqualTo(trial.toString());
+                assertThat(row.has("report")).isFalse();
+            });
+            assertThat(reports.erase(selected, person)).isOne();
+        });
+        assertThat(hasReport(trial)).isFalse();
+        transactions.run(() -> assertThat(casesOfPerson.erase(casesOfPerson.select(person), person)).isOne());
+        assertThat(storedCases(tried)).isZero();
+    }
+
+    private static PersonDataCatalog.Store store(PersonDataCatalog catalog, String name) {
+        return catalog.contributors().stream().filter(c -> c.store().equals(name))
+                .map(PersonDataCatalog.Store.class::cast).findFirst().orElseThrow();
     }
 
     /** An edit keeps the message, as for a comment on a pull request. */
-    @Test
-    void shouldEndTheSavedThreadWhenAMessageIsDeletedAndNotWhenItIsEdited() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"", "A reply"})
+    void shouldEndTheSavedThreadWhenAMessageIsDeletedAndNotWhenItIsEdited(String original) throws Exception {
         var tried = tried(Kind.THREAD);
+        jdbc.update("UPDATE slack_message SET text=? WHERE workspace_id=? AND slack_ts=?", original, tried.workspace(), REPLY_TS);
         save(tried);
         jdbc.update(
-                "UPDATE slack_message SET text='Other words', edited_at=now() WHERE workspace_id=? AND slack_ts=?",
+                "UPDATE slack_message SET text='  ', edited_at=now() WHERE workspace_id=? AND slack_ts=?",
                 tried.workspace(),
                 REPLY_TS);
         purge();
@@ -300,7 +438,7 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
         return new Tried(workspace.getId(), workspace.getWorkspaceSlug(), admin, item, practice);
     }
 
-    /** What ends the access to the work: the consent of the channel, the connection, or the access to the repository. */
+    /** What hides the work: the consent of the channel, the connection, or the access to the repository. */
     private void endAccess(Kind kind, Tried tried) {
         switch (kind) {
             case THREAD ->

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 
+import de.tum.cit.aet.hephaestus.reviews.review.SavedTrialInputs;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewCoverageService;
@@ -62,7 +63,7 @@ class ResultAdmissionPolicyTest extends BaseUnitTest {
         var policy =
                 new ResultAdmissionPolicy(workspaces, mock(PracticeReviewCoverageService.class), custody, (ws, id) -> {
                     throw new IllegalStateException("The rule cannot be read");
-                });
+                }, mock(SavedTrialInputs.class));
 
         assertThatThrownBy(() ->
                         policy.assess(1L, Review.builder().id(UUID.randomUUID()).build(), UUID.randomUUID()))

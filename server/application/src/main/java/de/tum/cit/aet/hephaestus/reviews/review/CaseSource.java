@@ -1,5 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.CaseAccess.Access;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
@@ -13,7 +16,7 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-/** What the source of a saved case permits now, whoever asks. */
+/** What the source permits now, for live work and saved cases. */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
@@ -33,8 +36,22 @@ class CaseSource {
                 .flatMap(stored -> stored.present(item, deps.discussion()).stream())
                 .collect(Collectors.toSet());
         if (!present.equals(deps.discussion())) return Access.DISCUSSION_CHANGED;
-        if (suppression == SourceSuppression.ATTRIBUTION_UNKNOWN || items.toolPaused(item) || items.refusedForNow(item))
-            return Access.PAUSED;
+        if (suppression == SourceSuppression.ATTRIBUTION_UNKNOWN) return Access.PAUSED;
+        return permission(item);
+    }
+
+    /** Trials and reviews of shared writing need the source's continuing permission. */
+    Access live(Review review) {
+        var kind = new ItemKind(review.getItemKind());
+        if (kind.isCapturedWork() || (review.getKind() != ReviewKind.TRIAL && kind.isRepositoryWork()))
+            return Access.AVAILABLE;
+        return items.find(review.getWorkspaceId(), review.getItemId())
+                .map(this::permission)
+                .orElse(Access.ENDED);
+    }
+
+    private Access permission(ItemRef item) {
+        if (items.toolPaused(item) || items.refusedForNow(item)) return Access.PAUSED;
         var source = permissions.stream()
                 .filter(p -> p.kinds().contains(item.kind()))
                 .toList();

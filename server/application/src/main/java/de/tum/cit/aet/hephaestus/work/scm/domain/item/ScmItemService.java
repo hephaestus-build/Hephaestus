@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
@@ -77,6 +78,7 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
     // Bound both blob volume and manifest entries before the runner loads them into its fixed heap.
     static final long MAX_SCAN_BYTES = 8 * 1024 * 1024;
     static final int MAX_SCAN_FILES = 2_000;
+    private final PersonDataCopyRecorder personCopies;
     private final ScmItemAccess items;
     private final ScmRepositoryAccess repositories;
     private final RepositoryRepository repositoryRows;
@@ -623,7 +625,9 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
         Repository repository = repositoryRows
                 .findById(Objects.requireNonNull(holder.sourceId()))
                 .orElseThrow(ScmItemService::gone);
-        CapturedReferences.repository(Objects.requireNonNull(repository.getId()));
+        long repositoryId = Objects.requireNonNull(repository.getId());
+        CapturedReferences.repository(repositoryId);
+        personCopies.recordRepository(repositoryId);
         var key = repositories.remote(holder.workspaceId(), repository).key();
         String sha = pinned.item().kind().equals(ScmItemEvents.FILE)
                 ? Objects.requireNonNull(pinned.version().baseVersion())

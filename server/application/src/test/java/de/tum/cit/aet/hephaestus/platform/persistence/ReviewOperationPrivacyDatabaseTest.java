@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.platform.persistence;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
+import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipWorkspaces;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
@@ -63,6 +64,7 @@ class ReviewOperationPrivacyDatabaseTest {
                         mock(ItemIndexService.class),
                         List.of(),
                         mock(BoardReviewRequesters.class)),
+                mock(RecordedScmWork.class),
                 mock(ScanReferenceErasure.class),
                 mock(FeedbackResultErasure.class),
                 new StaticListableBeanFactory().getBeanProvider(SlackReplyDeletion.class),

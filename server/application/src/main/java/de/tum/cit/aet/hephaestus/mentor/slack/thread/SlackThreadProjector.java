@@ -391,8 +391,8 @@ public class SlackThreadProjector implements ThreadProjection {
                 continue;
             }
             recordNative(row.authorSlackUserId(), row.slackTeamId());
-            // A message without words, such as a picture alone, has nothing to withdraw from a copy.
-            if (!row.text().isBlank()) CapturedReferences.include(Kind.MESSAGE, row.id());
+            // Even a picture alone contributes its author and time.
+            CapturedReferences.include(Kind.MESSAGE, row.id());
             node.put("ts", row.slackTs());
             node.put("author", row.authorSlackUserId());
             node.put(
