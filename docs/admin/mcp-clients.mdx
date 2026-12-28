@@ -30,7 +30,7 @@ Pass the returned `proposedVersionId` as `practiceVersionId` to `try_practice`.
 [Review the change in the web app](/user/practice-files#review-a-draft-in-the-web-app).
 `list_practice_proposals` lists each proposal and draft that waits to come into use.
 Its `trialState` says if the practice was tried and if a trial gave an answer: `NOT_TRIED`, `RUNNING`, `NO_ANSWER` or `ANSWERED`. The trials of every admin count.
-Its `trialId` names the newest trial in that state, also when another admin started it. [Who reads the details](#read-a-trial) says when the client can read that trial.
+When present, `trialId` names the newest trial in that state outside a saved comparison. [Who reads the details](#read-a-trial) says when the client can read that trial.
 A trial still counts after a change that does not touch what Hephaestus checks, such as another text for **What good looks like**.
 A proposal stays in the list until its first use, until the practice's definition matches it again, or until you dismiss it. Another change to the practice keeps it.
 `remove_practice_proposal` dismisses a proposal. Its version and its trials stay, and saving the same definition again brings it back.
