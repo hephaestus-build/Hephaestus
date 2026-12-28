@@ -100,6 +100,20 @@ function Cards({ rows, many }: { rows: HomeFeedback[]; many: boolean }) {
 							status: "ready",
 							card: { ...firstCard, id: row.feedback.id, headline: row.feedback.headline },
 						}}
+						points={
+							<ul aria-label="What the review found" className="divide-y rounded-md border">
+								<li className="space-y-1 px-3 py-2">
+									<InlineLink href="#review">#48 · Save settings</InlineLink>
+									<p className="text-muted-foreground">
+										The test never checks the saved values after reload.
+									</p>
+								</li>
+								<li className="space-y-1 px-3 py-2">
+									<InlineLink href="#review">#44 · Profile form</InlineLink>
+									<p className="text-muted-foreground">The test checks that the form opens.</p>
+								</li>
+							</ul>
+						}
 						onAnswer={save}
 						why={
 							<Button variant="ghost" size="sm">

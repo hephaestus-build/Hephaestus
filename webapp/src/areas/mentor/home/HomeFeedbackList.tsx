@@ -235,6 +235,27 @@ function FeedbackCardWithActions({
 			toast.error(problemDetailOf(error, "We could not request removal. Try again."));
 		}
 	};
+	const points = card && card.evidence.length > 0 && (
+		<ul aria-label="What the review found" className="divide-y rounded-md border">
+			{card.evidence.map(({ item, resultId, reviewId, summary }) => (
+				<li key={resultId} className="space-y-1 px-3 py-2">
+					<InlineLink
+						render={
+							<Link
+								to="/w/$workspaceSlug/practices"
+								params={{ workspaceSlug }}
+								search={{ view: "yours", ...detailSearch(reviewLevel(reviewId)) }}
+							/>
+						}
+					>
+						{item.label}
+					</InlineLink>
+					{summary !== null && <p className="text-muted-foreground">{summary}</p>}
+				</li>
+			))}
+		</ul>
+	);
+
 	const cleanWork = card && card.cleanWork.length > 0 && (
 		<p className="flex flex-wrap gap-1">
 			<span>Met on</span>
@@ -308,6 +329,7 @@ function FeedbackCardWithActions({
 			discuss={discuss}
 			reviewAgain={reviewAgain}
 			cleanWork={cleanWork}
+			points={points}
 			copy={copy}
 			onAnswer={async (resolution, note) =>
 				write(answer.mutateAsync({ path, body: { resolution, note } }))

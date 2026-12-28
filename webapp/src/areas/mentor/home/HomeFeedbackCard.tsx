@@ -34,6 +34,7 @@ export interface HomeFeedbackCardProps {
 	discuss?: ReactNode;
 	reviewAgain?: ReactNode;
 	cleanWork?: ReactNode;
+	points?: ReactNode;
 	copy?: ReactNode;
 	onAnswer?: (answer: FeedbackResolution, note?: string) => Promise<boolean>;
 	onUndo?: () => void;
@@ -51,6 +52,7 @@ export function HomeFeedbackCard({
 	discuss,
 	reviewAgain,
 	cleanWork,
+	points,
 	copy,
 	onAnswer,
 	onUndo,
@@ -102,6 +104,7 @@ export function HomeFeedbackCard({
 										<UntrustedMarkdown>{card.body}</UntrustedMarkdown>
 									</div>
 								)}
+								{points}
 								{card.nextStep !== null && (
 									<div className="rounded-md bg-muted/50 p-3">{card.nextStep}</div>
 								)}
