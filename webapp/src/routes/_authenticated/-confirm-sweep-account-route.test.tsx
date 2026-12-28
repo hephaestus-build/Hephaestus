@@ -74,7 +74,7 @@ const CONSENTS_AND_GRANTS = [
 ];
 
 describe("consents, grants and the AI choice", () => {
-	const pageTools = environment.pageTools;
+	const { pageTools } = environment;
 
 	afterEach(() => {
 		environment.pageTools = pageTools;
