@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.Messag
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.DocumentServer;
+import de.tum.cit.aet.hephaestus.connections.connection.SyncConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
@@ -42,6 +43,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class WorkspaceWorkSources {
     private final ActiveConnections scm;
+    private final SyncConnections connections;
     private final WorkspaceRepositoryMonitors monitors;
     private final ReviewScopeModes scope;
     private final WorkspaceQueries workspaces;
@@ -63,6 +65,10 @@ public class WorkspaceWorkSources {
         scm.findActive(workspaceId).ifPresent(connection -> sources.add(repositories(workspaceId, connection)));
         teams.findActive(workspaceId).ifPresent(team -> sources.add(channels(team)));
         documents.findActive(workspaceId).forEach(server -> sources.add(collections(server)));
+        var active = sources.stream().map(WorkSourceDTO::provider).collect(Collectors.toSet());
+        connections.recordedKinds(workspaceId).stream()
+                .filter(kind -> !active.contains(kind)).sorted()
+                .forEach(kind -> sources.add(new WorkSourceDTO(kind, false, false, false, null, false, false)));
         if (takesBoards(workspaceId))
             sources.add(new WorkSourceDTO(IntegrationKind.FIGMA, true, true, true, null, false, true));
         return new WorkspaceSetupDTO(sources.stream().noneMatch(WorkSourceDTO::ready), List.copyOf(sources));

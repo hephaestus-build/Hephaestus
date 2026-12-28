@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.Ende
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -25,6 +26,12 @@ public class ConnectionQuery implements EndedConnections, SyncConnections, Ident
         if (kind == null) return false;
         return connections.findStored(workspaceId, kind, ConnectionState.ACTIVE).stream()
                 .anyMatch(connection -> connection.config().sourceOrigin(kind).equals(Optional.of(origin)));
+    }
+
+    @Override
+    public Set<IntegrationKind> recordedKinds(long workspaceId) {
+        return connections.findViewsByWorkspaceId(workspaceId).stream()
+                .map(view -> view.kind()).collect(Collectors.toUnmodifiableSet());
     }
 
     @Override

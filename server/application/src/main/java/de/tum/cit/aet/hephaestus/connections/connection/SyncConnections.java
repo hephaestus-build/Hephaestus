@@ -12,6 +12,9 @@ import org.springframework.modulith.NamedInterface;
 /** The connection facts needed to report and start a sync in one workspace. */
 @NamedInterface(name = "connection", propagate = false)
 public interface SyncConnections {
+    /** Tools with a connection on record, including the ones that have since disconnected. */
+    Set<IntegrationKind> recordedKinds(long workspaceId);
+
     Optional<Source> findForSync(long workspaceId, long connectionId);
 
     /** Reads the current state under the lifecycle lock. The caller must insert the job in this transaction. */

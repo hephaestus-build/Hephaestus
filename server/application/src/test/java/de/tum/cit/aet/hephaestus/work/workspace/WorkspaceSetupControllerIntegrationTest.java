@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
@@ -108,10 +109,15 @@ class WorkspaceSetupControllerIntegrationTest extends AbstractWorkspaceIntegrati
         readSetup(workspace).expectBody().jsonPath("$.open").isEqualTo(false);
         readSetup(other).expectBody().jsonPath("$.open").isEqualTo(true);
         connectActivitySource(workspace, ensureGitHubProvider());
+        var failed = sourceConnections.findActive(workspace.getId(), IntegrationKind.GITHUB).orElseThrow();
+        ConnectionFixtures.report(failed, ConnectionProblemType.PROVIDER_SUSPENDED, Instant.now());
+        sourceConnections.saveAndFlush(failed);
         readSetup(workspace)
                 .expectBody()
                 .jsonPath("$.open")
                 .isEqualTo(false)
+                .jsonPath("$.sources[?(@.provider == 'GITHUB')].failed")
+                .isEqualTo(List.of(true))
                 .jsonPath("$.sources[?(@.provider == 'GITHUB')].ready")
                 .isEqualTo(List.of(false))
                 .jsonPath("$.sources[?(@.provider == 'OUTLINE')].ready")

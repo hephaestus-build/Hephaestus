@@ -5,23 +5,24 @@ import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor.Words;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersionScheme;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
+import org.jspecify.annotations.NonNull;
 import java.util.List;
 
-public record WorkOptionsDTO(List<WorkOptionDTO> kinds) {
+public record WorkOptionsDTO(@NonNull List<WorkOptionDTO> kinds) {
     public record WorkOptionDTO(
-            String kind,
-            IntegrationKind provider,
-            WorkNounDTO name,
-            WorkNounDTO part,
-            List<WorkEventDTO> events,
-            List<AboutRole> roles,
-            List<CopyCapability> onWork) {}
+            @NonNull String kind,
+            @NonNull IntegrationKind provider,
+            @NonNull WorkNounDTO name,
+            @NonNull WorkNounDTO part,
+            @NonNull List<WorkEventDTO> events,
+            @NonNull List<AboutRole> roles,
+            @NonNull List<CopyCapability> onWork) {}
 
-    public record WorkNounDTO(String one, String many) {
+    public record WorkNounDTO(@NonNull String one, @NonNull String many) {
         static WorkNounDTO from(Words words) {
             return new WorkNounDTO(words.one(), words.many());
         }
     }
 
-    public record WorkEventDTO(String key, String label, ItemVersionScheme versionScheme) {}
+    public record WorkEventDTO(@NonNull String key, @NonNull String label, @NonNull ItemVersionScheme versionScheme) {}
 }
