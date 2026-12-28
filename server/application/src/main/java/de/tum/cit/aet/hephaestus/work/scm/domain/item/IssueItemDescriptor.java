@@ -25,8 +25,8 @@ public class IssueItemDescriptor implements ItemDescriptor {
     }
 
     @Override
-    public String displayName() {
-        return "Issue";
+    public WorkWords words() {
+        return new WorkWords("Issue", new Words("issue", "issues"), new Words("entry", "entries"));
     }
 
     @Override
@@ -100,7 +100,6 @@ public class IssueItemDescriptor implements ItemDescriptor {
                         "State",
                         List.of(new ReviewStateValue("OPEN", "Open"), new ReviewStateValue("CLOSED", "Closed")),
                         Set.of("OPEN", "CLOSED"))),
-                Set.of(),
                 Set.of(),
                 Set.of(),
                 Set.of(),

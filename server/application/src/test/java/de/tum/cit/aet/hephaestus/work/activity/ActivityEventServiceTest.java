@@ -3,11 +3,9 @@ package de.tum.cit.aet.hephaestus.work.activity;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -20,7 +18,6 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSummaryFixtures;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -84,26 +81,6 @@ class ActivityEventServiceTest extends BaseUnitTest {
 
         verify(eventRepository, Mockito.times(2)).deleteTargetEvents("issue_comment", 10L);
         verify(eventRepository, never()).moveTargetEvents(anyString(), anyLong(), anyLong());
-    }
-
-    @Test
-    void backfillAdmitsTheWholeBatchBeforeUpdatingOnlyPermittedAuthors() {
-        when(eventRepository.unresolvedCommitAuthors(200L)).thenReturn(List.of(42L, 84L));
-        when(admission.holdActors(List.of(42L, 84L))).thenReturn(List.of(84L));
-        when(eventRepository.backfillCommitActors(200L, List.of(84L))).thenReturn(3);
-        assertThat(service.backfillCommitActors(200L)).isEqualTo(3);
-        var order = inOrder(admission, eventRepository);
-        order.verify(eventRepository).unresolvedCommitAuthors(200L);
-        order.verify(admission).holdActors(List.of(42L, 84L));
-        order.verify(eventRepository).backfillCommitActors(200L, List.of(84L));
-    }
-
-    @Test
-    void backfillDoesNotUpdateAnEntirelySuppressedBatch() {
-        when(eventRepository.unresolvedCommitAuthors(200L)).thenReturn(List.of(42L));
-        when(admission.holdActors(List.of(42L))).thenReturn(List.of());
-        assertThat(service.backfillCommitActors(200L)).isZero();
-        verify(eventRepository, never()).backfillCommitActors(anyLong(), anyList());
     }
 
     @Test

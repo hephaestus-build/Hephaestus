@@ -74,7 +74,6 @@ export const reviewCoverageHandler = http.get(
 		HttpResponse.json({
 			reviewId: String(params.reviewId),
 			status: "COMPLETED",
-			contentState: "SHOWN",
 			practices: [],
 			files: [],
 			fileCount: 0,
@@ -164,6 +163,10 @@ export const handlers = [
 			firstReviewAvailable: true,
 			practiceUpdates: { total: 0 },
 		}),
+	),
+	http.get("*/workspaces/:workspaceSlug/work-options", () => HttpResponse.json({ kinds: [] })),
+	http.get("*/workspaces/:workspaceSlug/setup", () =>
+		HttpResponse.json({ open: false } satisfies WorkspaceSetup),
 	),
 	// The account's AI choice: unanswered by default, so no story or test inherits an answer.
 	http.get("*/user/ai-choice", () =>

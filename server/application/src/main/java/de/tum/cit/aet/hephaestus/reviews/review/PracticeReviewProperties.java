@@ -51,7 +51,7 @@ public record PracticeReviewProperties(
         return leasedAt.plus(compositionTimeout).plus(COMPOSITION_CLOSE_WINDOW);
     }
 
-    /** The work deadline shared by the model, composer and provider readback, before the driver's abort. */
+    /** The work deadline shared by the model and the composer, before the driver's abort. */
     public static Instant compositionWorkDeadline(Instant runDeadline) {
         return runDeadline.minus(COMPOSITION_CLOSE_WINDOW);
     }

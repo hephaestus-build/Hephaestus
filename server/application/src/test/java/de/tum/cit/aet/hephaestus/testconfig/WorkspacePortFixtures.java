@@ -4,7 +4,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
-import de.tum.cit.aet.hephaestus.workspaces.MembershipByLink;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -28,11 +27,7 @@ public final class WorkspacePortFixtures {
 
     public static WorkspaceMemberships memberships(MembershipRepository memberships) {
         return new WorkspaceMembershipsAdapter(
-                memberships,
-                mock(WorkspaceRepository.class),
-                mock(MembershipService.class),
-                mock(MembershipByLink.class),
-                mock(AuditLog.class));
+                memberships, mock(WorkspaceRepository.class), mock(MembershipService.class), mock(AuditLog.class));
     }
 
     public static WorkspaceQueries.ReviewWorkspace reviewWorkspace(Workspace workspace) {

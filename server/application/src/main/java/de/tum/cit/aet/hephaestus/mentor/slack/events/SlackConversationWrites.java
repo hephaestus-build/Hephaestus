@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackEventResources;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.EarlierConnection;
@@ -97,7 +97,7 @@ class SlackConversationWrites {
      * answers it later. The caller looks for the stored message only after this: a delivery that is handled at the same
      * moment either commits first or not at all.
      */
-    void endWaiting(long workspaceId, String channelId, String ts, EventAttempt attempt) {
+    void endWaiting(long workspaceId, String channelId, String ts, EventSteps attempt) {
         transactions.executeWithoutResult(status -> {
             // First the workspace, as a purge does. Otherwise each could wait for an event that the other holds.
             workspaces.holdForErasure(List.of(workspaceId));

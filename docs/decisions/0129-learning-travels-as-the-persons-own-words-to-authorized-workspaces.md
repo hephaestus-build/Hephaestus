@@ -78,7 +78,7 @@ Option 5.
     - Imported context that the new provider may not read is withheld from it.
 13. **Across instances, the person downloads their learning.** An import goes only to the personal space, with no permissions and no evidence.
     - The portable download carries only records whose source restriction lets them leave the instance. A Personal only record never crosses employers, so the download omits it.
-    - The personal data access export stays a separate file ([ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md)). No import reads it.
+    - The personal data access export stays a separate file. No import reads it.
 
 ### What this changes in other ADRs
 

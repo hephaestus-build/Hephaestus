@@ -2,6 +2,7 @@ import { noop, useQueries, useQuery } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
 import { lazy, Suspense } from "react";
 import { currentMonthUtc } from "@/areas/ai-models/admin/usage/usage-utils";
+import { WorkspaceBudgetSnapshot } from "@/areas/ai-models/admin/usage/WorkspaceBudgetSnapshot";
 
 import {
 	countReviewFeedbackByLocationOptions,
@@ -16,6 +17,8 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import { connectionNeedsAttention } from "@/areas/connections/admin/integrations/WorkspaceConnectionSnapshot";
 import { liveConnectionId } from "@/areas/connections/lib/live-connection";
+import { WorkspaceNow } from "@/areas/reviews/admin/overview/WorkspaceNow";
+import { WorkspaceReviewActivity } from "@/areas/reviews/admin/overview/WorkspaceReviewActivity";
 import { recordLevel } from "@/areas/reviews/admin/practice-reviews/review-layers";
 import { parsePracticeReviewLevels } from "@/areas/reviews/admin/practice-reviews/review-levels";
 import { rangeScope } from "@/areas/reviews/admin/practice-reviews/review-outcomes";
@@ -32,12 +35,10 @@ import {
 	useSettleWhenReviewsFinish,
 } from "@/areas/reviews/hooks/use-practice-review-overview";
 import { workspaceSetupPreferenceKey } from "@/areas/workspaces/admin/overview/workspace-setup-preference";
-import { WorkspaceNow } from "@/areas/workspaces/admin/overview/WorkspaceNow";
 import {
 	WorkspaceOverviewPage,
 	type WorkspaceOverviewState,
 } from "@/areas/workspaces/admin/overview/WorkspaceOverviewPage";
-import { WorkspaceReviewActivity } from "@/areas/workspaces/admin/overview/WorkspaceReviewActivity";
 import { workspaceSetupRows } from "@/areas/workspaces/admin/settings/workspace-setup";
 import { WorkspaceSetupSummary } from "@/areas/workspaces/admin/settings/WorkspaceSetupSummary";
 import { useWorkspaceSetup } from "@/areas/workspaces/hooks/use-workspace-setup";
@@ -317,7 +318,7 @@ function OverviewDetails(
 						overview={overview}
 						previous={previous}
 						usage={periodUsage}
-						budget={budget}
+						budget={<WorkspaceBudgetSnapshot workspaceSlug={workspaceSlug} view={budget} />}
 						previousActivity={before ? previousActivity.data : undefined}
 						previousUsage={before ? previousUsage.data : undefined}
 						mentoring={mentoring}

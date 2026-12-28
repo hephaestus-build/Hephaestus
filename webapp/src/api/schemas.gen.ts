@@ -140,69 +140,6 @@ export const ActionKindSchema = {
 	],
 } as const;
 
-export const ActiveComparisonSchema = {
-	type: "object",
-	description: "A saved comparison stays active until its last test ends.",
-	properties: {
-		comparisonId: {
-			type: "string",
-			format: "uuid",
-		},
-		running: {
-			type: "boolean",
-		},
-		startedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		tests: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ComparisonRun",
-			},
-		},
-	},
-	required: ["comparisonId", "running", "startedAt", "tests"],
-} as const;
-
-export const ActiveMentoringSchema = {
-	type: "object",
-	properties: {
-		attempt: {
-			type: "integer",
-			format: "int32",
-		},
-		cost: {
-			type: "number",
-			format: "decimal",
-		},
-		hold: {
-			type: "string",
-		},
-		models: {
-			type: "string",
-		},
-		operation: {
-			type: "string",
-		},
-		participant: {
-			type: "string",
-		},
-		since: {
-			type: "string",
-			format: "date-time",
-		},
-		state: {
-			type: "string",
-		},
-		tokens: {
-			type: "integer",
-			format: "int64",
-		},
-	},
-	required: ["attempt", "operation", "since", "state"],
-} as const;
-
 export const ActivityActionSchema = {
 	type: "object",
 	description: "How often one kind of activity happened on a piece of work",
@@ -1310,14 +1247,6 @@ export const AvailableLlmModelSchema = {
 			$ref: "#/components/schemas/PricingMode",
 			description: "Pricing mode",
 		},
-		purposes: {
-			type: "array",
-			description:
-				"The model purposes this model can be assigned to, from its connection's protocol",
-			items: {
-				$ref: "#/components/schemas/ModelPurpose",
-			},
-		},
 		reasoningEffort: {
 			$ref: "#/components/schemas/ReasoningEffort",
 			description:
@@ -1334,7 +1263,6 @@ export const AvailableLlmModelSchema = {
 		"displayName",
 		"id",
 		"pricingMode",
-		"purposes",
 		"scope",
 	],
 } as const;
@@ -2333,16 +2261,7 @@ export const CloseResearchDisclosureSchema = {
 
 export const ComparisonSchema = {
 	type: "string",
-	enum: [
-		"COMPARABLE",
-		"FIRST_SCAN",
-		"FIRST_REVIEW",
-		"METHOD_CHANGED",
-		"STANDARD_CHANGED",
-		"INCOMPLETE",
-		"MIXED",
-		"NOT_COMPARABLE",
-	],
+	enum: ["COMPARABLE", "FIRST_SCAN", "METHOD_CHANGED", "STANDARD_CHANGED", "INCOMPLETE", "MIXED"],
 } as const;
 
 export const ComparisonPlanSchema = {
@@ -2412,38 +2331,6 @@ export const ComparisonRequestSchema = {
 	required: ["caseRef", "practiceVersionIds"],
 } as const;
 
-export const ComparisonRunSchema = {
-	type: "object",
-	properties: {
-		attempt: {
-			type: "integer",
-			format: "int32",
-		},
-		completedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		hold: {
-			type: "string",
-		},
-		models: {
-			type: "string",
-		},
-		startedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		state: {
-			type: "string",
-		},
-		tokens: {
-			type: "integer",
-			format: "int64",
-		},
-	},
-	required: ["startedAt", "state"],
-} as const;
-
 export const ComparisonStartedSchema = {
 	type: "object",
 	description: "The tests of a comparison, in the order of the requested versions.",
@@ -2484,12 +2371,6 @@ export const ComparisonTestSchema = {
 		practiceVersionId: {
 			type: "string",
 		},
-		questions: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/TrialQuestionAnswer",
-			},
-		},
 		reason: {
 			type: "string",
 		},
@@ -2505,7 +2386,7 @@ export const ComparisonTestSchema = {
 			format: "int32",
 		},
 	},
-	required: ["practiceVersionId", "questions", "reviewId", "state"],
+	required: ["practiceVersionId", "reviewId", "state"],
 } as const;
 
 export const CompleteLlmModelPriceRequestSchema = {
@@ -3169,33 +3050,6 @@ export const ConversationSchema = {
 	required: ["activeTurns", "latestSeq", "scopeEpoch", "threads"],
 } as const;
 
-export const ConversationAnchorKindSchema = {
-	type: "string",
-	description: "Extensible enum: a client accepts a value that the examples do not name.",
-	examples: ["WORK_ITEM", "ELEMENT", "OBSERVATION"],
-} as const;
-
-export const ConversationAnchorUseSchema = {
-	type: "object",
-	description: "Team evidence attached to a question, as the person may read it now",
-	properties: {
-		available: {
-			type: "boolean",
-			description:
-				"False when the person cannot read it now: the version ended, the work or the team was removed, or the person is no longer in the team. The app then shows no part of it.",
-		},
-		kind: {
-			$ref: "#/components/schemas/ConversationAnchorKind",
-		},
-		label: {
-			type: "string",
-			description:
-				"The version's title, the element's label or the observation's practice; absent when it is not available, or for a version without a title",
-		},
-	},
-	required: ["available", "kind"],
-} as const;
-
 export const ConversationAnswerRefSchema = {
 	type: "object",
 	description:
@@ -3223,14 +3077,6 @@ export const ConversationAnswerUseSchema = {
 	type: "object",
 	description: "What Hephaestus opened for one answer, and what it could not open",
 	properties: {
-		anchors: {
-			type: "array",
-			description:
-				"The team evidence the person attached to the question, in their order, each as the person may read it now. The answer read each one that was available when it ran. Empty when the person attached nothing.",
-			items: {
-				$ref: "#/components/schemas/ConversationAnchorUse",
-			},
-		},
 		askedFromPage: {
 			type: "boolean",
 			description: "Whether the person asked from a page of the app, which the answer also read",
@@ -3267,7 +3113,7 @@ export const ConversationAnswerUseSchema = {
 			},
 		},
 	},
-	required: ["anchors", "askedFromPage", "cited", "couldNotCheck", "read", "recorded", "refs"],
+	required: ["askedFromPage", "cited", "couldNotCheck", "read", "recorded", "refs"],
 } as const;
 
 export const ConversationContextDocumentSchema = {
@@ -3643,36 +3489,6 @@ export const ConversationTurnSchema = {
 	],
 } as const;
 
-export const ConversationTurnAnchorSchema = {
-	type: "object",
-	description: "Team evidence that the developer attaches to a question, by reference",
-	properties: {
-		id: {
-			type: "string",
-			description:
-				"WORK_ITEM: the team item's id. ELEMENT: the element's id in the version's snapshot. OBSERVATION: the observation's id.",
-			maxLength: 128,
-			minLength: 0,
-		},
-		kind: {
-			$ref: "#/components/schemas/ConversationAnchorKind",
-		},
-		revision: {
-			type: "string",
-			description:
-				"WORK_ITEM and ELEMENT: the submitted version's id. OBSERVATION: the observation's id again.",
-			maxLength: 64,
-			minLength: 0,
-		},
-		teamId: {
-			type: "string",
-			format: "uuid",
-			description: "The team of the work, in this workspace",
-		},
-	},
-	required: ["id", "kind", "revision"],
-} as const;
-
 export const ConversationTurnFailureReasonSchema = {
 	type: "string",
 	description: "Extensible enum: a client accepts a value that the examples do not name.",
@@ -3728,15 +3544,6 @@ export const ConversationTurnRequestSchema = {
 	type: "object",
 	description: "A question to Hephaestus from the app",
 	properties: {
-		anchors: {
-			type: "array",
-			description:
-				"Team evidence to answer from, in order: the team's work at one version first, then at most eight elements of that version, then at most three observations of that version. Any one that the developer cannot read now, or an element id that the version does not hold, refuses the whole question (conversation-rejected), and nothing is stored.",
-			items: {
-				$ref: "#/components/schemas/ConversationTurnAnchor",
-			},
-			maxItems: 12,
-		},
 		pageContext: {
 			type: "string",
 			description: 'The page the developer asks from, for example "Pull request #421 in acme/web"',
@@ -3752,7 +3559,7 @@ export const ConversationTurnRequestSchema = {
 			type: "string",
 			format: "uuid",
 			description:
-				"Chosen by the app for each message. Sending the same id again with the same text and attachments returns the first submission, so a retried request never asks twice. The same id with other text or attachments is refused (conversation-rejected).",
+				"Chosen by the app for each message. Sending the same id again with the same text returns the first submission, so a retried request never asks twice. The same id with other text is refused (conversation-rejected).",
 		},
 		text: {
 			type: "string",
@@ -3832,6 +3639,11 @@ export const ConversationVoteRequestSchema = {
 		},
 	},
 	required: ["vote"],
+} as const;
+
+export const CopyCapabilitySchema = {
+	type: "string",
+	enum: ["SUMMARY", "LINE_NOTE", "CONVERSATION", "PRACTICE_PAGE"],
 } as const;
 
 export const CopyEditStateSchema = {
@@ -4247,24 +4059,6 @@ export const CreateReviewRequestSchema = {
 		},
 	},
 	required: ["itemId"],
-} as const;
-
-export const CreateTeamProjectRequestSchema = {
-	type: "object",
-	properties: {
-		name: {
-			type: "string",
-			description:
-				"A label for the team, at most 100 characters. Spaces around it are removed. Do not put personal data in it.",
-		},
-		requestKey: {
-			type: "string",
-			format: "uuid",
-			description:
-				"A new id for each team to create. The same id and name again answers with the same team.",
-		},
-	},
-	required: ["name", "requestKey"],
 } as const;
 
 export const CreateWorkspaceLlmConnectionRequestSchema = {
@@ -4722,42 +4516,6 @@ export const CursorPageDTORestoreSendSchema = {
 	required: ["content"],
 } as const;
 
-export const CursorPageDTOReviewResultSchema = {
-	type: "object",
-	description: "One page of a list that a client reads forward with a cursor",
-	properties: {
-		content: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ReviewResult",
-			},
-		},
-		nextCursor: {
-			type: "string",
-			description: "Pass as cursor to read the next page; absent on the last page",
-		},
-	},
-	required: ["content"],
-} as const;
-
-export const CursorPageDTOReviewSummarySchema = {
-	type: "object",
-	description: "One page of a list that a client reads forward with a cursor",
-	properties: {
-		content: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ReviewSummary",
-			},
-		},
-		nextCursor: {
-			type: "string",
-			description: "Pass as cursor to read the next page; absent on the last page",
-		},
-	},
-	required: ["content"],
-} as const;
-
 export const CursorPageDTOSavedCaseSchema = {
 	type: "object",
 	description: "One page of a list that a client reads forward with a cursor",
@@ -4802,42 +4560,6 @@ export const CursorPageDTOScanReportProblemSchema = {
 			type: "array",
 			items: {
 				$ref: "#/components/schemas/ScanReportProblem",
-			},
-		},
-		nextCursor: {
-			type: "string",
-			description: "Pass as cursor to read the next page; absent on the last page",
-		},
-	},
-	required: ["content"],
-} as const;
-
-export const CursorPageDTOTeamEntrySchema = {
-	type: "object",
-	description: "One page of a list that a client reads forward with a cursor",
-	properties: {
-		content: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/TeamEntry",
-			},
-		},
-		nextCursor: {
-			type: "string",
-			description: "Pass as cursor to read the next page; absent on the last page",
-		},
-	},
-	required: ["content"],
-} as const;
-
-export const CursorPageDTOTeamVersionSchema = {
-	type: "object",
-	description: "One page of a list that a client reads forward with a cursor",
-	properties: {
-		content: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/TeamVersion",
 			},
 		},
 		nextCursor: {
@@ -7046,10 +6768,213 @@ export const HoldRestoreSendsRequestSchema = {
 	required: ["heldSince"],
 } as const;
 
-export const HostCaptureDraftSchema = {
+export const HostBoardCitationSchema = {
 	type: "object",
 	description:
-		"Work that an editor host captured for a member's private review. The path names the workspace, and no team has it.",
+		"An element of the board that the observation cites. A host names it by <code>label</code>.",
+	properties: {
+		elementId: {
+			type: "string",
+		},
+		label: {
+			type: "string",
+			description: "The element as the reviewed board named it.",
+		},
+	},
+	required: ["elementId"],
+} as const;
+
+export const HostBoardFeedbackSchema = {
+	type: "object",
+	description: "One piece of feedback for everybody who opens the board.",
+	properties: {
+		feedbackId: {
+			type: "string",
+			format: "uuid",
+		},
+		observationIds: {
+			type: "array",
+			description: "The observations of the review that the feedback rests on, in its order.",
+			items: {
+				type: "string",
+				format: "uuid",
+			},
+		},
+		text: {
+			type: "string",
+		},
+		writtenAt: {
+			type: "string",
+			format: "date-time",
+		},
+	},
+	required: ["feedbackId", "observationIds", "text", "writtenAt"],
+} as const;
+
+export const HostBoardObservationSchema = {
+	type: "object",
+	description:
+		"The summary is absent where its sources may not be used for feedback, and so are its citations.",
+	properties: {
+		citations: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/HostBoardCitation",
+			},
+		},
+		notReadText: {
+			type: "string",
+			description:
+				"What the review did not read, as a host shows it. Absent when Hephaestus knows of nothing that it left out, or when the summary is absent.",
+		},
+		observationId: {
+			type: "string",
+			format: "uuid",
+		},
+		outcome: {
+			$ref: "#/components/schemas/HostObservationOutcome",
+		},
+		outcomeText: {
+			type: "string",
+		},
+		practiceName: {
+			type: "string",
+		},
+		problems: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/HostBoardProblem",
+			},
+		},
+		recordedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		summary: {
+			type: "string",
+		},
+	},
+	required: [
+		"citations",
+		"observationId",
+		"outcome",
+		"outcomeText",
+		"practiceName",
+		"problems",
+		"recordedAt",
+	],
+} as const;
+
+export const HostBoardProblemSchema = {
+	type: "object",
+	properties: {
+		problemId: {
+			type: "string",
+			format: "uuid",
+		},
+		severity: {
+			$ref: "#/components/schemas/HostProblemSeverity",
+		},
+		severityText: {
+			type: "string",
+		},
+		summary: {
+			type: "string",
+		},
+	},
+	required: ["problemId", "severity", "severityText"],
+} as const;
+
+export const HostBoardReviewSchema = {
+	type: "object",
+	description:
+		"A review of a board as an editor host shows it to a member who opened that board. A host can use the outcome and\n severity codes to style the server's text. It shows the text even when it does not recognize a code.",
+	properties: {
+		observations: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/HostBoardObservation",
+			},
+		},
+		observationsText: {
+			type: "string",
+			description:
+				"What a host shows in place of the observations: why the review has none now. It never says that the work was checked and nothing was found. Absent when it shows observations.",
+		},
+		review: {
+			$ref: "#/components/schemas/HostBoardReviewSummary",
+		},
+	},
+	required: ["observations", "review"],
+} as const;
+
+export const HostBoardReviewRequestSchema = {
+	type: "object",
+	description:
+		"An editor host asks for the review of a version that its member sent, with the practices that the member\n chose. It needs no request key: each version has one review for each set of practice versions, so a repeat returns\n the same review.",
+	properties: {
+		practiceIds: {
+			type: "array",
+			items: {
+				type: "integer",
+				format: "int64",
+			},
+			maxItems: 50,
+			minItems: 0,
+		},
+		versionId: {
+			type: "string",
+			format: "uuid",
+		},
+	},
+	required: ["practiceIds", "versionId"],
+} as const;
+
+export const HostBoardReviewStartedSchema = {
+	type: "object",
+	description:
+		"The review of the version: the one this request started, or the one the version already had.",
+	properties: {
+		reviewId: {
+			type: "string",
+			format: "uuid",
+		},
+	},
+	required: ["reviewId"],
+} as const;
+
+export const HostBoardReviewSummarySchema = {
+	type: "object",
+	description: "One review of a board, with the feedback that the Mentor wrote from it.",
+	properties: {
+		closed: {
+			type: "boolean",
+			description:
+				"True once nothing more comes: the review has closed and the Mentor writes no feedback from it any more. A host then stops reading it again.",
+		},
+		createdAt: {
+			type: "string",
+			format: "date-time",
+		},
+		feedback: {
+			$ref: "#/components/schemas/HostBoardFeedback",
+			description:
+				"Absent while there is none. A closed review without it has only its observations.",
+		},
+		reviewId: {
+			type: "string",
+			format: "uuid",
+		},
+		statusText: {
+			type: "string",
+		},
+	},
+	required: ["closed", "createdAt", "reviewId", "statusText"],
+} as const;
+
+export const HostCaptureDraftSchema = {
+	type: "object",
+	description: "Work that an editor host captured for a review. The path names the workspace.",
 	properties: {
 		document: {
 			type: "string",
@@ -7071,7 +6996,7 @@ export const HostCaptureDraftSchema = {
 			type: "string",
 			format: "uuid",
 			description:
-				"A random key that the editor makes for the captured node and keeps on it. The next capture of the node with the same key is the next version of the same work. It names no person and no content. Another member's work with the same key is separate.",
+				"A random key that the editor makes for the captured node and keeps on it. A capture with the same key is the next version of the same board, whoever sends it. A member of the workspace who presents the key reads the reviews of that board. It names no person and no content.",
 		},
 		title: {
 			type: "string",
@@ -7082,6 +7007,45 @@ export const HostCaptureDraftSchema = {
 	required: ["document", "extent", "kind", "normalizer", "sourceKey"],
 } as const;
 
+export const HostCaptureElementSchema = {
+	type: "object",
+	properties: {
+		id: {
+			type: "string",
+		},
+		kind: {
+			type: "string",
+		},
+		label: {
+			type: "string",
+		},
+		parentId: {
+			type: "string",
+		},
+		text: {
+			type: "array",
+			items: {
+				type: "string",
+			},
+		},
+	},
+	required: ["id", "kind", "label", "text"],
+} as const;
+
+export const HostCaptureLimitationSchema = {
+	type: "object",
+	properties: {
+		code: {
+			type: "string",
+		},
+		count: {
+			type: "integer",
+			format: "int32",
+		},
+	},
+	required: ["code", "count"],
+} as const;
+
 export const HostCapturePreviewSchema = {
 	type: "object",
 	description:
@@ -7090,25 +7054,20 @@ export const HostCapturePreviewSchema = {
 		elements: {
 			type: "array",
 			items: {
-				$ref: "#/components/schemas/HostSubmissionElement",
+				$ref: "#/components/schemas/HostCaptureElement",
 			},
 		},
 		limitations: {
 			type: "array",
 			items: {
-				$ref: "#/components/schemas/HostSubmissionLimitation",
+				$ref: "#/components/schemas/HostCaptureLimitation",
 			},
-		},
-		otherPeopleText: {
-			type: "string",
-			description:
-				"What a host shows before the member sends the board: it can contain other people's notes, and they also go to the AI model of the workspace. A capture names no author, so the text is the same for every board.",
 		},
 		title: {
 			type: "string",
 		},
 	},
-	required: ["elements", "limitations", "otherPeopleText"],
+	required: ["elements", "limitations"],
 } as const;
 
 export const HostCaptureRequestSchema = {
@@ -7139,7 +7098,7 @@ export const HostCaptureRequestSchema = {
 			type: "string",
 			format: "uuid",
 			description:
-				"A random key that the editor makes for the captured node and keeps on it. The next capture of the node with the same key is the next version of the same work. It names no person and no content. Another member's work with the same key is separate.",
+				"A random key that the editor makes for the captured node and keeps on it. A capture with the same key is the next version of the same board, whoever sends it. A member of the workspace who presents the key reads the reviews of that board. It names no person and no content.",
 		},
 		title: {
 			type: "string",
@@ -7215,62 +7174,10 @@ export const HostCoverageSchema = {
 	],
 } as const;
 
-export const HostLatestPrivateReviewSchema = {
-	type: "object",
-	description: "The member's latest private review of the board that carries a source key.",
-	properties: {
-		latest: {
-			$ref: "#/components/schemas/HostPrivateReviewSummary",
-			description:
-				"Absent for a board without a review, an unknown key and another member's key: one answer.",
-		},
-	},
-} as const;
-
-export const HostLatestReviewSchema = {
-	type: "object",
-	description: "The review, with the item of the team that a host opens it under.",
-	properties: {
-		itemId: {
-			type: "integer",
-			format: "int64",
-		},
-		requestedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		reviewId: {
-			type: "string",
-			format: "uuid",
-		},
-	},
-	required: ["itemId", "requestedAt", "reviewId"],
-} as const;
-
-export const HostObservationCitationSchema = {
-	type: "object",
-	description:
-		"An element of the reviewed version that the observation cites. A host names the element by <code>label</code>, never\n by the node that the editor holds now, which may have changed or gone.",
-	properties: {
-		elementId: {
-			type: "string",
-		},
-		label: {
-			type: "string",
-			description:
-				"The element as the reviewed version's index named it; absent when the version has ended or its index holds no such element.",
-		},
-		snapshotId: {
-			type: "string",
-			format: "uuid",
-			description: "Absent once the version's snapshot is gone.",
-		},
-		versionId: {
-			type: "string",
-			format: "uuid",
-		},
-	},
-	required: ["elementId", "versionId"],
+export const HostObservationOutcomeSchema = {
+	type: "string",
+	description: "Extensible enum: a client accepts a value that the examples do not name.",
+	examples: ["MET", "NOT_MET", "DOES_NOT_APPLY", "COULD_NOT_DETERMINE"],
 } as const;
 
 export const HostPairingSchema = {
@@ -7376,7 +7283,7 @@ export const HostPairingRequestSchema = {
 
 export const HostPracticeChoiceSchema = {
 	type: "object",
-	description: "A practice that a member can choose for a private review of a board.",
+	description: "A practice that a member can choose for a review of a board.",
 	properties: {
 		name: {
 			type: "string",
@@ -7389,388 +7296,10 @@ export const HostPracticeChoiceSchema = {
 	required: ["name", "practiceId"],
 } as const;
 
-export const HostPrivateCitationSchema = {
-	type: "object",
-	description:
-		"An element of the captured board that the observation cites. A host names it by <code>label</code>.",
-	properties: {
-		elementId: {
-			type: "string",
-		},
-		label: {
-			type: "string",
-			description: "The element as the captured board named it.",
-		},
-	},
-	required: ["elementId"],
-} as const;
-
-export const HostPrivateObservationSchema = {
-	type: "object",
-	description:
-		"The summary is absent where its sources may not be used for feedback, and so are its citations.",
-	properties: {
-		citations: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/HostPrivateCitation",
-			},
-		},
-		notReadText: {
-			type: "string",
-			description:
-				"What the review did not read, as a host shows it. Absent when Hephaestus knows of nothing that it left out, or when the summary is absent.",
-		},
-		observationId: {
-			type: "string",
-			format: "uuid",
-		},
-		outcome: {
-			$ref: "#/components/schemas/HostReviewOutcome",
-		},
-		outcomeText: {
-			type: "string",
-		},
-		practiceName: {
-			type: "string",
-		},
-		problems: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/HostReviewProblem",
-			},
-		},
-		recordedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		summary: {
-			type: "string",
-		},
-	},
-	required: [
-		"citations",
-		"observationId",
-		"outcome",
-		"outcomeText",
-		"practiceName",
-		"problems",
-		"recordedAt",
-	],
-} as const;
-
-export const HostPrivateReviewSchema = {
-	type: "object",
-	description: "A private review as an editor host shows it to the member who asked for it.",
-	properties: {
-		audienceText: {
-			type: "string",
-		},
-		capturedAt: {
-			type: "string",
-			format: "date-time",
-			description:
-				"When the member sent the board. A host says that the review read the board as the member captured it then, and never names a version of the editor's file. Absent once the captured board is gone.",
-		},
-		closed: {
-			type: "boolean",
-			description:
-				"True once the review has closed. A closed review does not reopen, so a host stops reading it again.",
-		},
-		evidenceAvailable: {
-			type: "boolean",
-			description: "False once the captured board is gone: the review shows no observation.",
-		},
-		observations: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/HostPrivateObservation",
-			},
-		},
-		observationsText: {
-			type: "string",
-			description:
-				"What a host shows in place of the observations: why the review has none now. It never says that the work was checked and nothing was found. Absent when it shows observations.",
-		},
-		reviewId: {
-			type: "string",
-			format: "uuid",
-		},
-		statusText: {
-			type: "string",
-		},
-	},
-	required: [
-		"audienceText",
-		"closed",
-		"evidenceAvailable",
-		"observations",
-		"reviewId",
-		"statusText",
-	],
-} as const;
-
-export const HostPrivateReviewRequestSchema = {
-	type: "object",
-	description:
-		"An editor host asks for the private review of a version that its member captured, with the practices that the member\n chose. It needs no request key: each version has one review for each set of practice versions, so a repeat returns\n the same review.",
-	properties: {
-		practiceIds: {
-			type: "array",
-			items: {
-				type: "integer",
-				format: "int64",
-			},
-			maxItems: 50,
-			minItems: 0,
-		},
-		versionId: {
-			type: "string",
-			format: "uuid",
-		},
-	},
-	required: ["practiceIds", "versionId"],
-} as const;
-
-export const HostPrivateReviewStartedSchema = {
-	type: "object",
-	description:
-		"The member's private review of the version: the one this request started, or the one the version already had.",
-	properties: {
-		reviewId: {
-			type: "string",
-			format: "uuid",
-		},
-	},
-	required: ["reviewId"],
-} as const;
-
-export const HostPrivateReviewSummarySchema = {
-	type: "object",
-	properties: {
-		requestedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		reviewId: {
-			type: "string",
-			format: "uuid",
-		},
-	},
-	required: ["requestedAt", "reviewId"],
-} as const;
-
-export const HostReviewSchema = {
-	type: "object",
-	description:
-		"A team review as an editor host shows it. A host can use the outcome and severity codes to style the\n server's text. It shows the text even when it does not recognize a code.",
-	properties: {
-		audienceText: {
-			type: "string",
-		},
-		closed: {
-			type: "boolean",
-			description:
-				"True once the review has closed. A closed review does not reopen, so a host stops reading it again.",
-		},
-		evidenceAvailable: {
-			type: "boolean",
-			description: "False once the reviewed version has ended: the review shows no observation.",
-		},
-		evidenceText: {
-			type: "string",
-			description:
-				"What a host shows in place of the observations once the reviewed version has ended; absent while the evidence is available.",
-		},
-		itemId: {
-			type: "integer",
-			format: "int64",
-			description: "The team item of the reviewed version",
-		},
-		observations: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/HostReviewObservation",
-			},
-		},
-		observationsText: {
-			type: "string",
-			description:
-				"What a host shows in place of the observations when the review shows none while its evidence is available: why it has none, by its status. It never says that the work was checked and nothing was found. Absent when the review shows observations, or when evidenceText applies.",
-		},
-		reviewId: {
-			type: "string",
-			format: "uuid",
-		},
-		sequence: {
-			type: "integer",
-			format: "int32",
-			description: "The number of the reviewed version in its item",
-		},
-		statusText: {
-			type: "string",
-		},
-		versionId: {
-			type: "string",
-			format: "uuid",
-		},
-	},
-	required: [
-		"audienceText",
-		"closed",
-		"evidenceAvailable",
-		"itemId",
-		"observations",
-		"reviewId",
-		"sequence",
-		"statusText",
-		"versionId",
-	],
-} as const;
-
-export const HostReviewObservationSchema = {
-	type: "object",
-	description:
-		"One observation. The summaries are absent where its sources may not be used for delivered feedback, and so are\n its citations.",
-	properties: {
-		citations: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/HostObservationCitation",
-			},
-		},
-		notReadText: {
-			type: "string",
-			description:
-				"What the review did not read, as a host shows it. Absent when Hephaestus knows of nothing that it left out, or when the summary is absent.",
-		},
-		observationId: {
-			type: "string",
-			format: "uuid",
-		},
-		outcome: {
-			$ref: "#/components/schemas/HostReviewOutcome",
-		},
-		outcomeText: {
-			type: "string",
-		},
-		practiceName: {
-			type: "string",
-		},
-		problems: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/HostReviewProblem",
-			},
-		},
-		recordedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		summary: {
-			type: "string",
-		},
-	},
-	required: [
-		"citations",
-		"observationId",
-		"outcome",
-		"outcomeText",
-		"practiceName",
-		"problems",
-		"recordedAt",
-	],
-} as const;
-
-export const HostReviewOutcomeSchema = {
-	type: "string",
-	description: "Extensible enum: a client accepts a value that the examples do not name.",
-	examples: ["MET", "NOT_MET", "DOES_NOT_APPLY", "COULD_NOT_DETERMINE"],
-} as const;
-
-export const HostReviewProblemSchema = {
-	type: "object",
-	properties: {
-		problemId: {
-			type: "string",
-			format: "uuid",
-		},
-		severity: {
-			$ref: "#/components/schemas/HostReviewSeverity",
-		},
-		severityText: {
-			type: "string",
-		},
-		summary: {
-			type: "string",
-		},
-	},
-	required: ["problemId", "severity", "severityText"],
-} as const;
-
-export const HostReviewRequestSchema = {
-	type: "object",
-	description:
-		"An editor host asks for the review of a version that its team project submitted, under the review setup that staff\n offered the team now. It needs no request key: each version has one review for each setup and set of practice\n versions, so a repeat returns the same review.",
-	properties: {
-		versionId: {
-			type: "string",
-			format: "uuid",
-		},
-	},
-	required: ["versionId"],
-} as const;
-
-export const HostReviewSeveritySchema = {
+export const HostProblemSeveritySchema = {
 	type: "string",
 	description: "Extensible enum: a client accepts a value that the examples do not name.",
 	examples: ["CRITICAL", "MAJOR", "MINOR", "TRIVIAL"],
-} as const;
-
-export const HostReviewStartedSchema = {
-	type: "object",
-	description:
-		"The team's review of the version: the one this request started, or the one the version already had.",
-	properties: {
-		reviewId: {
-			type: "string",
-			format: "uuid",
-		},
-	},
-	required: ["reviewId"],
-} as const;
-
-export const HostReviewSummarySchema = {
-	type: "object",
-	description: "A review as a host lists it. A host reads its observations with the review read.",
-	properties: {
-		evidenceAvailable: {
-			type: "boolean",
-			description:
-				"False once the reviewed version has ended: the review read shows no observation.",
-		},
-		requestedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		reviewId: {
-			type: "string",
-			format: "uuid",
-		},
-		sequence: {
-			type: "integer",
-			format: "int32",
-			description: "The number of the reviewed version in its item",
-		},
-		statusText: {
-			type: "string",
-		},
-		versionId: {
-			type: "string",
-			format: "uuid",
-		},
-	},
-	required: ["evidenceAvailable", "requestedAt", "reviewId", "sequence", "statusText", "versionId"],
 } as const;
 
 export const HostSessionSchema = {
@@ -7822,344 +7351,27 @@ export const HostSessionRefreshSchema = {
 	required: ["accessToken", "accessTokenExpiresAt", "sessionExpiresAt"],
 } as const;
 
-export const HostSourceReviewSchema = {
-	type: "object",
-	description:
-		"The latest review that the session's account may read of the item that a source key went to",
-	properties: {
-		latest: {
-			$ref: "#/components/schemas/HostLatestReview",
-			description:
-				"Absent for an unknown key, a key of another team or workspace, and a review that the account may not read: the answers are the same.",
-		},
-	},
-} as const;
-
-export const HostSubmissionDraftSchema = {
-	type: "object",
-	description:
-		"Work that an editor host captured, as it sends it for a preview or a submission. The path names the team project;\n <code>itemId</code> names an item of that team that this is the next version of, or is absent for new work.\n\n <p>The title and the note are bounded in UTF-16 units, at twice their limit in code points, so no code point limit\n that the port applies refuses less than this does.",
-	properties: {
-		document: {
-			type: "string",
-			format: "byte",
-		},
-		extent: {
-			$ref: "#/components/schemas/CapturedExtent",
-			description:
-				"Optional. How much of the page the document holds: WHOLE_PAGE for everything on the page that the board is on, PART_OF_PAGE for less, such as a selection. WHOLE_PAGE says nothing about the other pages of the file. Without it, the review states that it is not known whether the whole page was sent.",
-		},
-		itemId: {
-			type: "integer",
-			format: "int64",
-		},
-		kind: {
-			type: "string",
-		},
-		liveLink: {
-			type: "string",
-			format: "uri",
-			description:
-				"Optional. Where the team opens the work today: HTTPS on figma.com or www.figma.com for the Figma plugin.",
-		},
-		normalizer: {
-			type: "string",
-		},
-		note: {
-			$ref: "#/components/schemas/HostSubmissionNote",
-		},
-		sourceKey: {
-			type: "string",
-			format: "uuid",
-			description:
-				"Optional. A random key that the editor makes for this submission and keeps on the captured node, so that the node finds this item's reviews again. It names no person, team or content.",
-		},
-		title: {
-			type: "string",
-			maxLength: 400,
-			minLength: 0,
-		},
-	},
-	required: ["document", "kind", "normalizer"],
-} as const;
-
-export const HostSubmissionElementSchema = {
-	type: "object",
-	properties: {
-		id: {
-			type: "string",
-		},
-		kind: {
-			type: "string",
-		},
-		label: {
-			type: "string",
-		},
-		parentId: {
-			type: "string",
-		},
-		text: {
-			type: "array",
-			items: {
-				type: "string",
-			},
-		},
-	},
-	required: ["id", "kind", "label", "text"],
-} as const;
-
-export const HostSubmissionLimitationSchema = {
-	type: "object",
-	properties: {
-		code: {
-			type: "string",
-		},
-		count: {
-			type: "integer",
-			format: "int32",
-		},
-	},
-	required: ["code", "count"],
-} as const;
-
-export const HostSubmissionNoteSchema = {
-	type: "object",
-	properties: {
-		sharedWithReview: {
-			type: "boolean",
-		},
-		text: {
-			type: "string",
-			maxLength: 20000,
-			minLength: 0,
-		},
-	},
-	required: ["sharedWithReview", "text"],
-} as const;
-
-export const HostSubmissionPreviewSchema = {
-	type: "object",
-	description:
-		"What a submission of the draft would store, read by the same indexer; a preview stores nothing.",
-	properties: {
-		elements: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/HostSubmissionElement",
-			},
-		},
-		limitations: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/HostSubmissionLimitation",
-			},
-		},
-		liveLink: {
-			type: "string",
-			format: "uri",
-		},
-		note: {
-			$ref: "#/components/schemas/HostSubmissionNote",
-		},
-		title: {
-			type: "string",
-		},
-	},
-	required: ["elements", "limitations"],
-} as const;
-
-export const HostSubmitRequestSchema = {
-	type: "object",
-	description:
-		"A draft and the key that the host made for this one submission. A retry with the same key and draft answers the\n version that the first attempt stored; the same key with another draft is refused.",
-	properties: {
-		document: {
-			type: "string",
-			format: "byte",
-		},
-		extent: {
-			$ref: "#/components/schemas/CapturedExtent",
-			description:
-				"Optional. How much of the page the document holds: WHOLE_PAGE for everything on the page that the board is on, PART_OF_PAGE for less, such as a selection. WHOLE_PAGE says nothing about the other pages of the file. Without it, the review states that it is not known whether the whole page was sent.",
-		},
-		itemId: {
-			type: "integer",
-			format: "int64",
-		},
-		kind: {
-			type: "string",
-		},
-		liveLink: {
-			type: "string",
-			format: "uri",
-			description:
-				"Optional. Where the team opens the work today: HTTPS on figma.com or www.figma.com for the Figma plugin.",
-		},
-		normalizer: {
-			type: "string",
-		},
-		note: {
-			$ref: "#/components/schemas/HostSubmissionNote",
-		},
-		requestKey: {
-			type: "string",
-			format: "uuid",
-		},
-		sourceKey: {
-			type: "string",
-			format: "uuid",
-			description:
-				"Optional. A random key that the editor makes for this submission and keeps on the captured node, so that the node finds this item's reviews again. It names no person, team or content.",
-		},
-		title: {
-			type: "string",
-		},
-	},
-	required: ["document", "kind", "normalizer", "requestKey"],
-} as const;
-
-export const HostSubmittedVersionSchema = {
-	type: "object",
-	description:
-		"The version that holds a submission: the new one, or the one that already held the same draft.",
-	properties: {
-		created: {
-			type: "boolean",
-		},
-		expiresAt: {
-			type: "string",
-			format: "date-time",
-		},
-		itemId: {
-			type: "integer",
-			format: "int64",
-		},
-		sequence: {
-			type: "integer",
-			format: "int32",
-		},
-		sourceKey: {
-			type: "string",
-			format: "uuid",
-			description:
-				"The source key that the version's snapshot carries. Where an existing version already held the document, its own key, or none: the editor keeps this key on the node.",
-		},
-		submittedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		versionId: {
-			type: "string",
-			format: "uuid",
-		},
-	},
-	required: ["created", "expiresAt", "itemId", "sequence", "submittedAt", "versionId"],
-} as const;
-
-export const HostTeamSchema = {
-	type: "object",
-	description:
-		"A team project that an editor host's session may act for, with the workspace that owns it",
-	properties: {
-		teamId: {
-			type: "string",
-			format: "uuid",
-		},
-		teamName: {
-			type: "string",
-		},
-		workspaceName: {
-			type: "string",
-		},
-		workspaceSlug: {
-			type: "string",
-		},
-	},
-	required: ["teamId", "teamName", "workspaceName", "workspaceSlug"],
-} as const;
-
-export const HostTeamDetailSchema = {
-	type: "object",
-	description: "A team project that an editor host's session acts for, with the team's items",
-	properties: {
-		items: {
-			type: "array",
-			description:
-				"The team's items that have a version to read, the item with the newest submission first",
-			items: {
-				$ref: "#/components/schemas/HostTeamItem",
-			},
-		},
-		teamId: {
-			type: "string",
-			format: "uuid",
-		},
-		teamName: {
-			type: "string",
-		},
-		workspaceName: {
-			type: "string",
-		},
-		workspaceSlug: {
-			type: "string",
-		},
-	},
-	required: ["items", "teamId", "teamName", "workspaceName", "workspaceSlug"],
-} as const;
-
-export const HostTeamItemSchema = {
-	type: "object",
-	description: "A team item, with its newest version that can still be read.",
-	properties: {
-		itemId: {
-			type: "integer",
-			format: "int64",
-		},
-		kind: {
-			type: "string",
-		},
-		latestReview: {
-			$ref: "#/components/schemas/HostReviewSummary",
-			description:
-				"The review asked for last on the highest version of the item that has a review that the member may read. A later review of a lower version does not replace it. Absent while the item has no such review, and on each item after the first 50.",
-		},
-		newestSequence: {
-			type: "integer",
-			format: "int32",
-		},
-		newestSubmittedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		newestVersionId: {
-			type: "string",
-			format: "uuid",
-		},
-		title: {
-			type: "string",
-		},
-	},
-	required: ["itemId", "kind", "newestSequence", "newestSubmittedAt", "newestVersionId"],
-} as const;
-
 export const HostWorkspaceSchema = {
 	type: "object",
-	description:
-		"A workspace whose member the session's account is, for a private review without a team project",
+	description: "A workspace whose member the session's account is",
 	properties: {
-		name: {
-			type: "string",
-		},
-		privateReviews: {
+		boardReviews: {
 			type: "boolean",
 			description:
-				"Whether the workspace takes a board for a private review now: it lets AI read shared work, and members can ask for reviews. A host shows the workspace also when it does not.",
+				"Whether the workspace takes a board for a board review now: it lets AI read shared work, and members can ask for reviews. A host shows the workspace also when it does not.",
+		},
+		managesPractices: {
+			type: "boolean",
+			description: "Whether the member can change the workspace's practices",
+		},
+		name: {
+			type: "string",
 		},
 		slug: {
 			type: "string",
 		},
 	},
-	required: ["name", "privateReviews", "slug"],
+	required: ["boardReviews", "managesPractices", "name", "slug"],
 } as const;
 
 export const IdentitySchema = {
@@ -8385,6 +7597,9 @@ export const IntegrationCatalogEntrySchema = {
 		problem: {
 			$ref: "#/components/schemas/ConnectionProblem",
 			description: "The problem that an admin acts on first; absent when nothing is wrong",
+		},
+		scope: {
+			$ref: "#/components/schemas/ScopeWords",
 		},
 	},
 	required: ["credentialsStored", "displayName", "kind", "managedAtProvider", "nextAction"],
@@ -8634,6 +7849,11 @@ export const ItemTraceSchema = {
 		},
 	},
 	required: ["events", "item", "practices", "reviews"],
+} as const;
+
+export const ItemVersionSchemeSchema = {
+	type: "string",
+	enum: ["HEAD_COMMIT", "CONTENT_DIGEST", "TERMINAL_STATE"],
 } as const;
 
 export const JudgedScanReportItemSchema = {
@@ -9142,13 +8362,6 @@ export const LlmConnectionSchema = {
 			description:
 				"When the provider first refused the stored API key; absent while no refusal is known",
 		},
-		purposes: {
-			type: "array",
-			description: "The purposes a model on this connection can serve, from its protocol",
-			items: {
-				$ref: "#/components/schemas/ModelPurpose",
-			},
-		},
 		slug: {
 			type: "string",
 			description: "Unique slug",
@@ -9169,7 +8382,6 @@ export const LlmConnectionSchema = {
 		"enabled",
 		"hasApiKey",
 		"id",
-		"purposes",
 		"slug",
 	],
 } as const;
@@ -9872,21 +9084,6 @@ export const McpTokenResponseSchema = {
 	required: ["expires_in", "scope"],
 } as const;
 
-export const MeasuredSpendSchema = {
-	type: "object",
-	description: "What a purse's measured calls cost this month, and its cap.",
-	properties: {
-		budgetUsd: {
-			type: "number",
-			format: "decimal",
-		},
-		spentUsd: {
-			type: "number",
-			format: "decimal",
-		},
-	},
-} as const;
-
 export const MemberReviewReadinessSchema = {
 	type: "object",
 	description:
@@ -9926,52 +9123,6 @@ export const MembershipRoleSourceSchema = {
 export const MembershipWorkspaceRoleSchema = {
 	type: "string",
 	enum: ["OWNER", "ADMIN", "MEMBER"],
-} as const;
-
-export const MentoringActivitySchema = {
-	type: "object",
-	properties: {
-		active: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ActiveMentoring",
-			},
-		},
-		asOf: {
-			type: "string",
-			format: "date-time",
-		},
-		calibration: {
-			$ref: "#/components/schemas/WorkspacePracticeTests",
-		},
-		days: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/WorkspaceRunDay",
-			},
-		},
-		knownParticipants: {
-			type: "integer",
-			format: "int64",
-			description:
-				"Distinct known participants in the period. Some historical runs have no recorded participant.",
-		},
-		testDays: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/WorkspaceTestDay",
-			},
-		},
-		turnLimit: {
-			type: "integer",
-			format: "int32",
-		},
-		turns: {
-			type: "integer",
-			format: "int64",
-		},
-	},
-	required: ["active", "asOf", "days", "knownParticipants", "testDays", "turns"],
 } as const;
 
 export const MentoringPlanSchema = {
@@ -10602,31 +9753,6 @@ export const NotificationPreferencesSchema = {
 	],
 } as const;
 
-export const OfferTeamReviewSetupRequestSchema = {
-	type: "object",
-	properties: {
-		practiceIds: {
-			type: "array",
-			description: "Active practices in this workspace that review the same kind of team work.",
-			items: {
-				type: "integer",
-				format: "int64",
-				minimum: 1,
-			},
-			maxItems: 20,
-			minItems: 1,
-			uniqueItems: true,
-		},
-		requestKey: {
-			type: "string",
-			format: "uuid",
-			description:
-				"Use a new ID for each offer. Reuse it with the same team and set of practices to get the same setup.",
-		},
-	},
-	required: ["practiceIds", "requestKey"],
-} as const;
-
 export const OffsetPageDTOAdminAccountViewSchema = {
 	type: "object",
 	description: "One numbered page of a list",
@@ -11069,40 +10195,6 @@ export const OffsetPageDTOSyncJobSchema = {
 	required: ["content", "page", "size", "totalElements", "totalPages"],
 } as const;
 
-export const OffsetPageDTOTeamProjectSchema = {
-	type: "object",
-	description: "One numbered page of a list",
-	properties: {
-		content: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/TeamProject",
-			},
-		},
-		page: {
-			type: "integer",
-			format: "int32",
-			description: "This page's number, from 0",
-		},
-		size: {
-			type: "integer",
-			format: "int32",
-			description: "The most rows a page holds",
-		},
-		totalElements: {
-			type: "integer",
-			format: "int64",
-			description: "Rows in the whole list",
-		},
-		totalPages: {
-			type: "integer",
-			format: "int32",
-			description: "Pages in the whole list",
-		},
-	},
-	required: ["content", "page", "size", "totalElements", "totalPages"],
-} as const;
-
 export const OffsetPageDTOWorkspaceMembershipSchema = {
 	type: "object",
 	description: "One numbered page of a list",
@@ -11447,140 +10539,6 @@ export const OutlineCollectionSyncStatusSchema = {
 	enum: ["PENDING", "COMPLETE"],
 } as const;
 
-export const OverviewCommentDeliverySchema = {
-	type: "object",
-	properties: {
-		failed: {
-			type: "boolean",
-		},
-		unconfirmed: {
-			type: "boolean",
-		},
-	},
-} as const;
-
-export const OverviewFeedbackPauseSchema = {
-	type: "object",
-	properties: {
-		at: {
-			type: "string",
-			format: "date-time",
-		},
-		by: {
-			type: "string",
-		},
-	},
-	required: ["at"],
-} as const;
-
-export const OverviewFeedbackStateSchema = {
-	type: "object",
-	properties: {
-		automatic: {
-			type: "boolean",
-		},
-		onRequest: {
-			type: "boolean",
-		},
-		pause: {
-			$ref: "#/components/schemas/OverviewFeedbackPause",
-		},
-		paused: {
-			type: "boolean",
-		},
-		workCopyEnabled: {
-			type: "boolean",
-		},
-	},
-} as const;
-
-export const OverviewIntegrationStateSchema = {
-	type: "object",
-	properties: {
-		connected: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/IntegrationKind",
-			},
-		},
-		faults: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/WorkspaceNotice",
-			},
-		},
-	},
-	required: ["connected", "faults"],
-} as const;
-
-export const OverviewModelStateSchema = {
-	type: "object",
-	properties: {
-		budget: {
-			$ref: "#/components/schemas/MeasuredSpend",
-		},
-		budgetReached: {
-			type: "boolean",
-		},
-		chatReady: {
-			type: "boolean",
-		},
-		chatUnavailable: {
-			type: "boolean",
-		},
-		reviewModel: {
-			type: "string",
-		},
-		reviewNeedsBudget: {
-			type: "boolean",
-		},
-		reviewReady: {
-			type: "boolean",
-		},
-		reviewUnavailable: {
-			type: "boolean",
-		},
-		unpricedUsage: {
-			type: "boolean",
-		},
-	},
-} as const;
-
-export const OverviewPracticeUpdatesSchema = {
-	type: "object",
-	properties: {
-		name: {
-			type: "string",
-		},
-		total: {
-			type: "integer",
-			format: "int32",
-		},
-	},
-} as const;
-
-export const OverviewReviewStateSchema = {
-	type: "object",
-	properties: {
-		automatic: {
-			type: "boolean",
-		},
-		faults: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ReviewHealthCode",
-			},
-		},
-		onRequest: {
-			type: "boolean",
-		},
-		sourceReady: {
-			type: "boolean",
-		},
-	},
-	required: ["faults"],
-} as const;
-
 export const OverviewWindowSchema = {
 	type: "object",
 	properties: {
@@ -11887,117 +10845,6 @@ export const PasskeyStatusSchema = {
 		"verified",
 		"workspaceAdminRequired",
 	],
-} as const;
-
-export const PeriodFundingTotalSchema = {
-	type: "object",
-	properties: {
-		confirmedUsd: {
-			type: "number",
-			format: "decimal",
-		},
-		funding: {
-			type: "string",
-		},
-		unmeasured: {
-			type: "integer",
-			format: "int64",
-		},
-	},
-	required: ["confirmedUsd", "funding", "unmeasured"],
-} as const;
-
-export const PeriodModelUsageSchema = {
-	type: "object",
-	properties: {
-		cacheReadTokens: {
-			type: "integer",
-			format: "int64",
-		},
-		cacheWriteTokens: {
-			type: "integer",
-			format: "int64",
-		},
-		confirmedUsd: {
-			type: "number",
-			format: "decimal",
-		},
-		day: {
-			type: "string",
-			format: "date-time",
-		},
-		funding: {
-			type: "string",
-		},
-		inputTokens: {
-			type: "integer",
-			format: "int64",
-		},
-		model: {
-			type: "string",
-		},
-		operation: {
-			type: "string",
-		},
-		outputTokens: {
-			type: "integer",
-			format: "int64",
-		},
-		reasoningTokens: {
-			type: "integer",
-			format: "int64",
-			description: "Reasoning tokens already included in output.",
-		},
-		unmeasured: {
-			type: "integer",
-			format: "int64",
-		},
-	},
-	required: [
-		"cacheReadTokens",
-		"cacheWriteTokens",
-		"confirmedUsd",
-		"day",
-		"funding",
-		"inputTokens",
-		"operation",
-		"outputTokens",
-		"reasoningTokens",
-		"unmeasured",
-	],
-} as const;
-
-export const PeriodUsageSchema = {
-	type: "object",
-	description:
-		"Confirmed charges, grouped by payer and model. No turn, account or request identifiers.",
-	properties: {
-		from: {
-			type: "string",
-			format: "date-time",
-		},
-		models: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/PeriodModelUsage",
-			},
-		},
-		partialHistory: {
-			type: "boolean",
-			description: "Earlier ledger rows may have expired.",
-		},
-		to: {
-			type: "string",
-			format: "date-time",
-		},
-		totals: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/PeriodFundingTotal",
-			},
-		},
-	},
-	required: ["from", "models", "partialHistory", "to", "totals"],
 } as const;
 
 export const PersonDataAdminPersonDataStoreStateSchema = {
@@ -12575,12 +11422,6 @@ export const PracticeDefinitionSchema = {
 		name: {
 			type: "string",
 		},
-		questions: {
-			type: ["null", "array"],
-			items: {
-				$ref: "#/components/schemas/PracticeQuestion",
-			},
-		},
 		reads: {
 			$ref: "#/components/schemas/PracticeReads",
 		},
@@ -12633,7 +11474,6 @@ export const PracticeDefinitionFieldSchema = {
 		"SCAN",
 		"LINE_NOTES",
 		"GUIDANCE",
-		"QUESTIONS",
 	],
 } as const;
 
@@ -12674,12 +11514,6 @@ export const PracticeDefinitionInputSchema = {
 		name: {
 			type: "string",
 			minLength: 1,
-		},
-		questions: {
-			type: ["null", "array"],
-			items: {
-				$ref: "#/components/schemas/PracticeQuestion",
-			},
 		},
 		reads: {
 			$ref: "#/components/schemas/PracticeReads",
@@ -13711,35 +12545,6 @@ export const PracticeProposalSchema = {
 		"versionId",
 		"versionNumber",
 	],
-} as const;
-
-export const PracticeQuestionSchema = {
-	type: "object",
-	additionalProperties: false,
-	description:
-		"One question of a practice that Hephaestus asks on its own, in the order of the definition. A Not met names the\n first question that the work does not answer yes, by its key, and quotes its text as the criterion.",
-	properties: {
-		key: {
-			type: "string",
-			description: "stable within the practice; a problem of a Not met carries it",
-		},
-		text: {
-			type: "string",
-			description:
-				"one question, which a reviewer can answer yes, no or open from the captured work, without space around it",
-		},
-	},
-	required: ["key", "text"],
-} as const;
-
-export const PracticeQuestionAnswerSchema = {
-	type: "string",
-	enum: ["YES", "NO", "OPEN", "INAPPLICABLE"],
-} as const;
-
-export const PracticeQuestionCheckSchema = {
-	type: "string",
-	enum: ["FORMAT", "EVIDENCE"],
 } as const;
 
 export const PracticeReadSourceSchema = {
@@ -14917,10 +13722,6 @@ export const ProblemDetailSchema = {
 			type: "string",
 			format: "uri-reference",
 		},
-		keepUntil: {
-			type: "string",
-			format: "date-time",
-		},
 		label: {
 			$ref: "#/components/schemas/Label",
 		},
@@ -14997,14 +13798,6 @@ export const ProblemDetailSchema = {
 		},
 		type: {
 			$ref: "#/components/schemas/ProblemType",
-		},
-		versionsEndedNow: {
-			type: "integer",
-			format: "int64",
-		},
-		versionsShortened: {
-			type: "integer",
-			format: "int64",
 		},
 		what: {
 			type: "string",
@@ -15083,15 +13876,12 @@ export const ProblemTypeSchema = {
 		"https://docs.hephaestus.build/contributor/api-error-handling#practice-slug-conflict",
 		"https://docs.hephaestus.build/contributor/api-error-handling#practice-too-large",
 		"https://docs.hephaestus.build/contributor/api-error-handling#practice-version-changed",
-		"https://docs.hephaestus.build/contributor/api-error-handling#private-reviews-off",
+		"https://docs.hephaestus.build/contributor/api-error-handling#board-reviews-off",
 		"https://docs.hephaestus.build/contributor/api-error-handling#public-address-not-confirmed",
 		"https://docs.hephaestus.build/contributor/api-error-handling#request-key-reused",
 		"https://docs.hephaestus.build/contributor/api-error-handling#research-too-few-participants",
 		"https://docs.hephaestus.build/contributor/api-error-handling#research-window-overlap",
-		"https://docs.hephaestus.build/contributor/api-error-handling#retention-ended",
-		"https://docs.hephaestus.build/contributor/api-error-handling#retention-shortens",
 		"https://docs.hephaestus.build/contributor/api-error-handling#session-refused",
-		"https://docs.hephaestus.build/contributor/api-error-handling#shared-work-ai-off",
 		"https://docs.hephaestus.build/contributor/api-error-handling#review-batch-conflict",
 		"https://docs.hephaestus.build/contributor/api-error-handling#review-refused",
 		"https://docs.hephaestus.build/contributor/api-error-handling#review-schedule-conflict",
@@ -15100,8 +13890,6 @@ export const ProblemTypeSchema = {
 		"https://docs.hephaestus.build/contributor/api-error-handling#sync-not-supported",
 		"https://docs.hephaestus.build/contributor/api-error-handling#trial-refused",
 		"https://docs.hephaestus.build/contributor/api-error-handling#unknown-outline-collection",
-		"https://docs.hephaestus.build/contributor/api-error-handling#unknown-item",
-		"https://docs.hephaestus.build/contributor/api-error-handling#unknown-team",
 		"https://docs.hephaestus.build/contributor/api-error-handling#unknown-workspace",
 		"https://docs.hephaestus.build/contributor/api-error-handling#unsupported-kind",
 		"https://docs.hephaestus.build/contributor/api-error-handling#work-unreadable",
@@ -16320,7 +15108,7 @@ export const QueueStallEvidenceSchema = {
 			type: ["number", "null"],
 			format: "double",
 			description:
-				"How long the oldest waiting review has waited, among the reviews that the reader may read. Null when none of them waits. A waiting team review that the reader may not read counts in waiting, but not here.",
+				"How long the oldest waiting review has waited, among the reviews that the reader may read. Null when none of them waits. A waiting board review counts in waiting, but not here.",
 		},
 		queueP90Seconds: {
 			type: ["number", "null"],
@@ -16829,24 +15617,6 @@ export const ReplaceConnectionTokenRequestSchema = {
 		},
 	},
 	required: ["token"],
-} as const;
-
-export const RepositoryCommitVersionSchema = {
-	type: "object",
-	description: "A repository at the commit that the review pinned on its monitored default branch.",
-	properties: {
-		commit: {
-			type: "string",
-		},
-		kind: {
-			type: "string",
-			enum: ["REPOSITORY_COMMIT"],
-		},
-		ref: {
-			type: "string",
-		},
-	},
-	required: ["commit", "kind", "ref"],
 } as const;
 
 export const RepositoryInfoSchema = {
@@ -17473,7 +16243,7 @@ export const ResultDetailSchema = {
 
 export const ResultEndReasonSchema = {
 	type: "string",
-	enum: ["REPLACED", "OUTRANKED", "WORK_CHANGED", "REPAIRED", "REMOVED", "SETUP_REMOVED"],
+	enum: ["REPLACED", "OUTRANKED", "WORK_CHANGED", "REPAIRED", "REMOVED"],
 } as const;
 
 export const ResultEvidenceSchema = {
@@ -17913,57 +16683,9 @@ export const ReviewSchema = {
 	],
 } as const;
 
-export const ReviewAnchorSchema = {
-	type: "object",
-	description:
-		"An element of the submitted version that an observation cites. It stays in the list after the element is gone, so\n the reader sees that a cited place is no longer available.",
-	properties: {
-		elementId: {
-			type: "string",
-		},
-		label: {
-			type: ["string", "null"],
-			description:
-				"the element's stored label, or null whenever the element is not available: never a former label",
-		},
-		snapshotId: {
-			type: ["string", "null"],
-			format: "uuid",
-			description:
-				"the element's snapshot, or null once the snapshot is gone: an end deletes the version's snapshots",
-		},
-		versionId: {
-			type: "string",
-			format: "uuid",
-		},
-		versionNumber: {
-			type: "integer",
-			format: "int32",
-			description: "the version's number in its item, also after the version ended",
-		},
-	},
-	required: ["elementId", "label", "snapshotId", "versionId", "versionNumber"],
-} as const;
-
 export const ReviewAudienceSchema = {
-	type: "object",
-	description:
-		"Who reads a review. A team review names its team project; no other audience names one.",
-	properties: {
-		kind: {
-			$ref: "#/components/schemas/ReviewAudienceKind",
-		},
-		teamProjectId: {
-			type: ["string", "null"],
-			format: "uuid",
-		},
-	},
-	required: ["kind", "teamProjectId"],
-} as const;
-
-export const ReviewAudienceKindSchema = {
 	type: "string",
-	enum: ["OPERATIONAL", "TEAM", "PERSONAL"],
+	enum: ["OPERATIONAL", "BOARD", "PERSONAL"],
 } as const;
 
 export const ReviewBatchSchema = {
@@ -18271,18 +16993,9 @@ export const ReviewBoundResultSchema = {
 
 export const ReviewBucketSchema = {
 	type: "object",
-	description: "One UTC day, week or month of workspace activity.",
+	description:
+		"One UTC day, week or month. Its results leave out personal reviews. A count read from 1 to 4 reviews is null. A total can be null when a part is withheld in this response. 0 is shown when its group is shown. When the whole bucket is withheld, every count is null, including 0.",
 	properties: {
-		breakdown: {
-			anyOf: [
-				{
-					$ref: "#/components/schemas/ReviewBucketBreakdown",
-				},
-				{
-					type: "null",
-				},
-			],
-		},
 		feedback: {
 			type: ["null", "integer"],
 			format: "int32",
@@ -18300,42 +17013,7 @@ export const ReviewBucketSchema = {
 			format: "date-time",
 		},
 	},
-	required: ["breakdown", "feedback", "results", "reviews", "start"],
-} as const;
-
-export const ReviewBucketBreakdownSchema = {
-	type: "object",
-	description: "Nonzero counts for the same workspace, dates and reader as the period totals.",
-	properties: {
-		feedback: {
-			type: "object",
-			additionalProperties: {
-				type: "integer",
-				format: "int32",
-			},
-		},
-		results: {
-			type: "object",
-			additionalProperties: {
-				type: "integer",
-				format: "int32",
-			},
-		},
-		reviews: {
-			type: "object",
-			additionalProperties: {
-				type: "integer",
-				format: "int32",
-			},
-		},
-		workKinds: {
-			type: "object",
-			additionalProperties: {
-				type: "integer",
-				format: "int32",
-			},
-		},
-	},
+	required: ["feedback", "results", "reviews", "start"],
 } as const;
 
 export const ReviewCadenceSchema = {
@@ -18362,37 +17040,11 @@ export const ReviewChangeSchema = {
 	required: ["baselineReviewId", "setup", "version"],
 } as const;
 
-export const ReviewComparisonSchema = {
-	type: "object",
-	description:
-		"The problem changes between a team review and its baseline (ADR 0167 decision 6). The baseline ID is null if\n there is no readable baseline to report. <code>FIRST_REVIEW</code> and <code>NOT_COMPARABLE</code> carry no problems.\n <code>MIXED</code> carries the problems of the practices that compare.",
-	properties: {
-		baselineReviewId: {
-			type: ["string", "null"],
-			format: "uuid",
-		},
-		comparison: {
-			$ref: "#/components/schemas/Comparison",
-		},
-		problems: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ReviewProblemChange",
-			},
-		},
-		reviewId: {
-			type: "string",
-			format: "uuid",
-		},
-	},
-	required: ["baselineReviewId", "comparison", "problems", "reviewId"],
-} as const;
-
 export const ReviewContentStateSchema = {
 	type: "string",
 	description:
-		"Extensible enum: a client accepts a value that the examples do not name. What this read shows of the review's content. HIDDEN: an administrator sees a review of a team they are not in, or another member's private review, only by its setup, status, cost, and coverage by process state. Each of its times is the start of its UTC day, and a list sorts and filters it by that day. UNAVAILABLE: the submitted version that the review read is no longer available, so no evidence, outcome or count is shown. In both, practices is empty and results is null.",
-	examples: ["SHOWN", "HIDDEN", "UNAVAILABLE"],
+		"Extensible enum: a client accepts a value that the examples do not name. What this read shows of the review's content. HIDDEN: the review is of a board, which only the members who open that board read. This read shows its status, cost, and coverage by process state. Each of its times is the start of its UTC day, and a list sorts and filters it by that day. Its practices is empty and its results is null.",
+	examples: ["SHOWN", "HIDDEN"],
 } as const;
 
 export const ReviewContextSchema = {
@@ -18650,16 +17302,6 @@ export const ReviewDetailSchema = {
 			description:
 				"The review's outcome counts; null unless contentState is SHOWN, and for a personal review, whose observations are private",
 		},
-		reviewedVersion: {
-			anyOf: [
-				{
-					$ref: "#/components/schemas/ReviewedVersion",
-				},
-				{
-					type: "null",
-				},
-			],
-		},
 		runtime: {
 			anyOf: [
 				{
@@ -18678,16 +17320,6 @@ export const ReviewDetailSchema = {
 			type: ["string", "null"],
 			format: "date-time",
 			description: "When the review recorded its first observation. Null while it has none.",
-		},
-		setup: {
-			anyOf: [
-				{
-					$ref: "#/components/schemas/ReviewSetupRef",
-				},
-				{
-					type: "null",
-				},
-			],
 		},
 		startedBy: {
 			anyOf: [
@@ -18756,10 +17388,8 @@ export const ReviewDetailSchema = {
 		"practices",
 		"progress",
 		"results",
-		"reviewedVersion",
 		"runtime",
 		"sealedAt",
-		"setup",
 		"startedBy",
 		"status",
 		"stopReason",
@@ -19131,13 +17761,8 @@ export const ReviewFeedbackSortSchema = {
 export const ReviewFileCoverageSchema = {
 	type: "object",
 	description:
-		"Which files a review covered, practice by practice. Only <code>SHOWN</code> carries rows: <code>UNAVAILABLE</code> carries empty\n lists and no counts. Current team members can read coverage for their team's reviews. Files and excluded files\n each list at most 10,000 entries in path order.",
+		"Which files a review covered, practice by practice. Files and excluded files\n each list at most 10,000 entries in path order.",
 	properties: {
-		contentState: {
-			$ref: "#/components/schemas/ReviewContentState",
-			description:
-				"Coverage is SHOWN or UNAVAILABLE. Team review coverage requires current team membership.",
-		},
 		excluded: {
 			type: ["null", "array"],
 			description:
@@ -19150,16 +17775,16 @@ export const ReviewFileCoverageSchema = {
 			type: ["null", "integer"],
 			format: "int32",
 			description:
-				"How many files the inventory left out, before the cap. Null unless the content is SHOWN and the exclusions are known.",
+				"How many files the inventory left out, before the cap. Null when the exclusions are not known.",
 		},
 		excludedTruncated: {
 			type: ["boolean", "null"],
 			description: "Whether excluded stops at the cap. Null when the exclusions are not known.",
 		},
 		fileCount: {
-			type: ["null", "integer"],
+			type: "integer",
 			format: "int32",
-			description: "How many files have pairs, before the cap. Null unless the content is SHOWN.",
+			description: "How many files have pairs, before the cap",
 		},
 		files: {
 			type: "array",
@@ -19187,7 +17812,6 @@ export const ReviewFileCoverageSchema = {
 		},
 	},
 	required: [
-		"contentState",
 		"excluded",
 		"excludedCount",
 		"excludedTruncated",
@@ -19198,153 +17822,6 @@ export const ReviewFileCoverageSchema = {
 		"status",
 		"truncated",
 	],
-} as const;
-
-export const ReviewFlowSchema = {
-	type: "object",
-	description: "A snapshot of work the reader can time. An open review can have several jobs.",
-	properties: {
-		active: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ReviewFlowRun",
-			},
-		},
-		drainSeconds: {
-			type: "integer",
-			format: "int64",
-		},
-		growingSince: {
-			type: "string",
-			format: "date-time",
-		},
-		holds: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ReviewFlowHold",
-			},
-		},
-		pace: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ReviewFlowHour",
-			},
-		},
-		stages: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ReviewFlowStage",
-			},
-		},
-		timeouts: {
-			type: "integer",
-			format: "int64",
-		},
-		verdict: {
-			$ref: "#/components/schemas/ReviewPaceVerdict",
-		},
-	},
-	required: ["active", "holds", "pace", "stages", "timeouts", "verdict"],
-} as const;
-
-export const ReviewFlowHoldSchema = {
-	type: "object",
-	properties: {
-		amount: {
-			type: "integer",
-			format: "int64",
-		},
-		oldest: {
-			type: "string",
-			format: "date-time",
-		},
-		reason: {
-			type: "string",
-		},
-		recent: {
-			type: "integer",
-			format: "int64",
-		},
-	},
-	required: ["amount", "oldest", "reason", "recent"],
-} as const;
-
-export const ReviewFlowHourSchema = {
-	type: "object",
-	description:
-		"One hour. Open counts reviews at the end of the hour. Finished counts complete and partial reviews.",
-	properties: {
-		arrived: {
-			type: "integer",
-			format: "int64",
-		},
-		failed: {
-			type: "integer",
-			format: "int64",
-		},
-		finished: {
-			type: "integer",
-			format: "int64",
-		},
-		open: {
-			type: "integer",
-			format: "int64",
-		},
-		other: {
-			type: "integer",
-			format: "int64",
-		},
-		start: {
-			type: "string",
-			format: "date-time",
-		},
-	},
-	required: ["arrived", "failed", "finished", "open", "other", "start"],
-} as const;
-
-export const ReviewFlowRunSchema = {
-	type: "object",
-	properties: {
-		item: {
-			$ref: "#/components/schemas/ReviewQueueItem",
-		},
-		since: {
-			type: "string",
-			format: "date-time",
-		},
-		stage: {
-			type: "string",
-		},
-	},
-	required: ["item", "since", "stage"],
-} as const;
-
-export const ReviewFlowStageSchema = {
-	type: "object",
-	description:
-		"Duration in seconds at the 50th and 90th percentiles of successful first attempts over 30 days.",
-	properties: {
-		amount: {
-			type: "integer",
-			format: "int64",
-		},
-		median: {
-			type: "number",
-			format: "double",
-		},
-		name: {
-			type: "string",
-		},
-		oldest: {
-			type: "string",
-			format: "date-time",
-		},
-		p90: {
-			type: "number",
-			format: "double",
-		},
-	},
-	required: ["amount", "name"],
 } as const;
 
 export const ReviewHealthSchema = {
@@ -19776,7 +18253,8 @@ export const ReviewOriginSchema = {
 
 export const ReviewOverviewSchema = {
 	type: "object",
-	description: "Counts for one window, including all live results.",
+	description:
+		"Counts for one window. 0 is shown when its group is shown. Every count in a withheld group is null, including 0. Queued and running counts are exact. Results leave out personal reviews.",
 	properties: {
 		bucket: {
 			$ref: "#/components/schemas/TimeBucketSize",
@@ -19785,20 +18263,6 @@ export const ReviewOverviewSchema = {
 			type: "array",
 			items: {
 				$ref: "#/components/schemas/ReviewBucket",
-			},
-		},
-		failedFeedback: {
-			type: "object",
-			additionalProperties: {
-				type: "integer",
-				format: "int32",
-			},
-		},
-		failedReviews: {
-			type: "object",
-			additionalProperties: {
-				type: "integer",
-				format: "int32",
 			},
 		},
 		feedback: {
@@ -19842,27 +18306,10 @@ export const ReviewOverviewSchema = {
 			type: "string",
 			format: "date-time",
 		},
-		withheldFeedback: {
-			type: "object",
-			additionalProperties: {
-				type: "integer",
-				format: "int32",
-			},
-		},
-		workKinds: {
-			type: "object",
-			additionalProperties: {
-				type: "integer",
-				format: "int32",
-			},
-			description: "Review requests by kind of work, as listed in All reviews.",
-		},
 	},
 	required: [
 		"bucket",
 		"buckets",
-		"failedFeedback",
-		"failedReviews",
 		"feedback",
 		"from",
 		"practices",
@@ -19870,14 +18317,12 @@ export const ReviewOverviewSchema = {
 		"resultsMarkedIncorrect",
 		"reviews",
 		"to",
-		"withheldFeedback",
-		"workKinds",
 	],
 } as const;
 
 export const ReviewOverviewFeedbackCountsSchema = {
 	type: "object",
-	description: "Readable feedback by delivery state.",
+	description: "Feedback by delivery state. A count read from 1 to 4 reviews is null",
 	properties: {
 		delivered: {
 			type: ["null", "integer"],
@@ -19913,7 +18358,7 @@ export const ReviewOverviewFeedbackCountsSchema = {
 
 export const ReviewOverviewResultCountsSchema = {
 	type: "object",
-	description: "Exact counts of readable results by outcome.",
+	description: "Observations by outcome. A count read from 1 to 4 reviews is null",
 	properties: {
 		couldNotDetermine: {
 			type: ["null", "integer"],
@@ -19935,11 +18380,6 @@ export const ReviewOverviewResultCountsSchema = {
 	required: ["couldNotDetermine", "doesNotApply", "met", "notMet"],
 } as const;
 
-export const ReviewPaceVerdictSchema = {
-	type: "string",
-	enum: ["IDLE", "ACTIVE", "KEEPING_UP", "RECOVERING", "FALLING_BEHIND", "STALLED", "BLOCKED"],
-} as const;
-
 export const ReviewPairSchema = {
 	type: "object",
 	description: "One planned pair of a review: what became of one practice on one item.",
@@ -19956,7 +18396,7 @@ export const ReviewPairSchema = {
 			type: ["string", "null"],
 			format: "uuid",
 			description:
-				"The observation of a judged pair, or the reused observation of a reused pair. Null for every other status, and for an observation that the reader may not read: one of a personal review, or of a team that the reader is not in.",
+				"The observation of a judged pair, or the reused observation of a reused pair. Null for every other status, and for an observation that the reader may not read: one of a personal review or of a board review.",
 		},
 		status: {
 			$ref: "#/components/schemas/ReviewPairStatus",
@@ -20051,7 +18491,8 @@ export const ReviewPracticeSchema = {
 
 export const ReviewPracticeCountsSchema = {
 	type: "object",
-	description: "One practice’s counts for the selected period.",
+	description:
+		"One practice's counts, without personal reviews. A row read from 1 to 4 reviews is withheld. A breakdown that could reveal a withheld bucket is also null. Rows with both breakdowns withheld come after the shown rows.",
 	properties: {
 		feedback: {
 			anyOf: [
@@ -20244,29 +18685,6 @@ export const ReviewProblemSchema = {
 	],
 } as const;
 
-export const ReviewProblemChangeSchema = {
-	type: "object",
-	description:
-		"How one problem changed between a team review and its baseline. An absent problem belongs to the baseline. Any\n other is the newer review's problem, with the baseline's problem it matched, if any.",
-	properties: {
-		checkChanged: {
-			type: "boolean",
-			description: "The check also changed when this problem was proved absent.",
-		},
-		priorProblemId: {
-			type: ["string", "null"],
-			format: "uuid",
-		},
-		problem: {
-			$ref: "#/components/schemas/ReviewProblem",
-		},
-		state: {
-			$ref: "#/components/schemas/ProblemBaselineState",
-		},
-	},
-	required: ["checkChanged", "priorProblemId", "problem", "state"],
-} as const;
-
 export const ReviewProblemDetailSchema = {
 	type: "object",
 	properties: {
@@ -20453,7 +18871,7 @@ export const ReviewQueueSchema = {
 		head: {
 			type: "array",
 			description:
-				"The jobs that have waited longest, among the reviews with timestamps visible to the reader.",
+				"The jobs that have waited longest, among the reviews that the reader may read. A job of a board review counts in running, waiting and heldForBudget, but is not here.",
 			items: {
 				$ref: "#/components/schemas/ReviewQueueItem",
 			},
@@ -20466,17 +18884,7 @@ export const ReviewQueueSchema = {
 			type: ["string", "null"],
 			format: "date-time",
 			description:
-				"When the longest wait started. A delayed job in the queue profile waits from its request. Only jobs of reviews with timestamps visible to the reader contribute.",
-		},
-		profile: {
-			anyOf: [
-				{
-					$ref: "#/components/schemas/ReviewQueueProfile",
-				},
-				{
-					type: "null",
-				},
-			],
+				"When the job that has waited longest became available. A waiting job of a board review counts in waiting, but not here.",
 		},
 		running: {
 			type: "integer",
@@ -20495,53 +18903,14 @@ export const ReviewQueueSchema = {
 		"head",
 		"heldForBudget",
 		"oldestWaitingSince",
-		"profile",
 		"running",
 		"waiting",
 	],
 } as const;
 
-export const ReviewQueueGroupSchema = {
-	type: "object",
-	description:
-		"Reviews of one operation and state. Wait intervals are under one minute, one to under five minutes and at least five minutes.",
-	properties: {
-		amount: {
-			type: "integer",
-			format: "int64",
-		},
-		fiveOrMore: {
-			type: "integer",
-			format: "int64",
-		},
-		oneToFive: {
-			type: "integer",
-			format: "int64",
-		},
-		operation: {
-			$ref: "#/components/schemas/WorkspaceRunOperation",
-		},
-		state: {
-			$ref: "#/components/schemas/ReviewQueueState",
-		},
-		underMinute: {
-			type: "integer",
-			format: "int64",
-		},
-	},
-	required: ["amount", "fiveOrMore", "oneToFive", "operation", "state", "underMinute"],
-} as const;
-
 export const ReviewQueueItemSchema = {
 	type: "object",
 	properties: {
-		attempt: {
-			type: ["null", "integer"],
-			format: "int32",
-		},
-		delayReason: {
-			type: ["string", "null"],
-		},
 		heldForBudget: {
 			type: "boolean",
 		},
@@ -20551,27 +18920,6 @@ export const ReviewQueueItemSchema = {
 		jobId: {
 			type: "string",
 			format: "uuid",
-		},
-		models: {
-			type: ["string", "null"],
-		},
-		operation: {
-			anyOf: [
-				{
-					$ref: "#/components/schemas/WorkspaceRunOperation",
-					description: "The operation for this visible work. No private conversation is included.",
-				},
-				{
-					type: "null",
-				},
-			],
-			description: "The operation for this visible work. No private conversation is included.",
-		},
-		people: {
-			type: ["null", "array"],
-			items: {
-				$ref: "#/components/schemas/ReviewPerson",
-			},
 		},
 		progress: {
 			anyOf: [
@@ -20594,58 +18942,8 @@ export const ReviewQueueItemSchema = {
 		status: {
 			$ref: "#/components/schemas/ReviewJobStatus",
 		},
-		tokens: {
-			type: ["null", "integer"],
-			format: "int64",
-		},
 	},
-	required: [
-		"attempt",
-		"delayReason",
-		"heldForBudget",
-		"item",
-		"jobId",
-		"models",
-		"operation",
-		"people",
-		"progress",
-		"reviewId",
-		"since",
-		"status",
-		"tokens",
-	],
-} as const;
-
-export const ReviewQueueProfileSchema = {
-	type: "object",
-	description:
-		"Live reviews requested and closed in the last hour, queue groups and the next eligible jobs. Excludes reviews with hidden timestamps.",
-	properties: {
-		arrived: {
-			type: "integer",
-			format: "int64",
-		},
-		finished: {
-			type: "integer",
-			format: "int64",
-		},
-		flow: {
-			$ref: "#/components/schemas/ReviewFlow",
-		},
-		groups: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ReviewQueueGroup",
-			},
-		},
-		next: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ReviewQueueItem",
-			},
-		},
-	},
-	required: ["arrived", "finished", "flow", "groups", "next"],
+	required: ["heldForBudget", "item", "jobId", "progress", "reviewId", "since", "status"],
 } as const;
 
 export const ReviewQueueStateSchema = {
@@ -20803,12 +19101,6 @@ export const ReviewResultSchema = {
 			type: ["string", "null"],
 			format: "date-time",
 		},
-		anchors: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ReviewAnchor",
-			},
-		},
 		capturedAt: {
 			type: ["string", "null"],
 			format: "date-time",
@@ -20902,7 +19194,6 @@ export const ReviewResultSchema = {
 	},
 	required: [
 		"acceptedAt",
-		"anchors",
 		"capturedAt",
 		"currentness",
 		"feedback",
@@ -21313,22 +19604,6 @@ export const ReviewSettingsSchema = {
 	required: ["etag", "generatedPaths", "reviewScope", "scopeSummary"],
 } as const;
 
-export const ReviewSetupRefSchema = {
-	type: "object",
-	description:
-		"The review setup that started a review, as the review keeps a copy of it (ADR 0165 decision 10).",
-	properties: {
-		id: {
-			type: "string",
-			format: "uuid",
-		},
-		name: {
-			type: "string",
-		},
-	},
-	required: ["id", "name"],
-} as const;
-
 export const ReviewStageSchema = {
 	type: "string",
 	description:
@@ -21355,7 +19630,8 @@ export const ReviewStatusSchema = {
 
 export const ReviewStatusCountsSchema = {
 	type: "object",
-	description: "Reviews by status, from the rows in All reviews.",
+	description:
+		"Reviews by status. Queued and running counts are exact. A finished status count of 1 to 4 reviews is null. If a review bucket has 1 to 4 reviews, all finished status counts are null, including 0.",
 	properties: {
 		cancelled: {
 			type: ["null", "integer"],
@@ -21617,7 +19893,7 @@ export const ReviewStopReasonSchema = {
 		"NOT_RUN",
 		"AUTHORITY_CHANGED",
 		"PRACTICES_DISABLED",
-		"TEAM_AI_NOT_PERMITTED",
+		"BOARD_REVIEWS_OFF",
 		"PERSON_ATTRIBUTION_UNKNOWN",
 		"WORKFLOW_FAILED",
 		"EVIDENCE_NOT_READ",
@@ -21737,30 +20013,10 @@ export const ReviewSummarySchema = {
 			description:
 				"The review's outcome counts; null unless contentState is SHOWN, and for a personal review, whose observations are private",
 		},
-		reviewedVersion: {
-			anyOf: [
-				{
-					$ref: "#/components/schemas/ReviewedVersion",
-				},
-				{
-					type: "null",
-				},
-			],
-		},
 		sealedAt: {
 			type: ["string", "null"],
 			format: "date-time",
 			description: "When the review recorded its first observation. Null while it has none.",
-		},
-		setup: {
-			anyOf: [
-				{
-					$ref: "#/components/schemas/ReviewSetupRef",
-				},
-				{
-					type: "null",
-				},
-			],
 		},
 		startedBy: {
 			anyOf: [
@@ -21811,9 +20067,7 @@ export const ReviewSummarySchema = {
 		"practices",
 		"progress",
 		"results",
-		"reviewedVersion",
 		"sealedAt",
-		"setup",
 		"startedBy",
 		"status",
 		"stopReason",
@@ -21892,6 +20146,7 @@ export const ReviewTimingSchema = {
 		feedbackWithheldAsMerged: {
 			type: ["null", "integer"],
 			format: "int64",
+			description: "Null when the feedback comes from 1 to 4 reviews",
 		},
 		finished: {
 			$ref: "#/components/schemas/ReviewTimingStage",
@@ -21899,10 +20154,14 @@ export const ReviewTimingSchema = {
 		finishedAfterMerge: {
 			type: ["null", "integer"],
 			format: "int64",
+			description:
+				"Null when the total or a part counts 1 to 4 reviews, or when a merge count contains a timing cohort with a withheld remainder",
 		},
 		finishedAfterMergeStartedByMerge: {
 			type: ["null", "integer"],
 			format: "int64",
+			description:
+				"Null when the total or a part counts 1 to 4 reviews, or when a merge count contains a timing cohort with a withheld remainder",
 		},
 		finishedShares: {
 			anyOf: [
@@ -22003,7 +20262,8 @@ export const ReviewTimingSchema = {
 
 export const ReviewTimingStageSchema = {
 	type: "object",
-	description: "Measured samples. Median and p90 are absent without a measurement.",
+	description:
+		"One stage's measurements. All three are null when the stage was measured on 1 to 4 reviews or a part of the stage is withheld. A zero count is shown only when the stage is shown.",
 	properties: {
 		count: {
 			type: ["null", "integer"],
@@ -22027,7 +20287,7 @@ export const ReviewTraceSchema = {
 		"One review from the event that started it to the comments on the work, as staff may read it.",
 	properties: {
 		audience: {
-			$ref: "#/components/schemas/ReviewAudienceKind",
+			$ref: "#/components/schemas/ReviewAudience",
 		},
 		content: {
 			anyOf: [
@@ -22043,8 +20303,7 @@ export const ReviewTraceSchema = {
 		},
 		contentState: {
 			$ref: "#/components/schemas/ReviewContentState",
-			description:
-				"HIDDEN: a personal review, or a team review whose team the reader may not read. UNAVAILABLE: the submitted version that the review read is no longer available.",
+			description: "HIDDEN: a personal review or a board review.",
 		},
 		day: {
 			type: "string",
@@ -22289,13 +20548,6 @@ export const ReviewTraceFeedbackOnWorkSchema = {
 export const ReviewTraceResultSchema = {
 	type: "object",
 	properties: {
-		anchors: {
-			type: "array",
-			description: "The elements of a submitted version that the evidence names",
-			items: {
-				$ref: "#/components/schemas/ReviewAnchor",
-			},
-		},
 		evidenceHidden: {
 			type: "boolean",
 			description:
@@ -22349,7 +20601,6 @@ export const ReviewTraceResultSchema = {
 		},
 	},
 	required: [
-		"anchors",
 		"evidenceHidden",
 		"id",
 		"item",
@@ -22564,30 +20815,6 @@ export const ReviewedPracticeSchema = {
 		},
 	},
 	required: ["group", "name", "slug", "whatGoodLooksLike", "whyItMatters"],
-} as const;
-
-export const ReviewedVersionSchema = {
-	discriminator: {
-		mapping: {
-			REPOSITORY_COMMIT: "#/components/schemas/RepositoryCommitVersion",
-			SUBMITTED_VERSION: "#/components/schemas/SubmittedVersion",
-		},
-		propertyName: "kind",
-	},
-	oneOf: [
-		{
-			$ref: "#/components/schemas/RepositoryCommitVersion",
-		},
-		{
-			$ref: "#/components/schemas/SubmittedVersion",
-		},
-	],
-	properties: {
-		kind: {
-			type: "string",
-		},
-	},
-	required: ["kind"],
 } as const;
 
 export const ReviewerSchema = {
@@ -23236,6 +21463,19 @@ export const ScopeEvidenceSchema = {
 	required: ["selectedPeople", "selectedRepositories"],
 } as const;
 
+export const ScopeWordsSchema = {
+	type: "object",
+	properties: {
+		many: {
+			type: "string",
+		},
+		one: {
+			type: "string",
+		},
+	},
+	required: ["many", "one"],
+} as const;
+
 export const SearchWarrantSchema = {
 	type: "object",
 	properties: {
@@ -23445,40 +21685,6 @@ export const SetReviewScheduleEnabledRequestSchema = {
 			type: "boolean",
 		},
 	},
-} as const;
-
-export const SetTeamProjectWorkEndRequestSchema = {
-	type: "object",
-	properties: {
-		confirm: {
-			$ref: "#/components/schemas/TeamWorkShortening",
-			description:
-				"Confirms a change that ends the project's submitted work earlier than planned, which cannot be undone. Omit it from the first request. To accept the change, send the three values from the 409 retention-shortens answer. If the change still ends work earlier and they differ from the current values, the request answers 409 again with the current ones. If the change ends no work earlier, a complete confirm is ignored.",
-		},
-		endsOn: {
-			type: "string",
-			format: "date",
-			description: "The day the team project's work ends.",
-		},
-	},
-	required: ["endsOn"],
-} as const;
-
-export const SetTeamWorkRetentionRequestSchema = {
-	type: "object",
-	properties: {
-		confirm: {
-			$ref: "#/components/schemas/TeamWorkShortening",
-			description:
-				"Confirms a change that ends submitted work earlier than planned, which cannot be undone. Omit it from the first request. To accept the change, send the three values from the 409 retention-shortens answer. If the change still ends work earlier and they differ from the current values, the request answers 409 again with the current ones. If the change ends no work earlier, a complete confirm is ignored.",
-		},
-		defaultProjectEndsOn: {
-			type: "string",
-			format: "date",
-			description: "The default project end: the last day of the workspace's project work.",
-		},
-	},
-	required: ["defaultProjectEndsOn"],
 } as const;
 
 export const SeveritySchema = {
@@ -23772,7 +21978,7 @@ export const StandingBasisSchema = {
 export const StartTrialRequestSchema = {
 	type: "object",
 	description:
-		"A request to try one practice on one item: name the item by its id or by its address, not both. A team's submitted\n work can also name its version.",
+		"A request to try one practice on one item: name the item by its id or by its address, not both.",
 	properties: {
 		itemId: {
 			type: "string",
@@ -23794,12 +22000,6 @@ export const StartTrialRequestSchema = {
 			description:
 				"The version to try, current or not; without it the trial tries the current version",
 			pattern: "^[1-9][0-9]*$",
-		},
-		versionId: {
-			type: "string",
-			format: "uuid",
-			description:
-				"For a team's submitted work, the submitted version to try; without it the trial tries the newest version that can still be read",
 		},
 	},
 	required: ["practiceSlug"],
@@ -23868,27 +22068,6 @@ export const StoppedPracticesEvidenceSchema = {
 		},
 	},
 	required: ["practicesStopped", "slugs"],
-} as const;
-
-export const SubmittedVersionSchema = {
-	type: "object",
-	description:
-		"The immutable version of a team item that the review pinned (ADR 0165), with its number in that item.",
-	properties: {
-		kind: {
-			type: "string",
-			enum: ["SUBMITTED_VERSION"],
-		},
-		number: {
-			type: "integer",
-			format: "int32",
-		},
-		versionId: {
-			type: "string",
-			format: "uuid",
-		},
-	},
-	required: ["kind", "number", "versionId"],
 } as const;
 
 export const SupportResourcesSchema = {
@@ -24153,140 +22332,6 @@ export const SyncResourceStateTypeSchema = {
 	enum: ["REPOSITORY", "CHANNEL", "COLLECTION"],
 } as const;
 
-export const TeamAnchorSchema = {
-	type: "object",
-	description: "The element of a reviewed version that a citation opens.",
-	properties: {
-		elementId: {
-			type: "string",
-		},
-		label: {
-			type: "string",
-		},
-		snapshotId: {
-			type: "string",
-			format: "uuid",
-		},
-		versionId: {
-			type: "string",
-			format: "uuid",
-		},
-		versionSequence: {
-			type: "integer",
-			format: "int32",
-		},
-	},
-	required: ["elementId", "label", "snapshotId", "versionId", "versionSequence"],
-} as const;
-
-export const TeamAnswerUseSchema = {
-	type: "object",
-	description: "The number of distinct observations behind the feedback.",
-	properties: {
-		observations: {
-			type: "integer",
-			format: "int32",
-		},
-	},
-	required: ["observations"],
-} as const;
-
-export const TeamCitationSchema = {
-	type: "object",
-	description:
-		"One place in the work that a message cites. Every citation of a composed message is available.",
-	properties: {
-		anchor: {
-			$ref: "#/components/schemas/TeamAnchor",
-		},
-		available: {
-			type: "boolean",
-		},
-		observationId: {
-			type: "string",
-			format: "uuid",
-		},
-	},
-	required: ["available", "observationId"],
-} as const;
-
-export const TeamDiscussionSchema = {
-	type: "object",
-	description:
-		"The discussion of one team review, as a reader reads it. It names no person, and it is read\n only through the content audience guard (ADR 0167 decision 3).",
-	properties: {
-		entries: {
-			$ref: "#/components/schemas/CursorPageDTOTeamEntry",
-		},
-		threadId: {
-			type: "string",
-			format: "uuid",
-			description: "The review's thread; absent while the review has no discussion",
-		},
-	},
-	required: ["entries"],
-} as const;
-
-export const TeamElementSchema = {
-	type: "object",
-	properties: {
-		elementId: {
-			type: "string",
-			description: "Unique in its snapshot. It names nothing in another version.",
-		},
-		kind: {
-			type: "string",
-		},
-		label: {
-			type: "string",
-		},
-		parentElementId: {
-			type: "string",
-		},
-		text: {
-			type: "string",
-		},
-	},
-	required: ["elementId", "kind", "label", "text"],
-} as const;
-
-export const TeamEntrySchema = {
-	type: "object",
-	description:
-		"Feedback on a team review. The body and citations are absent when the evidence is unavailable.",
-	properties: {
-		answerUse: {
-			$ref: "#/components/schemas/TeamAnswerUse",
-		},
-		body: {
-			type: "string",
-			description: "Only when COMPOSED",
-		},
-		citations: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/TeamCitation",
-			},
-		},
-		createdAt: {
-			type: "string",
-			format: "date-time",
-		},
-		id: {
-			type: "string",
-			format: "uuid",
-		},
-		seq: {
-			type: "integer",
-			format: "int64",
-		},
-		status: {
-			$ref: "#/components/schemas/TeamMentorMessageStatus",
-		},
-	},
-	required: ["answerUse", "citations", "createdAt", "id", "seq", "status"],
-} as const;
-
 export const TeamInfoSchema = {
 	type: "object",
 	description: "Detailed information about a team including members, repositories, and labels",
@@ -24375,299 +22420,9 @@ export const TeamInfoSchema = {
 	],
 } as const;
 
-export const TeamLeftOutSchema = {
-	type: "object",
-	properties: {
-		code: {
-			type: "string",
-			description: "The kind of content, such as IMAGE or HIDDEN. Later versions can name more.",
-		},
-		count: {
-			type: "integer",
-			format: "int32",
-		},
-	},
-	required: ["code", "count"],
-} as const;
-
-export const TeamMentorMessageStatusSchema = {
-	type: "string",
-	enum: ["COMPOSED", "NOT_COMPOSED", "STALE"],
-} as const;
-
 export const TeamPrivacySchema = {
 	type: "string",
 	enum: ["SECRET", "VISIBLE"],
-} as const;
-
-export const TeamProjectSchema = {
-	type: "object",
-	description:
-		"A team project as a workspace admin sees it: that it exists and who is in it, never its work",
-	properties: {
-		id: {
-			type: "string",
-			format: "uuid",
-		},
-		members: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/TeamProjectMember",
-			},
-		},
-		name: {
-			type: "string",
-		},
-		reviewSetup: {
-			$ref: "#/components/schemas/TeamProjectReviewSetup",
-			description: "The team's standing review setup, left out while it has none",
-		},
-	},
-	required: ["id", "members", "name"],
-} as const;
-
-export const TeamProjectDisclosureSchema = {
-	type: "string",
-	description: "A fact that the page states before and after a person joins a team project",
-	enum: [
-		"JOINING_MAKES_YOU_A_WORKSPACE_MEMBER",
-		"TEAM_HISTORY_IS_SHARED",
-		"TEAM_AI_RULE",
-		"PERSONAL_CONVERSATIONS_STAY_PRIVATE",
-	],
-} as const;
-
-export const TeamProjectJoinSchema = {
-	type: "object",
-	description: "The team project that the person is a member of now, and what that means",
-	properties: {
-		disclosures: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/TeamProjectDisclosure",
-			},
-		},
-		joinedAt: {
-			type: "string",
-			format: "date-time",
-			description: "When this membership began; the same on every repeat of the join",
-		},
-		name: {
-			type: "string",
-		},
-		teamId: {
-			type: "string",
-			format: "uuid",
-		},
-		workspace: {
-			$ref: "#/components/schemas/TeamProjectJoinWorkspace",
-		},
-	},
-	required: ["disclosures", "joinedAt", "name", "teamId", "workspace"],
-} as const;
-
-export const TeamProjectJoinLinkSchema = {
-	type: "object",
-	description:
-		"A team project's join link. A signed-in person who has it can join the team while team mentoring is on. While it is off, the link stays, and nobody can join through it",
-	properties: {
-		createdAt: {
-			type: "string",
-			format: "date-time",
-		},
-		expiresAt: {
-			type: "string",
-			format: "date-time",
-			description: "The time after which the link no longer works",
-		},
-		onlyCurrentMembersCanJoin: {
-			type: "boolean",
-			description:
-				"Whether only current members of the workspace can join through the link. True when the workspace's members come from a provider roster sync, which would remove a person who joined by the link at its next run",
-		},
-		token: {
-			type: "string",
-			description:
-				"The secret part of the link. Put it in the link's fragment, never in its path or query",
-		},
-	},
-	required: ["createdAt", "expiresAt", "onlyCurrentMembersCanJoin", "token"],
-} as const;
-
-export const TeamProjectJoinPreviewSchema = {
-	type: "object",
-	description:
-		"The team project that a join link leads to, and what joining it means. Reading it joins nothing",
-	properties: {
-		disclosures: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/TeamProjectDisclosure",
-			},
-		},
-		name: {
-			type: "string",
-		},
-		teamId: {
-			type: "string",
-			format: "uuid",
-		},
-		workspace: {
-			$ref: "#/components/schemas/TeamProjectJoinWorkspace",
-		},
-	},
-	required: ["disclosures", "name", "teamId", "workspace"],
-} as const;
-
-export const TeamProjectJoinRequestSchema = {
-	type: "object",
-	description: "The token of a team project's join link",
-	properties: {
-		token: {
-			type: "string",
-			description: "The secret part of the join link",
-			pattern: "[A-Za-z0-9_-]{43}",
-		},
-	},
-	required: ["token"],
-} as const;
-
-export const TeamProjectJoinWorkspaceSchema = {
-	type: "object",
-	description: "The workspace of the team project that a join link leads to",
-	properties: {
-		name: {
-			type: "string",
-			description: "The workspace's name, as its members see it",
-		},
-		slug: {
-			type: "string",
-			description: "The workspace's slug, for its links",
-		},
-	},
-	required: ["name", "slug"],
-} as const;
-
-export const TeamProjectMemberSchema = {
-	type: "object",
-	description: "A current member of a team project",
-	properties: {
-		accountId: {
-			type: "integer",
-			format: "int64",
-		},
-		avatarUrl: {
-			type: "string",
-		},
-		displayName: {
-			type: "string",
-		},
-		login: {
-			type: "string",
-			description: "A login at one of the workspace's providers",
-		},
-	},
-	required: ["accountId", "displayName"],
-} as const;
-
-export const TeamProjectRefSchema = {
-	type: "object",
-	description: "A team project that the reader is a current member of",
-	properties: {
-		id: {
-			type: "string",
-			format: "uuid",
-		},
-		name: {
-			type: "string",
-		},
-	},
-	required: ["id", "name"],
-} as const;
-
-export const TeamProjectReviewSetupSchema = {
-	type: "object",
-	description: "The review setup that a team project is offered",
-	properties: {
-		practiceSlugs: {
-			type: "array",
-			description:
-				"The slugs of the setup's practices that are in use, sorted. A practice that Hephaestus does not review stays named, and a review request of the team skips it.",
-			items: {
-				type: "string",
-			},
-		},
-		setupId: {
-			type: "string",
-			format: "uuid",
-			description: "The setup. A review of the team's work keeps it.",
-		},
-	},
-	required: ["practiceSlugs", "setupId"],
-} as const;
-
-export const TeamProjectViewSchema = {
-	type: "object",
-	description:
-		"A team project as its readers see it: its name and its current members' names. It never carries a role, a date or a former member",
-	properties: {
-		id: {
-			type: "string",
-			format: "uuid",
-		},
-		members: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/TeamProjectViewMember",
-			},
-		},
-		name: {
-			type: "string",
-		},
-	},
-	required: ["id", "members", "name"],
-} as const;
-
-export const TeamProjectViewMemberSchema = {
-	type: "object",
-	description:
-		"A current member of a team project, by the name the workspace shows for them, the same name as on the admin team list. It can be a provider login or a placeholder.",
-	properties: {
-		displayName: {
-			type: "string",
-		},
-	},
-	required: ["displayName"],
-} as const;
-
-export const TeamProjectWorkEndSchema = {
-	type: "object",
-	description: "How long one team project's submitted work is kept, inside the workspace's end.",
-	properties: {
-		earliestStoredEnd: {
-			type: "string",
-			format: "date-time",
-			description:
-				"The earliest end of a version of the project that its members can still read. It can differ from keepUntil both ways: a stored end never moves later, and a changed keep period reaches a stored version only when an end is set again. Absent when no such version exists.",
-		},
-		endsOn: {
-			type: "string",
-			format: "date",
-			description:
-				"The team project's own end. Absent while none is set: a version submitted then ends at the default project end's keep-until or 365 days after its submission, whichever is earlier. Without a default project end, it ends 365 days after its submission.",
-		},
-		keepAfterEnd: {
-			type: "string",
-			description: "How long the instance keeps work after an end, as an ISO-8601 period.",
-		},
-		keepUntil: {
-			type: "string",
-			format: "date-time",
-			description:
-				"The cutoff for new submissions: the earlier of the keep-untils of the project's end and the workspace's end, under the keep period the instance has now. A keep-until is the start of the day after an end plus the keep period, in UTC. A version submitted now ends here or 365 days after it is submitted, whichever is earlier. Absent while neither end is set. A stored version keeps the end it was given, so after a change of the keep period it can end later than this. earliestStoredEnd shows the earliest stored end.",
-		},
-	},
-	required: ["keepAfterEnd"],
 } as const;
 
 export const TeamRefSchema = {
@@ -24686,77 +22441,6 @@ export const TeamRefSchema = {
 		},
 	},
 	required: ["id", "name"],
-} as const;
-
-export const TeamReviewRequestSchema = {
-	type: "object",
-	description:
-		"A current member's request for the team's review of a version that the team submitted (ADR 0165). It names the setup\n only if the request must be refused once staff replaced the setup that the member saw. It needs no request key: the\n server keeps one review for each version, setup and set of practice versions, so a repeat, or another member's\n request, returns the same review.",
-	properties: {
-		setupId: {
-			type: "string",
-			format: "uuid",
-			description:
-				"The review setup that the member saw. Without it, the team's current setup applies.",
-		},
-		versionId: {
-			type: "string",
-			format: "uuid",
-		},
-	},
-	required: ["versionId"],
-} as const;
-
-export const TeamReviewSetupSchema = {
-	type: "object",
-	description:
-		"The review setup that a team project is offered and the practices it contains at the time of the offer.",
-	properties: {
-		id: {
-			type: "string",
-			format: "uuid",
-			description: "The setup. A member submits work for review with it.",
-		},
-		practiceIds: {
-			type: "array",
-			description: "The practices that review the team's work, in ascending ID order.",
-			items: {
-				type: "integer",
-				format: "int64",
-			},
-		},
-	},
-	required: ["id", "practiceIds"],
-} as const;
-
-export const TeamSnapshotSchema = {
-	type: "object",
-	properties: {
-		document: {
-			type: "string",
-			description: "The submitted document, exactly as it was captured",
-		},
-		elements: {
-			type: "array",
-			description:
-				"What a review can cite in the document, in the order in which a review reads it",
-			items: {
-				$ref: "#/components/schemas/TeamElement",
-			},
-		},
-		leftOut: {
-			type: "array",
-			description: "What the capture left out. Empty when the document holds the whole selection.",
-			items: {
-				$ref: "#/components/schemas/TeamLeftOut",
-			},
-		},
-		snapshotId: {
-			type: "string",
-			format: "uuid",
-		},
-	},
-	required: ["document", "elements", "leftOut", "snapshotId"],
 } as const;
 
 export const TeamSummarySchema = {
@@ -24799,116 +22483,6 @@ export const TeamSummarySchema = {
 		},
 	},
 	required: ["hidden", "id", "name"],
-} as const;
-
-export const TeamVersionSchema = {
-	type: "object",
-	description:
-		"One submitted version of a team's work, as the team's members list it. It names no submitter.",
-	properties: {
-		available: {
-			type: "boolean",
-			description:
-				"Whether the content can still be read. A version that has ended never becomes available again.",
-		},
-		itemId: {
-			type: "integer",
-			format: "int64",
-			description: "The item that this is a version of",
-		},
-		number: {
-			type: "integer",
-			format: "int32",
-			description: "The version's number in its item. A number is never used again.",
-		},
-		submittedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		title: {
-			type: "string",
-			description:
-				"What the team called the work. Absent when it has no title or is no longer available.",
-		},
-		versionId: {
-			type: "string",
-			format: "uuid",
-		},
-	},
-	required: ["available", "itemId", "number", "submittedAt", "versionId"],
-} as const;
-
-export const TeamVersionContentSchema = {
-	type: "object",
-	description:
-		"One submitted version as it was captured, for the team's members. A version that cannot be read has no snapshot.",
-	properties: {
-		snapshots: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/TeamSnapshot",
-			},
-		},
-		version: {
-			$ref: "#/components/schemas/TeamVersion",
-		},
-	},
-	required: ["snapshots", "version"],
-} as const;
-
-export const TeamWorkRetentionSchema = {
-	type: "object",
-	description: "How long a workspace keeps its project teams' submitted work.",
-	properties: {
-		defaultProjectEndsOn: {
-			type: "string",
-			format: "date",
-			description:
-				"The default project end. Absent while none is set: each version then ends 365 days after it was submitted.",
-		},
-		earliestStoredEnd: {
-			type: "string",
-			format: "date-time",
-			description:
-				"The earliest end of a version that members can still read. It can be earlier than keepUntil, because a stored end never moves later. Absent when no such version exists.",
-		},
-		keepAfterProjectEnd: {
-			type: "string",
-			description:
-				"How long the instance keeps work after the default project end, as an ISO-8601 period.",
-		},
-		keepUntil: {
-			type: "string",
-			format: "date-time",
-			description:
-				"When the work ends: the start of the day after the default project end plus the keep period, in UTC. Absent while no default project end is set. A version never ends later than 365 days after it was submitted.",
-		},
-	},
-	required: ["keepAfterProjectEnd"],
-} as const;
-
-export const TeamWorkShorteningSchema = {
-	type: "object",
-	description:
-		"The submitted work that the change ends earlier than planned, with the values from the retention-shortens answer.",
-	properties: {
-		keepUntil: {
-			type: "string",
-			format: "date-time",
-			description: "The new end of these versions.",
-		},
-		versionsEndedNow: {
-			type: "integer",
-			format: "int64",
-			description: "How many of them end at once.",
-		},
-		versionsShortened: {
-			type: "integer",
-			format: "int64",
-			description: "How many submitted versions end earlier than planned.",
-		},
-	},
-	required: ["keepUntil", "versionsEndedNow", "versionsShortened"],
 } as const;
 
 export const TimeBucketSizeSchema = {
@@ -25069,14 +22643,6 @@ export const TrialSchema = {
 			type: "integer",
 			format: "int32",
 		},
-		questions: {
-			type: "array",
-			description:
-				"how the practice answered its questions, in order; empty when it asks none or the outcome is not\n     shown",
-			items: {
-				$ref: "#/components/schemas/TrialQuestionAnswer",
-			},
-		},
 		status: {
 			$ref: "#/components/schemas/ReviewStatus",
 		},
@@ -25098,32 +22664,8 @@ export const TrialSchema = {
 		"practiceState",
 		"practiceVersionId",
 		"practiceVersionNumber",
-		"questions",
 		"status",
 	],
-} as const;
-
-export const TrialAnswerCitationSchema = {
-	type: "object",
-	description:
-		"The lines that an answer to a practice question cites, by path. An answer keeps no quoted text.",
-	properties: {
-		endLine: {
-			type: "integer",
-			format: "int32",
-		},
-		path: {
-			type: "string",
-		},
-		side: {
-			$ref: "#/components/schemas/CitationSide",
-		},
-		startLine: {
-			type: "integer",
-			format: "int32",
-		},
-	},
-	required: ["endLine", "path", "startLine"],
 } as const;
 
 export const TrialCitationSchema = {
@@ -25210,49 +22752,6 @@ export const TrialProblemSchema = {
 		},
 	},
 	required: ["citations", "explanation", "severity", "summary"],
-} as const;
-
-export const TrialQuestionAnswerSchema = {
-	type: "object",
-	description:
-		"How a trial's practice answered one of its questions, in order. The trial's outcome derives from these answers.",
-	properties: {
-		answer: {
-			$ref: "#/components/schemas/PracticeQuestionAnswer",
-			description: "the answer; absent when this answer failed its check and stopped the trial",
-		},
-		citations: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/TrialAnswerCitation",
-			},
-		},
-		corrected: {
-			type: "boolean",
-			description: "whether the answer came after the practice's one correction",
-		},
-		key: {
-			type: "string",
-		},
-		nextStep: {
-			type: "string",
-			description:
-				"for no, the change that would make the answer yes; for open, the evidence that would settle it",
-		},
-		question: {
-			type: "string",
-			description: "the question's text in the tried version",
-		},
-		refused: {
-			$ref: "#/components/schemas/PracticeQuestionCheck",
-			description: "the check that stopped the trial at this question",
-		},
-		summary: {
-			type: "string",
-			description: "the fact about the work that decides the answer",
-		},
-	},
-	required: ["citations", "corrected", "key"],
 } as const;
 
 export const TriggerSyncJobRequestSchema = {
@@ -25912,6 +23411,11 @@ export const UpdateWorkspaceFeaturesRequestSchema = {
 	type: "object",
 	description: "Request to turn workspace features on or off. Null fields are left unchanged.",
 	properties: {
+		boardReviewsEnabled: {
+			type: "boolean",
+			description:
+				"Enable reviews of boards. While they are on, an AI model can read the boards that members send.",
+		},
 		practiceReviewEventEnabled: {
 			type: "boolean",
 			description: "Enable automatic practice reviews triggered by PR events",
@@ -25923,11 +23427,6 @@ export const UpdateWorkspaceFeaturesRequestSchema = {
 		practicesEnabled: {
 			type: "boolean",
 			description: "Enable the practice review feature",
-		},
-		teamMentorEnabled: {
-			type: "boolean",
-			description:
-				"Enable team mentoring for the workspace's team projects. While it is on, an AI model can read the work that a team submits.",
 		},
 	},
 } as const;
@@ -26538,6 +24037,22 @@ export const WorkAcrossWorkspacesSchema = {
 	required: ["unavailable", "workspaces"],
 } as const;
 
+export const WorkEventSchema = {
+	type: "object",
+	properties: {
+		key: {
+			type: "string",
+		},
+		label: {
+			type: "string",
+		},
+		versionScheme: {
+			$ref: "#/components/schemas/ItemVersionScheme",
+		},
+	},
+	required: ["key", "label", "versionScheme"],
+} as const;
+
 export const WorkInWorkspaceSchema = {
 	type: "object",
 	description: "A workspace of the caller that knows a piece of work",
@@ -26665,6 +24180,97 @@ export const WorkItemTypeSchema = {
 	enum: ["PULL_REQUEST", "ISSUE"],
 } as const;
 
+export const WorkNounSchema = {
+	type: "object",
+	properties: {
+		many: {
+			type: "string",
+		},
+		one: {
+			type: "string",
+		},
+	},
+	required: ["many", "one"],
+} as const;
+
+export const WorkOptionSchema = {
+	type: "object",
+	properties: {
+		events: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/WorkEvent",
+			},
+		},
+		kind: {
+			type: "string",
+		},
+		name: {
+			$ref: "#/components/schemas/WorkNoun",
+		},
+		onWork: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/CopyCapability",
+			},
+		},
+		part: {
+			$ref: "#/components/schemas/WorkNoun",
+		},
+		provider: {
+			$ref: "#/components/schemas/IntegrationKind",
+		},
+		roles: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/AboutRole",
+			},
+		},
+	},
+	required: ["events", "kind", "name", "onWork", "part", "provider", "roles"],
+} as const;
+
+export const WorkOptionsSchema = {
+	type: "object",
+	properties: {
+		kinds: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/WorkOption",
+			},
+		},
+	},
+	required: ["kinds"],
+} as const;
+
+export const WorkSourceSchema = {
+	type: "object",
+	properties: {
+		active: {
+			type: "boolean",
+		},
+		failed: {
+			type: "boolean",
+		},
+		firstRead: {
+			type: "boolean",
+		},
+		provider: {
+			$ref: "#/components/schemas/IntegrationKind",
+		},
+		ready: {
+			type: "boolean",
+		},
+		selected: {
+			type: "boolean",
+		},
+		usable: {
+			type: "boolean",
+		},
+	},
+	required: ["active", "failed", "provider", "ready", "selected", "usable"],
+} as const;
+
 export const WorkflowChoiceSchema = {
 	type: "object",
 	description:
@@ -26727,6 +24333,11 @@ export const WorkspaceSchema = {
 		accountLogin: {
 			type: "string",
 			description: "Git provider account login associated with this workspace",
+		},
+		boardReviewsEnabled: {
+			type: "boolean",
+			description:
+				"Whether reviews of boards are on. While they are on, an AI model can read the boards that members send.",
 		},
 		closingAt: {
 			type: "string",
@@ -26793,11 +24404,6 @@ export const WorkspaceSchema = {
 			$ref: "#/components/schemas/WorkspaceStatus",
 			description: "Current lifecycle status of the workspace",
 		},
-		teamMentorEnabled: {
-			type: "boolean",
-			description:
-				"Whether team mentoring is on. While it is on, an AI model can read the work that a team submits.",
-		},
 		updatedAt: {
 			type: "string",
 			format: "date-time",
@@ -26815,6 +24421,7 @@ export const WorkspaceSchema = {
 	},
 	required: [
 		"accountLogin",
+		"boardReviewsEnabled",
 		"createdAt",
 		"displayName",
 		"id",
@@ -26823,7 +24430,6 @@ export const WorkspaceSchema = {
 		"practicesEnabled",
 		"publicActivityEnabled",
 		"status",
-		"teamMentorEnabled",
 		"updatedAt",
 		"workspaceAddress",
 		"workspaceSlug",
@@ -27096,13 +24702,6 @@ export const WorkspaceLlmConnectionSchema = {
 			description:
 				"When the provider first refused the stored API key; absent while no refusal is known",
 		},
-		purposes: {
-			type: "array",
-			description: "The purposes a model on this connection can serve, from its protocol",
-			items: {
-				$ref: "#/components/schemas/ModelPurpose",
-			},
-		},
 		slug: {
 			type: "string",
 			description: "Unique slug within the workspace",
@@ -27123,7 +24722,6 @@ export const WorkspaceLlmConnectionSchema = {
 		"enabled",
 		"hasApiKey",
 		"id",
-		"purposes",
 		"slug",
 	],
 } as const;
@@ -27609,47 +25207,6 @@ export const WorkspaceOnboardingSettingsSchema = {
 	required: ["enabled", "requiredConnectionIds", "revision"],
 } as const;
 
-export const WorkspaceOverviewSchema = {
-	type: "object",
-	properties: {
-		checkedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		commentDelivery: {
-			$ref: "#/components/schemas/OverviewCommentDelivery",
-		},
-		feedback: {
-			$ref: "#/components/schemas/OverviewFeedbackState",
-		},
-		firstReviewAvailable: {
-			type: "boolean",
-		},
-		hasRuns: {
-			type: "boolean",
-		},
-		integrations: {
-			$ref: "#/components/schemas/OverviewIntegrationState",
-		},
-		models: {
-			$ref: "#/components/schemas/OverviewModelState",
-		},
-		practiceUpdates: {
-			$ref: "#/components/schemas/OverviewPracticeUpdates",
-		},
-		practicesChosen: {
-			type: "boolean",
-		},
-		reviews: {
-			$ref: "#/components/schemas/OverviewReviewState",
-		},
-		silentMode: {
-			type: "boolean",
-		},
-	},
-	required: ["checkedAt"],
-} as const;
-
 export const WorkspacePasskeyPolicySchema = {
 	type: "object",
 	properties: {
@@ -27713,66 +25270,6 @@ export const WorkspacePracticeSplitSchema = {
 		},
 	},
 	required: ["practiceName", "practiceSlug", "split", "yourBasis", "yourStanding"],
-} as const;
-
-export const WorkspacePracticeTestsSchema = {
-	type: "object",
-	description:
-		"Practice tests requested in the period, including those that have not started. Each saved case counts once. A comparison tests two versions.",
-	properties: {
-		cancelled: {
-			type: "integer",
-			format: "int64",
-		},
-		comparisons: {
-			type: "integer",
-			format: "int64",
-		},
-		complete: {
-			type: "integer",
-			format: "int64",
-		},
-		failed: {
-			type: "integer",
-			format: "int64",
-		},
-		partial: {
-			type: "integer",
-			format: "int64",
-		},
-		practices: {
-			type: "integer",
-			format: "int64",
-		},
-		queued: {
-			type: "integer",
-			format: "int64",
-		},
-		running: {
-			type: "integer",
-			format: "int64",
-		},
-		savedCases: {
-			type: "integer",
-			format: "int64",
-		},
-		versions: {
-			type: "integer",
-			format: "int64",
-		},
-	},
-	required: [
-		"cancelled",
-		"comparisons",
-		"complete",
-		"failed",
-		"partial",
-		"practices",
-		"queued",
-		"running",
-		"savedCases",
-		"versions",
-	],
 } as const;
 
 export const WorkspacePropertiesCreationPolicySchema = {
@@ -27857,51 +25354,21 @@ export const WorkspaceReviewScopeSchema = {
 	required: ["accountIds", "people", "repositories", "selectedRepositories"],
 } as const;
 
-export const WorkspaceRunDaySchema = {
+export const WorkspaceSetupSchema = {
 	type: "object",
 	properties: {
-		amount: {
-			type: "integer",
-			format: "int64",
-		},
-		completionSeconds: {
-			type: "number",
-			format: "double",
+		open: {
+			type: "boolean",
 			description:
-				"Sum of seconds from creation to completion for completed runs, including the initial wait.",
+				"Whether no source is ready. Only workspace admins and owners receive setup details.",
 		},
-		day: {
-			type: "string",
-			format: "date-time",
-		},
-		elapsed: {
-			type: "number",
-			format: "double",
-		},
-		operation: {
-			type: "string",
-		},
-		outcome: {
-			type: "string",
-		},
-		retried: {
-			type: "integer",
-			format: "int64",
-		},
-		state: {
-			type: "string",
-		},
-		waiting: {
-			type: "number",
-			format: "double",
+		sources: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/WorkSource",
+			},
 		},
 	},
-	required: ["amount", "day", "operation", "retried", "state"],
-} as const;
-
-export const WorkspaceRunOperationSchema = {
-	type: "string",
-	enum: ["REVIEW", "MENTORING", "CALIBRATION"],
 } as const;
 
 export const WorkspaceSlackPreferencesSchema = {
@@ -28024,46 +25491,6 @@ export const WorkspaceSyncProgressSchema = {
 		},
 	},
 	required: ["syncing"],
-} as const;
-
-export const WorkspaceTestDaySchema = {
-	type: "object",
-	description: "Practice tests by request date, including tests without a run.",
-	properties: {
-		amount: {
-			type: "integer",
-			format: "int64",
-		},
-		cancelled: {
-			type: "integer",
-			format: "int64",
-		},
-		complete: {
-			type: "integer",
-			format: "int64",
-		},
-		day: {
-			type: "string",
-			format: "date-time",
-		},
-		failed: {
-			type: "integer",
-			format: "int64",
-		},
-		partial: {
-			type: "integer",
-			format: "int64",
-		},
-		queued: {
-			type: "integer",
-			format: "int64",
-		},
-		running: {
-			type: "integer",
-			format: "int64",
-		},
-	},
-	required: ["amount", "cancelled", "complete", "day", "failed", "partial", "queued", "running"],
 } as const;
 
 export const WorkspaceTileSchema = {

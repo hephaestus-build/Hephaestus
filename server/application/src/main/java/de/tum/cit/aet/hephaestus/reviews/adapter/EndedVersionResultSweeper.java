@@ -122,13 +122,13 @@ class EndedVersionResultSweeper {
         try {
             pass(run, clock.instant().plus(BUDGET));
         } catch (RuntimeException e) {
-            metrics.recordAffected(Job.TEAM_RESULT_CLEANUP, run.removed);
-            metrics.record(Job.TEAM_RESULT_CLEANUP, Outcome.FAILURE);
+            metrics.recordAffected(Job.BOARD_RESULT_CLEANUP, run.removed);
+            metrics.record(Job.BOARD_RESULT_CLEANUP, Outcome.FAILURE);
             throw e;
         }
-        metrics.recordAffected(Job.TEAM_RESULT_CLEANUP, run.removed);
-        metrics.record(Job.TEAM_RESULT_CLEANUP, run.outcome());
-        if (run.removed > 0) log.info("team.results: removed content of {} row(s) of ended versions", run.removed);
+        metrics.recordAffected(Job.BOARD_RESULT_CLEANUP, run.removed);
+        metrics.record(Job.BOARD_RESULT_CLEANUP, run.outcome());
+        if (run.removed > 0) log.info("board.results: removed content of {} row(s) of ended versions", run.removed);
     }
 
     /** Reads every review once, from where the last run stopped, until the deadline. */
@@ -200,15 +200,9 @@ class EndedVersionResultSweeper {
         Map<ReviewedVersion, SubmittedVersions.Ref> refs = new LinkedHashMap<>();
         for (var review : reviewed) {
             var item = itemRows.get(review.getItemId());
-            if (item == null || !item.kind().isSubmittedWork()) {
-                // A review of other work reads no submitted version; one that says it does is a writer defect.
-                if ("SUBMITTED_VERSION".equals(review.getVersionKind()))
-                    verdicts.put(review.getReviewId(), Verdict.UNKNOWN);
-                continue;
-            }
-            var ref = "SUBMITTED_VERSION".equals(review.getVersionKind())
-                    ? SubmittedVersions.Ref.of(item.sourceId(), review.getItemVersion())
-                    : null;
+            var ref = item == null || !item.kind().isCapturedWork()
+                    ? null
+                    : SubmittedVersions.Ref.of(item.sourceId(), review.getItemVersion());
             if (ref == null) verdicts.put(review.getReviewId(), Verdict.UNKNOWN);
             else refs.put(review, ref);
         }
@@ -216,19 +210,14 @@ class EndedVersionResultSweeper {
         var states = versions.states(workspaceId, List.copyOf(refs.values()));
         refs.forEach((review, ref) -> verdicts.put(
                 review.getReviewId(),
-                switch (states.getOrDefault(ref, SubmittedVersions.State.UNKNOWN)) {
-                    case ENDED -> Verdict.ENDED;
-                    case UNKNOWN -> Verdict.UNKNOWN;
-                    case AVAILABLE -> Verdict.KEEP;
-                }));
+                states.get(ref) == SubmittedVersions.State.AVAILABLE ? Verdict.KEEP : Verdict.ENDED));
     }
 
     /** Deleting on a guess cannot be undone, so the results stay and the run says that work remains. */
     private static void unknown(ReviewedVersion review, Run run) {
         run.incomplete = true;
         log.warn(
-                "team.results: a review of submitted work names no known submitted version; its results stay:"
-                        + " workspaceId={}, reviewId={}",
+                "board.results: a board review names no version; its results stay:" + " workspaceId={}, reviewId={}",
                 review.getWorkspaceId(),
                 review.getReviewId());
     }
@@ -288,7 +277,7 @@ class EndedVersionResultSweeper {
     private static void failed(ReviewedVersion review, RuntimeException e, Run run) {
         run.failed = true;
         log.warn(
-                "team.results: deletion failed: workspaceId={}, reviewId={}, error={}",
+                "board.results: deletion failed: workspaceId={}, reviewId={}, error={}",
                 review.getWorkspaceId(),
                 review.getReviewId(),
                 e.getClass().getSimpleName());

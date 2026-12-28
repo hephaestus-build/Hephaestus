@@ -1,5 +1,5 @@
 -- Two versions of a practice adopted from the catalog, one of the workspace's own practice, and one of a practice whose
--- catalog entry an instance moved to another kind. PracticeQuestionDigestMigrationTest writes them before its change set.
+-- catalog entry an instance moved to another kind.
 BEGIN;
 SET CONSTRAINTS ALL DEFERRED;
 INSERT INTO workspace(id,slug,display_name,account_login,account_type,status)

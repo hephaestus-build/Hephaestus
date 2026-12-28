@@ -5,7 +5,7 @@ import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeFo
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns;
@@ -74,7 +74,7 @@ public class GitHubHeadCheckRunsReread {
                     scopeId,
                     nameWithOwner,
                     sha,
-                    runs -> recorder.observe(repository.getId(), runs, context, EventAttempt.none()));
+                    runs -> recorder.observe(repository.getId(), runs, context, EventSteps.untracked()));
         }
     }
 }

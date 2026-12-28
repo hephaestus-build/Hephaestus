@@ -77,7 +77,7 @@ public class ProductReferenceQuery {
             ItemLabel label = named.get(ref.itemId());
             if (forModel && label != null) label = label.withoutTitle();
             String fallback = catalog.descriptorFor(ref.kind())
-                    .map(descriptor -> descriptor.displayName())
+                    .map(descriptor -> descriptor.words().displayName())
                     .orElse("Item");
             return new ReferencedItem(
                     ref,

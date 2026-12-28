@@ -113,7 +113,7 @@ const { minimumResults, neverAppliesShare, oftenUndecidedShare } = PRACTICE_MARK
 /** How each column's count is reached, for its (i). */
 const COLUMN_INFO = {
 	results:
-		"Every result about this practice in the range from operational reviews, such as scans, and from reviews of your teams: met, not met, does not apply and could not determine.",
+		"Every result about this practice in the range from live reviews other than board reviews: met, not met, does not apply and could not determine.",
 	notMet: "The results of this practice whose outcome was not met, out of all its results.",
 	doesNotApply: `The results where the practice did not apply to the work, out of all its results. From ${minimumResults} results, a practice where ${Math.round(neverAppliesShare * 100)}% or more do not apply is marked "${PRACTICE_MARKER_DEFS.NEVER_APPLIES.label}".`,
 	couldNotDetermine: `The results where the review could not decide, out of all its results. From ${minimumResults} results, a practice where ${Math.round(oftenUndecidedShare * 100)}% or more could not be determined is marked "${PRACTICE_MARKER_DEFS.OFTEN_UNDECIDED.label}".`,

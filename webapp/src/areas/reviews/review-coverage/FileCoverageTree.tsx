@@ -3,7 +3,6 @@ import { useId } from "react";
 
 import type { ReviewFileCoverage, ReviewPair } from "@/api/types.gen";
 import { COVERAGE_MARK_DEFS } from "@/areas/reviews/review-coverage/coverage-mark-defs";
-import { withheldContentWords } from "@/areas/reviews/vocabulary/review-content-state";
 import {
 	SCAN_ENTRY_DEFS,
 	SCAN_EXCLUSION_SENTENCES,
@@ -56,10 +55,6 @@ export function FileCoverageTree({
 		);
 	}
 	const { coverage } = state;
-	const withheld = withheldContentWords(coverage.contentState);
-	if (withheld !== undefined) {
-		return <p className="text-sm text-muted-foreground">{withheld}</p>;
-	}
 	const names = new Map(coverage.practices.map((p) => [p.practiceSlug, p.practiceName]));
 	const tree = coverageTree(coverage.files, (slug) => names.get(slug) ?? slug, observationHref);
 	const wholeRepository = coverage.practices.flatMap((practice) =>
@@ -121,7 +116,7 @@ export function FileCoverageTree({
 						}
 						renderEnd={(item) => <RowEnd tree={tree} value={item.value} />}
 					/>
-					{coverage.truncated && coverage.fileCount !== null && (
+					{coverage.truncated && (
 						<p className="text-sm text-muted-foreground">
 							Shows the first {formatNumber(coverage.files.length)} of{" "}
 							{formatNumber(coverage.fileCount)} files.

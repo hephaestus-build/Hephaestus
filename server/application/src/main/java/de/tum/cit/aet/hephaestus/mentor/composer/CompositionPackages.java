@@ -170,7 +170,6 @@ final class CompositionPackages {
                 composition,
                 publicComposition,
                 publicComposition ? publicationContext : null,
-                null,
                 null);
     }
 

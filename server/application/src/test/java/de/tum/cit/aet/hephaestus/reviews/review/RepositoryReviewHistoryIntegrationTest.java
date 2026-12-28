@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.tuple;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
@@ -16,8 +15,6 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeReads;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSandboxStub.Judgement;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewAudienceDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewCoverageFileDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewDetailDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewFileCoverageDTO;
@@ -63,7 +60,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
@@ -84,9 +80,6 @@ class RepositoryReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
 
     @Autowired
     private WebTestClient http;
-
-    @Autowired
-    private JdbcClient client;
 
     @Autowired
     private ReviewScheduler scheduler;
@@ -160,8 +153,7 @@ class RepositoryReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
                 base.script(),
                 base.scan(),
                 base.lineNotes(),
-                base.guidance(),
-                null);
+                base.guidance());
         versions.create(new PracticeVersionService.NewPractice(ws, "tree", item.kind(), definition, null, 0, null));
         return Objects.requireNonNull(http.post()
                 .uri(
@@ -365,13 +357,13 @@ class RepositoryReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
                                 ReviewOrigin.REQUEST,
                                 ReviewStatus.COMPLETE,
                                 upstream.commit(),
-                                new ReviewAudienceDTO(ReviewAudience.OPERATIONAL, null)),
+                                ReviewAudience.OPERATIONAL),
                         tuple(
                                 scheduled.id(),
                                 ReviewOrigin.SCHEDULE,
                                 ReviewStatus.COMPLETE,
                                 upstream.commit(),
-                                new ReviewAudienceDTO(ReviewAudience.OPERATIONAL, null)));
+                                ReviewAudience.OPERATIONAL));
     }
 
     @Test
@@ -407,93 +399,10 @@ class RepositoryReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
         assertThat(problemRows(partial)).containsExactly(tuple(judged, FILES, SUMMARY));
     }
 
-    @Test
-    void shouldShowATeamsRepositoryReviewToItsMembersAndOnlyItsStatusToAnAdminOutside() throws Exception {
-        var upstream = repository();
-        var member = member(upstream, "team-member");
-        var outsider = member(upstream, "outside-member");
-        // The audience guard admits an active account only, and a fixture's person has never signed in.
-        for (User reader : List.of(member, outsider, upstream.admin()))
-            jdbc.update("UPDATE account SET status = 'ACTIVE' WHERE id = ?", accountId(reader));
-        sandbox.judgeFiles((slug, path) -> Judgement.notMet(SUMMARY));
-        var reviewed = scan(upstream, false, BUDGET);
-        assertThat(awaitClosed(reviewed)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
-        for (String content : contentOf(reviewed))
-            get(upstream.admin(), upstream, content).expectStatus().isOk().expectBody(Void.class);
-
-        // No route starts a team's review of a repository yet, so the closed review becomes the one that it would
-        // leave.
-        var rows = new TeamReviewRows(client);
-        long workspace = upstream.workspace().getId();
-        rows.teamMentoring(workspace, true);
-        var team = rows.team(workspace, accountId(member));
-        rows.audience(reviewed.id(), "REPOSITORY_COMMIT", ReviewAudience.TEAM, team);
-        String teamReviews = "/team-projects/" + team + "/reviews";
-        assertThat(read(member, upstream, teamReviews + "/" + reviewed.id() + "/coverage", ReviewFileCoverageDTO.class)
-                        .files())
-                .as("a practice whose feedback is off shows the team nothing")
-                .isEmpty();
-        jdbc.update("UPDATE practice SET feedback_mode = 'AUTOMATIC' WHERE workspace_id = ?", workspace);
-
-        var outside = read(upstream.admin(), upstream, review(reviewed), ReviewDetailDTO.class);
-        assertThat(outside.contentState()).isEqualTo(ReviewContentState.HIDDEN);
-        assertThat(outside.status()).isEqualTo(ReviewStatus.COMPLETE);
-        assertThat(outside.itemVersion()).isNull();
-        assertThat(outside.practices()).isEmpty();
-        assertThat(outside.results()).isNull();
-        assertThat(history(upstream))
-                .as("the list names the team's review to an admin outside the team, without what it reviewed")
-                .singleElement()
-                .satisfies(row -> {
-                    assertThat(row.id()).isEqualTo(reviewed.id());
-                    assertThat(row.contentState()).isEqualTo(ReviewContentState.HIDDEN);
-                    assertThat(row.itemVersion()).isNull();
-                });
-        for (String content : contentOf(reviewed)) refused(upstream.admin(), upstream, content, HttpStatus.NOT_FOUND);
-
-        var own = read(member, upstream, "/reviews/" + reviewed.id(), ReviewDetailDTO.class);
-        assertThat(own.contentState()).isEqualTo(ReviewContentState.SHOWN);
-        assertThat(own.itemVersion()).isEqualTo(upstream.commit());
-        assertThat(get(member, upstream, teamReviews)
-                        .expectStatus()
-                        .isOk()
-                        .expectBody(new ParameterizedTypeReference<CursorPageDTO<ReviewSummaryDTO>>() {})
-                        .returnResult()
-                        .getResponseBody())
-                .isNotNull()
-                .satisfies(page -> assertThat(page.content())
-                        .extracting(ReviewSummaryDTO::id)
-                        .containsExactly(reviewed.id()));
-        assertThat(read(member, upstream, teamReviews + "/" + reviewed.id() + "/coverage", ReviewFileCoverageDTO.class)
-                        .files())
-                .extracting(ReviewCoverageFileDTO::path)
-                .containsExactly(MAIN, UTIL);
-
-        for (User other : List.of(outsider, upstream.admin()))
-            for (String path :
-                    List.of("/reviews/" + reviewed.id(), teamReviews, teamReviews + "/" + reviewed.id() + "/coverage"))
-                refused(other, upstream, path, HttpStatus.NOT_FOUND);
-        refused(member, upstream, review(reviewed), HttpStatus.FORBIDDEN);
-
-        rows.join(workspace, team, accountId(upstream.admin()));
-        assertThat(read(upstream.admin(), upstream, review(reviewed), ReviewDetailDTO.class)
-                        .contentState())
-                .as("an admin who joins the team")
-                .isEqualTo(ReviewContentState.SHOWN);
-        for (String content : contentOf(reviewed))
-            get(upstream.admin(), upstream, content).expectStatus().isOk().expectBody(Void.class);
-    }
-
     private Upstream repository() throws Exception {
         var upstream = upstream(Map.of(MAIN, "class Main {}\n", UTIL, "class Util {}\n"));
         practice(upstream.workspace(), FILES, List.of("src/**"), List.of());
         return upstream;
-    }
-
-    private User member(Upstream upstream, String name) {
-        User user = persistUser(upstream.workspace().getWorkspaceSlug() + "-" + name);
-        ensureMembership(upstream.workspace(), user, Membership.WorkspaceRole.MEMBER);
-        return user;
     }
 
     /**
@@ -588,16 +497,6 @@ class RepositoryReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
         return "/practices/reviews/" + scan.id();
     }
 
-    /** The admin routes that refuse a reader who may not see what the review found. The list and the detail hide it. */
-    private static List<String> contentOf(Scan scan) {
-        String report = "/practices/reviews/" + scan.id() + "/report";
-        return List.of(review(scan) + "/coverage", report, report + "/items", report + "/problems", report + "/sarif");
-    }
-
-    private void refused(User reader, Upstream upstream, String path, HttpStatus status) {
-        get(reader, upstream, path).expectStatus().isEqualTo(status).expectBody(Void.class);
-    }
-
     private <T> T read(User reader, Upstream upstream, String path, Class<T> type) {
         return Objects.requireNonNull(get(reader, upstream, path)
                 .expectStatus()
@@ -616,5 +515,11 @@ class RepositoryReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
 
     private String token(User user) {
         return "mock-jwt-member-" + accountId(user);
+    }
+
+    private User member(Upstream upstream, String name) {
+        User user = persistUser(upstream.workspace().getWorkspaceSlug() + "-" + name);
+        ensureMembership(upstream.workspace(), user, Membership.WorkspaceRole.MEMBER);
+        return user;
     }
 }

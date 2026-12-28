@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
@@ -26,7 +25,6 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.quality.Strictness;
 
@@ -37,15 +35,9 @@ class ReviewOverviewServiceTest extends BaseUnitTest {
     private static final Instant END = Instant.parse("2026-03-12T00:00:00Z");
 
     private final ReviewOverviewRepository repository = mock(ReviewOverviewRepository.class);
-    private final TeamContentReader teamContent = mock(TeamContentReader.class);
     private final ReviewPracticeQueries practices = mock(ReviewPracticeQueries.class);
     private final ReviewOverviewService service =
-            new ReviewOverviewService(repository, practices, Clock.fixed(END, ZoneOffset.UTC), teamContent);
-
-    @BeforeEach
-    void setUp() {
-        when(teamContent.read(WORKSPACE)).thenReturn(TeamContent.NONE);
-    }
+            new ReviewOverviewService(repository, practices, Clock.fixed(END, ZoneOffset.UTC));
 
     @Test
     void shouldCountOneFailureInTheBucketAndRange() {
@@ -140,13 +132,12 @@ class ReviewOverviewServiceTest extends BaseUnitTest {
     }
 
     private void buckets(BucketCount... rows) {
-        when(repository.buckets(anyLong(), anyLong(), any(), any(), any(), anyString(), anyString()))
+        when(repository.buckets(anyLong(), anyLong(), any(), any(), any()))
                 .thenReturn(List.of(rows));
     }
 
     private void cells(CellReviews... rows) {
-        when(repository.cellReviews(anyLong(), any(), any(), anyString(), anyString()))
-                .thenReturn(List.of(rows));
+        when(repository.cellReviews(anyLong(), any(), any())).thenReturn(List.of(rows));
     }
 
     private void outcomes(OutcomeCount... rows) {
@@ -154,8 +145,7 @@ class ReviewOverviewServiceTest extends BaseUnitTest {
     }
 
     private void feedbackRows(FeedbackCount... rows) {
-        when(repository.feedback(anyLong(), any(), any(), anyString(), anyString()))
-                .thenReturn(List.of(rows));
+        when(repository.feedback(anyLong(), any(), any())).thenReturn(List.of(rows));
     }
 
     private static CellReviews cell(String name, @Nullable Long practice, int reviews) {

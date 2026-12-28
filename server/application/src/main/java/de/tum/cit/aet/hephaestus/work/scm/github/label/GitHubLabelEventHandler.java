@@ -2,11 +2,9 @@ package de.tum.cit.aet.hephaestus.work.scm.github.label;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventType;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.work.events.WorkEventHandling;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubEventAction;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.ProcessingContextFactory;
@@ -22,9 +20,7 @@ import org.springframework.stereotype.Component;
  * Handles GitHub label webhook events.
  */
 @Component
-public class GitHubLabelEventHandler implements ProviderEventHandler<GitHubLabelEventDTO> {
-    private static final EventTypeKey KEY =
-            new EventTypeKey(IntegrationKind.GITHUB, "repository." + GitHubEventType.LABEL.getValue());
+public class GitHubLabelEventHandler extends WorkEventHandling<GitHubLabelEventDTO> {
 
     private static final Logger log = LoggerFactory.getLogger(GitHubLabelEventHandler.class);
 
@@ -37,18 +33,23 @@ public class GitHubLabelEventHandler implements ProviderEventHandler<GitHubLabel
     }
 
     @Override
-    public EventTypeKey key() {
-        return KEY;
+    public String tool() {
+        return "github";
     }
 
     @Override
-    public Class<GitHubLabelEventDTO> payloadType() {
+    public String eventName() {
+        return "repository.label";
+    }
+
+    @Override
+    protected Class<GitHubLabelEventDTO> payloadType() {
         return GitHubLabelEventDTO.class;
     }
 
     @Override
-    public void handle(GitHubLabelEventDTO event, EventAttempt attempt) {
-        attempt.once(() -> handleEvent(event));
+    protected void handlePayload(Event delivery, GitHubLabelEventDTO event, EventSteps attempt) {
+        writeOnce(attempt, () -> handleEvent(event));
     }
 
     private void handleEvent(GitHubLabelEventDTO event) {

@@ -4,7 +4,7 @@ package de.tum.cit.aet.hephaestus.reviews.spi;
 public enum ReviewVersionKind {
     /** A repository at a commit, with the evidence pinned beside it. A scan reviews one. */
     REPOSITORY_COMMIT,
-    /** An immutable version that a team submitted (ADR 0165). */
+    /** An immutable version of a board that a member sent (ADR 0165). */
     SUBMITTED_VERSION,
     /** An item at a revision, such as a pull request, an issue, a conversation thread or a document. */
     ITEM_REVISION;

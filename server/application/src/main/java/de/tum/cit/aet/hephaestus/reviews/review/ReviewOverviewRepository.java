@@ -15,13 +15,13 @@ import org.springframework.data.repository.Repository;
 /** Stored results for live work. Calibration cannot contribute to a workspace outcome. */
 public interface ReviewOverviewRepository extends Repository<Review, UUID> {
     String LIVE_RESULT =
-            "EXISTS (SELECT 1 FROM review live WHERE live.id=r.review_id AND live.workspace_id=r.workspace_id AND live.kind IN ('ITEM','SCAN'))";
+            "EXISTS (SELECT 1 FROM review live WHERE live.id=r.review_id AND live.workspace_id=r.workspace_id AND live.kind IN ('ITEM','SCAN') AND live.audience IS DISTINCT FROM 'BOARD')";
     /** The first review's time, a hidden review's as its UTC day, as the lists sort it (ADR 0125 decision 14). */
     @Query(
-            value = "SELECT min(" + TeamAudience.REVIEW_LISTED_AT + ") FROM review q WHERE q.workspace_id=:ws" + " AND "
+            value = "SELECT min(" + BoardAudience.REVIEW_LISTED_AT + ") FROM review q WHERE q.workspace_id=:ws" + " AND "
                     + ReviewRepository.IN_REVIEW_HISTORY,
             nativeQuery = true)
-    Optional<Instant> first(long ws, @Nullable Long reader, String readableTeams);
+    Optional<Instant> first(long ws, @Nullable Long reader);
 
     @Query(value = """
         SELECT r.practice_id AS practiceId, r.outcome, count(*) AS count
@@ -37,19 +37,19 @@ public interface ReviewOverviewRepository extends Repository<Review, UUID> {
                 WITH pieces AS (SELECT DISTINCT f.id,f.state,r.practice_id FROM feedback f
                   JOIN text_source b ON b.workspace_id=f.workspace_id AND b.feedback_id=f.id
                   JOIN result r ON r.workspace_id=b.workspace_id AND r.id=b.result_id
-                  WHERE f.workspace_id=:ws AND f.created_at>=:from AND f.created_at<:to AND\s""" + TeamAudience.FEEDBACK_READABLE + " AND " + LIVE_RESULT + """
+                  WHERE f.workspace_id=:ws AND f.created_at>=:from AND f.created_at<:to AND\s""" + BoardAudience.FEEDBACK_READABLE + " AND " + LIVE_RESULT + """
                 )
                 SELECT practice_id AS practiceId,state,count(*) AS count
                 FROM pieces GROUP BY practice_id,state
                 UNION ALL
                 SELECT NULL AS practiceId,f.state,count(*) AS count FROM feedback f
                 WHERE f.workspace_id=:ws AND f.created_at>=:from AND f.created_at<:to AND\s"""
-                    + TeamAudience.FEEDBACK_READABLE + """
+                    + BoardAudience.FEEDBACK_READABLE + """
 
                 GROUP BY f.state
                 """,
             nativeQuery = true)
-    List<FeedbackCount> feedback(long ws, Instant from, Instant to, String readableTeams, String endedReviews);
+    List<FeedbackCount> feedback(long ws, Instant from, Instant to);
 
     @Query(value = """
           WITH observations AS (
@@ -69,23 +69,23 @@ public interface ReviewOverviewRepository extends Repository<Review, UUID> {
     /** A hidden review counts in the window of its UTC day, as the review list filters it (ADR 0125 decision 14). */
     @Query(
             value = "SELECT q.status AS status,count(*) AS count FROM review q WHERE q.workspace_id=:ws AND "
-                    + ReviewRepository.IN_REVIEW_HISTORY + " AND " + TeamAudience.REVIEW_LISTED_IN_WINDOW
+                    + ReviewRepository.IN_REVIEW_HISTORY + " AND " + BoardAudience.REVIEW_LISTED_IN_WINDOW
                     + " GROUP BY 1",
             nativeQuery = true)
-    List<StatusCount> statuses(long ws, @Nullable Long reader, Instant from, Instant to, String readableTeams);
+    List<StatusCount> statuses(long ws, @Nullable Long reader, Instant from, Instant to);
 
     @Query(
             value = "SELECT q.item_kind AS kind,count(*) AS count FROM review q WHERE q.workspace_id=:ws AND "
-                    + ReviewRepository.IN_REVIEW_HISTORY + " AND " + TeamAudience.REVIEW_LISTED_IN_WINDOW
+                    + ReviewRepository.IN_REVIEW_HISTORY + " AND " + BoardAudience.REVIEW_LISTED_IN_WINDOW
                     + " GROUP BY 1 ORDER BY 2 DESC, 1",
             nativeQuery = true)
-    List<WorkKindCount> workKinds(long ws, @Nullable Long reader, Instant from, Instant to, String readableTeams);
+    List<WorkKindCount> workKinds(long ws, @Nullable Long reader, Instant from, Instant to);
 
     /** Use the same time and workspace predicates as the tiles. The row counts are additive. */
     @Query(
             value = """
         SELECT 'REVIEWS' AS stage, coalesce(q.stop_reason,'UNKNOWN') AS reason, count(*) AS amount
-        FROM review q WHERE q.workspace_id=:ws AND q.status='FAILED' AND\s""" + ReviewRepository.IN_REVIEW_HISTORY + " AND " + TeamAudience.REVIEW_LISTED_IN_WINDOW + """
+        FROM review q WHERE q.workspace_id=:ws AND q.status='FAILED' AND\s""" + ReviewRepository.IN_REVIEW_HISTORY + " AND " + BoardAudience.REVIEW_LISTED_IN_WINDOW + """
 
         GROUP BY 1,2
         UNION ALL
@@ -94,13 +94,13 @@ public interface ReviewOverviewRepository extends Repository<Review, UUID> {
                count(*) AS amount
         FROM feedback f WHERE f.workspace_id=:ws AND f.created_at>=:from AND f.created_at<:to
           AND f.state IN ('WITHHELD','REJECTED','FAILED') AND\s"""
-                    + TeamAudience.FEEDBACK_READABLE + """
+                    + BoardAudience.FEEDBACK_READABLE + """
 
         GROUP BY 1,2 ORDER BY 1,3 DESC,2
         """,
             nativeQuery = true)
     List<StopCount> stops(
-            long ws, @Nullable Long reader, Instant from, Instant to, String readableTeams, String endedReviews);
+            long ws, @Nullable Long reader, Instant from, Instant to);
 
     interface StopCount {
         String getStage();
@@ -131,26 +131,26 @@ public interface ReviewOverviewRepository extends Repository<Review, UUID> {
                     JOIN text_source b ON b.workspace_id=f.workspace_id AND b.feedback_id=f.id
                     JOIN result r ON r.workspace_id=b.workspace_id AND r.id=b.result_id
                     WHERE f.workspace_id=:ws AND f.created_at>=:from AND f.created_at<:to AND\s"""
-                    + TeamAudience.FEEDBACK_READABLE + " AND " + LIVE_RESULT + """
+                    + BoardAudience.FEEDBACK_READABLE + " AND " + LIVE_RESULT + """
 
                     GROUP BY r.practice_id
                     """,
             nativeQuery = true)
-    List<CellReviews> cellReviews(long ws, Instant from, Instant to, String readableTeams, String endedReviews);
+    List<CellReviews> cellReviews(long ws, Instant from, Instant to);
 
     @Query(
             value = """
                     WITH dates AS (
-                      SELECT 'REVIEW' AS kind,\s""" + TeamAudience.REVIEW_LISTED_AT + """
+                      SELECT 'REVIEW' AS kind,\s""" + BoardAudience.REVIEW_LISTED_AT + """
 
                     AS at, q.status AS state, q.item_kind AS work_kind FROM review q WHERE q.workspace_id=:ws AND\s""" + ReviewRepository.IN_REVIEW_HISTORY + " AND "
-                    + TeamAudience.REVIEW_LISTED_IN_WINDOW + """
+                    + BoardAudience.REVIEW_LISTED_IN_WINDOW + """
 
                     UNION ALL SELECT 'RESULT',r.recorded_at,r.outcome,NULL FROM result r WHERE r.workspace_id=:ws
                       AND r.recorded_at>=:from AND r.recorded_at<:to AND\s""" + LIVE_RESULT + """
                     UNION ALL SELECT 'FEEDBACK',f.created_at,f.state,NULL FROM feedback f WHERE f.workspace_id=:ws
                       AND f.created_at>=:from AND f.created_at<:to AND\s"""
-                    + TeamAudience.FEEDBACK_READABLE + """
+                    + BoardAudience.FEEDBACK_READABLE + """
                     )
                     SELECT width_bucket(CAST(extract(epoch FROM at) AS float8), CAST(:starts AS float8[])) AS bucket,
                       kind,state,work_kind AS "workKind",count(*) AS amount
@@ -162,9 +162,7 @@ public interface ReviewOverviewRepository extends Repository<Review, UUID> {
             @Nullable Long reader,
             Instant from,
             Instant to,
-            Long[] starts,
-            String readableTeams,
-            String endedReviews);
+            Long[] starts);
 
     interface OutcomeCount {
         @Nullable

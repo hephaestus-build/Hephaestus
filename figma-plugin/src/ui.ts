@@ -3,7 +3,7 @@ import "@ui-sdk/web/button";
 import type { UiButtonElement } from "@ui-sdk/web";
 
 import { isHostFrame } from "./bridge.ts";
-import { DEFAULT_SIZE, type MainMessage, type PreviewRequest } from "./messages.ts";
+import { DEFAULT_SIZE, type MainMessage, type PreviewRequest, type UiMessage } from "./messages.ts";
 import { previewOf, selectionLabel, WHOLE_TABLE_NOTE, type PreviewRow } from "./preview.ts";
 import { createReviewFlow, newRequestKey } from "./review-flow.ts";
 import {
@@ -73,36 +73,62 @@ relaunchRemove.addEventListener("click", () => {
 });
 let showId = 0;
 let reportShow: ReportShow | undefined;
-const review = reviewRenderer(document, (nodes, report) => {
-	reportShow?.("cancelled");
-	reportShow = report;
-	showId += 1;
-	parent.postMessage({ pluginMessage: { type: "show", id: showId, nodes } }, "*");
+const review = reviewRenderer(document, {
+	show: (nodes, report) => {
+		reportShow?.("cancelled");
+		reportShow = report;
+		showId += 1;
+		parent.postMessage({ pluginMessage: { type: "show", id: showId, nodes } }, "*");
+	},
+	showReview: (reviewId, open) => {
+		void flow.showReview(reviewId, open);
+	},
+	choosePractice: (value, checked) => flow.choosePractice(value, checked),
 });
 
-const { session, reloadTeams } = mountSession({
+const { session, reloadWorkspaces } = mountSession({
 	status: byId("session-status", HTMLParagraphElement),
 	action: byId("session-action", HTMLButtonElement),
 	link: byId("session-link", HTMLAnchorElement),
 	signOut: byId("session-sign-out", HTMLButtonElement),
-	showTeams: (teams) => {
-		const opening = teams !== undefined && !flow.view().visible;
-		flow.setTeams(teams);
+	showWorkspaces: (workspaces) => {
+		const opening = workspaces !== undefined && !flow.view().visible;
+		flow.setWorkspaces(workspaces);
 		if (opening && ready) {
 			requestPreview();
 		}
 	},
 });
 
-// `showTeams` runs only after the session has restored, which is after this module finished.
+let boardClaim: ((key: string | undefined) => void) | undefined;
+
+/** The main thread answers in order, so the answer is about the board that was open when the preview was made. */
+async function claimBoard() {
+	// oxlint-disable-next-line promise/avoid-new -- Adapt the main thread's reply to a promise.
+	return new Promise<string | undefined>((resolve) => {
+		boardClaim = resolve;
+		const key = newRequestKey(globalThis.crypto);
+		parent.postMessage({ pluginMessage: { type: "board", key } }, "*");
+	});
+}
+
+// `showWorkspaces` runs only after the session has restored, which is after this module finished.
 const flow = createReviewFlow({
 	session,
 	render: review,
-	reviewed: (report) => {
-		parent.postMessage({ pluginMessage: { type: "reviewed", ...report } }, "*");
+	claimBoard,
+	markBoard: (as, seen) => {
+		const message: UiMessage =
+			as === "fresh"
+				? { type: "start-board", key: newRequestKey(globalThis.crypto), seen }
+				: { type: "keep-board", seen };
+		parent.postMessage({ pluginMessage: message }, "*");
 	},
-	reloadTeams: () => {
-		void reloadTeams();
+	reviewed: (node) => {
+		parent.postMessage({ pluginMessage: { type: "reviewed", node } }, "*");
+	},
+	reloadWorkspaces: () => {
+		void reloadWorkspaces();
 	},
 	now: Date.now,
 	wait,
@@ -110,15 +136,11 @@ const flow = createReviewFlow({
 });
 
 let ready = false;
-byId("review-back", HTMLButtonElement).addEventListener("click", () => {
-	flow.back();
-	byId("review-team", HTMLSelectElement).focus();
-});
 for (const [id, act] of [
 	["review-submit", async () => flow.submit()],
 	["review-retry", async () => flow.retry()],
-	["review-latest", async () => flow.showLatest()],
 	["review-check", async () => flow.checkAgain()],
+	["review-delete-confirm", async () => flow.deleteSent()],
 ] as const) {
 	byId(id, HTMLElement)
 		.closest<UiButtonElement>("ui-button")
@@ -126,16 +148,30 @@ for (const [id, act] of [
 			event.detail.waitUntil(act());
 		});
 }
-byId("review-team", HTMLSelectElement).addEventListener("change", (event) => {
+byId("review-workspace", HTMLSelectElement).addEventListener("change", (event) => {
 	if (event.target instanceof HTMLSelectElement) {
-		flow.chooseTeam(event.target.value);
+		flow.chooseWorkspace(event.target.value);
 	}
 });
-byId("review-target", HTMLSelectElement).addEventListener("change", (event) => {
-	if (event.target instanceof HTMLSelectElement) {
-		flow.chooseTarget(event.target.value);
-	}
-});
+for (const act of ["delete", "fresh"] as const) {
+	const offer = byId(`review-${act}`, HTMLButtonElement);
+	const keep = byId(`review-${act}-keep`, HTMLButtonElement);
+	offer.addEventListener("click", () => {
+		flow.askAgain(act);
+		keep.focus();
+	});
+	keep.addEventListener("click", () => {
+		flow.askAgain(undefined);
+		offer.focus();
+	});
+}
+for (const [id, as] of [
+	["review-fresh-confirm", "fresh"],
+	["review-copy-fresh", "fresh"],
+	["review-copy-renamed", "renamed"],
+] as const) {
+	byId(id, HTMLButtonElement).addEventListener("click", () => flow.answerBoard(as));
+}
 
 function fill(list: HTMLUListElement, texts: readonly string[]) {
 	list.replaceChildren(
@@ -299,6 +335,7 @@ function showPreview(result: Extract<MainMessage, { type: "preview" }>["result"]
 function showSelection(message: Extract<MainMessage, { type: "selection" }>) {
 	ready = message.summary.kind === "READY";
 	showRelaunch(message.relaunch);
+	flow.setBoard(message.board);
 	const { summary } = message;
 	const unread = summary.kind === "NOT_FIGJAM";
 	editorNote.hidden = !unread;
@@ -352,8 +389,9 @@ globalThis.addEventListener(
 			showSelection(message);
 		} else if (isRelaunchMessage(message)) {
 			showRelaunchMessage(message);
-		} else if (message?.type === "relaunched") {
-			flow.showFeedback(message.source);
+		} else if (message?.type === "board") {
+			boardClaim?.(message.key);
+			boardClaim = undefined;
 		} else if (message?.type === "preview" && pendingPreviews > 0) {
 			pendingPreviews -= 1;
 			if (pendingPreviews === 0 && ready && flow.view().visible) {

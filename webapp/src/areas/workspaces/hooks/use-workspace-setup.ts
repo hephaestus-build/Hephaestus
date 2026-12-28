@@ -5,6 +5,7 @@ import {
 	getFeedbackModeRollupOptions,
 	getIntegrationCatalogOptions,
 	getWorkspaceOptions,
+	getWorkspaceSetupOptions,
 	listModelAssignmentsOptions,
 	listPracticesOptions,
 	listReviewsOptions,
@@ -43,9 +44,7 @@ function fresh<TData>(query: UseQueryResult<TData, unknown>): TData | undefined 
 export const SETUP_SYNC_POLL_MS = 15_000;
 
 function inFlight(fact: RepositoriesFact): boolean {
-	return (
-		fact.status === "waiting" || fact.status === "syncing" || fact.status === "waiting-for-event"
-	);
+	return fact.status === "waiting" || fact.status === "syncing";
 }
 
 function practiceReviewsFact(workspace: Workspace | undefined): PracticeReviewsFact {
@@ -72,14 +71,22 @@ export function useWorkspaceSetup(
 	const workspaceQuery = useQuery({ ...getWorkspaceOptions({ path }), enabled });
 	const catalogQuery = useQuery({ ...getIntegrationCatalogOptions({ path }), enabled });
 	const workspace = fresh(workspaceQuery);
-	const catalog = fresh(catalogQuery);
-	const primary = workspace?.kind ?? workspace?.providerType;
-	const entry =
-		catalog?.find((candidate) => candidate.kind === primary) ??
-		catalog?.find((candidate) => candidate.connectionState === "ACTIVE") ??
-		catalog?.[0];
-	const sourceKind = entry?.kind ?? primary;
-	const connectionId = entry?.connectionState === "ACTIVE" ? entry.connectionId : undefined;
+
+	const setupQuery = useQuery({
+		...getWorkspaceSetupOptions({ path }),
+		enabled,
+		refetchInterval: (query) =>
+			query.state.data?.sources?.some(
+				(source) => source.usable && source.selected && !source.ready && !source.failed,
+			) === true
+				? SETUP_SYNC_POLL_MS
+				: false,
+	});
+	const connectionId = fresh(catalogQuery)?.find(
+		(candidate) =>
+			(candidate.kind === "GITHUB" || candidate.kind === "GITLAB") &&
+			candidate.connectionState === "ACTIVE",
+	)?.connectionId;
 	// These pages poll while the first sync is waiting or running, and stop once the fact settles.
 	const statusQuery = useQuery({
 		...getConnectionSyncStatusOptions({
@@ -87,8 +94,7 @@ export function useWorkspaceSetup(
 		}),
 		enabled: enabled && connectionId !== undefined,
 		refetchInterval: (query) =>
-			query.state.data !== undefined &&
-			inFlight(repositoriesFact(catalog, sourceKind, query.state.data))
+			query.state.data !== undefined && inFlight(repositoriesFact(query.state.data))
 				? SETUP_SYNC_POLL_MS
 				: false,
 	});
@@ -106,6 +112,7 @@ export function useWorkspaceSetup(
 	const queries: UseQueryResult<unknown, unknown>[] = [
 		workspaceQuery,
 		catalogQuery,
+		setupQuery,
 		...(connectionId === undefined ? [] : [statusQuery]),
 		practicesQuery,
 		bindingsQuery,
@@ -144,8 +151,8 @@ export function useWorkspaceSetup(
 		feedbackMode = resultsOnly ? { status: "results-only" } : { status: "known", ...rollup };
 	}
 	const facts: WorkspaceSetupFacts = {
-		repositories: repositoriesFact(catalog, sourceKind, fresh(statusQuery)),
-		source: entry && { kind: entry.kind, name: entry.displayName },
+		sources: fresh(setupQuery)?.sources,
+		repositories: repositoriesFact(fresh(statusQuery)),
 		practiceReviews: practiceReviewsFact(workspace),
 		practices:
 			practices === undefined

@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeTrustMeters;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultMark;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamContent;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkChanged;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import java.time.Clock;
@@ -32,17 +31,11 @@ public class ResultMarkService {
     private final Clock clock;
     private final PracticeTrustMeters trust;
 
-    /**
-     * The marks on operational results and results of teams in {@code content} (ADR 0167 decision 3).
-     * A mark changes the team's trust signals, so a write keeps refusing a team review's result.
-     * The marks of a result of an ended submitted version read as gone (410).
-     */
+    /** The marks on a result that staff read (ADR 0167 decision 3). */
     @Transactional(readOnly = true)
-    public List<ResultMark> list(long workspaceId, UUID resultId, TeamContent content) {
-        content.require(
-                ended -> results.findForStaff(resultId, workspaceId, content.teamsParameter(), ended),
-                "Result",
-                resultId);
+    public List<ResultMark> list(long workspaceId, UUID resultId) {
+        if (results.findForStaff(resultId, workspaceId).isEmpty())
+            throw new EntityNotFoundException("Result", resultId.toString());
         return marks.findByWorkspaceIdAndResultIdOrderByCreatedAtDescIdDesc(workspaceId, resultId);
     }
 
@@ -111,20 +104,16 @@ public class ResultMarkService {
         return mark;
     }
 
-    /** A team review's result reads as unknown here, also for a write (ADR 0167 decision 3). */
+    /** A board review's result reads as unknown here, also for a write (ADR 0167 decision 3). */
     private Result requireResult(long workspaceId, UUID resultId) {
         return results.findShown(resultId, workspaceId)
                 .orElseThrow(() -> new EntityNotFoundException("Result", resultId.toString()));
     }
 
-    /** A staff route marks only operational results, even for a member of the result's team. */
+    /** A staff route marks only operational results. */
     private void requireStaffResult(long workspaceId, UUID resultId) {
-        if (results.findForStaff(
-                        resultId,
-                        workspaceId,
-                        TeamContent.NONE.teamsParameter(),
-                        TeamContent.NONE.endedReviewsParameter())
-                .isEmpty()) throw new EntityNotFoundException("Result", resultId.toString());
+        if (results.findForStaff(resultId, workspaceId).isEmpty())
+            throw new EntityNotFoundException("Result", resultId.toString());
     }
 
     private Result lockResult(long workspaceId, UUID resultId) {

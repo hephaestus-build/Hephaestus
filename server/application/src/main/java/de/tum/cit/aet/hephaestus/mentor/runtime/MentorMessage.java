@@ -19,8 +19,8 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * One message of a person's place, with the words that have no other home: a question that the person asked in the
- * app, or the mentor's answer to one of the person's requests. A Slack question keeps its words in the Slack store, and
- * a team question in the team's thread. A message is never edited: an edit of a settled request changes nothing, and
+ * app, or the mentor's answer to one of the person's requests. A Slack question keeps its words in the Slack store.
+ * A message is never edited: an edit of a settled request changes nothing, and
  * erasure deletes the row. A request has one question and at most one answer.
  */
 @Entity
@@ -59,7 +59,7 @@ public class MentorMessage {
     @Column(nullable = false)
     private UUID placeId;
 
-    /** Always {@code PERSONAL}: the request key names it, so a message never rests on a team's request. */
+    /** Always {@code PERSONAL}: the request key names it, so a message never rests on a board's request. */
     @Column(nullable = false, length = 16, insertable = false, updatable = false)
     @ColumnDefault("'PERSONAL'")
     private String ownerKind;

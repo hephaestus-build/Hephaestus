@@ -2,11 +2,9 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.team;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabEventType;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.work.events.WorkEventHandling;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
@@ -30,9 +28,7 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true", matchIfMissing = false)
-public class GitLabSubgroupEventHandler implements ProviderEventHandler<GitLabSubgroupEventDTO> {
-    private static final EventTypeKey KEY =
-            new EventTypeKey(IntegrationKind.GITLAB, GitLabEventType.SUBGROUP.getValue());
+public class GitLabSubgroupEventHandler extends WorkEventHandling<GitLabSubgroupEventDTO> {
 
     private static final Logger log = LoggerFactory.getLogger(GitLabSubgroupEventHandler.class);
 
@@ -53,18 +49,23 @@ public class GitLabSubgroupEventHandler implements ProviderEventHandler<GitLabSu
     }
 
     @Override
-    public EventTypeKey key() {
-        return KEY;
+    public String tool() {
+        return "gitlab";
     }
 
     @Override
-    public Class<GitLabSubgroupEventDTO> payloadType() {
+    public String eventName() {
+        return "subgroup";
+    }
+
+    @Override
+    protected Class<GitLabSubgroupEventDTO> payloadType() {
         return GitLabSubgroupEventDTO.class;
     }
 
     @Override
-    public void handle(GitLabSubgroupEventDTO event, EventAttempt attempt) {
-        attempt.once(() -> handleEvent(event));
+    protected void handlePayload(Event delivery, GitLabSubgroupEventDTO event, EventSteps attempt) {
+        writeOnce(attempt, () -> handleEvent(event));
     }
 
     private void handleEvent(GitLabSubgroupEventDTO event) {

@@ -47,7 +47,7 @@ class ReviewJobServiceTest extends BaseUnitTest {
         when(runs.enqueue(anyLong(), any(), any(), any(), any())).thenReturn(new AgentRunRef(UUID.randomUUID(), 1));
         when(assignments.load(any())).thenReturn(List.of(assigned));
         when(policy.permitsReview(any(), eq(List.of(assigned)))).thenReturn(true);
-        when(policy.permitsTeamWork(1, review.id())).thenReturn(true);
+        when(policy.permitsSharedWork(1, review.id())).thenReturn(true);
         var methods = mock(ReviewMethodVerifier.class);
         var feedback = RuntimeReviewTestData.job().getConfigSnapshot();
         if (available) {

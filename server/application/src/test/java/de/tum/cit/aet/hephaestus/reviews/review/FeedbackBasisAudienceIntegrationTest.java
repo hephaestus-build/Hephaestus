@@ -8,9 +8,11 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.BoardRows;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.util.Objects;
@@ -23,10 +25,8 @@ import org.springframework.core.NestedExceptionUtils;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * Feedback rests only on results that its readers may read (ADR 0167 decision 3). Feedback of a team's review rests on
- * results of that team. Feedback that others read rests on no result of a team and of no private review. The rule is
- * the database's, so it holds for every writer. The rows are written with SQL, because nothing writes team feedback
- * with a basis yet.
+ * Feedback for one person rests only on results that its readers may read, and a board review has none. The rule is the
+ * database's, so it holds for every writer.
  */
 class FeedbackBasisAudienceIntegrationTest extends BaseIntegrationTest {
     private static final Instant AT = Instant.parse("2026-11-01T10:00:00Z");
@@ -38,7 +38,7 @@ class FeedbackBasisAudienceIntegrationTest extends BaseIntegrationTest {
     private ReviewIntegrationData data;
 
     @Autowired
-    private TeamStorageData teams;
+    private BoardStorageData boards;
 
     @Autowired
     private AccountRepository accounts;
@@ -49,8 +49,6 @@ class FeedbackBasisAudienceIntegrationTest extends BaseIntegrationTest {
     private ReviewIntegrationData.Scenario scenario;
     private Workspace course;
     private long person;
-    private UUID team;
-    private UUID otherTeam;
     private long item;
     private UUID version;
 
@@ -61,60 +59,42 @@ class FeedbackBasisAudienceIntegrationTest extends BaseIntegrationTest {
         person = Objects.requireNonNull(accounts.save(AccountFixtures.withStatus("Student", Account.Status.ACTIVE))
                 .getId());
         memberships.createMembership(course, person, WorkspaceRole.MEMBER);
-        team = teams.team(course, person);
-        otherTeam = teams.team(course);
-        long board = teams.teamItem(course, team, "team.board");
-        item = teams.item(course, "team.board", board);
-        version = teams.version(course, board, person);
+        long board = BoardRows.board(Objects.requireNonNull(course.getId()));
+        item = boards.item(course, board);
+        version = boards.version(course, board, person);
     }
 
     @Test
-    void shouldLetATeamsFeedbackRestOnTheTeamsObservations() {
-        UUID feedback = feedback(reviewOf(result("TEAM", team)));
-        basis(feedback, result("TEAM", team));
+    void shouldLetFeedbackForOnePersonRestOnResultsThatTheyMayRead() {
+        UUID feedback = feedback(reviewOf(result(ReviewAudience.PERSONAL)));
 
-        assertThatCode(() -> basis(feedback, result("TEAM", team))).doesNotThrowAnyException();
+        assertThatCode(() -> basis(feedback, result(ReviewAudience.PERSONAL))).doesNotThrowAnyException();
     }
 
     @Test
-    void shouldLetFeedbackThatOthersReadRestOnObservationsThatOthersRead() {
-        UUID feedback = feedback(reviewOf(result("PERSONAL", null)));
+    void shouldRefuseFeedbackForOnePersonAboutABoardReview() {
+        UUID review = reviewOf(result(ReviewAudience.BOARD));
 
-        assertThatCode(() -> basis(feedback, result("PERSONAL", null))).doesNotThrowAnyException();
+        assertCheckViolation(catchThrowable(() -> feedback(review)));
     }
 
     @Test
-    void shouldRefuseATeamsFeedbackOnAnotherTeamsObservation() {
-        UUID feedback = feedback(reviewOf(result("TEAM", team)));
+    void shouldRefuseFeedbackForOnePersonOnABoardResult() {
+        UUID feedback = feedback(reviewOf(result(ReviewAudience.PERSONAL)));
 
-        assertRefused(feedback, result("TEAM", otherTeam));
+        assertRefused(feedback, result(ReviewAudience.BOARD));
     }
 
     @Test
-    void shouldRefuseATeamsFeedbackOnAnObservationThatOthersRead() {
-        UUID feedback = feedback(reviewOf(result("TEAM", team)));
-
-        assertRefused(feedback, result("PERSONAL", null));
-    }
-
-    @Test
-    void shouldRefuseFeedbackThatOthersReadOnATeamObservation() {
-        UUID feedback = feedback(reviewOf(result("PERSONAL", null)));
-
-        assertRefused(feedback, result("TEAM", team));
-    }
-
-    @Test
-    void shouldRefuseMovingABasisOntoAnObservationOfAnotherTeam() {
-        UUID feedback = feedback(reviewOf(result("TEAM", team)));
-        basis(feedback, result("TEAM", team));
-        UUID moved = result("TEAM", team);
+    void shouldRefuseMovingABasisOntoABoardResult() {
+        UUID feedback = feedback(reviewOf(result(ReviewAudience.PERSONAL)));
+        UUID moved = result(ReviewAudience.PERSONAL);
         basis(feedback, moved);
-        UUID foreign = result("TEAM", otherTeam);
+        UUID ofBoard = result(ReviewAudience.BOARD);
 
         assertCheckViolation(catchThrowable(() -> jdbc.update(
                 "UPDATE text_source SET result_id = ? WHERE feedback_id = ? AND result_id = ?",
-                foreign,
+                ofBoard,
                 feedback,
                 moved)));
         assertThat(jdbc.queryForObject(
@@ -141,13 +121,12 @@ class FeedbackBasisAudienceIntegrationTest extends BaseIntegrationTest {
                         SQLException.class, sql -> assertThat(sql.getSQLState()).isEqualTo("23514"));
     }
 
-    /** An observation about the person, from a review with this audience. */
-    private UUID result(String audience, @Nullable UUID audienceTeam) {
-        return teams.result(
+    /** A result about the person, from a review with this audience. */
+    private UUID result(ReviewAudience audience) {
+        return boards.result(
                 scenario,
                 audience,
-                audienceTeam,
-                "TEAM".equals(audience) ? "SUBMITTED_VERSION" : "ITEM_REVISION",
+                audience == ReviewAudience.BOARD ? "SUBMITTED_VERSION" : "ITEM_REVISION",
                 item,
                 version.toString(),
                 person,

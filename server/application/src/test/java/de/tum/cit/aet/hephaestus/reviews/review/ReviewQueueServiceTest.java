@@ -12,7 +12,8 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
+import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPersonDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewQueueDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
@@ -43,8 +44,6 @@ class ReviewQueueServiceTest extends BaseUnitTest {
     private final ProductReferenceQuery references = mock(ProductReferenceQuery.class);
     private final ReviewProgressService progress = mock(ReviewProgressService.class);
     private final ReviewRepository reviews = mock(ReviewRepository.class);
-    private final ReviewContentStates states = mock(ReviewContentStates.class);
-    private final TeamReaders readers = mock(TeamReaders.class);
     private final ReviewItemRepository assignments = mock(ReviewItemRepository.class);
     private final WorkItems work = mock(WorkItems.class);
     private final RepositoryReadAccess repositories = mock(RepositoryReadAccess.class);
@@ -57,8 +56,6 @@ class ReviewQueueServiceTest extends BaseUnitTest {
             Clock.fixed(now, ZoneOffset.UTC),
             progress,
             reviews,
-            states,
-            readers,
             mock(ReviewSummaryQueryService.class),
             assignments,
             work,
@@ -68,12 +65,13 @@ class ReviewQueueServiceTest extends BaseUnitTest {
     @BeforeEach
     void queueOneReviewOfOnePersonsWork() {
         when(work.repositorySources(WORKSPACE, Set.of(5L))).thenReturn(Map.of(5L, 10L));
-        when(reviews.findReadableActiveIds(eq(WORKSPACE), any(), eq(READER))).thenReturn(Set.of(review));
+        when(reviews.findReadableActiveIds(WORKSPACE, READER)).thenReturn(Set.of(review));
         when(runtime.queue(WORKSPACE, now, ReviewQueueService.HEAD_SIZE, Set.of(review)))
                 .thenReturn(new ReviewQueueSnapshot(now, 0, 1, now, 0, List.of(job), 0, 0));
         when(references.items(eq(WORKSPACE), anyCollection())).thenReturn(Map.of(5L, item()));
         when(progress.progress(anyLong(), any())).thenReturn(Map.of());
-        when(states.forReader(eq(WORKSPACE), anyCollection())).thenReturn(Map.of(review, ReviewContentState.SHOWN));
+        var shown = Review.builder().id(review).audience(ReviewAudience.PERSONAL).build();
+        when(reviews.findByWorkspaceIdAndIdIn(eq(WORKSPACE), anyCollection())).thenReturn(List.of(shown));
     }
 
     @Test
@@ -105,14 +103,14 @@ class ReviewQueueServiceTest extends BaseUnitTest {
     void shouldReadNoPersonWhenTheReviewIsGone() {
         when(repositories.confirmedForAll(eq(WORKSPACE), eq(Set.of(10L)), any()))
                 .thenReturn(Set.of(10L));
-        when(states.forReader(eq(WORKSPACE), anyCollection())).thenReturn(Map.of());
+        when(reviews.findByWorkspaceIdAndIdIn(eq(WORKSPACE), anyCollection())).thenReturn(List.of());
         assertThat(service.queue(WORKSPACE, READER).head()).isEmpty();
         verify(references, never()).developers(anyLong(), anyCollection());
     }
 
     private ReviewQueueDTO withProfile() {
         when(runtime.nextJobs(WORKSPACE, now, Set.of(review), 3)).thenReturn(List.of(job));
-        when(reviews.traffic(eq(WORKSPACE), any(), eq(now.minusSeconds(21600)), eq(now)))
+        when(reviews.traffic(WORKSPACE, now.minusSeconds(21600), now))
                 .thenReturn(Collections.nCopies(6, mock(ReviewFlowQueries.Hour.class)));
         return service.queue(WORKSPACE, READER, true);
     }

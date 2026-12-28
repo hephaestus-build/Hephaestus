@@ -326,10 +326,6 @@ public class FeedbackCopyRepository {
         return rows.hasNewerSummaryReceipt(workspaceId, feedbackId, externalRef);
     }
 
-    public List<UUID> findResolvedByHephaestus(long workspaceId, Collection<UUID> copyIds) {
-        return rows.findResolvedByHephaestus(workspaceId, copyIds);
-    }
-
     public List<UUID> findClosedAsFixed(long workspaceId, Collection<UUID> copyIds) {
         return rows.findClosedAsFixed(workspaceId, copyIds);
     }
@@ -460,17 +456,6 @@ public class FeedbackCopyRepository {
                 .toList();
         if (!ids.isEmpty()) rows.reason(workspaceId, ids, null);
         return held;
-    }
-
-    public void refuseRestore(long workspaceId, UUID feedbackId, UUID copyId, String reason) {
-        if (lockByFeedbackId(workspaceId, feedbackId).stream()
-                .anyMatch(copy -> copy.getId().equals(copyId) && copy.getState() == FeedbackCopyState.RETRACTED))
-            rows.reason(workspaceId, List.of(copyId), reason);
-    }
-
-    public void requestRestore(long workspaceId, UUID feedbackId) {
-        clearCorrectionReasons(workspaceId, feedbackId, null);
-        corrections.requestRestore(workspaceId, feedbackId);
     }
 
     public int recordError(

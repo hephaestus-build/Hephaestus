@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPlaces;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPractices;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
@@ -64,6 +65,7 @@ public class FeedbackGate {
     private final FeedbackCopyRepository copies;
     private final ResultRepository results;
     private final Practices practices;
+    private final FeedbackPractices feedbackPractices;
     private final ResultFreshness freshness;
     private final FeedbackReviews reviews;
     private final StoppedPractices stoppedPractices;
@@ -450,8 +452,8 @@ public class FeedbackGate {
                     .map(Result::getPracticeVersionId)
                     .filter(Objects::nonNull)
                     .collect(Collectors.toSet());
-            var present = practices.facts(workspaceId, ids);
-            var checked = practices.feedbackContext(workspaceId, pins);
+            var present = practices.practices(workspaceId, ids);
+            var checked = feedbackPractices.feedbackContext(workspaceId, pins);
             ids.forEach(id -> practicesById.put(id, Optional.ofNullable(present.get(id))));
             pins.forEach(id -> versionsById.put(id, Optional.ofNullable(checked.get(id))));
             places(List.copyOf(support));
@@ -494,8 +496,9 @@ public class FeedbackGate {
         Optional<FeedbackContext> version(long id) {
             return versionsById.computeIfAbsent(
                     id,
-                    key -> Optional.ofNullable(
-                            practices.feedbackContext(workspaceId, Set.of(key)).get(key)));
+                    key -> Optional.ofNullable(feedbackPractices
+                            .feedbackContext(workspaceId, Set.of(key))
+                            .get(key)));
         }
 
         MaySpeak.Work work(long itemId) {
@@ -526,7 +529,7 @@ public class FeedbackGate {
                 var practice = practicesById.computeIfAbsent(
                         result.getPracticeId(),
                         key -> Optional.ofNullable(
-                                practices.facts(workspaceId, Set.of(key)).get(key)));
+                                practices.practices(workspaceId, Set.of(key)).get(key)));
                 if (version.isEmpty() || practice.isEmpty() || !practice.get().inUse()) {
                     stale = true;
                     continue;

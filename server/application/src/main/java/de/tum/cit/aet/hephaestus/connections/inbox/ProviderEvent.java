@@ -3,6 +3,9 @@ package de.tum.cit.aet.hephaestus.connections.inbox;
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
@@ -16,6 +19,23 @@ import org.springframework.modulith.NamedInterface;
 @SuppressWarnings("ArrayRecordComponent") // The handler reads the payload once. No caller compares events.
 @NamedInterface(name = "inbox", propagate = false)
 public record ProviderEvent(String subject, Details details, byte[] payload, Instant receivedAt) {
+    /** Reads the stored UTF-8 content and skips a leading byte order mark. */
+    @SuppressWarnings(
+            "PMD.PreserveStackTrace") // A cause would replace the inbox failure class in the failed events list.
+    public String contentAsText() {
+        try {
+            String content = StandardCharsets.UTF_8
+                    .newDecoder()
+                    .decode(ByteBuffer.wrap(payload))
+                    .toString();
+            return content.startsWith("\uFEFF") ? content.substring(1) : content;
+        } catch (CharacterCodingException failure) {
+            var unreadable = new PayloadParsingException("The payload is not UTF-8");
+            unreadable.addSuppressed(failure);
+            throw unreadable;
+        }
+    }
+
     /**
      * The provider and event of a subject, for logs: {@code github.acme.private-repo.push} becomes {@code github.push}.
      * The middle tokens name an owner, repository, team or channel, so they stay out of collected logs.

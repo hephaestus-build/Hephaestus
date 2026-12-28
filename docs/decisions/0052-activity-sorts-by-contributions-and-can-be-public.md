@@ -109,7 +109,7 @@ The notice to the people on the page:
 
 Standings, practices, observations and feedback never sort people.
 They never appear on a public page.
-[ADR 0051](0051-practices-across-the-workspace-counts-developers.md) records the same limit for **Practices across the workspace**.
+[ADR 0051](https://github.com/hephaestus-build/Hephaestus/blob/5a87a060a797a95c9249df1fd1a906b575acff8a/docs/decisions/0051-practices-across-the-workspace-counts-developers.md) records the same limit for **Practices across the workspace**.
 
 ### The public activity page
 

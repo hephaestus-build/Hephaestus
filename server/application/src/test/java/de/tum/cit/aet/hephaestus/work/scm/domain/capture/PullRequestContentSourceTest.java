@@ -1145,7 +1145,7 @@ class PullRequestContentSourceTest extends BaseUnitTest {
     private ScmCaptureContext coreWithDiffPlan() {
         var original = request(sampleMetadata());
         var plan = new CaptureRequest(
-                UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(CORE), "3.2.0", 3, null, Set.of(CORE, DIFF));
+                UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(CORE), "3.3.0", 3, null, Set.of(CORE, DIFF));
         return new ScmCaptureContext(
                 original.pinned(), plan, original.work(), ScmCaptureFixtures.fetched(), original.capturedAt());
     }
@@ -1180,7 +1180,7 @@ class PullRequestContentSourceTest extends BaseUnitTest {
             var registry = new ClasspathSourceCatalogRegistry(mapper, Clock.systemUTC());
             var builder = new ItemEvidenceCapture(
                     List.of(owner), registry, new JobFolderIndexBuilder(registry, mapper, Clock.systemUTC()));
-            var plan = new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(CORE, DIFF), "3.2.0", 3);
+            var plan = new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(CORE, DIFF), "3.3.0", 3);
             try (var captured = builder.prepare(pinned, plan)) {
                 assertThat(captured.files()).containsKey(PullRequestContentSource.COMMITS_FILE);
                 var commits = objectMapper
@@ -1267,7 +1267,7 @@ class PullRequestContentSourceTest extends BaseUnitTest {
                     .thenReturn(true);
             var builder = new ItemEvidenceCapture(
                     List.of(owner), registry, new JobFolderIndexBuilder(registry, mapper, Clock.systemUTC()));
-            var plan = new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(CORE, DIFF), "3.2.0", 3);
+            var plan = new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(CORE, DIFF), "3.3.0", 3);
             try (var captured = builder.prepare(original.pinned(), plan)) {
                 assertThat(captured.files())
                         .containsKey("context/metadata.json")
@@ -1620,14 +1620,15 @@ class PullRequestContentSourceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldPinAgainstThePreparedTargetRatherThanJobMetadata() {
+    void shouldRecordTheProviderVersionAndTheCapturedRange() {
         stubGit();
-        var metadata = sampleMetadata();
-        metadata.remove("base_ref_oid");
+        var providerBase = "c".repeat(40);
+        var metadata = sampleMetadata().put("base_ref_oid", providerBase);
 
         var captured = provider.capture(request(metadata), Set.of(DIFF));
 
-        assertThat(captured.immutableIdentities().get(DIFF)).isEqualTo(BASE + ":" + HEAD);
-        assertThat(captured.files()).containsKey(PullRequestContentSource.CHANGE_FILE);
+        assertThat(captured.immutableIdentities()).containsEntry(DIFF, providerBase + ":" + HEAD);
+        var change = objectMapper.readTree(captured.files().get(PullRequestContentSource.CHANGE_FILE));
+        assertThat(change.path("base_sha").asString()).isEqualTo(BASE);
     }
 }

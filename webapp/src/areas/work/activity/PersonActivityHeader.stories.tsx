@@ -57,3 +57,12 @@ export const PersonNotFound = meta.story({
 		await expect(panel.querySelectorAll('[data-slot="skeleton"]').length).toBe(0);
 	},
 });
+
+export const WithoutSourceControl = meta.story({
+	args: { providerType: "UNKNOWN" },
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		await expect(panel.getByText("ada")).toBeVisible();
+		await expect(panel.queryByText(/on Source/u)).not.toBeInTheDocument();
+	},
+});

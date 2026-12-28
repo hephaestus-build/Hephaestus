@@ -65,10 +65,8 @@
             "workspaces::authorization",
             "workspaces::context",
             "workspaces::events",
-            "workspaces::review",
             "workspaces::settings",
             "workspaces::spi",
-            "workspaces::team-redaction",
         })
 @org.jspecify.annotations.NullMarked
 package de.tum.cit.aet.hephaestus.reviews;

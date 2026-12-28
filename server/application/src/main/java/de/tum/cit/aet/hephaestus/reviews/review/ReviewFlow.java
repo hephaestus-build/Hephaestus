@@ -24,9 +24,9 @@ record ReviewFlow(
         List<ReviewFlowDTO.Hold> holds,
         List<Running> preview,
         long timeouts) {
-    static ReviewFlow read(ReviewRepository repo, long ws, String teams, UUID[] ids, Instant now) {
+    static ReviewFlow read(ReviewRepository repo, long ws, UUID[] ids, Instant now) {
         Instant start = now.minusSeconds(21600);
-        var traffic = repo.traffic(ws, teams, start, now);
+        var traffic = repo.traffic(ws, start, now);
         var hours = new ArrayList<Hour>();
         long open = traffic.getLast().getPending();
         long timeouts = 0;
@@ -48,7 +48,7 @@ record ReviewFlow(
         var running = repo.activeSteps(ws, ids);
         var ranges = ids.length == 0
                 ? Map.<String, ReviewFlowQueries.Range>of()
-                : repo.stageRanges(ws, teams, now.minusSeconds(30 * 86400L), now).stream()
+                : repo.stageRanges(ws, now.minusSeconds(30 * 86400L), now).stream()
                         .collect(Collectors.toMap(ReviewFlowQueries.Range::getStage, Function.identity()));
         var stages = List.of("WAITING", "PREPARING", "REVIEW", "FEEDBACK").stream()
                 .map(name -> {
