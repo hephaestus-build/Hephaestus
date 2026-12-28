@@ -174,6 +174,23 @@ await it("a route redirect cannot hide behind an import name or expression body"
 	assert.ok(findings(route, source).some((finding) => finding.rule === "route-alias"));
 });
 
+await it("accepts a published admin route only at its recorded destination", () => {
+	const file = "webapp/src/routes/_authenticated/admin.person-data.tsx";
+	const source =
+		'const Route = {beforeLoad: ({search}) => { throw redirect({to: "/admin/people/requests", search}); }};';
+	assert.deepEqual(findings(file, source), []);
+	assert.ok(
+		findings(file, source.replace("/admin/people/requests", "/admin/people")).some(
+			(finding) => finding.rule === "route-alias",
+		),
+	);
+	assert.ok(
+		findings(file.replace("person-data.tsx", "old-data.tsx"), source).some(
+			(finding) => finding.rule === "route-alias",
+		),
+	);
+});
+
 await it("a comparison with a permanent redirect is no redirect, and one beside it is refused", () => {
 	const comparison = "return answer.getStatusCode().isSameCodeAs(HttpStatus.MOVED_PERMANENTLY);";
 	assert.deepEqual(findings(server, comparison), []);
