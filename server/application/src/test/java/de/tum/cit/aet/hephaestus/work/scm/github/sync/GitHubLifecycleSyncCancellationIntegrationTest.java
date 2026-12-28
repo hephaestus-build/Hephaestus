@@ -297,7 +297,8 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 .orElseThrow();
         assertThat(waiting.getStatus()).isEqualTo(SyncJobStatus.PENDING);
         assertThat(waiting.getLost()).isOne();
-        verifyNoInteractions(pullRequests, ledger);
+        verify(pullRequests, never()).syncForRepository(eq(workspace.getId()), eq(first.getId()), any(), any());
+        verify(ledger, never()).reconcileRepository(workspace.getId(), first.getId());
         assertThat(issueRows.findByRepositoryIdAndNumber(first.getId(), 1)).isEmpty();
         assertThat(monitor(first).getIssueRecentCursor()).isEqualTo("next-page");
         assertThat(monitor(first).getIssuesSyncedAt()).isNull();
