@@ -43,8 +43,15 @@ function Waterfall({
 	items,
 	locale,
 	format = milliseconds,
+	rowLabel = "Span",
+	formatTick,
 	...props
-}: Omit<ComponentProps<typeof Root>, "children">) {
+}: Omit<ComponentProps<typeof Root>, "children"> & {
+	/** The name of the timed items in the first column. */
+	rowLabel?: string;
+	/** Keep one scale on the axis when durations use different units. */
+	formatTick?: (milliseconds: number) => string;
+}) {
 	const formatter =
 		typeof format === "function" ? { format } : new Intl.NumberFormat(locale, format);
 	const duration = (value: number) => formatter.format(value);
@@ -59,7 +66,7 @@ function Waterfall({
 			<WaterfallHeaderRow
 				className={`${columns} mb-1 items-end border-b pb-2 font-medium text-muted-foreground`}
 			>
-				<WaterfallColumnHeader className="ps-1">Span</WaterfallColumnHeader>
+				<WaterfallColumnHeader className="ps-1">{rowLabel}</WaterfallColumnHeader>
 				<WaterfallColumnHeader className="min-w-0">
 					<span className="@xl/waterfall:sr-only">Time</span>
 					<WaterfallAxis maxTicks={5} className="relative hidden h-4 @xl/waterfall:block">
@@ -70,7 +77,7 @@ function Waterfall({
 									time={time}
 									className="absolute start-(--waterfall-tick) border-s ps-1 whitespace-nowrap"
 								>
-									{label}
+									{formatTick?.(time) ?? label}
 								</WaterfallTick>
 							))
 						}

@@ -37,6 +37,20 @@ export const Default = meta.story({
 	args: { defaultExpanded: ["page"] },
 });
 
+/** Axis ticks use seconds. Row durations stay in milliseconds. */
+export const SecondsAxis = meta.story({
+	args: {
+		rowLabel: "Step",
+		range: [0, 2000],
+		formatTick: (time) => (time === 0 ? "0" : `${time / 1000} s`),
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("columnheader", { name: "Step" })).toBeVisible();
+		await expect(canvas.getByText("1.5 s")).toBeVisible();
+		await expect(canvas.getByText("960ms")).toBeVisible();
+	},
+});
+
 export const Keyboard = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas, userEvent, args }) => {
