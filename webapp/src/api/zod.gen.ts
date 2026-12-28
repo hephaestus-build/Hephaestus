@@ -2819,6 +2819,25 @@ export const zCreateWorkspaceLlmConnectionRequest = z.object({
 	slug: z.string().min(0).max(63).optional(),
 });
 
+/**
+ * Instance LLM provider connection (API key redacted)
+ */
+export const zLlmConnection = z.object({
+	apiKeyLast4: z.string().optional(),
+	apiProtocol: zLlmApiProtocol,
+	authMode: zLlmAuthMode,
+	baseUrl: z.string(),
+	connectionPlatform: zLlmConnectionPlatform.optional(),
+	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	displayName: z.string(),
+	enabled: z.boolean(),
+	hasApiKey: z.boolean(),
+	id: z.int(),
+	keyRefusedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	slug: z.string(),
+	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+});
+
 export const zLlmDataOperator = z.enum(["OWN_ORGANISATION", "PROVIDER"]);
 
 export const zLlmLimitSource = z.enum(["ADMIN", "DISCOVERED", "CATALOG", "DERIVED"]);
@@ -3097,26 +3116,6 @@ export const zBoundModelSlot = z.object({
 });
 
 export const zModelPurpose = z.enum(["PRACTICE_REVIEW", "CONVERSATION"]);
-
-/**
- * Instance LLM provider connection (API key redacted)
- */
-export const zLlmConnection = z.object({
-	apiKeyLast4: z.string().optional(),
-	apiProtocol: zLlmApiProtocol,
-	authMode: zLlmAuthMode,
-	baseUrl: z.string(),
-	connectionPlatform: zLlmConnectionPlatform.optional(),
-	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	displayName: z.string(),
-	enabled: z.boolean(),
-	hasApiKey: z.boolean(),
-	id: z.int(),
-	keyRefusedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	purposes: z.array(zModelPurpose),
-	slug: z.string(),
-	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-});
 
 /**
  * A workspace's model assignment for one purpose
@@ -4784,7 +4783,6 @@ export const zAvailableLlmModel = z.object({
 	per1mInputUsd: z.number().optional(),
 	per1mOutputUsd: z.number().optional(),
 	pricingMode: zPricingMode,
-	purposes: z.array(zModelPurpose),
 	reasoningEffort: zReasoningEffort.optional(),
 	scope: zLlmModelScope,
 });
@@ -9445,7 +9443,6 @@ export const zWorkspaceLlmConnection = z.object({
 	hasApiKey: z.boolean(),
 	id: z.int(),
 	keyRefusedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	purposes: z.array(zModelPurpose),
 	slug: z.string(),
 	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 });
