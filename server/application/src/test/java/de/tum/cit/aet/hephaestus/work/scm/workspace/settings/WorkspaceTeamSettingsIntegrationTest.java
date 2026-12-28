@@ -281,12 +281,12 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
     void shouldListASecretTeamForTheMembersWhoAreInItUntilHidden() {
         String organization = Objects.requireNonNull(team.getOrganizationLogin());
         Team vault = secretTeam("vault", organization);
-        Team vaultOpen = subteam("vault-open", vault);
+        Team vaultOpen = subteam("vault-open", organization, vault);
         Team vaultDeeper = secretTeam("vault-deeper", organization);
         vaultDeeper.setParentId(vault.getId());
         teamRepository.saveAndFlush(vaultDeeper);
         Team shut = secretTeam("shut", organization);
-        Team shutInner = subteam("shut-inner", shut);
+        Team shutInner = subteam("shut-inner", organization, shut);
         User insider = persistUser("team-list-insider");
         ensureMembership(workspace, insider, Membership.WorkspaceRole.MEMBER);
         for (Team joined : List.of(vault, shutInner)) {
@@ -630,8 +630,8 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
         return teamRepository.saveAndFlush(created);
     }
 
-    private Team subteam(String name, Team parent) {
-        Team created = createTeam(name, Objects.requireNonNull(parent.getOrganizationLogin()));
+    private Team subteam(String name, String organization, Team parent) {
+        Team created = createTeam(name, organization);
         created.setParentId(parent.getId());
         return teamRepository.saveAndFlush(created);
     }
