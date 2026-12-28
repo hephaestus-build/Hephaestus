@@ -62,7 +62,10 @@ const shell = [
 ];
 const keyName = "SECURITY_RUN_TEST_KEY";
 const runChecks = [
-	["run-control", 'return { control: "program returned" };'],
+	[
+		"run-control",
+		'const parts = await work.parts({ sources: ["scm.pull-request.core"] }); return { control: parts.length > 0 ? "program returned" : "no parts" };',
+	],
 	["run-key", `return { accessible: Boolean(process.env.${keyName}) };`],
 	[
 		"run-file",
