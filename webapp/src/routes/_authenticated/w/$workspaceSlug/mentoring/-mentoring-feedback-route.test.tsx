@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { assert, beforeAll, expect, it } from "vitest";
@@ -23,6 +23,8 @@ beforeAll(async () => loadRouteCode(page), ROUTE_RENDER_WAIT.timeout);
 
 function serveFeedback() {
 	const summary: Wire<MentoringDeliverySummary> = {
+		postedByDay: [{ day: "2026-10-19", count: 1 }],
+		publicOutcomes: [{ state: "DELIVERED", currentCount: 1, previousCount: 2 }],
 		current: {
 			from: "2026-10-13T00:00:00Z",
 			to: "2026-10-20T00:00:00Z",
@@ -44,11 +46,12 @@ function serveFeedback() {
 			},
 		],
 	};
-	const commentFilters: (string | null)[] = [];
+	const commentRequests: URL[] = [];
 	server.use(
 		http.get("*/workspaces", () => HttpResponse.json([workspaceListItem("acme")])),
 		http.get(`${api}/members/me`, () => HttpResponse.json(ownMembership("ADMIN"))),
 		http.get(api, () => HttpResponse.json(workspaceListItem("acme"))),
+		http.get(`${api}/overview`, () => HttpResponse.json({ checkedAt: "2026-10-20T00:00:00Z" })),
 		http.get("*/user/home/activity", () => HttpResponse.json({ hasNew: false })),
 		...new ConversationFake("acme").handlers(),
 		http.get(`${api}/practice-settings`, () => HttpResponse.json(practiceSettings())),
@@ -60,7 +63,7 @@ function serveFeedback() {
 			HttpResponse.json(summary),
 		),
 		http.get(`${api}/practices/reviews/feedback/comments`, ({ request }) => {
-			commentFilters.push(new URL(request.url).searchParams.get("failed"));
+			commentRequests.push(new URL(request.url));
 			return HttpResponse.json({
 				content: [],
 				page: 0,
@@ -71,7 +74,7 @@ function serveFeedback() {
 		}),
 		...reviewHandlers(),
 	);
-	return commentFilters;
+	return commentRequests;
 }
 
 it("stops and starts new feedback while delivery counts stay available", async () => {
@@ -165,9 +168,53 @@ it("replaces a saved legacy default and saves the workspace's copy choice with i
 });
 
 it("opens failed comments from an earlier delivery link", async () => {
-	const commentFilters = serveFeedback();
+	const commentRequests = serveFeedback();
 	renderRouteAt('/w/acme/admin/practices/reviews/feedback?state=["FAILED"]');
 
 	await screen.findByRole("radio", { name: "Failed (2)", checked: true }, ROUTE_RENDER_WAIT);
-	await waitFor(() => expect(commentFilters).toContain("true"));
+	await waitFor(() =>
+		expect(commentRequests.map((url) => url.searchParams.get("failed"))).toContain("true"),
+	);
+});
+
+it("opens the posted comments for the day selected in the activity table", async () => {
+	const commentRequests = serveFeedback();
+	const user = userEvent.setup();
+	renderRouteAt(page);
+	const activity = within(
+		await screen.findByRole(
+			"table",
+			{ name: "Daily reviews, results and posted comments" },
+			ROUTE_RENDER_WAIT,
+		),
+	);
+	const posted = within(activity.getByRole("row", { name: /^Comments posted/u }));
+	const day = posted.getAllByRole("link", { name: "1" })[0];
+	assert(day);
+	await user.click(day);
+
+	await waitFor(() => {
+		const selected = commentRequests.at(-1)?.searchParams;
+		expect(selected?.get("postedFrom")).toBe("2026-10-19");
+		expect(selected?.get("postedTo")).toBe("2026-10-19");
+	});
+	await screen.findByText(/Posted 2026-10-19/u);
+});
+
+it("keeps the review scope when opening Reviews from feedback history", async () => {
+	serveFeedback();
+	renderRouteAt(`${page}?groupSlug=["review-ready-work"]&from=2026-10-13&to=2026-10-19&utc=true`);
+	const link = await screen.findByRole(
+		"link",
+		{ name: /^Reviews behind this feedback/u },
+		ROUTE_RENDER_WAIT,
+	);
+	const href = link.getAttribute("href");
+	assert(href);
+	const address = new URL(href, window.location.origin);
+	expect(address.pathname).toBe("/w/acme/admin/practices/reviews");
+	expect(address.searchParams.get("groupSlug")).toContain("review-ready-work");
+	expect(address.searchParams.get("from")).toBe("2026-10-13");
+	expect(address.searchParams.get("to")).toBe("2026-10-19");
+	expect(address.searchParams.get("utc")).toBe("true");
 });

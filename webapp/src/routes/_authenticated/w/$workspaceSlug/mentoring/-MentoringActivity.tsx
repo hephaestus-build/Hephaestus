@@ -1,3 +1,5 @@
+import type { CSSProperties } from "react";
+
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
@@ -232,8 +234,8 @@ function ActivityCell({
 			<div className="mb-1 flex h-10 items-end justify-center bg-muted/40" aria-hidden>
 				{count !== null && count > 0 && (
 					<div
-						className="w-5 rounded-t-sm bg-primary"
-						style={{ height: `${(count * 100) / scale}%` }}
+						className="h-(--count-height) w-5 rounded-t-sm bg-primary"
+						style={{ "--count-height": `${(count * 100) / scale}%` } as CSSProperties}
 					/>
 				)}
 			</div>

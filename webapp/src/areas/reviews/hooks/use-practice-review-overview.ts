@@ -19,8 +19,10 @@ import {
 	scopeSearch,
 } from "@/areas/reviews/admin/practice-reviews/review-outcomes";
 import { QUEUE_POLL_MS, queueActive } from "@/areas/reviews/admin/practice-reviews/review-queue";
-import { ACTIVE_REVIEW_POLL_MS } from "@/areas/reviews/admin/practice-reviews/review-search";
-import { scopeQuery } from "@/areas/reviews/admin/practice-reviews/review-search";
+import {
+	ACTIVE_REVIEW_POLL_MS,
+	scopeQuery,
+} from "@/areas/reviews/admin/practice-reviews/review-search";
 import type { ReviewOverviewState } from "@/areas/reviews/admin/practice-reviews/review-states";
 import type { ReviewQueueState } from "@/areas/reviews/admin/practice-reviews/ReviewQueueNow";
 import type { ReviewTimingState } from "@/areas/reviews/admin/practice-reviews/ReviewTimeCard";

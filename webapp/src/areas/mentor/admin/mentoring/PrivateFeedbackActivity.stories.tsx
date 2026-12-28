@@ -39,6 +39,6 @@ export const TwoWeeks = meta.story({
 		const sent = within(table.getByRole("row", { name: /Sent 14 12/u }));
 		await expect(sent.getByRole("cell", { name: "14" })).toBeVisible();
 		const withheld = within(table.getByRole("row", { name: /^Withheld or failed/u }));
-		await expect(withheld.getByText("Count withheld")).toBeInTheDocument();
+		withheld.getByText("Count withheld");
 	},
 });

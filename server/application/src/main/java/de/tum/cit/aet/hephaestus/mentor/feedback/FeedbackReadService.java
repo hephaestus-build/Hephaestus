@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
+import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackQueryRepository.PrivateStage;
 import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecisionRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.decision.dto.FeedbackDecisionDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackCheckDTO;
@@ -125,7 +126,7 @@ public class FeedbackReadService {
         return new MentoringFeedbackPeriod(from, to, counts, breakdown);
     }
 
-    private static @Nullable Long shownPrivateStage(@Nullable FeedbackQueryRepository.PrivateStage stage) {
+    private static @Nullable Long shownPrivateStage(@Nullable PrivateStage stage) {
         if (stage == null) return 0L;
         return SmallCounts.enough(stage.getRecipients())
                         && (stage.getStage() == MentoringFeedbackPeriod.Stage.PREPARED

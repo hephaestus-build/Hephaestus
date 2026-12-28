@@ -24,6 +24,8 @@ const ready = {
 	onLoadMore: fn(),
 };
 const summary: MentoringDeliverySummary = {
+	postedByDay: [],
+	publicOutcomes: [],
 	current: {
 		from: daysBefore(7),
 		to: daysBefore(0),

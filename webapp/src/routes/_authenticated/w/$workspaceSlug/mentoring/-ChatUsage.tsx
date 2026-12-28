@@ -72,7 +72,7 @@ export function ChatUsage({ workspaceSlug }: { workspaceSlug: string }) {
 	);
 }
 
-function ChatSpend({ report }: { report: UseQueryResult<WorkspaceLlmUsageReport> }) {
+function ChatSpend({ report }: { report: UseQueryResult<WorkspaceLlmUsageReport, unknown> }) {
 	if (report.isError) {
 		return (
 			<TableCell>

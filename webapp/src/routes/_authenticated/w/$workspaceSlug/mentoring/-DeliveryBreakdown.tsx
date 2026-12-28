@@ -12,7 +12,7 @@ import {
 	type ReviewRange,
 	reviewRangeStart,
 } from "@/areas/reviews/admin/practice-reviews/review-range";
-import { type ReviewScope } from "@/areas/reviews/admin/practice-reviews/review-scope";
+import type { ReviewScope } from "@/areas/reviews/admin/practice-reviews/review-scope";
 import { scopeQuery } from "@/areas/reviews/admin/practice-reviews/review-search";
 import type { ReviewOverviewState } from "@/areas/reviews/admin/practice-reviews/review-states";
 import {

@@ -4,6 +4,8 @@ import type {
 	FeedbackSettings,
 	IntegrationCatalogEntry,
 	MentoringDeliverySummary,
+	MentoringFeedbackPeriod,
+	ReviewFeedbackDetail,
 	MentoringPlan,
 	MentoringPlanSummary,
 	ModelAssignment,
@@ -19,9 +21,10 @@ import {
 	failedFeedbackDetail,
 	practiceReviewOverview,
 } from "@/areas/reviews/admin/practice-reviews/fixtures";
+import { toUtcDayParam } from "@/lib/date-range-search";
 import type { Wire } from "@/lib/dates";
 
-import { daysAgo, NOW, story, WORKSPACE } from "#screenshot-story";
+import { daysAgo, NOW, orbitCourse, story, WORKSPACE } from "#screenshot-story";
 import { ownPlanFor, plan as ownPlan } from "./home";
 
 const planId = ownPlan.id;
@@ -47,71 +50,233 @@ const plans: Wire<MentoringPlanSummary>[] = [
 	},
 ];
 
-export const comment: Wire<MentoringComment> = {
-	id: "8448c76b-3ebd-46c1-8ea4-b5ebbe9709b1",
-	reviewId: "1193d09f-e7ea-4a05-a3e0-e3b91cfb6290",
-	item: { ...story.work.paging, id: "219" },
-	feedbackId: "a1bdeaea-1c43-4653-9eb3-10a37b0be456",
-	attemptedAt: daysAgo(8),
-	state: "FAILED",
-};
-const postedComment: Wire<MentoringComment> = {
-	id: "8448c76b-3ebd-46c1-8ea4-b5ebbe9709b2",
-	reviewId: "1193d09f-e7ea-4a05-a3e0-e3b91cfb6291",
-	item: { ...story.work.metrics, id: "223" },
-	feedbackId: "a1bdeaea-1c43-4653-9eb3-10a37b0be457",
-	attemptedAt: daysAgo(2),
-	postedAt: daysAgo(2),
-	state: "POSTED",
-};
+const DAY_MS = 86_400_000;
+const courseReviews = new Map(orbitCourse.reviews.map((review) => [review.id, review]));
+const courseObservations = new Map(
+	orbitCourse.observations.map((observation) => [observation.id, observation]),
+);
+const publicRecords = orbitCourse.feedback.flatMap((feedback) => {
+	const { createdAt } = feedback;
+	const review = courseReviews.get(feedback.reviewId);
+	const observation = courseObservations.get(feedback.resultId);
+	if (
+		feedback.destination !== "ON_WORK" ||
+		createdAt === null ||
+		review === undefined ||
+		observation === undefined
+	) {
+		return [];
+	}
+	const template = feedback.state === "DELIVERED" ? deliveredFeedbackDetail : failedFeedbackDetail;
+	const item = { ...review.item, id: review.item.label.slice(1) };
+	const failed = feedback.state === "FAILED" || feedback.state === "UNCONFIRMED";
+	const hasCopy = failed || feedback.deliveredAt !== null;
+	const row: Wire<ReviewFeedbackDetail> = {
+		...template,
+		...feedback,
+		createdAt,
+		item,
+		person: {
+			accountId: String(review.person.id),
+			displayName: review.person.name,
+			providerLogin: review.person.login,
+			avatarUrl: null,
+		},
+		location: "GITHUB",
+		bodyPreview: feedback.body,
+		basis: template.basis.map((basis) => ({
+			...basis,
+			resultId: feedback.resultId,
+			problemId: observation.problem?.id ?? null,
+			result: {
+				...basis.result,
+				id: feedback.resultId,
+				item: { ...item },
+				capturedAt: createdAt,
+				recordedAt: createdAt,
+			},
+		})),
+		sends: [],
+		decisions: [],
+		checks: [],
+		copies: hasCopy
+			? template.copies.slice(0, 1).map((copy) => ({
+					...copy,
+					id: `a${feedback.id.slice(1)}`,
+					body: feedback.body,
+					externalUrl:
+						feedback.deliveredAt === null || item.url === undefined
+							? null
+							: `${item.url}#issuecomment-${item.id}`,
+					postedAt: feedback.deliveredAt,
+					writeStartedAt: createdAt,
+				}))
+			: [],
+	};
+	return [{ row, feedback, review, observation }];
+});
 
-const publicRecords = [
-	{
-		...failedFeedbackDetail,
-		id: comment.feedbackId,
-		reviewId: comment.reviewId,
-		item: comment.item,
-		createdAt: comment.attemptedAt,
-	},
-	{
-		...deliveredFeedbackDetail,
-		id: postedComment.feedbackId,
-		reviewId: postedComment.reviewId,
-		item: postedComment.item,
-		createdAt: postedComment.attemptedAt,
-	},
-];
+const publicComments = publicRecords.flatMap(({ row, feedback }) => {
+	const [copy] = row.copies;
+	if (copy === undefined) {
+		return [];
+	}
+	let state: MentoringComment["state"] = "POSTED";
+	if (feedback.state === "FAILED" || feedback.state === "UNCONFIRMED") {
+		state = feedback.state;
+	}
+	return [
+		{
+			id: copy.id,
+			reviewId: feedback.reviewId,
+			feedbackId: feedback.id,
+			item: row.item ?? undefined,
+			attemptedAt: row.createdAt,
+			postedAt: feedback.deliveredAt ?? undefined,
+			state,
+		},
+	] satisfies Wire<MentoringComment>[];
+});
+
+const startOfDay = Date.parse(`${toUtcDayParam(NOW)}T00:00:00Z`);
+const currentEnd = startOfDay - ((NOW.getUTCDay() + 6) % 7) * DAY_MS;
+const currentStart = currentEnd - 7 * DAY_MS;
+const previousStart = currentStart - 7 * DAY_MS;
+
+function privatePeriod(from: number, to: number): Wire<MentoringFeedbackPeriod> {
+	const pieces = orbitCourse.feedback.filter(
+		(item) => item.destination !== "ON_WORK" && inPeriod(item.createdAt, from, to),
+	);
+	const distinct = (rows: typeof pieces) =>
+		new Set(rows.map(({ reviewId }) => courseReviews.get(reviewId)?.person.id)).size;
+	const stage = (
+		name: "SENT" | "WITHHELD",
+		reached: (item: (typeof pieces)[number]) => boolean,
+	) => {
+		const matches = pieces.filter(reached);
+		const others = pieces.filter((item) => !reached(item));
+		return {
+			stage: name,
+			pieces:
+				pieces.length === 0 || (distinct(matches) >= 5 && distinct(others) >= 5)
+					? matches.length
+					: undefined,
+		};
+	};
+	return {
+		from: new Date(from).toISOString(),
+		to: new Date(to).toISOString(),
+		stages: [
+			{
+				stage: "PREPARED",
+				pieces: pieces.length === 0 || distinct(pieces) >= 5 ? pieces.length : undefined,
+			},
+			stage("SENT", ({ deliveredAt }) => deliveredAt !== null && Date.parse(deliveredAt) < to),
+			stage(
+				"WITHHELD",
+				({ deliveredAt, state }) =>
+					deliveredAt === null && (state === "WITHHELD" || state === "FAILED"),
+			),
+		],
+		withholdingReasons: [],
+	};
+}
+
+function inPeriod(date: string | null, from: number, to: number) {
+	if (date === null) {
+		return false;
+	}
+	const instant = Date.parse(date);
+	return instant >= from && instant < to;
+}
+
+const failures = (state: Wire<MentoringComment>["state"]) =>
+	publicComments.filter((comment) => comment.state === state);
+const postedDates = new Map<string, number>();
+for (const row of publicComments) {
+	if (row.postedAt !== undefined) {
+		const day = row.postedAt.slice(0, 10);
+		postedDates.set(day, (postedDates.get(day) ?? 0) + 1);
+	}
+}
 
 export const summary: Wire<MentoringDeliverySummary> = {
-	current: {
-		from: daysAgo(7),
-		to: NOW.toISOString(),
-		stages: [
-			{ stage: "PREPARED", pieces: 21 },
-			{ stage: "SENT", pieces: 14 },
-			{ stage: "WITHHELD", pieces: 7 },
-		],
-		withholdingReasons: [],
-	},
-	previous: {
-		from: daysAgo(14),
-		to: daysAgo(7),
-		stages: [
-			{ stage: "PREPARED", pieces: 17 },
-			{ stage: "SENT", pieces: 12 },
-			{ stage: "WITHHELD", pieces: 5 },
-		],
-		withholdingReasons: [],
-	},
-	openFailures: [
-		{
-			reason: "GITHUB/FAILED",
-			description: "Comment delivery failed",
-			count: 1,
-			oldestFailure: daysAgo(8),
-		},
-	],
+	current: privatePeriod(currentStart, currentEnd),
+	previous: privatePeriod(previousStart, currentStart),
+	openFailures: (["FAILED", "UNCONFIRMED"] as const).flatMap((state) => {
+		const comments = failures(state);
+		const oldest = comments.at(-1)?.attemptedAt;
+		return oldest === undefined
+			? []
+			: [
+					{
+						reason: `GITHUB/${state}`,
+						description:
+							state === "FAILED"
+								? "Comment delivery failed on GitHub"
+								: "Delivery is unconfirmed on GitHub",
+						count: comments.length,
+						oldestFailure: oldest,
+					},
+				];
+	}),
+	postedByDay: [...postedDates].map(([day, count]) => ({ day, count })),
+	publicOutcomes: [...new Set(publicRecords.map(({ row }) => row.state))].map((state) => ({
+		state,
+		currentCount: publicRecords.filter(
+			({ row }) => row.state === state && inPeriod(row.createdAt, currentStart, currentEnd),
+		).length,
+		previousCount: publicRecords.filter(
+			({ row }) => row.state === state && inPeriod(row.createdAt, previousStart, currentStart),
+		).length,
+	})),
 };
+
+function filterRecords(url: URL) {
+	const params = url.searchParams;
+	const from = Date.parse(params.get("from") ?? daysAgo(70).toISOString());
+	const to = Date.parse(params.get("to") ?? NOW.toISOString());
+	const states = params.getAll("state").flatMap((state) => state.split(","));
+	const reasons = params.getAll("stopReason").flatMap((reason) => reason.split(","));
+	const destinations = params
+		.getAll("destination")
+		.flatMap((destination) => destination.split(","));
+	const group = params.get("groupSlug");
+	const practice = params.get("practiceSlug");
+	const reviewId = params.get("reviewId");
+	const itemId = params.get("itemId");
+	const location = params.get("location");
+	return publicRecords.filter(
+		({ row, observation }) =>
+			inPeriod(row.createdAt, from, to) &&
+			(states.length === 0 || states.includes(row.state)) &&
+			(reasons.length === 0 || (row.stopReason !== null && reasons.includes(row.stopReason))) &&
+			(destinations.length === 0 || destinations.includes(row.destination)) &&
+			(group === null || observation.practice.group.slug === group) &&
+			(practice === null ||
+				observation.practice.workspacePracticeSlug === practice ||
+				observation.practice.slug === practice) &&
+			(reviewId === null || row.reviewId === reviewId) &&
+			(itemId === null || row.item?.id === itemId) &&
+			(location === null || row.location === location) &&
+			(params.get("withdrawn") !== "true" || row.withdrawn) &&
+			(params.get("partlyDelivered") !== "true" ||
+				(row.state === "UNCONFIRMED" && row.deliveredAt !== null)),
+	);
+}
+
+function pageOf<T>(rows: T[], url: URL) {
+	const page = Number(url.searchParams.get("page") ?? 0);
+	const size = Number(url.searchParams.get("size") ?? 25);
+	return {
+		content: rows.slice(page * size, (page + 1) * size),
+		totalElements: rows.length,
+		totalPages: Math.ceil(rows.length / size),
+		page,
+		size,
+	};
+}
+
 const models: ModelAssignment[] = [
 	{
 		purpose: "CONVERSATION",
@@ -189,58 +354,110 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 			canReadDelivery ? HttpResponse.json(summary) : new HttpResponse(null, { status: 403 }),
 		),
 		http.get(`${reviews}/comments`, ({ request }) => {
-			if (!canReadDelivery) return new HttpResponse(null, { status: 403 });
-			const failed = new URL(request.url).searchParams.get("failed") === "true";
-			const content = failed ? [comment] : [comment, postedComment];
-			return HttpResponse.json({
-				content,
-				page: 0,
-				size: 25,
-				totalElements: content.length,
-				totalPages: 1,
-			});
+			if (!canReadDelivery) {
+				return new HttpResponse(null, { status: 403 });
+			}
+			const url = new URL(request.url);
+			const failed = url.searchParams.get("failed") === "true";
+			const from = url.searchParams.get("postedFrom") ?? "";
+			const to = url.searchParams.get("postedTo") ?? "9999";
+			const comments = publicComments.filter(
+				(row) =>
+					(!failed || row.state === "FAILED" || row.state === "UNCONFIRMED") &&
+					((from === "" && to === "9999") ||
+						(row.postedAt !== undefined &&
+							row.postedAt.slice(0, 10) >= from &&
+							row.postedAt.slice(0, 10) <= to)),
+			);
+			return HttpResponse.json(pageOf(comments, url));
 		}),
 		http.get(reviews, ({ request }) => {
-			if (!canReadDelivery) return new HttpResponse(null, { status: 403 });
-			const states = new URL(request.url).searchParams
-				.getAll("state")
-				.flatMap((state) => state.split(","));
-			const content = publicRecords.filter(
-				(row) => states.length === 0 || states.includes(row.state),
-			);
-			return HttpResponse.json({
-				content,
-				page: 0,
-				size: 25,
-				totalElements: content.length,
-				totalPages: 1,
-			});
+			if (!canReadDelivery) {
+				return new HttpResponse(null, { status: 403 });
+			}
+			const url = new URL(request.url);
+			const rows = filterRecords(url).map(({ row }) => row);
+			if (url.searchParams.get("sort") === "OLDEST") {
+				rows.reverse();
+			}
+			return HttpResponse.json(pageOf(rows, url));
 		}),
 		http.get(`${reviews}/locations`, ({ request }) => {
-			const state = new URL(request.url).searchParams.get("state");
+			const rows = filterRecords(new URL(request.url));
 			return HttpResponse.json(
-				state === "DELIVERED" || state === "FAILED"
-					? [{ reason: "GITHUB", description: "GitHub", count: 1 }]
-					: [],
+				rows.length === 0 ? [] : [{ reason: "GITHUB", description: "GitHub", count: rows.length }],
 			);
 		}),
-		http.get(`${reviews}/reasons`, () => HttpResponse.json([])),
-		http.get(`${base}/practices/reviews/overview`, () => HttpResponse.json(practiceReviewOverview)),
-		http.get(`${base}/practices/reviews/tab-counts`, () =>
-			HttpResponse.json({ reviews: 7, results: 14, problems: 5, feedback: publicRecords.length }),
-		),
-		http.get(`${reviews}/:feedbackId`, ({ params }) => {
-			const index = publicRecords.findIndex((row) => row.id === params.feedbackId);
-			const row = publicRecords[index];
-			const copy = [comment, postedComment][index];
-			if (!canReadDelivery) return new HttpResponse(null, { status: 403 });
-			if (!row || !copy) return new HttpResponse(null, { status: 404 });
+		http.get(`${reviews}/reasons`, ({ request }) => {
+			const counts = new Map<string, number>();
+			for (const { row } of filterRecords(new URL(request.url))) {
+				if (row.stopReason !== null) {
+					counts.set(row.stopReason, (counts.get(row.stopReason) ?? 0) + 1);
+				}
+			}
+			return HttpResponse.json(
+				[...counts].map(([reason, count]) => ({ reason, description: reason, count })),
+			);
+		}),
+		http.get(`${base}/practices/reviews/overview`, ({ request }) => {
+			const params = new URL(request.url).searchParams;
+			const from = Date.parse(params.get("from") ?? daysAgo(60).toISOString());
+			const to = Date.parse(params.get("to") ?? new Date(startOfDay + DAY_MS).toISOString());
+			const buckets = Array.from({ length: Math.ceil((to - from) / DAY_MS) }, (_, index) => {
+				const start = from + index * DAY_MS;
+				return {
+					start: new Date(start).toISOString(),
+					reviews: orbitCourse.reviews.filter((row) =>
+						inPeriod(row.createdAt, start, start + DAY_MS),
+					).length,
+					results: orbitCourse.observations.filter(
+						(row) => row.recordedAt !== null && inPeriod(row.recordedAt, start, start + DAY_MS),
+					).length,
+					feedback: publicRecords.filter(({ row }) =>
+						inPeriod(row.createdAt, start, start + DAY_MS),
+					).length,
+				};
+			});
+			return HttpResponse.json({ ...practiceReviewOverview, buckets });
+		}),
+		http.get(`${base}/practices/reviews/tab-counts`, ({ request }) => {
+			const url = new URL(request.url);
+			const from = Date.parse(url.searchParams.get("from") ?? daysAgo(70).toISOString());
+			const to = Date.parse(url.searchParams.get("to") ?? NOW.toISOString());
 			return HttpResponse.json({
-				...row,
-				copies: row.copies.slice(0, 1).map((stored) => ({ ...stored, id: copy.id })),
+				reviews: orbitCourse.reviews.filter(({ createdAt }) => inPeriod(createdAt, from, to))
+					.length,
+				results: orbitCourse.observations.length,
+				problems: orbitCourse.observations.filter(({ problem }) => problem !== null).length,
+				feedback: filterRecords(url).length,
 			});
 		}),
+		http.get(`${reviews}/:feedbackId`, ({ params }) => {
+			const match = publicRecords.find(({ row }) => row.id === params.feedbackId);
+			if (!canReadDelivery) {
+				return new HttpResponse(null, { status: 403 });
+			}
+			return match === undefined
+				? new HttpResponse(null, { status: 404 })
+				: HttpResponse.json(match.row);
+		}),
 		http.get(`${base}/repositories`, () => HttpResponse.json(story.repositories)),
+		http.get(`${base}/overview`, () =>
+			HttpResponse.json({
+				checkedAt: NOW.toISOString(),
+				integrations: {
+					connected: ["GITHUB", "SLACK"],
+					faults: [
+						{
+							tool: "SLACK",
+							cause: "CREDENTIAL_REFUSED",
+							action: "RECONNECT",
+							openedAt: story.slackRefusedSince,
+						},
+					],
+				},
+			}),
+		),
 		http.get(`${base}/model-assignments`, () => HttpResponse.json(models)),
 		http.get(`${base}/llm/usage`, ({ request }) =>
 			HttpResponse.json(usageReport(new URL(request.url).searchParams.get("month") ?? "2026-10")),

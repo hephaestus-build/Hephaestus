@@ -1,3 +1,5 @@
+import type { CSSProperties } from "react";
+
 import type { MentoringFeedbackPeriod, MentoringFeedbackStage } from "@/api/types.gen";
 import { Section } from "@/components/patterns/page/Section";
 import {
@@ -35,8 +37,8 @@ function Pieces({ pieces, scale }: { pieces: number | undefined; scale: number }
 					{pieces > 0 && (
 						<div className="mt-1 h-1.5 rounded-full bg-muted" aria-hidden>
 							<div
-								className="h-full rounded-full bg-primary"
-								style={{ width: `${(pieces * 100) / scale}%` }}
+								className="h-full w-(--count-width) rounded-full bg-primary"
+								style={{ "--count-width": `${(pieces * 100) / scale}%` } as CSSProperties}
 							/>
 						</div>
 					)}
