@@ -753,6 +753,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /workspaces/{workspaceSlug}/config-audit/{id}",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /workspaces/{workspaceSlug}/connections",
 		"access": "public",
 		"callers": [
@@ -1398,6 +1402,10 @@
 	},
 	{
 		"operation": "PATCH /workspaces/{workspaceSlug}/members/{accountId}/hidden",
+		"access": "internal"
+	},
+	{
+		"operation": "PATCH /workspaces/{workspaceSlug}/name",
 		"access": "internal"
 	},
 	{

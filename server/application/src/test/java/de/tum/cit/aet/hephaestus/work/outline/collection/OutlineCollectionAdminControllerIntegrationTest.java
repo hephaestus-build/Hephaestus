@@ -137,6 +137,14 @@ class OutlineCollectionAdminControllerIntegrationTest extends AbstractWorkspaceI
         ensureMembership(workspace, mentor, WorkspaceRole.MEMBER);
 
         listRequest().expectStatus().isForbidden().expectBody(Void.class);
+        webTestClient
+                .get()
+                .uri("/workspaces/{slug}/outline/collections/candidates", workspace.getWorkspaceSlug())
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isForbidden()
+                .expectBody(Void.class);
         registerRequest(COLLECTION_ID).expectStatus().isForbidden().expectBody(Void.class);
     }
 

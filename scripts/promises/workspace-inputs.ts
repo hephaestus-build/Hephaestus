@@ -61,6 +61,7 @@ const AT: readonly [route: RegExp, kinds: Readonly<Record<string, string>>][] = 
 	[/^\/team-project-joins\//u, { token: "joinToken" }],
 	[/^\/teams\//u, { id: "teamAtProvider", teamId: "teamAtProvider" }],
 	[/^\/connections\//u, { id: "connection" }],
+	[/^\/config-audit\//u, { id: "auditEntry" }],
 	[/^\/llm\/connections\//u, { id: "modelConnection", connectionId: "modelConnection" }],
 	[/^\/llm\/models\//u, { id: "model" }],
 	[

@@ -12,11 +12,9 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpMethod;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 @WithMentorUser
-@TestPropertySource(properties = "hephaestus.integration.outline.enabled=true")
 class WorkspaceAdministrationAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
@@ -49,7 +47,6 @@ class WorkspaceAdministrationAccessIntegrationTest extends AbstractWorkspaceInte
                 "/connections/1/sync/resources",
                 "/connections/1/sync/jobs",
                 "/connections/1/provider-resource-cleanup",
-                "/connections/outline/api-key",
                 "/failed-events",
                 "/repositories",
                 "/repositories/stopped",
@@ -58,8 +55,6 @@ class WorkspaceAdministrationAccessIntegrationTest extends AbstractWorkspaceInte
                 "/slack/channels",
                 "/slack/channels/candidates",
                 "/slack/channels/C12345678/consent-events",
-                "/outline/collections",
-                "/outline/collections/candidates",
                 "/llm/usage?month=2026-01",
                 "/llm/settings",
                 "/llm/connections",

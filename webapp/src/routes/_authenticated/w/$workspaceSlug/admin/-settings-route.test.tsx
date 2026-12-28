@@ -1788,7 +1788,9 @@ describe("the connected MCP clients", () => {
 	it("leaves the section out while the instance has MCP clients turned off", async () => {
 		renderWorkspaceSecurity();
 		await screen.findByRole("heading", { name: "Workspace settings" }, ROUTE_RENDER_WAIT);
-		expect(screen.queryByRole("heading", { name: "Connected MCP clients" })).toBeNull();
+		await waitFor(() =>
+			expect(screen.queryByRole("heading", { name: "Connected MCP clients" })).toBeNull(),
+		);
 	});
 
 	it("names each client by its host and who allowed it, and disconnects it", async () => {
@@ -1825,7 +1827,7 @@ describe("the connected MCP clients", () => {
 			{ name: "Connected MCP clients" },
 			ROUTE_RENDER_WAIT,
 		);
-		within(section).getByText("claude.ai");
+		await within(section).findByText("claude.ai");
 		within(section).getByText(
 			/Calls itself Claude Code\. Allowed by Octo Cat on 15 November 2026\./u,
 		);
