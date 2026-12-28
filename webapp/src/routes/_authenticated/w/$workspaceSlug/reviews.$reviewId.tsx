@@ -418,11 +418,8 @@ function CaseFeedback({
 	if (own !== undefined) {
 		return (
 			<div className="space-y-3">
-				{destinationNote === undefined ? (
-					<OwnReviewFeedback review={own.review} />
-				) : (
-					<p>{destinationNote}</p>
-				)}
+				{destinationNote !== undefined && <p>{destinationNote}</p>}
+				<OwnReviewFeedback review={own.review} onlyPrivate={destinationNote !== undefined} />
 				<InlineLink
 					render={
 						<Link

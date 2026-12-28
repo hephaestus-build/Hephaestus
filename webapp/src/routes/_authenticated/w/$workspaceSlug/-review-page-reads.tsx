@@ -259,15 +259,23 @@ export function TraceEntryRead({ path }: { path: ReviewAddress & { stepId: strin
 	);
 }
 
-export function OwnReviewFeedback({ review }: { review: FollowedItemTrace["review"] }) {
+export function OwnReviewFeedback({
+	review,
+	onlyPrivate = false,
+}: {
+	review: FollowedItemTrace["review"];
+	onlyPrivate?: boolean;
+}) {
 	if (review.feedbackAfterReview === undefined) {
 		return null;
 	}
 	return (
 		<ul className="space-y-1 text-sm">
-			{(["work", "personal"] as const).map((destination) => (
-				<li key={destination}>{feedbackSentence(review.feedbackAfterReview, destination)}</li>
-			))}
+			{(["work", "personal"] as const)
+				.filter((destination) => !onlyPrivate || destination === "personal")
+				.map((destination) => (
+					<li key={destination}>{feedbackSentence(review.feedbackAfterReview, destination)}</li>
+				))}
 		</ul>
 	);
 }

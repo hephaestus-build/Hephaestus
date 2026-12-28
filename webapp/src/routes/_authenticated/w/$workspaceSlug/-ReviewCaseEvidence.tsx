@@ -335,7 +335,8 @@ function ResultPanels({
 						anchors={current.anchors}
 						citations={passages}
 						summary={current.summary}
-						reason={record.notRead ?? record.explanation}
+						reason={record.explanation}
+						scopeNote={record.notRead}
 						hidden={record.evidenceHidden}
 					/>
 				)}

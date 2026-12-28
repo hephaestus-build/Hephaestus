@@ -802,8 +802,20 @@ function seminarHandlers(role: WorkspaceMembership["role"], instanceAdmin: boole
 	const canAdminister = role !== "MEMBER" || instanceAdmin;
 	const prefix = `*/workspaces/${seminarCourse.slug}/practices`;
 	const ownPath = `*/workspaces/${seminarCourse.slug}/my-reviews`;
+	const visiblePractice = seminarCourse.practices.map((practice) => ({
+		slug: practice.slug,
+		groupSlug: practice.group.slug,
+		currentVersion: { name: practice.name },
+		feedbackMode: { effective: practice.active ? "AUTOMATIC" : "OFF" },
+	}));
+
 	return [
 		...courseHandlers(role, instanceAdmin, seminarCourse),
+		http.get(`*/workspaces/${seminarCourse.slug}/practice-groups`, () =>
+			HttpResponse.json(seminarCourse.groups),
+		),
+		http.get(prefix, () => HttpResponse.json(visiblePractice)),
+
 		http.get(ownPath, ({ request }) =>
 			HttpResponse.json({
 				content: ownSeminarReviews(request, instanceAdmin).map(({ review: entry }) => ({

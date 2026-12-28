@@ -4,6 +4,7 @@ import {
 	citationSide,
 	ResultEvidence,
 } from "@/areas/reviews/admin/practice-reviews/ResultEvidence";
+import { evidenceSourceDef } from "@/components/practice-vocabulary/evidence-source-defs";
 import {
 	CodeBlock,
 	CodeBlockActions,
@@ -22,6 +23,7 @@ interface ReviewEvidenceSlotProps {
 	citations: EvidenceCitation[];
 	summary: string | null;
 	reason?: string | null;
+	scopeNote?: string | null;
 	hidden?: boolean;
 	anchors?: ReviewAnchor[];
 }
@@ -32,6 +34,7 @@ export function ReviewEvidenceSlot({
 	citations,
 	summary,
 	reason,
+	scopeNote,
 	hidden,
 	anchors,
 }: ReviewEvidenceSlotProps) {
@@ -84,7 +87,11 @@ export function ReviewEvidenceSlot({
 							key={`${citation.sourceKind}:${citation.path ?? ""}:${index}`}
 							className="space-y-1"
 						>
-							{hasText(citation.path) && <p className="text-sm font-medium">{citation.path}</p>}
+							<p className="text-sm font-medium">
+								{hasText(citation.path)
+									? citation.path
+									: evidenceSourceDef(citation.sourceKind).label}
+							</p>
 							<blockquote className="rounded-e-md border-s-2 border-brand bg-marked/20 p-3 whitespace-pre-wrap">
 								{citation.quote}
 							</blockquote>
@@ -92,6 +99,10 @@ export function ReviewEvidenceSlot({
 					))}
 				</ol>
 			)}
+			{code.length > 0 && (
+				<p className="text-muted-foreground">The record provides the quoted lines.</p>
+			)}
+			{hasText(scopeNote) && <p className="text-muted-foreground">{scopeNote}</p>}
 			{unread.length > 0 && <ResultEvidence citations={unread} />}
 		</div>
 	);
