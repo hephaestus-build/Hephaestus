@@ -5,6 +5,7 @@ import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 
 import {
 	busyReviewQueue,
+	reviewFeedback,
 	reviewDetailQueued,
 	reviewQueueHead,
 	workspacePractices,
@@ -215,4 +216,63 @@ it("reads the same period for turns and spend and opens test statistics without 
 	await userEvent.click(toggle);
 	await screen.findByText("Test 1", undefined, ROUTE_RENDER_WAIT);
 	expect(tests).not.toHaveBeenCalled();
+});
+
+function postedComment() {
+	const comment = reviewFeedback.find(
+		(row) => row.location === "GITHUB" && row.state === "DELIVERED" && row.item !== null,
+	);
+	if (!comment) {
+		throw new Error("Missing GitHub comment fixture");
+	}
+	return comment;
+}
+
+it("opens a posted comment with the selected period and date, and filters deliveries by provider", async () => {
+	const comment = postedComment();
+	const reads: URLSearchParams[] = [];
+	server.use(
+		http.get("*/workspaces/acme/practices", () => HttpResponse.json(workspacePractices)),
+		http.get("*/workspaces/acme/practices/reviews/feedback/locations", ({ request }) => {
+			reads.push(new URL(request.url).searchParams);
+			return HttpResponse.json([{ reason: "GITHUB", count: 1, description: "On GitHub" }]);
+		}),
+		http.get("*/workspaces/acme/practices/reviews/feedback", ({ request }) => {
+			reads.push(new URL(request.url).searchParams);
+			return HttpResponse.json({
+				content: [comment],
+				totalPages: 1,
+				totalElements: 1,
+				number: 0,
+				size: 3,
+			});
+		}),
+		...reviewHandlers(),
+	);
+	const { router } = renderRouteAtWithRouter("/w/acme/overview?range=7d&bucket=123");
+	const provider = await screen.findByRole<HTMLAnchorElement>(
+		"link",
+		{ name: "1 posted on GitHub" },
+		ROUTE_RENDER_WAIT,
+	);
+	const query = new URL(provider.href).searchParams;
+	expect(query.get("location")).toBe("GITHUB");
+	expect(query.get("state")).toBe("DELIVERED");
+	const link = await screen.findByRole("link", { name: /Comment on GitHub/u }, ROUTE_RENDER_WAIT);
+	expect(reads.length).toBeGreaterThanOrEqual(2);
+	for (const read of reads) {
+		expect(read.get("state")).toBe("DELIVERED");
+		expect(read.get("from")?.slice(0, 10)).toBe(query.get("from"));
+	}
+	expect(reads.some((read) => read.get("destination") === "ON_WORK")).toBe(true);
+	await userEvent.click(link);
+	await waitFor(
+		() =>
+			expect(router.state.location.search).toMatchObject({
+				range: "7d",
+				bucket: 123,
+				detail: `feedback:${comment.id}`,
+			}),
+		ROUTE_RENDER_WAIT,
+	);
 });
