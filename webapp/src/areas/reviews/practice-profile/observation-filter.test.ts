@@ -29,7 +29,7 @@ if (newest === undefined || older === undefined) {
 }
 
 describe("filterObservations", () => {
-	it("keeps every observation without a filter", () => {
+	it("keeps every result without a filter", () => {
 		expect(ids(filterObservations(detailReviews, {}))).toStrictEqual(ids(detailReviews));
 	});
 
@@ -39,7 +39,7 @@ describe("filterObservations", () => {
 		]);
 	});
 
-	it("matches the observation's words without case", () => {
+	it("matches the result's words without case", () => {
 		assert(older.summary !== undefined);
 		const words = older.summary.slice(2, 20).toUpperCase();
 		expect(ids(filterObservations(detailReviews, { query: words }))).toContain(older.id);
@@ -53,12 +53,12 @@ describe("filterObservations", () => {
 		expect(kept.every((result) => result.outcome === "MET")).toBe(true);
 	});
 
-	it("drops a review left with no observation", () => {
+	it("drops a review left with no result", () => {
 		expect(filterObservations(detailReviews, { query: "nothing matches this" })).toStrictEqual([]);
 	});
 });
 
-describe("a link to one observation", () => {
+describe("a link to one result", () => {
 	it("sets the text to its work, narrows to that work by id and names it", () => {
 		expect(observationLinkFilter(detailResult)).toStrictEqual({
 			query: detailResult.item.label,
@@ -125,20 +125,20 @@ describe("hasOwnObservationFilter", () => {
 });
 
 describe("shownObservations", () => {
-	it("adds the asked observation in its place by time while its page is not loaded", () => {
+	it("adds the asked result in its place by time while its page is not loaded", () => {
 		const loaded = detailReviews.slice(1);
 		const shown = shownObservations(loaded, {}, newest);
 		expect(ids(shown)[0]).toBe(newest.id);
 		expect(ids(shown).filter((id) => id === newest.id)).toHaveLength(1);
 	});
 
-	it("keeps the asked observation out when the filter does not match it", () => {
+	it("keeps the asked result out when the filter does not match it", () => {
 		const shown = shownObservations(detailReviews.slice(1), { outcome: ["MET"] }, newest);
 		expect(newest.outcome).not.toBe("MET");
 		expect(ids(shown)).not.toContain(newest.id);
 	});
 
-	it("never shows the asked observation twice once its page is loaded", () => {
+	it("never shows the asked result twice once its page is loaded", () => {
 		const shown = shownObservations(detailReviews, {}, newest);
 		expect(ids(shown).filter((id) => id === newest.id)).toHaveLength(1);
 		expect(ids(shown)).toStrictEqual(ids(detailReviews));
@@ -146,12 +146,12 @@ describe("shownObservations", () => {
 });
 
 describe("openOnArrival", () => {
-	it("opens the asked observation and no other, even before it arrives", () => {
+	it("opens the asked result and no other, even before it arrives", () => {
 		expect(openOnArrival(detailReviews, older.id)).toBe(older.id);
 		expect(openOnArrival([], older.id)).toBe(older.id);
 	});
 
-	it("opens the newest shown observation otherwise", () => {
+	it("opens the newest shown result otherwise", () => {
 		expect(openOnArrival(detailReviews, undefined)).toBe(newest.id);
 		expect(openOnArrival(detailReviews.slice(1), undefined)).toBe(older.id);
 		expect(openOnArrival([], undefined)).toBeUndefined();

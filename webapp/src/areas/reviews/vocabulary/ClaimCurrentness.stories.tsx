@@ -56,7 +56,7 @@ export const Current = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.queryByText(/^(?:Historical|Unverified) observation$|^Cannot verify now$/u),
+			canvas.queryByText(/^(?:Historical|Unverified) result$|^Cannot verify now$/u),
 		).toBeNull();
 	},
 });

@@ -68,7 +68,7 @@ flowchart TB
 ```
 
 The server owns every stage except measurement and composition, which run in the review's sandbox.
-Admitted observations also feed [scan reports](#scans).
+Admitted results also feed [scan reports](#scans).
 
 ## One review from event to feedback
 
@@ -372,7 +372,7 @@ A stopped practice has `practice.state` `STOPPED`. `ReviewGate` refuses it for a
 An admin can stop a practice after a review was asked for and before it starts.
 The review then starts without that practice, and its membership is withheld with the reason `PRACTICE_STOPPED`.
 If no other practice is left, the review ends without a model call.
-A review that already runs finishes its first attempt and records its observations.
+A review that already runs finishes its first attempt and records its results.
 A retry withholds the practices that are still open.
 A scan runs one job for each file, so the files that have not started leave the practice out, also after a resume.
 
@@ -492,7 +492,7 @@ Each capture decision retains the fingerprints of the sources that decide its pr
 These are the sources that the practice declares, the sources that decide whether it applies, the item's record, the change and the checkout.
 A change to another captured source, such as a bot's comment for a practice that does not read the discussion, ends no result.
 Selection, practice start, admission, delivery, and result presentation compare these fingerprints with the current source records.
-Record comparisons use the capture renderer and omit the observation basis.
+Record comparisons use the capture renderer and omit the result basis.
 
 Each comparison reads a source as the capture read it.
 The capture of an event review reads the record that its occasion kept, so the comparison reads that occasion too.
@@ -1334,7 +1334,7 @@ It refuses at `submit_result` and at `upsert_problem` with `basis_revision_unsup
 A missing domain verifier cannot authorize a version-dependent claim.
 This keeps provider and diff meaning outside core admission.
 
-The [product outcome contract](./practice-feedback-language.mdx#observation-outcomes) owns outcome meanings.
+The [product outcome contract](./practice-feedback-language.mdx#result-outcomes) owns outcome meanings.
 The [workflow runner](./practice-script-runner.mdx) owns strict candidate fields and limits.
 The [data model](./practice-feedback-schema.mdx) owns current-result identity and ordering.
 
@@ -1586,7 +1586,7 @@ The seal chooses in this order:
 
 1. A pinned review keeps its pin.
 2. For a board, the board rule below. For any other kind that is not a person's own work, `OBSERVATIONS`.
-3. A backfill records `BACKFILL`. A file, a repository, a chat thread or a document records `NO_FEEDBACK_ROUTE`. These reviews keep observations only.
+3. A backfill records `BACKFILL`. A file, a repository, a chat thread or a document records `NO_FEEDBACK_ROUTE`. These reviews keep results only.
 4. For a person's pull request, pull request review or issue, the writer of the review (`LEGACY`) prepares the feedback.
 
 ### Board review at seal
@@ -2276,7 +2276,7 @@ GitLab gives one answer for a deleted note and for a note that the account canno
 GitHub gives one answer for a deleted comment and for a comment that the token cannot see.
 Thus, a summary or line comment is gone only when a read does not find it and the item is readable.
 
-Removing the last incorrect mark lets the observation support feedback again.
+Removing the last incorrect mark lets the result support feedback again.
 Private feedback that the mark withheld can show again when the current policy permits it.
 The copies on the work keep their state. The send does not put back a retracted copy or post a withheld one.
 

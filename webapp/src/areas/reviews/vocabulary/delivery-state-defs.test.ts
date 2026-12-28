@@ -189,8 +189,8 @@ describe("DELIVERY_STATE_DEFS", () => {
 	});
 });
 
-it("says why feedback stopped once an admin marked an observation behind it incorrect", () => {
+it("says why feedback stopped once an admin marked a result behind it incorrect", () => {
 	expect(withholdingReasonSentence("RESULT_MARKED_INCORRECT")).toBe(
-		"A workspace admin marked an observation behind it as incorrect, so nothing more of it was sent.",
+		"A workspace admin marked a result behind it as incorrect, so nothing more of it was sent.",
 	);
 });

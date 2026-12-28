@@ -20,7 +20,7 @@ const DOCUMENT_LABELS: Readonly<Record<string, string>> = {
 	ACTIVITY: "What you did in the last 14 days",
 	MERGE_READINESS: "Your open pull requests in detail",
 	REVIEW_ATTEMPTS: "Practice review runs on your work",
-	RESULTS_HISTORY: "Observations of your work",
+	RESULTS_HISTORY: "Results of your work",
 	DELIVERED_FEEDBACK: "Practice feedback delivered to you",
 	PREPARED_CONVERSATION_FEEDBACK: "Practice feedback prepared for this conversation",
 	PRACTICE_PROFILE: "Your Practices page",
@@ -78,7 +78,7 @@ export function usedSourceLabel(source: ConversationUsedSource): string {
 const REF_LINES: Readonly<Record<string, string>> = {
 	GOAL: "Your goal",
 	WORK_ITEM: "A version of your work",
-	OBSERVATION: "An observation of your work",
+	OBSERVATION: "A result of your work",
 	ADVICE: "Practice feedback",
 	PROBLEM: "A problem in your work",
 	MESSAGE: "An earlier message",
@@ -144,7 +144,7 @@ export function AnswerUse({ used, subject }: AnswerUseProps) {
 			{used.cited && (
 				<UseGroup
 					title="Cited"
-					items={["The observations, problems and feedback that this answer links to"]}
+					items={["The results, problems and feedback that this answer links to"]}
 				/>
 			)}
 			{used.recorded ? (

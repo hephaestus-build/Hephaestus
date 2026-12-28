@@ -34,11 +34,11 @@ export const TRACE_TERMS: Record<TraceTerm, TraceTermDef> = {
 };
 
 /** The words in a sentence the glossary explains, once each, in the order they come. */
-const TERM_PATTERN = /\b(?<term>observations?|withheld|coalesced|events?)\b/giu;
+const TERM_PATTERN = /\b(?<term>results?|withheld|coalesced|events?)\b/giu;
 
 function termOf(word: string): TraceTerm {
 	const lower = word.toLowerCase();
-	if (lower.startsWith("observation")) {
+	if (lower.startsWith("result")) {
 		return "result";
 	}
 	if (lower.startsWith("event")) {

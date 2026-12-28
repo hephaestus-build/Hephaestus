@@ -265,7 +265,7 @@ export const ManyResults = meta.story({
 
 		const held = "The description states the goal";
 		await expect(canvas.queryByText(held)).toBeNull();
-		await userEvent.click(canvas.getByRole("button", { name: "Show 1 more observation" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Show 1 more result" }));
 		await expect(canvas.getByText(held)).toBeVisible();
 		for (const result of denseReview.results) {
 			await expect(canvas.getByText(result.summary ?? result.practiceName)).toBeVisible();

@@ -40,7 +40,7 @@ const meta = preview.meta({
 /** Delivered feedback at each destination, each with the way to read it where it is. */
 export const Delivered = meta.story({
 	play: async ({ canvas }) => {
-		const pieces = within(canvas.getByRole("list", { name: "Feedback from this observation" }))
+		const pieces = within(canvas.getByRole("list", { name: "Feedback from this result" }))
 			.getAllByRole("listitem")
 			.map((piece) => within(piece));
 		await expect(pieces).toHaveLength(3);

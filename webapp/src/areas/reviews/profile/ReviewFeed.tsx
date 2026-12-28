@@ -79,7 +79,7 @@ export function ReviewFeed({
 			<div className="flex flex-col items-start gap-2">
 				{refreshAlert}
 				<p className="text-sm text-muted-foreground">
-					The latest reviews have no observations here.
+					The latest reviews have no results here.
 				</p>
 				{emptyAction}
 				{/* The earlier reviews will appear here, so their placeholders do. */}

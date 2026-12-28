@@ -164,7 +164,7 @@ function ReviewEvent({
 				aria-expanded={expanded}
 				onClick={() => setExpanded(!expanded)}
 			>
-				{expanded ? "Hide observation" : "Show observation"}
+				{expanded ? "Hide result" : "Show result"}
 			</Button>
 			{expanded && <TimelineDescription>{detail}</TimelineDescription>}
 		</TimelineItem>

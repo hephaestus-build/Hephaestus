@@ -49,7 +49,7 @@ export function ObservationFeedback({ feedback: given, links }: ObservationFeedb
 		return null;
 	}
 	return (
-		<ul aria-label="Feedback from this observation" className="flex min-w-0 flex-col gap-2">
+		<ul aria-label="Feedback from this result" className="flex min-w-0 flex-col gap-2">
 			{feedback.map((piece, index) => (
 				<li
 					key={piece.id}

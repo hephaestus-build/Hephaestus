@@ -212,7 +212,7 @@ const reviewCases: LineageStateCase[] = [
 	withCase("queued", "Queued", chain({ review: { status: "QUEUED" }, results: [], feedback: [] })),
 	withCase(
 		"running",
-		"Running, two observations so far",
+		"Running, two results so far",
 		chain({
 			review: { status: "RUNNING" },
 			results: threeResults().slice(0, 2),
@@ -222,7 +222,7 @@ const reviewCases: LineageStateCase[] = [
 	withCase("complete", "Complete", chain()),
 	withCase(
 		"failed",
-		"Failed after recording one observation",
+		"Failed after recording one result",
 		chain({ review: { status: "FAILED" }, results: threeResults().slice(0, 1), feedback: [] }),
 		(lineage) => detailOf(lineage, { stopReason: "EXECUTION_FAILED" }),
 	),
@@ -244,7 +244,7 @@ const reviewCases: LineageStateCase[] = [
 	),
 	withCase(
 		"withheld-practice",
-		"A practice withheld, with no observation",
+		"A practice withheld, with no result",
 		chain({ results: threeResults().slice(0, 2) }),
 		(lineage) => detailOf(lineage, { practices: [...reviewDetail().practices, withheldPractice] }),
 	),
@@ -498,7 +498,7 @@ function richResults(firstRecordedAt: Date): ReviewResultDetail[] {
 				index === 1 || index === 6
 					? "Failures lose their context"
 					: `${practiceName}: reviewed boundary ${index + 1}`,
-			explanation: `This observation concerns boundary ${index + 1}. The captured passage supports the recorded outcome for this practice.`,
+			explanation: `This result concerns boundary ${index + 1}. The captured passage supports the recorded outcome for this practice.`,
 			recordedAt: new Date(firstRecordedAt.getTime() + index * 10_000),
 			problems,
 			evidence: {
@@ -790,10 +790,10 @@ const resultCases: LineageStateCase[] = [
 		}),
 	),
 	withCase("not-met-silent", "Not met, with no feedback listed", chain({ feedback: [] })),
-	withCase("empty", "Complete with no observation", chain({ results: [], feedback: [] })),
+	withCase("empty", "Complete with no result", chain({ results: [], feedback: [] })),
 	{
 		key: "many-results",
-		title: "24 observations across practices, with 12 problems and six pieces of feedback",
+		title: "24 results across practices, with 12 problems and six pieces of feedback",
 		lineage: richReviewFixture.lineage,
 		review: richReviewFixture.review,
 	},
@@ -887,7 +887,7 @@ const deliveryCases: LineageStateCase[] = [
 const volumeCases: LineageStateCase[] = [
 	withCase(
 		"many-feedback",
-		"Ten pieces of feedback from three observations",
+		"Ten pieces of feedback from three results",
 		chain({
 			feedback: Array.from({ length: 10 }, (_, index) =>
 				stateFeedback(
@@ -919,7 +919,7 @@ export const LINEAGE_STATE_GROUP_TITLES: Record<LineageStateGroup, string> = {
 	review: "How the review ran",
 	origin: "What started it",
 	item: "The work reviewed",
-	results: "Observations",
+	results: "Results",
 	destination: "Where feedback went",
 	delivery: "What became of feedback",
 	volume: "Many records",

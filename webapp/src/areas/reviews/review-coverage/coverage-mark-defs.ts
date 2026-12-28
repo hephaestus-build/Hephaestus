@@ -24,26 +24,26 @@ export const COVERAGE_MARK_DEFS = {
 		label: "Reviewed",
 		icon: FileCheck2Icon,
 		badgeVariant: "secondary",
-		description: "Every practice here was reviewed, or its earlier observation reused.",
+		description: "Every practice here was reviewed, or its earlier result reused.",
 	},
 	PARTLY_REVIEWED: {
 		label: "Partly reviewed",
 		icon: CircleDashedIcon,
 		badgeVariant: "outline",
-		description: "Some practices here were reviewed and some were not. This is not an observation.",
+		description: "Some practices here were reviewed and some were not. This is not a result.",
 	},
 	NOT_REVIEWED: {
 		label: "Not reviewed",
 		icon: CircleSlashIcon,
 		badgeVariant: "outline",
 		description:
-			"The review ended before any practice here was reviewed. This is not an observation.",
+			"The review ended before any practice here was reviewed. This is not a result.",
 	},
 	WITHHELD: {
 		label: "Withheld",
 		icon: EyeOffIcon,
 		badgeVariant: "warning",
-		description: "Every observation here was withheld for a recorded reason.",
+		description: "Every result here was withheld for a recorded reason.",
 	},
 	UNKNOWN: UNKNOWN_STATUS_DEF,
 } satisfies StatusDefs<CoverageMark>;

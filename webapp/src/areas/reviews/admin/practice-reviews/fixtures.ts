@@ -812,7 +812,7 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 						removed: {
 							by: reviewAccounts.grace,
 							at: "2026-07-28T15:02:00Z",
-							reason: "The convention was retired last month; the observation stands.",
+							reason: "The convention was retired last month; the result stands.",
 						},
 					},
 					{
@@ -1140,7 +1140,7 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 				evidence: [
 					cited(
 						"hephaestus.result-history",
-						"Earlier observation on this practice",
+						"Earlier result on this practice",
 						"An earlier thread in #engineering also closed without a written decision.",
 					),
 				],

@@ -68,13 +68,13 @@ The floor limits what one view tells. A reader who compares two views can still 
 
 - **Drift between reviews.** A new review changes a person's standing, so the same count before and after it can differ by one person.
 - **Suspension.** A suspended account stops the processing of that person's data, so their standings leave the counts.
-- **Repository monitoring.** When a repository that only one person works in stops being monitored, that person's observations from it stop counting.
-- **Practice settings.** A practice's reviewer and criteria decide which observations count, so a change can change who is counted.
+- **Repository monitoring.** When a repository that only one person works in stops being monitored, that person's results from it stop counting.
+- **Practice settings.** A practice's reviewer and criteria decide which results count, so a change can change who is counted.
   The group that a practice sits in decides how a group standing reads.
   Sometimes only one person has a standing in that practice.
   Then a comparison before and after the change can tell something about that person.
-- **Feedback mode.** Observations that a review records while a practice's feedback mode is **Off** do not count toward a standing.
-- **Corrections.** A corrected observation changes the standing of the person whose work it is about.
+- **Feedback mode.** Results that a review records while a practice's feedback mode is **Off** do not count toward a standing.
+- **Corrections.** A corrected result changes the standing of the person whose work it is about.
 
 A release record will close these cases.
 It will compare each new figure with the previous one, and release a change only when it concerns at least 5 people.
@@ -90,13 +90,13 @@ Practice reviews have no filter by person ([ADR 0197](https://github.com/hephaes
 - Admins see results and problems of operational reviews, and of reviews of their own teams, without names.
   The details of a personal review show which practices it checked, but no outcome.
   The **Overview** counts live results by outcome and practice, except for board reviews.
-  Feedback details leave out the observations of personal reviews.
+  Feedback details leave out the results of personal reviews.
   Admins see the delivery status of feedback on practice pages without names.
   Each result still shows the work it is about, and the provider shows who wrote that work.
 - Practice reviews omit feedback for conversations, including its delivery status and time.
 - Feedback on the work always names its developer, because the work names its developer.
   Hephaestus posts it only when a workspace admin has turned on work copies.
-- You can mark an observation from an operational review incorrect and give your own reason.
+- You can mark a result from an operational review incorrect and give your own reason.
 - Feedback lists show the recorded reason when a prior answer or a setting stopped delivery.
   A Disagree or Not applicable answer keeps that point out of later feedback on the same work.
 - Workspace admins see the name on each active mentoring turn, its state, time, model and measured usage.
@@ -116,8 +116,8 @@ Members see a secret GitHub team only when they are in it.
 
 | Page | Who it names | What it shows about them |
 | --- | --- | --- |
-| **Practice reviews**, **Feedback** | The developer of feedback on the work | The feedback, its delivery status, and the observations of operational reviews and of the admin's teams that it rests on |
-| **Practice reviews** and **Practice setup** | The account that acted | Who requested a repository review, requested or confirmed a review of past work, or set up a schedule. Also who marked an observation, decided about feedback, or wrote a practice version |
+| **Practice reviews**, **Feedback** | The developer of feedback on the work | The feedback, its delivery status, and the results of operational reviews and of the admin's teams that it rests on |
+| **Practice reviews** and **Practice setup** | The account that acted | Who requested a repository review, requested or confirmed a review of past work, or set up a schedule. Also who marked a result, decided about feedback, or wrote a practice version |
 | **Review settings** | The members that the review scope can include | Name, provider login, and whether the scope includes them |
 | **Members**, **Team setup** | The members | Name, provider login, public email address, account status, role and dates of the membership. Also whether the member is hidden, and whether the review scope includes them. If the workspace publishes its activity, also whether they answered that question, but not the answer |
 | **Mentoring Plans** | The people whom a plan is for, and the person to ask about it. The API also names the admin who published it last | Name and account ID. To choose the people, also the provider login of each member |

@@ -54,7 +54,7 @@ const meta = preview.meta({
 
 export const Unfiltered = meta.story({
 	play: async ({ canvas }) => {
-		canvas.getByText("12 observations.");
+		canvas.getByText("12 results.");
 		await expect(canvas.queryByRole("button", { name: "Reset" })).not.toBeInTheDocument();
 	},
 });
@@ -65,7 +65,7 @@ export const FilteredCountReadsDifferently = meta.story({
 		total: 2,
 	},
 	play: async ({ canvas }) => {
-		canvas.getByText("2 observations match your filters.");
+		canvas.getByText("2 results match your filters.");
 		canvas.getByRole("button", { name: "Reset" });
 	},
 });
@@ -184,7 +184,7 @@ export const AnOutcomeFromTheOverview = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ args, canvas, userEvent }) => {
-		canvas.getByText("4 observations match your filters.");
+		canvas.getByText("4 results match your filters.");
 		await canvas.findByTitle("Outcome: Met");
 		await userEvent.click(canvas.getByLabelText("Clear outcome filter (Met)"));
 		await expect(args.onPatch).toHaveBeenCalledWith({ outcome: undefined });
@@ -201,7 +201,7 @@ export const OnlyResultsMarkedIncorrect = meta.story({
 		total: 1,
 	},
 	play: async ({ args, canvas, userEvent }) => {
-		canvas.getByText("1 observation matches your filters.");
+		canvas.getByText("1 result matches your filters.");
 		canvas.getByTitle("Marked incorrect: Only");
 		canvas.getByRole("button", { name: "Reset" });
 		await userEvent.click(

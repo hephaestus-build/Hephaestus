@@ -80,7 +80,7 @@ describe("coverageTree", () => {
 		observationHref,
 	);
 
-	it("puts one leaf per practice under each file, linked only when it has an observation", () => {
+	it("puts one leaf per practice under each file, linked only when it has a result", () => {
 		const src = tree.items.find((item) => item.value === "src");
 		const a = src?.children?.find((item) => item.value === "src/a.ts");
 		expect(a?.children).toStrictEqual([

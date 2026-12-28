@@ -137,8 +137,8 @@ function waitingTitle(attempt?: ProfileReviewRef): string {
 		return "No review recorded for your work yet";
 	}
 	return attempt.status === "FAILED" || attempt.status === "CANCELLED"
-		? "Your review stopped before the first observation"
-		: "Your review ended without an observation about your work";
+		? "Your review stopped before the first result"
+		: "Your review ended without a result about your work";
 }
 
 /** The first review and the actions available to this reader, shared by Get started and the Practice profile. */

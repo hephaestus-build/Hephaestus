@@ -47,13 +47,13 @@ const FIGURES: { key: FigureKey; label: string; definition: string }[] = [
 		key: "reviewedPeople",
 		label: "Developers whose work was reviewed",
 		definition:
-			"Different people with at least one observation recorded in this half-year, each counted once.",
+			"Different people with at least one result recorded in this half-year, each counted once.",
 	},
 	{
 		key: "reviewedWork",
 		label: "Reviewed work",
 		definition:
-			"Pull requests and merge requests with at least one observation in a review created in this half-year. Each counts once for each workspace in the half-year. An observation reused from an earlier review counts too.",
+			"Pull requests and merge requests with at least one result in a review created in this half-year. Each counts once for each workspace in the half-year. A result reused from an earlier review counts too.",
 	},
 	{
 		key: "practiceReviews",

@@ -332,7 +332,7 @@ describe("a row's own record, Track and Trace", () => {
 		// The loading table is replaced by the loaded one, so the row is found first and its table after.
 		const track = await screen.findByRole(
 			"button",
-			{ name: `Track observation ${resultSummary(fixtureResult)}` },
+			{ name: `Track result ${resultSummary(fixtureResult)}` },
 			ROUTE_RENDER_WAIT,
 		);
 		expect(track.closest("table")?.getAttribute("aria-label")).toBe("Results");
@@ -355,7 +355,7 @@ describe("a row's own record, Track and Trace", () => {
 				// The list is read again for the narrowed scope, so the row is found afresh.
 				screen
 					.getByRole("button", {
-						name: `Track observation ${resultSummary(fixtureResult)}`,
+						name: `Track result ${resultSummary(fixtureResult)}`,
 					})
 					.getAttribute("aria-pressed"),
 			).toBe("true"),
@@ -411,7 +411,7 @@ describe("the trace and a record over it", () => {
 		expectNoStrayRecordLinks(over, resultRelatives);
 		await within(over).findByRole("button", { name: "Mark incorrect" }, ROUTE_RENDER_WAIT);
 		const [feedbackLink] = within(
-			within(over).getByRole("list", { name: "Feedback written from this observation" }),
+			within(over).getByRole("list", { name: "Feedback written from this result" }),
 		).getAllByRole("link");
 		assert(feedbackLink);
 		await userEvent.click(feedbackLink);

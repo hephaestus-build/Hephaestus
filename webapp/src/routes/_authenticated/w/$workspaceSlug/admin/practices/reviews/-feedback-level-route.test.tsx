@@ -76,11 +76,11 @@ describe("what feedback is based on", () => {
 		const [first] = entries;
 		assert(first);
 		expect(first.textContent).toContain(
-			`${basis.result.practiceName} · One problem of this observation`,
+			`${basis.result.practiceName} · One problem of this result`,
 		);
 		// Each basis opens in the feedback's place: its result, and the problem it rests on.
 		const problemLink = within(first).getByRole("link", {
-			name: `One problem of this observation: ${summary}`,
+			name: `One problem of this result: ${summary}`,
 		});
 		expect(problemLink.getAttribute("href")).toContain(`problem:${basis.problemId}`);
 		await userEvent.click(within(first).getByRole("link", { name: summary }));
@@ -90,7 +90,7 @@ describe("what feedback is based on", () => {
 		]);
 	});
 
-	it("says that personal observations are not listed when the server names none", async () => {
+	it("says that personal results are not listed when the server names none", async () => {
 		const detail = {
 			...feedbackDetail("77777777-6666-6666-6666-666666666666"),
 			basis: [],
@@ -107,7 +107,7 @@ describe("what feedback is based on", () => {
 			`/w/acme/admin/practices/reviews/feedback?detail=feedback:${detail.id}`,
 		);
 
-		await screen.findByText(/No observations listed/u, undefined, ROUTE_RENDER_WAIT);
+		await screen.findByText(/No results listed/u, undefined, ROUTE_RENDER_WAIT);
 		expect(screen.queryByRole("list", { name: "Based on" })).toBeNull();
 	});
 });

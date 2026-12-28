@@ -143,7 +143,7 @@ export function ReviewsTable({
 							variant="plain"
 							icon={<PulseIcon />}
 							title="No reviews of your work yet"
-							description="A review appears here as soon as it records an observation about your work."
+							description="A review appears here as soon as it records a result about your work."
 						/>
 					)
 				}

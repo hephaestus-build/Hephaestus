@@ -79,7 +79,7 @@ function workUnreadable(capturedAt: Date | undefined): CurrentnessCopy {
 	};
 }
 
-/** What a surface says about an result that may not describe the work; nothing for a current one. */
+/** What a surface says about a result that may not describe the work; nothing for a current one. */
 export function currentnessCopy(freshness: Freshness): CurrentnessCopy | undefined {
 	if (freshness.currentness === "CURRENT") {
 		return undefined;

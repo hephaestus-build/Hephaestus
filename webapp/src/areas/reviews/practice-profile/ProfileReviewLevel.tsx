@@ -117,7 +117,7 @@ export function ProfileReviewLevel({
 					<Alert role="note">
 						<AlertTitle>Kept from the last review</AlertTitle>
 						<AlertDescription>
-							Hephaestus kept these observations because the sources these practices use have not
+							Hephaestus kept these results because the sources these practices use have not
 							changed.
 						</AlertDescription>
 					</Alert>
@@ -134,8 +134,8 @@ export function ProfileReviewLevel({
 					openedObservationId={openedObservationId}
 					emptyMessage={
 						isActiveReview(review.status)
-							? "Observations appear here as the review reaches each practice."
-							: "This review recorded no observations about your work."
+							? "Results appear here as the review reaches each practice."
+							: "This review recorded no results about your work."
 					}
 				/>
 			</>

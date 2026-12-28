@@ -298,7 +298,7 @@ export const Loading = meta.story({
 	},
 });
 
-// An empty staff list says nothing about whether a personal review recorded an result.
+// An empty staff list says nothing about whether a personal review recorded a result.
 export const NoResultsListed = meta.story({
 	parameters: { chromatic: { viewports: [1440] } },
 	args: { results: pool([]) },

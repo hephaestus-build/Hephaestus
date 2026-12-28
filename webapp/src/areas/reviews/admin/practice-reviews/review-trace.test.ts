@@ -150,7 +150,7 @@ describe("the review's step", () => {
 		expect(step.assessedNothing).not.toMatch(/evidence/u);
 	});
 
-	it("tells a done practice whose observation Hephaestus refused by its reason, never as a review that saw nothing", () => {
+	it("tells a done practice whose result Hephaestus refused by its reason, never as a review that saw nothing", () => {
 		const entry = lineageStateCase("empty");
 		const review = chainReview(lineageRecords(entry.lineage));
 		assert(review !== undefined);
@@ -163,7 +163,7 @@ describe("the review's step", () => {
 		expect(
 			reviewStepState(review, { stopReason: null, practices: [{ ...refused, reason: null }] })
 				.assessedNothing,
-		).toBe("The review ran to the end and recorded no observation.");
+		).toBe("The review ran to the end and recorded no result.");
 	});
 
 	it("says why a failed review stopped", () => {
@@ -177,7 +177,7 @@ describe("the review's step", () => {
 		const labels = ["empty", "failed", "cancelled"].map((key) => stepOf(key).def.label);
 		expect(new Set(labels).size).toBe(labels.length);
 		expect(stepOf("empty").assessedNothing).toBe(
-			"The review ran to the end and recorded no observation.",
+			"The review ran to the end and recorded no result.",
 		);
 	});
 });
@@ -270,6 +270,6 @@ describe("a trace value that this build does not know", () => {
 		const step = reviewStepState({ ...review, status: "PAUSED" });
 		expect(step.title).toBe("Review status unknown");
 		expect(step.def.label).toBe("Unknown");
-		expect(step.assessedNothing).toBe("This review has recorded no observation.");
+		expect(step.assessedNothing).toBe("This review has recorded no result.");
 	});
 });

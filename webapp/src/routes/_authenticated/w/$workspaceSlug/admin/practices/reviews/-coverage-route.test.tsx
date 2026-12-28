@@ -75,7 +75,7 @@ function coverageOf(reviewId: string, resultId: string): ReviewFileCoverage {
 }
 
 describe("the files a review covered, on its sheet", () => {
-	it("asks for the open review's coverage, shows its files, and opens an observation over it", async () => {
+	it("asks for the open review's coverage, shows its files, and opens a result over it", async () => {
 		const [review] = reviews;
 		const [result] = reviewResults;
 		assert(review);

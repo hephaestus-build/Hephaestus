@@ -91,7 +91,7 @@ export const Released = meta.story({
 		await expect(canvas.getByText("96,400")).toBeVisible();
 		await expect(
 			canvas.getByText(
-				"Different people with at least one observation recorded in this half-year, each counted once.",
+				"Different people with at least one result recorded in this half-year, each counted once.",
 			),
 		).toBeVisible();
 		await expect(canvas.queryByRole("list", { name: /by half-year/u })).toBeNull();

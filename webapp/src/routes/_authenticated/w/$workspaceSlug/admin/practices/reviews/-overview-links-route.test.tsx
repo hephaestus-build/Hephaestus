@@ -155,7 +155,7 @@ it("waits for the selected range's overview before showing its feedback reasons"
  * browser's back returns to the overview and the address can be shared.
  */
 describe("the overview's figures open the lists filtered to them", () => {
-	it("links the practice totals and individual counts to their observations and feedback", async () => {
+	it("links the practice totals and individual counts to their results and feedback", async () => {
 		serveAttention();
 		renderRouteAtWithRouter(`${OVERVIEW}?range=30d`);
 		const totalRow = await screen.findByRole("row", { name: /All practices/u }, ROUTE_RENDER_WAIT);

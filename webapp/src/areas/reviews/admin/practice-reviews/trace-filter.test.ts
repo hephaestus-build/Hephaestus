@@ -30,7 +30,7 @@ describe("filteredLineage", () => {
 		expect(records.reviews).toHaveLength(1);
 	});
 
-	it("excludes observations with no listed feedback from the losses", () => {
+	it("excludes results with no listed feedback from the losses", () => {
 		const { lineage } = lineageStateCase("not-met-silent");
 		const records = lineageRecords(filteredLineage(lineage, { kind: "losses" }));
 		expect(records.results).toStrictEqual([]);

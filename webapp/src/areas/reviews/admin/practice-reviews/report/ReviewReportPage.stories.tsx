@@ -227,7 +227,7 @@ export const PartialWithheldNoProblems = meta.story({
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByText(
-				"These counts cover only the work it reached. Its candidate observations were withheld.",
+				"These counts cover only the work it reached. Its candidate results were withheld.",
 			),
 		).toBeVisible();
 		await expect(
@@ -346,7 +346,7 @@ export const WithheldNoProblems = meta.story({
 		await expect(canvas.queryByText(/SOMETHING_NEW/u)).not.toBeInTheDocument();
 		await expect(
 			canvas.getByText(
-				"That does not mean every practice is met: 4 practice and file pairs have no observation in this review.",
+				"That does not mean every practice is met: 4 practice and file pairs have no result in this review.",
 			),
 		).toBeVisible();
 	},

@@ -236,7 +236,7 @@ function Request({
 				)}
 			</div>
 			<p className="text-sm text-muted-foreground">
-				The client cannot read source code, observations, feedback, conversations or secrets. Access
+				The client cannot read source code, results, feedback, conversations or secrets. Access
 				ends after 90 days of inactivity or when an admin disconnects the client.
 			</p>
 			{request.loopbackRedirect && (

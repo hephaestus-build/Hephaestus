@@ -444,8 +444,8 @@ const REMOVE_COPY: Record<ResultMarkKind, CorrectionReasonCopy> = {
 		trigger: REMOVE_MARK_ACTION,
 		title: "Remove the incorrect mark",
 		description:
-			"The observation counts again. A comment that left the work because of the mark does not come back by itself.",
-		placeholder: "Why the observation was right after all…",
+			"The result counts again. A comment that left the work because of the mark does not come back by itself.",
+		placeholder: "Why the result was right after all…",
 	},
 	ACCEPTED: {
 		trigger: REMOVE_MARK_ACTION,

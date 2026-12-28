@@ -332,7 +332,7 @@ describe("practice review list routes", () => {
 		expect(requested?.searchParams.get("markedIncorrect")).toBe("true");
 	});
 
-	it("distinguishes a withheld observation from one with no summary in the list and drawer", async () => {
+	it("distinguishes a withheld result from one with no summary in the list and drawer", async () => {
 		const [first, second] = reviewResults;
 		assert(first);
 		assert(second);
@@ -389,8 +389,8 @@ describe("practice review list routes", () => {
 
 		await screen.findAllByText(first.practiceName, {}, ROUTE_RENDER_WAIT);
 		const table = screen.getByRole("table", { name: "Results" });
-		const withheldText = "This observation is withheld because its sources may not be used here.";
-		const noSummaryText = "This observation has no summary.";
+		const withheldText = "This result is withheld because its sources may not be used here.";
+		const noSummaryText = "This result has no summary.";
 		const withheld = within(table).getByText(withheldText);
 		const withoutSummary = within(table).getByText(noSummaryText);
 		expect(withheld.closest("tr")?.textContent).toContain(first.practiceName);

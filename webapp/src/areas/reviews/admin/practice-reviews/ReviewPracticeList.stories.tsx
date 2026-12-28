@@ -172,7 +172,7 @@ export const TraceLoading = meta.story({
 	play: async ({ canvas }) => {
 		await expect(rowOf(canvas, first.practiceName).getByText("Met")).toBeVisible();
 		await expect(
-			canvas.getByText("Loading what each observation says and its feedback."),
+			canvas.getByText("Loading what each result says and its feedback."),
 		).toBeVisible();
 	},
 });
@@ -193,7 +193,7 @@ export const FeedbackNotLoaded = meta.story({
 	args: { trace: traced({ feedback: { loaded: false, onWork: [], onPracticePage: [] } }) },
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByText(/^We could not load the feedback on these observations\./u),
+			canvas.getByText(/^We could not load the feedback on these results\./u),
 		).toBeVisible();
 		await expect(
 			canvas.getByRole("link", { name: "The controller delegates before it does anything else" }),
@@ -272,7 +272,7 @@ export const LostInAScan = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(NO_RECORD_OF_ITS_RUN)).toBeVisible();
-		await expect(canvas.queryByText("No observation")).toBeNull();
+		await expect(canvas.queryByText("No result")).toBeNull();
 	},
 });
 

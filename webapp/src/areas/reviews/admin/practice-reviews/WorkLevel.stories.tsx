@@ -426,7 +426,7 @@ export const RequestedReviewRunning = meta.story({
 		const panel = within(panelElement);
 		await expect(panelElement.querySelector("[data-sheet-status]")).toHaveTextContent("Running");
 		await expect(panel.getByRole("list", { name: "Reviews of this work" })).toHaveTextContent(
-			/Running.*Requested · .*No observations yet/u,
+			/Running.*Requested · .*No results yet/u,
 		);
 		const history = within(panel.getByRole("list", { name: "History" }));
 		history.getByText("Running");

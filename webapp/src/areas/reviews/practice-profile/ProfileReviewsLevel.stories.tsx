@@ -613,12 +613,12 @@ export const PartialReview = meta.story({
 		// The status is the label the workspace admin's list of reviews shows, with its sentence.
 		const badge = screen.getByRole("button", { name: "Partial" });
 		await expect(badge).toHaveAccessibleDescription(
-			"The review’s observations cover only the work it reached.",
+			"The review’s results cover only the work it reached.",
 		);
 		// A tap on it opens the sentence, not the review.
 		await userEvent.pointer({ keys: "[TouchA]", target: badge });
 		await expect(await settledPopup()).toHaveTextContent(
-			"The review’s observations cover only the work it reached.",
+			"The review’s results cover only the work it reached.",
 		);
 		await expect(args.onOpenReview).not.toHaveBeenCalled();
 		await expect(screen.queryByText("Stopped before it finished")).toBeNull();

@@ -35,7 +35,7 @@ import { CARD_GUIDANCE, newestFirst } from "./practice-feedback-cards";
 
 const TAB_LABELS: Record<PracticeTab, string> = {
 	feedback: "Feedback",
-	results: "Observations",
+	results: "Results",
 	guide: "Guide",
 };
 
@@ -444,7 +444,7 @@ function NoFeedbackShown({ onShowAllTime }: { onShowAllTime?: () => void }) {
 			description={
 				onShowAllTime
 					? "Choose a longer timeframe to see earlier feedback."
-					: `${CARD_GUIDANCE} Open an observation to find links to comments.`
+					: `${CARD_GUIDANCE} Open a result to find links to comments.`
 			}
 			action={
 				onShowAllTime && (

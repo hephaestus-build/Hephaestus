@@ -14,7 +14,7 @@ const observations = [
 
 const meta = preview.meta({
 	component: OutcomeStrip,
-	args: { label: "Observations by outcome", slots: observations },
+	args: { label: "Results by outcome", slots: observations },
 	argTypes: { slots: { control: false } },
 });
 

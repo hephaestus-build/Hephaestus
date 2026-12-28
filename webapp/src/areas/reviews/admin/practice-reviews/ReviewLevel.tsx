@@ -177,7 +177,7 @@ export function reviewNow(review: ReviewDetail, now: Date): string | undefined {
 		review.results !== null &&
 		hasResults(review.results)
 	) {
-		return "Observations recorded before it stopped remain in this review.";
+		return "Results recorded before it stopped remain in this review.";
 	}
 	return undefined;
 }

@@ -122,7 +122,7 @@ export function ReviewCard({
 						>
 							{showAllResults
 								? "Show less"
-								: `Show ${hiddenCount} more ${hiddenCount === 1 ? "observation" : "observations"}`}
+								: `Show ${hiddenCount} more ${hiddenCount === 1 ? "result" : "results"}`}
 							{showAllResults ? (
 								<ChevronUpIcon data-icon="inline-end" />
 							) : (

@@ -190,7 +190,7 @@ export const Nested = meta.story({
 			],
 			onClose: fn(),
 		},
-		current: "Observation",
+		current: "Result",
 		title: "Controllers stay thin",
 	},
 	play: async () => {

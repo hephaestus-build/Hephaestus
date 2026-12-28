@@ -157,7 +157,7 @@ export const NoProblemsWithWithholding = meta.story({
 		).toBeVisible();
 		await expect(
 			canvas.getByText(
-				"That does not mean every practice is met: 4 practice and file pairs have no observation in this review.",
+				"That does not mean every practice is met: 4 practice and file pairs have no result in this review.",
 			),
 		).toBeVisible();
 	},
@@ -180,7 +180,7 @@ export const NoProblemsInTheWorkItReached = meta.story({
 		).toBeVisible();
 		await expect(
 			canvas.getByText(
-				"Its observations cover only the work it reached, so this does not show that the code is clean.",
+				"Its results cover only the work it reached, so this does not show that the code is clean.",
 			),
 		).toBeVisible();
 		await expect(canvas.queryByText("This review recorded no problems")).not.toBeInTheDocument();

@@ -124,7 +124,7 @@ const testReview = ready({
 async function expectPrivateTest() {
 	const panel = within(await settledDrawerPanel());
 	await expect(panel.getByText("This was a test of a practice.")).toBeVisible();
-	await expect(panel.queryByText("No observation")).toBeNull();
+	await expect(panel.queryByText("No result")).toBeNull();
 	await expect(panel.queryByText("Private test answer")).toBeNull();
 	await expect(panel.queryByRole("alert")).toBeNull();
 }
@@ -165,7 +165,7 @@ export const TrialResult = meta.story({
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.getByText("Not met · 1 problem")).toBeVisible();
 		await expect(panel.getByText("Private test answer")).toBeVisible();
-		await expect(panel.queryByText("No observation")).toBeNull();
+		await expect(panel.queryByText("No result")).toBeNull();
 	},
 });
 
@@ -274,7 +274,7 @@ export const PersonalReview = meta.story({
 		await expect(panel.getByText(PERSONAL_STEPS)).toBeVisible();
 		await expect(practiceGroup(panel, "Done (4)")).toHaveTextContent("Private");
 		await expect(panel.getByRole("table", { name: PRACTICES })).not.toHaveTextContent(
-			/No observation|Met|Not met/u,
+			/No result|Met|Not met/u,
 		);
 		for (const column of ["Model calls", "Length", "When"]) {
 			await expect(panel.queryByRole("columnheader", { name: column })).toBeNull();
@@ -943,8 +943,8 @@ export const TimedOutAfterSomeResults = meta.story({
 			"It ran past the time it is allowed and was stopped.",
 		);
 		panel.getByText(/exceeded the 1200s timeout/u);
-		panel.getByText("Observations recorded before it stopped remain in this review.");
-		await expect(factValue(panelElement, "Observations")).toHaveTextContent(
+		panel.getByText("Results recorded before it stopped remain in this review.");
+		await expect(factValue(panelElement, "Results")).toHaveTextContent(
 			"1 met, 1 not met · View problems",
 		);
 	},
@@ -960,7 +960,7 @@ export const FailedInPreparation = meta.story({
 	play: async () => {
 		const panelElement = await settledDrawerPanel();
 		const panel = within(panelElement);
-		await expect(factValue(panelElement, "Observations")).toHaveTextContent(/^None available$/u);
+		await expect(factValue(panelElement, "Results")).toHaveTextContent(/^None available$/u);
 		await expect(factValue(panelElement, "Feedback")).toHaveTextContent(/^None available$/u);
 		await expect(panel.queryByText(/before it stopped/u)).toBeNull();
 		// One label in the whole sheet, and it is in Technical, not with the primary facts.

@@ -102,15 +102,15 @@ export function PracticeObservations({
 }
 
 function observationsShownText(count: number): string {
-	return `${formatNumber(count)} ${count === 1 ? "observation" : "observations"} shown.`;
+	return `${formatNumber(count)} ${count === 1 ? "result" : "results"} shown.`;
 }
 
 function emptyDescriptionOf(filtered: boolean, ownFiltered: boolean): string {
 	if (ownFiltered) {
-		return "Clear the filters to see all observations in this timeframe.";
+		return "Clear the filters to see all results in this timeframe.";
 	}
 	if (filtered) {
-		return "Choose a longer timeframe to see earlier observations.";
+		return "Choose a longer timeframe to see earlier results.";
 	}
 	return "They appear after Hephaestus reviews your work.";
 }
@@ -175,7 +175,7 @@ function ObservationHistory({
 				<>
 					<FilterToolbar hasFilter={ownFiltered} onReset={clearOwn}>
 						<Label htmlFor={queryId} className="sr-only">
-							Search observations
+							Search results
 						</Label>
 						<SearchInput
 							id={queryId}
@@ -205,21 +205,21 @@ function ObservationHistory({
 			</p>
 			{pending?.status === "loading" && (
 				<div aria-busy="true" className="flex flex-col gap-2">
-					<span className="sr-only">Loading the observation you opened…</span>
+					<span className="sr-only">Loading the result you opened…</span>
 					<Skeleton className="h-16 w-full" />
 				</div>
 			)}
 			{pending?.status === "error" && (
 				<QueryErrorAlert
 					error={pending.error}
-					title="We could not load this observation"
+					title="We could not load this result"
 					pending={pending.pending}
 					onRetry={pending.onRetry}
 				/>
 			)}
 			{pending?.status === "elsewhere" && (
 				<p className="text-sm">
-					This observation does not belong to this practice. Open it from its review.
+					This result does not belong to this practice. Open it from its review.
 				</p>
 			)}
 			{/* The observation a link asked for, read on its own, stands while the rest of the history
@@ -248,7 +248,7 @@ function ObservationHistory({
 					// observation the search found.
 					selectedResultId={asked}
 					marksSearchMatches={hasText(filter.query)}
-					emptyTitle={filtered ? "No observations match your filters" : "No observations yet"}
+					emptyTitle={filtered ? "No results match your filters" : "No results yet"}
 					emptyDescription={emptyDescriptionOf(filtered, ownFiltered)}
 					emptyAction={
 						filtered && onFilterChange !== undefined ? (

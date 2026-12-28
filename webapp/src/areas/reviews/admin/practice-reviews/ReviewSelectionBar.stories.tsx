@@ -90,8 +90,8 @@ export const NotRead = meta.story({
 		name: { status: "error", pending: false, error: new Error("Not found"), onRetry: fn() },
 	},
 	play: async ({ canvas }) => {
-		canvas.getByText("an observation");
-		canvas.getByRole("button", { name: "Stop tracking (an observation)" });
+		canvas.getByText("a result");
+		canvas.getByRole("button", { name: "Stop tracking (a result)" });
 	},
 });
 

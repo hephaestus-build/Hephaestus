@@ -314,7 +314,7 @@ function WorkspacePreferenceRow({
 						When this is on, Hephaestus reviews the messages you send in monitored Slack channels.
 						It also uses them in its answers to you, and in its reviews and answers for other people
 						who wrote in the same thread. Turning it off deletes the messages already collected from
-						you in this workspace, and the observations and feedback about you that came from them.
+						you in this workspace, and the results and feedback about you that came from them.
 					</FieldDescription>
 					{refusalId !== undefined && (
 						<FieldDescription id={refusalId}>{refusalText(workspace)}</FieldDescription>
@@ -330,7 +330,7 @@ function WorkspacePreferenceRow({
 					pending={update.pending}
 					aria-busy={update.pending}
 					data-agent-hidden
-					data-agent-confirm={`Allows or stops the use of your Slack channel messages in ${workspace.workspaceName}. Turning it off deletes the messages already collected from you in this workspace, and the observations and feedback about you that came from them.`}
+					data-agent-confirm={`Allows or stops the use of your Slack channel messages in ${workspace.workspaceName}. Turning it off deletes the messages already collected from you in this workspace, and the results and feedback about you that came from them.`}
 				/>
 			</Field>
 
@@ -345,7 +345,7 @@ function WorkspacePreferenceRow({
 							{workspace.workspaceName}. It will{" "}
 							<strong>
 								permanently delete the messages already collected from you in this workspace, and
-								the observations and feedback about you that came from them
+								the results and feedback about you that came from them
 							</strong>
 							. Your messages in Slack itself are untouched. You cannot undo this.
 						</>

@@ -115,7 +115,7 @@ const reviews = {
 	running: [
 		without(
 			"Review running",
-			"Hephaestus is still reviewing this version. Its observations appear here once it records them.",
+			"Hephaestus is still reviewing this version. Its results appear here once it records them.",
 		),
 	],
 	heldBack: [
@@ -127,7 +127,7 @@ const reviews = {
 	failed: [
 		without(
 			"Review failed",
-			"This review failed before it recorded an observation. That says nothing about your work.",
+			"This review failed before it recorded a result. That says nothing about your work.",
 		),
 	],
 } satisfies Record<string, Review[]>;

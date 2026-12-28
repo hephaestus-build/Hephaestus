@@ -173,7 +173,7 @@ export const WITHHOLDING_REASON_DEFS: Record<WithholdingReason, string> = {
 	REACTED_DISAGREE: "The recipient disagreed.",
 	REACTED_NOT_APPLICABLE: "The recipient said this did not apply.",
 	RESULT_MARKED_INCORRECT:
-		"A workspace admin marked an observation behind it as incorrect, so nothing more of it was sent.",
+		"A workspace admin marked a result behind it as incorrect, so nothing more of it was sent.",
 	COMPOSER_WITHHELD: "The draft left this feedback out.",
 	NOT_SENT_AGAIN: "The recipient already answered.",
 	NOTHING_NEW: "There was nothing new to send.",

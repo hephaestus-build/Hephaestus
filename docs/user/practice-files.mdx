@@ -35,7 +35,7 @@ An MCP client with permission to change practices can try a folder on one pull r
 2. Pass the saved version ID as `practiceVersionId` to `try_practice`. The client waits up to 50 seconds for the test.
    Your client sends a new UUID as `requestKey` for each new trial.
    If the answer gets lost, your client can repeat the same request with the same key without paying twice.
-   A trial records no observation and sends no feedback. Model calls count against the workspace's AI budget.
+   A trial records no result and sends no feedback. Model calls count against the workspace's AI budget.
    Only you see what it found.
    A practice for boards cannot be tried.
 3. `get_practice_trial` reads a trial that is still running.

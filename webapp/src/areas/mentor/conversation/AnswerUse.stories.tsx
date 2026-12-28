@@ -35,12 +35,12 @@ export const Default = meta.story({
 		const trigger = canvas.getByRole("button", {
 			name: "What Hephaestus used (Hephaestus, 10:42, message 2)",
 		});
-		await expect(canvas.queryByText("Observations of your work")).toBeNull();
+		await expect(canvas.queryByText("Results of your work")).toBeNull();
 		await userEvent.click(trigger);
 		await expect(
-			canvas.getByText("The observations, problems and feedback that this answer links to"),
+			canvas.getByText("The results, problems and feedback that this answer links to"),
 		).toBeVisible();
-		await expect(canvas.getByText("Observations of your work")).toBeVisible();
+		await expect(canvas.getByText("Results of your work")).toBeVisible();
 		await expect(canvas.getByText("One repository")).toBeVisible();
 		await expect(canvas.getByText("2 files")).toBeVisible();
 		await expect(
@@ -78,8 +78,8 @@ export const Sources = meta.story({
 		await expect(items.map((item) => item.textContent)).toStrictEqual([
 			"Your goal",
 			"A version of your work",
-			"An observation of your work",
-			"An observation of your work",
+			"A result of your work",
+			"A result of your work",
 			"A problem in your work",
 		]);
 		await expect(within(sources).getByRole("link", { name: "Your goal" })).toHaveAttribute(
@@ -110,7 +110,7 @@ export const SourcesNoLongerAvailable = meta.story({
 		const sources = canvas.getByRole("region", { name: "Sources" });
 		await expect(within(sources).getByText("A goal that you have since forgotten")).toBeVisible();
 		await expect(
-			within(sources).getByText("An observation of your work, no longer available"),
+			within(sources).getByText("A result of your work, no longer available"),
 		).toBeVisible();
 		await expect(within(sources).getByText("A problem in your work")).toBeVisible();
 		await expect(within(sources).queryByRole("link")).toBeNull();

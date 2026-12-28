@@ -160,7 +160,7 @@ function ReportProblemResults({
 					icon={<CircleDashedIcon />}
 					headingLevel={2}
 					title="No problems recorded in the work it reached"
-					description="Its observations cover only the work it reached, so this does not show that the code is clean."
+					description="Its results cover only the work it reached, so this does not show that the code is clean."
 				/>
 			);
 		}
@@ -171,7 +171,7 @@ function ReportProblemResults({
 				title="This review recorded no problems"
 				description={
 					pairsWithoutResult > 0
-						? `That does not mean every practice is met: ${pairsWithoutResult} practice and file ${pairsWithoutResult === 1 ? "pair has" : "pairs have"} no observation in this review.`
+						? `That does not mean every practice is met: ${pairsWithoutResult} practice and file ${pairsWithoutResult === 1 ? "pair has" : "pairs have"} no result in this review.`
 						: undefined
 				}
 			/>

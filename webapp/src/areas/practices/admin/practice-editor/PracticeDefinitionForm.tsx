@@ -648,7 +648,7 @@ function AboutField({ itemType, about, onChange, error }: AboutFieldProps) {
 				<FieldContent>
 					<FieldLabel>About</FieldLabel>
 					<FieldDescription>
-						Whose work an observation is about. The work means no developer.
+						Whose work a result is about. The work means no developer.
 					</FieldDescription>
 				</FieldContent>
 				<Select
