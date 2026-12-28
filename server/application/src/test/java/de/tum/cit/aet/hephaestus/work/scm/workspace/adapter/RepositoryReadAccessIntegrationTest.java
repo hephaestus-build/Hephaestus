@@ -41,6 +41,12 @@ class RepositoryReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTe
     private RepositoryReadAccess access;
 
     @Autowired
+    private de.tum.cit.aet.hephaestus.work.spi.RecipientWork recipientWork;
+
+    @Autowired
+    private de.tum.cit.aet.hephaestus.work.api.ItemIndexService index;
+
+    @Autowired
     private RepositorySyncTargets syncTargets;
 
     @Autowired
@@ -69,13 +75,31 @@ class RepositoryReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTe
         connect(type);
         Repository repository = repository(Repository.Visibility.PRIVATE);
         monitor(workspace, repository);
+        var item = index.upsert(new de.tum.cit.aet.hephaestus.work.spi.ItemRegistration(
+                id(workspace),
+                de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents.REPOSITORY,
+                id(repository),
+                null,
+                null));
         assertThat(confirmed()).as("no listing yet").isEmpty();
+        assertThat(recipientWork
+                        .read(id(workspace), accountId(reader), List.of(item.itemId()))
+                        .readable())
+                .isEmpty();
 
         listed(workspace, repository, reader);
         assertThat(confirmed()).as("a listing that names the reader").containsExactly(repository.getId());
+        assertThat(recipientWork
+                        .read(id(workspace), accountId(reader), List.of(item.itemId()))
+                        .readable())
+                .containsExactly(item.itemId());
 
         listed(workspace, repository);
         assertThat(confirmed()).as("the next listing, without the reader").isEmpty();
+        assertThat(recipientWork
+                        .read(id(workspace), accountId(reader), List.of(item.itemId()))
+                        .readable())
+                .isEmpty();
     }
 
     /** An invited group's member is no collaborator and has no mirrored role, but GitLab lets them read the work. */

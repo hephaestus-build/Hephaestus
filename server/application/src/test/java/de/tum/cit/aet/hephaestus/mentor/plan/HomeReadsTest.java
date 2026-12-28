@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.plan;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.mentor.feedback.page.PracticePageFeedbackService;
@@ -69,6 +71,24 @@ class HomeReadsTest extends BaseUnitTest {
                 .extracting(HomeReads.HomeWorkspaceDTO::slug)
                 .containsExactly(broken.slug());
         assertThat(WorkspaceContextHolder.getContext()).isNull();
+    }
+
+    @Test
+    void shouldKeepNewPlanActivityWhenFeedbackFailsAndStopAfterAConfirmedResult() {
+        var partial = workspace(1, "partial");
+        var later = workspace(2, "later");
+        when(memberships.activeTeamWorkspaces(ACCOUNT)).thenReturn(List.of(partial, later));
+        when(feedback.hasNew(partial.id(), ACCOUNT)).thenThrow(new IllegalStateException());
+        when(plans.hasNew(partial.id(), ACCOUNT)).thenReturn(true);
+        var home = new HomeReads(memberships, feedback, plans, new SimpleMeterRegistry(), Clock.systemUTC());
+
+        var activity = home.activity(ACCOUNT);
+
+        assertThat(activity.hasNew()).isTrue();
+        assertThat(activity.unavailable())
+                .extracting(HomeReads.HomeWorkspaceDTO::slug)
+                .containsExactly("partial");
+        verify(feedback, never()).hasNew(later.id(), ACCOUNT);
     }
 
     private static WorkspaceContext workspace(long id, String slug) {

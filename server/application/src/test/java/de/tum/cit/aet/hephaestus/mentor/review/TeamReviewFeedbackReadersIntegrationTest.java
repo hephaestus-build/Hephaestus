@@ -211,7 +211,7 @@ class TeamReviewFeedbackReadersIntegrationTest extends BaseIntegrationTest {
         readsAsUnknown("/practices/reviews/%s/feedback-checks", ofTeam.getReviewId());
         writesAsUnknown(HttpMethod.POST, "/practices/feedback/practice-page/%s/read", Map.of());
         get("/practices/reviews/feedback/" + shownOnWork).expectStatus().isOk().expectBody(Void.class);
-        readCard(shownOnWork, ReviewIntegrationData.memberToken(scm))
+        answer(shownOnWork, ReviewIntegrationData.memberToken(scm))
                 .expectStatus()
                 .isOk()
                 .expectBody(Void.class);
@@ -351,7 +351,7 @@ class TeamReviewFeedbackReadersIntegrationTest extends BaseIntegrationTest {
                     .isNotFound()
                     .expectBody(Void.class);
         }
-        readCard(delivered, ReviewIntegrationData.memberToken(scm))
+        answer(delivered, ReviewIntegrationData.memberToken(scm))
                 .expectStatus()
                 .isOk()
                 .expectBody(Void.class);
@@ -361,7 +361,7 @@ class TeamReviewFeedbackReadersIntegrationTest extends BaseIntegrationTest {
                 .isForbidden()
                 .expectBody(Void.class);
         for (var token : List.of(member, "mock-jwt-member-" + admin))
-            readCard(delivered, token).expectStatus().isNotFound().expectBody(Void.class);
+            answer(delivered, token).expectStatus().isNotFound().expectBody(Void.class);
     }
 
     private List<String> reviewAnswers(String token) {
@@ -665,11 +665,8 @@ class TeamReviewFeedbackReadersIntegrationTest extends BaseIntegrationTest {
                 .exchange();
     }
 
-    private WebTestClient.ResponseSpec readCard(UUID id, String token) {
-        return http.post()
-                .uri(root() + "/practices/feedback/practice-page/" + id + "/read")
-                .headers(h -> h.setBearerAuth(token))
-                .exchange();
+    private WebTestClient.ResponseSpec answer(UUID id, String token) {
+        return send(HttpMethod.PUT, "/practices/feedback/" + id + "/answer", Map.of("resolution", "ADDRESSED"), token);
     }
 
     private WebTestClient.ResponseSpec get(String path) {

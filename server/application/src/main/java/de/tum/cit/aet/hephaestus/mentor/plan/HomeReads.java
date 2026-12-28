@@ -111,13 +111,28 @@ class HomeReads {
     record HomeActivity(boolean hasNew, List<HomeWorkspaceDTO> unavailable) {}
 
     HomeActivity activity(long accountId) {
-        var unavailable = new ArrayList<HomeWorkspaceDTO>();
-        var rows = collect(accountId, unavailable, (workspace, failed) -> {
-            boolean hasNew = read(workspace, failed, () -> feedback.hasNew(workspace.id(), accountId), false);
-            if (!hasNew) hasNew = read(workspace, failed, () -> plans.hasNew(workspace.id(), accountId), false);
-            return hasNew ? List.of(Boolean.TRUE) : List.<Boolean>of();
-        });
-        return new HomeActivity(!rows.isEmpty(), unavailable);
+        Set<Long> failed = new HashSet<>();
+        for (var workspace : memberships.activeTeamWorkspaces(accountId)) {
+            boolean hasNew = inWorkspace(
+                    workspace,
+                    () -> read(workspace, failed, () -> feedback.hasNew(workspace.id(), accountId), false)
+                            || read(workspace, failed, () -> plans.hasNew(workspace.id(), accountId), false));
+            if (hasNew) {
+                var active = memberships.activeTeamWorkspaces(accountId);
+                if (active.stream().anyMatch(current -> current.id() == workspace.id())) {
+                    return new HomeActivity(true, unavailable(active, failed));
+                }
+            }
+        }
+        return new HomeActivity(
+                false, failed.isEmpty() ? List.of() : unavailable(memberships.activeTeamWorkspaces(accountId), failed));
+    }
+
+    private static List<HomeWorkspaceDTO> unavailable(List<WorkspaceContext> active, Set<Long> failed) {
+        return active.stream()
+                .filter(workspace -> failed.contains(workspace.id()))
+                .map(HomeReads::ref)
+                .toList();
     }
 
     private HomePlanDTO describe(HomeWorkspaceDTO workspace, OwnMentoringPlanDTO plan) {
@@ -157,12 +172,10 @@ class HomeReads {
         Map<Long, List<T>> parts = new LinkedHashMap<>();
         Set<Long> failed = new HashSet<>();
         for (var workspace : memberships.activeTeamWorkspaces(accountId)) {
-            WorkspaceContextHolder.setContext(workspace);
-            try {
-                parts.put(workspace.id(), read(workspace, failed, () -> load.apply(workspace, failed), List.of()));
-            } finally {
-                WorkspaceContextHolder.clearContext();
-            }
+            parts.put(
+                    workspace.id(),
+                    inWorkspace(
+                            workspace, () -> read(workspace, failed, () -> load.apply(workspace, failed), List.of())));
         }
         var rows = new ArrayList<T>();
         for (var current : memberships.activeTeamWorkspaces(accountId)) {
@@ -170,6 +183,15 @@ class HomeReads {
             if (failed.contains(current.id())) unavailable.add(ref(current));
         }
         return rows;
+    }
+
+    private static <T> T inWorkspace(WorkspaceContext workspace, Supplier<T> read) {
+        WorkspaceContextHolder.setContext(workspace);
+        try {
+            return read.get();
+        } finally {
+            WorkspaceContextHolder.clearContext();
+        }
     }
 
     private <T> T read(WorkspaceContext workspace, Set<Long> failed, Supplier<T> load, T empty) {

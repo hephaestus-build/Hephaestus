@@ -371,6 +371,22 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
         assertThat(onThePage(id).isMissingNode()).isTrue();
     }
 
+    @Test
+    void shouldStopUndeliveredPracticeFeedbackWhenThePersonSwitchesOffAi() {
+        var id = unreadWithAPostedCopy();
+        assertThat(homeFeedback(id).path("isNew").asBoolean()).isTrue();
+        jdbc.update("UPDATE account SET ai_choice='NO_AI', ai_choice_at=now() WHERE id=?", developerId);
+
+        assertThat(homeActivity().path("hasNew").asBoolean()).isFalse();
+        var preview = homeFeedback(id);
+        assertThat(preview.path("closedState").asString()).isEqualTo("COPY_ONLY");
+        assertThat(preview.path("isNew").asBoolean()).isFalse();
+        markSeen(List.of(id)).isNoContent();
+        var piece = feedback.findById(id).orElseThrow();
+        assertThat(piece.getSeenAt()).isNull();
+        assertThat(piece.getDeliveredAt()).isNull();
+    }
+
     private JsonNode homeFeedback(UUID id) {
         var response = json(client.get()
                 .uri("/user/home/feedback")

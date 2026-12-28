@@ -81,5 +81,11 @@ class HomeFeedbackReadCostIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .hasSize(100)
                 .doesNotContainAnyElementsOf(first.value().page().content());
         assertThat(second.statements()).isLessThanOrEqualTo(580);
+
+        var activity = sql.measure(() -> home.activity(person));
+        assertThat(activity.value().hasNew()).isTrue();
+        assertThat(activity.value().unavailable()).isEmpty();
+        assertThat(activity.sql()).anyMatch(statement -> statement.contains("f.seen_at IS NULL"));
+        assertThat(activity.statements()).isLessThanOrEqualTo(50);
     }
 }

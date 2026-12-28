@@ -117,6 +117,14 @@ class OwnWithdrawnFeedbackIntegrationTest extends BaseIntegrationTest {
         respond(scenario, withdrawn, FeedbackResolution.ADDRESSED)
                 .expectStatus()
                 .isOk();
+        http.put()
+                .uri("/workspaces/" + scenario.workspace().getWorkspaceSlug() + "/practices/feedback/" + withdrawn
+                        + "/rating")
+                .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(scenario)))
+                .bodyValue(Map.of("usefulness", "HELPFUL", "note", "This gave me a next step."))
+                .exchange()
+                .expectStatus()
+                .isOk();
 
         EarlierDecisions.withdraw(context, scenario.workspace().getId(), withdrawn, admin());
         // What the queued correction records once the provider confirms it (PostedCopyCorrector): the summary and
@@ -144,7 +152,15 @@ class OwnWithdrawnFeedbackIntegrationTest extends BaseIntegrationTest {
                         .asInstanceOf(InstanceOfAssertFactories.list(String.class))
                         .containsExactly(summary.toString()))
                 .jsonPath("$.feedback[?(@.id=='" + withdrawn + "')].response.resolution")
-                .isEqualTo("ADDRESSED");
+                .isEqualTo("ADDRESSED")
+                .jsonPath("$.feedback[?(@.id=='" + withdrawn + "')].response.ratingNote")
+                .isEqualTo("This gave me a next step.")
+                .jsonPath("$.feedback[?(@.id=='" + withdrawn + "')].response.answerId")
+                .exists()
+                .jsonPath("$.feedback[?(@.id=='" + withdrawn + "')].response.answeredAt")
+                .exists()
+                .jsonPath("$.feedback[?(@.id=='" + withdrawn + "')].response.ratedAt")
+                .exists();
         respond(scenario, withdrawn, FeedbackResolution.NOT_APPLICABLE)
                 .expectStatus()
                 .isOk();

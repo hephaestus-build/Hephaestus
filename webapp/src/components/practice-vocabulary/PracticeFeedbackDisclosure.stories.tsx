@@ -85,6 +85,22 @@ export const CopyOnlyPreview = meta.story({
 	},
 });
 
+export const WorkFinished = meta.story({
+	args: {
+		disclosure: {
+			...disclosure,
+			statusDetail: "Work finished",
+			progress: undefined,
+			open: false,
+			state: "closed",
+			detail: { status: "loading" },
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: /Work finished/u })).toBeVisible();
+	},
+});
+
 export const Unavailable = meta.story({
 	render: () => (
 		<PracticeFeedbackDisclosure

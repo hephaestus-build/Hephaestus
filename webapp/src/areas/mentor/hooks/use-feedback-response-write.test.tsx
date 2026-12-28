@@ -35,7 +35,7 @@ function renderWrite(held?: Promise<void>) {
 	const written: { method: string; feedbackId: string; body: unknown }[] = [];
 	server.use(
 		...["answer", "rating"].map((kind) =>
-			http.put(RESPONSE_PATH + "/" + kind, async ({ request, params }) => {
+			http.put(`${RESPONSE_PATH}/${kind}`, async ({ request, params }) => {
 				const body = await request.json();
 				written.push({ method: "PUT", feedbackId: String(params.feedbackId), body });
 				await held;
@@ -43,7 +43,7 @@ function renderWrite(held?: Promise<void>) {
 			}),
 		),
 		...["answer/:answerId", "rating"].map((kind) =>
-			http.delete(RESPONSE_PATH + "/" + kind, ({ params }) => {
+			http.delete(`${RESPONSE_PATH}/${kind}`, ({ params }) => {
 				written.push({ method: "DELETE", feedbackId: String(params.feedbackId), body: undefined });
 				return HttpResponse.json({});
 			}),

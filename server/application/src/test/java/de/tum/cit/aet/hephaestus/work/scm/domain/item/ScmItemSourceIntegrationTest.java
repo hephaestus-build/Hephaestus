@@ -1245,11 +1245,25 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
 
         more.run();
         long few = cost.get();
+        var snapshot = new TransactionTemplate(Objects.requireNonNull(transactions.getTransactionManager()));
+        snapshot.setReadOnly(true);
+        snapshot.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        snapshot.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        Supplier<Long> snapshotCost = () -> {
+            var measured = reads.measure(() -> Objects.requireNonNull(
+                    snapshot.execute(status -> sourceAccess.prepareChecks(refs, purpose, audience).values().stream()
+                            .map(java.util.function.BooleanSupplier::getAsBoolean)
+                            .toList())));
+            assertThat(measured.value()).hasSize(refs.size()).contains(true, false);
+            return measured.cost().statements();
+        };
+        long fewInSnapshot = snapshotCost.get();
         more.run();
         more.run();
 
         // Each additional item reads its work row and checks the current monitor and connection.
         assertThat(cost.get()).isEqualTo(few + 18);
+        assertThat(snapshotCost.get()).isEqualTo(fewInSnapshot);
 
         var later = refs.get(1);
         var transferred = reads.measure(() -> {

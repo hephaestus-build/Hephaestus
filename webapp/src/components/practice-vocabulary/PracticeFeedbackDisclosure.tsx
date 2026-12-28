@@ -30,6 +30,7 @@ export interface PracticeFeedbackDisclosureProps extends Omit<PracticeFeedbackCa
 		preparedAt?: Date;
 		/** Visible below the closed card's heading, without opening the card. */
 		progress?: ReactNode;
+		statusDetail?: string;
 		state?: FeedbackState;
 		open: boolean;
 		onOpenChange: (open: boolean) => void;
@@ -45,6 +46,7 @@ export function PracticeFeedbackDisclosure(props: PracticeFeedbackDisclosureProp
 	const context = [
 		showsPractice ? undefined : disclosure.practice,
 		disclosure.workspace,
+		disclosure.statusDetail,
 		!disclosure.open && disclosure.preparedAt !== undefined
 			? formatShortDay(disclosure.preparedAt)
 			: undefined,

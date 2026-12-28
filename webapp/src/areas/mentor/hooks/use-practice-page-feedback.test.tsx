@@ -140,17 +140,17 @@ function renderFeedback(
 				return HttpResponse.json([practicePageFeedback(response, kind)]);
 			},
 		),
-		...["answer", "rating"].map((kind) =>
+		...["answer", "rating"].map((operation) =>
 			http.put(
-				"*/workspaces/:workspaceSlug/practices/feedback/:feedbackId/" + kind,
+				`*/workspaces/:workspaceSlug/practices/feedback/:feedbackId/${operation}`,
 				async ({ request }) => {
 					written.push({ method: "PUT", body: await request.json() });
 					return HttpResponse.json({});
 				},
 			),
 		),
-		...["answer/:answerId", "rating"].map((kind) =>
-			http.delete("*/workspaces/:workspaceSlug/practices/feedback/:feedbackId/" + kind, () => {
+		...["answer/:answerId", "rating"].map((operation) =>
+			http.delete(`*/workspaces/:workspaceSlug/practices/feedback/:feedbackId/${operation}`, () => {
 				written.push({ method: "DELETE", body: undefined });
 				return HttpResponse.json({});
 			}),

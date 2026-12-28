@@ -162,6 +162,12 @@ function FeedbackCardWithActions({
 }) {
 	const workspaceSlug = row.workspace.slug;
 	const feedbackId = row.feedback.id;
+	let statusDetail: string | undefined;
+	if (row.feedback.closedState === "WORK_FINISHED") {
+		statusDetail = "Work finished";
+	} else if (row.feedback.closedState === "REMOVED") {
+		statusDetail = "Comment removed";
+	}
 	const [newOnArrival] = useState(row.feedback.isNew);
 	const path = { workspaceSlug, feedbackId };
 	const cardKey = feedbackCardKey(path);
@@ -212,10 +218,8 @@ function FeedbackCardWithActions({
 				practice: row.feedback.practice,
 				workspace: showWorkspace ? row.workspace.name : undefined,
 				preparedAt: row.feedback.preparedAt,
-				progress:
-					row.feedback.pattern === undefined ? undefined : (
-						<PracticePatternLine pattern={row.feedback.pattern} />
-					),
+				progress: row.feedback.pattern && <PracticePatternLine pattern={row.feedback.pattern} />,
+				statusDetail,
 				state: previewState(row.feedback, newOnArrival),
 				open,
 				onOpenChange: onOpen,
@@ -228,7 +232,7 @@ function FeedbackCardWithActions({
 			{...writing.controls}
 			responseDetails={writing.responseDetails}
 			point={
-				card === undefined ? undefined : (
+				card === undefined || card.body === null ? undefined : (
 					<FeedbackPoint point={feedbackPoint(card)} showHeadline={false} />
 				)
 			}

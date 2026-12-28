@@ -44,7 +44,7 @@ const feedbackRows = orbitPersonalFeedback.map(
 			pattern: { cleanCount: cleanWork.length, cleanNeeded },
 		},
 	}),
-) satisfies Wire<HomeFeedbackList>["feedback"];
+) satisfies Wire<HomeFeedbackList>["page"]["content"];
 
 export const practicePageFeedback = orbitPersonalFeedback.map(
 	({
@@ -302,11 +302,12 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 		http.get("*/user/home/activity", () =>
 			HttpResponse.json({
 				hasNew: student && feedbackRows.some(({ feedback }) => feedback.isNew),
+				unavailable: [],
 			} satisfies HomeActivity),
 		),
 		http.get("*/user/home/feedback", () =>
 			HttpResponse.json({
-				feedback: student ? feedbackRows : [],
+				page: { content: student ? feedbackRows : [] },
 				unavailable: [],
 			} satisfies Wire<HomeFeedbackList>),
 		),
