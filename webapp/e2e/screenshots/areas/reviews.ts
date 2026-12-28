@@ -609,7 +609,7 @@ function courseLineage(entry: (typeof courseReviews)[number]) {
 		entry.id === caseId
 			? exampleSentFeedback()
 			: orbitCourse.feedback
-					.filter(({ reviewId, destination }) => reviewId === entry.id && destination === "ON_WORK")
+					.filter(({ reviewId: id, destination }) => id === entry.id && destination === "ON_WORK")
 					.map((piece) => ({ ...piece, resultIds: [piece.resultId] }));
 	return storyLineage({
 		root: { kind: "REVIEW", id: entry.id },
