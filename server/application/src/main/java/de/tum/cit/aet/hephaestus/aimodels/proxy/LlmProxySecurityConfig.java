@@ -202,8 +202,11 @@ class LlmProxySecurityConfig {
                 PathPatternRequestMatcher.withDefaults()
                         .matcher(HttpMethod.POST, "/internal/agent/runs/{runId}/turn/**"),
                 new NegatedRequestMatcher(turnPartial));
-        RequestMatcher stepBodies = PathPatternRequestMatcher.withDefaults()
-                .matcher(HttpMethod.POST, "/internal/agent/runs/{runId}/steps/**");
+        RequestMatcher callBodies = new OrRequestMatcher(
+                PathPatternRequestMatcher.withDefaults()
+                        .matcher(HttpMethod.POST, "/internal/agent/runs/{runId}/review/calls"),
+                PathPatternRequestMatcher.withDefaults()
+                        .matcher(HttpMethod.PUT, "/internal/agent/runs/{runId}/review/calls/**"));
         var sourceLimit =
                 new AuthRateLimitProperties.Limit(gatewayLimits.sourceRequestsPerMinute(), Duration.ofMinutes(1));
         var authentication = new SandboxTokenAuthenticationFilter(jwtVerifier, sandboxes.getIfAvailable(), accounting);
@@ -236,7 +239,7 @@ class LlmProxySecurityConfig {
                         bounded(GatewayLimits.MAX_TURN_UPDATE_BYTES, turnPartial, bodyBudget, objectMapper, accounting),
                         SandboxTokenAuthenticationFilter.class)
                 .addFilterBefore(
-                        bounded(GatewayLimits.MAX_STEP_BYTES, stepBodies, bodyBudget, objectMapper, accounting),
+                        bounded(GatewayLimits.MAX_REVIEW_CALL_BYTES, callBodies, bodyBudget, objectMapper, accounting),
                         SandboxTokenAuthenticationFilter.class);
         return http.build();
     }

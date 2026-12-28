@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.mcp.McpToolFor;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTools;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.contract.WorkflowContentDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.CatalogOriginPresenter;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeCatalogController;
@@ -16,6 +17,7 @@ import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
 import io.modelcontextprotocol.spec.McpSchema;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -34,8 +36,9 @@ class GetPracticeTool implements McpTool {
              "properties": {"slug": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"}}}
             """;
 
-    private static final String OUTPUT_SCHEMA =
-            McpProjections.practiceSchema(", \"status\"", ",\n\"status\": " + McpVersionStatus.SCHEMA);
+    private static final String OUTPUT_SCHEMA = McpProjections.practiceSchema(
+            ", \"status\", \"workflow\"",
+            ",\n\"status\": " + McpVersionStatus.SCHEMA + ", \"workflow\": {\"type\":[\"object\",\"null\"]}");
 
     private final PracticeService practices;
     private final CatalogOriginPresenter presenter;
@@ -65,9 +68,11 @@ class GetPracticeTool implements McpTool {
     public McpSchema.CallToolResult call(Map<String, Object> arguments) {
         WorkspaceContext context = WorkspaceContextHolder.getContext();
         Practice practice = inUse(practices, context, McpTools.requiredString(arguments, "slug"));
+        var status = presenter.statusInUse(context, practice);
         return McpTools.result(new Result(
                 McpProjections.Practice.of(presenter.present(context.id(), practice)),
-                McpVersionStatus.of(presenter.statusInUse(context, practice))));
+                McpVersionStatus.of(status),
+                status.workflow().content()));
     }
 
     static Practice inUse(PracticeService practices, WorkspaceContext context, String slug) {
@@ -84,5 +89,8 @@ class GetPracticeTool implements McpTool {
         }
     }
 
-    record Result(@JsonUnwrapped McpProjections.Practice practice, McpVersionStatus status) {}
+    record Result(
+            @JsonUnwrapped McpProjections.Practice practice,
+            McpVersionStatus status,
+            @Nullable WorkflowContentDTO workflow) {}
 }

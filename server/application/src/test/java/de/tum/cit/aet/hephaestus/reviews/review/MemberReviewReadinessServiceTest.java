@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
 import de.tum.cit.aet.hephaestus.practices.contract.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
@@ -61,7 +62,8 @@ class MemberReviewReadinessServiceTest extends BaseUnitTest {
                     practices,
                     items,
                     new JsonMapper(),
-                    new ClasspathSourceCatalogRegistry(JsonMapper.builder().build(), Clock.systemUTC())),
+                    new ClasspathSourceCatalogRegistry(JsonMapper.builder().build(), Clock.systemUTC()),
+                    mock(PracticeWorkflows.class)),
             coverage,
             selection,
             ai,

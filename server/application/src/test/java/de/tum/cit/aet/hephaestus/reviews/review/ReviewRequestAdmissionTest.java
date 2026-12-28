@@ -6,6 +6,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBudget;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
@@ -43,7 +44,8 @@ class ReviewRequestAdmissionTest extends BaseUnitTest {
                     mock(ReviewPracticeQueries.class),
                     mock(ItemDescriptorRegistry.class),
                     new JsonMapper(),
-                    mock(ClasspathSourceCatalogRegistry.class)),
+                    mock(ClasspathSourceCatalogRegistry.class),
+                    mock(PracticeWorkflows.class)),
             budget,
             items,
             bindings,

@@ -2,7 +2,9 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
 import de.tum.cit.aet.hephaestus.practices.contract.ReviewedByKind;
+import de.tum.cit.aet.hephaestus.practices.contract.WorkflowContentDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVersionFacts;
@@ -36,6 +38,7 @@ public class ReviewGate {
     private final ItemDescriptorRegistry items;
     private final JsonMapper json;
     private final ClasspathSourceCatalogRegistry sources;
+    private final PracticeWorkflows workflows;
 
     /**
      * The practices that run on this review. An event review runs those that the joined occasions select, and those
@@ -74,6 +77,8 @@ public class ReviewGate {
             throw new InvalidInputException("The item belongs to another workspace.");
         var refusal = refusal(workspace, ReviewOrigin.TRIAL);
         if (refusal.isPresent()) return refusal.orElseThrow();
+        if (workflows.needsRewrite(workspace.id(), version.id()))
+            throw new InvalidInputException(WorkflowContentDTO.REWRITE);
         var definition = PracticeDefinition.readable(json, version.definition());
         TrialRefusal trialRefusal;
         if (definition == null || definition.script() != null) trialRefusal = TrialRefusal.CANNOT_RUN;
@@ -129,7 +134,9 @@ public class ReviewGate {
      * kind offers, and whose reads the current source catalog can capture for that kind.
      */
     public Optional<PracticeDefinition> selectable(PracticeFacts practice, ItemDescriptor descriptor) {
-        if (practice.stopped()) return Optional.empty();
+        if (practice.stopped()
+                || workflows.needsRewrite(
+                        practice.workspaceId(), practice.current().id())) return Optional.empty();
         return selectable(json.convertValue(practice.current().definition(), PracticeDefinition.class), descriptor);
     }
 
@@ -149,6 +156,8 @@ public class ReviewGate {
      * descriptor offers nothing. A scan of a repository does not ask this.
      */
     Optional<TrialRefusal> refusal(PracticeFacts practice, @Nullable ItemDescriptor descriptor) {
+        if (workflows.needsRewrite(practice.workspaceId(), practice.current().id()))
+            return Optional.of(TrialRefusal.CANNOT_RUN);
         return Optional.ofNullable(
                 refusal(json.convertValue(practice.current().definition(), PracticeDefinition.class), descriptor));
     }
