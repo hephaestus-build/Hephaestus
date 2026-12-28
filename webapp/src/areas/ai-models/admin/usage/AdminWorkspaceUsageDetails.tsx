@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import type { ReactNode } from "react";
 
 import type { AdminWorkspaceLlmUsage, WorkspaceLlmUsageReport } from "@/api/types.gen";
 import { Section } from "@/components/patterns/page/Section";
@@ -30,6 +31,7 @@ interface AdminWorkspaceUsageDetailsProps {
 	month: string;
 	now: Date;
 	isCurrentMonth: boolean;
+	monthControl?: ReactNode;
 }
 
 export function AdminWorkspaceUsageDetails({
@@ -39,6 +41,7 @@ export function AdminWorkspaceUsageDetails({
 	month,
 	now,
 	isCurrentMonth,
+	monthControl,
 }: AdminWorkspaceUsageDetailsProps) {
 	const report = detail.status === "ready" ? detail.report : undefined;
 	const purses = pursesOf(report ?? workspace);
@@ -46,7 +49,11 @@ export function AdminWorkspaceUsageDetails({
 	const detailsExpired = report != null && hasExpiredDetails(report, purses, isCurrentMonth);
 	const hasTables = report == null || hasBreakdown(report) || !detailsExpired;
 	return (
-		<Section title="Usage details" description={formatMonthLabel(month)}>
+		<Section
+			title="Usage details"
+			description={monthControl == null ? formatMonthLabel(month) : undefined}
+			actions={monthControl}
+		>
 			{detail.status === "error" ? (
 				<QueryErrorAlert
 					error={detail.error}

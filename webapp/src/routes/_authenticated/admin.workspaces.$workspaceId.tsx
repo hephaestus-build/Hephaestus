@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, notFound } from "@tanstack/react-router";
+import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { useState } from "react";
 import { z } from "zod";
 
@@ -16,8 +16,9 @@ import type { AdminWorkspaceDetails, AdminWorkspaceLlmUsage } from "@/api/types.
 import { AdminSetBudgetDialog } from "@/areas/ai-models/admin/usage/AdminSetBudgetDialog";
 import { AdminWorkspaceBudget } from "@/areas/ai-models/admin/usage/AdminWorkspaceBudget";
 import { AdminWorkspaceUsageDetails } from "@/areas/ai-models/admin/usage/AdminWorkspaceUsageDetails";
+import { MonthNavigator } from "@/areas/ai-models/admin/usage/MonthNavigator";
 import { monthOf, usageSearchSchema } from "@/areas/ai-models/admin/usage/usage-search";
-import { isCurrentMonthUtc } from "@/areas/ai-models/admin/usage/usage-utils";
+import { canStepForwardFrom, isCurrentMonthUtc } from "@/areas/ai-models/admin/usage/usage-utils";
 import { workspaceAuditSearchSchema } from "@/areas/operations/admin/audit/audit-search";
 import { ConfigAuditPanel } from "@/areas/operations/admin/audit/ConfigAuditPanel";
 import { useAdminConfigAuditRead } from "@/areas/operations/hooks/use-config-audit-read";
@@ -186,6 +187,23 @@ function WorkspaceUsage({ details }: { details: AdminWorkspaceDetails }) {
 				month={month}
 				now={now}
 				isCurrentMonth={isCurrentMonthUtc(month)}
+				monthControl={
+					<MonthNavigator
+						month={month}
+						canGoNext={canStepForwardFrom(month)}
+						renderMonthLink={(nextMonth, props) => (
+							<Link
+								{...props}
+								from={Route.fullPath}
+								to="."
+								search={(previous) => ({ ...previous, month: nextMonth })}
+								hash="usage-details"
+								resetScroll={false}
+								replace
+							/>
+						)}
+					/>
+				}
 			/>
 		</div>
 	);

@@ -4,6 +4,7 @@ import preview from "#.storybook/preview";
 import { story, NOW } from "#screenshot-story";
 import { AdminWorkspaceUsageDetails } from "./AdminWorkspaceUsageDetails";
 import { usageReport } from "./fixtures";
+import { MonthNavigator } from "./MonthNavigator";
 
 const month = "2026-10";
 const report = usageReport(month);
@@ -28,6 +29,25 @@ export const ByUseAndDay = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "By use" })).toBeVisible();
 		await expect(canvas.getByRole("heading", { name: "By day" })).toBeVisible();
+	},
+});
+
+export const WithMonthNavigation = meta.story({
+	args: {
+		monthControl: (
+			<MonthNavigator
+				month={month}
+				canGoNext={false}
+				renderMonthLink={(value, props) => <a {...props} href={`#${value}`} />}
+			/>
+		),
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("link", { name: "Previous month" })).toHaveAttribute(
+			"href",
+			"#2026-09",
+		);
+		await expect(canvas.getByRole("button", { name: "Next month" })).toBeDisabled();
 	},
 });
 

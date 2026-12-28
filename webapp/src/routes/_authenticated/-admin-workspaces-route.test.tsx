@@ -1,5 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { act, cleanup, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -22,7 +22,12 @@ import { workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { orbitDetails } from "@/stories/server-fixtures";
 import { deferred } from "@/test/async";
-import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAt } from "@/test/router-harness";
+import {
+	loadRouteCode,
+	ROUTE_RENDER_WAIT,
+	renderRouteAt,
+	renderRouteAtWithRouter,
+} from "@/test/router-harness";
 
 beforeAll(
 	async () => loadRouteCode("/admin/workspaces", "/admin/workspaces/3"),
@@ -285,6 +290,9 @@ describe("instance workspaces route", () => {
 			http.get("*/workspaces", () =>
 				HttpResponse.json([workspaceListItem(aet.workspaceSlug, { id: aet.id, onlyOwner: true })]),
 			),
+			http.get("*/workspaces/aet/members/me", () =>
+				HttpResponse.json(member("21", "Workspace owner", { role: "OWNER" })),
+			),
 		);
 		renderRouteAt("/admin/workspaces/1");
 		const handOver = await screen.findByRole(
@@ -293,11 +301,22 @@ describe("instance workspaces route", () => {
 			ROUTE_RENDER_WAIT,
 		);
 		expect(handOver.getAttribute("href")).toBe("/w/aet/admin/members");
+	});
 
-		cleanup();
+	it("keeps handover out of the instance view when the operator is not its owner", async () => {
+		serveWorkspaces([designLab]);
 		renderRouteAt("/admin/workspaces/3");
 		await screen.findByRole("heading", { name: "Design Lab" }, ROUTE_RENDER_WAIT);
 		expect(screen.queryByRole("link", { name: "Make someone else the owner" })).toBeNull();
+	});
+
+	it("changes the usage month from the workspace detail", async () => {
+		serveWorkspaces([designLab]);
+		const { router } = renderRouteAtWithRouter("/admin/workspaces/3?month=2026-10#usage-details");
+		const previous = await screen.findByRole("link", { name: "Previous month" }, ROUTE_RENDER_WAIT);
+		await userEvent.setup().click(previous);
+		await waitFor(() => expect(router.state.location.search).toMatchObject({ month: "2026-09" }));
+		expect(router.state.location.hash).toBe("usage-details");
 	});
 
 	it("appoints a current member with an active account as the owner, then reads the list again", async () => {
@@ -356,9 +375,10 @@ describe("instance workspaces route", () => {
 		});
 		await screen.findByText("We could not load the members");
 		expect(screen.queryByText(/Grace Hopper/u)).toBeNull();
-		expect(screen.getByRole("button", { name: "Appoint owner" }).hasAttribute("disabled")).toBe(
-			true,
-		);
+		const confirm = within(screen.getByRole("dialog")).getByRole("button", {
+			name: "Appoint owner",
+		});
+		expect(confirm).toHaveProperty("disabled", true);
 	});
 
 	it("offers the appointment in a closed workspace, not in one that an admin suspended", async () => {
