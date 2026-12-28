@@ -1,11 +1,18 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { NOW } from "#screenshot-story";
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
-import { orbitDetails } from "@/stories/server-fixtures";
-import { ServerStoryWorkspaceBudget } from "@/stories/ServerStoryParts";
+import { orbitAudit, orbitDetails } from "@/stories/server-fixtures";
+import {
+	ServerStoryConfigAudit,
+	ServerStoryWorkspaceBudget,
+	ServerStoryWorkspaceUsage,
+	usageReport,
+	withMonthTotals,
+} from "@/stories/ServerStoryParts";
 import { AdminWorkspacePage } from "./AdminWorkspacePage";
 
 const withoutBudget = {
@@ -37,6 +44,46 @@ export const WithBudget = meta.story({
 		await expect(canvas.getByText("Refused")).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Change budget" }));
 		await expect(args.onChangeBudget).toHaveBeenCalledWith(orbitDetails);
+	},
+});
+
+export const WithUsageAndAudit = meta.story({
+	args: {
+		usageDetails: (
+			<ServerStoryWorkspaceUsage
+				workspace={orbitDetails.usage}
+				detail={{
+					status: "ready",
+					report: withMonthTotals(usageReport(orbitDetails.month), {
+						instanceTotalCostUsd: orbitDetails.usage.instanceTotalCostUsd,
+					}),
+				}}
+				month={orbitDetails.month}
+				now={NOW}
+				isCurrentMonth
+			/>
+		),
+		audit: (
+			<ServerStoryConfigAudit
+				search={{}}
+				onSearchChange={fn()}
+				list={{
+					status: "ready",
+					rows: [orbitAudit],
+					hasMore: false,
+					isLoadingMore: false,
+					onLoadMore: fn(),
+				}}
+				total={1}
+				read="orbit-audit"
+			/>
+		),
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("heading", { name: "By use" })).toBeVisible();
+		await expect(canvas.getByRole("heading", { name: "By day" })).toBeVisible();
+		await expect(canvas.getByRole("heading", { name: "Audit log" })).toBeVisible();
+		await expect(canvas.getByText("Ines Okafor")).toBeVisible();
 	},
 });
 

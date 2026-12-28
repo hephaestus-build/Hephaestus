@@ -17,6 +17,7 @@ import {
 } from "@/areas/ai-models/admin/usage/fixtures";
 import {
 	courseModel,
+	orbitAudit,
 	orbitDetails,
 	pilotServer,
 	pilotWorkspaces,
@@ -108,6 +109,10 @@ const feedbackDestinations: ProductFeedbackDestinations = {
 	needsAction: 0,
 };
 const emptyPage = { content: [], page: 0, size: 25, totalElements: 0, totalPages: 0 };
+const configAuditRows = (request: Request) => {
+	const workspaceId = new URL(request.url).searchParams.get("workspaceId");
+	return workspaceId === null || Number(workspaceId) === orbitAudit.workspaceId ? [orbitAudit] : [];
+};
 
 export function handlers(_role: WorkspaceMembership["role"], instanceAdmin: boolean) {
 	if (!instanceAdmin) {
@@ -163,8 +168,12 @@ export function handlers(_role: WorkspaceMembership["role"], instanceAdmin: bool
 		http.get("*/admin/provider-resource-cleanup", () => HttpResponse.json(emptyPage)),
 		http.get("*/admin/audit", () => HttpResponse.json({ content: [] })),
 		http.get("*/admin/audit/count", () => HttpResponse.json({ total: 0 })),
-		http.get("*/admin/config-audit", () => HttpResponse.json({ content: [] })),
-		http.get("*/admin/config-audit/count", () => HttpResponse.json({ total: 0 })),
+		http.get("*/admin/config-audit", ({ request }) =>
+			HttpResponse.json({ content: configAuditRows(request) }),
+		),
+		http.get("*/admin/config-audit/count", ({ request }) =>
+			HttpResponse.json({ total: configAuditRows(request).length }),
+		),
 		http.get("*/admin/configuration-readiness", () => HttpResponse.json(pilotServer.configuration)),
 		http.get("*/admin/release", () => HttpResponse.json(pilotServer.release)),
 		http.get("*/admin/email/status", () => HttpResponse.json(pilotServer.email)),

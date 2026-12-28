@@ -3,6 +3,7 @@ import type {
 	AdminWorkspaceDetails,
 	AdminWorkspaceHealth,
 	AdminWorkspaceView,
+	ConfigAuditEntryView,
 	InstanceOverview,
 	SilentMode,
 } from "@/api/types.gen";
@@ -91,6 +92,22 @@ export const orbitDetails: AdminWorkspaceDetails = {
 		{ kind: "GITHUB", state: "ACTIVE", problems: [], refused: false },
 		{ kind: "SLACK", state: "ACTIVE", problems: ["CREDENTIAL_REFUSED"], refused: true },
 	],
+};
+
+export const orbitAudit: ConfigAuditEntryView = {
+	id: 1,
+	elevatedViaInstanceAdmin: false,
+	occurredAt: new Date(daysAgo(3)),
+	action: "UPDATED",
+	entityType: "WORKSPACE_INSTANCE_LLM_BUDGET",
+	entityId: String(orbit.id),
+	actorKind: "USER",
+	actorAccountId: story.people.ines.id,
+	actor: { id: story.people.ines.id, displayName: story.people.ines.name },
+	workspaceId: orbit.id,
+	changedKeys: ["monthlyBudgetUsd"],
+	oldValue: JSON.stringify({ monthlyBudgetUsd: 40, choice: "LIMIT" }),
+	newValue: JSON.stringify({ monthlyBudgetUsd: 50, choice: "LIMIT" }),
 };
 
 export const serverHealth: AdminWorkspaceHealth = {
