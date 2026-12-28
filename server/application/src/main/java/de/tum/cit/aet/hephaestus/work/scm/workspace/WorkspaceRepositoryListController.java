@@ -24,8 +24,8 @@ public class WorkspaceRepositoryListController {
     @GetMapping("/repositories")
     @Operation(
             summary = "List repositories monitored by a workspace",
-            description = "Workspace admins can list every monitored repository. Members can list the repositories"
-                    + " that every current workspace member can read on the provider.")
+            description = "Workspace admins can list every monitored repository. Members can list a repository when"
+                    + " Hephaestus confirms that every current member can read it on the provider.")
     @ApiResponse(
             responseCode = "200",
             description = "Repository list",

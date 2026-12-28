@@ -40,8 +40,8 @@ public class TeamController {
             summary = "List teams",
             description = "Workspace admins can list all teams. The team list for members omits hidden teams and their"
                     + " subteams. Members see a secret team only when they are in it. A private group is not a secret"
-                    + " team. Members see repositories and repository labels when every current workspace member can"
-                    + " read the repository on the provider.")
+                    + " team. Members see a repository and its labels when Hephaestus confirms that every current"
+                    + " member can read it on the provider.")
     public ResponseEntity<List<TeamInfoDTO>> getAllTeams(WorkspaceContext workspaceContext) {
         log.debug("Listing teams: workspaceId={}", workspaceContext.id());
         return ResponseEntity.ok(teamService.getAllTeams(workspaceContext.id()));
