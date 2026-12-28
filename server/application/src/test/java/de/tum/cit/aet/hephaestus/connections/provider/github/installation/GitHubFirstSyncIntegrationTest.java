@@ -500,8 +500,7 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private void startServer(WorkspaceProvisioningHook... hooks) {
-        new WorkspaceStartupListener(activation, new TaskExecutorAdapter(new SyncTaskExecutor()), List.of(hooks))
-                .onApplicationReady();
+        new WorkspaceStartupListener(activation, monitoringExecutor, List.of(hooks)).onApplicationReady();
     }
 
     /** GitHub lists the one installation. */
