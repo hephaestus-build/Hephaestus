@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doReturn;
@@ -988,6 +989,16 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         var stored = feedback.findById(piece.getId()).orElseThrow();
         assertThat(stored.getSeenAt()).isNull();
         assertThat(stored.getDeliveredAt()).isNull();
+        webTestClient
+                .post()
+                .uri(
+                        "/workspaces/{slug}/practices/feedback/practice-page/{id}/read",
+                        workspace.getWorkspaceSlug(),
+                        piece.getId())
+                .headers(headers -> headers.setBearerAuth(token))
+                .exchange()
+                .expectStatus()
+                .isNotFound();
     }
 
     @Test
