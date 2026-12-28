@@ -40,6 +40,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.JsonNode;
 
 @SandboxRoute
 @RestController
@@ -75,7 +76,7 @@ public class ReviewAnswersController {
     @PutMapping("/results/{practice}")
     @ReadsContext
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void save(SandboxRun run, @PathVariable String practice, @Valid @RequestBody Answer.End request) {
+    public void save(SandboxRun run, @PathVariable String practice, @RequestBody JsonNode request) {
         checked(run, Request.STAGE, identity -> {
             answers.save(identity, practice, request, () -> requireAuthority(run));
             return null;

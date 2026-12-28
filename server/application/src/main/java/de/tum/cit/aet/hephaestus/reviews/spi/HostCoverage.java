@@ -5,6 +5,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
+import tools.jackson.databind.JsonNode;
 
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record HostCoverage(
@@ -17,7 +18,7 @@ public record HostCoverage(
         @Schema(hidden = true) @Nullable Boolean scopeRequired,
         @Schema(hidden = true) @Nullable DiffReviewScope scope,
         @Schema(hidden = true) @Nullable Map<String, String> workflows,
-        @Schema(hidden = true) @Nullable Map<String, String> sourcesRead)
+        @Schema(hidden = true) @Nullable Map<String, JsonNode> sourcesRead)
         implements ResultCoverage {
     public HostCoverage(
             boolean complete,

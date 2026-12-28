@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.reviews.trace;
 
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.contract.WorkflowMetaDTO.PhaseDTO;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultSourceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.ResultListDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewContentStates;
@@ -11,17 +10,26 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewLivePracticeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepContent;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepQuery;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.FollowedItemTraceDTO;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallDTO;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallDTO.ContentState;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallDetailDTO;
+import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallDetailDTO.AskedDTO;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallDetailDTO.FailureDTO;
+import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallDetailDTO.LogLineDTO;
+import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallDetailDTO.PartDTO;
+import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallDetailDTO.PlaceDTO;
+import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallDetailDTO.ReadSourceDTO;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallDetailDTO.RefusedAnswerDTO;
+import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallDetailDTO.ToolCallDTO;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallsDTO;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -32,6 +40,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.JsonNodeFactory;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * The steps of a review for staff, on the page and over MCP, and for the person whose work it reviews. This service
@@ -81,7 +90,7 @@ public class ReviewStepsService {
                 ReviewContentState.SHOWN,
                 stillShown
                         ? found.stream()
-                                .map(step -> row(step, contents(step, Set.of()), phase(step, workflows)))
+                                .map(step -> row(step, contents(step, Set.of())))
                                 .toList()
                         : List.of(),
                 stillShown ? workflows : List.of());
@@ -111,16 +120,58 @@ public class ReviewStepsService {
                 review, () -> steps.one(workspaceId, reviewId, stepId).orElse(null));
         if (step == null || contentState(workspaceId, review) != ReviewContentState.SHOWN) throw unknown(stepId);
         var contents = contents(step, mayOpen(workspaceId, review, List.of(step)));
-        var content = contents == ContentState.KEPT ? data(step) : JsonNodeFactory.instance.missingNode();
+        var content = contents == ContentState.KEPT
+                ? visiblePlaces(workspaceId, step)
+                : JsonNodeFactory.instance.missingNode();
         var failure = content.path("failure");
         var reason = step.failureReason();
+        var asked = content.path("asked");
         return new ReviewCallDetailDTO(
                 row(step, contents),
+                asked.isObject()
+                        ? new AskedDTO(
+                                asked.path("prompt").asString(),
+                                asked.get("data"),
+                                asked.path("parts")
+                                        .valueStream()
+                                        .map(part -> new PartDTO(
+                                                part.path("title").asString(),
+                                                strings(part.path("sources")),
+                                                strings(part.path("paths")),
+                                                part.path("characters").asLong()))
+                                        .toList(),
+                                asked.path("truncated").asBoolean(),
+                                asked.has("decides") ? asked.path("decides").asBoolean() : null)
+                        : null,
+                content.path("did")
+                        .valueStream()
+                        .map(tool -> new ToolCallDTO(
+                                tool.path("at").asLong(),
+                                tool.path("tool").asString(),
+                                tool.path("on").asString(),
+                                tool.path("result").asString()))
+                        .toList(),
                 content.get("answer"),
+                content.path("places")
+                        .valueStream()
+                        .filter(ReviewStepContent::isPlace)
+                        .map(place -> new PlaceDTO(
+                                place.path("path").asString(),
+                                place.path("line").asInt(),
+                                place.path("endLine").asInt(),
+                                place.path("quote").asString(),
+                                place.path("source").asString(),
+                                place.path("removed").isBoolean()
+                                        ? place.path("removed").asBoolean()
+                                        : null,
+                                place.path("label").asString(null),
+                                place.path("added").asBoolean(),
+                                origin(place)))
+                        .toList(),
                 content.path("refused")
                         .valueStream()
                         .map(entry -> new RefusedAnswerDTO(
-                                entry.get("answer"), entry.path("reason").asString()))
+                                entry.path("at").asLong(), entry.get("answer"), strings(entry.path("reasons"))))
                         .toList(),
                 reason == null || failure.isMissingNode()
                         ? null
@@ -128,7 +179,55 @@ public class ReviewStepsService {
                                 reason,
                                 failure.path("message").asString(),
                                 failure.path("at").asString(null)),
-                content.path("log").valueStream().map(JsonNode::asString).toList());
+                content.path("log")
+                        .valueStream()
+                        .map(line -> new LogLineDTO(
+                                line.path("at").asLong(), line.path("text").asString()))
+                        .toList(),
+                content.path("read").properties().stream()
+                        .map(entry -> new ReadSourceDTO(
+                                entry.getKey(),
+                                entry.getValue().path("state").asString(),
+                                entry.getValue().path("leftOut").asString(null),
+                                strings(entry.getValue().path("gaps"))))
+                        .toList());
+    }
+
+    private JsonNode visiblePlaces(long workspaceId, ReviewStepView step) {
+        var kept = data(step).deepCopy();
+        var places = new ArrayList<ObjectNode>();
+        collectOrigins(kept.path("answer"), places);
+        collectOrigins(kept.path("places"), places);
+        collectOrigins(kept.path("refused"), places);
+        Set<UUID> candidates = new HashSet<>();
+        for (var place : places) {
+            var id = origin(place);
+            if (id != null) candidates.add(id);
+        }
+        var visible = steps.visibleOrigins(workspaceId, step.id(), candidates);
+        for (var place : places) {
+            var id = origin(place);
+            if (id == null || !visible.contains(id)) place.remove("from");
+        }
+        return kept;
+    }
+
+    private static void collectOrigins(JsonNode value, List<ObjectNode> places) {
+        if (value instanceof ObjectNode object && object.has("from") && ReviewStepContent.isPlace(object))
+            places.add(object);
+        else if (value.isArray() || value.isObject()) value.forEach(child -> collectOrigins(child, places));
+    }
+
+    private static @Nullable UUID origin(JsonNode place) {
+        try {
+            return UUID.fromString(place.path("from").asString(""));
+        } catch (IllegalArgumentException invalid) {
+            return null;
+        }
+    }
+
+    private static List<String> strings(JsonNode list) {
+        return list.valueStream().map(JsonNode::asString).toList();
     }
 
     private static EntityNotFoundException unknown(UUID stepId) {
@@ -159,42 +258,33 @@ public class ReviewStepsService {
     }
 
     private static ReviewCallDTO row(ReviewStepView step, ContentState contents) {
-        return row(
-                step,
-                contents,
-                contents == ContentState.KEPT ? data(step).path("phase").asString(null) : null);
-    }
-
-    private static ReviewCallDTO row(ReviewStepView step, ContentState contents, @Nullable String phase) {
-        var data = data(step);
+        boolean open = contents == ContentState.KEPT;
         return new ReviewCallDTO(
                 step.id(),
+                open ? step.key() : null,
+                open ? step.input() : null,
                 step.parentId(),
+                open ? step.attempt() : null,
                 step.kind(),
                 step.practiceSlug(),
-                phase,
-                contents == ContentState.KEPT ? data.path("label").asString(null) : null,
+                step.phase(),
+                open ? step.branch() : null,
+                open ? data(step).path("label").asString(null) : null,
                 step.state(),
                 step.model(),
+                open ? step.modelName() : null,
+                step.effort(),
+                step.askedAt(),
                 step.startedAt(),
                 step.endedAt(),
-                step.inputTokens(),
-                step.outputTokens(),
+                open ? step.modelCalls() : null,
+                open ? step.inputTokens() : null,
+                open ? step.cachedTokens() : null,
+                open ? step.outputTokens() : null,
+                open ? step.cost() : null,
+                open ? step.refusedAnswers() : null,
                 step.failureReason(),
                 contents);
-    }
-
-    private static @Nullable String phase(ReviewStepView step, List<ReviewCallsDTO.WorkflowDTO> workflows) {
-        String stored = data(step).path("phase").asString(null);
-        if (stored == null) return null;
-        return workflows.stream()
-                .filter(workflow ->
-                        workflow.practiceSlug() == null || Objects.equals(workflow.practiceSlug(), step.practiceSlug()))
-                .flatMap(workflow -> workflow.meta().phases().stream())
-                .map(PhaseDTO::title)
-                .filter(stored::equals)
-                .findFirst()
-                .orElse(null);
     }
 
     private static JsonNode data(ReviewStepView step) {

@@ -342,7 +342,7 @@ final class ReviewSandboxStub implements SandboxClaims {
         var scan = files;
         beforeStart.run();
         for (var practice : input.path("practices")) {
-            String slug = practice.path("slug").asString();
+            String slug = practice.path("key").asString();
             if (loss.compareAndSet(Loss.AFTER_FIRST_START, null)) {
                 handOn(base, token, "SERVER_UNAVAILABLE");
                 return Loss.AFTER_FIRST_START;
@@ -353,24 +353,34 @@ final class ReviewSandboxStub implements SandboxClaims {
                 put(base + "/review/results/" + slug, token, failure);
                 continue;
             }
-            if (!practice.path("models").isEmpty() && workspace.containsKey(SandboxLayout.PROVIDER_CONFIG_FILENAME)) {
+            if (workspace.containsKey(SandboxLayout.PROVIDER_CONFIG_FILENAME)) {
+                var callBase = base + "/review/calls";
+                var root = mapper.createObjectNode()
+                        .put("key", callDigest("workflow:" + slug))
+                        .put("input", callDigest("workflow input:" + slug))
+                        .put("kind", "WORKFLOW")
+                        .put("practice", slug);
+                String parent =
+                        mapper.readTree(post(callBase, token, root)).path("id").asString();
+                put(callBase + "/" + parent + "/start", token, mapper.createObjectNode());
                 var call = mapper.createObjectNode()
-                        .put("key", ProvenanceDigest.sha256Hex(slug.getBytes(StandardCharsets.UTF_8)))
+                        .put("key", callDigest("agent:" + slug))
+                        .put("input", callDigest("agent input:" + slug))
                         .put("kind", "AGENT")
+                        .put("parent", parent)
                         .put("practice", slug)
                         .put("model", "strong");
-                var started = mapper.readTree(post(base + "/review/calls", token, call));
+                var started = mapper.readTree(post(callBase, token, call));
                 String id = started.path("id").asString();
                 if (!started.has("answer")) {
+                    put(callBase + "/" + id + "/start", token, mapper.createObjectNode());
                     var session = new HashMap<>(token);
                     session.put("X-Agent-Practice", slug);
                     session.put("X-Agent-Step", id);
                     complete(proxy, session, slug);
-                    put(
-                            base + "/review/calls/" + id,
-                            token,
-                            mapper.createObjectNode().put("answer", "Measured"));
+                    put(callBase + "/" + id, token, mapper.createObjectNode().put("answer", "Measured"));
                 }
+                put(callBase + "/" + parent, token, mapper.createObjectNode().putNull("answer"));
             }
             ObjectNode fixture;
             if (scan == null) fixture = judge(manifest, workspace);
@@ -388,7 +398,7 @@ final class ReviewSandboxStub implements SandboxClaims {
             var end = (ObjectNode) mapper.valueToTree(answer.end());
             var read = end.withObject("read");
             for (var source : practice.path("sources"))
-                read.put(source.path("kind").asString(), "WHOLE");
+                read.putObject(source.path("kind").asString()).put("state", "WHOLE");
             put(base + "/review/results/" + slug, token, end);
             if (loss.compareAndSet(Loss.AFTER_FIRST_STAGE, null)) return Loss.AFTER_FIRST_STAGE;
             if (loss.compareAndSet(Loss.AFTER_FIRST_STAGE_AT_DEADLINE, null)) {
@@ -403,6 +413,10 @@ final class ReviewSandboxStub implements SandboxClaims {
         }
         post(base + "/review/end", token, mapper.createObjectNode());
         return null;
+    }
+
+    private static String callDigest(String value) {
+        return ProvenanceDigest.sha256Hex(value.getBytes(StandardCharsets.UTF_8));
     }
 
     private void handOn(String base, Map<String, String> token, String cause) throws IOException, InterruptedException {
@@ -615,7 +629,12 @@ final class ReviewSandboxStub implements SandboxClaims {
                 .atMost(Duration.ofSeconds(30))
                 .until(() -> http.send(sent, HttpResponse.BodyHandlers.ofByteArray()), answer -> !isBusy(answer));
         String text = new String(response.body(), StandardCharsets.UTF_8);
-        calls.add(new Call(url.substring(url.lastIndexOf('/') + 1), response.statusCode(), text));
+        String path = url.endsWith("/review/end")
+                ? "review/end"
+                : url.contains("/review/results/")
+                        ? url.substring(url.lastIndexOf("/results/") + 1)
+                        : url.substring(url.lastIndexOf('/') + 1);
+        calls.add(new Call(path, response.statusCode(), text));
         if (response.statusCode() == 409) throw new RunEnded(url + " answered " + text);
         if (response.statusCode() != 200 && response.statusCode() != 204)
             throw new IllegalStateException(url + " answered " + response + ": " + text);

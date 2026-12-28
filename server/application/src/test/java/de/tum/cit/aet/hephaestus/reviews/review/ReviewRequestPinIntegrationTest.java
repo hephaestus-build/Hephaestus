@@ -457,7 +457,10 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
     }
 
     private long workflowPackage(long workspace, String slug, List<String> models) {
-        var meta = json.writeValueAsString(Map.of("name", "Hand-off", "phases", List.of(), "models", models));
+        var fields = json.createObjectNode().put("name", "Hand-off");
+        fields.putArray("phases");
+        if (models.isEmpty()) fields.putArray("models");
+        var meta = json.writeValueAsString(fields);
         return packages.save(
                 workspace,
                 slug,

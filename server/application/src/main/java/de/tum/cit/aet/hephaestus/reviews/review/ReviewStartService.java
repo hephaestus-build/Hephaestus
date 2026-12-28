@@ -67,7 +67,7 @@ public class ReviewStartService implements ReviewStart {
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean compose(long workspaceId, UUID reviewId) {
         var review = reviews.lockByIdAndWorkspaceId(reviewId, workspaceId).orElseThrow();
-        if (!review.getStatus().isTerminal()) return startLocked(review);
+        if (!review.getStatus().isTerminal()) return !review.isCancelRequested() && review.start(clock.instant());
         return (review.getStatus() == ReviewStatus.COMPLETE || review.getStatus() == ReviewStatus.PARTIAL)
                 && !review.isCancelRequested()
                 && repairs.pending(workspaceId, reviewId);

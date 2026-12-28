@@ -82,14 +82,26 @@ class ReviewStepsServiceTest extends BaseUnitTest {
         var kept = new ReviewStepView(
                 call,
                 UUID.randomUUID(),
+                "a".repeat(64),
+                "b".repeat(64),
+                1,
                 null,
                 ReviewStepKind.WORKFLOW,
+                null,
+                null,
+                "2.1",
+                null,
                 null,
                 null,
                 ReviewStepView.State.SUCCEEDED,
                 Instant.now(),
                 Instant.now(),
+                Instant.now(),
                 0,
+                0,
+                0,
+                0,
+                null,
                 0,
                 null,
                 content);
@@ -101,6 +113,11 @@ class ReviewStepsServiceTest extends BaseUnitTest {
         var opened = service.one(1L, id, call, 2L);
         assertThat(opened.call().contentState()).isEqualTo(ContentState.HIDDEN);
         assertThat(opened.call().label()).isNull();
+        assertThat(opened.call().key()).isNull();
+        assertThat(opened.call().input()).isNull();
+        assertThat(opened.call().attempt()).isNull();
+        assertThat(opened.call().branch()).isNull();
+        assertThat(opened.call().modelCalls()).isNull();
         assertThat(opened.answer()).isNull();
         assertThat(service.ofReview(1L, id, 2L).calls()).containsExactly(opened.call());
     }
@@ -155,14 +172,26 @@ class ReviewStepsServiceTest extends BaseUnitTest {
         return new ReviewStepView(
                 UUID.randomUUID(),
                 UUID.randomUUID(),
+                "a".repeat(64),
+                "b".repeat(64),
+                0,
                 null,
                 ReviewStepKind.WORKFLOW,
+                null,
+                null,
+                null,
+                null,
                 null,
                 null,
                 ReviewStepView.State.RUNNING,
                 Instant.now(),
                 null,
+                null,
                 0,
+                0,
+                0,
+                0,
+                null,
                 0,
                 null,
                 null);

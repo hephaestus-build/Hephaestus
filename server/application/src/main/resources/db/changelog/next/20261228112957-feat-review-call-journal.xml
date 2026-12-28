@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798457397461-1" author="hephaestus">
+        <comment>Replace the journal of the review engine. The run lifecycle ends old attempts, and model usage receipts keep their history.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+
+-- Receipts keep their original identifiers and charges when the journal is cleared.
+TRUNCATE TABLE public.review_step;
+
+-- Keep the job foreign key: a purged job owns no journal. The matching index of the key
+-- also supports retention and deletion by job. The second unique key is the parent FK target.
+ALTER TABLE public.review_step
+    DROP CONSTRAINT uk_review_step_path,
+    DROP CONSTRAINT ck_review_step_path,
+    DROP CONSTRAINT ck_review_step_kind,
+    DROP CONSTRAINT ck_review_step_status,
+    DROP CONSTRAINT ck_review_step_end,
+    DROP CONSTRAINT ck_review_step_reason,
+    DROP CONSTRAINT ck_review_step_lost_calls,
+    DROP COLUMN path,
+    DROP COLUMN workflow_digest,
+    DROP COLUMN lost_calls,
+    ADD COLUMN call_key varchar(64) NOT NULL,
+    ADD COLUMN parent_id uuid,
+    ADD COLUMN reader_id uuid,
+    ADD COLUMN practice_id bigint,
+    ADD COLUMN phase varchar(128),
+    ADD COLUMN branch varchar(255),
+    ADD COLUMN model varchar(6),
+    ADD COLUMN effort varchar(6),
+    ADD COLUMN asked_at timestamptz NOT NULL,
+    ALTER COLUMN started_at DROP NOT NULL,
+    ADD CONSTRAINT uk_review_step_key UNIQUE (job_id, workspace_id, evidence_copy_id, call_key),
+    ADD CONSTRAINT uk_review_step_parent UNIQUE (job_id, workspace_id, evidence_copy_id, id),
+    ADD CONSTRAINT sfk_review_step_parent FOREIGN KEY (job_id, workspace_id, evidence_copy_id, parent_id)
+        REFERENCES public.review_step (job_id, workspace_id, evidence_copy_id, id) ON DELETE CASCADE,
+    ADD CONSTRAINT sfk_review_step_practice FOREIGN KEY (practice_id, workspace_id)
+        REFERENCES public.practice (id, workspace_id) ON DELETE SET NULL (practice_id),
+    ADD CONSTRAINT ck_review_step_reader CHECK (
+        reader_id IS NULL OR (practice_id IS NULL AND parent_id IS NULL AND kind = 'AGENT')),
+    ADD CONSTRAINT ck_review_step_parent CHECK (parent_id IS DISTINCT FROM id),
+    ADD CONSTRAINT ck_review_step_key CHECK (call_key ~ '^[0-9a-f]{64}$'),
+    ADD CONSTRAINT ck_review_step_input CHECK (input_digest ~ '^[0-9a-f]{64}$'),
+    ADD CONSTRAINT ck_review_step_kind CHECK (kind IN ('WORKFLOW', 'AGENT') AND (kind = 'AGENT') = (model IS NOT NULL)),
+    ADD CONSTRAINT ck_review_step_branch CHECK (branch ~ '^[0-9]+[.][0-9]+(/[0-9]+[.][0-9]+)*$'),
+    ADD CONSTRAINT ck_review_step_status CHECK (status IN ('RUNNING', 'SUCCEEDED', 'FAILED', 'STOPPED')),
+    ADD CONSTRAINT ck_review_step_end CHECK (
+        (status = 'RUNNING') = (ended_at IS NULL)
+        AND (status IN ('FAILED', 'STOPPED')) = (reason IS NOT NULL)),
+    ADD CONSTRAINT ck_review_step_reason CHECK (
+      reason IN ('NOT_CAPTURED', 'NOT_READ', 'NO_ACCESS', 'MODEL_FAILED', 'TIME', 'BUDGET', 'LIMIT', 'WORKFLOW_FAILED', 'PROVIDER_AWAY', 'INTERRUPTED')),
+    ADD CONSTRAINT ck_review_step_model CHECK (model IS NULL OR model IN ('QUICK', 'STRONG')),
+    ADD CONSTRAINT ck_review_step_effort CHECK (effort IS NULL OR (model IS NOT NULL AND effort IN ('LOW', 'MEDIUM', 'HIGH')));
+
+-- Finds children during parent deletion without scanning every other call of the job.
+CREATE INDEX idx_review_step_parent ON public.review_step (job_id, workspace_id, evidence_copy_id, parent_id)
+    WHERE parent_id IS NOT NULL;
+
+-- Lets practice removal find the rows whose practice reference it clears.
+CREATE INDEX idx_review_step_practice ON public.review_step (practice_id, workspace_id)
+    WHERE practice_id IS NOT NULL;
+
+-- These rows are excluded from readers until the feedback path owns deletion of its journal rows.
+COMMENT ON COLUMN public.review_step.reader_id IS
+    'Private feedback reader. Reviews must delete the row when feedback or its reader is removed.';
+
+CREATE INDEX idx_review_step_reader ON public.review_step (reader_id, workspace_id)
+    WHERE reader_id IS NOT NULL;
+
+-- An earlier attempt may have left calls open even though the last one ended for another reason.
+CREATE FUNCTION public.close_review_steps(p_workspace bigint, p_job uuid) RETURNS bigint
+    LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+    WITH closed AS (
+        UPDATE public.review_step s SET status='STOPPED', ended_at=j.completed_at,
+            reason=CASE WHEN s.job_attempt <> j.attempt OR s.run_id <> j.run_id THEN 'INTERRUPTED'
+                        WHEN j.status='TIMED_OUT' THEN 'TIME'
+                        WHEN j.outcome='PROVIDER_UNAVAILABLE' THEN 'PROVIDER_AWAY'
+                        ELSE 'INTERRUPTED' END
+        FROM public.review_job j
+        WHERE s.workspace_id=p_workspace AND s.job_id=p_job AND j.id=s.job_id AND j.workspace_id=s.workspace_id
+          AND s.status='RUNNING' AND j.status NOT IN ('QUEUED','RUNNING') AND j.completed_at IS NOT NULL
+          AND coalesce(public.current_owner_workspace(), p_workspace) = p_workspace
+        RETURNING 1
+    ) SELECT count(*) FROM closed
+$$;
+REVOKE ALL ON FUNCTION public.close_review_steps(bigint, uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.close_review_steps(bigint, uuid) TO hephaestus_app;
+
+-- A queued call has no start time. Its retention clock begins when it was asked.
+CREATE OR REPLACE FUNCTION public.expire_review_steps(p_cutoff timestamp with time zone, p_limit integer) RETURNS bigint
+    LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+    WITH due AS (
+        SELECT s.id FROM public.review_step s
+        JOIN public.review_job j ON j.id = s.job_id AND j.workspace_id = s.workspace_id
+        LEFT JOIN public.person_evidence_copy c ON c.id = s.evidence_copy_id AND c.workspace_id = s.workspace_id
+            AND c.job_id = s.job_id AND c.state = 'READY'
+        WHERE s.content IS NOT NULL AND CASE
+            WHEN j.admission_digest IS NOT NULL OR j.status NOT IN ('QUEUED', 'RUNNING') THEN
+                coalesce(j.completed_at, s.started_at, s.asked_at) < p_cutoff
+                OR c.payload->>'dependencies' IS DISTINCT FROM 'COMPLETE'
+            ELSE coalesce(s.started_at, s.asked_at) < p_cutoff
+                AND coalesce((c.payload->'copy'->>'expiresAt')::timestamptz <= now(), true)
+            END
+        LIMIT p_limit FOR UPDATE OF s SKIP LOCKED
+    ), cleared AS (
+        UPDATE public.review_step s SET content = NULL FROM due WHERE s.id = due.id RETURNING 1
+    ) SELECT count(*) FROM cleared
+$$;
+
+        ]]></sql>
+        <rollback><stop>Restore the backup made before the review engine switch.</stop></rollback>
+    </changeSet>
+    <changeSet id="1798457397461-2" author="hephaestus" runInTransaction="false">
+        <sql>DROP INDEX CONCURRENTLY IF EXISTS public.idx_usage_review_journal_call</sql>
+        <sql><![CDATA[
+-- Reads cost, model and token counts using the journal call. The ledger deliberately has
+-- no journal FK: a receipt keeps its charge even when erasure removes the call.
+CREATE INDEX CONCURRENTLY idx_usage_review_journal_call ON public.llm_usage_event (workspace_id, source_id, review_step_id)
+    WHERE review_step_id IS NOT NULL;
+        ]]></sql>
+        <rollback><sql>DROP INDEX CONCURRENTLY IF EXISTS public.idx_usage_review_journal_call</sql></rollback>
+    </changeSet>
+</databaseChangeLog>

@@ -37,11 +37,39 @@ class ReviewStepControllerTest extends BaseUnitTest {
         var id = UUID.randomUUID();
         when(steps.begin(eq(fence), any()))
                 .thenReturn(new ReviewSteps.Begun(
-                        id, new ReviewSteps.Answer(json.readTree("null"), List.of("scm.pull-request.diff"))));
+                        id, new ReviewSteps.Answer(json.readTree("null"), List.of("scm.pull-request.diff"), 12)));
         var begun = routes.begin(
-                run, json.createObjectNode().put("kind", "WORKFLOW").put("key", "a".repeat(64)));
+                run,
+                json.createObjectNode()
+                        .put("kind", "WORKFLOW")
+                        .put("key", "a".repeat(64))
+                        .put("input", "b".repeat(64)));
         assertThat(json.writeValueAsString(begun))
                 .contains("\"value\":null", "\"searched\":[\"scm.pull-request.diff\"]");
+    }
+
+    @Test
+    void shouldAcceptTheWireModelAndEffortAndStartTheCall() {
+        when(run.kind()).thenReturn(AgentRunKind.REVIEW);
+        when(run.fence()).thenReturn(fence);
+        var id = UUID.randomUUID();
+        when(steps.begin(eq(fence), any())).thenReturn(new ReviewSteps.Begun(id, null));
+        routes.begin(
+                run,
+                json.createObjectNode()
+                        .put("kind", "AGENT")
+                        .put("key", "a".repeat(64))
+                        .put("input", "b".repeat(64))
+                        .put("practice", "work")
+                        .put("model", "quick")
+                        .put("effort", "high"));
+
+        var call = ArgumentCaptor.forClass(ReviewSteps.Begin.class);
+        verify(steps).begin(eq(fence), call.capture());
+        assertThat(call.getValue().model()).isEqualTo(ReviewStepView.Model.QUICK);
+        assertThat(call.getValue().effort()).isEqualTo(ReviewStepView.Effort.HIGH);
+        routes.start(run, id);
+        verify(steps).start(fence, id);
     }
 
     @ParameterizedTest
@@ -50,6 +78,8 @@ class ReviewStepControllerTest extends BaseUnitTest {
                 "{}",
                 "{\"answer\":null,\"failure\":{}}",
                 "{\"failure\":{\"reason\":\"UNKNOWN\"}}",
+                "{\"failure\":{\"reason\":\"PROVIDER_AWAY\",\"message\":\"No provider\"}}",
+                "{\"failure\":{\"reason\":\"INTERRUPTED\",\"message\":\"Interrupted\"}}",
                 "{\"answer\":1,\"searched\":[{}]}"
             })
     void shouldRefuseAnInvalidEnd(String body) {
@@ -62,13 +92,39 @@ class ReviewStepControllerTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldKeepTheListedChangeAndRefuseTheStateForOtherSources() {
+        when(run.kind()).thenReturn(AgentRunKind.REVIEW);
+        when(run.fence()).thenReturn(fence);
+        var id = UUID.randomUUID();
+        var body = json.readTree("""
+                {"answer":null,"read":{"scm.pull-request.diff":{"state":"LISTED"}}}
+                """);
+        routes.end(run, id, body);
+        var end = ArgumentCaptor.forClass(ReviewSteps.Finish.class);
+        verify(steps).end(eq(fence), eq(id), end.capture());
+        assertThat(end.getValue()
+                        .content()
+                        .path("read")
+                        .path("scm.pull-request.diff")
+                        .path("state")
+                        .asString())
+                .isEqualTo("LISTED");
+        assertThatThrownBy(() -> routes.end(run, id, json.readTree("""
+                {"answer":null,"read":{"docs.document.core":{"state":"LISTED"}}}
+                """)))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT));
+    }
+
+    @Test
     void shouldMaskAnswersBeforeTheyReachTheJournal() {
         when(run.kind()).thenReturn(AgentRunKind.REVIEW);
         when(run.fence()).thenReturn(fence);
         var id = UUID.randomUUID();
         String key = "ghp_" + "aB12".repeat(9);
         var body = json.createObjectNode().put("answer", key);
-        body.putArray("refused").addObject().put("answer", key).put("reason", key);
+        body.putArray("refused").addObject().put("at", 1).put("answer", key).put("reason", key);
         routes.end(run, id, body);
         var end = ArgumentCaptor.forClass(ReviewSteps.Finish.class);
         verify(steps).end(eq(fence), eq(id), end.capture());

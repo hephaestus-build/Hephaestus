@@ -57,6 +57,7 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
         var first = agent(root);
         assertThat(first.answer()).isNull();
         assertThat(agent(root).id()).isEqualTo(first.id());
+        journal.start(fence(), first.id());
         end(first.id(), "one");
         end(first.id(), "one");
 
@@ -67,6 +68,7 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
         var reused = agent(root);
         assertThat(reused.id()).isEqualTo(first.id());
         assertThat(Objects.requireNonNull(reused.answer()).value().asString()).isEqualTo("one");
+        journal.start(fence(), reused.id());
         end(reused.id(), "two");
         assertThat(Objects.requireNonNull(agent(root).answer()).value().asString())
                 .isEqualTo("two");
@@ -82,6 +84,7 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
     void shouldRefuseToReturnOrStoreAnAnswerAfterNoAi() {
         var root = root();
         var agent = agent(root);
+        journal.start(fence(), agent.id());
         end(agent.id(), "a private quote");
         jdbc.update(
                 "UPDATE account SET ai_choice='NO_AI', ai_choice_at=now() WHERE id=?",
@@ -98,15 +101,16 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
     @Test
     void shouldKeepTheFullLogAcrossDuplicateWritesAndRefuseAnEdit() {
         var root = root();
-        journal.log(fence(), root, JSON.readTree("[\"one\"]"));
-        journal.log(fence(), root, JSON.readTree("[\"one\",\"two\"]"));
-        journal.log(fence(), root, JSON.readTree("[\"one\"]"));
-        assertThatThrownBy(() -> journal.log(fence(), root, JSON.readTree("[\"different\"]")))
+        journal.log(fence(), root, JSON.readTree("[{\"at\":1,\"text\":\"one\"}]"));
+        journal.log(fence(), root, JSON.readTree("[{\"at\":1,\"text\":\"one\"},{\"at\":2,\"text\":\"two\"}]"));
+        journal.log(fence(), root, JSON.readTree("[{\"at\":1,\"text\":\"one\"}]"));
+        assertThatThrownBy(() -> journal.log(fence(), root, JSON.readTree("[{\"at\":1,\"text\":\"different\"}]")))
                 .isInstanceOfSatisfying(
                         ResponseStatusException.class,
                         failure -> assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT));
         assertThat(PostgreSQLTestContainer.ownerJdbc()
-                        .queryForObject("SELECT content->'log'->>1 FROM review_step WHERE id=?", String.class, root))
+                        .queryForObject(
+                                "SELECT content->'log'->1->>'text' FROM review_step WHERE id=?", String.class, root))
                 .isEqualTo("two");
     }
 
@@ -123,11 +127,15 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
     private ReviewSteps.Begin rootCall() {
         return new ReviewSteps.Begin(
                 CanonicalDigest.sha256Hex("root"),
+                CanonicalDigest.sha256Hex("review inputs"),
                 null,
                 ReviewStepKind.WORKFLOW,
                 null,
                 null,
+                null,
                 pending.scenario().practice().getSlug(),
+                null,
+                null,
                 null);
     }
 
@@ -140,12 +148,16 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
                 fence(),
                 new ReviewSteps.Begin(
                         CanonicalDigest.sha256Hex("agent"),
+                        CanonicalDigest.sha256Hex("agent inputs"),
                         root,
                         ReviewStepKind.AGENT,
-                        "Read",
+                        null,
+                        null,
                         "Read the work",
                         pending.scenario().practice().getSlug(),
-                        ReviewStepView.Model.STRONG));
+                        ReviewStepView.Model.STRONG,
+                        ReviewStepView.Effort.MEDIUM,
+                        null));
     }
 
     private void end(UUID call, String answer) {

@@ -70,6 +70,7 @@ public class ReviewJobLifecycleService {
         var fresh = jobRepository.findByIdAndWorkspaceId(jobId, workspaceId).orElseThrow();
         // The run ends with its job; its holder's next fenced write then changes nothing.
         runs.cancel(fresh.run());
+        jobRepository.closeCalls(workspaceId, jobId);
         jobTelemetry.terminal(fresh, ReviewJobStatus.CANCELLED, ReviewJobTelemetry.age(fresh));
         return fresh;
     }

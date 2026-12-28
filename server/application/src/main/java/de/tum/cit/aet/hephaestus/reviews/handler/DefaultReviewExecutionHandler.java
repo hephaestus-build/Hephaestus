@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.reviews.handler.spi.PreparedJobInputs;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.reviews.review.SavedTrialInputs;
+import de.tum.cit.aet.hephaestus.reviews.review.admission.CapturedEvidence;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
@@ -124,10 +125,10 @@ public class DefaultReviewExecutionHandler {
         var occasion = review.occasion();
         boolean saved = review.kind() == ReviewKind.TRIAL && assignments.savedTrial(job);
         Instant expiresAt = saved ? assignments.checkSavedTrial(job) : review.evidenceExpiresAt();
-        boolean hasStaged = assignments.hasStaged(job);
+        boolean hasAnswer = copies.holdsAnswer(job);
         // A kept result belongs to this copy even when the provider has moved on. The claim has already verified
         // access, and reuse verifies the writers of the copy before it restores their words.
-        if (hasStaged) {
+        if (hasAnswer) {
             var kept = copies.reuse(job, review, pinned, expiresAt);
             if (kept.isPresent()) return kept(job, review.id(), kept.orElseThrow(), refused.values());
             if (admission.restartAfterCopyLoss(
@@ -145,7 +146,7 @@ public class DefaultReviewExecutionHandler {
             if (readable.isEmpty()) return withoutCapture(job, review.id(), consentWithheld(refused.values(), pinned));
             snapshot = readable.orElseThrow();
         }
-        if (!hasStaged) {
+        if (!hasAnswer) {
             var kept = copies.reuse(job, review, pinned, expiresAt);
             if (kept.isPresent()) return kept(job, review.id(), kept.orElseThrow(), refused.values());
         }
@@ -254,7 +255,13 @@ public class DefaultReviewExecutionHandler {
                     captureDecisions.add(new ReviewCaptureDecision(
                             assignment.practice().practiceId(),
                             decision.ready() ? ReviewPracticeStatus.READY : ReviewPracticeStatus.WITHHELD,
-                            decision.ready() ? null : ReviewStopReason.READINESS_REFUSED.name(),
+                            decision.ready()
+                                    ? null
+                                    : decision.sourceChecks().stream()
+                                                    .anyMatch(check -> check.reasonCodes()
+                                                            .contains(SourceReadinessReason.SOURCE_INCOMPLETE))
+                                            ? ReviewStopReason.EVIDENCE_NOT_READ.name()
+                                            : ReviewStopReason.READINESS_REFUSED.name(),
                             captureFacts(
                                     decision,
                                     checks.get(decision.practiceSlug()),
@@ -511,7 +518,9 @@ public class DefaultReviewExecutionHandler {
                                     default -> {}
                                 }
                             }
-                        } else if (read.need() == ReadNeed.COMPLETE && !available.readsAsComplete())
+                        } else if (read.need() == ReadNeed.COMPLETE
+                                && !available.readsAsComplete()
+                                && CapturedEvidence.entriesCutOff(available))
                             missing.add(SourceReadinessReason.SOURCE_INCOMPLETE);
                     }
                     return new SourceReadinessCheck(

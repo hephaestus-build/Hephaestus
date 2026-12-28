@@ -43,6 +43,8 @@ public class ScmCitationVerifier implements CitationVerifier {
     /** A string inside one check run of a record: the record path, then the run's index. */
     private static final Pattern CHECK_RUN_POINTER = Pattern.compile("([^#]+)#/head_check_runs/runs/(\\d+)(?:/.*)?");
 
+    private static final String PATCH = PullRequestContentSource.CHANGE_FILE + "#/diff";
+
     private final ObjectMapper mapper;
 
     public ScmCitationVerifier(ObjectMapper mapper) {
@@ -87,6 +89,7 @@ public class ScmCitationVerifier implements CitationVerifier {
         if (check.baseVersion() != null
                 && !check.baseVersion().value().equals(check.version().baseVersion()))
             return List.of(refusal(-1, "The supplied base version contradicts the pinned SCM item"));
+        var changedFiles = capturedEdits(check, base, head);
         List<CitationRefusal> refused = new ArrayList<>();
         for (var citation : check.citations()) {
             if (!code(citation)) {
@@ -111,13 +114,14 @@ public class ScmCitationVerifier implements CitationVerifier {
                             && expected != null
                             && (citation.commit() == null || expected.equals(citation.commit()))
                             && capturedRange(check, base, head)
-                            && capturedPath(check, citation)
+                            && (citation.path().equals(PATCH)
+                                    ? citesHeading(changedFiles, citation)
+                                    : capturedPath(check, citation))
                     : citation.side() == CitationSide.NEW
                             && (citation.commit() == null || citation.commit().matches("[0-9a-f]{40}|[0-9a-f]{64}"))
                             && (change || citation.commit() == null || head.equals(citation.commit()));
             if (!valid) refused.add(refusal(citation.index(), "The citation refers to another SCM commit or side"));
         }
-        var changedFiles = capturedEdits(check, base, head);
         for (BasisToCheck basis : check.bases()) {
             CitationToCheck newest = find(check.citations(), basis.headCitation());
             CitationToCheck oldest =
@@ -145,7 +149,16 @@ public class ScmCitationVerifier implements CitationVerifier {
     }
 
     @Override
+    public boolean hasChangedWork(CitationCheck check) {
+        return hasChangedWork(check, true);
+    }
+
+    @Override
     public boolean hasChangedLine(CitationCheck check) {
+        return hasChangedWork(check, false);
+    }
+
+    private boolean hasChangedWork(CitationCheck check, boolean includeHeadings) {
         if (!ScmItemEvents.CHANGES.contains(check.item().kind())) return false;
         var head = ScmVersion.reviewedHead(check.version());
         var base = check.version().baseVersion();
@@ -153,7 +166,27 @@ public class ScmCitationVerifier implements CitationVerifier {
         return check.citations().stream()
                 .anyMatch(citation -> code(citation)
                         && basisCommit(citation, citation.side(), citation.side() == CitationSide.OLD ? base : head)
-                        && intersectsChange(changed, citation, citation.side()));
+                        && (intersectsChange(changed, citation, citation.side())
+                                || (includeHeadings && citesHeading(changed, citation))));
+    }
+
+    private static boolean citesHeading(List<? extends FileHeader> files, CitationToCheck citation) {
+        if (!citation.path().equals(PATCH)
+                || citation.side() != CitationSide.NEW
+                || citation.startLine() != citation.endLine()) return false;
+        int offset = 0;
+        int line = 1;
+        for (var file : files) {
+            byte[] patch = file.getBuffer();
+            int start = file.getStartOffset();
+            while (offset < start) if (patch[offset++] == '\n') line++;
+            if (line > citation.startLine()) return false;
+            if (line != citation.startLine() || !file.getHunks().isEmpty()) continue;
+            int end = start;
+            while (end < patch.length && patch[end] != '\n') end++;
+            return new String(patch, start, end - start, StandardCharsets.UTF_8).equals(citation.quote());
+        }
+        return false;
     }
 
     private List<? extends FileHeader> capturedEdits(
