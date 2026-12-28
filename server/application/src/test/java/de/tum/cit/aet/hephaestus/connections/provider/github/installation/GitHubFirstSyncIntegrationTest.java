@@ -356,6 +356,12 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         assertJobs(workspace.getId(), INITIAL);
         verify(dataSync).syncAllRepositories(eq(workspace.getId()), any());
+        assertThat(jdbc.queryForList(
+                        "SELECT actor_ref FROM connection_audit WHERE workspace_id = ?"
+                                + " AND event_type = 'PAT_PROVISIONED' AND actor_kind = 'SYSTEM' AND actor_account_id IS NULL",
+                        String.class,
+                        workspace.getId()))
+                .containsExactly("connection-provisioner");
     }
 
     /** The first read records the job of GitLab. The start of the server adds none. */
