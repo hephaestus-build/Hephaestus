@@ -1276,10 +1276,10 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         long readerId = Objects.requireNonNull(reader.getId());
         erasedAccount = Objects.requireNonNull(
                 accounts.saveAndFlush(new Account("Member")).getId());
-        jdbc.update(
-                "INSERT INTO membership (workspace_id, account_id, role, role_source) VALUES (?, ?, 'MEMBER', 'PERSON')",
-                workspaceId,
-                erasedAccount);
+        jdbc.update("""
+                INSERT INTO membership (workspace_id, account_id, role, role_source)
+                VALUES (?, ?, 'MEMBER', 'PERSON'), (?, ?, 'MEMBER', 'PERSON')
+                """, workspaceId, readerId, workspaceId, erasedAccount);
         var conversation = conversations.findOrCreateMain(workspaceId, readerId);
         var turn = conversationTurns.submit(
                 workspaceId,
