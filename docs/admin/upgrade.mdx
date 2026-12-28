@@ -76,13 +76,14 @@ Do not change the stored text.
 After the maintainers supply a repair, rehearse again on a fresh copy.
 
 Let queued and running reviews finish if you need their results.
-The update deletes the stored script runs of earlier reviews, with their timings, errors and call counts. Each practice keeps its status and reason.
+The update deletes the stored script runs and the stored calls of earlier reviews, with their timings, errors and call counts. Each practice keeps its status and reason.
+The update also removes each workflow that has a `workflow.json` file. Its practice then uses the default workflow. If you want to write such a workflow again, export the practice before the switch.
 
 ### During the switch
 
 1. Close access and pause review starts, configuration changes and feedback delivery across all replicas.
 2. Stop the old writers. Check outstanding model charges and delivery receipts before you take the final backup.
-3. Run the migration. Keep access closed. If the check stops it, [keep the current release](#before-the-switch). The migration marks open reviews. Each one ends with `ENGINE_CHANGED` when the new release next picks it up.
+3. Run the migration. Keep access closed. If the check stops it, [keep the current release](#before-the-switch). The migration ends each open review with `ENGINE_CHANGED`. A result that such a review already saved stays.
 
 ### Decide whether to restore
 
