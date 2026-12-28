@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreviewcomment;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.PostgresStringUtils;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
@@ -18,6 +19,8 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.BaseGitLabProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreviewthread.GitLabPullRequestReviewThreadProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
+import de.tum.cit.aet.hephaestus.work.spi.ReviewCommand;
+import de.tum.cit.aet.hephaestus.work.spi.SyncedReviewCommand;
 import jakarta.persistence.EntityManager;
 import java.time.Clock;
 import java.time.Instant;
@@ -368,6 +371,23 @@ public class GitLabPullRequestReviewCommentProcessor {
                 context.pr().getId(),
                 createSyncContext(context.pr(), Objects.requireNonNull(context.scopeId()))));
 
+        var author = context.author();
+        Long authorId = author == null
+                ? null
+                : ReviewCommand.namedHuman(author.getNativeId(), author.getLogin(), author.getType() == User.Type.BOT);
+        if (context.authoritative()
+                && authorId != null
+                && ReviewCommand.matchesNewlySynced(data.body(), data.createdAt(), data.updatedAt())) {
+            eventPublisher.publishEvent(new SyncedReviewCommand(
+                    IntegrationKind.GITLAB,
+                    context.scopeId(),
+                    context.pr().getId(),
+                    context.providerId(),
+                    authorId,
+                    nativeId,
+                    context.thread().getNodeId(),
+                    data.createdAt()));
+        }
         return saved;
     }
 

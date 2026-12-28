@@ -13,6 +13,8 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
+import de.tum.cit.aet.hephaestus.mentor.scm.ReviewCommandPublisher;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
@@ -58,10 +60,9 @@ class GitHubReviewCommandTest extends BaseUnitTest {
             mock(GitHubIssueProcessor.class),
             comments,
             pullRequests,
-            items,
-            events,
-            mock(GitHubWaitingEvents.class),
-            mock(Removals.class));
+            new ReviewCommandPublisher(
+                    Optional.of(mock(StoredEvents.class)), mock(Removals.class), pullRequests, items, events),
+            mock(GitHubWaitingEvents.class));
 
     @BeforeEach
     void workspaceItem() {
@@ -83,6 +84,8 @@ class GitHubReviewCommandTest extends BaseUnitTest {
                         DataSource.WEBHOOK,
                         null)));
         var pullRequest = TestEntities.pullRequest(PULL_REQUEST_ID, 1, "A pull request");
+        pullRequest.setProviderId(PROVIDER_ID);
+        pullRequest.setRepository(repository);
         lenient().when(pullRequests.findByRepositoryIdAndNumber(60L, 1)).thenReturn(Optional.of(pullRequest));
         lenient()
                 .when(items.find(WORKSPACE_ID, PULL_REQUEST_ID))

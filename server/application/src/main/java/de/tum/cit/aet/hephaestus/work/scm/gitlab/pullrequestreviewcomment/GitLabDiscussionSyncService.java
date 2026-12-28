@@ -582,7 +582,7 @@ public class GitLabDiscussionSyncService {
             return processDiffDiscussion(
                     discussionNode, discussionGlobalId, resolved, noteNodes, pr, repository, providerId, scopeId);
         } else {
-            return processGeneralDiscussion(noteNodes, pr, repository, providerId, scopeId);
+            return processGeneralDiscussion(discussionGlobalId, noteNodes, pr, repository, providerId, scopeId);
         }
     }
 
@@ -761,7 +761,12 @@ public class GitLabDiscussionSyncService {
      * Processes a general discussion into IssueComment(s) via the existing processor.
      */
     private int[] processGeneralDiscussion(
-            List<Map<String, Object>> noteNodes, PullRequest pr, Repository repository, Long providerId, Long scopeId) {
+            String discussionGlobalId,
+            List<Map<String, Object>> noteNodes,
+            PullRequest pr,
+            Repository repository,
+            Long providerId,
+            Long scopeId) {
         int generalNotes = 0;
         int missed = 0;
 
@@ -802,7 +807,8 @@ public class GitLabDiscussionSyncService {
                                 ? noteNode.get("updatedAt").toString()
                                 : null);
 
-                if (issueCommentProcessor.processFromSync(syncData, pr, providerId, scopeId) != null) {
+                if (issueCommentProcessor.processFromSync(syncData, pr, providerId, scopeId, discussionGlobalId)
+                        != null) {
                     generalNotes++;
                 } else if (!issueCommentProcessor.isErasedAuthor(syncData, providerId)
                         && !isDeleted(globalId, repository)) {
