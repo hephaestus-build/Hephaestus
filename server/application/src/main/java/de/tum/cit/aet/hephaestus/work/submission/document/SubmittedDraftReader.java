@@ -1,27 +1,24 @@
 package de.tum.cit.aet.hephaestus.work.submission.document;
 
-import static de.tum.cit.aet.hephaestus.work.spi.TeamSubmissionRefusedException.Reason.INVALID_INPUT;
-import static de.tum.cit.aet.hephaestus.work.spi.TeamSubmissionRefusedException.Reason.UNSUPPORTED_KIND;
+import static de.tum.cit.aet.hephaestus.work.spi.CaptureRefusedException.Reason.INVALID_INPUT;
+import static de.tum.cit.aet.hephaestus.work.spi.CaptureRefusedException.Reason.UNSUPPORTED_KIND;
 
 import de.tum.cit.aet.hephaestus.platform.persistence.StorableText;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.spi.BoardCaptures;
+import de.tum.cit.aet.hephaestus.work.spi.BoardCaptures.Draft;
+import de.tum.cit.aet.hephaestus.work.spi.CaptureRefusedException;
 import de.tum.cit.aet.hephaestus.work.spi.SnapshotBoard;
 import de.tum.cit.aet.hephaestus.work.spi.SnapshotIndex;
 import de.tum.cit.aet.hephaestus.work.spi.SnapshotIndexer;
 import de.tum.cit.aet.hephaestus.work.spi.SnapshotRefusal;
 import de.tum.cit.aet.hephaestus.work.spi.SnapshotRefusedException;
-import de.tum.cit.aet.hephaestus.work.spi.TeamSubmissionRefusedException;
-import de.tum.cit.aet.hephaestus.work.spi.TeamSubmissions;
-import de.tum.cit.aet.hephaestus.work.spi.TeamSubmissions.Draft;
-import de.tum.cit.aet.hephaestus.work.spi.TeamSubmissions.Note;
-import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
-import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -35,7 +32,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class SubmittedDraftReader {
 
-    /** The January limits of one snapshot (ADR 0165), beside {@link TeamSubmissions#MAX_DOCUMENT_BYTES}. */
+    /** The January limits of one snapshot (ADR 0165), beside {@link BoardCaptures#MAX_DOCUMENT_BYTES}. */
     static final int MAX_ELEMENTS = 5000;
 
     /** What the database holds for one element, and what all elements of one snapshot may add up to. */
@@ -47,18 +44,12 @@ public class SubmittedDraftReader {
     static final int MAX_LABEL_LENGTH = 500;
 
     static final int MAX_KIND_LENGTH = 64;
-    static final int MAX_LINK_LENGTH = 2048;
-
-    /** A selection link's node, and no other query: a share token or another credential is never stored. */
-    private static final Pattern NODE_QUERY = Pattern.compile("node-id=[A-Za-z0-9%:._-]{1,128}");
 
     private final List<SnapshotIndexer> indexers;
 
     /** What a submission stores of a draft, apart from the document itself. */
     public record Reading(
             @Nullable String title,
-            @Nullable Note note,
-            @Nullable URI liveLink,
             String normalizerId,
             int normalizerVersion,
             List<SnapshotIndex.Element> elements,
@@ -67,15 +58,11 @@ public class SubmittedDraftReader {
     public Reading read(Draft draft) {
         var indexer = indexer(draft);
         @Nullable String title = title(draft.title());
-        @Nullable Note note = note(draft.note());
-        @Nullable URI liveLink = liveLink(draft.liveLink());
         var index = index(indexer, draft.document());
         var normalizer = indexer.normalizer();
         int slash = normalizer.lastIndexOf('/');
         return new Reading(
                 title,
-                note,
-                liveLink,
                 normalizer.substring(0, slash),
                 Integer.parseInt(normalizer.substring(slash + 1)),
                 elements(index.elements()),
@@ -90,18 +77,18 @@ public class SubmittedDraftReader {
     private SnapshotIndexer indexer(Draft draft) {
         return indexers.stream()
                 .filter(candidate -> candidate.normalizer().equals(draft.normalizer())
-                        && draft.kind().isSubmittedWork()
+                        && draft.kind().isCapturedWork()
                         && candidate.kinds().contains(draft.kind()))
                 .findFirst()
-                .orElseThrow(() -> new TeamSubmissionRefusedException(UNSUPPORTED_KIND));
+                .orElseThrow(() -> new CaptureRefusedException(UNSUPPORTED_KIND));
     }
 
     private static SnapshotIndex index(SnapshotIndexer indexer, byte[] document) {
-        if (document.length > TeamSubmissions.MAX_DOCUMENT_BYTES) throw refused(SnapshotRefusal.TOO_LARGE);
+        if (document.length > BoardCaptures.MAX_DOCUMENT_BYTES) throw refused(SnapshotRefusal.TOO_LARGE);
         try {
             return indexer.index(document);
         } catch (SnapshotRefusedException e) {
-            throw new TeamSubmissionRefusedException(e);
+            throw new CaptureRefusedException(e);
         }
     }
 
@@ -149,32 +136,11 @@ public class SubmittedDraftReader {
         if (title == null) return null;
         var stripped = title.strip();
         if (isBlank(stripped)) return null;
-        if (stripped.codePointCount(0, stripped.length()) > TeamSubmissions.MAX_TITLE_LENGTH
+        if (stripped.codePointCount(0, stripped.length()) > BoardCaptures.MAX_TITLE_LENGTH
                 || !StorableText.isStorable(stripped)
                 || stripped.codePoints().anyMatch(Character::isISOControl))
             throw invalid("A title is one line of at most 200 characters.");
         return stripped;
-    }
-
-    private static @Nullable Note note(@Nullable Note note) {
-        if (note == null || isBlank(note.text())) return null;
-        if (note.text().codePointCount(0, note.text().length()) > TeamSubmissions.MAX_NOTE_LENGTH
-                || !StorableText.isStorable(note.text())) throw invalid("A note has at most 10,000 characters.");
-        return note;
-    }
-
-    private static @Nullable URI liveLink(@Nullable URI link) {
-        if (link == null) return null;
-        @Nullable String query = link.getRawQuery();
-        if (!"https".equals(link.getScheme())
-                || link.getHost() == null
-                || link.getRawUserInfo() != null
-                || link.getRawFragment() != null
-                || (query != null && !NODE_QUERY.matcher(query).matches())
-                || link.toString().length() > MAX_LINK_LENGTH
-                || !StorableText.isStorable(link.toString()))
-            throw invalid("A link starts with https:// and holds no user name, fragment or query other than node-id.");
-        return link;
     }
 
     /** Every space that the database counts as one, so that a text it would refuse as blank reads as absent here. */
@@ -188,11 +154,11 @@ public class SubmittedDraftReader {
         return label.substring(0, label.offsetByCodePoints(0, MAX_LABEL_LENGTH - 1)) + "…";
     }
 
-    private static TeamSubmissionRefusedException invalid(String detail) {
-        return new TeamSubmissionRefusedException(INVALID_INPUT, detail);
+    private static CaptureRefusedException invalid(String detail) {
+        return new CaptureRefusedException(INVALID_INPUT, detail);
     }
 
-    private static TeamSubmissionRefusedException refused(SnapshotRefusal refusal) {
-        return new TeamSubmissionRefusedException(refusal);
+    private static CaptureRefusedException refused(SnapshotRefusal refusal) {
+        return new CaptureRefusedException(refusal);
     }
 }

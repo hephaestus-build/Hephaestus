@@ -147,58 +147,6 @@ public final class HephaestusConditions {
     }
 
     /**
-     * Condition that checks if a class is final or has only private constructors
-     * (utility class pattern).
-     *
-     * @return condition that validates utility class structure
-     */
-    public static ArchCondition<JavaClass> beFinalOrHaveOnlyPrivateConstructors() {
-        return new ArchCondition<>("be final or have only private constructors") {
-            @Override
-            public void check(JavaClass javaClass, ConditionEvents events) {
-                boolean isFinal = javaClass.getModifiers().contains(JavaModifier.FINAL);
-                boolean hasOnlyPrivateCtors = javaClass.getConstructors().stream()
-                        .allMatch(c -> c.getModifiers().contains(JavaModifier.PRIVATE));
-
-                if (!isFinal && !hasOnlyPrivateCtors) {
-                    events.add(SimpleConditionEvent.violated(
-                            javaClass,
-                            String.format(
-                                    "%s should be final or have private constructor", javaClass.getSimpleName())));
-                }
-            }
-        };
-    }
-
-    /**
-     * Condition that checks if a class is a record or has only final fields
-     * (immutability pattern).
-     *
-     * @return condition that validates immutability
-     */
-    public static ArchCondition<JavaClass> beImmutable() {
-        return new ArchCondition<>("be a record or have only final fields") {
-            @Override
-            public void check(JavaClass javaClass, ConditionEvents events) {
-                if (javaClass.isRecord()) {
-                    return;
-                }
-
-                boolean hasNonFinalField = javaClass.getFields().stream()
-                        .filter(f -> !f.getModifiers().contains(JavaModifier.STATIC))
-                        .anyMatch(f -> !f.getModifiers().contains(JavaModifier.FINAL));
-
-                if (hasNonFinalField) {
-                    events.add(SimpleConditionEvent.violated(
-                            javaClass,
-                            String.format(
-                                    "%s has mutable fields - use record or final fields", javaClass.getSimpleName())));
-                }
-            }
-        };
-    }
-
-    /**
      * Condition that checks if a class has limited dependencies via field injection
      * and constructor injection combined.
      *

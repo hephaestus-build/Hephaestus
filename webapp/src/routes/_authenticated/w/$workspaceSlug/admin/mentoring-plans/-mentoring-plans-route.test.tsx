@@ -232,7 +232,7 @@ describe("an admin prepares a Mentoring Plan", () => {
 		await tabTo(user, () => screen.getByRole("button", { name: "Save draft" }));
 		await user.keyboard("{Enter}");
 		await screen.findByRole("heading", { name: "Ana" }, ROUTE_RENDER_WAIT);
-		screen.getByText(/These four people are invented/u);
+		screen.getByText(/four invented people/u);
 
 		await tabTo(user, () => screen.getByRole("button", { name: "Publish plan" }));
 		await user.keyboard("{Enter}");
@@ -495,7 +495,7 @@ describe("an admin prepares a Mentoring Plan", () => {
 		dialog.getByText(/You cannot undo this/u);
 		await user.click(dialog.getByRole("button", { name: "Delete plan" }));
 
-		await byRole("heading", { name: "Manage mentoring plans" });
+		await byRole("heading", { name: "Mentoring" });
 		expect(held.writes).toStrictEqual([["delete", "4"]]);
 	});
 });

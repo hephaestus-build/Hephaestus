@@ -15,6 +15,7 @@ import { reviewLevel } from "@/components/practice-vocabulary/practice-profile-a
 import { isActiveReview } from "@/components/practice-vocabulary/review-status-defs";
 import { useInvalidateOnSettle } from "@/hooks/use-invalidate-on-settle";
 import { useWorkspaceFeatures } from "@/hooks/use-workspace-features";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { pageHead } from "@/lib/page-title";
 import { lastReadState, panelState } from "@/lib/panel-state";
 import { problemIsRetryable } from "@/lib/problem-detail";
@@ -30,7 +31,7 @@ const searchSchema = z.object({
 		.catch(undefined),
 });
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/my-reviews")({
-	head: pageHead("My reviews"),
+	head: pageHead(PAGE_LABELS["my-reviews"]),
 	validateSearch: searchSchema,
 	remountDeps: ({ params }) => params.workspaceSlug,
 	component: MyReviewsRoute,
@@ -111,9 +112,9 @@ function MyReviewsRoute() {
 			profile={
 				reviewId !== undefined && practicesEnabled === true ? (
 					<Link
-						to="/w/$workspaceSlug/practice-profile"
+						to="/w/$workspaceSlug/practices"
 						params={{ workspaceSlug }}
-						search={detailSearch(reviewLevel(reviewId))}
+						search={{ ...detailSearch(reviewLevel(reviewId)), view: "yours" }}
 					>
 						Open observations and evidence
 					</Link>

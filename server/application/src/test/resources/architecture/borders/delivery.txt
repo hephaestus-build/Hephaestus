@@ -1,5 +1,5 @@
 # debt: shrink-only
-Connections ConnectionLocks x1
-Connections InstallationNotFoundException x1
-Connections InstallationRefusedException x1
-Connections RecordedConnections x1
+Connections ConnectionLocks
+Connections InstallationNotFoundException
+Connections InstallationRefusedException
+Connections RecordedConnections

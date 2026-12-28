@@ -63,7 +63,7 @@ class ScanServiceTest extends BaseUnitTest {
     private ReviewSnapshot review() {
         var base = RuntimeReviewTestData.assignment(null, null).practice();
         var reads = new VersionContent.Reads(
-                "3.2.0", List.of(new VersionContent.Read("scm.repository.tree", ReadNeed.COMPLETE)));
+                "3.3.0", List.of(new VersionContent.Read("scm.repository.tree", ReadNeed.COMPLETE)));
         var scan = new VersionContent.Scan(
                 FILE.value(), List.of("**/*.java"), List.of("generated/**"), List.of("pom.xml"), reads);
         var pin = new VersionContent(

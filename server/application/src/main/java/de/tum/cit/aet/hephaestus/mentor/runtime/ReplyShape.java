@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
-/** The schema path and rule of an invalid team reply. The code contains no text or keys from the model. */
+/** The schema path and rule of an invalid board reply. The code contains no text or keys from the model. */
 public record ReplyShape(Path path, Rule rule) {
 
     /** The path and the rule as a log writes them, such as {@code body:WRONG_TYPE}. */

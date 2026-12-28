@@ -1,5 +1,4 @@
 ---
-"hephaestus": patch
 ---
 
-After you join a team with its link, **Teams** lists your team at once, also when you opened it shortly before.
+This change was only for team projects. No release contains it, because team projects were removed before.

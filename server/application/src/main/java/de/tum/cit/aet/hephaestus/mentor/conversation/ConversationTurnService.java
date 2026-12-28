@@ -80,18 +80,14 @@ public class ConversationTurnService {
     public record Submission(ConversationTurn turn, ConversationEntry question, boolean created) {
 
         /**
-         * The first submission of a repeated request id, if the repeat asks the same question: the same words and the
-         * same attachments. Other words or attachments are another message, so the id is reused
+         * The first submission of a repeated request id, if the repeat asks the same question: the same words.
+         * Other words are another message, so the id is reused
          * ({@link ConversationRejectedException.Reason#REQUEST_ID_REUSED}). A question erased since has no words left
-         * to compare, so it comes back as the erased entry, and its attachments, which are ids, are still compared.
+         * to compare, so it comes back as the erased entry.
          */
-        static Submission repeated(
-                ConversationTurn turn,
-                ConversationEntry question,
-                String text,
-                List<ConversationAnchors.Anchor> anchors) {
+        static Submission repeated(ConversationTurn turn, ConversationEntry question, String text) {
             boolean sameWords = question.isRedacted() || question.getText().equals(text);
-            if (!sameWords || !ConversationAnchors.of(turn).equals(anchors)) {
+            if (!sameWords) {
                 throw new ConversationRejectedException(ConversationRejectedException.Reason.REQUEST_ID_REUSED);
             }
             return new Submission(turn, question, false);
@@ -146,7 +142,6 @@ public class ConversationTurnService {
      * @param requestId the submission's idempotency key
      * @param slackTs the Slack message's {@code ts}, for a question asked in Slack
      * @param pageContext the app page the question was asked from, as the app described it
-     * @param anchors the team evidence attached to the question, already admitted ({@link ConversationAnchors#admit})
      * @param withFile whether the Slack message also had a file, which Hephaestus does not read
      */
     public record Question(
@@ -155,20 +150,15 @@ public class ConversationTurnService {
             String requestId,
             @Nullable String slackTs,
             @Nullable String pageContext,
-            List<ConversationAnchors.Anchor> anchors,
             boolean withFile) {
-        public Question {
-            anchors = List.copyOf(anchors);
-        }
-
-        /** A question with nothing attached. */
+        /** A question without a file. */
         public Question(
                 ConversationTurn.Surface surface,
                 String text,
                 String requestId,
                 @Nullable String slackTs,
                 @Nullable String pageContext) {
-            this(surface, text, requestId, slackTs, pageContext, List.of(), false);
+            this(surface, text, requestId, slackTs, pageContext, false);
         }
     }
 
@@ -186,8 +176,7 @@ public class ConversationTurnService {
             if (!turn.getConversationId().equals(conversationId)) {
                 throw new ConversationRejectedException(ConversationRejectedException.Reason.REQUEST_ID_REUSED);
             }
-            return Submission.repeated(
-                    turn, entries.findStimulus(turn.getWorkspaceId(), turn.getId()), asked.text(), asked.anchors());
+            return Submission.repeated(turn, entries.findStimulus(turn.getWorkspaceId(), turn.getId()), asked.text());
         }
         if (entries.findByWorkspaceIdAndRequestId(workspaceId, requestId).isPresent()) {
             throw new ConversationRejectedException(ConversationRejectedException.Reason.REQUEST_ID_REUSED);
@@ -203,7 +192,6 @@ public class ConversationTurnService {
                 requestId,
                 asked.surface(),
                 asked.pageContext(),
-                ConversationAnchors.stored(asked.anchors()),
                 asked.withFile(),
                 runId,
                 turns.databaseClock()));
@@ -266,8 +254,7 @@ public class ConversationTurnService {
         if (!copies.tryHoldForCapture()) return false;
         ConversationTurnRepository.RunningAttempt running = turns.findRunningAttempt(workspaceId, turnId, epoch, runId)
                 .orElseThrow(() -> new ConversationLeaseLostException(turnId, attempt));
-        // No part of a reply about team work may leave before the attempt's final access check.
-        if (running.getAttached() || ConversationTurn.Surface.SYSTEM.name().equals(running.getSurface())) return false;
+        if (ConversationTurn.Surface.SYSTEM.name().equals(running.getSurface())) return false;
         var frames = progress.frames(
                 workspaceId,
                 running.getConversationId(),
@@ -557,7 +544,6 @@ public class ConversationTurnService {
         if (appended.isEmpty()) {
             return false;
         }
-        boolean sourcesAvailable = redaction.holdSources(turn);
         Conversation conversation = entryService.lockWithTree(turn.getWorkspaceId(), turn.getConversationId());
         // A redaction locks this tree first, so the question cannot be erased after this read.
         ConversationEntry question = entries.findStimulus(turn.getWorkspaceId(), turn.getId());
@@ -587,7 +573,7 @@ public class ConversationTurnService {
         }
         entryService.appended(conversation, inserted);
         // Under the tree's lock, a redaction commits before this check, or after these rows and finds them.
-        return redaction.eraseStaleCopies(turn, inserted, sourcesAvailable);
+        return redaction.eraseStaleCopies(turn, inserted);
     }
 
     /**

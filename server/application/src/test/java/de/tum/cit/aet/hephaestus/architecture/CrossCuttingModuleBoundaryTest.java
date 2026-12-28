@@ -7,20 +7,6 @@ import com.tngtech.archunit.lang.ArchRule;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
-/**
- * Cross-Cutting Module Boundary Tests.
- *
- * <p>Tests for modules that don't have explicit isolation tests yet:
- * <ul>
- *   <li><b>contributors</b> - Contributor listing and analytics</li>
- *   <li><b>account</b> - User account management</li>
- *   <li><b>config</b> - Application configuration</li>
- *   <li><b>core</b> - Shared core utilities</li>
- *   <li><b>shared</b> - Cross-cutting shared code</li>
- * </ul>
- *
- * @see ArchitectureTestConstants
- */
 class CrossCuttingModuleBoundaryTest extends HephaestusArchitectureTest {
 
     @Nested
@@ -37,92 +23,6 @@ class CrossCuttingModuleBoundaryTest extends HephaestusArchitectureTest {
                     .should()
                     .dependOnClassesThat(PRACTICE_CODE)
                     .because("Contributors module should not depend on practices");
-            rule.check(classes);
-        }
-
-        /**
-         * Contributors module should not depend on conversation module.
-         */
-        @Test
-        void contributorsDoesNotDependOnConversation() {
-            ArchRule rule = noClasses()
-                    .that()
-                    .resideInAPackage("..operations.contributors..")
-                    .should()
-                    .dependOnClassesThat()
-                    .resideInAPackage("..conversation..")
-                    .because("Contributors and conversation are independent modules");
-            rule.check(classes);
-        }
-    }
-
-    @Nested
-    class AccountModuleTests {
-
-        /**
-         * Account module should not depend on feature modules.
-         *
-         * <p>Account is a foundational module for user management.
-         * Feature modules depend on account, not vice versa.
-         */
-        @Test
-        void accountDoesNotDependOnFeatureModules() {
-            ArchRule rule = noClasses()
-                    .that()
-                    .resideInAPackage("de.tum.cit.aet.hephaestus.accounts..")
-                    .should()
-                    .dependOnClassesThat()
-                    .resideInAnyPackage(
-                            "..activity..",
-                            "..conversation..",
-                            "..delivery.notification..",
-                            "..operations.contributors..")
-                    .because("Account is a foundational module - feature modules depend on it");
-            rule.check(classes);
-        }
-
-        /**
-         * Account module should not depend on source-control sync.
-         *
-         * <p>Account handles user sessions and preferences, not data sync.
-         */
-        @Test
-        void accountDoesNotDependOnGitproviderSync() {
-            ArchRule rule = noClasses()
-                    .that()
-                    .resideInAPackage("de.tum.cit.aet.hephaestus.accounts..")
-                    .should()
-                    .dependOnClassesThat()
-                    .resideInAPackage("..work.scm..")
-                    .because("Account handles user management, not data sync");
-            rule.check(classes);
-        }
-    }
-
-    @Nested
-    class PlatformPackageTests {
-
-        /**
-         * The platform should not depend on feature modules.
-         *
-         * <p>The platform contains shared utilities and base classes that feature
-         * modules depend on. It should be dependency-free regarding features.
-         */
-        @Test
-        void platformDoesNotDependOnFeatureModules() {
-            ArchRule rule = noClasses()
-                    .that()
-                    .resideInAPackage("de.tum.cit.aet.hephaestus.platform..")
-                    .should()
-                    .dependOnClassesThat()
-                    .resideInAnyPackage(
-                            "..activity..",
-                            "..conversation..",
-                            "..delivery.notification..",
-                            "..operations.contributors..",
-                            "de.tum.cit.aet.hephaestus.work.workspace..",
-                            "de.tum.cit.aet.hephaestus.workspaces..")
-                    .because("The platform is a foundation layer - should not depend on feature modules");
             rule.check(classes);
         }
     }

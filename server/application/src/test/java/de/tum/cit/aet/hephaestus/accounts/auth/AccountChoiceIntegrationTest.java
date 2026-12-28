@@ -135,7 +135,7 @@ class AccountChoiceIntegrationTest extends BaseIntegrationTest {
         long inHouse = accountId("Developer who first answers In-house");
         directory.setAiChoice(inHouse, AiChoice.IN_HOUSE_ONLY, "2026-12-23");
         assertThat(narrowings(inHouse))
-                .as("a team review of an account without an answer can use any model")
+                .as("a board review of an account without an answer can use any model")
                 .containsExactly("IN_HOUSE_ONLY");
     }
 

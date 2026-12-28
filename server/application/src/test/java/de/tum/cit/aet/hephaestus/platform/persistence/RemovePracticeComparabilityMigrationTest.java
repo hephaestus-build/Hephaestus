@@ -48,8 +48,6 @@ class RemovePracticeComparabilityMigrationTest {
                 '{"growth_point":1,"result_mark":2}',
                 '{"growth_point":{"count":1,"completedAt":"2026-12-28T00:00:00Z"},
                   "result_mark":{"count":0,"completedAt":"2026-12-28T00:00:00Z"}}');
-            INSERT INTO privacy_journal (entry_id, kind, refs)
-            VALUES ('00000000-0000-0000-0000-000000978081', 'GROWTH_DELETED', '{"growthPointId":7}');
             """);
         var seed = new ClassPathResource("db/cutover-seeds/growth-point-erasure.seed.sql")
                 .getContentAsString(StandardCharsets.UTF_8);
@@ -109,10 +107,6 @@ class RemovePracticeComparabilityMigrationTest {
             """)).containsExactly("""
             ["ERASING", {"result_mark": {"rows": []}}, {"result_mark": 2}, {"result_mark": {"count": 0, "completedAt": "2026-12-28T00:00:00Z"}}]
             """.strip());
-        assertThat(PracticeMigrationFixture.column(database, """
-            SELECT kind || ':' || (refs ->> 'growthPointId') FROM privacy_journal
-            WHERE entry_id='00000000-0000-0000-0000-000000978081'
-            """)).containsExactly("GROWTH_DELETED:7");
         assertThatThrownBy(() -> PracticeMigrationFixture.execute(
                         database, "UPDATE practice_version SET number=9 WHERE id=978005"))
                 .hasStackTraceContaining("practice versions are immutable");

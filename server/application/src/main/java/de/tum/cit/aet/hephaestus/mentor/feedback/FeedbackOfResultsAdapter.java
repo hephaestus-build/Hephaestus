@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackOfResults;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamContent;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.FeedbackAfterReviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import java.util.ArrayList;
@@ -38,18 +37,17 @@ class FeedbackOfResultsAdapter implements FeedbackOfResults {
     }
 
     @Override
-    public List<Piece> forStaff(long workspaceId, TeamContent content, Collection<UUID> resultIds) {
+    public List<Piece> forStaff(long workspaceId, Collection<UUID> resultIds) {
         if (resultIds.isEmpty()) return List.of();
         var based = feedback.idsBasedOn(workspaceId, resultIds.toArray(UUID[]::new));
         if (based.isEmpty()) return List.of();
-        var shared =
-                feedback.findReadableIds(workspaceId, based, content.teamsParameter(), content.endedReviewsParameter());
+        var shared = feedback.findReadableIds(workspaceId, based);
         if (shared.isEmpty()) return List.of();
         var rows = feedback.findByWorkspaceIdAndIdIn(workspaceId, shared).stream()
                 .sorted(Comparator.comparing(Feedback::getCreatedAt).thenComparing(Feedback::getId))
                 .toList();
         var ids = rows.stream().map(Feedback::getId).toList();
-        var basisOf = basis.readAll(workspaceId, ids, content);
+        var basisOf = basis.readAll(workspaceId, ids);
         var onWork = rows.stream()
                 .filter(row -> row.getDestination() == FeedbackDestination.ON_WORK)
                 .map(Feedback::getId)

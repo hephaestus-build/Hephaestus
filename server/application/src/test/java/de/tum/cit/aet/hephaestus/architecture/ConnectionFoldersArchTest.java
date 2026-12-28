@@ -15,19 +15,24 @@ import com.sun.source.util.TreeScanner;
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaAccess;
 import com.tngtech.archunit.core.domain.JavaClass;
+import com.tngtech.archunit.core.domain.JavaConstructor;
 import com.tngtech.archunit.core.domain.JavaFieldAccess.AccessType;
 import com.tngtech.archunit.core.domain.JavaMethod;
 import com.tngtech.archunit.core.domain.JavaModifier;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenRenewal;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSetup;
+import de.tum.cit.aet.hephaestus.platform.logging.CredentialMaskingCustomizer;
 import jakarta.persistence.Entity;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.lang.classfile.ClassFile;
+import java.lang.classfile.constantpool.Utf8Entry;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
@@ -52,7 +57,7 @@ import org.springframework.modulith.NamedInterface;
  * {@link NamedInterface} mark, and the types of {@code contract}, whose package has the mark. The mark {@code spi} says
  * that another module implements the type.
  * {@code provider.<name>} is for the code of one provider, and {@code provider.calls} for what the calls of all of them
- * share. A list holds what does not fit yet, and it only gets shorter.
+ * share.
  */
 class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
     private static final String CONNECTIONS = BASE_PACKAGE + ".connections";
@@ -108,7 +113,6 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
     void shouldMarkExactlyTheTypesThatAnotherModuleImplements() {
         var found = new TreeSet<String>();
         for (JavaClass type : connections()) {
-            // The mark is on the package. contracts.json says which of its interfaces another module implements.
             if (!isPublished(type) || folder(type).equals(CONTRACT)) continue;
             Set<String> marks = marks(type);
             if (!Set.of(folder(type), SPI).containsAll(marks)) {
@@ -155,7 +159,7 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
                         && !folder(type).equals("provider");
                 boolean hidden = !isPublished(used) && !outermost(used).equals(outermost(type));
                 if (!lower || credential || hidden) {
-                    found.add(LegacyBoundaryBaseline.counted(type, used));
+                    found.add(type.getName() + " -> " + used.getName());
                 }
             }
         }
@@ -225,7 +229,7 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
             for (JavaClass used : used(type)) {
                 String name = providerFolder(used);
                 if (!name.isEmpty() && !(type.getPackageName() + ".").contains("." + name + ".")) {
-                    found.add(LegacyBoundaryBaseline.counted(type, used));
+                    found.add(type.getName() + " -> " + used.getName());
                 }
             }
         }
@@ -569,5 +573,43 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
     private static String firstOf(String path) {
         int end = path.indexOf('.');
         return end < 0 ? path : path.substring(0, end);
+    }
+
+    /** The constant pool also has names that javac joined, inlined or put in a native query annotation. */
+    @Test
+    void shouldKeepEventHeaderNamesInsideConnections() throws IOException {
+        var header = Pattern.compile(
+                "(?i)hephaestus-(?:route|source-server|producer|slack-|github-|outline-)"
+                        + "|x-(?:github-(?:event|delivery)|gitlab-(?:event|webhook|instance|token)|slack-(?:signature|request-timestamp))|outline-signature|x-hub-signature");
+        var found = new TreeSet<String>();
+        for (JavaClass type : classes) {
+            if (ConnectionFoldersArchTest.inConnections(type)) continue;
+            try (var bytes = type.getSource().orElseThrow().getUri().toURL().openStream()) {
+                for (var entry : ClassFile.of().parse(bytes.readAllBytes()).constantPool()) {
+                    if (!(entry instanceof Utf8Entry text)) continue;
+                    String value = text.stringValue();
+                    // The log masker must know the name of the secret it masks.
+                    if (type.isEquivalentTo(CredentialMaskingCustomizer.class)
+                            && value.equalsIgnoreCase("X-Gitlab-Token")) continue;
+                    if (header.matcher(value).find()) found.add(type.getName());
+                }
+            }
+        }
+        assertThat(found).as("Use the sender and resources of ProviderEvent").isEmpty();
+    }
+
+    /** Only Connection compares a call with the connection that it began on. A client asks, and its caller gets the answer. */
+    @Test
+    void shouldLetOnlyConnectionSayThatTheConnectionEnded() {
+        Set<String> saying = classes.stream()
+                .filter(ConnectionFoldersArchTest::inConnections)
+                .filter(type -> type.getAccessesFromSelf().stream()
+                        .filter(access -> access.getTargetOwner().isEquivalentTo(ConnectionEndedException.class))
+                        .anyMatch(access -> access.getName().equals(JavaConstructor.CONSTRUCTOR_NAME)))
+                .map(type -> firstOf(folder(type)))
+                .collect(Collectors.toSet());
+        assertThat(saying)
+                .as("the parts of Connections that throw ConnectionEndedException")
+                .containsExactly("connection");
     }
 }

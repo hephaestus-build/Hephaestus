@@ -241,7 +241,13 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
         var own = create("contents-unknown-kind");
         long workspace = own.getWorkspaceId();
         var board = versions.create(new PracticeVersionService.NewPractice(
-                workspace, "board", new ItemKind("team.board"), DefinitionTestFixtures.teamBoard(), null, 0, null));
+                workspace,
+                "board",
+                new ItemKind("design.board"),
+                DefinitionTestFixtures.capturedBoard(),
+                null,
+                0,
+                null));
         long pin = Objects.requireNonNull(board.getCurrentVersion().getId());
         // Simulate a practice stored when its item kind had a descriptor.
         transactions.executeWithoutResult(ignored -> {

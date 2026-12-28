@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.agentruns.context.HistoryCopies;
 import de.tum.cit.aet.hephaestus.mentor.spi.ProblemAnswers;
 import de.tum.cit.aet.hephaestus.reviews.result.PracticeAssessments;
-import de.tum.cit.aet.hephaestus.reviews.result.TeamObservationReads;
 import de.tum.cit.aet.hephaestus.reviews.spi.DeveloperPracticeStandings;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemHistoryEntry;
@@ -389,11 +388,7 @@ class ResultHistoryContentSourceTest extends BaseUnitTest {
 
     private static PracticeAssessments assessments(ResultHistoryQuery results, RegisteredItemLabels labels) {
         return new PracticeAssessments(
-                results,
-                mock(ReviewAssignmentQuery.class),
-                labels,
-                mock(DeveloperPracticeStandings.class),
-                mock(TeamObservationReads.class));
+                results, mock(ReviewAssignmentQuery.class), labels, mock(DeveloperPracticeStandings.class));
     }
 
     private static ResultHistoryEntry notMet(UUID id, ItemRef item, Instant recordedAt, String itemVersion) {

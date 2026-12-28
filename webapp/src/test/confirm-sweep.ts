@@ -561,8 +561,11 @@ export async function sweepRoute(
 /** Controls whose press writes by their kind: a submit button and a button of a destructive variant. */
 const CONSEQUENTIAL_BUTTONS = 'button[type="submit"], button[data-variant^="destructive"]';
 
-/** A search box submits a query, not a change. Page tools cannot reach `data-agent-hidden`. */
-const NOT_CONSEQUENTIAL_HERE = '[role="search"], [data-agent-hidden]';
+/**
+ * A search box submits a query, not a change, and a status badge only opens its own sentence. Page
+ * tools cannot reach `data-agent-hidden`.
+ */
+const NOT_CONSEQUENTIAL_HERE = '[role="search"], [data-tooltip-only], [data-agent-hidden]';
 
 function nameOf(button: HTMLElement): string {
 	return (button.getAttribute("aria-label") ?? button.textContent).trim() || "(no name)";

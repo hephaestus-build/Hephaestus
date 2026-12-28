@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamContent;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ResultMarkDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -166,13 +165,11 @@ class ResultControllerIntegrationTest extends BaseIntegrationTest {
                 .param("actor", scenarioAccountId)
                 .param("at", Timestamp.from(at))
                 .update();
-        assertThat(presentation.boundFeedback(result, TeamContent.NONE))
-                .singleElement()
-                .satisfies(row -> {
-                    assertThat(row.id()).isEqualTo(feedback);
-                    assertThat(row.withdrawn()).isTrue();
-                    assertThat(row.deliveredAt()).isEqualTo(at);
-                });
+        assertThat(presentation.boundFeedback(result)).singleElement().satisfies(row -> {
+            assertThat(row.id()).isEqualTo(feedback);
+            assertThat(row.withdrawn()).isTrue();
+            assertThat(row.deliveredAt()).isEqualTo(at);
+        });
         // The developer's own result leaves a withdrawn piece out; the admin's bound read above keeps it.
         get("/practices/results/" + result.getId())
                 .expectStatus()
@@ -181,7 +178,7 @@ class ResultControllerIntegrationTest extends BaseIntegrationTest {
                 .jsonPath("$.feedback.length()")
                 .isEqualTo(0);
         var other = data.scenario();
-        assertThat(communication.boundFeedback(other.workspace().getId(), result.getId(), "{}"))
+        assertThat(communication.boundFeedback(other.workspace().getId(), result.getId()))
                 .isEmpty();
         assertThat(resultFeedback.own(ws, Objects.requireNonNull(other.account().getId()), List.of(result.getId())))
                 .isEmpty();

@@ -2,88 +2,73 @@ package de.tum.cit.aet.hephaestus.work.submission.adapter;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.reviews.review.BoardStorageData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamStorageData;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.work.spi.SubmittedSnapshots;
+import de.tum.cit.aet.hephaestus.testconfig.BoardRows;
 import de.tum.cit.aet.hephaestus.work.spi.SubmittedVersions;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.work.spi.SubmittedVersions.Ref;
+import de.tum.cit.aet.hephaestus.work.spi.SubmittedVersions.State;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 
-/** The team item of a submitted version, in any state. The rows are written with SQL, because nothing writes them yet. */
+/** What the reviews learn about a version of a board: whether it still exists, and its number. */
 class SubmittedVersionsIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private SubmittedVersions versions;
 
     @Autowired
-    private SubmittedSnapshots snapshots;
-
-    @Autowired
     private ReviewIntegrationData data;
 
     @Autowired
-    private TeamStorageData teams;
+    private BoardStorageData boards;
 
     @Autowired
-    private JdbcTemplate jdbc;
+    private TransactionTemplate transactions;
 
     @Test
-    void shouldNameTheTeamItemOfEachVersionInAnyStateWhenItIsInTheWorkspace() {
-        databaseTestUtils.cleanDatabase();
+    void shouldAnswerForAVersionOnlyOfItsOwnBoardAndWorkspace() {
         var course = data.scenario();
         long student = Objects.requireNonNull(course.account().getId());
-        long board = teams.teamItem(course.workspace(), teams.team(course.workspace(), student), "team.board");
-        UUID ended = teams.version(course.workspace(), board, student);
-        UUID available = teams.version(course.workspace(), board, student);
-        jdbc.update(
-                "UPDATE team_item_version SET state = 'EXPIRED', title = NULL WHERE id = ? AND workspace_id = ?",
-                ended,
-                id(course.workspace()));
-        var elsewhere = data.scenario();
-        long theirStudent = Objects.requireNonNull(elsewhere.account().getId());
-        UUID foreign = teams.version(
-                elsewhere.workspace(),
-                teams.teamItem(elsewhere.workspace(), teams.team(elsewhere.workspace(), theirStudent), "team.board"),
-                theirStudent);
+        long workspace = Objects.requireNonNull(course.workspace().getId());
+        long board = BoardRows.board(workspace);
+        var first = new Ref(board, boards.version(course.workspace(), board, student));
+        var second = new Ref(board, boards.version(course.workspace(), board, student));
+        var expired = new Ref(board, boards.version(course.workspace(), board, student));
+        boards.expire(expired.versionId());
+        var unknown = new Ref(board, UUID.randomUUID());
+        var otherBoard = new Ref(BoardRows.board(workspace), first.versionId());
+        var all = List.of(first, second, expired, unknown, otherBoard);
+        long elsewhere = Objects.requireNonNull(data.scenario().workspace().getId());
 
-        assertThat(versions.itemsOf(id(course.workspace()), List.of(ended, available, foreign, UUID.randomUUID())))
-                .isEqualTo(Map.of(ended, board, available, board));
-        assertThat(versions.itemsOf(id(elsewhere.workspace()), List.of(ended))).isEmpty();
-        assertThat(versions.itemsOf(id(course.workspace()), List.of())).isEmpty();
-    }
-
-    @Test
-    void shouldResolveOnlyKnownSnapshotsInTheWorkspace() {
-        var course = data.scenario();
-        long student = Objects.requireNonNull(course.account().getId());
-        long board = teams.teamItem(course.workspace(), teams.team(course.workspace(), student), "team.board");
-        var stored = teams.capturedBoard(course.workspace(), board, student);
-
-        var elsewhere = data.scenario();
-        long theirStudent = Objects.requireNonNull(elsewhere.account().getId());
-        long theirBoard =
-                teams.teamItem(elsewhere.workspace(), teams.team(elsewhere.workspace(), theirStudent), "team.board");
-        var foreignStored = teams.capturedBoard(elsewhere.workspace(), theirBoard, theirStudent);
-
-        var local = new SubmittedSnapshots.SnapshotRef(stored.versionId(), "board");
-        var foreign = new SubmittedSnapshots.SnapshotRef(foreignStored.versionId(), "board");
-        var unknown = new SubmittedSnapshots.SnapshotRef(stored.versionId(), "unknown");
-        var foreignNotes = new SubmittedSnapshots.SnapshotRef(foreignStored.versionId(), "notes");
-        var requested = List.of(local, foreign, unknown, foreignNotes);
-        assertThat(snapshots.ids(id(course.workspace()), requested)).isEqualTo(Map.of(local, stored.boardSnapshotId()));
-        assertThat(snapshots.ids(id(elsewhere.workspace()), requested))
+        assertThat(versions.states(workspace, all))
                 .isEqualTo(Map.of(
-                        foreign, foreignStored.boardSnapshotId(), foreignNotes, foreignStored.notesSnapshotId()));
+                        first,
+                        State.AVAILABLE,
+                        second,
+                        State.AVAILABLE,
+                        expired,
+                        State.ENDED,
+                        unknown,
+                        State.ENDED,
+                        otherBoard,
+                        State.ENDED));
+        assertThat(versions.states(elsewhere, all).values()).containsOnly(State.ENDED);
+        assertThat(versions.numbers(workspace, List.of(first, second, unknown, otherBoard)))
+                .isEqualTo(Map.of(first, 1, second, 2));
+        assertThat(versions.numbers(elsewhere, all)).isEmpty();
+        assertThat(hold(workspace, first)).isEqualTo(State.AVAILABLE);
+        assertThat(hold(workspace, expired)).isEqualTo(State.ENDED);
+        assertThat(hold(elsewhere, first)).isEqualTo(State.ENDED);
     }
 
-    private static long id(Workspace workspace) {
-        return Objects.requireNonNull(workspace.getId());
+    private State hold(long workspace, Ref version) {
+        return Objects.requireNonNull(transactions.execute(status -> versions.hold(workspace, version)));
     }
 }

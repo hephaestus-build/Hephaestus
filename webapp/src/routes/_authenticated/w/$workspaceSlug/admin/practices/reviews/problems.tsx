@@ -12,6 +12,7 @@ import {
 } from "@/areas/reviews/admin/practice-reviews/review-search";
 import { useReviewScopeSources } from "@/areas/reviews/hooks/use-review-scope-sources";
 import { useScopeRecordFilter } from "@/areas/reviews/hooks/use-scope-record-filter";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { useSearchState } from "@/lib/search-params";
 import { pagedListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { offsetPageParams } from "@/runtime/tanstack-query/list-pages";
@@ -21,7 +22,7 @@ export const Route = createFileRoute(
 	"/_authenticated/w/$workspaceSlug/admin/practices/reviews/problems",
 )({
 	validateSearch: problemsSearchSchema,
-	head: practiceReviewsHead("Problems"),
+	head: practiceReviewsHead(PAGE_LABELS["review-problems"]),
 	component: ProblemsListRoute,
 });
 

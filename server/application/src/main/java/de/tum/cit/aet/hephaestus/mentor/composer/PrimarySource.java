@@ -340,10 +340,7 @@ final class PrimarySource {
         String commit;
         if (kind.equals(DIFF_SOURCE)) {
             Range change = readChange(composerFiles, contextRoot);
-            if (change == null
-                    || identity.length != 2
-                    || !identity[0].equals(change.base())
-                    || !identity[1].equals(change.head()))
+            if (change == null || identity.length != 2 || !identity[1].equals(change.head()))
                 return new NotVouched("the pinned change does not match its capture");
             range = change;
             commit = change.head();

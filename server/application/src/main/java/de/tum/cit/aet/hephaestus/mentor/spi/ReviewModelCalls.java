@@ -58,8 +58,8 @@ public interface ReviewModelCalls {
 
     /** The sessions of a sealed review, each a call of its own. */
     enum Session {
-        /** A project team's call, over the team's packet ({@link TeamReviewPrompt}). */
-        TEAM
+        /** A project board's call, over the board's packet ({@link BoardReviewPrompt}). */
+        BOARD
     }
 
     /** What the model answered. */

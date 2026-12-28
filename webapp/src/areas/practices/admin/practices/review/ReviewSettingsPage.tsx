@@ -7,10 +7,13 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { ReviewSectionId } from "@/components/practice-vocabulary/practice-setup-address";
 import type { ReviewReadinessState } from "@/components/practice-vocabulary/review-readiness";
 import { ReviewReadinessBanner } from "@/components/practice-vocabulary/ReviewReadinessBanner";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { REVIEW_SECTIONS } from "./review-sections";
 
 export interface ReviewSettingsPageProps {
 	section: ReviewSectionId;
+	/** The tabs of Reviews, with the counts of its lists. */
+	tabs?: ReactNode;
 	/** Opens a section. The tab shows it until the returned navigation ends. */
 	onSectionChange: (section: ReviewSectionId) => Promise<void>;
 	/** Pass undefined while the workspace loads to hide the banner. */
@@ -23,6 +26,7 @@ export interface ReviewSettingsPageProps {
 /** Workspace admins choose how to send feedback and which work to review. Only the active tab loads its data. */
 export function ReviewSettingsPage({
 	section,
+	tabs,
 	onSectionChange,
 	readiness,
 	workspaceSlug,
@@ -34,7 +38,11 @@ export function ReviewSettingsPage({
 
 	return (
 		<PageLayout>
-			<PageHeader title="Review settings" description={active?.description} />
+			<PageHeader
+				title={PAGE_LABELS["review-settings"]}
+				tabs={tabs}
+				description={active?.description}
+			/>
 			{readiness && (
 				<ReviewReadinessBanner
 					readiness={readiness}

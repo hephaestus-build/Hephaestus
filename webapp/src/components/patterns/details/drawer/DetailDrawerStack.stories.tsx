@@ -23,7 +23,7 @@ function stackHeader(level: DetailDrawerLevel) {
 		current: `Level ${level.depth + 1}`,
 		path: {
 			behind: [
-				{ label: "Practice profile", depth: 0 },
+				{ label: "Practices", depth: 0 },
 				...Array.from({ length: level.depth }, (_, index) => ({
 					label: `Level ${index + 1}`,
 					depth: index + 1,

@@ -39,7 +39,6 @@ class ConversationEntryViews {
     private final FeedbackHistoryQuery feedback;
     private final AgentActions actions;
     private final AnswerSources sources;
-    private final ConversationAnchors attachments;
 
     /** The messages among {@code rows} of one conversation that the app shows, as it shows them. */
     List<ConversationEntryDTO> shown(Conversation conversation, List<ConversationEntry> rows) {
@@ -297,28 +296,18 @@ class ConversationEntryViews {
         bases.keySet().retainAll(anchors.keySet());
         Map<UUID, List<AnswerSources.Source>> read =
                 sources.of(workspaceId, conversation.getAccountId(), Set.copyOf(bases.values()));
-        // Each page checks the attachments again, as the conversation's owner may read them now.
-        Map<UUID, List<ConversationAnchors.Anchor>> stored = new HashMap<>();
-        for (ConversationTurn turn : answered) {
-            var anchorsOfTurn = ConversationAnchors.of(turn);
-            if (!anchorsOfTurn.isEmpty()) stored.put(turn.getId(), anchorsOfTurn);
-        }
-        var attached = attachments.checkPage(workspaceId, conversation.getAccountId(), stored);
         Map<UUID, ConversationAnswerUseDTO> uses = new HashMap<>();
         anchors.forEach((turnId, anchor) -> {
             UUID basis = bases.get(turnId);
             uses.put(
                     anchor,
                     ConversationAnswerUses.of(
-                                    recorded.getOrDefault(turnId, false),
-                                    calls.getOrDefault(turnId, List.of()),
-                                    outcomes.getOrDefault(turnId, List.of()),
-                                    citing.contains(turnId),
-                                    fromPage.contains(turnId),
-                                    basis == null ? List.of() : read.getOrDefault(basis, List.of()))
-                            .withAnchors(attached.getOrDefault(turnId, List.of()).stream()
-                                    .map(ConversationAnchorUseDTO::of)
-                                    .toList()));
+                            recorded.getOrDefault(turnId, false),
+                            calls.getOrDefault(turnId, List.of()),
+                            outcomes.getOrDefault(turnId, List.of()),
+                            citing.contains(turnId),
+                            fromPage.contains(turnId),
+                            basis == null ? List.of() : read.getOrDefault(basis, List.of())));
         });
         return uses;
     }

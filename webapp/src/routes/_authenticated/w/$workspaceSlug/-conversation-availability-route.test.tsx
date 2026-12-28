@@ -12,7 +12,7 @@ import { ConversationFake } from "@/test/conversation-server";
 import { loadRouteCode, renderRouteAtWithRouter, ROUTE_RENDER_WAIT } from "@/test/router-harness";
 
 beforeAll(async () => {
-	await loadRouteCode("/w/acme/conversation", "/w/acme/teams");
+	await loadRouteCode("/w/acme/conversation", "/w/acme/people");
 }, ROUTE_RENDER_WAIT.timeout);
 
 it("keeps an existing conversation readable under No AI and restores its composer after opting in", async () => {
@@ -190,7 +190,7 @@ it("lists Hephaestus in the navigation for a member who has not chosen", async (
 		http.get("*/workspaces/acme/members/me", () => HttpResponse.json(ownMembership("MEMBER"))),
 		http.get("*/workspaces/acme/onboarding/me", () => HttpResponse.json(workspaceOnboarding())),
 	);
-	renderRouteAtWithRouter("/w/acme/teams");
+	renderRouteAtWithRouter("/w/acme/people");
 	await screen.findByRole("link", { name: /Ask Hephaestus/u }, ROUTE_RENDER_WAIT);
 });
 
@@ -208,8 +208,8 @@ it("keeps Hephaestus out of the navigation for a reader who is not a member", as
 			HttpResponse.json({ status: 403 }, { status: 403 }),
 		),
 	);
-	renderRouteAtWithRouter("/w/acme/teams");
-	await screen.findByRole("heading", { name: "Teams" }, ROUTE_RENDER_WAIT);
+	renderRouteAtWithRouter("/w/acme/people");
+	await screen.findByRole("heading", { name: "People" }, ROUTE_RENDER_WAIT);
 	await waitFor(() => expect(membershipAnswered).toBe(true), ROUTE_RENDER_WAIT);
 	expect(screen.queryByRole("link", { name: /Ask Hephaestus/u })).toBeNull();
 });
@@ -235,7 +235,7 @@ it("offers Hephaestus in the navigation where a conversation model is ready, wha
 			}),
 		),
 	);
-	renderRouteAtWithRouter("/w/acme/teams");
+	renderRouteAtWithRouter("/w/acme/people");
 	await screen.findByRole("link", { name: /Ask Hephaestus/u }, ROUTE_RENDER_WAIT);
 });
 
@@ -266,11 +266,11 @@ it("keeps Hephaestus out of the navigation of a workspace where only practice re
 			}),
 		),
 	);
-	const { router, queryClient } = renderRouteAtWithRouter("/w/acme/teams");
+	const { router, queryClient } = renderRouteAtWithRouter("/w/acme/people");
 	await screen.findByRole("link", { name: /Ask Hephaestus/u }, ROUTE_RENDER_WAIT);
 
 	await act(async () => {
-		await router.navigate({ to: "/w/$workspaceSlug/teams", params: { workspaceSlug: "other" } });
+		await router.navigate({ to: "/w/$workspaceSlug/people", params: { workspaceSlug: "other" } });
 	});
 	await waitFor(
 		() =>

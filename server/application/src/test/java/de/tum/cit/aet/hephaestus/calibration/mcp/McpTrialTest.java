@@ -131,19 +131,6 @@ class McpTrialTest extends BaseUnitTest {
         assertThat(output.outcomeText()).isEqualTo(McpTrialCodes.outcomeSentence(ResultOutcome.NOT_MET));
     }
 
-    /** A team trial that the service already withheld reads as withheld, and the detail stays out with it. */
-    @Test
-    void shouldSayThatTheDetailStaysOutWithAWithheldTeamOutcome() {
-        var output = McpTrial.of(trial(null, "RESULT_WITHHELD"), false);
-
-        assertThat(output.outcome()).isNull();
-        assertThat(output.withheldReason()).isEqualTo("RESULT_WITHHELD");
-        assertThat(output.nextStep()).isEqualTo("WITHHELD");
-        assertThat(output.detailWithheld()).isTrue();
-        assertThat(output.problems()).isNull();
-        assertThat(output.outcomeRemoved()).isFalse();
-    }
-
     /** The SDK validates each result against the closed output schema, so a field outside it fails the call. */
     @Test
     void shouldWriteExactlyTheFieldsThatTheOutputSchemaRequires() {

@@ -58,7 +58,7 @@ public class ItemController {
     @RequireAtLeastWorkspaceAdmin
     @Operation(operationId = "getItemFacts", summary = "Get current facts about an item")
     public ItemFactsDTO facts(WorkspaceContext ws, @PathVariable long itemId) {
-        // Before the provider read: a team's item reads as unknown here (ADR 0167 decision 3).
+        // Before the provider read: a board reads as unknown here (ADR 0167 decision 3).
         trace.requireItem(ws.id(), itemId);
         var item = items.require(ws.id(), itemId);
         Map<String, String> state;

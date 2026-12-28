@@ -24,7 +24,7 @@ public interface FeedbackOfResults {
      * What staff may know of the feedback on {@code resultIds}. A result that staff may not read brings no feedback, and
      * feedback in a conversation is absent, also that it exists (ADR 0125).
      */
-    List<Piece> forStaff(long workspaceId, TeamContent content, Collection<UUID> resultIds);
+    List<Piece> forStaff(long workspaceId, Collection<UUID> resultIds);
 
     /** One piece of feedback. {@code resultIds} names only results that staff may read. */
     @NamedInterface(name = "review", propagate = false)

@@ -96,7 +96,7 @@ A saving fails in the same way, so the budget comes down with it.
 `smooth-navigation.spec.ts` checks that moving around the app keeps the reader where they are.
 Like the journeys, it needs no server and answers the API from the synthetic workspace.
 It counts document loads while links inside the app open pages, and while the browser goes back and forward: only the first load may load the document.
-It also checks that a tab on Review settings keeps the scroll position.
+It also checks that a tab on the review settings keeps the scroll position.
 The lint rule `hephaestus/same-page-search-keeps-scroll` guards the same rule in the source.
 
 ## Recovery from a failed start

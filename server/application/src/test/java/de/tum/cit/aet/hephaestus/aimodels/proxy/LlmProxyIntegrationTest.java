@@ -102,10 +102,10 @@ import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.job.SandboxReviewClaims;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewProperties;
 import de.tum.cit.aet.hephaestus.reviews.scan.ScanBudget;
+import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewUse;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
-import de.tum.cit.aet.hephaestus.reviews.spi.TeamAiReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowInvocation;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
@@ -361,7 +361,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     capacity,
                     new ConversationCallProperties(Duration.ofMinutes(5), Duration.ofMinutes(2)),
                     policy);
-            var gateway = new LlmModelProbeGateway(proxy, objectMapper, policy, new ProxyBudgetGate(liveBudgetService));
+            var gateway = new LlmModelProbeGateway(proxy, objectMapper);
             UUID probe = UUID.randomUUID();
             var body = objectMapper.createObjectNode().put("model", "stale-probe-alias");
             body.putArray("messages").addObject().put("role", "user").put("content", "Call probe.");
@@ -476,7 +476,8 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
             UUID probe = UUID.randomUUID();
             var blocked = gateway.call(probe, ref, LlmApiProtocol.OPENAI_COMPLETIONS, probeBody());
             assertThat(blocked.refusal()).isEqualTo("BUDGET");
-            assertThat(blocked.body()).isEqualTo("The installation budget blocked this test. Check AI usage.");
+            assertThat(blocked.body())
+                    .isEqualTo("The installation budget blocked this test. Check AI models → Usage and budget.");
             assertThat(upstream.getRequestCount()).isZero();
             String sql = "SELECT pricing_state FROM llm_usage_event WHERE source_type='PROBE' AND source_id=?";
             assertThat(jdbc.queryForList(sql, String.class, probe)).isEmpty();
@@ -553,9 +554,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         new ConversationCallProperties(Duration.ofMinutes(5), Duration.ofMinutes(2)),
                         policy,
                         health),
-                objectMapper,
-                policy,
-                new ProxyBudgetGate(liveBudgetService));
+                objectMapper);
     }
 
     private ObjectNode probeBody() {
@@ -721,15 +720,14 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
             long connection = Objects.requireNonNull(ref.connectionId());
             var sources = mock(MentorCallSources.class);
             when(sources.source(attempt, 2))
-                    .thenReturn(
-                            Optional.of(new MentorCallSources.Source(workspace.getId(), UUID.randomUUID(), review)));
+                    .thenReturn(Optional.of(new MentorCallSources.Source(workspace.getId(), 70L, review)));
             when(sources.holdForCall(attempt, 2)).thenReturn(true, true, false);
             var fence = mock(MentorDispatchFence.class);
             when(fence.send(
                             eq(attempt),
                             eq(2L),
                             eq(FrozenRoute.workspace(workspace.getId(), ModelCatalog.WORKSPACE, model, connection)),
-                            eq(ReviewModelCalls.Session.TEAM),
+                            eq(ReviewModelCalls.Session.BOARD),
                             any()))
                     .thenAnswer(call -> {
                         call.<Runnable>getArgument(4).run();
@@ -760,7 +758,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     new ProxyRouting.BilledAttempt(UsageSourceType.MENTOR_ATTEMPT, attempt, 2, null, workspace.getId()),
                     Instant.now().plusSeconds(60),
                     64L,
-                    ReviewModelCalls.Session.TEAM.name());
+                    ReviewModelCalls.Session.BOARD.name());
             byte[] body = "{\"model\":\"any\",\"messages\":[{\"role\":\"user\",\"content\":\"Review.\"}]}"
                     .getBytes(StandardCharsets.UTF_8);
 
@@ -2649,7 +2647,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         mentorFence,
                         mock(RunModelRoutes.class),
                         mock(RunModelAdmission.class),
-                        mock(TeamAiReviewCheck.class),
+                        mock(BoardReviewUse.class),
                         reviewSnapshots,
                         mock(RunModelUsage.class)));
         var ledger = ledger(gate, owners);

@@ -72,7 +72,7 @@ final class CapturedPersonDataContributor implements PersonDataCatalog.Store, Pe
         Long accountId = frozenScope.accountId();
         Set<UUID> owned = accountId == null
                 ? Set.of()
-                : ownedReferences(rows, ownerTable, ownerColumn, accountId, bindings.privateReviews(frozenScope));
+                : ownedReferences(rows, ownerTable, ownerColumn, accountId, bindings.boardReviews(frozenScope));
         var keys = selection.rows().getFirst().columns().keySet();
         return rows.stream()
                 .map(row -> {
@@ -87,25 +87,25 @@ final class CapturedPersonDataContributor implements PersonDataCatalog.Store, Pe
     }
 
     private Set<UUID> ownedReferences(
-            List<JsonNode> rows, String table, String column, long accountId, List<UUID> privateReviews) {
+            List<JsonNode> rows, String table, String column, long accountId, List<UUID> boardReviews) {
         var ids = rows.stream()
                 .map(row -> row.path(column))
                 .filter(JsonNode::isString)
                 .map(row -> UUID.fromString(row.asString()))
                 .collect(Collectors.toSet());
         if (ids.isEmpty()) return Set.of();
-        // A result of a private review names no person and belongs to the requester.
-        String ofPrivateReview = table.equals("result") ? " OR t.review_id=ANY(:privateReviews)" : "";
+        // A result of a board review names no person and belongs to the requester.
+        String ofBoardReview = table.equals("result") ? " OR t.review_id=ANY(:boardReviews)" : "";
         return Set.copyOf(jdbc.query(
-                "SELECT t.id FROM " + table + " t WHERE (t.person_account_id=:account" + ofPrivateReview
+                "SELECT t.id FROM " + table + " t WHERE (t.person_account_id=:account" + ofBoardReview
                         + ") AND t.id=ANY(:ids) AND t.workspace_id=ANY(:workspaces)",
                 Map.of(
                         "account",
                         accountId,
                         "ids",
                         new SqlArrayValue("uuid", ids.toArray()),
-                        "privateReviews",
-                        new SqlArrayValue("uuid", privateReviews.toArray()),
+                        "boardReviews",
+                        new SqlArrayValue("uuid", boardReviews.toArray()),
                         "workspaces",
                         new SqlArrayValue(
                                 "bigint",

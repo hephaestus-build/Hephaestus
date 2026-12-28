@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.mentor.context.ContextPacket.TooLarge;
 import de.tum.cit.aet.hephaestus.mentor.spi.SourceRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.SourceScope;
 import java.util.List;
-import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.ObjectMapper;
@@ -53,19 +52,17 @@ class ContextPacketTest {
     }
 
     @Test
-    void shouldKeepTheSameSourceOfTwoTeamsApartAndNameEachTeamInItsProvenance() {
-        var teamA = UUID.fromString("3f6b2a52-0d8e-4c1f-9b55-6a0e8a8f1c01");
-        var teamB = UUID.fromString("3f6b2a52-0d8e-4c1f-9b55-6a0e8a8f1c02");
+    void shouldKeepTheSameSourceOfTwoBoardsApartAndNameEachBoardInItsProvenance() {
         var inA = new Item(
                 EVIDENCE,
                 Role.SOURCE,
-                new SourceRef("observation", "r-1", "r-1", new SourceScope.Team(21, teamA)),
+                new SourceRef("observation", "r-1", "r-1", new SourceScope.Board(21, 31)),
                 false,
                 "A");
         var inB = new Item(
                 EVIDENCE,
                 Role.SOURCE,
-                new SourceRef("observation", "r-1", "r-1", new SourceScope.Team(21, teamB)),
+                new SourceRef("observation", "r-1", "r-1", new SourceScope.Board(21, 32)),
                 false,
                 "B");
 
@@ -74,8 +71,8 @@ class ContextPacketTest {
         assertThat(built).isInstanceOfSatisfying(Ready.class, packet -> {
             assertThat(packet.refs()).containsExactly(input.ref(), inA.ref(), inB.ref());
             var evidence = mapper.readTree(packet.payload()).path(EVIDENCE.name());
-            assertThat(evidence.path(0).path("source").path("scope").asString()).isEqualTo("team:21:" + teamA);
-            assertThat(evidence.path(1).path("source").path("scope").asString()).isEqualTo("team:21:" + teamB);
+            assertThat(evidence.path(0).path("source").path("scope").asString()).isEqualTo("board:21:31");
+            assertThat(evidence.path(1).path("source").path("scope").asString()).isEqualTo("board:21:32");
         });
     }
 
