@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { decimalIdSchema } from "../../lib/core/contract.ts";
 import { LEFT_OUT_MESSAGE } from "../../lib/core/left-out.ts";
+import { decimalIdSchema } from "../../lib/core/record.ts";
 
 const turnSchema = z.object({
 	ts: z.string(),

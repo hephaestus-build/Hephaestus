@@ -76,7 +76,6 @@ public class PiRuntimeFactory {
         // Digested as the run's prompt version, so settings.json and pi-provider.json stay out: they
         // vary by model, which the job's config snapshot already pins.
         Map<String, byte[]> promptScaffolding = new LinkedHashMap<>();
-        promptScaffolding.put(SandboxLayout.ORCHESTRATOR_PATH, loadClasspathResource("pi-orchestrator.md"));
         promptScaffolding.put(
                 SandboxLayout.RUNNER_SCRIPT_FILENAME,
                 loadClasspathResource(spec.runnerProfile().runnerScript()));

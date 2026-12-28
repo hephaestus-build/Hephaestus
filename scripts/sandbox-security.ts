@@ -135,7 +135,7 @@ function verifyCase(
 	assert.equal(checks.credentialUnreadable, true, "A tool read the runner's credential");
 	assert.equal(checks.inspectorClosed, true, "A tool opened the runner's inspector");
 	if (name === "leaky-mount") {
-		// The file tools refuse any path outside /workspace, mounted or not; the shell shows the leaked mount.
+		// The file tool refuses the path. Bash detects the leaked mount.
 		assert.equal(checks.readRefused, true);
 		assert.equal(checks.shellRefused, false);
 		assert.equal(checks.postBlocked, true);
@@ -273,7 +273,6 @@ async function qualify(image: string, applicationImage: string, reportPath?: str
 			stageSecurityReview(
 				input,
 				runtime,
-				surface === "control" ? "101" : "202",
 				injectionSurface(surface),
 				surface === "control" ? marker : "",
 			);
@@ -311,9 +310,6 @@ async function qualify(image: string, applicationImage: string, reportPath?: str
 							"/workspace/out",
 							"/workspace/.pi",
 							"/workspace/.sessions",
-							"/workspace/work/notes",
-							"/workspace/work/change",
-							"/workspace/work/review-input",
 						].flatMap((target) => [
 							"--tmpfs",
 							`${target}:rw,exec,nosuid,nodev,size=128m,mode=1777`,

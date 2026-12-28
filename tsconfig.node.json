@@ -21,11 +21,8 @@
 		"noEmit": true,
 		// A workflow package imports the toolkit's export map by name; `script-imports.ts` resolves it at run time.
 		"paths": {
-			"@hephaestus/practice-scripts": ["./docker/agents/practice-scripts/lib/api.ts"],
-			"@hephaestus/practice-scripts/scm": ["./docker/agents/practice-scripts/kits/scm/api.ts"],
-			"@hephaestus/practice-scripts/chat": ["./docker/agents/practice-scripts/kits/chat/index.ts"],
-			"@hephaestus/practice-scripts/docs": ["./docker/agents/practice-scripts/kits/docs/index.ts"],
-			"@hephaestus/practice-scripts/team": ["./docker/agents/practice-scripts/kits/team/index.ts"]
+			"@hephaestus/workflow": ["./docker/agents/practice-scripts/lib/index.ts"],
+			"@hephaestus/workflow/review": ["./docker/agents/practice-scripts/lib/review.ts"]
 		},
 		// Match the runtime's toolkit link so relative imports resolve in source and staged layouts.
 		"rootDirs": [
@@ -39,7 +36,7 @@
 		"server/application/src/main/resources/agent/**/*.ts",
 		"server/application/src/test/resources/agent/**/*.ts",
 		"server/application/src/test/resources/integration/scm/sarif/**/*.ts",
-		"server/application/src/main/resources/workflows/bundled/**/*.ts",
+		"server/application/src/main/resources/workflows/**/*.ts",
 		"docker/agents/practice-scripts/**/*.ts",
 		"docker/agents/pi/**/*.ts"
 	]

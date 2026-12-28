@@ -16,13 +16,13 @@ reads:
   contract: 3.0.0
   sources:
     - source: scm.general-review-comments
-      need: OPTIONAL
+      need: COMPLETE
     - source: scm.linked-work-items
       need: REQUIRED
     - source: scm.pull-request.core
       need: COMPLETE
     - source: scm.pull-request.diff
-      need: REQUIRED
+      need: COMPLETE
     - source: scm.pull-request.checks
       need: OPTIONAL
     - source: scm.review-threads
@@ -47,14 +47,14 @@ REVIEW FOCUS: for merged work, the captured record confirms the linked issue's s
 Judge one thing about this merged pull request: does the captured record bring the linked issue's own definition of done into line with what landed? The merge establishes the applicability; this review assesses confirmation in the capture, not the issue body at merge time. An issue that stated a checkable outcome (an acceptance checklist, a Definition of Done, a Given-When-Then block, tracked sub-issues) is confirmed when the captured record accounts for each outcome item the change adopts — reported as delivered or named as deferred — in the issue, in the pull request body, or in a closing comment. Content decides, not form: a tick, a checked item, an authored delivery bullet or a sentence counts when its wording substantively names a specific adopted outcome item, even under a template heading and while the issue's own boxes stay unticked; no checkbox, heading, closing word or formula is required. A check that names none of the items (builds, reviewed, lint clean), a bare closing reference, a line that names only the feature ("added the search screen"), or an inventory of changes whose link to the items must be inferred from the code confirms nothing about them. Work that delivers a portion of what it adopts is confirmed only when the delivered portion is named and the rest is named as deferred; an adopted item left unmentioned is unaccounted for. It need not close the issue or tick an item twice. Assess only this bookkeeping act, never whether the work is correct: a tick or a delivery line is the author's report, not proof that an item works, was checked or is fulfilled, nor of when it was made; an unticked item may describe delivered work, and a ticked one may not.
 
 ## Applicability
-When the change implements an issue in `otherRepositories`, answer `NO_ACCESS` if you need the issue to check the outcome.
-This is a gate. Record DOES_NOT_APPLY, name the fact, and stop when: the pull request is not merged; a complete linked-work inventory establishes no relevant item, or the linked item states no checkable outcome you can quote (a task list, an acceptance or Definition-of-Done block, a Given-When-Then, or a non-zero sub-issue rollup); or the linked item was closed as not planned, duplicate or superseded, since its outcome was deliberately abandoned. A linked item with an outcome and a merge are the applicability — every captured item this change explicitly implements, closing candidates and adopted partial work alike; a mention alone does not establish that this change must account for the item; the leads from the practice script list each with its items and ticks. A user story without a task list, an outcome heading or sub-issues is no applicability, however plainly the diff delivers it.
+If you need to read an issue you cannot access to check its outcome, the source is missing.
+This is a gate. Record DOES_NOT_APPLY, name the fact, and stop when: the pull request is not merged; a complete linked-work inventory establishes no relevant item, or the linked item states no checkable outcome you can quote (a task list, an acceptance or Definition-of-Done block, a Given-When-Then, or a non-zero sub-issue rollup); or the linked item was closed as not planned, duplicate or superseded, since its outcome was deliberately abandoned. A linked item with an outcome and a merge are the applicability — every captured item this change explicitly implements, closing candidates and adopted partial work alike; a mention alone does not establish that this change must account for the item. A user story without a task list, an outcome heading or sub-issues is no applicability, however plainly the diff delivers it.
 
 ## Sources
 1. The pull request record (`context/metadata.json`): `state` and `merged_at`. It establishes that and when the change merged. It never establishes the issue's state.
 2. Each linked item (`context/linked_work_items/<n>.md`: number, title, state, body; `how` in `linked_work_items.json` says whether the provider records it as a closing candidate): the checkable outcome as written, with its ticks as captured. It establishes what was stated and which items are ticked. Confirmation captured after the merge counts. A missing confirmation describes this capture; it does not establish that confirmation never happened or that it was missing at merge time. Its body is the text as mirrored at capture, and its opening and closing dates are not when any line of it was written. A closed state alone confirms nothing; the ticks or the words do.
 3. The body (`context/description.md`) and the discussion (`context/general_comments.json`): a done/deferred account as the standard describes it. They establish what the author said was delivered. They never establish that it was.
-4. The diff (`work/change/diff.patch`): read only to ground a heavier severity when a named item is plainly not touched. It never establishes that an item is met.
+4. The diff: read only to ground a heavier severity when a named item is plainly not touched. It never establishes that an item is met.
 If the linked item's body or the record's merge time is unavailable, report a collection gap and record no result.
 
 ## Judge

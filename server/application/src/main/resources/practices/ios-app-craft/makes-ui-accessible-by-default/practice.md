@@ -44,7 +44,7 @@ guidance:
   goingWell: Every control carries a label and text scales with the user
   visualAlt: For an icon with no label, the screen reader says “Button”, so the user guesses. For an icon with a label, the screen reader says “Share, button”, so the user can share.
 ---
-Review the selected code at its pinned commit. On an ITEM review, use the captured change to prove which occurrences it introduces or materially changes. In a SCAN, read every relevant occurrence in the assigned file and use state basis. Context files support this judgment; they are not additional assigned files. Script leads are starting points, never conclusions. A sampled lead list does not narrow the standard. MET requires complete relevant reads and, in a scan, a complete read receipt for the assigned file. Do not claim to have compiled or executed code.
+Review the selected code at its pinned commit. On an ITEM review, use the captured change to prove which occurrences it introduces or materially changes. In a scan, read the whole assigned file and assess every relevant occurrence. Use context files to check the assigned file. Do not claim to have compiled or executed code.
 
 ## On a change
 Judge only the occurrences introduced or materially changed by this change. Prove introduced, worsened, or an event duty from captured evidence before returning a problem.
@@ -63,12 +63,11 @@ Judge the interface code the selected code adds against a closed list of accessi
 This is a gate for a review of a change. The Applies when gate already records DOES_NOT_APPLY when the change touches no Swift source file. Past that gate, the practice applies when the change adds interface code that the closed list in the standard covers: a control, an image, text and its font, a height or line cap on text, or a state shown by color. Record DOES_NOT_APPLY, name the fact, and stop when the added Swift lines add none of these, such as model, networking or test code. Record COULD_NOT_DETERMINE only for an image whose informative or decorative role the checkout does not settle. Name the asset. In a scan, the In a scan section decides.
 
 ## In a scan
-Judge every applicable control, image, font, layout cap, and color-only state in this file. Read complete modifier chains. A file with no applicable interface code does not apply. Use state basis and a witness in this assigned file at the pinned commit. Read the full file and relevant permitted context. If a required read fails, withhold the result.
+Judge every applicable control, image, font, layout cap, and color-only state in this file. Read complete modifier chains. A file with no applicable interface code does not apply. Cite the assigned file at the pinned commit. Read the full file and relevant permitted context. If a required read fails, withhold the result.
 
 ## Sources
-1. The diff (`work/change/diff.patch`) with `[L<n>]` markers: the added interface lines and the modifiers attached to them in the same expression. It establishes what each control and text carries. A modifier on the same view chain counts; one on a distant ancestor does not establish a label for an inner icon.
-2. The checkout (`<repositoryRoot>`): the element an image belongs to and the text it holds, which settle whether the image is decorative or informative, and which font overload a custom font uses: `.custom(_:size:)` scales with the body style, `.custom(_:size:relativeTo:)` scales with the style it names, and only `.custom(_:fixedSize:)` stays fixed. Read it to classify; it never adds a control the diff does not show.
-3. The leads from the practice script below these criteria: the icon-only controls, fixed-size fonts and height caps it found, as leads, never conclusions.
+1. The diff with markers: the added interface lines and the modifiers attached to them in the same expression. It establishes what each control and text carries. A modifier on the same view chain counts; one on a distant ancestor does not establish a label for an inner icon.
+2. The checkout: the element an image belongs to and the text it holds, which settle whether the image is decorative or informative, and which font overload a custom font uses: `.custom(_:size:)` scales with the body style, `.custom(_:size:relativeTo:)` scales with the style it names, and only `.custom(_:fixedSize:)` stays fixed. Read it to classify; it never adds a control the diff does not show.
 If the diff is truncated where a view body is edited, report a collection gap and record no result.
 
 ## Judge
@@ -82,7 +81,7 @@ One result per practice per review, on each distinct proved problem. count the r
 NOT_MET only; never above MAJOR on this alone — non-blocking. MINOR, the usual band: one unlabelled icon or one fixed-size font. MAJOR: a primary action of the screen unreachable by screen reader, or a screen whose main text cannot scale. Identical evidence yields identical severity.
 
 ## Grounding
-Quote the `[L<n>]` line of the control, image, font or cap. Never claim a label is missing without reading the whole view chain the control sits in; never call an image informative without naming what it shows that no text in its element gives; never claim clipping from a `.frame` on a non-text container.
+Quote the line of the control, image, font or cap. Never claim a label is missing without reading the whole view chain the control sits in; never call an image informative without naming what it shows that no text in its element gives; never claim clipping from a `.frame` on a non-text container.
 
 ## Defer
 Localisation of the strings belongs to no practice here; magic numbers in layout to none. Here only: can everyone use what was added?

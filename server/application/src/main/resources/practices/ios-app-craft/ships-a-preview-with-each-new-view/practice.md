@@ -21,7 +21,7 @@ reads:
     - source: scm.pull-request.diff
       need: COMPLETE
     - source: scm.repository.tree
-      need: OPTIONAL
+      need: COMPLETE
 reviewedBy:
   by: HEPHAESTUS
   limits: []
@@ -32,7 +32,7 @@ guidance:
   goingWell: New views ship with previews that show what they present
   visualAlt: "Code only: ReceiptList has no preview, so it stays unseen until someone runs the app. Code and preview: a #Preview shows ReceiptList with Coffee €3 and Bagel €2, so it is seen in review."
 ---
-Review this practice against the captured change: the added and removed lines and the surrounding code the practice names. Leads from a practice script are starting points to inspect, never conclusions. Cite the old or new line coordinates of the diff; do not claim to have compiled or executed the change.
+Review this practice against the captured change: the added and removed lines and the surrounding code the practice names. Cite the old or new line coordinates of the diff; do not claim to have compiled or executed the change.
 
 ---
 
@@ -45,9 +45,8 @@ Judge one thing: when this change adds new SwiftUI view types, can the presentat
 This is a gate. Record DOES_NOT_APPLY, name the fact, and stop when the change adds no new view type: no added `struct … : View` declaration in a non-test file. An edit to an existing view, a model-only change or a preview-only change carries no surface.
 
 ## Sources
-1. The diff (`work/change/diff.patch`) with the file list (`work/change/files.json`): the added `struct … : View` declarations and the `#Preview`/`PreviewProvider` blocks in the same change. It establishes which new views a preview constructs and which sample values and states it supplies.
-2. The checkout (`<repositoryRoot>`): a preview that lives in another file of the same change, sample-data helpers it uses, the body of a host it constructs, and the body of a new owner view. Read it to find the preview, to establish that a host renders a new view with the data the preview supplies, and to establish that an owner passes everything it shows to a previewed content view; it never supplies a preview the change did not add.
-3. The leads from the practice script below these criteria: the new view types and the previews it found, as leads, never conclusions.
+1. The diff and its list of changed files: the added `struct … : View` declarations and the `#Preview`/`PreviewProvider` blocks in the same change. It establishes which new views a preview constructs and which sample values and states it supplies.
+2. The checkout: a preview that lives in another file of the same change, sample-data helpers it uses, the body of a host it constructs, and the body of a new owner view. Read it to find the preview, to establish that a host renders a new view with the data the preview supplies, and to establish that an owner passes everything it shows to a previewed content view; it never supplies a preview the change did not add.
 If the diff is truncated where a new view is declared, report a collection gap and record no result.
 
 ## Judge
@@ -62,7 +61,7 @@ One result per practice per review, on the single most consequential view when t
 NOT_MET only; never above MINOR on this alone — non-blocking. MINOR: a new view with no preview or with an unrepresentative one. TRIVIAL: a small portion of covered presentation left out — a row's alternate state, a wrapper's toolbar button — while the main presentation is previewed. Identical evidence yields identical severity.
 
 ## Grounding
-Quote the `[L<n>]` `struct … : View` declaration and the covering `#Preview` line — with the host line that renders a nested view, or the owner's line that delegates to its previewed content view — or for absent the declaration and the scan. The source is static: tracing what a host's body renders reads its declaration, never shows that a preview was run, rendered or compiles, and a declared `@AppStorage` or other persisted default leaves what is actually stored or shown unknown. Never claim a host covers a view, or an owner only delegates, without quoting the line in its body that shows it.
+Quote the `struct … : View` declaration and the covering `#Preview` line — with the host line that renders a nested view, or the owner's line that delegates to its previewed content view — or for absent the declaration and the scan. The source is static: tracing what a host's body renders reads its declaration, never shows that a preview was run, rendered or compiles, and a declared `@AppStorage` or other persisted default leaves what is actually stored or shown unknown. Never claim a host covers a view, or an owner only delegates, without quoting the line in its body that shows it.
 
 ## Defer
 How to verify the change as a whole belongs to `states-how-to-verify-the-change`; tests for logic to `ships-tests-with-the-change`. Here only: can the new screen be seen?

@@ -24,7 +24,7 @@ await test("the trusted runtime build emits JavaScript and removes obsolete file
 		assert.ifError(built.error);
 		assert.equal(built.status, 0, built.stderr);
 		const files = await readdir(output);
-		assert.ok(files.includes("pi-runner.js"));
+		assert.ok(files.includes("review-kind.js"));
 		assert.ok(files.includes("driver.js"));
 		assert.ok(files.includes("turn.js"));
 		assert.ok(!files.some((file) => file.endsWith(".ts")));
@@ -37,7 +37,7 @@ await test("the trusted runtime build emits JavaScript and removes obsolete file
 		assert.ifError(refused.error);
 		assert.notEqual(refused.status, 0);
 		assert.match(refused.stderr, /absolute runtime output directory/u);
-		const retained = await readFile(path.join(output, "pi-runner.js"), "utf8");
+		const retained = await readFile(path.join(output, "review-kind.js"), "utf8");
 		assert.ok(retained.length > 0);
 	} finally {
 		await rm(root, { recursive: true, force: true });

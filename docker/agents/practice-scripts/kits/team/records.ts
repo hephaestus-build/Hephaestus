@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { decimalIdSchema } from "../../lib/core/contract.ts";
+import { decimalIdSchema } from "../../lib/core/record.ts";
 
 /** A board that a team submits, and one that a member captures for a private review: the server stages both alike. */
 export const boardKindSchema = z.enum(["team.board", "design.board"]);

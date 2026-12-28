@@ -51,21 +51,6 @@ export const PRACTICE_HEADER = "X-Agent-Practice";
 export const STEP_HEADER = "X-Agent-Step";
 
 /**
- * Names the session's practice on each of its model calls, so the gateway can attribute the call's usage, and the step
- * when a workflow package asked for the session.
- */
-export function practiceHeaderExtension(practiceId: string, stepId?: string): ExtensionFactory {
-	return (pi) => {
-		pi.on("before_provider_headers", ({ headers }) => {
-			headers[PRACTICE_HEADER] = practiceId;
-			if (stepId !== undefined) {
-				headers[STEP_HEADER] = stepId;
-			}
-		});
-	};
-}
-
-/**
  * Require one tool, by name, when the session must answer with it: the recording tool after exploration has ended,
  * except for a response that may read what a refusal named, and the answer tool on every call of a question session.
  * Null requires none.

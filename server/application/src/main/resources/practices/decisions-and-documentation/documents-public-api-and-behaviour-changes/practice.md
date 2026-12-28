@@ -33,7 +33,7 @@ guidance:
   goingWell: API and behaviour changes ship with their docs
   visualAlt: A change renames getUser(id) to fetchUser(id) with no changelog, so callers break. The same rename with the changelog line “getUser → fetchUser” lets callers adapt.
 ---
-Review this practice against the captured change: the added and removed lines and the surrounding code the practice names. Leads from a practice script are starting points to inspect, never conclusions. Cite the old or new line coordinates of the diff; do not claim to have compiled or executed the change.
+Review this practice against the captured change: the added and removed lines and the surrounding code the practice names. Cite the old or new line coordinates of the diff; do not claim to have compiled or executed the change.
 
 ---
 
@@ -46,9 +46,9 @@ Judge one practice: when the change alters a PUBLIC or SHARED surface — someth
 This is a gate. Establish the separate consumer from the captured contract or usage, never from package type alone: an application can expose HTTP endpoints, configuration or wire formats to other consumers without publishing a library. Record DOES_NOT_APPLY, name the fact, and stop when the changed symbols are internal types, private signatures, local refactors or app-only fields with no separate consumer, or when no public-surface change is observable in the diff and description at all. Decide whether a changed symbol is actually exported and consumer-facing as an experienced reviewer would, not by keyword; a plainly internal symbol is DOES_NOT_APPLY.
 
 ## Sources
-1. The diff (`work/change/diff.patch`, with `work/change/files.json`): the surface change itself, and any documentation shipped beside it — a doc-comment on or above the surface, a changelog or docs addition, an updated reference. It establishes what changed and what documentation arrived with it. It never establishes a consumer by itself.
+1. The diff: the surface change itself, and any documentation shipped beside it — a doc-comment on or above the surface, a changelog or docs addition, an updated reference. It establishes what changed and what documentation arrived with it. It never establishes a consumer by itself.
 2. The description (`context/description.md`): a sentence naming the consumer-facing effect. It establishes documentation a consumer would read on the change; it never establishes a surface change the diff does not show.
-3. The checkout (`<repositoryRoot>`): the contract and its usage — who depends on the surface, and the existing reference docs the diff leaves untouched. It establishes whether a separate consumer exists and where the documentation would live. It never supplies the note the change failed to write.
+3. The checkout: the contract and its usage — who depends on the surface, and the existing reference docs the diff leaves untouched. It establishes whether a separate consumer exists and where the documentation would live. It never supplies the note the change failed to write.
 4. A linked wiki document the change references, when it was materialised as a `.md` file under `context/docs/`: its body may hold the documentation consumers need. Cite its file path together with the quoted or closely paraphrased sentence relied on; a bare URL is not evidence that the document says it. When the change points at a specific document that was not materialised for you, the documentation may live there: report a collection gap and record no result, never an undocumented surface.
 An image: its caption and the sentence around it. An external link: nothing.
 

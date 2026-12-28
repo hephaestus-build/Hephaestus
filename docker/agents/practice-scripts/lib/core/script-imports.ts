@@ -12,7 +12,7 @@ import { z } from "zod";
 
 const manifestSchema = z.object({ exports: z.record(z.string(), z.string()) });
 const INSTALL = path.resolve(import.meta.dirname, "../..");
-const PACKAGE_NAME = "@hephaestus/practice-scripts";
+const PACKAGE_NAME = "@hephaestus/workflow";
 
 /** The file of each name in the toolkit's export map. */
 export function publicEntries(): ReadonlyMap<string, string> {
@@ -35,7 +35,11 @@ export const workflowFile = (file = "workflow.ts"): string => `${WORKFLOW}${file
  * Resolves the imports of a package through the export map and its own `lib/<name>.ts`. Its files come from `code`: a
  * session in the same sandbox can write to the folder they were staged in.
  */
-export function guardWorkflowImports(code: Readonly<Record<string, string>>): void {
+export function guardWorkflowImports(
+	code: Readonly<Record<string, string>>,
+	root: boolean,
+	entry: string,
+): void {
 	const files = new Map(Object.entries(code).map(([file, text]) => [WORKFLOW + file, text]));
 	// The hook that is registered last runs first, so this one sees only what the guard lets through.
 	registerHooks({
@@ -57,15 +61,24 @@ export function guardWorkflowImports(code: Readonly<Record<string, string>>): vo
 				: { format: "module-typescript", source, shortCircuit: true };
 		},
 	});
-	const own = `${WORKFLOW}lib/`;
+	const own = new URL(".", workflowFile(entry)).href;
 	const isOwn = (specifier: string, parentURL: string) => {
 		if (!/^\.{1,2}\//u.test(specifier)) {
 			return false;
 		}
-		const { href } = new URL(specifier, parentURL);
-		return href.startsWith(own) && /^[^/]+\.ts$/u.test(href.slice(own.length));
+		const url = new URL(specifier, parentURL).href;
+		return (
+			url.startsWith(own) &&
+			!url.startsWith(`${own}workflows/`) &&
+			files.has(url) &&
+			url.endsWith(".ts")
+		);
 	};
-	const entries = publicEntries();
+	const entries = new Map(publicEntries());
+	if (!root) {
+		entries.delete(`${PACKAGE_NAME}/review`);
+	}
+
 	registerHooks({
 		resolve(specifier, context, nextResolve) {
 			const url = entries.get(specifier);
@@ -77,7 +90,7 @@ export function guardWorkflowImports(code: Readonly<Record<string, string>>): vo
 				return nextResolve(specifier, context);
 			}
 			throw new Error(
-				`A workflow package can import only its own lib/<name>.ts, ${[...entries.keys()].join(", ")}, not ${specifier}.`,
+				`A workflow package can import only files of its own folder, ${[...entries.keys()].join(", ")}, not ${specifier}.`,
 			);
 		},
 	});

@@ -33,7 +33,7 @@ guidance:
   goingWell: New logic and fixes arrive with a test beside them
   visualAlt: A change to signIn.ts with no test breaks unnoticed. The same change with a test, rejects wrong password, stays checked.
 ---
-Review this practice against the captured change: the added and removed lines and the surrounding code the practice names. Leads from a practice script are starting points to inspect, never conclusions. Cite the old or new line coordinates of the diff; do not claim to have compiled or executed the change.
+Review this practice against the captured change: the added and removed lines and the surrounding code the practice names. Cite the old or new line coordinates of the diff; do not claim to have compiled or executed the change.
 
 ---
 
@@ -47,9 +47,9 @@ This is a gate. Record DOES_NOT_APPLY, name the fact, and stop when there is no 
 
 ## Sources
 This is decided from the diff alone.
-1. The diff (`work/change/diff.patch`) with the file list (`work/change/files.json`): classify each changed file as production or test by its path and name, using judgment about test conventions across languages. The production hunks establish the behaviour added or changed; the test hunks establish whether a test names the same symbol, endpoint or path, or asserts the corrected result. Neither establishes that any test ran.
+1. The diff and its list of changed files: classify each changed file as production or test by its path and name, using judgment about test conventions across languages. The production hunks establish the behaviour added or changed; the test hunks establish whether a test names the same symbol, endpoint or path, or asserts the corrected result. Neither establishes that any test ran.
 2. The commits (`context/commits.json`): subjects that say what the change does, such as naming a fix. They establish the shape of the change; they never establish a per-commit mapping, since per-commit patches are not in your context.
-3. The checkout (`<repositoryRoot>`): existing tests near the changed code, for context on where a covering test would live. The absence of a repository-wide test inventory is never a reason to abstain: load-bearing, testable logic shipped into a repository with no test target at all is the lesson, and is judged, not abstained from.
+3. The checkout: existing tests near the changed code, for context on where a covering test would live. The absence of a repository-wide test inventory is never a reason to abstain: load-bearing, testable logic shipped into a repository with no test target at all is the lesson, and is judged, not abstained from.
 If a required portion of the production or test diff is truncated or unavailable, report a collection gap and record no result.
 
 ## Judge
@@ -63,7 +63,7 @@ One result per practice per review, on the single most consequential untested be
 NOT_MET only; never above MAJOR on this alone — non-blocking. Reason about consequence, never a line count. MINOR, the usual band: a single small, focused piece of untested logic that one test would pin. MAJOR: a defect fix shipping with nothing to lock the corrected behaviour in, or substantial or branching untested logic. Identical evidence yields identical severity.
 
 ## Grounding
-Quote the exact added span relied on: the `[L<n>]` production line embodying the behaviour, and for MET the `[L<n>]` test span naming the shared symbol. NOT_MET requires the quoted untested production line AND a stated scan of the diff's test files confirming that none covers it — that scan is the boundary. Never invent a test, a file or a clean bill you did not read. Never claim a test ran or passed, and never claim a per-commit mapping you did not observe. Describe the observable delivery; never impute intent or character.
+Quote the exact added span relied on: the production line embodying the behaviour, and for MET the test span naming the shared symbol. NOT_MET requires the quoted untested production line AND a stated scan of the diff's test files confirming that none covers it — that scan is the boundary. Never invent a test, a file or a clean bill you did not read. Never claim a test ran or passed, and never claim a per-commit mapping you did not observe. Describe the observable delivery; never impute intent or character.
 
 ## Defer
 Change size belongs to `scope-one-reviewable-change`; weakening an EXISTING suite belongs to `keeps-the-test-suite-honest`. Here only: did a test for the new behaviour ship with it?

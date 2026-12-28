@@ -15,7 +15,7 @@ reads:
     - source: scm.linked-work-items
       need: REQUIRED
     - source: scm.pull-request.core
-      need: REQUIRED
+      need: COMPLETE
     - source: scm.pull-request.diff
       need: REQUIRED
     - source: scm.pull-request.checks
@@ -42,14 +42,13 @@ REVIEW FOCUS: the tracked issue this change implements exists no later than the 
 Judge one thing: did the issue this pull request implements exist no later than the first recorded commit? The earliest captured commit author date (`context/commits.json`, `authoredAt`) is the recorded timing proxy. It does not establish when actual work began, and the pull request creation time is a handoff time, not a substitute for it. The issue's opening is its `createdAt` in the linked work item. An issue opened before the first captured commit precedes that recorded step; an issue opened after it follows that step. Neither timing establishes the author's intent or the order of unrecorded work. Judge only the recorded order of the two dates, never the quality of the issue or of the change.
 
 ## Applicability
-When the change implements an issue in `otherRepositories`, answer `NO_ACCESS` if you need its opening time.
-This is a gate. Record DOES_NOT_APPLY, name the fact, and stop when: no named issue is one this pull request implements — a captured item or one among the `unresolvedReferences` or `otherRepositories` — because the description names none, or rules each out (`Not related to #N`, an aside about other work); or the change is of a kind that answers no issue by convention — a release, a bot dependency update, a revert. For a local issue, use these candidates: one captured as this repository's closing candidate (`how: closesOnMerge`, including a link made in the provider's UI), or named by a closing keyword, the title, the branch or the author's own `Related to #N`. One named only by `Related to` counts when the description or the issue shows this change delivers a portion of that issue's work, not when the sentence is about other work. A number the leads do not list is no applicability — a bare `#N`, a `Related to` in a quotation, code or HTML comment, an aside about another project. A related issue is captured as a mention, not a closing candidate: never say it closed or will close with this merge. Whether an issue is linked at all belongs to `links-the-change-to-its-issue`; here the linked issue is the applicability.
+If you need to read an issue you cannot access to establish its opening time, the source is missing.
+This is a gate. Record DOES_NOT_APPLY, name the fact, and stop when: no named issue is one this pull request implements — a captured item or one among the `unresolvedReferences` or `otherRepositories` — because the description names none, or rules each out (`Not related to #N`, an aside about other work); or the change is of a kind that answers no issue by convention — a release, a bot dependency update, a revert. For a local issue, use these candidates: one captured as this repository's closing candidate (`how: closesOnMerge`, including a link made in the provider's UI), or named by a closing keyword, the title, the branch or the author's own `Related to #N`. One named only by `Related to` counts when the description or the issue shows this change delivers a portion of that issue's work, not when the sentence is about other work. A bare number, a related reference inside a quotation, code or HTML comment, and an aside about another project do not establish applicability. A related issue is captured as a mention, not a closing candidate: never say it closed or will close with this merge. Whether an issue is linked at all belongs to `links-the-change-to-its-issue`; here the linked issue is the applicability.
 
 ## Sources
 1. The linked work item (`context/linked_work_items/<n>.md`, its opening line `Opened <time>`, and `linked_work_items.json`, `createdAt`): when the issue was opened. It establishes the plan's date.
 2. The commits (`context/commits.json`, `authoredAt`): author dates of recorded commits. Require a usable author date for every captured commit and compare the earliest; neither a commit date nor a handoff timestamp substitutes for missing author dates. These dates do not establish actual work-start.
 3. The pull request record (`context/metadata.json`): the identity of the reviewed work, never a substitute start time.
-4. The leads from the practice script below these criteria: each candidate issue, how it was named, its opening time, the earliest commit's author date and the hours between them, computed; read the two dates from it and check them against the sources above.
 Failed or missing required linked-work-item or commit capture is a collection gap and produces no result. Successfully captured records with missing native dates leave the timing COULD_NOT_DETERMINE.
 
 ## Judge

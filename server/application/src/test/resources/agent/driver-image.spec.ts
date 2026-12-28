@@ -32,7 +32,7 @@ function driverImports(): Set<string> {
 		const source = readFileSync(new URL(next, agentSources), "utf8");
 		for (const match of source.matchAll(/(?:from|import\()\s*["']\.\/(?<module>[^"']+)["']/gu)) {
 			const module = match.groups?.module;
-			if (module !== undefined) {
+			if (module !== undefined && !module.startsWith("work/practice-scripts/")) {
 				pending.push(module);
 			}
 		}
@@ -45,4 +45,14 @@ void test("the agent image copies every module that a sandbox's driver loads", (
 	const missing = [...driverImports()].filter((module) => !copied.has(module));
 
 	assert.deepEqual(missing, []);
+});
+
+void test("the agent image installs the workflow host and its shared contract", () => {
+	const source = readFileSync(dockerfile, "utf8");
+	assert.match(source, /COPY practice-scripts\/host\//u);
+	assert.match(
+		source,
+		/ln -s \/opt\/practice-scripts\/host \/opt\/pi-sdk\/work\/practice-scripts\/host/u,
+	);
+	assert.match(source, /\/opt\/practice-scripts\/host\/review\.js/u);
 });

@@ -11,8 +11,6 @@ import {
 	redactCredentials,
 	toolEnvironment,
 } from "../../../main/resources/agent/pi-agent-sandbox.ts";
-import { RUNNER_CREDENTIAL, runRunner, stagePractices } from "./program-host-runner.ts";
-import { assertToolEnvironment } from "./tool-environment-check.ts";
 
 void test("the tool environment keeps the shell's basics and Git's hardening, and nothing else", () => {
 	assert.deepEqual(
@@ -41,76 +39,6 @@ void test("the tool environment keeps the shell's basics and Git's hardening, an
 		},
 	);
 });
-
-void test("a review's bash command gets only the tool environment, even where its process holds a stray secret", async (t) => {
-	const cwd = mkdtempSync(path.join(tmpdir(), "pi-tool-environment-"));
-	t.after(() => rmSync(cwd, { recursive: true, force: true }));
-	stagePractices(cwd, [{ slug: "test-practice" }]);
-
-	const exit = await runRunner(
-		cwd,
-		{},
-		{
-			PI_HOST_BASH_COMMAND: "env > tool-environment.txt",
-			HEPHAESTUS_SANDBOX_TOKEN: "sandbox-token-sentinel",
-			SOME_SERVICE_API_KEY: "api-key-sentinel",
-		},
-	);
-
-	assert.ok(
-		exit.stderr.includes("tool.called phase=review practice=0 tool=bash"),
-		"the runner called bash",
-	);
-	// The runner holds the harness's credential, as a review runner holds its own.
-	assertToolEnvironment(readFileSync(path.join(cwd, "tool-environment.txt"), "utf8"), [
-		RUNNER_CREDENTIAL,
-		"sandbox-token-sentinel",
-		"api-key-sentinel",
-	]);
-});
-
-void test("each review session has a folder of its own for temporary files", async (t) => {
-	const cwd = mkdtempSync(path.join(tmpdir(), "pi-session-folders-"));
-	t.after(() => rmSync(cwd, { recursive: true, force: true }));
-	stagePractices(cwd, [{ slug: "first-practice" }, { slug: "second-practice" }]);
-
-	const exit = await runRunner(
-		cwd,
-		{},
-		{ PI_HOST_BASH_COMMAND: 'echo note >> "$TMPDIR/note"; wc -l < "$TMPDIR/note" >> lines.txt' },
-	);
-
-	assert.equal(exit.status, 0, exit.stderr);
-	const lines = readFileSync(path.join(cwd, "lines.txt"), "utf8").trim().split(/\s+/u);
-	assert.deepEqual(lines, ["1", "1"]);
-});
-
-void test(
-	"no process environment that a review's bash command can read holds the runner's credential",
-	{ skip: process.platform === "linux" ? false : "/proc/<pid>/environ is Linux's" },
-	async (t) => {
-		const cwd = mkdtempSync(path.join(tmpdir(), "pi-process-environments-"));
-		t.after(() => rmSync(cwd, { recursive: true, force: true }));
-		stagePractices(cwd, [{ slug: "test-practice" }]);
-
-		const exit = await runRunner(
-			cwd,
-			{},
-			{
-				PI_HOST_BASH_COMMAND:
-					"cat /proc/[0-9]*/environ > process-environments.txt 2>/dev/null; true",
-			},
-		);
-
-		assert.ok(
-			exit.stderr.includes("tool.called phase=review practice=0 tool=bash"),
-			"the runner called bash",
-		);
-		const environments = readFileSync(path.join(cwd, "process-environments.txt"), "utf8");
-		assert.ok(environments.includes("PI_RUNNER_CWD="), "the command read the runner's environment");
-		assert.equal(environments.includes(RUNNER_CREDENTIAL), false);
-	},
-);
 
 void test("the sandbox's entrypoint gives the driver the claim's token on standard input, not in its environment", (t) => {
 	const bin = mkdtempSync(path.join(tmpdir(), "sandbox-entry-"));

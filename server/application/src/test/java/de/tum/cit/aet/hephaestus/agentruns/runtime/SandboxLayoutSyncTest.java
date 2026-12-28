@@ -2,17 +2,11 @@ package de.tum.cit.aet.hephaestus.agentruns.runtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.reviews.review.admission.ReviewOutputService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.Objects;
-import java.util.Set;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -23,16 +17,13 @@ import org.junit.jupiter.api.Test;
 class SandboxLayoutSyncTest extends BaseUnitTest {
 
     @Test
-    void shouldExitThePracticeRunnerWithTheCodesTheServerReads() throws IOException {
-        String runner = resource("agent/pi-runner.js");
+    void reviewUsesTheCapturedManifestAndRepositoryPaths() throws IOException {
+        var runner = resource("agent/review-kind.js");
+        var sources = resource("agent/pi-declared-sources.js");
 
-        assertThat(constant(runner, "ENVELOPE_MISMATCH_EXIT"))
-                .isEqualTo(Integer.toString(SandboxLayout.EXIT_ENVELOPE_MISMATCH));
-        assertThat(constant(runner, "SERVER_UNREACHABLE_EXIT"))
-                .isEqualTo(Integer.toString(SandboxLayout.EXIT_SERVER_UNREACHABLE));
-        assertThat(constant(runner, "PROVIDER_UNREACHABLE_EXIT"))
-                .isEqualTo(Integer.toString(SandboxLayout.EXIT_PROVIDER_UNREACHABLE));
-        assertThat(constant(runner, "SERVER_ERROR_EXIT")).isEqualTo(Integer.toString(SandboxLayout.EXIT_SERVER_ERROR));
+        assertThat(runner).contains("\"" + SandboxLayout.MANIFEST_PATH + "\"");
+        assertThat(constant(sources, "repository"))
+                .isEqualTo("\"" + SandboxLayout.REPO_MOUNT_RELATIVE.replaceFirst("/$", "") + "\"");
     }
 
     @Test
@@ -52,31 +43,6 @@ class SandboxLayoutSyncTest extends BaseUnitTest {
 
         assertThat(constant(resource("agent/gateway-init.js"), "EXIT_WORKSPACE_UNPREPARED"))
                 .isEqualTo(expected);
-        assertThat(constant(resource("agent/review-measure.js"), "EXIT_WORKSPACE_UNPREPARED"))
-                .isEqualTo(expected);
-    }
-
-    @Test
-    void shouldLetEverySessionCiteTheSourcesTheRunnerReadsThroughGit() throws IOException {
-        String sources = Files.readString(
-                repoFile("docker/agents/practice-scripts/kits/scm/sources.ts"), StandardCharsets.UTF_8);
-        String readable = resource("agent/pi-declared-sources.js");
-
-        assertThat(readable).contains("return new Set([...declared, DIFF_SOURCE, TREE_SOURCE]);");
-        assertThat(Set.of(constant(sources, "DIFF_SOURCE"), constant(sources, "TREE_SOURCE")))
-                .isEqualTo(ReviewOutputService.READ_THROUGH_GIT.stream()
-                        .map(kind -> "\"" + kind.value() + "\"")
-                        .collect(Collectors.toSet()));
-    }
-
-    @Test
-    void shouldKnowALeftOutMessageByTheWordsTheCaptureStages() throws IOException {
-        String toolkit = Files.readString(
-                repoFile("docker/agents/practice-scripts/lib/core/left-out.ts"), StandardCharsets.UTF_8);
-
-        assertThat(constant(toolkit, "LEFT_OUT_MESSAGE")).isEqualTo("\"" + LeftOutWords.MARKER + "\"");
-        assertThat(resource("agent/pi-orchestrator.md")).contains("`" + LeftOutWords.MARKER + "`");
-        assertThat(resource("agent/pi-question-review.js")).contains(LeftOutWords.MARKER);
     }
 
     /** The initializer of a {@code const} declaration, as written. */
@@ -92,10 +58,5 @@ class SandboxLayoutSyncTest extends BaseUnitTest {
         try (input) {
             return new String(input.readAllBytes(), StandardCharsets.UTF_8);
         }
-    }
-
-    private static Path repoFile(String relativePath) {
-        Path candidate = Path.of("..", "..").resolve(relativePath);
-        return Files.exists(candidate) ? candidate : Path.of(relativePath);
     }
 }
