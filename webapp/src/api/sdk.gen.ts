@@ -56,6 +56,7 @@ export { adminGetPersonDataRequest } from "./sdk/adminGetPersonDataRequest.gen.j
 export { adminGetPublicAddress } from "./sdk/adminGetPublicAddress.gen.js";
 export { adminGetRelease } from "./sdk/adminGetRelease.gen.js";
 export { adminGetRestoreBarrier } from "./sdk/adminGetRestoreBarrier.gen.js";
+export { adminGetServerActivity } from "./sdk/adminGetServerActivity.gen.js";
 export { adminGetSilentMode } from "./sdk/adminGetSilentMode.gen.js";
 export { adminGetWorkspaceDetails } from "./sdk/adminGetWorkspaceDetails.gen.js";
 export { adminGetWorkspaceHealth } from "./sdk/adminGetWorkspaceHealth.gen.js";

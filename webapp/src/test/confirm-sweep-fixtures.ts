@@ -117,7 +117,7 @@ import {
 	ACROSS_WORKSPACE_TILES,
 } from "@/stories/practices-across-the-workspace-story-data";
 import { profileReviews } from "@/stories/profile-reviews-story-mock-data";
-import { orbitDetails, openServer } from "@/stories/server-fixtures";
+import { orbitDetails, openServer, serverActivity } from "@/stories/server-fixtures";
 import { minutesAfter, minutesBefore } from "@/stories/story-clock";
 import { ConversationFake } from "@/test/conversation-server";
 
@@ -256,6 +256,7 @@ const installation = {
 /** Instance administration: every page under `/admin`. */
 export const instanceHandlers = [
 	http.get("*/admin/overview", () => HttpResponse.json(openServer)),
+	http.get("*/admin/overview/activity", () => HttpResponse.json(serverActivity)),
 	http.get("*/admin/restore-barrier", () =>
 		HttpResponse.json({
 			state: "NONE",

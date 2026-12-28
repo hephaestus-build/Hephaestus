@@ -10344,6 +10344,55 @@ export type SearchWarrant = {
 	lookedFor?: string;
 };
 
+export type ServerActivity = {
+	asOf: string;
+	budgetStops: Array<ServerActivityBudgetStop>;
+	connectionFaults: Array<ServerActivityConnectionFault>;
+	current: Array<ServerActivityDay>;
+	previous: Array<ServerActivityDay>;
+	queue: ServerActivityQueue;
+	timing: ServerActivityTiming;
+};
+
+export type ServerActivityBudgetStop = {
+	day: string;
+	workspaceId?: number;
+	workspaceName: string;
+};
+
+export type ServerActivityConnectionFault = {
+	action: ConnectionProblemAction;
+	cause: ConnectionProblemType;
+	closedAt: string | null;
+	kind: IntegrationKind;
+	openedAt: string;
+	workspaceId: number;
+	workspaceName: string;
+};
+
+export type ServerActivityDay = {
+	feedback: null | number;
+	from: string;
+	incoming: null | number;
+	reviews: null | number;
+	stoppedForBudget: null | number;
+};
+
+export type ServerActivityQueue = {
+	heldForBudget: null | number;
+	oldestWaitingSince: string | null;
+	running: null | number;
+	waiting: null | number;
+};
+
+export type ServerActivityTiming = {
+	executionShare: number | null;
+	medianSeconds: number | null;
+	preparationShare: number | null;
+	queueShare: number | null;
+	samples: null | number;
+};
+
 export type SessionClient = "WEB" | "BROWSER_EXTENSION" | "MCP_CLIENT" | "FIGMA_PLUGIN";
 
 export type SessionView = {
@@ -14947,6 +14996,37 @@ export type AdminGetInstanceOverviewResponses = {
 
 export type AdminGetInstanceOverviewResponse =
 	AdminGetInstanceOverviewResponses[keyof AdminGetInstanceOverviewResponses];
+
+export type AdminGetServerActivityData = {
+	body?: never;
+	path?: never;
+	query?: never;
+	url: "/admin/overview/activity";
+};
+
+export type AdminGetServerActivityErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type AdminGetServerActivityError =
+	AdminGetServerActivityErrors[keyof AdminGetServerActivityErrors];
+
+export type AdminGetServerActivityResponses = {
+	/**
+	 * OK
+	 */
+	200: ServerActivity;
+};
+
+export type AdminGetServerActivityResponse =
+	AdminGetServerActivityResponses[keyof AdminGetServerActivityResponses];
 
 export type AdminEraseNamespaceData = {
 	body: ErasedNamespace;

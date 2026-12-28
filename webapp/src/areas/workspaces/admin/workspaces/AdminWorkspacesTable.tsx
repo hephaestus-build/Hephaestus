@@ -110,36 +110,26 @@ function formatCreatedAt(value: AdminWorkspaceView["createdAt"]): string {
 	return date ? formatDate(date) : "–";
 }
 
-const SKELETON_COLUMNS = [
-	"w-28",
-	"w-24",
-	"w-16",
-	"w-14",
-	"w-20",
-	"w-8",
-	"w-20",
-	"w-24",
-	"w-20",
-	"w-20",
-	null,
-];
+const SKELETON_COLUMNS = ["w-28", "w-16", "w-14", "w-20", "w-8", "w-24", "w-20", "w-20", null];
 
 function WorkspacesTableHeader() {
 	return (
 		<TableHeader>
 			<TableRow>
 				<TableHead scope="col">Name</TableHead>
-				<TableHead scope="col">Short name</TableHead>
 				<TableHead scope="col">Status</TableHead>
 				<TableHead scope="col">Provider</TableHead>
 				<TableHead scope="col">Owner</TableHead>
 				<TableHead scope="col" className="text-right">
 					Members
 				</TableHead>
-				<TableHead scope="col">Created</TableHead>
 				<TableHead scope="col">Connections</TableHead>
-				<TableHead scope="col">Last successful sync</TableHead>
-				<TableHead scope="col">Shared budget this month</TableHead>
+				<TableHead scope="col" className="whitespace-normal">
+					Last successful sync
+				</TableHead>
+				<TableHead scope="col" className="whitespace-normal">
+					Shared budget this month
+				</TableHead>
 				<TableHead scope="col" className="text-right">
 					<span className="sr-only">Actions</span>
 				</TableHead>
@@ -215,7 +205,7 @@ export function AdminWorkspacesTable({
 				<TableBody>
 					{workspaces.map((ws) => (
 						<TableRow key={ws.id} className="relative">
-							<TableCell className="font-medium">
+							<TableCell className="font-medium whitespace-normal">
 								<InlineLink
 									className="after:absolute after:inset-0"
 									render={
@@ -227,9 +217,12 @@ export function AdminWorkspacesTable({
 								>
 									{ws.displayName}
 								</InlineLink>
-							</TableCell>
-							<TableCell className="font-mono text-xs text-muted-foreground">
-								{ws.workspaceSlug}
+								<div className="font-mono text-xs font-normal text-muted-foreground">
+									{ws.workspaceSlug}
+								</div>
+								<div className="text-xs font-normal text-muted-foreground">
+									Created {formatCreatedAt(ws.createdAt)}
+								</div>
 							</TableCell>
 							<TableCell>
 								<StatusBadge def={adminWorkspaceStatus(ws)} wrap />
@@ -251,9 +244,6 @@ export function AdminWorkspacesTable({
 								)}
 							</TableCell>
 							<TableCell numeric>{ws.memberCount ?? FEWER_THAN_SMALLEST}</TableCell>
-							<TableCell className="text-sm whitespace-nowrap text-muted-foreground">
-								{formatCreatedAt(ws.createdAt)}
-							</TableCell>
 							<WorkspaceOperationalCells
 								status={operationalStatus === null ? null : statusById.get(ws.id)}
 								shared={sharedBudgets === null ? null : budgetBySlug.get(ws.workspaceSlug)}
@@ -275,7 +265,7 @@ export function AdminWorkspacesTable({
 											})}
 										>
 											<Settings aria-hidden />
-											Open administration
+											Admin
 										</Link>
 									</div>
 								)}

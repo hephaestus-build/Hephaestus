@@ -21,6 +21,8 @@ import { DETAIL_ROUTE } from "@/lib/provider/integration-routes";
 import { getProviderLabel } from "@/lib/provider/provider-labels";
 import { adminWorkspaceStatus } from "./AdminWorkspacesTable";
 
+const FigmaSourceIcon = getProviderIcon("FIGMA");
+
 const integrations = {
 	CONNECTED: {
 		label: "Connected",
@@ -207,7 +209,12 @@ export function AdminWorkspacePage({
 						}
 					>
 						{details.integrations.length === 0 ? (
-							<p className="text-sm text-muted-foreground">No integrations are connected.</p>
+							<DescriptionList>
+								<DescriptionListRow label="Connected services">None</DescriptionListRow>
+								<DescriptionListRow label="Figma plugin" icon={<FigmaSourceIcon aria-hidden />}>
+									Submits boards directly for review.
+								</DescriptionListRow>
+							</DescriptionList>
 						) : (
 							<DescriptionList>
 								{details.integrations.map((integration) => {

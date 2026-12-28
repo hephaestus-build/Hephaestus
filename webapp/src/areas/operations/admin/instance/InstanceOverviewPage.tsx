@@ -40,33 +40,6 @@ function count(value: number, singular: string, plural: string) {
 
 function serverFaults(overview: InstanceOverview) {
 	const faults: ComponentProps<typeof OverviewAttention>["faults"][number][] = [];
-	for (const fact of overview.configuration ?? []) {
-		if (fact.status !== "ACTION_REQUIRED") {
-			continue;
-		}
-		faults.push({
-			id: fact.id,
-			title: fact.subject,
-			detail: fact.explanation,
-			action: (
-				<Button size="sm" variant="outline" render={<Link to="/admin" hash="configuration" />}>
-					View configuration
-				</Button>
-			),
-		});
-	}
-	if (overview.release?.status === "FAILED") {
-		faults.push({
-			id: "release-check",
-			title: "The release check could not finish",
-			action: (
-				<Button size="sm" variant="outline" render={<Link to="/admin" hash="release" />}>
-					Open release check
-				</Button>
-			),
-		});
-	}
-
 	for (const model of overview.models?.refused ?? []) {
 		faults.push({
 			id: `model-${model.id}`,
@@ -226,8 +199,6 @@ function serverFaults(overview: InstanceOverview) {
 
 function serverUnchecked(overview: InstanceOverview) {
 	const parts = [
-		[overview.configuration, "configuration"],
-		[overview.release, "release"],
 		[overview.email, "email"],
 		[overview.workspaceCount, "workspaces"],
 		[overview.refusedWorkspaces, "integrations"],
@@ -247,13 +218,15 @@ export function InstanceOverviewPage({
 	state,
 	silentMode,
 	readiness,
+	activity,
 }: {
 	state: OverviewState;
 	silentMode: ReactNode;
 	readiness?: ReactNode;
+	activity?: ReactNode;
 }) {
 	return (
-		<PageLayout width="focused">
+		<PageLayout>
 			<PageHeader title={PAGE_LABELS["instance-overview"]} />
 			{silentMode}
 			{state.status === "loading" && (
@@ -270,7 +243,7 @@ export function InstanceOverviewPage({
 					onRetry={state.onRetry}
 				/>
 			)}
-			{state.status === "ready" && <OverviewFacts {...state} />}
+			{state.status === "ready" ? <OverviewFacts {...state} activity={activity} /> : activity}
 			{readiness}
 		</PageLayout>
 	);
@@ -281,7 +254,8 @@ function OverviewFacts({
 	refreshFailed,
 	pending,
 	onRetry,
-}: Extract<OverviewState, { status: "ready" }>) {
+	activity,
+}: Extract<OverviewState, { status: "ready" }> & { activity?: ReactNode }) {
 	const decisions = [
 		overview.installationsAwaitingApproval != null && overview.installationsAwaitingApproval > 0 ? (
 			<Decision
@@ -332,21 +306,9 @@ function OverviewFacts({
 				}
 			/>
 		) : null,
-		overview.release?.status === "UPDATE_AVAILABLE" ? (
-			<Decision
-				key="release"
-				title="A new version is available"
-				action={
-					<Button size="sm" variant="outline" render={<Link to="/admin" hash="release" />}>
-						Review release
-					</Button>
-				}
-			/>
-		) : null,
 	].filter((decision) => decision !== null);
 	const signIn = overview.configuration?.find((fact) => fact.id === "auth.login-provider");
 	const {
-		configuration,
 		email,
 		models,
 		workspaceCount,
@@ -356,10 +318,6 @@ function OverviewFacts({
 		recentActivity,
 	} = overview;
 	const unchecked = "Could not check";
-	const configurationStatus =
-		configuration?.some((fact) => fact.status === "ACTION_REQUIRED") === true
-			? "Needs attention"
-			: "Checks passed";
 	let signInStatus = unchecked;
 	if (signIn?.status === "SATISFIED") {
 		signInStatus = "Available";
@@ -377,6 +335,7 @@ function OverviewFacts({
 				retrying={pending}
 				onRetry={onRetry}
 			/>
+			{activity}
 			{decisions.length > 0 && (
 				<OverviewDecisions>
 					<ItemGroup variant="outline" render={<ul />}>
@@ -386,18 +345,6 @@ function OverviewFacts({
 			)}
 			<OverviewStatus
 				rows={[
-					{
-						id: "release",
-						label: "Release",
-						link: <Link to="/admin" hash="release" />,
-						value: overview.release?.running.version ?? "Could not check",
-					},
-					{
-						id: "configuration",
-						label: "Configuration readiness",
-						link: <Link to="/admin" hash="configuration" />,
-						value: configuration == null ? unchecked : configurationStatus,
-					},
 					{
 						id: "sign-in",
 						label: "Sign-in",

@@ -3,11 +3,16 @@ import { createFileRoute } from "@tanstack/react-router";
 
 import {
 	adminGetInstanceOverviewOptions,
+	adminGetServerActivityOptions,
 	getProvidersOptions,
 } from "@/api/@tanstack/react-query.gen";
 import { InstanceOverviewPage } from "@/areas/operations/admin/instance/InstanceOverviewPage";
+import { ServerActivityPanel } from "@/areas/operations/admin/instance/ServerActivityPanel";
+import { ReviewQueueNow } from "@/areas/reviews/admin/practice-reviews/ReviewQueueNow";
+import { ReviewTimeCard } from "@/areas/reviews/admin/practice-reviews/ReviewTimeCard";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { instanceAdminHead } from "@/lib/page-title";
+import { panelState } from "@/lib/panel-state";
 import { offersAppInstallations } from "@/lib/provider/app-installations";
 import { retainedRead } from "@/runtime/tanstack-query/retained-read";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
@@ -25,7 +30,7 @@ function AdminOverviewRoute() {
 	const query = useQuery(options);
 	useQueryReadRefusal(options.queryKey, query.isError, query.error);
 	const { data, state } = retainedRead(query);
-	const { cards, release, configuration } = useServerReadiness();
+	const readiness = useServerReadiness();
 	const providersOptions = getProvidersOptions();
 	const providers = useQuery(providersOptions);
 	useQueryReadRefusal(providersOptions.queryKey, providers.isError, providers.error);
@@ -38,8 +43,6 @@ function AdminOverviewRoute() {
 					status: "ready" as const,
 					overview: {
 						...data,
-						release,
-						configuration,
 						installationsAwaitingApproval:
 							providerData === undefined || offersAppInstallations(providerData)
 								? data.installationsAwaitingApproval
@@ -54,8 +57,36 @@ function AdminOverviewRoute() {
 	return (
 		<InstanceOverviewPage
 			silentMode={<AdminSilentMode />}
-			readiness={cards}
+			readiness={readiness}
+			activity={<ServerActivity />}
 			state={page ?? (state.status === "ready" ? { status: "loading" } : state)}
+		/>
+	);
+}
+
+function ServerActivity() {
+	const options = adminGetServerActivityOptions();
+	const query = useQuery(options);
+	useQueryReadRefusal(options.queryKey, query.isError, query.error);
+	const state = panelState(query, (activity) => ({ status: "ready" as const, activity }));
+	return (
+		<ServerActivityPanel
+			state={state}
+			queue={
+				state.status === "ready" && (
+					<>
+						<ReviewQueueNow
+							state={{ status: "ready", queue: state.activity.queue, asOf: state.activity.asOf }}
+						/>
+						<ReviewTimeCard
+							scope="server"
+							label="Last 7 days"
+							during="in the last seven complete days"
+							state={{ status: "ready", timing: state.activity.timing }}
+						/>
+					</>
+				)
+			}
 		/>
 	);
 }

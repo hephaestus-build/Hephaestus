@@ -92,7 +92,7 @@ export function useServerReadiness() {
 		readinessState = { status: "error", error: readinessQuery.error, ...retryReadiness };
 	}
 
-	const cards = (
+	return (
 		<>
 			<div id="configuration" className="space-y-2">
 				<InstanceConfigurationReadinessCard state={readinessState} />
@@ -105,5 +105,4 @@ export function useServerReadiness() {
 			</div>
 		</>
 	);
-	return { cards, release: release.data, configuration: readiness.data };
 }

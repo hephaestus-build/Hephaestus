@@ -22919,6 +22919,173 @@ export const SearchWarrantSchema = {
 	},
 } as const;
 
+export const ServerActivitySchema = {
+	type: "object",
+	properties: {
+		asOf: {
+			type: "string",
+			format: "date-time",
+		},
+		budgetStops: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ServerActivityBudgetStop",
+			},
+		},
+		connectionFaults: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ServerActivityConnectionFault",
+			},
+		},
+		current: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ServerActivityDay",
+			},
+		},
+		previous: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ServerActivityDay",
+			},
+		},
+		queue: {
+			$ref: "#/components/schemas/ServerActivityQueue",
+		},
+		timing: {
+			$ref: "#/components/schemas/ServerActivityTiming",
+		},
+	},
+	required: ["asOf", "budgetStops", "connectionFaults", "current", "previous", "queue", "timing"],
+} as const;
+
+export const ServerActivityBudgetStopSchema = {
+	type: "object",
+	properties: {
+		day: {
+			type: "string",
+			format: "date-time",
+		},
+		workspaceId: {
+			type: "integer",
+			format: "int64",
+		},
+		workspaceName: {
+			type: "string",
+		},
+	},
+	required: ["day", "workspaceName"],
+} as const;
+
+export const ServerActivityConnectionFaultSchema = {
+	type: "object",
+	properties: {
+		action: {
+			$ref: "#/components/schemas/ConnectionProblemAction",
+		},
+		cause: {
+			$ref: "#/components/schemas/ConnectionProblemType",
+		},
+		closedAt: {
+			type: ["string", "null"],
+			format: "date-time",
+		},
+		kind: {
+			$ref: "#/components/schemas/IntegrationKind",
+		},
+		openedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		workspaceId: {
+			type: "integer",
+			format: "int64",
+		},
+		workspaceName: {
+			type: "string",
+		},
+	},
+	required: ["action", "cause", "closedAt", "kind", "openedAt", "workspaceId", "workspaceName"],
+} as const;
+
+export const ServerActivityDaySchema = {
+	type: "object",
+	properties: {
+		feedback: {
+			type: ["null", "integer"],
+			format: "int64",
+		},
+		from: {
+			type: "string",
+			format: "date-time",
+		},
+		incoming: {
+			type: ["null", "integer"],
+			format: "int64",
+		},
+		reviews: {
+			type: ["null", "integer"],
+			format: "int64",
+		},
+		stoppedForBudget: {
+			type: ["null", "integer"],
+			format: "int64",
+		},
+	},
+	required: ["feedback", "from", "incoming", "reviews", "stoppedForBudget"],
+} as const;
+
+export const ServerActivityQueueSchema = {
+	type: "object",
+	properties: {
+		heldForBudget: {
+			type: ["null", "integer"],
+			format: "int64",
+		},
+		oldestWaitingSince: {
+			type: ["string", "null"],
+			format: "date-time",
+		},
+		running: {
+			type: ["null", "integer"],
+			format: "int64",
+		},
+		waiting: {
+			type: ["null", "integer"],
+			format: "int64",
+		},
+	},
+	required: ["heldForBudget", "oldestWaitingSince", "running", "waiting"],
+} as const;
+
+export const ServerActivityTimingSchema = {
+	type: "object",
+	properties: {
+		executionShare: {
+			type: ["number", "null"],
+			format: "double",
+		},
+		medianSeconds: {
+			type: ["number", "null"],
+			format: "double",
+		},
+		preparationShare: {
+			type: ["number", "null"],
+			format: "double",
+		},
+		queueShare: {
+			type: ["number", "null"],
+			format: "double",
+		},
+		samples: {
+			type: ["null", "integer"],
+			format: "int64",
+		},
+	},
+	required: ["executionShare", "medianSeconds", "preparationShare", "queueShare", "samples"],
+} as const;
+
 export const SessionClientSchema = {
 	type: "string",
 	enum: ["WEB", "BROWSER_EXTENSION", "MCP_CLIENT", "FIGMA_PLUGIN"],

@@ -137,8 +137,8 @@ class WorkspaceAdminControllerIntegrationTest extends AbstractWorkspaceIntegrati
         ensureMembership(workspace, persistUser("mentor"), WorkspaceRole.ADMIN);
         ensureMembership(workspace, persistUser("testuser"), WorkspaceRole.MEMBER);
         for (String path : List.of(
-                "/admin/overview",
                 "/admin/overview/activity",
+                "/admin/overview",
                 "/admin/workspaces",
                 "/admin/workspaces/health",
                 "/admin/workspaces/" + workspace.getId(),
@@ -221,13 +221,20 @@ class WorkspaceAdminControllerIntegrationTest extends AbstractWorkspaceIntegrati
     }
 
     private void sourceEvents(Workspace workspace, Instant day, int count, String prefix) {
-        jdbcTemplate.update("""
-                INSERT INTO provider_event (workspace_id, provider, subject, scope_key, delivery_key, payload,
-                    received_at, ended_at, state, attempt, failures, lease_epoch)
-                SELECT ?, 'gitlab', 'private event subject', 'workspace-activity', ? || n, decode('', 'hex'),
-                    ?, now(), 'DONE', 0, 0, 0
+        Long item = jdbcTemplate.queryForObject("""
+                INSERT INTO item (workspace_id, kind, source_id) VALUES (?, 'scm.pull_request', ?)
+                RETURNING id
+                """, Long.class, workspace.getId(), day.getEpochSecond());
+        jdbcTemplate.update(
+                """
+                INSERT INTO item_event (id, workspace_id, item_id, name, item_version, source_key, occurred_at, found_by)
+                SELECT gen_random_uuid(), ?, ?, 'scm.pull_request.updated', 'v1', ? || n, ?, 'WEBHOOK'
                 FROM generate_series(1, ?) AS n
-                """, workspace.getId(), prefix, day.plusSeconds(60).atOffset(ZoneOffset.UTC), count);
+                """, workspace.getId(), item, prefix, day.plusSeconds(60).atOffset(ZoneOffset.UTC), count);
+        jdbcTemplate.update("""
+                INSERT INTO item_event (id, workspace_id, item_id, name, item_version, source_key, occurred_at, found_by)
+                VALUES (gen_random_uuid(), ?, ?, 'scm.pull_request.updated', 'v1', ?, ?, 'REQUEST')
+                """, workspace.getId(), item, prefix + "-private-request", day.atOffset(ZoneOffset.UTC));
     }
 
     @Test

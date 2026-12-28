@@ -42,6 +42,8 @@ import { hasText } from "@/lib/text";
 import { silentModeActor } from "./silent-mode-actor";
 
 const RELEASE_CONFIRM_WORD = "turn off";
+const SILENT_MODE_EFFECT =
+	"Silent mode holds back comments, Slack replies, email, and automatic GitLab token rotation and revocation. Reviews, sync, feedback in Hephaestus, and model costs continue.";
 
 export interface SilentModeCardProps {
 	/** Undefined when it is not read, for example because the read fails. Silent mode can be turned on without it, and not turned off. */
@@ -99,79 +101,94 @@ export function SilentModeCard({
 		onRelease(() => setReleasing(undefined));
 	};
 
+	const engage = (
+		<Button
+			size={engaged ? "default" : "sm"}
+			pending={pending}
+			variant="destructive-outline"
+			onClick={openEngage}
+		>
+			<VolumeX aria-hidden />
+			Turn on silent mode…
+		</Button>
+	);
 	return (
-		<Card>
-			<CardHeader>
-				<CardTitle
-					className="flex items-center gap-2"
-					render={
-						<h2>
-							{engaged ? (
-								<VolumeX className="size-4 text-destructive" aria-hidden />
-							) : (
-								<Volume2 className="size-4 text-muted-foreground" aria-hidden />
-							)}
-							Silent mode
-						</h2>
-					}
-				/>
-				<CardDescription>
-					Silent mode holds back comments, Slack replies, email, and automatic GitLab token rotation
-					and revocation. Reviews, sync, feedback in Hephaestus, and model costs continue.
-				</CardDescription>
-			</CardHeader>
-			<CardContent className="space-y-2">
-				<div className="flex flex-wrap items-center gap-2">
-					<SilentModeBadge engaged={silentMode?.engaged} reading={reading} />
-					{silentMode && (actor !== undefined || silentMode.changedAt) ? (
-						<span className="text-sm text-muted-foreground">
-							{engaged ? "turned on" : "last changed"}
-							{actor === undefined ? "" : ` by ${actor}`}
-							{silentMode.changedAt ? (
-								<>
-									{" "}
-									<RelativeTime value={silentMode.changedAt} />
-								</>
+		<Card flush={!engaged}>
+			{engaged ? (
+				<>
+					<CardHeader>
+						<CardTitle
+							className="flex items-center gap-2"
+							render={
+								<h2>
+									<VolumeX className="size-4 text-destructive" aria-hidden />
+									Silent mode
+								</h2>
+							}
+						/>
+						<CardDescription>{SILENT_MODE_EFFECT}</CardDescription>
+					</CardHeader>
+					<CardContent className="space-y-2">
+						<div className="flex flex-wrap items-center gap-2">
+							<SilentModeBadge engaged={silentMode?.engaged} reading={reading} />
+							{silentMode && (actor !== undefined || silentMode.changedAt) ? (
+								<span className="text-sm text-muted-foreground">
+									turned on
+									{actor === undefined ? "" : ` by ${actor}`}
+									{silentMode.changedAt ? (
+										<>
+											{" "}
+											<RelativeTime value={silentMode.changedAt} />
+										</>
+									) : null}
+								</span>
 							) : null}
-						</span>
-					) : null}
+						</div>
+						{hasText(silentMode?.reason) ? (
+							<p className="text-sm text-muted-foreground">Reason: “{silentMode.reason}”</p>
+						) : null}
+					</CardContent>
+					<CardFooter className="flex-wrap gap-2">
+						<Button
+							pending={pending}
+							variant="outline"
+							onClick={openRelease}
+							disabled={pending || releaseDisabled}
+						>
+							<Volume2 aria-hidden />
+							Turn off silent mode…
+						</Button>
+						{releaseDisabled && engage}
+						<DocLink doc="verifySilentMode">How to verify silent mode</DocLink>
+					</CardFooter>
+				</>
+			) : (
+				<div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 sm:px-6">
+					<div className="flex items-center gap-2">
+						<CardTitle
+							className="flex items-center gap-2"
+							render={
+								<h2>
+									<Volume2 className="size-4 text-muted-foreground" aria-hidden />
+									Silent mode
+								</h2>
+							}
+						/>
+						<SilentModeBadge engaged={silentMode?.engaged} reading={reading} />
+					</div>
+					{engage}
 				</div>
-				{engaged && hasText(silentMode?.reason) ? (
-					<p className="text-sm text-muted-foreground">Reason: “{silentMode.reason}”</p>
-				) : null}
-			</CardContent>
-			<CardFooter className="flex-wrap gap-2">
-				{engaged && (
-					<Button
-						pending={pending}
-						variant="outline"
-						onClick={openRelease}
-						disabled={pending || releaseDisabled}
-					>
-						<Volume2 aria-hidden />
-						Turn off silent mode…
-					</Button>
-				)}
-				{(!engaged || releaseDisabled) && (
-					<Button pending={pending} variant="destructive-outline" onClick={openEngage}>
-						<VolumeX aria-hidden />
-						Turn on silent mode…
-					</Button>
-				)}
-				<DocLink doc="verifySilentMode">How to verify silent mode</DocLink>
-			</CardFooter>
+			)}
 
 			<Dialog open={engageOpen} onOpenChange={setEngageOpen}>
 				<DialogContent>
 					<DialogHeader>
 						<DialogTitle>Turn on silent mode</DialogTitle>
 						<DialogDescription>
-							Hephaestus will stop sending feedback, replies, reactions, and messages to GitHub,
-							GitLab, and Slack across all workspaces. It will also stop sending email. Reviews will
-							still use AI budgets and save observations. Hephaestus will never post feedback
-							withheld during silent mode.
+							{SILENT_MODE_EFFECT} Hephaestus will never post feedback withheld during silent mode.
 						</DialogDescription>
 					</DialogHeader>
+					<DocLink doc="verifySilentMode">How to verify silent mode</DocLink>
 					<Field>
 						<FieldLabel>Why are you silencing the instance?</FieldLabel>
 						<Textarea

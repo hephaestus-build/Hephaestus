@@ -17,6 +17,7 @@ import type {
 	AdminGetPublicAddressResponse,
 	AdminGetReleaseResponse,
 	AdminGetRestoreBarrierResponse,
+	AdminGetServerActivityResponse,
 	AdminGetSilentModeResponse,
 	AdminGetWorkspaceDetailsResponse,
 	AdminGetWorkspaceHealthResponse,
@@ -662,6 +663,54 @@ export const adminGetInstanceOverviewResponseTransformer = async (
 	data: any,
 ): Promise<AdminGetInstanceOverviewResponse> => {
 	data = instanceOverviewSchemaResponseTransformer(data);
+	return data;
+};
+
+const serverActivityBudgetStopSchemaResponseTransformer = (data: any) => {
+	data.day = new Date(data.day);
+	return data;
+};
+
+const serverActivityConnectionFaultSchemaResponseTransformer = (data: any) => {
+	if (data.closedAt) {
+		data.closedAt = new Date(data.closedAt);
+	}
+	data.openedAt = new Date(data.openedAt);
+	return data;
+};
+
+const serverActivityDaySchemaResponseTransformer = (data: any) => {
+	data.from = new Date(data.from);
+	return data;
+};
+
+const serverActivityQueueSchemaResponseTransformer = (data: any) => {
+	if (data.oldestWaitingSince) {
+		data.oldestWaitingSince = new Date(data.oldestWaitingSince);
+	}
+	return data;
+};
+
+const serverActivitySchemaResponseTransformer = (data: any) => {
+	data.asOf = new Date(data.asOf);
+	data.budgetStops = data.budgetStops.map((item: any) =>
+		serverActivityBudgetStopSchemaResponseTransformer(item),
+	);
+	data.connectionFaults = data.connectionFaults.map((item: any) =>
+		serverActivityConnectionFaultSchemaResponseTransformer(item),
+	);
+	data.current = data.current.map((item: any) => serverActivityDaySchemaResponseTransformer(item));
+	data.previous = data.previous.map((item: any) =>
+		serverActivityDaySchemaResponseTransformer(item),
+	);
+	data.queue = serverActivityQueueSchemaResponseTransformer(data.queue);
+	return data;
+};
+
+export const adminGetServerActivityResponseTransformer = async (
+	data: any,
+): Promise<AdminGetServerActivityResponse> => {
+	data = serverActivitySchemaResponseTransformer(data);
 	return data;
 };
 

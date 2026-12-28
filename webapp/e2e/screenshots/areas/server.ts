@@ -26,6 +26,7 @@ import {
 	orbitDetails,
 	pilotServer,
 	pilotWorkspaces,
+	serverActivity,
 	serverHealth,
 	silentModeOff,
 	workspaceIntegrations,
@@ -221,6 +222,7 @@ export function handlers(_role: WorkspaceMembership["role"], instanceAdmin: bool
 			}),
 		),
 		http.get("*/admin/overview", () => HttpResponse.json(pilotServer)),
+		http.get("*/admin/overview/activity", () => HttpResponse.json(serverActivity)),
 		http.get("*/admin/workspaces/health", () => HttpResponse.json(serverHealth)),
 		http.get("*/admin/workspaces", () => HttpResponse.json(pilotWorkspaces)),
 		http.get("*/admin/workspaces/:id", ({ params }) => {

@@ -118,6 +118,9 @@ import type {
 	AdminGetRestoreBarrierData,
 	AdminGetRestoreBarrierErrors,
 	AdminGetRestoreBarrierResponses,
+	AdminGetServerActivityData,
+	AdminGetServerActivityErrors,
+	AdminGetServerActivityResponses,
 	AdminGetSilentModeData,
 	AdminGetSilentModeErrors,
 	AdminGetSilentModeResponses,
@@ -2766,6 +2769,28 @@ export const adminGetInstanceOverview = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/admin/overview",
+		...options,
+	});
+
+/**
+ * Read server activity and review queue aggregates
+ */
+export const adminGetServerActivity = <ThrowOnError extends boolean = false>(
+	options?: Options<AdminGetServerActivityData, ThrowOnError>,
+): RequestResult<AdminGetServerActivityResponses, AdminGetServerActivityErrors, ThrowOnError> =>
+	(options?.client ?? client).get<
+		AdminGetServerActivityResponses,
+		AdminGetServerActivityErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/overview/activity",
 		...options,
 	});
 

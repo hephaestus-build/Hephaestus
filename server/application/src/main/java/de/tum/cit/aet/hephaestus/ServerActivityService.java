@@ -1,10 +1,9 @@
 package de.tum.cit.aet.hephaestus;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemAction;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
+import de.tum.cit.aet.hephaestus.delivery.notices.WorkspaceNoticesPurgeContributor;
 import de.tum.cit.aet.hephaestus.platform.counts.SmallCounts;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.api.ItemEventTiming;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceAdminService;
 import de.tum.cit.aet.hephaestus.workspaces.dto.AdminWorkspaceViewDTO;
 import java.sql.ResultSet;
@@ -14,6 +13,7 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -24,8 +24,9 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Isolation;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @ConditionalOnServerRole
 @Service
@@ -35,18 +36,34 @@ class ServerActivityService {
     private static final int WINDOW_DAYS = 7;
 
     private final WorkspaceAdminService workspaces;
+    private final WorkspaceNoticesPurgeContributor notices;
+    private final ItemEventTiming eventTiming;
     private final NamedParameterJdbcTemplate jdbc;
+    private final PlatformTransactionManager transactions;
     private final Clock clock;
 
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public ServerActivityDTO read() {
         var asOf = clock.instant();
-        var end = asOf.truncatedTo(ChronoUnit.DAYS);
-        var current = end.minus(WINDOW_DAYS, ChronoUnit.DAYS);
-        var previous = current.minus(WINDOW_DAYS, ChronoUnit.DAYS);
         var teams = workspaces.listAll();
         var names =
                 teams.stream().collect(Collectors.toMap(AdminWorkspaceViewDTO::id, AdminWorkspaceViewDTO::displayName));
+        var from = asOf.truncatedTo(ChronoUnit.DAYS).minus(2 * WINDOW_DAYS, ChronoUnit.DAYS);
+        var connectionFaults = faults(names, from, asOf);
+        var read = new TransactionTemplate(transactions);
+        read.setReadOnly(true);
+        read.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        return Objects.requireNonNull(read.execute(ignored -> activity(asOf, teams, names, connectionFaults)));
+    }
+
+    private ServerActivityDTO activity(
+            Instant asOf,
+            List<AdminWorkspaceViewDTO> teams,
+            Map<Long, String> names,
+            List<ServerActivityDTO.ConnectionFault> connectionFaults) {
+        var end = asOf.truncatedTo(ChronoUnit.DAYS);
+        var current = end.minus(WINDOW_DAYS, ChronoUnit.DAYS);
+        var previous = current.minus(WINDOW_DAYS, ChronoUnit.DAYS);
+        var earliestEvent = asOf.minus(eventTiming.historyFor());
         var cohort = teams.stream()
                 .filter(w -> w.memberCount() != null
                         && SmallCounts.enough(w.memberCount().people()))
@@ -63,17 +80,17 @@ class ServerActivityService {
                     .toList();
         } else {
             var params = window(previous, end).addValue("cohort", cohort).addValue("floor", SmallCounts.MINIMUM);
-            days = jdbc.query(
-                    DAYS,
-                    params,
-                    (row, index) -> new ServerActivityDTO.Day(
-                            Objects.requireNonNull(time(row, "day")),
-                            shown(row.getLong("incoming")),
-                            shown(row.getLong("reviews")),
-                            row.getLong("feedback") == 0 || SmallCounts.enough(row.getLong("recipients"))
-                                    ? shown(row.getLong("feedback"))
-                                    : null,
-                            shown(row.getLong("budget"))));
+            days = jdbc.query(DAYS, params, (row, index) -> {
+                var day = Objects.requireNonNull(time(row, "day"));
+                return new ServerActivityDTO.Day(
+                        day,
+                        day.isBefore(earliestEvent) ? null : shown(row.getLong("incoming")),
+                        shown(row.getLong("reviews")),
+                        row.getLong("feedback") == 0 || SmallCounts.enough(row.getLong("recipients"))
+                                ? shown(row.getLong("feedback"))
+                                : null,
+                        shown(row.getLong("budget")));
+            });
             queue = Objects.requireNonNull(jdbc.queryForObject(QUEUE, params, (row, index) -> {
                 long waiting = row.getLong("waiting");
                 return new ServerActivityDTO.Queue(
@@ -104,7 +121,7 @@ class ServerActivityService {
                 asOf,
                 days.subList(WINDOW_DAYS, days.size()),
                 days.subList(0, WINDOW_DAYS),
-                faults(names, previous, asOf),
+                connectionFaults,
                 budgetStops,
                 queue,
                 timing);
@@ -112,22 +129,28 @@ class ServerActivityService {
 
     private List<ServerActivityDTO.ConnectionFault> faults(Map<Long, String> names, Instant from, Instant to) {
         if (names.isEmpty()) return List.of();
-        return jdbc.query("""
-                SELECT workspace_id, tool, cause, action, opened_at, closed_at
-                  FROM notice
-                 WHERE workspace_id IN (:ids) AND opened_at <= :to AND (closed_at IS NULL OR closed_at >= :from)
-                 ORDER BY opened_at, workspace_id, tool, cause
-                """, window(from, to).addValue("ids", names.keySet()), (row, index) -> {
-            long id = row.getLong("workspace_id");
-            return new ServerActivityDTO.ConnectionFault(
-                    id,
-                    Objects.requireNonNull(names.get(id)),
-                    IntegrationKind.valueOf(row.getString("tool")),
-                    ConnectionProblemType.valueOf(row.getString("cause")),
-                    ConnectionProblemAction.valueOf(row.getString("action")),
-                    Objects.requireNonNull(time(row, "opened_at")),
-                    time(row, "closed_at"));
-        });
+        var connected = jdbc.queryForList(
+                "SELECT DISTINCT workspace_id FROM connection WHERE workspace_id IN (:ids)",
+                new MapSqlParameterSource("ids", names.keySet()),
+                Long.class);
+        // The notice read binds one workspace per transaction. Keep it outside the aggregate snapshot.
+        return connected.stream()
+                .flatMap(id -> notices.list(id).stream()
+                        .filter(n -> !n.openedAt().isAfter(to)
+                                && (n.closedAt() == null || n.closedAt().isAfter(from)))
+                        .map(n -> new ServerActivityDTO.ConnectionFault(
+                                id,
+                                Objects.requireNonNull(names.get(id)),
+                                n.tool(),
+                                n.cause(),
+                                n.action(),
+                                n.openedAt(),
+                                n.closedAt())))
+                .sorted(Comparator.comparing(ServerActivityDTO.ConnectionFault::openedAt)
+                        .thenComparing(ServerActivityDTO.ConnectionFault::workspaceId)
+                        .thenComparing(ServerActivityDTO.ConnectionFault::kind)
+                        .thenComparing(ServerActivityDTO.ConnectionFault::cause))
+                .toList();
     }
 
     private static MapSqlParameterSource window(Instant from, Instant to) {
@@ -151,21 +174,22 @@ class ServerActivityService {
                 SELECT generate_series(CAST(:from AS timestamptz), CAST(:to AS timestamptz) - interval '24 hours',
                     interval '24 hours') AS day
             ), arriving AS (
-                SELECT date_trunc('day', received_at, 'UTC') AS day, count(*) AS total
-                FROM provider_event
-                WHERE workspace_id IN (:cohort) AND received_at >= :from AND received_at < :to GROUP BY 1
+                SELECT date_trunc('day', occurred_at, 'UTC') AS day, count(*) AS total
+                FROM item_event
+                WHERE workspace_id IN (:cohort) AND found_by IN ('WEBHOOK', 'SYNC')
+                  AND occurred_at >= :from AND occurred_at < :to GROUP BY 1
             ), finished AS (
                 SELECT date_trunc('day', completed_at, 'UTC') AS day,
                        count(*) FILTER (WHERE status IN ('COMPLETE', 'PARTIAL')) AS total,
                        count(*) FILTER (WHERE stop_reason = 'BUDGET') AS budget
                 FROM review
-                WHERE workspace_id IN (:cohort) AND audience = 'OPERATIONAL' AND origin <> 'TRIAL'
+                WHERE workspace_id IN (:cohort) AND audience IN ('OPERATIONAL', 'TEAM') AND origin <> 'TRIAL'
                   AND completed_at >= :from AND completed_at < :to GROUP BY 1
             ), delivered AS (
                 SELECT date_trunc('day', delivered_at, 'UTC') AS day, count(*) AS total,
                        count(DISTINCT person_account_id) AS recipients
                 FROM feedback
-                WHERE workspace_id IN (:cohort) AND audience = 'OPERATIONAL' AND destination = 'ON_WORK'
+                WHERE workspace_id IN (:cohort) AND audience IN ('OPERATIONAL', 'TEAM') AND destination = 'ON_WORK'
                   AND state = 'DELIVERED' AND delivered_at >= :from AND delivered_at < :to GROUP BY 1
             )
             SELECT day, coalesce(arriving.total, 0) AS incoming, coalesce(finished.total, 0) AS reviews,
@@ -185,7 +209,7 @@ class ServerActivityService {
               FROM review_job j
               JOIN review r ON r.workspace_id = j.workspace_id AND r.id = j.review_id
               JOIN agent_run a ON a.workspace_id = j.workspace_id AND a.id = j.run_id
-             WHERE j.workspace_id IN (:cohort) AND r.audience = 'OPERATIONAL' AND r.origin <> 'TRIAL'
+             WHERE j.workspace_id IN (:cohort) AND r.audience IN ('OPERATIONAL', 'TEAM') AND r.origin <> 'TRIAL'
                AND j.status IN ('QUEUED', 'RUNNING')
             """;
 
@@ -198,7 +222,7 @@ class ServerActivityService {
                 FROM review_job j
                 JOIN review r ON r.workspace_id = j.workspace_id AND r.id = j.review_id
                 JOIN agent_run a ON a.workspace_id = j.workspace_id AND a.id = j.run_id
-                WHERE j.workspace_id IN (:cohort) AND r.audience = 'OPERATIONAL' AND r.origin <> 'TRIAL'
+                WHERE j.workspace_id IN (:cohort) AND r.audience IN ('OPERATIONAL', 'TEAM') AND r.origin <> 'TRIAL'
                   AND r.status IN ('COMPLETE', 'PARTIAL') AND r.completed_at >= :from AND r.completed_at < :to
                   AND j.status = 'COMPLETED' AND a.attempt = 1
                   AND j.submitted_at <= j.started_at AND j.started_at <= j.execution_started_at
@@ -218,7 +242,7 @@ class ServerActivityService {
             WITH by_workspace AS (
                 SELECT date_trunc('day', completed_at, 'UTC') AS day, workspace_id, count(*) AS total
                   FROM review
-                 WHERE workspace_id IN (:cohort) AND audience = 'OPERATIONAL' AND origin <> 'TRIAL'
+                 WHERE workspace_id IN (:cohort) AND audience IN ('OPERATIONAL', 'TEAM') AND origin <> 'TRIAL'
                    AND stop_reason = 'BUDGET' AND completed_at >= :from AND completed_at < :to GROUP BY 1, 2
             )
             SELECT day, workspace_id FROM by_workspace

@@ -15,6 +15,7 @@ import type {
 	InstanceOverview,
 	LlmUsageByDay,
 	LlmUsageByJobType,
+	ServerActivity,
 	SilentMode,
 } from "@/api/types.gen";
 import { SMALLEST_COUNT } from "@/lib/small-counts";
@@ -68,10 +69,10 @@ export function courseLedger(workspaceSlug: string, month: string) {
 						instanceTotalCostUsd,
 						ownProviderTotalCostUsd: 0,
 						unpricedEventCount,
-						inputTokens: 0,
-						outputTokens: 0,
-						cacheReadTokens: 0,
-						cacheWriteTokens: 0,
+						inputTokens: events * 24_613,
+						outputTokens: events * 1892,
+						cacheReadTokens: events * 9782,
+						cacheWriteTokens: events * 2161,
 						totalCalls: events,
 					},
 				];
@@ -81,7 +82,106 @@ export function courseLedger(workspaceSlug: string, month: string) {
 const orbitLedger = courseLedger(orbitCourse.slug, courseMonth);
 const orbitId = 1;
 const harbourId = 2;
-const connectionRefusedAt = new Date(daysAgo(2));
+const connectionRefusedAt = new Date(daysAgo(1));
+
+const midnight = new Date(NOW);
+midnight.setUTCHours(0, 0, 0, 0);
+const dayMs = 86_400_000;
+const activityCourses = [orbitCourse, studioCourse, seminarCourse];
+const activityReviews = activityCourses.flatMap((course) => course.reviews);
+
+function shownCount(count: number) {
+	return count === 0 || count >= SMALLEST_COUNT ? count : null;
+}
+
+function activityWeek(offset: number) {
+	return Array.from({ length: 7 }, (_, index) => {
+		const from = new Date(midnight.getTime() - (offset + 7 - index) * dayMs);
+		const date = from.toISOString().slice(0, 10);
+		const reviews = activityReviews.filter(
+			(review) =>
+				review.completedAt?.startsWith(date) === true &&
+				(review.status === "COMPLETE" || review.status === "PARTIAL"),
+		);
+		const deliveries = orbitCourse.feedback.filter(
+			(entry) =>
+				entry.deliveredAt?.startsWith(date) === true &&
+				entry.state === "DELIVERED" &&
+				entry.destination === "ON_WORK",
+		);
+		const recipients = new Set(
+			deliveries.map(
+				(entry) => orbitCourse.reviews.find((review) => review.id === entry.reviewId)?.person.id,
+			),
+		);
+		return {
+			from,
+			incoming: shownCount(
+				activityReviews.filter(
+					(review) => review.origin === "EVENT" && review.createdAt.startsWith(date),
+				).length,
+			),
+			reviews: shownCount(reviews.length),
+			feedback:
+				recipients.size < SMALLEST_COUNT && deliveries.length > 0
+					? null
+					: shownCount(deliveries.length),
+			stoppedForBudget: 0,
+		};
+	});
+}
+
+const recentReviewTimes = activityReviews
+	.flatMap((review) => {
+		if (
+			(review.status !== "COMPLETE" && review.status !== "PARTIAL") ||
+			review.completedAt == null
+		) {
+			return [];
+		}
+		const finished = Date.parse(review.completedAt);
+		return finished < midnight.getTime() && finished >= midnight.getTime() - 7 * dayMs
+			? [(finished - Date.parse(review.createdAt)) / 1000]
+			: [];
+	})
+	.sort((left, right) => left - right);
+const middle = (recentReviewTimes.length - 1) / 2;
+
+export const serverActivity: ServerActivity = {
+	asOf: NOW,
+	current: activityWeek(0),
+	previous: activityWeek(7),
+	connectionFaults: [
+		{
+			workspaceId: orbitId,
+			workspaceName: orbitCourse.name,
+			kind: "SLACK",
+			cause: "CREDENTIAL_REFUSED",
+			action: "RECONNECT",
+			openedAt: connectionRefusedAt,
+			closedAt: null,
+		},
+	],
+	budgetStops: [],
+	queue: {
+		waiting: shownCount(activityReviews.filter((review) => review.status === "QUEUED").length),
+		running: shownCount(activityReviews.filter((review) => review.status === "RUNNING").length),
+		heldForBudget: 0,
+		oldestWaitingSince: null,
+	},
+	timing: {
+		samples: shownCount(recentReviewTimes.length),
+		medianSeconds:
+			recentReviewTimes.length >= SMALLEST_COUNT
+				? ((recentReviewTimes[Math.floor(middle)] ?? 0) +
+						(recentReviewTimes[Math.ceil(middle)] ?? 0)) /
+					2
+				: null,
+		queueShare: null,
+		preparationShare: null,
+		executionShare: null,
+	},
+};
 
 export const pilotWorkspaces: AdminWorkspaceView[] = Object.values(story.workspaces).map(
 	(workspace, index) => {

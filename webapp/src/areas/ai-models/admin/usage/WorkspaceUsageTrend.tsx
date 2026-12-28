@@ -26,6 +26,7 @@ import {
 
 const series = {
 	confirmed: { label: "Confirmed to date", color: "var(--color-chart-1)" },
+	daily: { label: "Confirmed that day", color: "var(--color-chart-1)" },
 	estimated: { label: "At this pace", color: "var(--color-chart-1)" },
 } satisfies ChartConfig;
 
@@ -56,11 +57,13 @@ export function WorkspaceUsageTrend({
 	purse,
 	now,
 	previous,
+	daily = false,
 }: {
 	report: WorkspaceLlmUsageReport;
 	purse: Purse;
 	now: Date;
 	previous?: WorkspaceLlmUsageReport;
+	daily?: boolean;
 }) {
 	if (!dailySpendMatchesTotal(report, purse)) {
 		return null;
@@ -71,9 +74,10 @@ export function WorkspaceUsageTrend({
 	const current = now.toISOString().slice(0, 7) === month;
 	const through = current ? now.getUTCDate() : lastDay;
 	const { spendUsd, capUsd } = purseCap(report, purse);
-	const cap = current ? capUsd : undefined;
+	const cap = current && !daily ? capUsd : undefined;
 	const measured = report.unpricedEventCount === 0 && unmeasuredOf(report, purse).calls === 0;
-	const projection = through < lastDay ? workspaceBudgetProjection(report, purse, now) : null;
+	const projection =
+		!daily && through < lastDay ? workspaceBudgetProjection(report, purse, now) : null;
 
 	const amounts = dayAmounts(report, purse);
 	let confirmedMicrodollars = 0;
@@ -81,6 +85,7 @@ export function WorkspaceUsageTrend({
 		confirmedMicrodollars += Math.round((amounts.get(day) ?? 0) * 1_000_000);
 		return {
 			day,
+			daily: day > 0 && day <= through ? (amounts.get(day) ?? 0) : null,
 			confirmed: day <= through ? confirmedMicrodollars / 1_000_000 : null,
 			estimated:
 				projection !== null && day >= through
@@ -100,9 +105,16 @@ export function WorkspaceUsageTrend({
 	const comparisonDay =
 		current && previous ? Math.min(through, daysInMonth(previous.month)) : through;
 	const heading = PURSE_DEFS[purse].label;
+	const scaleMax = daily
+		? Math.max(...amounts.values(), 0.01)
+		: Math.max(1, cap ?? 0, projection?.projectedMonthEndUsd ?? 0, spendUsd);
 	return (
 		<div className="min-w-0 space-y-2">
-			<h3 className="font-medium">{heading}</h3>
+			{daily ? (
+				<h4 className="font-medium">{heading}</h4>
+			) : (
+				<h3 className="font-medium">{heading}</h3>
+			)}
 			<p className="text-sm text-muted-foreground">
 				{formatCostUsd(spendUsd)} confirmed{cap === undefined ? "" : ` of ${formatCapUsd(cap)}`}.
 				{projection !== null && (
@@ -126,20 +138,20 @@ export function WorkspaceUsageTrend({
 			<ChartContainer config={series} className="aspect-auto h-52 w-full">
 				<LineChart
 					data={points}
-					title={`${heading} confirmed spend in ${formatMonthLabel(month)}, USD`}
+					title={`${heading} ${daily ? "daily" : "confirmed"} spend in ${formatMonthLabel(month)}, USD`}
 				>
 					<CartesianGrid vertical={false} />
 					<XAxis
 						dataKey="day"
 						ticks={[1, 7, 14, 21, lastDay]}
 						type="number"
-						domain={[0, lastDay]}
+						domain={[daily ? 1 : 0, lastDay]}
 						tickMargin={6}
 					/>
 					<YAxis
 						tickFormatter={(value: number) => formatCapUsd(value)}
 						width={60}
-						domain={[0, Math.max(1, cap ?? 0, projection?.projectedMonthEndUsd ?? 0, spendUsd)]}
+						domain={[0, scaleMax]}
 					/>
 					<ChartTooltip
 						content={
@@ -159,7 +171,7 @@ export function WorkspaceUsageTrend({
 						/>
 					)}
 					<Line
-						dataKey="confirmed"
+						dataKey={daily ? "daily" : "confirmed"}
 						stroke="var(--series-confirmed)"
 						strokeWidth={2}
 						dot={false}
@@ -178,7 +190,13 @@ export function WorkspaceUsageTrend({
 				</LineChart>
 			</ChartContainer>
 			<p className="text-xs text-muted-foreground">
-				Day of month (UTC) · USD · <InlineLink href="#daily-spend">Daily spend table</InlineLink>
+				Day of month (UTC) · USD
+				{!daily && (
+					<>
+						{" "}
+						· <InlineLink href="#daily-spend">Daily spend table</InlineLink>
+					</>
+				)}
 			</p>
 			{projection !== null && (
 				<p className="text-xs text-muted-foreground">

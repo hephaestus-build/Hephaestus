@@ -4,6 +4,7 @@ import type { ReactElement } from "react";
 import type { AdminWorkspaceLlmUsage, WorkspaceLlmUsageReport } from "@/api/types.gen";
 import { Section } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
 import type { PanelState } from "@/lib/panel-state";
 
 import { BudgetNotChosenAlert } from "./BudgetNotChosenAlert";
@@ -20,6 +21,7 @@ import {
 	projectBudget,
 	pursesOf,
 } from "./usage-utils";
+import { WorkspaceUsageTrend } from "./WorkspaceUsageTrend";
 
 type UsageDetail = PanelState<{ report: WorkspaceLlmUsageReport }>;
 
@@ -108,7 +110,22 @@ export function AdminWorkspaceUsageDetails({
 								<LlmUsageByJobTypeTable report={report} purses={purses} />
 							</Section>
 							<Section level={3} title="By day">
-								<LlmUsageByDayTable report={report} purses={purses} />
+								{report &&
+									purses.map((purse) => (
+										<WorkspaceUsageTrend
+											key={purse}
+											report={report}
+											purse={purse}
+											now={now}
+											daily
+										/>
+									))}
+								<Collapsible id="daily-spend">
+									<CollapsibleSummary>Daily spend table</CollapsibleSummary>
+									<CollapsibleContent>
+										<LlmUsageByDayTable report={report} purses={purses} />
+									</CollapsibleContent>
+								</Collapsible>
 							</Section>
 						</>
 					)}

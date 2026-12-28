@@ -160,6 +160,10 @@ export {
 	adminGetRestoreBarrierQueryKey,
 } from "./react-query/adminGetRestoreBarrier.gen.js";
 export {
+	adminGetServerActivityOptions,
+	adminGetServerActivityQueryKey,
+} from "./react-query/adminGetServerActivity.gen.js";
+export {
 	adminGetSilentModeOptions,
 	adminGetSilentModeQueryKey,
 } from "./react-query/adminGetSilentMode.gen.js";

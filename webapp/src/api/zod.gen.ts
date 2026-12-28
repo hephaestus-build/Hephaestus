@@ -6908,6 +6908,55 @@ export const zResultEvidence = z.object({
 	search: zSearchWarrant.nullable(),
 });
 
+export const zServerActivityBudgetStop = z.object({
+	day: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	workspaceId: z.int().optional(),
+	workspaceName: z.string(),
+});
+
+export const zServerActivityConnectionFault = z.object({
+	action: zConnectionProblemAction,
+	cause: zConnectionProblemType,
+	closedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
+	kind: zIntegrationKind,
+	openedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	workspaceId: z.int(),
+	workspaceName: z.string(),
+});
+
+export const zServerActivityDay = z.object({
+	feedback: z.int().nullable(),
+	from: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	incoming: z.int().nullable(),
+	reviews: z.int().nullable(),
+	stoppedForBudget: z.int().nullable(),
+});
+
+export const zServerActivityQueue = z.object({
+	heldForBudget: z.int().nullable(),
+	oldestWaitingSince: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
+	running: z.int().nullable(),
+	waiting: z.int().nullable(),
+});
+
+export const zServerActivityTiming = z.object({
+	executionShare: z.number().nullable(),
+	medianSeconds: z.number().nullable(),
+	preparationShare: z.number().nullable(),
+	queueShare: z.number().nullable(),
+	samples: z.int().nullable(),
+});
+
+export const zServerActivity = z.object({
+	asOf: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	budgetStops: z.array(zServerActivityBudgetStop),
+	connectionFaults: z.array(zServerActivityConnectionFault),
+	current: z.array(zServerActivityDay),
+	previous: z.array(zServerActivityDay),
+	queue: zServerActivityQueue,
+	timing: zServerActivityTiming,
+});
+
 export const zSessionClient = z.enum(["WEB", "BROWSER_EXTENSION", "MCP_CLIENT", "FIGMA_PLUGIN"]);
 
 export const zSessionView = z.object({

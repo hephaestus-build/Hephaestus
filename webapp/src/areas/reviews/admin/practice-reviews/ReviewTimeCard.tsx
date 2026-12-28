@@ -2,7 +2,7 @@ import { TimerIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { cn } from "cn";
-import type { ReviewTiming } from "@/api/types.gen";
+import type { ReviewTiming, ServerActivityTiming } from "@/api/types.gen";
 import { InfoLines, InfoTip } from "@/components/patterns/content/InfoTip";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -16,8 +16,8 @@ import type { ReviewListTarget } from "./review-outcomes";
 import type { ReviewCountState } from "./review-states";
 import {
 	REVIEW_STAGES,
+	type MeasuredStage,
 	type ReviewStage,
-	type TypicalReview,
 	typicalReview,
 } from "./review-timing";
 import { ReviewListLink } from "./ReviewListLink";
@@ -56,13 +56,18 @@ export interface ReviewTimeCardProps {
  * still have been delivered, and reviews may still have finished. What each figure means is in the
  * (i) beside the caption.
  */
-export function ReviewTimeCard({
-	workspaceSlug,
-	state,
-	label,
-	during,
-	finished,
-}: ReviewTimeCardProps) {
+export function ReviewTimeCard(
+	props:
+		| ReviewTimeCardProps
+		| {
+				scope: "server";
+				state: PanelState<{ timing: ServerActivityTiming }>;
+				label: string;
+				during: string;
+		  },
+) {
+	const { state, label, during } = props;
+	const server = "scope" in props;
 	let body: ReactNode;
 	if (state.status === "error") {
 		body = (
@@ -81,33 +86,75 @@ export function ReviewTimeCard({
 				<Skeleton className="h-4 w-full" />
 			</div>
 		);
-	} else {
+	} else if (server && props.state.status === "ready") {
+		body = <ServerTimeFigures timing={props.state.timing} during={during} />;
+	} else if (!server && props.state.status === "ready") {
 		body = (
 			<div
-				aria-busy={state.stale || undefined}
+				aria-busy={props.state.stale || undefined}
 				className="flex flex-col gap-3"
-				data-stale={state.stale}
+				data-stale={props.state.stale}
 			>
-				<TimeFigures timing={state.timing} during={during} />
+				<TimeFigures timing={props.state.timing} during={during} />
 			</div>
 		);
 	}
-	const timing = state.status === "ready" ? state.timing : undefined;
+	const timing = !server && props.state.status === "ready" ? props.state.timing : undefined;
 	return (
 		<div role="region" aria-label="Review time" className="flex flex-col gap-3">
 			<FigureCaption
 				icon={TimerIcon}
 				info={
 					<InfoTip label="About review time">
-						<InfoLines lines={timeInfo(timing)} />
+						<InfoLines lines={server ? SERVER_TIME_INFO : timeInfo(timing)} />
 					</InfoTip>
 				}
 			>
 				{label}
 			</FigureCaption>
 			{body}
-			<RangeFigures workspaceSlug={workspaceSlug} finished={finished} />
+			{!server && <RangeFigures workspaceSlug={props.workspaceSlug} finished={props.finished} />}
 		</div>
+	);
+}
+
+const SERVER_TIME_INFO = [
+	{
+		term: "Median",
+		text: "From submission to the end of the attempt, for operational reviews that completed on the first attempt.",
+	},
+	{
+		term: "Stages",
+		text: "Each span shows its share of total measured time, applied to the median.",
+	},
+];
+
+function ServerTimeFigures({ timing, during }: { timing: ServerActivityTiming; during: string }) {
+	const median = timing.medianSeconds;
+	if (median == null) {
+		return (
+			<p className={OVERVIEW_TYPE.empty}>
+				{timing.samples === null
+					? "Review time is not shown for this range."
+					: `No measured review time ${during}.`}
+			</p>
+		);
+	}
+	const shares: Partial<Record<ReviewStage, number | null>> = {
+		queue: timing.queueShare,
+		preparation: timing.preparationShare,
+		execution: timing.executionShare,
+	};
+	const stages = REVIEW_STAGES.flatMap((def) => {
+		const share = shares[def.key];
+		return share == null ? [] : [{ def, share, seconds: share * median }];
+	});
+	return (
+		<>
+			<MedianTime seconds={median}>median, submission to end of attempt</MedianTime>
+			<StageBar stages={stages} />
+			{stages.length === 0 && <p className={OVERVIEW_TYPE.empty}>Stage times are unavailable.</p>}
+		</>
 	);
 }
 
@@ -173,14 +220,14 @@ const STAGE_SHADES: Record<ReviewStage, string> = {
  * stage's label and time. A stage with no time takes no room in the bar, but keeps its place in the
  * legend, so the stages are always named; the unsplit Run only where the range has some.
  */
-function StageBar({ typical }: { typical: TypicalReview }) {
-	if (typical.stages.length === 0) {
+function StageBar({ stages }: { stages: MeasuredStage[] }) {
+	if (stages.length === 0) {
 		return null;
 	}
 	return (
 		<div className="flex flex-col gap-2">
 			<div aria-hidden className="flex h-2 w-full gap-0.5 overflow-hidden rounded-full">
-				{typical.stages
+				{stages
 					.filter((stage) => stage.share > 0)
 					.map((stage) => (
 						<span
@@ -195,7 +242,7 @@ function StageBar({ typical }: { typical: TypicalReview }) {
 				aria-label="Where the time went"
 				className={cn("flex flex-wrap items-center gap-x-4 gap-y-1", OVERVIEW_TYPE.label)}
 			>
-				{typical.stages.map((stage) => (
+				{stages.map((stage) => (
 					<li key={stage.def.key} className="inline-flex items-center gap-1.5 whitespace-nowrap">
 						<span
 							aria-hidden
@@ -209,6 +256,15 @@ function StageBar({ typical }: { typical: TypicalReview }) {
 				))}
 			</ol>
 		</div>
+	);
+}
+
+function MedianTime({ seconds, children }: { seconds: number; children: ReactNode }) {
+	return (
+		<p className="flex flex-wrap items-baseline gap-x-1.5">
+			<span className={OVERVIEW_TYPE.hero}>{durationText(seconds)}</span>
+			<span className={OVERVIEW_TYPE.heroNoun}>{children}</span>
+		</p>
 	);
 }
 
@@ -241,15 +297,12 @@ function TimeFigures({ timing, during }: { timing: ReviewTiming; during: string 
 						: `No measured time to a comment on the work ${during}.`}
 				</p>
 			)}
-			<p className="flex flex-wrap items-baseline gap-x-1.5">
-				<span className={OVERVIEW_TYPE.hero}>{durationText(typical.timing.medianSeconds)}</span>
-				<span className={OVERVIEW_TYPE.heroNoun}>
-					{typical.until === "comment"
-						? "median, start to comment"
-						: "median, start to end of review"}
-				</span>
-			</p>
-			<StageBar typical={typical} />
+			<MedianTime seconds={typical.timing.medianSeconds}>
+				{typical.until === "comment"
+					? "median, start to comment"
+					: "median, start to end of review"}
+			</MedianTime>
+			<StageBar stages={typical.stages} />
 			{typical.stages.length === 0 && (
 				<p className={OVERVIEW_TYPE.empty}>
 					{SHARES_UNAVAILABLE_TEXT[sharesUnavailable ?? "NO_MEASURED_TIME"]}
