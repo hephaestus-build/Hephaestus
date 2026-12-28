@@ -110,6 +110,7 @@ export const LinkedDays = meta.story({
 	},
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.tab();
+		await expect(canvas.queryByText("UTC days")).toBeNull();
 		const links = canvas.getAllByRole("link");
 		await expect(links[0]).toHaveFocus();
 		await userEvent.keyboard("{ArrowRight}");

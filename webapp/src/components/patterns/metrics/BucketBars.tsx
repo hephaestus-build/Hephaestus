@@ -9,7 +9,7 @@ import { useNow } from "@/hooks/use-now";
 import { formatUtcShortDay } from "@/lib/dates";
 
 import { Hatch, peakIndex, trackRows } from "./bar-chart";
-import { type DateSpan, utcBucketLabel, utcStartLabel } from "./time-buckets";
+import { type DateSpan, utcBucketWindow, utcBucketLabel, utcStartLabel } from "./time-buckets";
 
 export interface BucketBarsProps {
 	/**
@@ -276,8 +276,14 @@ export function BucketBars({
 				))}
 			{showAxis && first !== undefined && (
 				<div aria-hidden className="flex justify-between text-xs text-muted-foreground">
-					<span>{utcStartLabel(new Date(first.start), bucket, nowMs)}</span>
-					<span>UTC {bucket.toLowerCase()}s</span>
+					<span>
+						{utcStartLabel(
+							utcBucketWindow(new Date(first.start), bucket, span).from,
+							bucket,
+							nowMs,
+						)}
+					</span>
+					{!inspectable && <span>UTC {bucket.toLowerCase()}s</span>}
 					<span>{lastDay}</span>
 				</div>
 			)}
