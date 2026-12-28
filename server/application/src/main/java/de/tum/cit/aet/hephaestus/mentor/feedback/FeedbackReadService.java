@@ -22,6 +22,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
@@ -30,12 +31,15 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.support.PageableExecutionUtils;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -59,13 +63,13 @@ public class FeedbackReadService {
 
     private final Clock clock;
 
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     MentoringDeliverySummary deliverySummary(long workspaceId) {
         var to = clock.instant()
                 .atOffset(ZoneOffset.UTC)
                 .truncatedTo(ChronoUnit.DAYS)
                 .toInstant();
         var from = to.minus(7, ChronoUnit.DAYS);
-        var counts = queries.privateDeliveryCounts(workspaceId, from, to);
         var content = teamContent.read(workspaceId);
         var failures =
                 queries
@@ -75,11 +79,34 @@ public class FeedbackReadService {
                                 new ReasonCountDTO(row.getReason(), deliveryProblem(row.getReason()), row.getCount()))
                         .toList();
         return new MentoringDeliverySummary(
-                from,
-                to,
-                SmallCounts.enough(counts.getSent()) ? counts.getSent() : null,
-                SmallCounts.enough(counts.getWithheld()) ? counts.getWithheld() : null,
+                privateFeedbackPeriod(workspaceId, from, to),
+                privateFeedbackPeriod(workspaceId, from.minus(7, ChronoUnit.DAYS), from),
                 failures);
+    }
+
+    private MentoringFeedbackPeriod privateFeedbackPeriod(long workspaceId, Instant from, Instant to) {
+        var stages = queries.privateFeedbackStages(workspaceId, from, to).stream()
+                .collect(Collectors.toMap(FeedbackQueryRepository.PrivateStage::getStage, Function.identity()));
+        var counts = Arrays.stream(MentoringFeedbackPeriod.Stage.values())
+                .map(stage -> new MentoringFeedbackPeriod.StageCount(stage, shownPrivateStage(stages.get(stage))))
+                .toList();
+        var reasons = queries.privateFeedbackReasons(workspaceId, from, to);
+        // Keep the entire private split out if any reason could point to a small group of recipients.
+        var breakdown = reasons.size() < 2 || reasons.stream().anyMatch(row -> !SmallCounts.enough(row.getRecipients()))
+                ? List.<ReasonCountDTO>of()
+                : reasons.stream()
+                        .map(row -> new ReasonCountDTO(row.getReason(), description(row.getReason()), row.getCount()))
+                        .toList();
+        return new MentoringFeedbackPeriod(from, to, counts, breakdown);
+    }
+
+    private static @Nullable Long shownPrivateStage(@Nullable FeedbackQueryRepository.PrivateStage stage) {
+        if (stage == null || stage.getPieces() == 0) return 0L;
+        return SmallCounts.enough(stage.getRecipients())
+                        && (stage.getStage() == MentoringFeedbackPeriod.Stage.PREPARED
+                                || SmallCounts.enough(stage.getOthers()))
+                ? stage.getPieces()
+                : null;
     }
 
     private static String deliveryProblem(String reason) {

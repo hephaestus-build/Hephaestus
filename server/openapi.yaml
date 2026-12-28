@@ -20679,6 +20679,97 @@ paths:
           description: A problem. Its type names the kind.
       tags:
       - feedback-review
+  /workspaces/{workspaceSlug}/practices/reviews/feedback/comments:
+    get:
+      operationId: listMentoringComments
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: query
+        name: failed
+        required: false
+        schema:
+          type: boolean
+          default: false
+      - in: query
+        name: page
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 0
+          minimum: 0
+      - in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 25
+          maximum: 100
+          minimum: 1
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OffsetPageDTOMentoringComment"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      tags:
+      - feedback-review
+  /workspaces/{workspaceSlug}/practices/reviews/feedback/delivery-summary:
+    get:
+      operationId: getMentoringDeliverySummary
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MentoringDeliverySummary"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      tags:
+      - feedback-review
   /workspaces/{workspaceSlug}/practices/reviews/feedback/locations:
     get:
       operationId: countReviewFeedbackByLocation
@@ -34066,6 +34157,71 @@ components:
       - OWNER
       - ADMIN
       - MEMBER
+    MentoringComment:
+      type: object
+      properties:
+        attemptedAt:
+          type: string
+          format: date-time
+        feedbackId:
+          type: string
+          format: uuid
+        id:
+          type: string
+          format: uuid
+        item:
+          $ref: "#/components/schemas/ItemRef"
+        postedAt:
+          type: string
+          format: date-time
+        reviewId:
+          type: string
+          format: uuid
+        state:
+          $ref: "#/components/schemas/MentoringCommentState"
+      required:
+      - attemptedAt
+      - feedbackId
+      - id
+      - reviewId
+      - state
+    MentoringCommentState:
+      type: string
+      enum:
+      - POSTED
+      - UPDATED
+      - REMOVED
+      - FAILED
+      - UNCONFIRMED
+      - REMOVAL_FAILED
+      - PENDING
+    MentoringDeliverySummary:
+      type: object
+      properties:
+        from:
+          type: string
+          format: date-time
+        openFailures:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReasonCount"
+        sent:
+          type: integer
+          format: int64
+          description: Private feedback sent in the period. Null means fewer than
+            five.
+        to:
+          type: string
+          format: date-time
+        withheld:
+          type: integer
+          format: int64
+          description: Private feedback withheld or failed in the period. Null means
+            fewer than five.
+      required:
+      - from
+      - openFailures
+      - to
     MentoringPlan:
       type: object
       description: A Mentoring Plan as the admins of its workspace see it.
@@ -34693,6 +34849,36 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/LlmModelPrice"
+        page:
+          type: integer
+          format: int32
+          description: "This page's number, from 0"
+        size:
+          type: integer
+          format: int32
+          description: The most rows a page holds
+        totalElements:
+          type: integer
+          format: int64
+          description: Rows in the whole list
+        totalPages:
+          type: integer
+          format: int32
+          description: Pages in the whole list
+      required:
+      - content
+      - page
+      - size
+      - totalElements
+      - totalPages
+    OffsetPageDTOMentoringComment:
+      type: object
+      description: One numbered page of a list
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/MentoringComment"
         page:
           type: integer
           format: int32
@@ -35502,8 +35688,8 @@ components:
       - review
     OwnMentoringPlan:
       type: object
-      description: A published plan as a person sees it. It does not say who the plan
-        is for.
+      description: A published plan as its reader sees it. It includes the reader’s
+        own role.
       properties:
         contactName:
           type: string

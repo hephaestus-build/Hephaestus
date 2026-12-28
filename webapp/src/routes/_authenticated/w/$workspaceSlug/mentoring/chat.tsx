@@ -10,6 +10,8 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import type { ModelAssignment } from "@/api/types.gen";
 import { MentoringChatPage } from "@/areas/mentor/admin/mentoring/MentoringChatPage";
+import { ChatUsage } from "./-ChatUsage";
+
 import { InlineLink } from "@/components/ui/inline-link";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { formatNumber } from "@/lib/numbers";
@@ -78,6 +80,7 @@ function ChatRoute() {
 
 	return (
 		<MentoringChatPage
+			usage={<ChatUsage workspaceSlug={path.workspaceSlug} />}
 			access={{
 				state: panelState(models, (assignments) => ({
 					status: "ready" as const,

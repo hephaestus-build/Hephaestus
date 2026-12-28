@@ -25,9 +25,10 @@ interface MentoringChatPageProps {
 	access: ChatFact;
 	where: ChatFact;
 	sources: ChatFact;
+	usage?: ReactNode;
 }
 
-export function MentoringChatPage({ access, where, sources }: MentoringChatPageProps) {
+export function MentoringChatPage({ access, where, sources, usage }: MentoringChatPageProps) {
 	const facts = [
 		{
 			...access,
@@ -67,6 +68,7 @@ export function MentoringChatPage({ access, where, sources }: MentoringChatPageP
 					</Item>
 				))}
 			</ItemGroup>
+			{usage}
 		</PageLayout>
 	);
 }

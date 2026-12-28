@@ -3112,6 +3112,26 @@ export const zAssignRoleRequest = z.object({
 	role: zMembershipWorkspaceRole,
 });
 
+export const zMentoringCommentState = z.enum([
+	"POSTED",
+	"UPDATED",
+	"REMOVED",
+	"FAILED",
+	"UNCONFIRMED",
+	"REMOVAL_FAILED",
+	"PENDING",
+]);
+
+export const zMentoringComment = z.object({
+	attemptedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	feedbackId: z.uuid(),
+	id: z.uuid(),
+	item: zItemRef.optional(),
+	postedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	reviewId: z.uuid(),
+	state: zMentoringCommentState,
+});
+
 export const zMentoringPlanPerson = z.object({
 	accountId: z.string(),
 	name: z.string(),
@@ -3255,6 +3275,26 @@ export const zOffsetPageDtoAdminAccountView = z.object({
  */
 export const zOffsetPageDtoItemRef = z.object({
 	content: z.array(zItemRef),
+	page: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	size: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	totalElements: z.int(),
+	totalPages: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+});
+
+/**
+ * One numbered page of a list
+ */
+export const zOffsetPageDtoMentoringComment = z.object({
+	content: z.array(zMentoringComment),
 	page: z
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
@@ -4865,6 +4905,14 @@ export const zReasonCount = z.object({
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 	description: z.string(),
 	reason: z.string(),
+});
+
+export const zMentoringDeliverySummary = z.object({
+	from: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	openFailures: z.array(zReasonCount),
+	sent: z.int().optional(),
+	to: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	withheld: z.int().optional(),
 });
 
 export const zReasoningEffort = z.enum([
@@ -9155,7 +9203,7 @@ export const zMentoringPlanVersion = z.object({
 });
 
 /**
- * A published plan as a person sees it. It does not say who the plan is for.
+ * A published plan as its reader sees it. It includes the reader’s own role.
  */
 export const zOwnMentoringPlan = z.object({
 	contactName: z.string().optional(),

@@ -575,6 +575,9 @@ import type {
 	GetMemberOnboardingSettingsData,
 	GetMemberOnboardingSettingsErrors,
 	GetMemberOnboardingSettingsResponses,
+	GetMentoringDeliverySummaryData,
+	GetMentoringDeliverySummaryErrors,
+	GetMentoringDeliverySummaryResponses,
 	GetMentoringPlanData,
 	GetMentoringPlanErrors,
 	GetMentoringPlanResponses,
@@ -922,6 +925,9 @@ import type {
 	ListMembershipsData,
 	ListMembershipsErrors,
 	ListMembershipsResponses,
+	ListMentoringCommentsData,
+	ListMentoringCommentsErrors,
+	ListMentoringCommentsResponses,
 	ListMentoringPlansData,
 	ListMentoringPlansErrors,
 	ListMentoringPlansResponses,
@@ -11710,6 +11716,48 @@ export const listReviewFeedback = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/practices/reviews/feedback",
+		...options,
+	});
+
+export const listMentoringComments = <ThrowOnError extends boolean = false>(
+	options: Options<ListMentoringCommentsData, ThrowOnError>,
+): RequestResult<ListMentoringCommentsResponses, ListMentoringCommentsErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		ListMentoringCommentsResponses,
+		ListMentoringCommentsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practices/reviews/feedback/comments",
+		...options,
+	});
+
+export const getMentoringDeliverySummary = <ThrowOnError extends boolean = false>(
+	options: Options<GetMentoringDeliverySummaryData, ThrowOnError>,
+): RequestResult<
+	GetMentoringDeliverySummaryResponses,
+	GetMentoringDeliverySummaryErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).get<
+		GetMentoringDeliverySummaryResponses,
+		GetMentoringDeliverySummaryErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practices/reviews/feedback/delivery-summary",
 		...options,
 	});
 

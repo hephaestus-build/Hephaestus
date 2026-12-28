@@ -213,8 +213,6 @@ LlmUsageByJobTypeDTO.unpricedEventCount
 McpAuthorizationController.token()  # opaque: an OAuth token response
 McpMetadataController.authorizationServer()  # opaque: OAuth metadata
 McpMetadataController.protectedResource()  # opaque: OAuth metadata
-MentoringDeliverySummary.sent  # privacy-limited count of feedback, not people
-MentoringDeliverySummary.withheld
 MentoringPlanDTO.publishedVersion
 MentoringPlanDTO.revision
 MentoringPlanPreviewDTO.revision
@@ -458,6 +456,7 @@ Session.calls
 Settled.watermark  # last acknowledged evaluation observation sequence
 SilentModeDTO.changedByAccountId  # identifier
 SlackPersonalContextDTO.termsVersion  # the version of the retention and export terms
+StageCount.pieces  # privacy-limited count of feedback, not people
 StoppedPracticesEvidenceDTO.practicesStopped  # practices
 WorkspaceSlackPreferencesDTO.activeMonitoredChannelCount  # channels
 SubmittedVersionDTO.number  # the version's position in its team item

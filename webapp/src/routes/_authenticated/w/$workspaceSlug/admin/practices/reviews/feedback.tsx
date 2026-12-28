@@ -1,25 +1,20 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { z } from "zod";
+
+import { feedbackSearchSchema } from "@/areas/reviews/admin/practice-reviews/review-search";
 
 export const Route = createFileRoute(
 	"/_authenticated/w/$workspaceSlug/admin/practices/reviews/feedback",
 )({
-	validateSearch: z.object({
-		state: z
-			.union([z.string(), z.array(z.string())])
-			.optional()
-			.catch(undefined),
-		partlyDelivered: z.literal(true).optional().catch(undefined),
-	}),
-	beforeLoad: ({ params, search: { state, partlyDelivered } }) => {
-		const states = Array.isArray(state) ? state : [state];
+	validateSearch: feedbackSearchSchema,
+	beforeLoad: ({ params, search }) => {
 		const failed =
-			partlyDelivered === true ||
-			states.some((value) => value === "FAILED" || value === "UNCONFIRMED");
+			search.partlyDelivered === true ||
+			search.state?.some((value) => value === "FAILED" || value === "UNCONFIRMED") === true;
 		throw redirect({
 			to: "/w/$workspaceSlug/mentoring",
 			params,
-			search: { failed: failed || undefined },
+			search: { ...search, failed: failed || undefined },
+			hash: "feedback-history",
 			replace: true,
 		});
 	},

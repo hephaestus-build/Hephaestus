@@ -5199,6 +5199,39 @@ export type MembershipRoleSource = "PROVIDER" | "PERSON";
 
 export type MembershipWorkspaceRole = "OWNER" | "ADMIN" | "MEMBER";
 
+export type MentoringComment = {
+	attemptedAt: Date;
+	feedbackId: string;
+	id: string;
+	item?: ItemRef;
+	postedAt?: Date;
+	reviewId: string;
+	state: MentoringCommentState;
+};
+
+export type MentoringCommentState =
+	| "POSTED"
+	| "UPDATED"
+	| "REMOVED"
+	| "FAILED"
+	| "UNCONFIRMED"
+	| "REMOVAL_FAILED"
+	| "PENDING";
+
+export type MentoringDeliverySummary = {
+	from: Date;
+	openFailures: Array<ReasonCount>;
+	/**
+	 * Private feedback sent in the period. Null means fewer than five.
+	 */
+	sent?: number;
+	to: Date;
+	/**
+	 * Private feedback withheld or failed in the period. Null means fewer than five.
+	 */
+	withheld?: number;
+};
+
 /**
  * A Mentoring Plan as the admins of its workspace see it.
  */
@@ -5582,6 +5615,29 @@ export type OffsetPageDtoItemRef = {
  */
 export type OffsetPageDtoLlmModelPrice = {
 	content: Array<LlmModelPrice>;
+	/**
+	 * This page's number, from 0
+	 */
+	page: number;
+	/**
+	 * The most rows a page holds
+	 */
+	size: number;
+	/**
+	 * Rows in the whole list
+	 */
+	totalElements: number;
+	/**
+	 * Pages in the whole list
+	 */
+	totalPages: number;
+};
+
+/**
+ * One numbered page of a list
+ */
+export type OffsetPageDtoMentoringComment = {
+	content: Array<MentoringComment>;
 	/**
 	 * This page's number, from 0
 	 */
@@ -6144,7 +6200,7 @@ export type OwnItemTrace = {
 };
 
 /**
- * A published plan as a person sees it. It does not say who the plan is for.
+ * A published plan as its reader sees it. It includes the reader’s own role.
  */
 export type OwnMentoringPlan = {
 	/**
@@ -30134,6 +30190,82 @@ export type ListReviewFeedbackResponses = {
 
 export type ListReviewFeedbackResponse =
 	ListReviewFeedbackResponses[keyof ListReviewFeedbackResponses];
+
+export type ListMentoringCommentsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: {
+		failed?: boolean;
+		page?: number;
+		size?: number;
+	};
+	url: "/workspaces/{workspaceSlug}/practices/reviews/feedback/comments";
+};
+
+export type ListMentoringCommentsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListMentoringCommentsError =
+	ListMentoringCommentsErrors[keyof ListMentoringCommentsErrors];
+
+export type ListMentoringCommentsResponses = {
+	/**
+	 * OK
+	 */
+	200: OffsetPageDtoMentoringComment;
+};
+
+export type ListMentoringCommentsResponse =
+	ListMentoringCommentsResponses[keyof ListMentoringCommentsResponses];
+
+export type GetMentoringDeliverySummaryData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practices/reviews/feedback/delivery-summary";
+};
+
+export type GetMentoringDeliverySummaryErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetMentoringDeliverySummaryError =
+	GetMentoringDeliverySummaryErrors[keyof GetMentoringDeliverySummaryErrors];
+
+export type GetMentoringDeliverySummaryResponses = {
+	/**
+	 * OK
+	 */
+	200: MentoringDeliverySummary;
+};
+
+export type GetMentoringDeliverySummaryResponse =
+	GetMentoringDeliverySummaryResponses[keyof GetMentoringDeliverySummaryResponses];
 
 export type CountReviewFeedbackByLocationData = {
 	body?: never;

@@ -209,6 +209,7 @@ export { getMcpResourceMetadata } from "./sdk/getMcpResourceMetadata.gen.js";
 export { getMemberOnboarding } from "./sdk/getMemberOnboarding.gen.js";
 export { getMemberOnboardingLinkOptions } from "./sdk/getMemberOnboardingLinkOptions.gen.js";
 export { getMemberOnboardingSettings } from "./sdk/getMemberOnboardingSettings.gen.js";
+export { getMentoringDeliverySummary } from "./sdk/getMentoringDeliverySummary.gen.js";
 export { getMentoringPlan } from "./sdk/getMentoringPlan.gen.js";
 export { getMentoringPlanVersion } from "./sdk/getMentoringPlanVersion.gen.js";
 export { getMyHomeActivity } from "./sdk/getMyHomeActivity.gen.js";
@@ -325,6 +326,7 @@ export { listInstanceProviderResourceCleanups } from "./sdk/listInstanceProvider
 export { listLinkedIdentities } from "./sdk/listLinkedIdentities.gen.js";
 export { listMcpClientGrants } from "./sdk/listMcpClientGrants.gen.js";
 export { listMemberships } from "./sdk/listMemberships.gen.js";
+export { listMentoringComments } from "./sdk/listMentoringComments.gen.js";
 export { listMentoringPlans } from "./sdk/listMentoringPlans.gen.js";
 export { listMentoringPlanVersions } from "./sdk/listMentoringPlanVersions.gen.js";
 export { listModelAssignments } from "./sdk/listModelAssignments.gen.js";

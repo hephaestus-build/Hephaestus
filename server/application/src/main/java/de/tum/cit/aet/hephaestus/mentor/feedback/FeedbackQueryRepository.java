@@ -177,23 +177,61 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
         int getCount();
     }
 
-    /** Both destinations share a count. The caller never receives a private feedback ID or a target. */
+    String PRIVATE_FEEDBACK_PERIOD = """
+        f.workspace_id = :workspaceId AND f.destination IN ('PRACTICE_PAGE','CONVERSATION')
+          AND f.created_at >= :from AND f.created_at < :to
+        """;
+
     @Query(value = """
-        SELECT COUNT(*) FILTER (WHERE f.delivered_at IS NOT NULL AND f.delivered_at >= :from AND f.delivered_at < :to)
-                   AS sent,
-               COUNT(*) FILTER (WHERE f.delivered_at IS NULL AND f.state IN ('WITHHELD','FAILED')
-                   AND f.created_at >= :from AND f.created_at < :to) AS withheld
+        SELECT stage, COUNT(*) FILTER (WHERE reached) AS pieces,
+               COUNT(DISTINCT f.person_account_id) FILTER (WHERE reached) AS recipients,
+               COUNT(DISTINCT f.person_account_id) FILTER (WHERE NOT reached) AS others
         FROM feedback f
-        WHERE f.workspace_id = :workspaceId AND f.destination IN ('PRACTICE_PAGE','CONVERSATION')
-          AND (f.created_at >= :from OR f.delivered_at >= :from)
+        LEFT JOIN LATERAL (
+          SELECT response.answered_at, response.resolution
+          FROM feedback_response response
+          WHERE response.workspace_id = f.workspace_id AND response.feedback_id = f.id
+          ORDER BY response.created_at DESC, response.id DESC
+          LIMIT 1
+        ) answer ON true
+        CROSS JOIN LATERAL (VALUES
+          ('PREPARED', true),
+          ('SENT', f.delivered_at IS NOT NULL),
+          ('WITHHELD', f.delivered_at IS NULL AND f.state IN ('WITHHELD','FAILED')),
+          ('SEEN', f.seen_at IS NOT NULL),
+          ('ANSWERED', answer.answered_at IS NOT NULL),
+          ('ADDRESSED', COALESCE(answer.resolution = 'ADDRESSED', false))
+        ) stages(stage, reached)
+        WHERE\s""" + PRIVATE_FEEDBACK_PERIOD + """
+        GROUP BY stage
         """, nativeQuery = true)
-    PrivateCounts privateDeliveryCounts(
+    List<PrivateStage> privateFeedbackStages(
             @Param("workspaceId") long workspaceId, @Param("from") Instant from, @Param("to") Instant to);
 
-    interface PrivateCounts {
-        long getSent();
+    @Query(value = """
+        SELECT COALESCE(f.stop_reason, f.state) AS reason,
+               COUNT(*) AS count, COUNT(DISTINCT f.person_account_id) AS recipients
+        FROM feedback f
+        WHERE\s""" + PRIVATE_FEEDBACK_PERIOD + """
+          AND f.delivered_at IS NULL AND f.state IN ('WITHHELD','FAILED')
+        GROUP BY reason
+        ORDER BY count DESC, reason
+        """, nativeQuery = true)
+    List<PrivateReason> privateFeedbackReasons(
+            @Param("workspaceId") long workspaceId, @Param("from") Instant from, @Param("to") Instant to);
 
-        long getWithheld();
+    interface PrivateStage {
+        MentoringFeedbackPeriod.Stage getStage();
+
+        long getPieces();
+
+        long getRecipients();
+
+        long getOthers();
+    }
+
+    interface PrivateReason extends CountRow {
+        long getRecipients();
     }
 
     String WORK_COMMENTS = LOCATED + """

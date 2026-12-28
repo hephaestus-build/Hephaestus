@@ -14,6 +14,14 @@ import type { Practice } from "@/api/types.gen";
 import { MentoringFeedbackPage } from "@/areas/mentor/admin/mentoring/MentoringFeedbackPage";
 import { useFeedbackSettingsMutation } from "@/areas/practices/hooks/use-feedback-settings";
 import { usePracticeSettingsMutation } from "@/areas/practices/hooks/use-practice-settings";
+import { recordLevel, type RecordRef } from "@/areas/reviews/admin/practice-reviews/review-layers";
+import {
+	practiceReviewsSearchSchema,
+	parsePracticeReviewLevels,
+} from "@/areas/reviews/admin/practice-reviews/review-levels";
+import { feedbackSearchSchema } from "@/areas/reviews/admin/practice-reviews/review-search";
+import { detailStackKey } from "@/components/patterns/details/drawer/detail-stack";
+import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { InlineLink } from "@/components/ui/inline-link";
@@ -28,18 +36,25 @@ import { offsetPageParams } from "@/runtime/tanstack-query/list-pages";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 import { commentStatus } from "./-comment-status";
 
+import { PracticeReviewDrawer } from "@/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-PracticeReviewDrawer";
 import { CommentDetails } from "./-CommentDetails";
+import { DeliveryBreakdown } from "./-DeliveryBreakdown";
+import { FeedbackHistory } from "./-FeedbackHistory";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/mentoring/")({
 	head: workspaceAdminHead(PAGE_LABELS["sent-feedback"]),
-	validateSearch: z.object({ failed: z.literal(true).optional().catch(undefined) }),
+	validateSearch: z.intersection(
+		feedbackSearchSchema,
+		practiceReviewsSearchSchema.extend({ failed: z.literal(true).optional().catch(undefined) }),
+	),
 	remountDeps: ({ params }) => params.workspaceSlug,
 	component: FeedbackRoute,
 });
 
 function FeedbackRoute() {
 	const { workspaceSlug } = Route.useParams();
-	const { failed } = Route.useSearch();
+	const search = Route.useSearch();
+	const { failed } = search;
 	const { administrationWorkspaceSlug } = useWorkspaceAccess();
 	const readDelivery = administrationWorkspaceSlug === undefined;
 	const setSearch = useSearchState();
@@ -64,6 +79,25 @@ function FeedbackRoute() {
 	useQueryReadRefusal(summaryOptions.queryKey, summary.isError, summary.error);
 	const update = useFeedbackSettingsMutation(workspaceSlug);
 	const updateDefaults = usePracticeSettingsMutation(workspaceSlug);
+	const stack = parsePracticeReviewLevels(search.detail);
+	const controls = useDetailStack();
+	const openOverTrace = (record: RecordRef) => {
+		const [trace, over] = stack;
+		if (trace?.kind !== "trace") {
+			return;
+		}
+		if (over === undefined) {
+			void controls.push([recordLevel(record)]);
+			return;
+		}
+		void setSearch(
+			(previous) => ({
+				...previous,
+				detail: [detailStackKey(trace), detailStackKey(recordLevel(record))],
+			}),
+			{ state: true, replace: true },
+		);
+	};
 
 	const workspaceDefault = defaults.data;
 	const exceptions = (practices.data ?? []).filter(
@@ -108,71 +142,87 @@ function FeedbackRoute() {
 	}
 
 	return (
-		<MentoringFeedbackPage
-			sending={panelState(sending, ({ deliveryStatus }) => ({
-				status: "ready" as const,
-				deliveryStatus,
-			}))}
-			defaults={panelState(defaults, (settings) => ({
-				status: "ready" as const,
-				settings,
-				pending: updateDefaults.isPending,
-				onChange: (body) => updateDefaults.mutate({ path, body }),
-			}))}
-			exceptions={practiceLinks}
-			pending={update.isPending}
-			onSetSending={(deliveryStatus) => {
-				if (sending.data !== undefined) {
-					update.mutate({
-						path,
-						body: { deliveryStatus },
-					});
+		<>
+			<MentoringFeedbackPage
+				sending={panelState(sending, ({ deliveryStatus }) => ({
+					status: "ready" as const,
+					deliveryStatus,
+				}))}
+				defaults={panelState(defaults, (settings) => ({
+					status: "ready" as const,
+					settings,
+					pending: updateDefaults.isPending,
+					onChange: (body) => updateDefaults.mutate({ path, body }),
+				}))}
+				exceptions={practiceLinks}
+				deliveryBreakdown={
+					readDelivery && <DeliveryBreakdown workspaceSlug={workspaceSlug} range={search.range} />
 				}
-			}}
-			deliveryAvailable={readDelivery}
-			summary={panelState(summary, (data) => ({ status: "ready" as const, summary: data }))}
-			comments={pagedListState(comments, (row) => row.id, paused)}
-			failedOnly={failed === true}
-			onChooseFailed={(show) => {
-				void setSearch(() => ({ failed: show ? true : undefined }));
-			}}
-			repairFor={(reason) => {
-				if (reason.endsWith("/UNCONFIRMED")) {
-					return (
-						<span className="text-sm text-muted-foreground">
-							Check delivery from the comment details.
-						</span>
-					);
-				}
-				if (reason.endsWith("/REMOVAL_FAILED")) {
-					return (
-						<span className="text-sm text-muted-foreground">
-							Retry removal from the comment details.
-						</span>
-					);
-				}
-				return (
-					<InlineLink render={<Link to="/w/$workspaceSlug/admin/integrations/scm" params={path} />}>
-						Open source connection
-					</InlineLink>
-				);
-			}}
-			rowTitle={(row) => (
-				<InlineLink
-					render={
-						<Link
-							to="/w/$workspaceSlug/admin/practices/reviews"
-							params={path}
-							search={{ detail: [`review:${row.reviewId}`] }}
-						/>
+				history={readDelivery && <FeedbackHistory workspaceSlug={workspaceSlug} search={search} />}
+				pending={update.isPending}
+				onSetSending={(deliveryStatus) => {
+					if (sending.data !== undefined) {
+						update.mutate({
+							path,
+							body: { deliveryStatus },
+						});
 					}
-				>
-					{row.item?.title ?? row.item?.label ?? "Source unavailable"}
-				</InlineLink>
+				}}
+				deliveryAvailable={readDelivery}
+				summary={panelState(summary, (data) => ({ status: "ready" as const, summary: data }))}
+				comments={pagedListState(comments, (row) => row.id, paused)}
+				failedOnly={failed === true}
+				onChooseFailed={(show) => {
+					void setSearch((previous) => ({ ...previous, failed: show ? true : undefined }));
+				}}
+				repairFor={(reason) => {
+					if (reason.endsWith("/UNCONFIRMED")) {
+						return (
+							<span className="text-sm text-muted-foreground">
+								Check delivery from the comment details.
+							</span>
+						);
+					}
+					if (reason.endsWith("/REMOVAL_FAILED")) {
+						return (
+							<span className="text-sm text-muted-foreground">
+								Retry removal from the comment details.
+							</span>
+						);
+					}
+					return (
+						<InlineLink
+							render={<Link to="/w/$workspaceSlug/admin/integrations/scm" params={path} />}
+						>
+							Open source connection
+						</InlineLink>
+					);
+				}}
+				rowTitle={(row) => (
+					<InlineLink
+						render={
+							<Link
+								to="/w/$workspaceSlug/admin/practices/reviews"
+								params={path}
+								search={{ detail: [`review:${row.reviewId}`] }}
+							/>
+						}
+					>
+						{row.item?.title ?? row.item?.label ?? "Source unavailable"}
+					</InlineLink>
+				)}
+				rowStatus={(row) => <StatusBadge def={commentStatus(row.state)} />}
+				rowActions={(row) => <CommentDetails workspaceSlug={workspaceSlug} row={row} />}
+			/>
+			{readDelivery && (
+				<PracticeReviewDrawer
+					workspaceSlug={workspaceSlug}
+					stack={stack}
+					onClose={controls.close}
+					onOpenOverTrace={openOverTrace}
+				/>
 			)}
-			rowStatus={(row) => <StatusBadge def={commentStatus(row.state)} />}
-			rowActions={(row) => <CommentDetails workspaceSlug={workspaceSlug} row={row} />}
-		/>
+		</>
 	);
 }
 

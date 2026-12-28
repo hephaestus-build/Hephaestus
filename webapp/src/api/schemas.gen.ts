@@ -10013,6 +10013,75 @@ export const MembershipWorkspaceRoleSchema = {
 	enum: ["OWNER", "ADMIN", "MEMBER"],
 } as const;
 
+export const MentoringCommentSchema = {
+	type: "object",
+	properties: {
+		attemptedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		feedbackId: {
+			type: "string",
+			format: "uuid",
+		},
+		id: {
+			type: "string",
+			format: "uuid",
+		},
+		item: {
+			$ref: "#/components/schemas/ItemRef",
+		},
+		postedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		reviewId: {
+			type: "string",
+			format: "uuid",
+		},
+		state: {
+			$ref: "#/components/schemas/MentoringCommentState",
+		},
+	},
+	required: ["attemptedAt", "feedbackId", "id", "reviewId", "state"],
+} as const;
+
+export const MentoringCommentStateSchema = {
+	type: "string",
+	enum: ["POSTED", "UPDATED", "REMOVED", "FAILED", "UNCONFIRMED", "REMOVAL_FAILED", "PENDING"],
+} as const;
+
+export const MentoringDeliverySummarySchema = {
+	type: "object",
+	properties: {
+		from: {
+			type: "string",
+			format: "date-time",
+		},
+		openFailures: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ReasonCount",
+			},
+		},
+		sent: {
+			type: "integer",
+			format: "int64",
+			description: "Private feedback sent in the period. Null means fewer than five.",
+		},
+		to: {
+			type: "string",
+			format: "date-time",
+		},
+		withheld: {
+			type: "integer",
+			format: "int64",
+			description: "Private feedback withheld or failed in the period. Null means fewer than five.",
+		},
+	},
+	required: ["from", "openFailures", "to"],
+} as const;
+
 export const MentoringPlanSchema = {
 	type: "object",
 	description: "A Mentoring Plan as the admins of its workspace see it.",
@@ -10776,6 +10845,40 @@ export const OffsetPageDTOLlmModelPriceSchema = {
 			type: "array",
 			items: {
 				$ref: "#/components/schemas/LlmModelPrice",
+			},
+		},
+		page: {
+			type: "integer",
+			format: "int32",
+			description: "This page's number, from 0",
+		},
+		size: {
+			type: "integer",
+			format: "int32",
+			description: "The most rows a page holds",
+		},
+		totalElements: {
+			type: "integer",
+			format: "int64",
+			description: "Rows in the whole list",
+		},
+		totalPages: {
+			type: "integer",
+			format: "int32",
+			description: "Pages in the whole list",
+		},
+	},
+	required: ["content", "page", "size", "totalElements", "totalPages"],
+} as const;
+
+export const OffsetPageDTOMentoringCommentSchema = {
+	type: "object",
+	description: "One numbered page of a list",
+	properties: {
+		content: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/MentoringComment",
 			},
 		},
 		page: {
@@ -11735,7 +11838,7 @@ export const OwnItemTraceSchema = {
 
 export const OwnMentoringPlanSchema = {
 	type: "object",
-	description: "A published plan as a person sees it. It does not say who the plan is for.",
+	description: "A published plan as its reader sees it. It includes the reader’s own role.",
 	properties: {
 		contactName: {
 			type: "string",

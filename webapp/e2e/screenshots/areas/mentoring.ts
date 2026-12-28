@@ -12,6 +12,7 @@ import type {
 	MentoringComment,
 	WorkspaceMembership,
 } from "@/api/types.gen";
+import { usageReport } from "@/areas/ai-models/admin/usage/fixtures";
 import { TIMELINES } from "@/areas/mentor/admin/plans/fixtures";
 import { failedFeedbackDetail } from "@/areas/reviews/admin/practice-reviews/fixtures";
 import type { Wire } from "@/lib/dates";
@@ -48,15 +49,36 @@ export const comment: Wire<MentoringComment> = {
 	item: story.work.paging,
 	feedbackId: "a1bdeaea-1c43-4653-9eb3-10a37b0be456",
 	attemptedAt: daysAgo(8),
-	postedAt: null,
 	state: "FAILED",
 };
 export const summary: Wire<MentoringDeliverySummary> = {
-	from: daysAgo(7),
-	to: NOW.toISOString(),
+	current: {
+		from: daysAgo(7),
+		to: NOW.toISOString(),
+		stages: [
+			{ stage: "PREPARED", pieces: 21 },
+			{ stage: "SENT", pieces: 14 },
+			{ stage: "WITHHELD", pieces: 7 },
+			{ stage: "SEEN", pieces: 8 },
+			{ stage: "ANSWERED", pieces: 5 },
+			{ stage: "ADDRESSED" },
+		],
+		withholdingReasons: [],
+	},
+	previous: {
+		from: daysAgo(14),
+		to: daysAgo(7),
+		stages: [
+			{ stage: "PREPARED", pieces: 17 },
+			{ stage: "SENT", pieces: 12 },
+			{ stage: "WITHHELD", pieces: 5 },
+			{ stage: "SEEN", pieces: 7 },
+			{ stage: "ANSWERED" },
+			{ stage: "ADDRESSED" },
+		],
+		withholdingReasons: [],
+	},
 	openFailures: [{ reason: "GITHUB/FAILED", description: "Comment delivery failed", count: 1 }],
-	sent: 7,
-	withheld: null,
 };
 const models: ModelAssignment[] = [
 	{
@@ -160,6 +182,9 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 		),
 		http.get(`${base}/repositories`, () => HttpResponse.json(story.repositories)),
 		http.get(`${base}/model-assignments`, () => HttpResponse.json(models)),
+		http.get(`${base}/llm/usage`, ({ request }) =>
+			HttpResponse.json(usageReport(new URL(request.url).searchParams.get("month") ?? "2026-10")),
+		),
 		http.get(`${base}/connections/catalog`, () => HttpResponse.json(integrations)),
 		http.get(`${base}/admin/mentoring-plans`, () =>
 			canReadDelivery ? HttpResponse.json(plans) : new HttpResponse(null, { status: 403 }),

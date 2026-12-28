@@ -8,6 +8,8 @@ import type {
 	MentoringComment,
 	UpdatePracticeSettingsRequest,
 } from "@/api/types.gen";
+import { PrivateFeedbackActivity } from "./PrivateFeedbackActivity";
+
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
@@ -50,6 +52,8 @@ interface MentoringFeedbackPageProps {
 	sending: PanelState<{ deliveryStatus: FeedbackSettings["deliveryStatus"] }>;
 	defaults: PanelState<WorkspaceDefaultProps>;
 	exceptions?: ReactNode;
+	deliveryBreakdown?: ReactNode;
+	history?: ReactNode;
 	pending: boolean;
 	onSetSending: (status: FeedbackSettings["deliveryStatus"]) => void;
 	summary: PanelState<{ summary: MentoringDeliverySummary }>;
@@ -67,6 +71,8 @@ export function MentoringFeedbackPage({
 	sending,
 	defaults,
 	exceptions,
+	deliveryBreakdown,
+	history,
 	pending,
 	onSetSending,
 	summary,
@@ -123,9 +129,14 @@ export function MentoringFeedbackPage({
 				{defaults.status === "ready" && <WorkspaceDefault {...defaults} />}
 				{exceptions}
 			</Section>
+			{deliveryAvailable && deliveryBreakdown}
 			<Section
 				title="Delivery"
-				description="Only workspace admins who belong to this workspace see delivery."
+				description={
+					deliveryAvailable
+						? undefined
+						: "Workspace admins who belong to this workspace can see delivery."
+				}
 			>
 				{deliveryAvailable && (
 					<>
@@ -197,7 +208,7 @@ export function MentoringFeedbackPage({
 												<ItemContent>
 													<ItemTitle>{rowTitle(row)}</ItemTitle>
 													<ItemDescription>
-														{row.postedAt === null ? "Recorded " : "Posted "}
+														{row.postedAt == null ? "Recorded " : "Posted "}
 														<RelativeTime value={row.postedAt ?? row.attemptedAt} />
 													</ItemDescription>
 												</ItemContent>
@@ -212,20 +223,16 @@ export function MentoringFeedbackPage({
 								<LoadMore {...comments} items="earlier comments" loadOnPress />
 							</>
 						)}
-						{summary.status === "ready" && (
-							<p className="text-sm text-muted-foreground">
-								Private feedback in the last seven complete days (UTC).{" "}
-								{summary.summary.sent == null ? "Fewer than 5" : formatNumber(summary.summary.sent)}{" "}
-								sent,{" "}
-								{summary.summary.withheld == null
-									? "fewer than 5"
-									: formatNumber(summary.summary.withheld)}{" "}
-								not sent.
-							</p>
-						)}
 					</>
 				)}
 			</Section>
+			{deliveryAvailable && summary.status === "ready" && (
+				<PrivateFeedbackActivity
+					current={summary.summary.current}
+					previous={summary.summary.previous}
+				/>
+			)}
+			{deliveryAvailable && history}
 		</PageLayout>
 	);
 }

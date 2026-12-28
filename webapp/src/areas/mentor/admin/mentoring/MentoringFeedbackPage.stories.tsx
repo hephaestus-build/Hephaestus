@@ -1,7 +1,7 @@
 import { expect, fn, screen, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { MentoringComment } from "@/api/types.gen";
+import type { MentoringComment, MentoringDeliverySummary } from "@/api/types.gen";
 import { InlineLink } from "@/components/ui/inline-link";
 import { withStandardPage } from "@/stories/decorators";
 import { daysBefore } from "@/stories/story-clock";
@@ -14,7 +14,6 @@ const comment: MentoringComment = {
 	item: { id: "219", label: "#219", kind: "scm.pull_request", title: "Page the dashboard query" },
 	feedbackId: "a1bdeaea-1c43-4653-9eb3-10a37b0be456",
 	attemptedAt: daysBefore(8),
-	postedAt: null,
 	state: "FAILED",
 };
 const ready = {
@@ -23,6 +22,35 @@ const ready = {
 	hasMore: false,
 	isLoadingMore: false,
 	onLoadMore: fn(),
+};
+const summary: MentoringDeliverySummary = {
+	current: {
+		from: daysBefore(7),
+		to: daysBefore(0),
+		stages: [
+			{ stage: "PREPARED", pieces: 21 },
+			{ stage: "SENT", pieces: 14 },
+			{ stage: "WITHHELD", pieces: 7 },
+			{ stage: "SEEN", pieces: 8 },
+			{ stage: "ANSWERED", pieces: 5 },
+			{ stage: "ADDRESSED" },
+		],
+		withholdingReasons: [],
+	},
+	previous: {
+		from: daysBefore(14),
+		to: daysBefore(7),
+		stages: [
+			{ stage: "PREPARED", pieces: 17 },
+			{ stage: "SENT", pieces: 12 },
+			{ stage: "WITHHELD", pieces: 5 },
+			{ stage: "SEEN", pieces: 7 },
+			{ stage: "ANSWERED" },
+			{ stage: "ADDRESSED" },
+		],
+		withholdingReasons: [],
+	},
+	openFailures: [],
 };
 const meta = preview.meta({
 	component: MentoringFeedbackPage,
@@ -41,16 +69,7 @@ const meta = preview.meta({
 			pending: false,
 			onChange: fn(),
 		},
-		summary: {
-			status: "ready",
-			summary: {
-				from: daysBefore(7),
-				to: daysBefore(0),
-				sent: 7,
-				withheld: null,
-				openFailures: [],
-			},
-		},
+		summary: { status: "ready", summary },
 		comments: { ...ready, rows: [{ ...comment, state: "POSTED", postedAt: daysBefore(1) }] },
 		failedOnly: false,
 		pending: false,
@@ -85,10 +104,7 @@ export const RefusedConnection = meta.story({
 		summary: {
 			status: "ready",
 			summary: {
-				from: daysBefore(7),
-				to: daysBefore(0),
-				sent: 7,
-				withheld: null,
+				...summary,
 				openFailures: [
 					{ reason: "DELIVERY_FAILED", description: "GitHub refused the connection", count: 1 },
 				],

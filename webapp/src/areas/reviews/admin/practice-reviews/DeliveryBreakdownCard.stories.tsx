@@ -96,7 +96,7 @@ export const Default = meta.story({
 			"Rejected: 1",
 		]);
 		await expect(linkOf(canvas, "8, On GitHub")).toEqual({
-			path: "/w/demo/admin/practices/reviews/feedback",
+			path: "/w/demo/mentoring",
 			search: {
 				from: reviewOverviewScope.from,
 				to: reviewOverviewScope.to,

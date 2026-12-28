@@ -494,6 +494,10 @@ export {
 	getMemberOnboardingSettingsQueryKey,
 } from "./react-query/getMemberOnboardingSettings.gen.js";
 export {
+	getMentoringDeliverySummaryOptions,
+	getMentoringDeliverySummaryQueryKey,
+} from "./react-query/getMentoringDeliverySummary.gen.js";
+export {
 	getMentoringPlanOptions,
 	getMentoringPlanQueryKey,
 } from "./react-query/getMentoringPlan.gen.js";
@@ -893,6 +897,12 @@ export {
 	listMembershipsOptions,
 	listMembershipsQueryKey,
 } from "./react-query/listMemberships.gen.js";
+export {
+	listMentoringCommentsInfiniteOptions,
+	listMentoringCommentsInfiniteQueryKey,
+	listMentoringCommentsOptions,
+	listMentoringCommentsQueryKey,
+} from "./react-query/listMentoringComments.gen.js";
 export {
 	listMentoringPlansOptions,
 	listMentoringPlansQueryKey,

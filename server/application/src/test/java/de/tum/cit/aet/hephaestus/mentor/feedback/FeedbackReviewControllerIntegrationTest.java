@@ -27,7 +27,9 @@ import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -62,6 +64,9 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
 
     @Autowired
     JdbcClient jdbcClient;
+
+    @Autowired
+    Clock clock;
 
     String route() {
         return "/workspaces/" + workspace.getWorkspaceSlug() + "/practices/reviews/feedback";
@@ -547,7 +552,10 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
     @Test
     @WithAdminUser
     void shouldExposePrivateFeedbackOnlyAsCountsAboveTheThreshold() {
-        var privatePiece = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.DELIVERED, AT);
+        var privatePiece = privatePiece(developerId, FeedbackState.DELIVERED);
+        for (int copy = 0; copy < 5; copy++) {
+            privatePiece(developerId, FeedbackState.DELIVERED);
+        }
         var failed = piece(FeedbackDestination.ON_WORK, FeedbackState.FAILED, null);
         var uncertain = piece(FeedbackDestination.ON_WORK, FeedbackState.UNCONFIRMED, null);
         summary(failed, FeedbackCopyState.FAILED);
@@ -567,10 +575,10 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                 .expectStatus()
                 .isOk()
                 .expectBody()
-                .jsonPath("$.sent")
-                .isEmpty()
-                .jsonPath("$.withheld")
-                .isEmpty()
+                .jsonPath("$.current.stages[0].pieces")
+                .doesNotExist()
+                .jsonPath("$.current.stages[1].pieces")
+                .doesNotExist()
                 .jsonPath("$.openFailures[*].count")
                 .value(counts -> assertThat(counts)
                         .asInstanceOf(InstanceOfAssertFactories.LIST)
@@ -681,6 +689,44 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                 .expectStatus()
                 .isOk()
                 .expectBody();
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldCountPrivateFeedbackAcrossAGroupOfRecipients() {
+        for (int member = 0; member < 10; member++) {
+            var accountId = anotherMember("Learner " + member);
+            privatePiece(accountId, member < 5 ? FeedbackState.DELIVERED : FeedbackState.WITHHELD);
+        }
+
+        client.get()
+                .uri(route() + "/delivery-summary")
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.current.stages[0].pieces")
+                .isEqualTo(10)
+                .jsonPath("$.current.stages[1].pieces")
+                .isEqualTo(5)
+                .jsonPath("$.current.stages[2].pieces")
+                .isEqualTo(5)
+                .jsonPath("$.previous.stages[0].pieces")
+                .isEqualTo(0);
+    }
+
+    private Feedback privatePiece(long accountId, FeedbackState state) {
+        var yesterday = clock.instant().truncatedTo(ChronoUnit.DAYS).minus(1, ChronoUnit.DAYS);
+        var piece =
+                piece(FeedbackDestination.PRACTICE_PAGE, state, state == FeedbackState.DELIVERED ? yesterday : null);
+        jdbc.update(
+                "UPDATE feedback SET person_account_id=?, created_at=? WHERE workspace_id=? AND id=?",
+                accountId,
+                Timestamp.from(yesterday),
+                workspace.getId(),
+                piece.getId());
+        return piece;
     }
 
     @Test

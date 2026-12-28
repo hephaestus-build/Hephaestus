@@ -12,6 +12,7 @@ import { practiceSettings } from "@/areas/practices/admin/practices/review/fixtu
 import type { Wire } from "@/lib/dates";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
+import { reviewHandlers } from "@/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-reviews-server";
 import { ConversationFake } from "@/test/conversation-server";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAt } from "@/test/router-harness";
 
@@ -22,10 +23,18 @@ beforeAll(async () => loadRouteCode(page), ROUTE_RENDER_WAIT.timeout);
 
 function serveFeedback() {
 	const summary: Wire<MentoringDeliverySummary> = {
-		from: "2026-10-13T00:00:00Z",
-		to: "2026-10-20T00:00:00Z",
-		sent: 5,
-		withheld: null,
+		current: {
+			from: "2026-10-13T00:00:00Z",
+			to: "2026-10-20T00:00:00Z",
+			stages: [{ stage: "SENT", pieces: 5 }, { stage: "WITHHELD" }],
+			withholdingReasons: [],
+		},
+		previous: {
+			from: "2026-10-06T00:00:00Z",
+			to: "2026-10-13T00:00:00Z",
+			stages: [{ stage: "SENT", pieces: 10 }, { stage: "WITHHELD" }],
+			withholdingReasons: [],
+		},
 		openFailures: [{ count: 2, description: "Comment delivery failed", reason: "DELIVERY_FAILED" }],
 	};
 	const commentFilters: (string | null)[] = [];
@@ -53,6 +62,7 @@ function serveFeedback() {
 				totalPages: 0,
 			});
 		}),
+		...reviewHandlers(),
 	);
 	return commentFilters;
 }
@@ -85,7 +95,7 @@ it("stops and starts new feedback while delivery counts stay available", async (
 		['"3"', "PAUSED"],
 		['"4"', "ACTIVE"],
 	]);
-	await screen.findByText(/5 sent, fewer than 5 not sent/u, {}, ROUTE_RENDER_WAIT);
+	await screen.findByRole("table", { name: "Private feedback across two complete weeks" });
 });
 
 it("replaces a saved legacy default and saves the workspace's copy choice with its ETag", async () => {

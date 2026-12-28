@@ -496,7 +496,7 @@ erDiagram
     MentoringPlanSeen {
         BIGINT account_id PK,FK
         UUID plan_id PK,FK
-        INTEGER version PK
+        INTEGER version "NOT NULL"
         BIGINT workspace_id FK "NOT NULL"
     }
 
@@ -506,7 +506,6 @@ erDiagram
         BIGINT workspace_id FK "NOT NULL"
         JSONB document "NOT NULL"
         TIMESTAMPTZ published_at "NOT NULL"
-        BOOLEAN home_new "NOT NULL"
     }
 
     PersonalGoal {
