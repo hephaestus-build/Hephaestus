@@ -41,7 +41,9 @@ class TeamProjectsRemovalMigrationTest {
         var used = PracticeMigrationFixture.column(owner, USED);
         assertThat(used).containsExactly("1.500000 660");
 
-        update(owner, liquibase -> liquibase.update(new Contexts("prod")));
+        // As in an upgrade: the login that owns the schema is no superuser.
+        PostgreSQLTestContainer.applyDatabaseRoles("team_projects_" + release);
+        update(PostgreSQLTestContainer.asOwner(owner), liquibase -> liquibase.update(new Contexts("prod")));
 
         PracticeMigrationFixture.execute(owner, script("expect"));
         assertThat(PracticeMigrationFixture.column(owner, USED))
