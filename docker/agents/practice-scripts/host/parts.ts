@@ -1,6 +1,7 @@
 /* oxlint-disable import/no-relative-parent-imports -- The compiled toolkit keeps the same relative module layout. */
 import { createHash } from "node:crypto";
 
+import { HUNK_HEADER } from "../kits/scm/diff-parser.ts";
 import type { Part, Source } from "../lib/workflow.ts";
 
 export function contextSize(tokens: number) {
@@ -19,6 +20,9 @@ export interface Section {
 	file?: string;
 	start: number;
 	lines: string[];
+	diff?: boolean;
+	board?: boolean;
+	generated?: boolean;
 }
 
 interface Piece {
@@ -54,27 +58,59 @@ function* fragments(line: string, limit: number): Generator<string> {
 }
 
 function* numbered(section: Section, limit: number): Generator<string> {
-	for (const [index, line] of section.lines.entries()) {
-		const number = section.start + index;
-		const row = `${number}: ${line}\n`;
+	let before = 0;
+	let after = 0;
+	let beforeLeft = 0;
+	let afterLeft = 0;
+	for (const [index, captured] of section.lines.entries()) {
+		let prefix = `${section.start + index}|`;
+		let line = captured;
+		if (section.diff === true) {
+			const hunk = HUNK_HEADER.exec(captured)?.groups;
+			if (hunk !== undefined) {
+				before = Number(hunk.oldStart);
+				after = Number(hunk.newStart);
+				beforeLeft = Number(hunk.oldCount ?? 1);
+				afterLeft = Number(hunk.newCount ?? 1);
+			} else if (beforeLeft > 0 || afterLeft > 0) {
+				const sign = captured.charAt(0);
+				if (sign === "+" || sign === "-" || sign === " ") {
+					prefix = `${sign}${sign === "-" ? before : after}|`;
+					line = captured.slice(1);
+					if (sign !== "+") {
+						before += 1;
+						beforeLeft -= 1;
+					}
+					if (sign !== "-") {
+						after += 1;
+						afterLeft -= 1;
+					}
+				}
+			}
+		}
+		const row = `${prefix} ${line}\n`;
 		if (Buffer.byteLength(row) <= limit) {
 			yield row;
 			continue;
 		}
-		const first = `${number} (line continues): `;
-		const next = `${number} (continued): `;
+		const first = `${prefix} (line continues): `;
+		const next = `${prefix} (continued): `;
 		const fragmentLimit = limit - Buffer.byteLength(first) - 1;
-		let prefix = first;
+		let continuation = first;
 		for (const fragment of fragments(line, fragmentLimit)) {
-			yield `${prefix}${fragment}\n`;
-			prefix = next;
+			yield `${continuation}${fragment}\n`;
+			continuation = next;
 		}
 	}
 }
 
 function* split(section: Section, limit: number): Generator<Piece> {
 	const heading = section.title.slice(0, 160).toWellFormed();
-	const header = `Path: ${JSON.stringify(section.path)}\nItem: ${JSON.stringify(heading)}\n`;
+	const board =
+		section.board === true ? "You see words, sections and connections, not the look.\n" : "";
+	const path =
+		section.file === undefined ? section.path : `${section.file} (change: ${section.path})`;
+	const header = `${board}Path: ${JSON.stringify(path)}\nItem: ${JSON.stringify(heading)}\n`;
 	const headerBytes = Buffer.byteLength(header);
 	if (headerBytes + 100 > limit) {
 		throw new Error(`The path ${section.path} leaves no room for lines in a work part.`);

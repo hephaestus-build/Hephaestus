@@ -39,7 +39,6 @@ const request = z.discriminatedUnion("op", [
 		parts: z.array(text).max(1000),
 		data: json.optional(),
 		schema: json.optional(),
-		result: z.boolean(),
 		tools: z.boolean(),
 	}),
 	z.strictObject({
@@ -132,6 +131,7 @@ export interface WorkflowJob {
 	kind: string;
 	name: string;
 	person: Practice["person"];
+	identities: readonly string[];
 	practice?: Practice;
 	run?: boolean;
 	budget: number | null;

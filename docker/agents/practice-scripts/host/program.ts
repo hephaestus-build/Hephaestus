@@ -27,6 +27,8 @@ import { AttemptEndedError, AwayError } from "./contract.ts";
 export const endsAttempt = (error: unknown) =>
 	error instanceof AttemptEndedError || error instanceof AwayError;
 
+const IDLE_MS = 60_000;
+
 export interface ProgramRequest {
 	id: number;
 	request: Request;
@@ -71,6 +73,24 @@ export async function runProgram(job: WorkflowJob, actions: ProgramActions): Pro
 		}
 		done.reject(error);
 	};
+	let idle: ReturnType<typeof setTimeout> | undefined;
+	const watchIdle = () => {
+		clearTimeout(idle);
+		if (!signal.aborted && active.size === 0) {
+			idle = setTimeout(
+				() =>
+					fail(
+						errorWith({
+							reason: "TIME",
+							message: "The workflow ran for one minute without a call.",
+							at,
+						}),
+					),
+				IDLE_MS,
+			);
+		}
+	};
+	watchIdle();
 	const bad = (message: string) => fail(errorWith({ reason: "WORKFLOW_FAILED", message, at }));
 	logOutput(process, job.file, (line) => {
 		if (!signal.aborted) {
@@ -91,6 +111,7 @@ export async function runProgram(job: WorkflowJob, actions: ProgramActions): Pro
 	) {
 		const { id, request, at: place, session, branch } = message;
 		active.add(id);
+		watchIdle();
 		try {
 			const value = await actions.request({
 				id,
@@ -120,13 +141,17 @@ export async function runProgram(job: WorkflowJob, actions: ProgramActions): Pro
 			}
 			process.send({ kind: "reply", id, value });
 		} catch (error) {
+			const failure = workflowFailure(error, place);
 			if (endsAttempt(error) || (job.root && request.op === "save")) {
 				fail(error);
+			} else if (!job.root && failure.reason === "LIMIT") {
+				fail(errorWith(failure));
 			} else if (!signal.aborted) {
-				process.send({ kind: "rejected", id, failure: workflowFailure(error, place) });
+				process.send({ kind: "rejected", id, failure });
 			}
 		} finally {
 			active.delete(id);
+			watchIdle();
 		}
 	}
 
@@ -217,6 +242,7 @@ export async function runProgram(job: WorkflowJob, actions: ProgramActions): Pro
 	}
 	const [outcome] = await Promise.allSettled([done.promise] as const);
 	abort[Symbol.dispose]();
+	clearTimeout(idle);
 	local.abort();
 	for (const resolve of checks.values()) {
 		resolve({ refused: "The workflow ended." });

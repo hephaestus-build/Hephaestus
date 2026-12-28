@@ -120,6 +120,7 @@ async function setup(
 				text: "Name the check.",
 				workflow: "test",
 				budget: null,
+				identities: [],
 				person: { role: "AUTHOR", name: "Sam" },
 				sources: [{ kind: SOURCE, required: true }],
 			},
@@ -436,6 +437,7 @@ void test("parts use the capture of every supported kind and split long files by
 				person: null,
 				workflow: "test",
 				budget: null,
+				identities: [],
 				sources: [
 					item.source,
 					...(item.kind === "scm.pull_request" ? ["scm.repository.tree"] : []),
@@ -466,7 +468,7 @@ void test("parts use the capture of every supported kind and split long files by
 			assert.ok(parts.length > 1);
 			const limited = await scope.parts(scope.reviewed, []);
 			assert.deepEqual(limited, []);
-			assert.ok(parts.every(({ pieces }) => pieces.every(({ text }) => /\n\d+: /u.test(text))));
+			assert.ok(parts.every(({ pieces }) => pieces.every(({ text }) => /\n\d+\| /u.test(text))));
 		}
 	}
 });
@@ -555,12 +557,12 @@ void test("model context sizes parts and prompts, and an oversized line keeps it
 	assert.ok(pieces.length > 1);
 	assert.equal(new Set(pieces.map(({ key }) => key)).size, pieces.length);
 	assert.ok(pieces.every(({ text }) => Buffer.byteLength(text) <= 480));
-	assert.match(pieces[0]?.text ?? "", /17 \(line continues\):/u);
+	assert.match(pieces[0]?.text ?? "", /17\| \(line continues\):/u);
 	const restored = pieces
 		.flatMap(({ text }) =>
 			text
 				.split("\n")
-				.flatMap((row) => /^17 \(.*\): (?<fragment>.+)$/u.exec(row)?.groups?.fragment ?? []),
+				.flatMap((row) => /^17\| \(.*\): (?<fragment>.+)$/u.exec(row)?.groups?.fragment ?? []),
 		)
 		.join("");
 	assert.equal(restored, line);
@@ -607,6 +609,7 @@ void test("an agent learns what the capture lacks, and all that was captured cou
 			person: null,
 			workflow: "default",
 			budget: null,
+			identities: [],
 			sources: [source, "docs.document.core"].map((kind) => ({
 				kind: SOURCES.find((name) => name === kind) ?? SOURCE,
 				required: false,
