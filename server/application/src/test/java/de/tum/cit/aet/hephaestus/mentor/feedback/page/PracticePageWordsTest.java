@@ -107,7 +107,9 @@ class PracticePageWordsTest {
                 mock(PageResults.class),
                 practices,
                 mock(ResultVisibilityPolicy.class),
-                mock(FeedbackViews.class));
+                mock(FeedbackViews.class),
+                mock(de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals.class),
+                mock(de.tum.cit.aet.hephaestus.work.spi.RecipientWork.class));
     }
 
     private static ResultFacts result(int versionId) {

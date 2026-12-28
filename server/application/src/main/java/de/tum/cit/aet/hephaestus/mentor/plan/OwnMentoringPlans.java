@@ -54,7 +54,7 @@ class OwnMentoringPlans {
     @Transactional(readOnly = true)
     public boolean hasNew(long workspaceId, long accountId) {
         owners.ofJob(accountId);
-        return changes.findSeen(workspaceId, null).stream().anyMatch(Seen::homeNew);
+        return changes.hasNew(workspaceId);
     }
 
     /** The plans by their start, their name and their ID. The order depends on nothing that a member does not see. */

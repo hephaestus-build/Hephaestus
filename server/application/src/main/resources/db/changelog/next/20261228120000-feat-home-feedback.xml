@@ -104,10 +104,20 @@ GRANT EXECUTE ON FUNCTION public.own_mentoring_plans(bigint, uuid) TO hephaestus
         <rollback>
             <sql splitStatements="false"><![CDATA[
 LOCK TABLE public.feedback_response IN ACCESS EXCLUSIVE MODE;
+LOCK TABLE public.feedback IN ACCESS EXCLUSIVE MODE;
+LOCK TABLE public.mentoring_plan_seen IN ACCESS EXCLUSIVE MODE;
+LOCK TABLE public.person_data_request IN ACCESS EXCLUSIVE MODE;
 DO $$
 BEGIN
     IF EXISTS (SELECT 1 FROM public.feedback_response WHERE rating_note IS NOT NULL) THEN
-        RAISE EXCEPTION 'The older schema cannot store separate rating notes. Export the notes before restoring the verified pre-upgrade backup.';
+        RAISE EXCEPTION 'The older schema cannot store separate rating notes. Restore the verified pre-upgrade backup.';
+    END IF;
+    IF EXISTS (SELECT FROM public.mentoring_plan_seen)
+       OR EXISTS (SELECT FROM public.feedback WHERE seen_at IS NOT NULL AND seen_at IS DISTINCT FROM delivered_at)
+       OR EXISTS (SELECT FROM public.person_data_request
+                  WHERE jsonb_exists(selections_json::jsonb, 'mentoring_plan_seen')
+                     OR jsonb_exists(completed_json::jsonb, 'mentoring_plan_seen')) THEN
+        RAISE EXCEPTION 'The older schema cannot store Home read records. Restore the verified pre-upgrade backup.';
     END IF;
 END
 $$;

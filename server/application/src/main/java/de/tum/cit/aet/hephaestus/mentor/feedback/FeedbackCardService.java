@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendState;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.CopyEditState;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackCardCopyState;
@@ -17,6 +18,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
+import de.tum.cit.aet.hephaestus.work.spi.RecipientWork;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -54,6 +56,8 @@ public class FeedbackCardService {
     private final PracticePageWords pageWords;
     private final PracticePageFeedbackBasis pageBasis;
     private final CurrentDeveloperLookup currentDeveloper;
+    private final RecipientWork recipientWork;
+    private final Removals removals;
 
     /** The states of a practice-page feedback that has a card: current, and replaced. */
     private static final Set<FeedbackState> CARDED =
@@ -98,7 +102,7 @@ public class FeedbackCardService {
                     item,
                     facts.status(row, developerId),
                     facts,
-                    facts.withdrawn().contains(feedbackId));
+                    row.getState() == FeedbackState.REPLACED || facts.withdrawn().contains(feedbackId));
         }
         var carded = carded(workspaceId, developerId, List.of(feedbackId), false)
                 .cards()
@@ -121,6 +125,14 @@ public class FeedbackCardService {
         var facts = facts(row.getWorkspaceId(), row.getDeveloperId(), List.of(row));
         var state = facts.status(row, row.getDeveloperId()).state();
         return new FeedbackCopySummaryDTO(state, null, REMOVABLE.contains(state));
+    }
+
+    public Map<UUID, FeedbackCopySummaryDTO> onWorkSummaries(long workspaceId, long developerId, List<Feedback> rows) {
+        var facts = facts(workspaceId, developerId, rows);
+        return rows.stream().collect(Collectors.toMap(Feedback::getId, row -> {
+            var state = facts.status(row, developerId).state();
+            return new FeedbackCopySummaryDTO(state, null, REMOVABLE.contains(state));
+        }));
     }
 
     /**
@@ -256,6 +268,11 @@ public class FeedbackCardService {
             feedback.findPracticePageOnTheSameWork(workspaceId, developerId, sameWork, withLiveCopies)
                     .forEach(row -> pages.putIfAbsent(row.getId(), row));
         if (pages.isEmpty()) return new CardedRead(Map.of(), List.of());
+        var readable = recipientWork.read(workspaceId, developerId, pages.values().stream()
+                .map(Feedback::getReviewedItemId).distinct().toList()).readable();
+        var heldPages = removals.heldInSnapshot(Removals.Held.FEEDBACK, pages.keySet());
+        pages.values().removeIf(page -> !readable.contains(page.getReviewedItemId()) || heldPages.contains(page.getId()));
+        if (pages.isEmpty()) return new CardedRead(Map.of(), List.of());
         var replaced = pages.values().stream()
                 .filter(row -> row.getState() == FeedbackState.REPLACED)
                 .map(Feedback::getId)
@@ -278,6 +295,9 @@ public class FeedbackCardService {
             var row = composed == null ? null : current.get(composed.getId());
             if (row != null) rows.put(page.getId(), row);
         });
+        var heldCopies = removals.heldInSnapshot(Removals.Held.FEEDBACK,
+                rows.values().stream().map(Feedback::getId).distinct().toList());
+        rows.values().removeIf(row -> heldCopies.contains(row.getId()));
         var readers = FeedbackCopyWalk.readers(
                 pages.values(),
                 rows,

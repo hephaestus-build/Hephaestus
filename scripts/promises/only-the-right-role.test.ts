@@ -16,7 +16,8 @@ const MEMBER_MAY = [
 	`DELETE ${HERE}/conversation/entries/{entryId}`,
 	`DELETE ${HERE}/conversation/entries/{entryId}/vote`,
 	`DELETE ${HERE}/mentoring-plans/{planId}/contact`,
-	`DELETE ${HERE}/practices/feedback/{feedbackId}/response`,
+	`DELETE ${HERE}/practices/feedback/{feedbackId}/answer/{answerId}`,
+	`DELETE ${HERE}/practices/feedback/{feedbackId}/rating`,
 	`DELETE ${HERE}/slack/me/personal-context`,
 	`DELETE ${HERE}/team-projects/{teamId}/members/me`,
 	`DELETE ${HERE}/team-projects/{teamProjectId}/versions/{versionId}`,
@@ -32,7 +33,11 @@ const MEMBER_MAY = [
 	`PUT ${HERE}/onboarding/me/ai-choice`,
 	`PUT ${HERE}/onboarding/me/dismissal`,
 	`PUT ${HERE}/onboarding/me/get-started`,
-	`PUT ${HERE}/practices/feedback/{feedbackId}/response`,
+	`PUT ${HERE}/practices/feedback/{feedbackId}/answer`,
+	`PUT ${HERE}/practices/feedback/{feedbackId}/rating`,
+	`POST ${HERE}/practices/feedback/{feedbackId}/comment-removal`,
+	`POST ${HERE}/practices/feedback/practice-page/seen`,
+	`POST ${HERE}/practices/feedback/practice-page/{feedbackId}/read`,
 	`PUT ${HERE}/slack/me/personal-context`,
 ];
 

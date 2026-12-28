@@ -343,8 +343,8 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
                 feedbackId,
                 negative.getId(),
                 scenarioAccountId);
-        var response = responses.respond(
-                workspace, feedbackId, scenarioAccountId, FeedbackResolution.ADDRESSED, null, "Added the purpose.");
+        var response = responses.answer(
+                workspace, feedbackId, scenarioAccountId, FeedbackResolution.ADDRESSED, "Added the purpose.");
         assertThat(response.resolution()).isEqualTo(FeedbackResolution.ADDRESSED);
         var responseAt = Objects.requireNonNull(response.createdAt()).truncatedTo(ChronoUnit.MICROS);
         assertThat(responseAt).isAfter(original.recordedAt());

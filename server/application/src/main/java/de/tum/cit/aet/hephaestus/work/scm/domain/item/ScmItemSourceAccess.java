@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.scm.ScmPersonSourceIdentityContributor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReviewRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -25,6 +26,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.PartlyWrittenItems;
 import de.tum.cit.aet.hephaestus.work.spi.SourceReadAudience;
 import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
+import java.sql.Connection;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -44,6 +46,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
@@ -232,10 +235,7 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
                 if (source == null || item.parentId() != null || item.path() != null) return false;
                 var repository = facts.repository(source);
                 if (repository.isEmpty()) return false;
-                // Monitoring or the connection can change between checks in the same batch.
-                var row = repository.orElseThrow();
-                access.authorize(item.workspaceId(), row, facts.provider(row));
-                return true;
+                return facts.authorizedRepository(item.workspaceId(), repository.orElseThrow());
             }
             if (item.kind().equals(ScmItemEvents.FILE)) {
                 if (source != null || item.path() == null) return false;
@@ -245,19 +245,14 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
             if (item.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW)) {
                 var parent = facts.parent(item, ScmItemEvents.PULL_REQUEST);
                 if (!permitsItem(parent, audience, facts, false)) return false;
-                var review = reviews.findById(source);
+                var review = facts.review(source);
                 if (!review.map(row -> row.getPullRequest() != null
                                 && Objects.equals(row.getPullRequest().getId(), parent.sourceId()))
                         .orElse(false)) return false;
             } else {
                 var parent = facts.parent(item, ScmItemEvents.REPOSITORY);
                 if (!permitsItem(parent, audience, facts, true)) return false;
-                // A transfer can commit between checks of two items in the same read.
-                var work = items.work(item.kind(), source);
-                if (!work.map(row -> !row.getDeleted()
-                                && row.getRepositoryId() != null
-                                && Objects.equals(row.getRepositoryId(), parent.sourceId()))
-                        .orElse(false)) return false;
+                if (!Objects.equals(facts.repositoryOfWork(item.kind(), source), parent.sourceId())) return false;
             }
             return !withSubjects
                     || facts.subjects(item.workspaceId(), item.kind(), source).stream()
@@ -281,6 +276,12 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
         abstract Optional<Repository> repository(long id);
 
         abstract IdentityProviderLookup.Provider provider(Repository repository);
+
+        abstract boolean authorizedRepository(long workspaceId, Repository repository);
+
+        abstract Optional<PullRequestReview> review(long source);
+
+        abstract @Nullable Long repositoryOfWork(ItemKind kind, long source);
 
         abstract List<PersonIdentity> subjects(long workspaceId, ItemKind kind, long source);
 
@@ -321,6 +322,23 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
         }
 
         @Override
+        public boolean authorizedRepository(long workspaceId, Repository repository) {
+            access.authorize(workspaceId, repository, provider(repository));
+            return true;
+        }
+
+        @Override
+        public Optional<PullRequestReview> review(long source) {
+            return reviews.findById(source);
+        }
+
+        @Override
+        public @Nullable Long repositoryOfWork(ItemKind kind, long source) {
+            return items.work(kind, source).filter(row -> !row.getDeleted())
+                    .map(ScmItemQueryRepository.WorkFacts::getRepositoryId).orElse(null);
+        }
+
+        @Override
         public List<PersonIdentity> subjects(long workspaceId, ItemKind kind, long source) {
             return contributors.subjectsForSource(workspaceId, kind.value(), source);
         }
@@ -353,10 +371,14 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
      */
     private final class Read extends Facts {
         private final long workspaceId;
+        private final boolean snapshot;
         private final Map<Long, ItemIndexService.IndexedItem> stored = new HashMap<>();
         private final Map<ItemKind, Set<Long>> sources = new HashMap<>();
         private final BySource<Boolean> suppressedSources;
         private final BySource<List<PersonIdentity>> people;
+        private final BySource<Optional<Long>> workRepositories;
+        private final Map<Long, PullRequestReview> storedReviews;
+        private final Map<Long, Outcome<Boolean>> authorizedRepositories = new HashMap<>();
         private final Map<Long, Optional<Repository>> repositoryRows = new HashMap<>();
         private final Map<Long, IdentityProviderLookup.Provider> providerRows = new HashMap<>();
         private final Map<PersonIdentity, Boolean> suppressedPeople = new HashMap<>();
@@ -366,6 +388,9 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
 
         Read(long workspaceId, List<ItemRef> refs) {
             this.workspaceId = workspaceId;
+            snapshot = TransactionSynchronizationManager.isCurrentTransactionReadOnly()
+                    && Objects.equals(TransactionSynchronizationManager.getCurrentTransactionIsolationLevel(),
+                            Connection.TRANSACTION_REPEATABLE_READ);
             suppressedSources = new BySource<>((kind, ids) -> {
                 var suppressed = sourceSuppressions.suppressed(workspaceId, kind.value(), ids);
                 Map<Long, Boolean> answers = new HashMap<>();
@@ -373,6 +398,13 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
                 return answers;
             });
             people = new BySource<>((kind, ids) -> contributors.subjectsForSources(workspaceId, kind.value(), ids));
+            workRepositories = new BySource<>((kind, ids) -> {
+                var found = items.workIdentities(kind, ids).stream().filter(row -> !row.getDeleted())
+                        .collect(Collectors.toMap(ScmItemQueryRepository.WorkIdentity::getId,
+                                row -> Optional.ofNullable(row.getRepositoryId())));
+                ids.forEach(id -> found.putIfAbsent(id, Optional.empty()));
+                return found;
+            });
             // An item, its parent and a review's pull request's repository: at most three levels.
             Set<Long> wanted = refs.stream().map(ItemRef::itemId).collect(Collectors.toSet());
             for (int level = 0; level < 3 && !wanted.isEmpty(); level++) {
@@ -391,6 +423,9 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
                     sources.computeIfAbsent(ref.kind(), ignored -> new HashSet<>())
                             .add(ref.sourceId());
             }
+            var reviewIds = sources.getOrDefault(ScmItemEvents.PULL_REQUEST_REVIEW, Set.of());
+            storedReviews = !snapshot || reviewIds.isEmpty() ? Map.of() : reviews.findAllById(reviewIds).stream()
+                    .collect(Collectors.toMap(PullRequestReview::getId, Function.identity()));
             var repositoryIds = sources.getOrDefault(ScmItemEvents.REPOSITORY, Set.of());
             if (!repositoryIds.isEmpty()) {
                 var found = repositories.findAllById(repositoryIds).stream()
@@ -429,6 +464,31 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
         @Override
         public IdentityProviderLookup.Provider provider(Repository repository) {
             return providerRows.computeIfAbsent(repository.getProviderId(), id -> access.provider(repository));
+        }
+
+        @Override
+        public boolean authorizedRepository(long workspaceId, Repository repository) {
+            checkWorkspace(workspaceId);
+            if (!snapshot) {
+                access.authorize(workspaceId, repository, provider(repository));
+                return true;
+            }
+            return authorizedRepositories.computeIfAbsent(repository.getId(), id -> Outcome.of(() -> {
+                access.authorize(workspaceId, repository, provider(repository));
+                return true;
+            })).get();
+        }
+
+        @Override
+        public Optional<PullRequestReview> review(long source) {
+            return snapshot ? Optional.ofNullable(storedReviews.get(source)) : reviews.findById(source);
+        }
+
+        @Override
+        public @Nullable Long repositoryOfWork(ItemKind kind, long source) {
+            if (snapshot) return workRepositories.get(kind, source).orElse(null);
+            return items.work(kind, source).filter(row -> !row.getDeleted())
+                    .map(ScmItemQueryRepository.WorkFacts::getRepositoryId).orElse(null);
         }
 
         @Override

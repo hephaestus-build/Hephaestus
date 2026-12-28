@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendState;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.PracticePageFeedbackRouter;
-import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackResponseRequestDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.page.PracticePageFeedbackService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponse;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
@@ -227,7 +226,7 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
                 .expectStatus()
                 .isOk());
 
-        assertThat(preview.path("feedback")).anySatisfy(row -> {
+        assertThat(preview.path("page").path("content")).anySatisfy(row -> {
             var card = row.path("feedback");
             assertThat(card.path("id").asString()).isEqualTo(id.toString());
             assertThat(card.path("isNew").asBoolean()).isTrue();
@@ -265,7 +264,7 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
                 .exchange()
                 .expectStatus()
                 .isOk());
-        assertThat(home.path("feedback")).anySatisfy(row -> {
+        assertThat(home.path("page").path("content")).anySatisfy(row -> {
             var copy = row.path("feedback");
             assertThat(copy.path("id").asString()).isEqualTo(first.toString());
             assertThat(copy.path("isNew").asBoolean()).isFalse();
@@ -584,10 +583,16 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
     }
 
     private StatusAssertions disagree(String onWork) {
-        return client.put()
-                .uri(path(UUID.fromString(onWork)) + "/response")
+        client.put()
+                .uri(path(UUID.fromString(onWork)) + "/answer")
                 .headers(TestAuthUtils.withCurrentUser())
-                .bodyValue(new FeedbackResponseRequestDTO(null, FeedbackResolution.DISAGREE, null, true))
+                .bodyValue(new FeedbackResponseController.FeedbackAnswerRequestDTO(FeedbackResolution.DISAGREE, null))
+                .exchange()
+                .expectStatus()
+                .isOk();
+        return client.post()
+                .uri(path(UUID.fromString(onWork)) + "/comment-removal")
+                .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus();
     }

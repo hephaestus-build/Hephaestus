@@ -109,7 +109,7 @@ class ProfileFeedbackQuery implements ProfileFeedbackFacts {
         return switch (by) {
             case WORK -> ProfileChangeResolvedBy.WORK;
             case DEVELOPER -> ProfileChangeResolvedBy.DEVELOPER;
-            case PRACTICE_CHANGED, DISAGREED -> null;
+            case PRACTICE_CHANGED, DISAGREED, WORK_FINISHED -> null;
         };
     }
 }

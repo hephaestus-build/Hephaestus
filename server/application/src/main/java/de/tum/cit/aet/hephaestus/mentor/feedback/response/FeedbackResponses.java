@@ -10,7 +10,7 @@ public final class FeedbackResponses {
         return new FeedbackResponseDTO(
                 response.getResolution(),
                 response.getUsefulness(),
-                response.getComment() == null ? response.ratingNote() : response.getComment(),
+                response.answerNote(),
                 response.getCreatedAt(),
                 response.getAnswerId(),
                 response.getAnsweredAt(),

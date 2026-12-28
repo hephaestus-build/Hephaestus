@@ -50,7 +50,6 @@ import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.adapter.ConnectionResultErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackUsefulness;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -84,6 +83,9 @@ import org.springframework.web.server.ResponseStatusException;
 class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegrationTest {
     /** The work that {@link #workEvidence} names for this test's item. */
     private static final String TARGET = "github:123#31";
+
+    @Autowired
+    FeedbackResponseService responseService;
 
     @Autowired
     private ConnectionProblemRecorder connectionProblems;
@@ -1527,12 +1529,11 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
     void shouldRetryAWithdrawalWithoutAnotherDecisionWhenTheProviderDidNotAcknowledgeARemoval() {
         prepare(true);
         sender.send(workspace.getId(), feedbackId);
-        store.respond(
+        responseService.answer(
                 workspace.getId(),
                 feedbackId,
                 developerId,
                 FeedbackResolution.ADDRESSED,
-                FeedbackUsefulness.HELPFUL,
                 null);
         var posted = children();
         assertThat(posted).allSatisfy(copy -> assertThat(copy.getState()).isEqualTo(FeedbackCopyState.POSTED));

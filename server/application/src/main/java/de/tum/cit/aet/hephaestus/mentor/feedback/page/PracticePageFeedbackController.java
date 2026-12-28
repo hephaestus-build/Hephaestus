@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
 import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.util.List;
 import java.util.UUID;
@@ -38,7 +39,7 @@ public class PracticePageFeedbackController {
     }
 
     public record SeenFeedbackRequestDTO(
-            @NonNull @Size(min = 1, max = 25) List<@NonNull UUID> ids) {}
+            @NotNull @NonNull @Size(min = 1, max = 25) List<@NotNull @NonNull UUID> ids) {}
 
     @PostMapping("/seen")
     @ResponseStatus(HttpStatus.NO_CONTENT)

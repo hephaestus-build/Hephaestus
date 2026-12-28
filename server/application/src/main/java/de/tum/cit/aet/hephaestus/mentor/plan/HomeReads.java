@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.mentor.plan;
 import de.tum.cit.aet.hephaestus.mentor.feedback.page.PracticePageFeedbackService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.page.PracticePageFeedbackService.HomeFeedbackPreviewDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
+import de.tum.cit.aet.hephaestus.platform.web.TimeUuidCursor;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MemberWorkspaces;
@@ -11,8 +13,13 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.function.Function;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.BiFunction;
+import java.util.function.Supplier;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.LoggerFactory;
@@ -60,25 +67,31 @@ class HomeReads {
     }
 
     record HomeFeedbackListDTO(
-            @NonNull List<HomeFeedbackDTO> feedback,
+            @NonNull CursorPageDTO<HomeFeedbackDTO> page,
             @NonNull List<HomeWorkspaceDTO> unavailable) {}
 
     record HomePlansDTO(
             @NonNull List<HomePlanDTO> plans, @NonNull List<HomeWorkspaceDTO> unavailable) {}
 
-    HomeFeedbackListDTO feedback(long accountId) {
+    HomeFeedbackListDTO feedback(long accountId, @Nullable String cursor, int requestedSize) {
+        int size = Math.clamp(requestedSize, 1, 100);
+        var before = TimeUuidCursor.decode(cursor);
         var unavailable = new ArrayList<HomeWorkspaceDTO>();
         var rows = collect(
                 accountId,
                 unavailable,
-                workspace -> feedback.previews(workspace.id(), accountId).stream()
+                (workspace, failed) -> feedback.homePage(workspace.id(), accountId, before, size + 1).stream()
                         .map(card -> new HomeFeedbackDTO(ref(workspace), card))
                         .toList());
         rows.sort(Comparator.comparing((HomeFeedbackDTO row) -> row.feedback().preparedAt())
-                .reversed()
-                .thenComparing(row -> row.workspace().slug())
-                .thenComparing(row -> row.feedback().id()));
-        return new HomeFeedbackListDTO(rows, unavailable);
+                .thenComparing(row -> row.feedback().id().toString()).reversed());
+        var content = rows.stream().limit(size).toList();
+        String next = null;
+        if (rows.size() > size) {
+            var last = content.getLast().feedback();
+            next = new TimeUuidCursor(last.preparedAt(), last.id()).encode();
+        }
+        return new HomeFeedbackListDTO(new CursorPageDTO<>(content, next), unavailable);
     }
 
     HomePlansDTO plans(long accountId) {
@@ -86,7 +99,7 @@ class HomeReads {
         var rows = collect(
                 accountId,
                 unavailable,
-                workspace -> plans.list(workspace.id(), accountId).stream()
+                (workspace, failed) -> plans.list(workspace.id(), accountId).stream()
                         .map(plan -> describe(ref(workspace), plan))
                         .toList());
         rows.sort(Comparator.comparing(HomePlanDTO::nextDueAt, Comparator.nullsLast(Comparator.naturalOrder()))
@@ -94,15 +107,16 @@ class HomeReads {
         return new HomePlansDTO(rows, unavailable);
     }
 
-    boolean hasNew(long accountId) {
-        return collect(accountId, new ArrayList<>(), workspace -> {
-                    boolean hasNew =
-                            feedback.hasNew(workspace.id(), accountId) || plans.hasNew(workspace.id(), accountId);
+    record HomeActivity(boolean hasNew, List<HomeWorkspaceDTO> unavailable) {}
+
+    HomeActivity activity(long accountId) {
+        var unavailable = new ArrayList<HomeWorkspaceDTO>();
+        var rows = collect(accountId, unavailable, (workspace, failed) -> {
+                    boolean hasNew = read(workspace, failed, () -> feedback.hasNew(workspace.id(), accountId), false);
+                    if (!hasNew) hasNew = read(workspace, failed, () -> plans.hasNew(workspace.id(), accountId), false);
                     return hasNew ? List.of(Boolean.TRUE) : List.<Boolean>of();
-                })
-                .stream()
-                .findAny()
-                .isPresent();
+                });
+        return new HomeActivity(!rows.isEmpty(), unavailable);
     }
 
     private HomePlanDTO describe(HomeWorkspaceDTO workspace, OwnMentoringPlanDTO plan) {
@@ -117,7 +131,7 @@ class HomeReads {
                 .filter(date -> date.isAfter(definition.endsOn()))
                 .max(Comparator.naturalOrder())
                 .orElse(definition.endsOn());
-        var state = next.isEmpty()
+        var state = plan.inAudience() && next.isEmpty()
                 ? HomePlanState.FINISHED
                 : !clock.instant()
                                 .isBefore(lastDay.plusDays(1)
@@ -138,31 +152,36 @@ class HomeReads {
     }
 
     private <T> List<T> collect(
-            long accountId, List<HomeWorkspaceDTO> unavailable, Function<WorkspaceContext, List<T>> read) {
-        var rows = new ArrayList<T>();
-        for (var candidate : memberships.activeTeamWorkspaces(accountId)) {
-            var active = memberships.activeTeamWorkspace(accountId, candidate.id());
-            if (active.isEmpty()) continue;
-            var workspace = active.orElseThrow();
-            List<T> part;
+            long accountId, List<HomeWorkspaceDTO> unavailable, BiFunction<WorkspaceContext, Set<Long>, List<T>> load) {
+        Map<Long, List<T>> parts = new LinkedHashMap<>();
+        Set<Long> failed = new HashSet<>();
+        for (var workspace : memberships.activeTeamWorkspaces(accountId)) {
             WorkspaceContextHolder.setContext(workspace);
             try {
-                part = read.apply(workspace);
-            } catch (AccessDeniedException refused) {
-                continue;
-            } catch (RuntimeException failure) {
-                meters.counter("hephaestus.home.workspace.failures").increment();
-                LoggerFactory.getLogger(HomeReads.class).warn("Could not read one workspace for Home");
-                part = null;
+                parts.put(workspace.id(), read(workspace, failed, () -> load.apply(workspace, failed), List.of()));
             } finally {
                 WorkspaceContextHolder.clearContext();
             }
-            var current = memberships.activeTeamWorkspace(accountId, workspace.id());
-            if (current.isEmpty()) continue;
-            if (part != null) rows.addAll(part);
-            else unavailable.add(ref(current.orElseThrow()));
+        }
+        var rows = new ArrayList<T>();
+        for (var current : memberships.activeTeamWorkspaces(accountId)) {
+            rows.addAll(parts.getOrDefault(current.id(), List.of()));
+            if (failed.contains(current.id())) unavailable.add(ref(current));
         }
         return rows;
+    }
+
+    private <T> T read(WorkspaceContext workspace, Set<Long> failed, Supplier<T> load, T empty) {
+        try {
+            return load.get();
+        } catch (AccessDeniedException refused) {
+            return empty;
+        } catch (RuntimeException failure) {
+            if (failed.add(workspace.id())) meters.counter("hephaestus.home.workspace.failures").increment();
+            LoggerFactory.getLogger(HomeReads.class).warn(
+                    "Could not read workspace {} for Home ({})", workspace.id(), failure.getClass().getSimpleName());
+            return empty;
+        }
     }
 
     private static HomeWorkspaceDTO ref(WorkspaceContext workspace) {

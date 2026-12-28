@@ -203,6 +203,17 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
     @Query("SELECT f FROM Feedback f WHERE f.id = :id AND f.workspaceId = :workspaceId")
     Optional<Feedback> lockByIdAndWorkspaceId(@Param("id") UUID id, @Param("workspaceId") long workspaceId);
 
+    String SHOWN_TO_RECIPIENT = """
+        FROM feedback f WHERE f.id = :feedbackId AND f.workspace_id = :workspaceId
+          AND f.person_account_id = :developerId AND f.delivered_at IS NOT NULL AND\s""" + FeedbackAudience.SHOWN;
+
+    @Query(value = "SELECT EXISTS (SELECT 1 " + SHOWN_TO_RECIPIENT + ")", nativeQuery = true)
+    boolean isShownToRecipient(long workspaceId, long developerId, UUID feedbackId);
+
+    /** Returns the state as the lock found it, even when the caller already loaded the entity. */
+    @Query(value = "SELECT f.state " + SHOWN_TO_RECIPIENT + " FOR UPDATE OF f", nativeQuery = true)
+    Optional<String> lockShownState(long workspaceId, long developerId, UUID feedbackId);
+
     /** Conflicts with the lock that a withdrawal takes before it records the decision. */
     @Query(value = """
         SELECT f.id FROM feedback f WHERE f.workspace_id = :workspaceId AND f.id IN (:ids)
@@ -349,15 +360,33 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
     List<Feedback> findReadablePracticePage(
             @Param("workspaceId") long workspaceId, @Param("developerIds") Collection<Long> developerIds);
 
+    interface HomePosition {
+        UUID getId();
+        Instant getCreatedAt();
+    }
+
     @Query(value = """
-        SELECT f.* FROM feedback f
+        SELECT f.id, f.created_at AS createdAt FROM feedback f
         WHERE f.workspace_id = :workspaceId AND f.person_account_id = :accountId
-          AND f.destination = 'ON_WORK' AND f.delivered_at IS NOT NULL
-          AND f.state IN ('DELIVERED', 'REPLACED', 'UNCONFIRMED', 'FAILED')
+          AND ((f.destination = 'PRACTICE_PAGE' AND
+                  (f.state IN ('READY', 'DELIVERED') OR f.state = 'REPLACED' AND f.delivered_at IS NOT NULL))
+            OR (f.destination = 'ON_WORK' AND f.delivered_at IS NOT NULL
+                  AND f.state IN ('DELIVERED', 'REPLACED', 'UNCONFIRMED', 'FAILED')))
+          AND (CAST(:before AS timestamptz) IS NULL OR (f.created_at, f.id) < (:before, :beforeId))
+          AND (NOT :unseen OR (f.seen_at IS NULL AND f.state <> 'REPLACED' AND NOT EXISTS (
+              SELECT FROM LATERAL (\s""" + FeedbackVisibilitySql.LATEST + """
+              ) decision WHERE decision.action = 'WITHDRAW')))
           AND\s""" + FeedbackAudience.SHOWN + """
         ORDER BY f.created_at DESC, f.id DESC
+        LIMIT :limit
         """, nativeQuery = true)
-    List<Feedback> findDeliveredOnWork(long workspaceId, long accountId);
+    List<HomePosition> findHomePositions(
+            long workspaceId,
+            long accountId,
+            @Nullable Instant before,
+            @Nullable UUID beforeId,
+            boolean unseen,
+            int limit);
 
     /** A replaced feedback {@code f} that the practice page keeps for the answer given before its replacement came. */
     String KEPT_FOR_ITS_ANSWER = """

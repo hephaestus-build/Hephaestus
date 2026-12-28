@@ -16,19 +16,6 @@ public interface FeedbackResponseRepository extends JpaRepository<FeedbackRespon
 
     @Modifying
     @Query(value = """
-        INSERT INTO feedback_response (id, workspace_id, feedback_id, resolution, usefulness, comment, created_at)
-        VALUES (:id, :workspaceId, :feedbackId, :resolution, :usefulness, :comment, clock_timestamp())
-        """, nativeQuery = true)
-    void append(
-            @Param("id") UUID id,
-            @Param("workspaceId") long workspaceId,
-            @Param("feedbackId") UUID feedbackId,
-            @Param("resolution") @Nullable String resolution,
-            @Param("usefulness") @Nullable String usefulness,
-            @Param("comment") @Nullable String comment);
-
-    @Modifying
-    @Query(value = """
         INSERT INTO feedback_response
             (id, workspace_id, feedback_id, resolution, usefulness, comment, created_at,
              answer_id, answered_at, rated_at, rating_note)

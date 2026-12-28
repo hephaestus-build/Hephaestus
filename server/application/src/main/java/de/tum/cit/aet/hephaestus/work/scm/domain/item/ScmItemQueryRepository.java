@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.work.contract.ItemOrigins;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -134,6 +135,31 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
     record KindNames(String repository, String file, String review, String pullRequest, String issue) {}
 
     @Query(value = """
+        SELECT i.id, i.kind LIKE 'scm.%' AS scm, repo.source_id AS repositoryId,
+          CASE WHEN work.state IN ('CLOSED','MERGED') THEN COALESCE(work.merged_at, work.closed_at, work.updated_at) END AS finishedAt
+        FROM item i
+        LEFT JOIN item parent ON parent.id=i.parent_id AND parent.workspace_id=i.workspace_id AND parent.removed_at IS NULL
+        LEFT JOIN pull_request_review r ON i.kind='scm.pull_request_review' AND r.id=i.source_id
+          AND parent.kind='scm.pull_request' AND parent.source_id=r.pull_request_id
+        LEFT JOIN issue work ON work.id=CASE WHEN i.kind IN ('scm.pull_request','scm.issue') THEN i.source_id
+          WHEN i.kind='scm.pull_request_review' THEN r.pull_request_id END AND work.deleted_at IS NULL
+          AND work.issue_type=CASE WHEN i.kind='scm.issue' THEN 'ISSUE' ELSE 'PULL_REQUEST' END
+        LEFT JOIN item repo ON repo.workspace_id=i.workspace_id AND repo.kind='scm.repository' AND repo.removed_at IS NULL
+          AND repo.id=CASE i.kind WHEN 'scm.repository' THEN i.id WHEN 'scm.pull_request_review' THEN parent.parent_id
+            ELSE i.parent_id END
+          AND (i.kind IN ('scm.repository','scm.file') OR repo.source_id=work.repository_id)
+        WHERE i.workspace_id=:workspaceId AND i.id IN (:ids) AND i.removed_at IS NULL
+        """, nativeQuery = true)
+    List<RecipientRow> recipientWork(long workspaceId, Collection<Long> ids);
+
+    interface RecipientRow {
+        long getId();
+        boolean getScm();
+        @Nullable Long getRepositoryId();
+        @Nullable Instant getFinishedAt();
+    }
+
+    @Query(value = """
                 SELECT i.id, work.id AS pull_id, work.issue_type, work.merged_at, work.repository_id,
                     repository_item.id AS repository_item_id
                 FROM item i
@@ -241,6 +267,20 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
           AND work.issue_type=CASE :kind WHEN 'scm.pull_request' THEN 'PULL_REQUEST' WHEN 'scm.issue' THEN 'ISSUE' END
         """, nativeQuery = true)
     Optional<WorkFacts> work(@Param("kind") String kind, @Param("sourceId") long sourceId);
+
+    @WorkspaceAgnostic("Reads SCM mirror facts for workspace items already resolved by the caller")
+    @Query(value = """
+        SELECT work.id, work.repository_id AS repositoryId, work.deleted_at IS NOT NULL AS deleted
+        FROM issue work WHERE work.id IN (:ids)
+          AND work.issue_type=CASE :kind WHEN 'scm.pull_request' THEN 'PULL_REQUEST' WHEN 'scm.issue' THEN 'ISSUE' END
+        """, nativeQuery = true)
+    List<WorkIdentity> workIdentities(@Param("kind") String kind, @Param("ids") Collection<Long> ids);
+
+    interface WorkIdentity {
+        long getId();
+        @Nullable Long getRepositoryId();
+        boolean getDeleted();
+    }
 
     /** Every issue the stored pull request closes, as its entity's closing issues hold them. */
     @WorkspaceAgnostic("Reads the native SCM mirror rows linked to an indexed pull request after its authorization")

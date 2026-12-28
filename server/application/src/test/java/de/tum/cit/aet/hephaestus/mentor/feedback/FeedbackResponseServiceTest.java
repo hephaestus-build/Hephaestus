@@ -4,8 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
@@ -75,36 +75,36 @@ class FeedbackResponseServiceTest {
                             .resolution(resolution == null ? null : FeedbackResolution.valueOf(resolution))
                             .usefulness(usefulness == null ? null : FeedbackUsefulness.valueOf(usefulness))
                             .comment(call.getArgument(5))
+                            .answerId(call.getArgument(6))
+                            .answeredAt(Boolean.TRUE.equals(call.getArgument(8)) ? now : call.getArgument(7))
+                            .ratedAt(Boolean.TRUE.equals(call.getArgument(10)) ? now : call.getArgument(9))
+                            .ratingNote(call.getArgument(11))
                             .createdAt(now)
                             .build());
                     return null;
                 })
                 .when(responses)
-                .append(any(), eq(1L), any(), nullable(String.class), nullable(String.class), nullable(String.class));
+                .appendActs(any(), eq(1L), any(), nullable(String.class), nullable(String.class), nullable(String.class),
+                        nullable(UUID.class), nullable(Instant.class), anyBoolean(), nullable(Instant.class),
+                        anyBoolean(), nullable(String.class));
+        when(responses.findCurrent(1, id)).thenAnswer(call -> Optional.ofNullable(stored.get()));
         when(responses.findByIdAndWorkspaceId(any(), eq(1L))).thenAnswer(call -> Optional.ofNullable(stored.get()));
         when(current.currentDeveloperIdElseThrow()).thenReturn(2L);
     }
 
     void shown(@Nullable Instant at) {
-        var row = Feedback.builder()
-                .id(id)
-                .developerId(2)
-                .state(FeedbackState.UNCONFIRMED)
-                .deliveredAt(at)
-                .build();
-        when(feedback.findShown(id, 1)).thenReturn(Optional.of(row));
-        when(feedback.lockByIdAndWorkspaceId(id, 1)).thenReturn(Optional.of(row));
+        when(feedback.lockShownState(1, 2, id)).thenReturn(
+                at == null ? Optional.empty() : Optional.of(FeedbackState.UNCONFIRMED.name()));
     }
 
     @Test
     void shouldAllowAResponseToAConfirmedSiblingDespiteOtherUnknownVisibility() {
         shown(now);
-        var response = service.respond(
+        var response = service.answer(
                 1,
                 id,
                 2,
                 FeedbackResolution.DISAGREE,
-                FeedbackUsefulness.UNHELPFUL,
                 "The test is in the companion change.");
         assertThat(response.resolution()).isEqualTo(FeedbackResolution.DISAGREE);
         assertThat(response.createdAt()).isEqualTo(now);
@@ -118,13 +118,12 @@ class FeedbackResponseServiceTest {
     @Test
     void shouldCountAResolutionOnceAndNotItsLaterComment() {
         shown(now);
-        when(responses.findCurrent(1, id))
-                .thenReturn(Optional.of(FeedbackResponse.builder()
+        org.mockito.Mockito.doReturn(Optional.of(FeedbackResponse.builder()
                         .resolution(FeedbackResolution.ADDRESSED)
                         .comment("first")
-                        .build()));
-        service.respond(1, id, 2, FeedbackResolution.ADDRESSED, null, "second");
-        service.respond(1, id, 2, null, FeedbackUsefulness.HELPFUL, null);
+                        .build())).when(responses).findCurrent(1, id);
+        service.answer(1, id, 2, FeedbackResolution.ADDRESSED, "second");
+        service.rate(new WorkspaceContext(1L, "w", "Workspace", null, null, Set.of()), id, FeedbackUsefulness.HELPFUL, null);
 
         assertThat(meters.get(PracticeMetrics.FEEDBACK_RESPONSE).counters().stream()
                         .mapToDouble(Counter::count)
@@ -135,17 +134,17 @@ class FeedbackResponseServiceTest {
     @Test
     void shouldHideUnknownOrOtherDevelopersFeedback() {
         shown(null);
-        assertThatThrownBy(() -> service.respond(1, id, 2, null, FeedbackUsefulness.HELPFUL, null))
+        assertThatThrownBy(() -> service.answer(1, id, 2, FeedbackResolution.ADDRESSED, null))
                 .isInstanceOf(EntityNotFoundException.class);
         shown(now);
-        assertThatThrownBy(() -> service.respond(1, id, 3, null, FeedbackUsefulness.HELPFUL, null))
+        assertThatThrownBy(() -> service.answer(1, id, 3, FeedbackResolution.ADDRESSED, null))
                 .isInstanceOf(EntityNotFoundException.class);
     }
 
     @Test
     void shouldRefuseAResponseDuringAccountErasure() {
         when(removals.holdForAccount(2, Removals.AccountWrite.CONTENT)).thenReturn(false);
-        assertThatThrownBy(() -> service.respond(1, id, 2, null, FeedbackUsefulness.HELPFUL, null))
+        assertThatThrownBy(() -> service.answer(1, id, 2, FeedbackResolution.ADDRESSED, null))
                 .isInstanceOf(ResponseStatusException.class);
         verify(responses, never()).findByIdAndWorkspaceId(any(), anyLong());
     }
@@ -153,28 +152,33 @@ class FeedbackResponseServiceTest {
     @Test
     void shouldSaveADisagreementWithoutAnExplanation() {
         shown(now);
-        var response = service.respond(1, id, 2, FeedbackResolution.DISAGREE, null, null);
+        var response = service.answer(1, id, 2, FeedbackResolution.DISAGREE, null);
         assertThat(response.resolution()).isEqualTo(FeedbackResolution.DISAGREE);
         assertThat(response.comment()).isNull();
-        verify(responses).append(any(), eq(1L), eq(id), eq("DISAGREE"), isNull(), isNull());
+        assertThat(response.answerId()).isNotNull();
     }
 
     @Test
-    void shouldAppendACompleteClearWithoutDeletingHistory() {
+    void shouldKeepTheRatingNoteSeparateFromADisagreementWithoutANote() {
         shown(now);
         var workspace = new WorkspaceContext(1L, "w", "Workspace", null, null, Set.of());
-        var cleared = service.deleteResponse(workspace, id);
-        assertThat(cleared.resolution()).isNull();
-        assertThat(cleared.usefulness()).isNull();
-        assertThat(cleared.createdAt()).isEqualTo(now);
-        verify(responses).append(any(), eq(1L), eq(id), isNull(), isNull(), isNull());
+        service.rate(workspace, id, FeedbackUsefulness.UNHELPFUL, "Too long");
+        var answer = service.answer(1, id, 2, FeedbackResolution.DISAGREE, null);
+        assertThat(answer.comment()).isNull();
+        assertThat(answer.ratingNote()).isEqualTo("Too long");
+
+        var undone = service.undo(workspace, id, java.util.Objects.requireNonNull(answer.answerId()));
+        assertThat(undone.resolution()).isNull();
+        assertThat(undone.comment()).isNull();
+        assertThat(undone.usefulness()).isEqualTo(FeedbackUsefulness.UNHELPFUL);
+        assertThat(undone.ratingNote()).isEqualTo("Too long");
     }
 
     @Test
     void shouldRejectResponsesAfterWithdrawal() {
         shown(now);
         when(visibility.withdrawn(1, id)).thenReturn(true);
-        assertThatThrownBy(() -> service.respond(1, id, 2, FeedbackResolution.ADDRESSED, null, null))
+        assertThatThrownBy(() -> service.answer(1, id, 2, FeedbackResolution.ADDRESSED, null))
                 .isInstanceOf(ResponseStatusException.class);
     }
 

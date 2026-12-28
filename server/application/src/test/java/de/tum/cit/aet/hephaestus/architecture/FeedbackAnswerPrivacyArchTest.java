@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
 class FeedbackAnswerPrivacyArchTest extends HephaestusArchitectureTest {
 
     /** The developer's own response and the request that sets it. */
-    private static final Set<String> CARRY_THE_RATING = Set.of("FeedbackResponseDTO", "FeedbackResponseRequestDTO");
+    private static final Set<String> CARRY_THE_RATING = Set.of("FeedbackResponseDTO", "FeedbackRatingRequestDTO");
 
     /** Reads of the developer's own feedback: their practice profile and their practice pages. */
     private static final Set<String> HOLD_THE_FULL_RESPONSE = Set.of("OwnFeedbackRefDTO", "PracticePageFeedbackDTO");

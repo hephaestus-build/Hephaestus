@@ -16,9 +16,9 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabCo
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
-import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackResponseRequestDTO;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackResponseController;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
@@ -109,12 +109,12 @@ class PrivacyJournalReplyIntegrationTest extends AbstractWorkspaceIntegrationTes
 
         client.put()
                 .uri(
-                        "/workspaces/{slug}/practices/feedback/{feedbackId}/response",
+                        "/workspaces/{slug}/practices/feedback/{feedbackId}/answer",
                         scenario.workspace().getWorkspaceSlug(),
                         delivered.getId())
                 .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + developerId))
-                .bodyValue(new FeedbackResponseRequestDTO(
-                        null, FeedbackResolution.DISAGREE, "The test already covers this case.", null))
+                .bodyValue(new FeedbackResponseController.FeedbackAnswerRequestDTO(
+                        FeedbackResolution.DISAGREE, "The test already covers this case."))
                 .exchange()
                 .expectStatus()
                 .isOk()

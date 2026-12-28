@@ -1,8 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.spi;
 
 import de.tum.cit.aet.hephaestus.mentor.basis.PrivateSources;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackUsefulness;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -52,11 +50,4 @@ public interface FeedbackStore {
 
     void retry(long workspaceId, UUID feedbackId, long actorId);
 
-    void respond(
-            long workspaceId,
-            UUID feedbackId,
-            long developerId,
-            @Nullable FeedbackResolution resolution,
-            @Nullable FeedbackUsefulness usefulness,
-            @Nullable String comment);
 }

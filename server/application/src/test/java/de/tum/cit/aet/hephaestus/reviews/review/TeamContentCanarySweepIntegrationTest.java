@@ -389,10 +389,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                             + " probed on /conversation/entries."),
             Map.entry(
                     W + "/practices/reviewed",
-                    "ReviewedPracticeDTO: the practice definition's name, group and authored text."),
-            Map.entry(
-                    W + "/practices/feedback/{feedbackId}/response",
-                    "FeedbackResponseDTO: the person's own response to a piece of feedback, never its body."));
+                    "ReviewedPracticeDTO: the practice definition's name, group and authored text."));
 
     /**
      * Probed routes whose content no reader of the team sweep may read. Their control is the member who asked for the

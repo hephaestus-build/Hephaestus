@@ -4963,12 +4963,11 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                         agentRuns.find(job.run()).orElseThrow().getStartedAt());
                 var beforeResponse = databaseTime();
                 var response = context.getBean(FeedbackResponseService.class)
-                        .respond(
+                        .answer(
                                 review.workspaceId(),
                                 prior,
                                 review.developerId(),
                                 FeedbackResolution.DISAGREE,
-                                null,
                                 null);
                 assertThat(response.createdAt()).isAfter(cutoff).isBetween(beforeResponse, databaseTime());
                 var arguments = mapper.readTree("""

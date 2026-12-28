@@ -43,6 +43,13 @@ interface MentoringPlanPersonMilestoneRepository
     List<Seen> findSeen(@Param("workspaceId") long workspaceId, @Param("held") @Nullable UUID held);
 
     @NativeQuery("""
+            SELECT EXISTS (
+              SELECT FROM public.own_mentoring_plans(:workspaceId, CAST(NULL AS uuid)) p WHERE p.home_new
+            )
+            """)
+    boolean hasNew(@Param("workspaceId") long workspaceId);
+
+    @NativeQuery("""
             SELECT m.workspace_id, m.plan_id, m.milestone, m.days_later, m.left_out, m.done_at
             FROM mentoring_plan_person_milestone m
             WHERE m.workspace_id = :workspaceId AND m.account_id = :accountId

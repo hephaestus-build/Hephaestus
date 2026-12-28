@@ -32,9 +32,9 @@ async function sameSteps(
 	const [onPage = ""] = review.privateIds;
 	await person.json("PUT", "/product-feedback/sharing", { allowPublic: true, mention: true });
 	await person.json("POST", `${place}/product-feedback`, { kind: "BUG", message: texts.report });
-	await person.json("PUT", `${place}/practices/feedback/${onPage}/response`, {
+	await person.json("PUT", `${place}/practices/feedback/${onPage}/answer`, {
 		usefulness: "HELPFUL",
-		comment: texts.answer,
+		note: texts.answer,
 	});
 	await savedCheckIn(person);
 	await person.json(

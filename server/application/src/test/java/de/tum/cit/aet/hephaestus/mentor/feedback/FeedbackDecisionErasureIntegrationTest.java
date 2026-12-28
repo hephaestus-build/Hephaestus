@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendState;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackUsefulness;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -56,12 +55,11 @@ class FeedbackDecisionErasureIntegrationTest extends AbstractFeedbackDeliveryInt
         prepare(true);
         provider.noteFailure = Failure.AFTER_CREATE;
         sender.send(workspace.getId(), feedbackId);
-        var response = responseService.respond(
+        var response = responseService.answer(
                 workspace.getId(),
                 feedbackId,
                 developerId,
                 FeedbackResolution.ADDRESSED,
-                FeedbackUsefulness.HELPFUL,
                 null);
         assertThat(response.resolution()).isEqualTo(FeedbackResolution.ADDRESSED);
         assertThat(current().getState()).isEqualTo(FeedbackState.UNCONFIRMED);

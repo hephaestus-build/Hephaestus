@@ -42,10 +42,10 @@ void test("Silent Mode stops everything", async () => {
 	try {
 		await silentMode(admin, true);
 		await release(begun.project);
-		await posted.developer.json("PUT", posted.response, {
+		await posted.developer.json("PUT", `${posted.response}/answer`, {
 			resolution: "DISAGREE",
-			removeComment: true,
 		});
+		await posted.developer.json("POST", `${posted.response}/comment-removal`);
 		await slack.write("Is anybody there?");
 		const { text } = await testEmail(admin, address);
 		assert.match(text, /"SILENT_MODE"/u);

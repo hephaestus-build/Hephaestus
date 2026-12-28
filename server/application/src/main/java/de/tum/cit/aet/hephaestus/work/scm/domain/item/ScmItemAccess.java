@@ -48,6 +48,10 @@ public class ScmItemAccess {
         return queries.work(kind.value(), sourceId);
     }
 
+    List<ScmItemQueryRepository.WorkIdentity> workIdentities(ItemKind kind, java.util.Collection<Long> ids) {
+        return queries.workIdentities(kind.value(), ids);
+    }
+
     public List<Issue> closingIssues(long pullRequestId) {
         return queries.closingIssues(pullRequestId);
     }

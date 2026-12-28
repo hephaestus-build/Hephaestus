@@ -7,10 +7,15 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.constraints.Size;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -25,8 +30,10 @@ public class HomeController {
 
     @GetMapping("/feedback")
     @Operation(operationId = "listMyHomeFeedback", summary = "Read your feedback across your workspaces")
-    public HomeFeedbackListDTO feedback() {
-        return home.feedback(PersonAct.fromPrincipal().requireSelf());
+    public HomeFeedbackListDTO feedback(
+            @RequestParam(required = false) @Size(max = 160) @Nullable String cursor,
+            @RequestParam(defaultValue = "50") int size) {
+        return home.feedback(PersonAct.fromPrincipal().requireSelf(), cursor, size);
     }
 
     @GetMapping("/plans")
@@ -37,11 +44,13 @@ public class HomeController {
 
     public record HomeActivityDTO(
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
-            boolean hasNew) {}
+            boolean hasNew,
+            @NonNull List<HomeReads.HomeWorkspaceDTO> unavailable) {}
 
     @GetMapping("/activity")
     @Operation(operationId = "getMyHomeActivity", summary = "Check whether Home has something new")
     public HomeActivityDTO activity() {
-        return new HomeActivityDTO(home.hasNew(PersonAct.fromPrincipal().requireSelf()));
+        var activity = home.activity(PersonAct.fromPrincipal().requireSelf());
+        return new HomeActivityDTO(activity.hasNew(), activity.unavailable());
     }
 }

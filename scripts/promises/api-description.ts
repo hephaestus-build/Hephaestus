@@ -145,7 +145,7 @@ const CORRECTIONS: Readonly<Record<string, Schema>> = {
 		expectedVersionId: "9999999999",
 		instructions: "None",
 	},
-	"PUT /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/response": {
+	"PUT /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/rating": {
 		usefulness: "HELPFUL",
 	},
 };

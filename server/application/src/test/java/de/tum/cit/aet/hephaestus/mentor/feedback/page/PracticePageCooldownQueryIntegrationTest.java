@@ -180,13 +180,19 @@ class PracticePageCooldownQueryIntegrationTest extends AbstractFeedbackIntegrati
                         .map(ResultFacts::id)
                         .filter(id -> !id.equals(denied.getId()))
                         .collect(Collectors.toSet()));
+        var recipient = mock(de.tum.cit.aet.hephaestus.work.spi.RecipientWork.class);
+        when(recipient.read(eq(workspace.getId()), org.mockito.ArgumentMatchers.anyLong(), anyCollection()))
+                .thenAnswer(call -> new de.tum.cit.aet.hephaestus.work.spi.RecipientWork.Facts(
+                        Set.copyOf(call.<Collection<Long>>getArgument(2)), Map.of()));
         var page = new PracticePageFeedbackBasis(
                 mock(FeedbackBasisRepository.class),
                 mock(ResultFactsQuery.class),
                 pageResults,
                 mock(Practices.class),
                 visibility,
-                feedbackViews);
+                feedbackViews,
+                mock(de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals.class),
+                recipient);
         var support = List.of(first.facts());
 
         var resolved = page.workResolutions(

@@ -199,7 +199,7 @@ class TeamReviewFeedbackReadersIntegrationTest extends BaseIntegrationTest {
                 "/practices/reviews/" + ofTeam.getReviewId() + "/feedback-checks"))
             get(path).expectStatus().isOk().expectBody(Void.class);
         readsAsUnknown("/practices/reviews/feedback/%s", restsOnTeam);
-        readsAsUnknown("/practices/feedback/%s/response", teamOnWork);
+        writesAsUnknown(HttpMethod.POST, "/practices/feedback/practice-page/%s/read", Map.of());
     }
 
     @Test
@@ -209,9 +209,9 @@ class TeamReviewFeedbackReadersIntegrationTest extends BaseIntegrationTest {
         readsAsUnknown("/practices/reviews/feedback/%s", restsOnTeam);
         readsAsUnknown("/practices/reviews/feedback/%s/decisions", teamOnWork);
         readsAsUnknown("/practices/reviews/%s/feedback-checks", ofTeam.getReviewId());
-        readsAsUnknown("/practices/feedback/%s/response", teamOnWork);
+        writesAsUnknown(HttpMethod.POST, "/practices/feedback/practice-page/%s/read", Map.of());
         get("/practices/reviews/feedback/" + shownOnWork).expectStatus().isOk().expectBody(Void.class);
-        get("/practices/feedback/" + shownOnWork + "/response")
+        readCard(shownOnWork, ReviewIntegrationData.memberToken(scm))
                 .expectStatus()
                 .isOk()
                 .expectBody(Void.class);
@@ -222,8 +222,8 @@ class TeamReviewFeedbackReadersIntegrationTest extends BaseIntegrationTest {
         rows.join(ws, team, developer);
         writesAsUnknown(HttpMethod.POST, "/practices/reviews/feedback/%s/retry", Map.of());
         writesAsUnknown(HttpMethod.POST, "/practices/reviews/feedback/%s/recheck", Map.of());
-        writesAsUnknown(HttpMethod.PUT, "/practices/feedback/%s/response", Map.of("resolution", "ADDRESSED"));
-        writesAsUnknown(HttpMethod.DELETE, "/practices/feedback/%s/response", Map.of());
+        writesAsUnknown(HttpMethod.PUT, "/practices/feedback/%s/answer", Map.of("resolution", "ADDRESSED"));
+        writesAsUnknown(HttpMethod.DELETE, "/practices/feedback/%s/rating", Map.of());
 
         for (var table : List.of("feedback_decision", "feedback_response"))
             assertThat(jdbc.sql("SELECT count(*) FROM " + table + " WHERE feedback_id = :id")
@@ -351,15 +351,14 @@ class TeamReviewFeedbackReadersIntegrationTest extends BaseIntegrationTest {
                     .isNotFound()
                     .expectBody(Void.class);
         }
-        var response = "/practices/feedback/" + delivered + "/response";
-        get(response).expectStatus().isOk().expectBody(Void.class);
+        readCard(delivered, ReviewIntegrationData.memberToken(scm)).expectStatus().isOk().expectBody(Void.class);
         var member = "mock-jwt-member-" + data.member(ws).getId();
         get("/practices/reviews/feedback/" + delivered, member)
                 .expectStatus()
                 .isForbidden()
                 .expectBody(Void.class);
         for (var token : List.of(member, "mock-jwt-member-" + admin))
-            get(response, token).expectStatus().isNotFound().expectBody(Void.class);
+            readCard(delivered, token).expectStatus().isNotFound().expectBody(Void.class);
     }
 
     private List<String> reviewAnswers(String token) {
@@ -660,6 +659,13 @@ class TeamReviewFeedbackReadersIntegrationTest extends BaseIntegrationTest {
                 .headers(h -> h.setBearerAuth(token))
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(body)
+                .exchange();
+    }
+
+    private WebTestClient.ResponseSpec readCard(UUID id, String token) {
+        return http.post()
+                .uri(root() + "/practices/feedback/practice-page/" + id + "/read")
+                .headers(h -> h.setBearerAuth(token))
                 .exchange();
     }
 
