@@ -171,7 +171,6 @@ Step 3 starts, and a workspace turns its rollout on, only when all of these hold
   - a stale head and a stale source
   - the fixed renderer of graded work
   - the deadline and withholding
-  - a quiet correction
   - Withdraw
   - readback after a lost response
 - **Private paths.**
