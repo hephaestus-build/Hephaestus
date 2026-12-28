@@ -40,12 +40,9 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepKind;
-import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepReason;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView;
-import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewStepContents;
-import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewStepDTO;
-import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewStepPracticeDTO;
-import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewStepsDTO;
+import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallDTO;
+import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallsDTO;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.time.Instant;
@@ -239,38 +236,37 @@ class McpListToolSizeTest {
 
     @Test
     void shouldFitAPageOfStepsInTheBudgetAndPageThem() {
-        // A path has at most 512 characters and a name 64.
         var rows = IntStream.range(0, ListReviewStepsTool.PAGE_SIZE + 3)
-                .mapToObj(index -> new ReviewStepDTO(
+                .mapToObj(index -> new ReviewCallDTO(
                         UUID.randomUUID(),
                         UUID.randomUUID(),
-                        Integer.MAX_VALUE,
-                        "p".repeat(512),
-                        "p".repeat(512),
-                        "n".repeat(64),
-                        "l".repeat(80),
                         ReviewStepKind.WORKFLOW,
-                        new ReviewStepPracticeDTO("s".repeat(64), "n".repeat(255)),
-                        ReviewStepView.State.INTERRUPTED,
-                        ReviewStepReason.SOURCE_UNAVAILABLE,
+                        "s".repeat(64),
+                        "p".repeat(128),
+                        "l".repeat(512),
+                        ReviewStepView.State.STOPPED,
+                        null,
                         AT,
                         AT,
-                        ReviewStepContents.UNAVAILABLE))
+                        Long.MAX_VALUE,
+                        Long.MAX_VALUE,
+                        null,
+                        ReviewCallDTO.ContentState.KEPT))
                 .toList();
-        var found = new ReviewStepsDTO(UUID.randomUUID(), ReviewContentState.UNAVAILABLE, rows);
+        var found = new ReviewCallsDTO(UUID.randomUUID(), ReviewContentState.SHOWN, rows, List.of());
 
         var first = ListReviewStepsTool.page(found, 0);
         var last = ListReviewStepsTool.page(found, 1);
 
-        assertThat(first.steps()).hasSize(ListReviewStepsTool.PAGE_SIZE).allSatisfy(step -> {
+        assertThat(first.calls()).hasSize(ListReviewStepsTool.PAGE_SIZE).allSatisfy(step -> {
             assertThat(step.practiceSlug()).isEqualTo("s".repeat(64));
-            assertThat(step.practiceName()).isEqualTo("n".repeat(255));
+            assertThat(step.label()).isEqualTo("l".repeat(512));
         });
         assertThat(first.hasMore()).isTrue();
         assertThat(McpResultSize.bytes(first)).isLessThan(McpResultSize.BUDGET_BYTES);
-        assertThat(last.steps()).hasSize(3);
+        assertThat(last.calls()).hasSize(3);
         assertThat(last.hasMore()).isFalse();
-        assertThat(ListReviewStepsTool.page(found, Integer.MAX_VALUE).steps()).isEmpty();
+        assertThat(ListReviewStepsTool.page(found, Integer.MAX_VALUE).calls()).isEmpty();
     }
 
     @Test

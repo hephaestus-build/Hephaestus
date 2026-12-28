@@ -1183,7 +1183,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 var checkedSecond = ReviewStepFixtures.succeeded(
                         owner, identity.jobId(), run, ReviewStepKind.AGENT, "check-practice", ofSecond);
                 var read = ReviewStepFixtures.succeeded(
-                        owner, identity.jobId(), run, ReviewStepKind.READ, "read-record", ofFirst);
+                        owner, identity.jobId(), run, ReviewStepKind.WORKFLOW, "read-record", ofFirst);
 
                 for (var refused : List.of(
                         answer(review, first.getSlug(), checkedFirst.replace("check-practice", "missing")),

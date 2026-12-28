@@ -370,6 +370,8 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
     interface PracticeWork {
         boolean getChanged();
 
+        long getAgentCalls();
+
         long getCalls();
 
         long getInputTokens();
@@ -378,23 +380,21 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
     }
 
     /**
-     * The calls of one practice in this attempt, including open calls, and the input and output already measured. The
-     * first call of a step fixes its practice for that attempt.
+     * The calls of an agent and its practice across attempts, including open and unmeasured calls.
      */
     @NativeQuery("""
         SELECT coalesce(bool_or(e.review_step_id=:stepId AND e.practice_id IS DISTINCT FROM :practiceId), false) AS changed,
-               count(*) FILTER (WHERE e.practice_id=:practiceId) AS calls,
+               coalesce(sum(e.total_calls) FILTER (WHERE e.review_step_id=:stepId),0) AS "agentCalls",
+               coalesce(sum(e.total_calls) FILTER (WHERE e.practice_id=:practiceId),0) AS calls,
                coalesce(sum(e.input_tokens + e.cache_write_tokens) FILTER (WHERE e.practice_id=:practiceId),0) AS "inputTokens",
                coalesce(sum(e.output_tokens) FILTER (WHERE e.practice_id=:practiceId),0) AS "outputTokens"
         FROM llm_usage_event e
         WHERE e.workspace_id=:workspaceId AND e.review_id=:reviewId AND e.source_id=:jobId AND e.source_type='REVIEW_JOB'
-          AND e.source_attempt=:attempt
         """)
     PracticeWork practiceWork(
             @Param("workspaceId") long workspaceId,
             @Param("reviewId") UUID reviewId,
             @Param("jobId") UUID jobId,
-            @Param("attempt") int attempt,
             @Param("stepId") UUID stepId,
             @Param("practiceId") long practiceId);
 

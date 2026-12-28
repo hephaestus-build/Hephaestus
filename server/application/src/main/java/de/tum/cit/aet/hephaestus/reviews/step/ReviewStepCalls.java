@@ -37,28 +37,12 @@ public class ReviewStepCalls {
         var review = reviews.find(job.workspaceId(), job.reviewId()).orElse(null);
         if (review == null) return Optional.empty();
         var assigned = job.input().assignments();
-        if (session == null || session.stepId() == null) {
-            // A job can also have practices outside packages. They have no step to name.
-            var known = session != null && assigned.stream().anyMatch(id -> id.practiceId() == session.practiceId());
-            if (!review.invocations().isEmpty()
-                    && (session == null
-                            || !known
-                            || review.invocations().stream()
-                                    .anyMatch(run -> run.practiceIds().contains(session.practiceId()))))
-                throw new StepRefused();
-            return Optional.of(new Bill(job.reviewId(), job.configSnapshot(), known ? session : null, null));
-        }
+        if (session == null || session.stepId() == null) throw new StepRefused();
         if (!job.isHeldBy(job.runId(), attempt)) return Optional.empty();
         owners.ofWorkspaceJob(job.workspaceId());
         var claim = new Claim(job.id(), job.runId(), ReviewRunKind.epoch(attempt));
-        var path = steps.lockAgentStep(job.workspaceId(), claim, session.stepId())
-                .flatMap(ReviewStepPath::parse)
-                .orElse(null);
-        if (path == null
-                || review.invocations().stream()
-                        .noneMatch(run -> path.root()
-                                        .equals(ReviewStepPath.root(path.names().getFirst(), run.identity()))
-                                && run.practiceIds().contains(session.practiceId()))) throw new StepRefused();
+        if (steps.lockAgentStep(job.workspaceId(), claim, session.stepId(), session.practiceId())
+                .isEmpty()) throw new StepRefused();
         boolean planned = assigned.stream()
                 .anyMatch(id -> id.reviewId().equals(job.reviewId()) && id.practiceId() == session.practiceId());
         boolean usesAgent = review.practices().stream()
@@ -69,7 +53,8 @@ public class ReviewStepCalls {
         var limit = new AttemptWork(
                 (long) PracticeReviewProperties.WORK_MARGIN * limits.practiceModelCalls(),
                 (long) PracticeReviewProperties.WORK_MARGIN * limits.practiceInputTokens(),
-                (long) PracticeReviewProperties.WORK_MARGIN * limits.practiceOutputTokens());
+                (long) PracticeReviewProperties.WORK_MARGIN * limits.practiceOutputTokens(),
+                ReviewCallLimits.STANDARD.modelCallsOfAgent());
         return Optional.of(new Bill(job.reviewId(), job.configSnapshot(), session, limit));
     }
 }

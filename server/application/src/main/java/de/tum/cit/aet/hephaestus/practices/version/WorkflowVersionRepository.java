@@ -27,13 +27,13 @@ interface WorkflowVersionRepository extends JpaRepository<WorkflowVersion, Long>
 
         String getDigest();
 
-        String getManifest();
+        String getFiles();
     }
 
     /** The newest version of each package of the workspace, by key. */
     @Query(value = """
         SELECT DISTINCT ON (w.workflow_key) w.id AS id, w.workflow_key AS "workflowKey", w.version AS version,
-            w.digest AS digest, w.files ->> 'workflow.json' AS manifest
+            w.digest AS digest, CAST(w.files AS text) AS files
         FROM workflow_version w WHERE w.workspace_id = :workspaceId
         ORDER BY w.workflow_key, w.version DESC
         """, nativeQuery = true)
@@ -48,7 +48,7 @@ interface WorkflowVersionRepository extends JpaRepository<WorkflowVersion, Long>
     @Query(value = """
         SELECT v.id AS "practiceVersionId", v.workflow_practice_key AS "practiceKey", w.id AS id,
             w.workflow_key AS "workflowKey", w.version AS version, w.digest AS digest,
-            w.files ->> 'workflow.json' AS manifest
+            CAST(w.files AS text) AS files
         FROM practice_version v
         JOIN public.practice_workflows(:workspaceId, ARRAY(
             SELECT named.workflow_version_id FROM practice_version named

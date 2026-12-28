@@ -63,7 +63,8 @@ class StoppedPracticesTest extends BaseUnitTest {
                     mock(ReviewPracticeQueries.class),
                     items,
                     new JsonMapper(),
-                    new ClasspathSourceCatalogRegistry(JsonMapper.builder().build(), Clock.systemUTC())),
+                    new ClasspathSourceCatalogRegistry(JsonMapper.builder().build(), Clock.systemUTC()),
+                    mock(PracticeWorkflows.class)),
             items,
             models,
             workflows);

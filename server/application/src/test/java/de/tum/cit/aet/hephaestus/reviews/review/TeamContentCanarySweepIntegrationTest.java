@@ -42,7 +42,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepFixtures;
-import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepStatus;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -282,7 +282,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             Map.entry(
                     W + "/my-reviews", "Item and review references, status and time only. No observation or feedback."),
             Map.entry(
-                    W + "/my-reviews/{reviewId}/steps",
+                    W + "/my-reviews/{reviewId}/calls",
                     "The names, states and times of the steps of the person's own review, without contents"
                             + " (ReviewStepsReadIntegrationTest)."),
             Map.entry(
@@ -415,8 +415,8 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                             W + "/practices/reviews/results",
                             W + "/practices/reviews/results/{resultId}",
                             W + "/practices/reviews/problems/{problemId}",
-                            W + "/practices/reviews/{reviewId}/steps",
-                            W + "/practices/reviews/{reviewId}/steps/{stepId}",
+                            W + "/practices/reviews/{reviewId}/calls",
+                            W + "/practices/reviews/{reviewId}/calls/{stepId}",
                             W + "/practice-trials/{trialId}",
                             W + "/practice-trials/comparisons/{comparisonId}"));
 
@@ -1741,8 +1741,8 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                         basis.getWorkspaceId(),
                         data.job(basis),
                         path,
-                        ReviewStepStatus.SUCCEEDED,
-                        "{\"key\":\"%s\",\"output\":\"%s\"}".formatted(marker, marker))
+                        ReviewStepView.State.SUCCEEDED,
+                        "{\"label\":\"%s\",\"answer\":\"%s\"}".formatted(marker, marker))
                 .toString();
     }
 

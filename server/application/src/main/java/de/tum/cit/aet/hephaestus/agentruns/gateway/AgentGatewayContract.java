@@ -175,7 +175,8 @@ final class AgentGatewayContract implements OpenApiCustomizer {
         if (path.equals(RUN_ROUTES + "runtime/result"))
             return new BodyLimit(SandboxOutputArchive.MAX_OUTPUT_BYTES, false);
         if (path.equals(TURN_ROUTES + "partial")) return new BodyLimit(GatewayLimits.MAX_TURN_UPDATE_BYTES, false);
-        if (path.startsWith(RUN_ROUTES + "steps/")) return new BodyLimit(GatewayLimits.MAX_STEP_BYTES, false);
+        if (path.equals(RUN_ROUTES + "review/calls") || path.startsWith(RUN_ROUTES + "review/calls/"))
+            return new BodyLimit(GatewayLimits.MAX_REVIEW_CALL_BYTES, false);
         if (path.startsWith(TURN_ROUTES) || path.startsWith(MODEL_ROUTES))
             return new BodyLimit(limits.maxRequestBytes(), true);
         return null;

@@ -169,11 +169,11 @@ public class LlmUsageRecorder {
                 workspaceId,
                 Objects.requireNonNull(call.reviewId()),
                 call.sourceId(),
-                call.sourceAttempt(),
                 Objects.requireNonNull(session.stepId()),
                 session.practiceId());
         if (work.getChanged()) return PracticeRoom.CHANGED;
-        if (work.getCalls() >= limit.calls()
+        if (work.getAgentCalls() >= limit.modelCallsOfAgent()
+                || work.getCalls() >= limit.calls()
                 || work.getInputTokens() >= limit.inputTokens()
                 || work.getOutputTokens() >= limit.outputTokens()) return PracticeRoom.SPENT;
         return PracticeRoom.FITS;

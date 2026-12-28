@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogLock;
 import de.tum.cit.aet.hephaestus.practices.contract.PinnedWorkflow;
+import de.tum.cit.aet.hephaestus.practices.files.ShippedPractices;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.util.List;
@@ -49,11 +50,11 @@ public class WorkflowVersionService {
                     "Write the key of a workflow package in lowercase letters, digits and single hyphens, with at most 64 characters.");
         if (sourceCommit != null && !COMMIT.matcher(sourceCommit).matches())
             throw new InvalidInputException("Write the source commit as 7 to 64 lowercase hexadecimal digits.");
-        var checked = packages.check(files);
         catalog.acquire();
         if (!workspaces.holdActive(workspaceId))
             throw new InvalidInputException("This workspace is not active, so it cannot save a workflow package.");
         owners.ofWorkspaceJob(workspaceId);
+        var checked = checked(workspaceId, workflowKey, files);
         return rows.findByWorkspaceIdAndWorkflowKeyAndDigest(workspaceId, workflowKey, checked.digest())
                 .orElseGet(() -> rows.saveAndFlush(new WorkflowVersion(
                         workspaceId,
@@ -64,5 +65,21 @@ public class WorkflowVersionService {
                         checked,
                         sourceCommit)))
                 .getId();
+    }
+    /** Checks a workspace draft without saving it. The save reads the callees again under the catalog lock. */
+    @Transactional(readOnly = true)
+    public void check(long workspaceId, FolderWorkflow workflow) {
+        owners.ofWorkspaceJob(workspaceId);
+        checked(workspaceId, workflow.key(), workflow.files());
+    }
+
+    private WorkflowFiles.Checked checked(long workspaceId, String workflowKey, Map<String, String> files) {
+        return packages.check(files, name -> {
+            if (name.equals("default")) return stored.defaultWorkflow().files();
+            if (name.equals(workflowKey)) return Map.of();
+            return rows.findFirstByWorkspaceIdAndWorkflowKeyOrderByVersionDesc(workspaceId, name)
+                    .map(WorkflowVersion::getFiles)
+                    .orElseGet(() -> ShippedPractices.workflows().getOrDefault(name, Map.of()));
+        });
     }
 }

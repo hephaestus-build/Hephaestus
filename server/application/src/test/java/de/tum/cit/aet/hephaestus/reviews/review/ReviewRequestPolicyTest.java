@@ -7,6 +7,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
@@ -35,7 +36,8 @@ class ReviewRequestPolicyTest {
             mock(ReviewPracticeQueries.class),
             mock(ItemDescriptorRegistry.class),
             new JsonMapper(),
-            mock(ClasspathSourceCatalogRegistry.class));
+            mock(ClasspathSourceCatalogRegistry.class),
+            mock(PracticeWorkflows.class));
     private final ReviewRequestPolicy policy = new ReviewRequestPolicy(
             reviews, properties, coverage, Clock.fixed(Instant.parse("2026-10-16T12:00:00Z"), ZoneOffset.UTC), gate);
     private final Workspace workspace = new Workspace();
