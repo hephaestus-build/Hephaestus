@@ -697,7 +697,10 @@ export async function openCapture(folder: string) {
 						);
 					}
 				}
-				return [...counts.values()].filter((count) => count.read > 0);
+				// A declared source that nobody read shows as "0 of 5". Another source counts only when somebody read it.
+				return [...counts.values()].filter(
+					(count) => count.read > 0 || sources.includes(count.source),
+				);
 			},
 		};
 	}
