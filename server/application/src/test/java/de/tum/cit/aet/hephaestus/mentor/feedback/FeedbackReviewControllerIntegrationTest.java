@@ -556,7 +556,7 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
     @WithAdminUser
     void shouldExposePrivateFeedbackOnlyAsCountsAboveTheThreshold() {
         var privatePiece = privatePiece(developerId, FeedbackState.DELIVERED);
-        for (int copy = 0; copy < 5; copy++) {
+        for (int copy = 0; copy < 4; copy++) {
             privatePiece(developerId, FeedbackState.DELIVERED);
         }
         var failed = piece(FeedbackDestination.ON_WORK, FeedbackState.FAILED, null);
