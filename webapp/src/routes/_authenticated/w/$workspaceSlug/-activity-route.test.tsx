@@ -303,7 +303,7 @@ describe("Your activity", () => {
 				record(request);
 				return HttpResponse.json(workPage);
 			}),
-			http.get("*/workspaces/:workspaceSlug/activity/members/:login/open-work", ({ request }) => {
+			http.get("*/workspaces/:workspaceSlug/activity/me/open-work", ({ request }) => {
 				record(request);
 				return HttpResponse.json(openWork);
 			}),
@@ -322,7 +322,7 @@ describe("Your activity", () => {
 		expect(reads.filter((url) => apiPathOf(url).includes("/activity/people/"))).toStrictEqual([]);
 		expect(readsOf("/activity/me").every((url) => !url.searchParams.has("membersOnly"))).toBe(true);
 		expect(readsOf("/open-work").map((url) => apiPathOf(url))).toContain(
-			"/workspaces/acme/activity/members/ada-lrz/open-work",
+			"/workspaces/acme/activity/me/open-work",
 		);
 		expect(reads.some((url) => url.searchParams.get("login") === "ada")).toBe(false);
 	});
@@ -737,7 +737,7 @@ describe("Your activity", () => {
 			/** Every lookup and ask as `METHOD path`, in the order they reached the server. */
 			const requests: string[] = [];
 			server.use(
-				http.get("*/workspaces/:workspaceSlug/activity/members/:login/open-work", () =>
+				http.get("*/workspaces/:workspaceSlug/activity/me/open-work", () =>
 					HttpResponse.json(ownOpenWork),
 				),
 				http.get("*/workspaces/:workspaceSlug/practices/review-context", async ({ request }) => {
@@ -899,7 +899,7 @@ describe("Your activity", () => {
 					]),
 				),
 				http.get("*/workspaces/beta", () => HttpResponse.json(workspaceListItem("beta"))),
-				http.get("*/workspaces/beta/activity/members/:login/open-work", () =>
+				http.get("*/workspaces/beta/activity/me/open-work", () =>
 					HttpResponse.json({
 						reviewRequests: nothing,
 						teamReviewRequests: nothing,
@@ -2947,6 +2947,7 @@ describe("Workspace activity", () => {
 
 		const level = await screen.findByRole("dialog", undefined, ROUTE_RENDER_WAIT);
 		await within(level).findByRole("button", { name: "Treat as automation" });
+		expect(within(level).queryByRole("heading", { name: "Needs you" })).toBeNull();
 		expect(within(level).queryByRole("button", { name: "Hide from activity" })).toBeNull();
 	});
 

@@ -43,7 +43,6 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
 public class ThreadCaptureSource {
     public static final SourceKind SOURCE = ThreadItemDescriptor.RECORD_SOURCE;
-    /** The limitation of a thread of which the store does not hold every message. */
     public static final String OUTPUT_KEY = "inputs/context/conversation_thread.json";
 
     private final ObjectMapper mapper;

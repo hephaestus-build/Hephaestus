@@ -5,7 +5,7 @@ settings:
   excludeLinksFromLockfile: false
 
 overrides:
-  undici@>=8.0.0 <8.13.0: 8.13.0
+  undici@>=8.0.0 <8.13.0: 8.14.1
   minimatch@>=11.0.0 <11.0.12: 11.0.23
   brace-expansion@>=5.0.0 <5.1.6: 5.1.6
   cross-spawn@>=7.0.0 <7.1.1: 7.1.2
@@ -22,7 +22,7 @@ importers:
     dependencies:
       '@earendil-works/pi-ai':
         specifier: 1.6.0
-        version: 1.6.0(patch_hash=27d2e7d8740645d83b679dfeeb67d8760d52749d6e1cfdf6e141c26d3d838bf7)(@aws-sdk/credential-provider-node@3.972.84)(@smithy/signature-v4@5.7.3)(google-auth-library@10.9.1)(undici@8.13.0)(ws@8.23.4)
+        version: 1.6.0(patch_hash=27d2e7d8740645d83b679dfeeb67d8760d52749d6e1cfdf6e141c26d3d838bf7)(@aws-sdk/credential-provider-node@3.972.84)(@smithy/signature-v4@5.7.3)(google-auth-library@10.9.1)(undici@8.14.1)(ws@8.23.4)
       '@earendil-works/pi-coding-agent':
         specifier: 1.6.0
         version: 1.6.0(patch_hash=5b5bbb9c7102ffb9328fae33c80564e0304eb2521c9804180cdb3dc383b59252)(@aws-sdk/credential-provider-node@3.972.84)(@smithy/signature-v4@5.7.3)(google-auth-library@10.9.1)(ws@8.23.4)
@@ -540,7 +540,7 @@ packages:
       '@smithy/hash-node': '>=4.3.0 <5'
       '@smithy/signature-v4': '>=5.4.0 <6'
       google-auth-library: '>=9.15.1 <12'
-      undici: 8.13.0
+      undici: 8.14.1
       ws: 8.23.4
       zod: ^3.25 || ^4.0
     peerDependenciesMeta:
@@ -636,8 +636,8 @@ packages:
   undici-types@8.3.0:
     resolution: {integrity: sha512-j375ScV60dom+YkPFIfTLcOiPxkN/buHz5GobjLhixFuANaNs3C9l4GmrWqejgXWJ7BbJcFYpTEUkS1Ge8bpZQ==}
 
-  undici@8.13.0:
-    resolution: {integrity: sha512-mxbeyRlRhHUTWE1zf/FwDOXTKMhE1vMQRz/o2oOir/5fIWsB79TeZrByMkj019EdDuxPg03jprCjFLxLkmxTCQ==}
+  undici@8.14.1:
+    resolution: {integrity: sha512-mZ8eZekRw1Cv94xAigmXNwZJqvLz8VSt4w61TYkf61twqjTMog818vNzOIbnnuUeyWE5VrKQHG3607WVwRHEGQ==}
     engines: {node: '>=22.19.0'}
 
   web-streams-polyfill@3.3.3:
@@ -857,9 +857,9 @@ snapshots:
 
   '@babel/runtime@7.29.7': {}
 
-  '@earendil-works/pi-agent-core@1.6.0(@aws-sdk/credential-provider-node@3.972.84)(@smithy/signature-v4@5.7.3)(google-auth-library@10.9.1)(undici@8.13.0)(ws@8.23.4)':
+  '@earendil-works/pi-agent-core@1.6.0(@aws-sdk/credential-provider-node@3.972.84)(@smithy/signature-v4@5.7.3)(google-auth-library@10.9.1)(undici@8.14.1)(ws@8.23.4)':
     dependencies:
-      '@earendil-works/pi-ai': 1.6.0(patch_hash=27d2e7d8740645d83b679dfeeb67d8760d52749d6e1cfdf6e141c26d3d838bf7)(@aws-sdk/credential-provider-node@3.972.84)(@smithy/signature-v4@5.7.3)(google-auth-library@10.9.1)(undici@8.13.0)(ws@8.23.4)
+      '@earendil-works/pi-ai': 1.6.0(patch_hash=27d2e7d8740645d83b679dfeeb67d8760d52749d6e1cfdf6e141c26d3d838bf7)(@aws-sdk/credential-provider-node@3.972.84)(@smithy/signature-v4@5.7.3)(google-auth-library@10.9.1)(undici@8.14.1)(ws@8.23.4)
       '@earendil-works/pi-schema': 1.6.0
     transitivePeerDependencies:
       - '@aws-sdk/credential-provider-node'
@@ -875,7 +875,7 @@ snapshots:
       - ws
       - zod
 
-  '@earendil-works/pi-ai@1.6.0(patch_hash=27d2e7d8740645d83b679dfeeb67d8760d52749d6e1cfdf6e141c26d3d838bf7)(@aws-sdk/credential-provider-node@3.972.84)(@smithy/signature-v4@5.7.3)(google-auth-library@10.9.1)(undici@8.13.0)(ws@8.23.4)':
+  '@earendil-works/pi-ai@1.6.0(patch_hash=27d2e7d8740645d83b679dfeeb67d8760d52749d6e1cfdf6e141c26d3d838bf7)(@aws-sdk/credential-provider-node@3.972.84)(@smithy/signature-v4@5.7.3)(google-auth-library@10.9.1)(undici@8.14.1)(ws@8.23.4)':
     dependencies:
       '@anthropic-ai/sdk': 0.129.0
       '@aws-sdk/client-bedrock-runtime': 3.1127.0
@@ -885,7 +885,7 @@ snapshots:
       '@smithy/node-http-handler': 4.12.1
       http-proxy-agent: 9.1.0
       https-proxy-agent: 9.1.0
-      openai: 7.59.0(@aws-sdk/credential-provider-node@3.972.84)(@smithy/signature-v4@5.7.3)(google-auth-library@10.9.1)(undici@8.13.0)(ws@8.23.4)
+      openai: 7.59.0(@aws-sdk/credential-provider-node@3.972.84)(@smithy/signature-v4@5.7.3)(google-auth-library@10.9.1)(undici@8.14.1)(ws@8.23.4)
       partial-json: 0.1.7
     transitivePeerDependencies:
       - '@aws-sdk/credential-provider-node'
@@ -907,8 +907,8 @@ snapshots:
 
   '@earendil-works/pi-coding-agent@1.6.0(patch_hash=5b5bbb9c7102ffb9328fae33c80564e0304eb2521c9804180cdb3dc383b59252)(@aws-sdk/credential-provider-node@3.972.84)(@smithy/signature-v4@5.7.3)(google-auth-library@10.9.1)(ws@8.23.4)':
     dependencies:
-      '@earendil-works/pi-agent-core': 1.6.0(@aws-sdk/credential-provider-node@3.972.84)(@smithy/signature-v4@5.7.3)(google-auth-library@10.9.1)(undici@8.13.0)(ws@8.23.4)
-      '@earendil-works/pi-ai': 1.6.0(patch_hash=27d2e7d8740645d83b679dfeeb67d8760d52749d6e1cfdf6e141c26d3d838bf7)(@aws-sdk/credential-provider-node@3.972.84)(@smithy/signature-v4@5.7.3)(google-auth-library@10.9.1)(undici@8.13.0)(ws@8.23.4)
+      '@earendil-works/pi-agent-core': 1.6.0(@aws-sdk/credential-provider-node@3.972.84)(@smithy/signature-v4@5.7.3)(google-auth-library@10.9.1)(undici@8.14.1)(ws@8.23.4)
+      '@earendil-works/pi-ai': 1.6.0(patch_hash=27d2e7d8740645d83b679dfeeb67d8760d52749d6e1cfdf6e141c26d3d838bf7)(@aws-sdk/credential-provider-node@3.972.84)(@smithy/signature-v4@5.7.3)(google-auth-library@10.9.1)(undici@8.14.1)(ws@8.23.4)
       '@earendil-works/pi-codemode': 1.6.0
       '@earendil-works/pi-mcp': 1.6.0
       '@earendil-works/pi-tui': 1.6.0
@@ -927,7 +927,7 @@ snapshots:
       quickjs-wasi: 3.6.2
       semver: 7.8.6
       typebox: 1.3.27
-      undici: 8.13.0
+      undici: 8.14.1
       yaml: 2.9.0
     transitivePeerDependencies:
       - '@aws-sdk/credential-provider-node'
@@ -1260,12 +1260,12 @@ snapshots:
       fetch-blob: 3.2.0
       formdata-polyfill: 4.0.10
 
-  openai@7.59.0(@aws-sdk/credential-provider-node@3.972.84)(@smithy/signature-v4@5.7.3)(google-auth-library@10.9.1)(undici@8.13.0)(ws@8.23.4):
+  openai@7.59.0(@aws-sdk/credential-provider-node@3.972.84)(@smithy/signature-v4@5.7.3)(google-auth-library@10.9.1)(undici@8.14.1)(ws@8.23.4):
     optionalDependencies:
       '@aws-sdk/credential-provider-node': 3.972.84
       '@smithy/signature-v4': 5.7.3
       google-auth-library: 10.9.1
-      undici: 8.13.0
+      undici: 8.14.1
       ws: 8.23.4
 
   p-retry@4.6.2:
@@ -1353,7 +1353,7 @@ snapshots:
 
   undici-types@8.3.0: {}
 
-  undici@8.13.0: {}
+  undici@8.14.1: {}
 
   web-streams-polyfill@3.3.3: {}
 

@@ -34,7 +34,7 @@ async function hasOpenWork(
 		return false;
 	}
 	const openWork = await queryClient.query({
-		...getOpenWorkOptions({ path: { workspaceSlug, login } }),
+		...getOpenWorkOptions({ path: { workspaceSlug } }),
 		retry: false,
 	});
 	return Object.values(openWork).some(({ content }) => content.length > 0);
