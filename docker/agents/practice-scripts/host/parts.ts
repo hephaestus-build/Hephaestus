@@ -77,14 +77,12 @@ function* numbered(section: Section, limit: number): Generator<string> {
 				if (sign === "+" || sign === "-" || sign === " ") {
 					prefix = `${sign}${sign === "-" ? before : after}|`;
 					line = captured.slice(1);
-					if (sign !== "+") {
-						before += 1;
-						beforeLeft -= 1;
-					}
-					if (sign !== "-") {
-						after += 1;
-						afterLeft -= 1;
-					}
+					const readBefore = Number(sign !== "+");
+					const readAfter = Number(sign !== "-");
+					before += readBefore;
+					beforeLeft -= readBefore;
+					after += readAfter;
+					afterLeft -= readAfter;
 				}
 			}
 		}

@@ -45,15 +45,15 @@ function markedText(value: Json, indent = ""): string {
 	}
 	if (Array.isArray(value)) {
 		return value
-			.map((item: Json, index) => `${indent}${index + 1}.\n${markedText(item, indent + "  ")}`)
+			.map((item: Json, index) => `${indent}${index + 1}.\n${markedText(item, `${indent}  `)}`)
 			.join("\n");
 	}
 	if (value !== null && typeof value === "object") {
 		return Object.entries(value)
-			.map(([key, item]: [string, Json]) => `${indent}${key}\n${markedText(item, indent + "  ")}`)
+			.map(([key, item]: [string, Json]) => `${indent}${key}\n${markedText(item, `${indent}  `)}`)
 			.join("\n");
 	}
-	return indent + String(value).replaceAll("\n", "\n" + indent);
+	return `${indent}${String(value).replaceAll("\n", `\n${indent}`)}`;
 }
 
 export function promptFor(
@@ -182,6 +182,22 @@ export async function verifyEvidence(
 	return { accepted: rewrite(tree) };
 }
 
+async function decodeString(
+	value: string,
+	validate: (value: Json) => Promise<AnswerCheck>,
+): Promise<Json> {
+	const raw = await validate(value);
+	if (raw.malformed === undefined) {
+		return value;
+	}
+	try {
+		const parsed = json.safeParse(JSON.parse(value));
+		return parsed.success ? parsed.data : value;
+	} catch {
+		return value;
+	}
+}
+
 export async function answerTo(options: {
 	value: Json;
 	schema?: Json;
@@ -193,30 +209,21 @@ export async function answerTo(options: {
 	validate: (value: Json, normalized?: boolean) => Promise<AnswerCheck>;
 }): Promise<{ accepted: Json } | { refused: string }> {
 	const { size, validate, server, practice, searched, schema } = options;
-	let { value } = options;
-	if (schema !== undefined && typeof value === "string") {
-		try {
-			const decoded: unknown = JSON.parse(value);
-			const parsed = json.safeParse(decoded);
-			if (!parsed.success) {
-				return { refused: "Give a JSON answer." };
-			}
-			value = parsed.data;
-		} catch {
-			// A schema can also ask for a string. Let the author’s schema check it.
-		}
-	}
-	if (schema !== undefined) {
-		value = answerShape(schema, value).normalized;
-	}
-	const answer = json.safeParse(value);
+	const answer = json.safeParse(options.value);
 	if (!answer.success) {
 		return { refused: "Give a JSON answer." };
 	}
+	let value: Json = answer.data;
 	const bytes = Buffer.byteLength(JSON.stringify(value));
 	const limit = Math.min(size, MAX_IPC_MESSAGE_BYTES / 4);
 	if (bytes > limit) {
 		return { refused: `The answer has ${bytes} bytes. The limit is ${limit} bytes.` };
+	}
+	if (schema !== undefined) {
+		if (typeof value === "string") {
+			value = await decodeString(value, validate);
+		}
+		value = answerShape(schema, value).normalized;
 	}
 	const author = await validate(value);
 	if (author.malformed !== undefined) {
