@@ -612,16 +612,17 @@ ID and workspace. The export includes the copied message, not the other person's
 Erasure redacts the linked message and every summary that could have read it. It preserves replies,
 message order and conversation times. A delivery workspace mismatch stops preview.
 
-Activity reconciliation acquires one ordered set of native-identity transaction locks before filling
-unresolved commit actors. It updates only admitted authors. An erased author cannot reappear in the activity ledger. This does not prevent reconciliation of other authors in the same batch.
+Activity reconciliation acquires one ordered set of native-identity transaction locks before it writes events for their authors.
+It updates only admitted authors. An erased author cannot reappear in the activity ledger.
+This does not prevent reconciliation of other authors in the same batch.
 
 Hephaestus records an activity row only for a kind of work that the Activity pages show.
-Rows of other kinds, which an earlier release recorded, stay in the export and in the erasure.
+Export and erasure still include seven recorded kinds from earlier releases.
+These record a pull request reopening, becoming ready or returning to draft, an issue reopening, a review dismissal, or a review thread resolution or reopening.
 
-An activity row with no resolved actor is still included when its stable work reference identifies
-the person's authored commit, issue, pull request or comment. Another person's resolved actor is
-not replaced or removed by that source-based selection. An erasure also keeps an activity row that the
-provider's answer gave to another person after the selection and before the deletion.
+An activity row with no resolved actor is still included when its work reference identifies an issue, pull request, review or comment by the person.
+A row that names another person stays out of that selection.
+An erasure keeps a comment event whose author changed to another person after selection.
 
 ## Git repository history and short-lived attempts
 
@@ -958,13 +959,6 @@ Person export and erasure follow the new values from then on, and earlier export
 Hephaestus keeps no copy of the removed email, and at most a keyed hash.
 A new commit can bring the same email, and holds it until the provider's next answer.
 [Person data requests](/admin/person-data-requests) lists the limits.
-
-Each provider answer also corrects the actor of existing commit Activity events, including an explicit clear.
-Only an earlier release recorded these events.
-
-The commit links, queue result, and Activity correction commit in one transaction. A failed Activity correction rolls them back together.
-Person export and erasure follow the corrected Activity actor.
-If ingestion links a cleared commit again from a stored email, its Activity follows that link. The queue does not reopen.
 
 `commit_identity_resolution` holds the job's queue. It points at a commit and holds no email.
 `commit_identity_change` holds one row for each changed link: the column, the row id, the old and new user ids, the outcome, and the time.

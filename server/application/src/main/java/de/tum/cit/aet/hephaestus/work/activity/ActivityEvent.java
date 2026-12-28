@@ -36,7 +36,7 @@ import org.jspecify.annotations.Nullable;
  *
  * <h3>Corrections</h3>
  * <p>{@code @Immutable} keeps Hibernate from updating a row. Attribution is corrected only by maintenance SQL
- * such as {@link ActivityEventRepository#backfillCommitActors}.
+ * during source reconciliation.
  */
 @Entity
 @Immutable

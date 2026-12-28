@@ -109,7 +109,6 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -414,9 +413,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 mock(GitHubGraphQlSyncCoordinator.class),
                 mock(GitHubExceptionClassifier.class),
                 users,
-                SourceWritesFixture.over(new PassThroughTransactionTemplate()),
-                mock(ApplicationEventPublisher.class),
-                Clock.systemUTC());
+                SourceWritesFixture.over(new PassThroughTransactionTemplate()));
         return new GitHubCommitIdentityProvider(reader, users, removals);
     }
 
