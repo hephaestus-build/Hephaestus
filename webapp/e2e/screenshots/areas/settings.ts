@@ -35,6 +35,7 @@ import type {
 	PublicActivityPolicy,
 	PublicActivityWorkspaceSettings,
 	SlackScopes,
+	SlackChannelConsentEvent,
 	SlackMonitoredChannel,
 	SlackUserPreferences,
 	SupportResources,
@@ -46,14 +47,32 @@ import type {
 	WorkspaceOverview,
 	WorkspaceLlmSettings,
 	WorkspaceLlmConnection,
+	WorkspaceLlmProbeResult,
 	WorkspaceLlmUsageReport,
 	WorkspaceMembership,
 	WorkspaceNotice,
+	WorkspaceOnboarding,
 	WorkspaceOnboardingLink,
 	WorkspaceOnboardingSettings,
 	WorkspacePasskeyPolicy,
 	WorkspaceProviders,
 } from "@/api/types.gen";
+import {
+	zDataHandlingTier,
+	zGetStartedRequest,
+	zModelAssignmentRequest,
+	zModelPurpose,
+	zTriggerSyncJobRequest,
+	zUpdateOutlineCollectionStateRequest,
+	zUpdateSlackChannelConsentRequest,
+	zUpdateUserSettings,
+	zUpdateWorkspaceNameRequest,
+	zUpdateWorkspaceLlmConnectionRequest,
+	zUpdateWorkspacePasskeyPolicy,
+	zUpdateWorkspacePublicActivityRequest,
+	zUpdateWorkspaceStatusRequest,
+	zWorkspaceOnboardingSettings,
+} from "@/api/zod.gen";
 import { dayOfMonth, eurRate, usageReport } from "@/areas/ai-models/admin/usage/fixtures";
 import { servedAlone } from "@/areas/ai-models/admin/workspace-llm/fixtures";
 import type { Wire } from "@/lib/dates";
@@ -178,6 +197,39 @@ const seminarWorkspace = workspaceListItem(seminarCourse.slug, {
 	practicesEnabled: true,
 	workspaceAddress: `https://hephaestus.example/w/${seminarCourse.slug}`,
 });
+const workspaceDetail: Wire<Workspace> = {
+	accountLogin: "orbit-labs",
+	createdAt: daysAgo(120),
+	displayName: orbitCourse.name,
+	id: 1,
+	kind: "GITHUB",
+	practiceReviewEventEnabled: true,
+	practiceReviewRequestEnabled: true,
+	practicesEnabled: true,
+	providerType: "GITHUB",
+	publicActivityEnabled: false,
+	status: "ACTIVE",
+	teamMentorEnabled: false,
+	updatedAt: daysAgo(2),
+	workspaceAddress: `https://hephaestus.example/w/${WORKSPACE}`,
+	workspaceSlug: WORKSPACE,
+};
+const seminarDetail: Wire<Workspace> = {
+	...workspaceDetail,
+	id: seminarWorkspace.id,
+	accountLogin: seminarWorkspace.accountLogin,
+	displayName: seminarWorkspace.displayName,
+	workspaceSlug: seminarWorkspace.workspaceSlug,
+	workspaceAddress: seminarWorkspace.workspaceAddress,
+	kind: undefined,
+	providerType: undefined,
+	createdAt: daysAgo(60),
+	practiceReviewEventEnabled: false,
+	practiceReviewRequestEnabled: true,
+	publicActivityEnabled: false,
+	teamMentorEnabled: false,
+	updatedAt: outlineSyncedAt,
+};
 
 function outlineCollection(
 	collection: { name: string; documentCount: number; urlId: string },
@@ -451,95 +503,348 @@ const recentJobs: Wire<SyncJob>[] = [
 	},
 ];
 
-const accountSettings = [
-	http.get("*/identity-providers", () =>
-		HttpResponse.json([
-			{
-				registrationId: "github",
-				providerType: "GITHUB",
-				displayName: "GitHub",
-				baseUrl: "https://github.com",
-			},
-			outlineAccount,
-		] satisfies IdentityProviderView[]),
-	),
-	http.get("*/operator", () =>
-		HttpResponse.json({
-			name: story.people.ines.name,
-			notEmployer: false,
-		} satisfies OperatorStatement),
-	),
-	http.get("*/product-feedback/sharing", () =>
-		HttpResponse.json({ filesToGitHub: false, mention: false } satisfies ProductFeedbackSharing),
-	),
-	http.get("*/user/ai-choice", () =>
-		HttpResponse.json({
-			choice: "IN_HOUSE_ONLY",
-			updatedAt: daysAgo(2),
-		} satisfies Wire<AccountAiChoice>),
-	),
-	http.get("*/user/personal-ai", () =>
-		HttpResponse.json({ readiness: "CONFIRM_SCOPE" } satisfies PersonalAiReadiness),
-	),
-	http.get("*/user/settings", () =>
-		HttpResponse.json({
-			timeZone: null,
-			practiceFeedbackDeliveryEnabled: true,
-		} satisfies UserSettings),
-	),
-	http.get("*/user/notification-preferences", () =>
-		HttpResponse.json({
-			deliveryConfigured: true,
-			emailAvailable: true,
-			etag: '"1"',
-			productFeedback: false,
-			productFeedbackUpdates: true,
-			workspaceAlerts: true,
-		} satisfies NotificationPreferences),
-	),
-	http.get("*/user/passkeys", () =>
-		HttpResponse.json({
-			assuranceEnforced: true,
-			credentials: [],
-			instanceAdminRequired: false,
-			protectionEnabled: false,
-			recoveryRequired: false,
-			verified: true,
-			workspaceAdminRequired: false,
-		} satisfies PasskeyStatus),
-	),
-	http.get("*/user/public-activity", () =>
-		HttpResponse.json({ visible: false } satisfies PublicActivityChoice),
-	),
-	http.get("*/user/identities", () => HttpResponse.json([])),
-	http.get("*/user/person-data-deliveries", () => HttpResponse.json([])),
-	http.get("*/user/sessions", () => HttpResponse.json([])),
-	http.get("*/user/slack/preferences", () =>
-		HttpResponse.json({
-			workspaces: [
+function failure(status: number, title: string) {
+	return HttpResponse.json({ status, title }, { status });
+}
+
+function connectionSyncHandlers(
+	address: string,
+	status: Wire<ConnectionSyncStatus>,
+	canAdminister: boolean,
+	history: Wire<SyncJob>[] = [],
+) {
+	const base = `${address}/connections/${status.connectionId}/sync`;
+	const jobs = [...history];
+	let running: Wire<SyncJob> | undefined;
+	return [
+		http.get(base, () =>
+			canAdminister
+				? HttpResponse.json({ ...status, activeJob: running, lastJob: history[0] })
+				: failure(403, "Workspace administration is required"),
+		),
+		http.get(`${base}/jobs`, () =>
+			canAdminister
+				? HttpResponse.json({
+						...emptyJobs,
+						content: jobs,
+						totalElements: jobs.length,
+						totalPages: jobs.length === 0 ? 0 : 1,
+					})
+				: failure(403, "Workspace administration is required"),
+		),
+		http.post(`${base}/jobs`, async ({ request }) => {
+			if (!canAdminister) {
+				return failure(403, "Workspace administration is required");
+			}
+			const body = zTriggerSyncJobRequest.safeParse(await request.json());
+			if (!body.success) {
+				return failure(400, "A sync type is required");
+			}
+			if (
+				body.data.type === "INITIAL" ||
+				(body.data.type === "BACKFILL" && !status.backfillSupported)
+			) {
+				return failure(409, "This connection does not support that sync type");
+			}
+			if (running !== undefined) {
+				return running.type === body.data.type
+					? HttpResponse.json(running)
+					: failure(409, "Another type of sync is running");
+			}
+			running = {
+				id: 42,
+				type: body.data.type,
+				status: "PENDING",
+				trigger: "MANUAL",
+				createdAt: NOW.toISOString(),
+				cancelRequested: false,
+			};
+			jobs.unshift(running);
+			return HttpResponse.json(running, { status: 202 });
+		}),
+	];
+}
+
+function outlineDisconnectHandlers(
+	address: string,
+	initialCatalog: Wire<IntegrationCatalogEntry>[],
+	initialConnections: readonly Wire<ConnectionSummary>[],
+	outlineId: number,
+	canAdminister: boolean,
+) {
+	let disconnected = false;
+	return [
+		http.get(`${address}/connections/catalog`, () => {
+			if (!canAdminister) {
+				return failure(403, "Workspace administration is required");
+			}
+			return HttpResponse.json(
+				initialCatalog.map((entry) => {
+					if (entry.connectionId !== outlineId || !disconnected) {
+						return entry;
+					}
+					return {
+						...entry,
+						nextAction: "NONE",
+						noActionReason: "ERASING",
+						connectionState: "DISCONNECTED",
+						credentialsStored: false,
+					} satisfies Wire<IntegrationCatalogEntry>;
+				}),
+			);
+		}),
+		http.get(`${address}/connections`, () => {
+			if (!canAdminister) {
+				return failure(403, "Workspace administration is required");
+			}
+			return HttpResponse.json(
+				initialConnections.map((entry) =>
+					entry.id === outlineId && disconnected ? { ...entry, state: "DISCONNECTED" } : entry,
+				),
+			);
+		}),
+		http.delete(`${address}/connections/${outlineId}`, ({ request }) => {
+			if (!canAdminister) {
+				return failure(403, "Workspace administration is required");
+			}
+			const tag = request.headers.get("If-Match");
+			if (tag === null) {
+				return failure(428, "A connection version is required");
+			}
+			const connection = initialConnections.find(({ id }) => id === outlineId);
+			if (disconnected || tag !== connection?.etag) {
+				return failure(412, "The connection changed");
+			}
+			disconnected = true;
+			return new HttpResponse(null, { status: 204 });
+		}),
+	];
+}
+
+function workspaceLifecycle(address: string, initial: Wire<Workspace>, canAdminister: boolean) {
+	let detail = initial;
+	return {
+		detail: () => detail,
+		changed: () => detail !== initial,
+		handlers: [
+			http.get(address, () => HttpResponse.json(detail)),
+			http.patch(`${address}/name`, async ({ request }) => {
+				if (!canAdminister) {
+					return failure(403, "Workspace administration is required");
+				}
+				const body = zUpdateWorkspaceNameRequest.safeParse(await request.json());
+				if (!body.success) {
+					return failure(400, "A workspace name is required");
+				}
+				const displayName = body.data.displayName.trim();
+				if (displayName.length === 0 || body.data.displayName.length > 120) {
+					return failure(400, "A workspace name must contain 1 to 120 characters");
+				}
+				detail = { ...detail, displayName, updatedAt: NOW.toISOString() };
+				return HttpResponse.json(detail);
+			}),
+			http.patch(`${address}/status`, async ({ request }) => {
+				if (!canAdminister) {
+					return failure(403, "Workspace administration is required");
+				}
+				const body = zUpdateWorkspaceStatusRequest.safeParse(await request.json());
+				if (!body.success) {
+					return failure(400, "A workspace status is required");
+				}
+				detail = { ...detail, status: body.data.status, updatedAt: NOW.toISOString() };
+				return HttpResponse.json(detail);
+			}),
+		],
+	};
+}
+
+function slackChannelHandlers(canAdminister: boolean, instanceAdmin: boolean) {
+	const monitored = new Map(channels.map((channel) => [channel.slackChannelId, channel]));
+	const events: Wire<SlackChannelConsentEvent>[] = channels.map(
+		(channel, index) =>
+			({
+				id: String(index + 1),
+				slackChannelId: channel.slackChannelId,
+				fromState: null,
+				toState: channel.consentState,
+				actorAccountId: String(story.people.theo.id),
+				createdAt: channel.createdAt,
+				reason: null,
+			}) satisfies Wire<SlackChannelConsentEvent>,
+	);
+	const address = `${ws}/slack/channels`;
+	return [
+		http.get(address, () =>
+			canAdminister
+				? HttpResponse.json([...monitored.values()])
+				: failure(403, "Workspace administration is required"),
+		),
+		http.get(`${address}/:channelId/consent-events`, ({ params }) =>
+			canAdminister
+				? HttpResponse.json(
+						events.filter(({ slackChannelId }) => slackChannelId === params.channelId),
+					)
+				: failure(403, "Workspace administration is required"),
+		),
+		http.patch(`${address}/:channelId`, async ({ params, request }) => {
+			if (!canAdminister) {
+				return failure(403, "Workspace administration is required");
+			}
+			const body = zUpdateSlackChannelConsentRequest.safeParse(await request.json());
+			const channel = monitored.get(String(params.channelId));
+			if (!body.success) {
+				return failure(400, "A channel consent state is required");
+			}
+			if (channel === undefined) {
+				return failure(404, "Channel not found");
+			}
+			const updated = { ...channel, consentState: body.data.consentState };
+			monitored.set(channel.slackChannelId, updated);
+			events.unshift({
+				id: String(events.length + 1),
+				slackChannelId: channel.slackChannelId,
+				fromState: channel.consentState,
+				toState: body.data.consentState,
+				actorAccountId: String(instanceAdmin ? story.people.ines.id : story.people.theo.id),
+				createdAt: NOW.toISOString(),
+				reason: body.data.reason ?? null,
+			});
+			return HttpResponse.json(updated);
+		}),
+	];
+}
+
+function outlineCollectionHandlers(
+	address: string,
+	initial: readonly Wire<OutlineCollection>[],
+	canAdminister: boolean,
+) {
+	const collections = new Map(initial.map((collection) => [collection.collectionId, collection]));
+	return [
+		http.get(`${address}/outline/collections`, () =>
+			canAdminister
+				? HttpResponse.json([...collections.values()])
+				: failure(403, "Workspace administration is required"),
+		),
+		http.patch(`${address}/outline/collections/:collectionId`, async ({ params, request }) => {
+			if (!canAdminister) {
+				return failure(403, "Workspace administration is required");
+			}
+			const body = zUpdateOutlineCollectionStateRequest.safeParse(await request.json());
+			if (!body.success) {
+				return failure(400, "A collection state is required");
+			}
+			const id = String(params.collectionId);
+			const collection = collections.get(id);
+			if (collection === undefined) {
+				return failure(404, "Collection not found");
+			}
+			const updated = { ...collection, state: body.data.state };
+			collections.set(id, updated);
+			return HttpResponse.json(updated);
+		}),
+	];
+}
+
+function accountSettings() {
+	let settings: UserSettings = { timeZone: null, practiceFeedbackDeliveryEnabled: true };
+	return [
+		http.get("*/identity-providers", () =>
+			HttpResponse.json([
 				{
-					workspaceSlug: WORKSPACE,
-					workspaceName: story.workspaces.orbit.name,
-					slackTeamId: "T1ORBIT",
-					slackTeamName: story.workspaces.orbit.name,
-					slackAccountConnected: true,
-					removed: false,
-					channelMessagesAllowed: true,
-					activeMonitoredChannelCount: channels.length,
-					bindingRevision: "1",
-					personalContext: { granted: true, termsVersion: 1 },
+					registrationId: "github",
+					providerType: "GITHUB",
+					displayName: "GitHub",
+					baseUrl: "https://github.com",
 				},
-			],
-		} satisfies SlackUserPreferences),
-	),
-	http.get("*/workspaces/providers", () =>
-		HttpResponse.json({
-			available: [
-				{ kind: "GITHUB", setupUrl: "https://github.com/apps/hephaestus/installations/new" },
-			],
-		} satisfies WorkspaceProviders),
-	),
-];
+				outlineAccount,
+			] satisfies IdentityProviderView[]),
+		),
+		http.get("*/operator", () =>
+			HttpResponse.json({
+				name: story.people.ines.name,
+				notEmployer: false,
+			} satisfies OperatorStatement),
+		),
+		http.get("*/product-feedback/sharing", () =>
+			HttpResponse.json({ filesToGitHub: false, mention: false } satisfies ProductFeedbackSharing),
+		),
+		http.get("*/user/ai-choice", () =>
+			HttpResponse.json({
+				choice: "IN_HOUSE_ONLY",
+				updatedAt: daysAgo(2),
+			} satisfies Wire<AccountAiChoice>),
+		),
+		http.get("*/user/personal-ai", () =>
+			HttpResponse.json({ readiness: "CONFIRM_SCOPE" } satisfies PersonalAiReadiness),
+		),
+		http.get("*/user/settings", () => HttpResponse.json(settings)),
+		http.post("*/user/settings", async ({ request }) => {
+			const body = zUpdateUserSettings.safeParse(await request.json());
+			if (!body.success) {
+				return failure(400, "The account settings are invalid");
+			}
+			const timeZone = body.data.timeZone?.trim();
+			settings = {
+				timeZone: timeZone === "" ? null : (timeZone ?? settings.timeZone),
+				practiceFeedbackDeliveryEnabled: body.data.practiceFeedbackDeliveryEnabled,
+			};
+			return HttpResponse.json(settings);
+		}),
+		http.get("*/user/notification-preferences", () =>
+			HttpResponse.json({
+				deliveryConfigured: true,
+				emailAvailable: true,
+				etag: '"1"',
+				productFeedback: false,
+				productFeedbackUpdates: true,
+				workspaceAlerts: true,
+			} satisfies NotificationPreferences),
+		),
+		http.get("*/user/passkeys", () =>
+			HttpResponse.json({
+				assuranceEnforced: true,
+				credentials: [],
+				instanceAdminRequired: false,
+				protectionEnabled: false,
+				recoveryRequired: false,
+				verified: true,
+				workspaceAdminRequired: false,
+			} satisfies PasskeyStatus),
+		),
+		http.get("*/user/public-activity", () =>
+			HttpResponse.json({ visible: false } satisfies PublicActivityChoice),
+		),
+		http.get("*/user/identities", () => HttpResponse.json([])),
+		http.get("*/user/person-data-deliveries", () => HttpResponse.json([])),
+		http.get("*/user/sessions", () => HttpResponse.json([])),
+		http.get("*/user/slack/preferences", () =>
+			HttpResponse.json({
+				workspaces: [
+					{
+						workspaceSlug: WORKSPACE,
+						workspaceName: story.workspaces.orbit.name,
+						slackTeamId: "T1ORBIT",
+						slackTeamName: story.workspaces.orbit.name,
+						slackAccountConnected: true,
+						removed: false,
+						channelMessagesAllowed: true,
+						activeMonitoredChannelCount: channels.length,
+						bindingRevision: "1",
+						personalContext: { granted: true, termsVersion: 1 },
+					},
+				],
+			} satisfies SlackUserPreferences),
+		),
+		http.get("*/workspaces/providers", () =>
+			HttpResponse.json({
+				available: [
+					{ kind: "GITHUB", setupUrl: "https://github.com/apps/hephaestus/installations/new" },
+				],
+			} satisfies WorkspaceProviders),
+		),
+	];
+}
 
 const auditEntry: Wire<ConfigAuditEntryView> = {
 	id: 1,
@@ -592,6 +897,184 @@ const modelAssignments = modelNames.map(
 		}) satisfies ModelAssignment,
 );
 
+function modelAssignmentHandlers(address: string, canAdminister: boolean) {
+	const assignments: ModelAssignment[] = [...modelAssignments];
+	const route = `${address}/model-assignments`;
+	function binding(request: Request, rawPurpose: unknown) {
+		const purpose = zModelPurpose.safeParse(rawPurpose);
+		const tier = zDataHandlingTier.safeParse(
+			new URL(request.url).searchParams.get("dataHandlingTier"),
+		);
+		if (!purpose.success || !tier.success) {
+			return;
+		}
+		const index = assignments.findIndex(
+			(assignment) =>
+				assignment.purpose === purpose.data && assignment.dataHandlingTier === tier.data,
+		);
+		return { purpose: purpose.data, dataHandlingTier: tier.data, index };
+	}
+	return [
+		http.get(route, () =>
+			canAdminister
+				? HttpResponse.json(assignments)
+				: failure(403, "Workspace administration is required"),
+		),
+		http.put(`${route}/:purpose`, async ({ params, request }) => {
+			if (!canAdminister) {
+				return failure(403, "Workspace administration is required");
+			}
+			const target = binding(request, params.purpose);
+			const body = zModelAssignmentRequest.safeParse(await request.json());
+			if (target === undefined || !body.success) {
+				return failure(400, "A model and purpose are required");
+			}
+			const model = availableModels.find(
+				({ id, purposes, dataHandlingTier }) =>
+					id === body.data.instanceModelId &&
+					purposes.includes(target.purpose) &&
+					dataHandlingTier === target.dataHandlingTier,
+			);
+			if (model === undefined) {
+				return failure(404, "Model not found");
+			}
+			const enabled = body.data.enabled ?? true;
+			const assignment: ModelAssignment = {
+				purpose: target.purpose,
+				dataHandlingTier: target.dataHandlingTier,
+				instanceModelId: model.id,
+				timeoutSeconds: body.data.timeoutSeconds,
+				enabled,
+				ready: enabled,
+				servedTiers: enabled ? servedAlone(target.purpose, target.dataHandlingTier) : [],
+			};
+			if (target.index === -1) {
+				assignments.push(assignment);
+			} else {
+				assignments[target.index] = assignment;
+			}
+			return HttpResponse.json(assignment);
+		}),
+		http.delete(`${route}/:purpose`, ({ params, request }) => {
+			if (!canAdminister) {
+				return failure(403, "Workspace administration is required");
+			}
+			const target = binding(request, params.purpose);
+			if (target === undefined) {
+				return failure(400, "A model purpose is required");
+			}
+			if (target.index !== -1) {
+				assignments.splice(target.index, 1);
+			}
+			return new HttpResponse(null, { status: 204 });
+		}),
+	];
+}
+
+function firstVisitHandlers(
+	address: string,
+	workspaceName: string,
+	links: WorkspaceOnboardingLink[],
+	canAdminister: boolean,
+	owner: boolean,
+	includeMemberPreference = false,
+) {
+	let settings: WorkspaceOnboardingSettings = {
+		enabled: false,
+		requiredConnectionIds: [],
+		revision: 1,
+	};
+	let getStartedHidden = true;
+	const memberState = (): WorkspaceOnboarding => ({
+		workspaceName,
+		getStartedHidden,
+		enabled: settings.enabled,
+		aiOptions: [],
+		links: links.map((link) => ({
+			...link,
+			required: settings.requiredConnectionIds.includes(link.connectionId),
+		})),
+		needsSetup: settings.enabled && settings.requiredConnectionIds.length > 0,
+	});
+	return [
+		http.get(`${address}/onboarding/settings`, () =>
+			canAdminister
+				? HttpResponse.json(settings)
+				: failure(403, "Workspace administration is required"),
+		),
+		http.get(`${address}/onboarding/settings/links`, () =>
+			canAdminister
+				? HttpResponse.json(
+						links.map((link) => ({
+							...link,
+							required: settings.requiredConnectionIds.includes(link.connectionId),
+						})),
+					)
+				: failure(403, "Workspace administration is required"),
+		),
+		http.put(`${address}/onboarding/settings`, async ({ request }) => {
+			if (!owner) {
+				return failure(403, "A workspace owner is required");
+			}
+			const body = zWorkspaceOnboardingSettings.safeParse(await request.json());
+			if (!body.success) {
+				return failure(400, "First visit settings are required");
+			}
+			if (body.data.revision !== settings.revision) {
+				return failure(409, "First visit settings changed");
+			}
+			if (
+				body.data.requiredConnectionIds.some(
+					(id) => !links.some(({ available, connectionId }) => available && connectionId === id),
+				)
+			) {
+				return failure(400, "A selected account link is unavailable");
+			}
+			settings = { ...body.data, revision: settings.revision + 1 };
+			return HttpResponse.json(settings);
+		}),
+		...(includeMemberPreference
+			? [
+					http.get(`${address}/onboarding/me`, () => HttpResponse.json(memberState())),
+					http.put(`${address}/onboarding/me/get-started`, async ({ request }) => {
+						const body = zGetStartedRequest.safeParse(await request.json());
+						if (!body.success) {
+							return failure(400, "The checklist preference is required");
+						}
+						getStartedHidden = body.data.hidden;
+						return HttpResponse.json(memberState());
+					}),
+				]
+			: []),
+	];
+}
+
+function passkeyPolicyHandlers(address: string, canAdminister: boolean) {
+	let policy: WorkspacePasskeyPolicy = {
+		required: false,
+		assuranceEnforced: true,
+		instanceRequired: false,
+	};
+	return [
+		http.get(`${address}/passkey-policy`, () =>
+			canAdminister
+				? HttpResponse.json(policy)
+				: failure(403, "Workspace administration is required"),
+		),
+		http.patch(`${address}/passkey-policy`, async ({ request }) => {
+			if (!canAdminister) {
+				return failure(403, "Workspace administration is required");
+			}
+			const body = zUpdateWorkspacePasskeyPolicy.safeParse(await request.json());
+			if (!body.success) {
+				return failure(400, "A passkey policy is required");
+			}
+			policy = { ...policy, required: body.data.required };
+			return HttpResponse.json(policy);
+		}),
+	];
+}
+
 const workspaceProvider: Wire<WorkspaceLlmConnection> = {
 	id: 10,
 	slug: "orbit-ai",
@@ -604,6 +1087,57 @@ const workspaceProvider: Wire<WorkspaceLlmConnection> = {
 	createdAt: daysAgo(21),
 	purposes: ["PRACTICE_REVIEW", "CONVERSATION"],
 };
+
+function providerHandlers(canAdminister: boolean) {
+	let provider: Wire<WorkspaceLlmConnection> | undefined = workspaceProvider;
+	const address = `${ws}/llm/connections`;
+	return [
+		http.get(address, () =>
+			canAdminister
+				? HttpResponse.json(provider === undefined ? [] : [provider])
+				: failure(403, "Workspace administration is required"),
+		),
+		http.patch(`${address}/${workspaceProvider.id}`, async ({ request }) => {
+			if (!canAdminister) {
+				return failure(403, "Workspace administration is required");
+			}
+			if (provider === undefined) {
+				return failure(404, "Provider not found");
+			}
+			const body = zUpdateWorkspaceLlmConnectionRequest.safeParse(await request.json());
+			if (!body.success) {
+				return failure(400, "The provider settings are invalid");
+			}
+			provider = {
+				...provider,
+				displayName: body.data.displayName ?? provider.displayName,
+				enabled: body.data.enabled ?? provider.enabled,
+				hasApiKey:
+					body.data.clearApiKey !== true && (body.data.apiKey !== undefined || provider.hasApiKey),
+			};
+			return HttpResponse.json(provider);
+		}),
+		http.post(`${address}/${workspaceProvider.id}/probe`, () =>
+			canAdminister
+				? HttpResponse.json({
+						reachable: false,
+						modelCount: 0,
+						message: "Testing a provider requires a live connection.",
+					} satisfies WorkspaceLlmProbeResult)
+				: failure(403, "Workspace administration is required"),
+		),
+		http.delete(`${address}/${workspaceProvider.id}`, () => {
+			if (!canAdminister) {
+				return failure(403, "Workspace administration is required");
+			}
+			if (provider === undefined) {
+				return failure(404, "Provider not found");
+			}
+			provider = undefined;
+			return new HttpResponse(null, { status: 204 });
+		}),
+	];
+}
 
 const otherUses = [
 	{ jobType: "CONVERSATION_TURN", date: daysAgo(1), cents: 84, events: 9, calls: 11 },
@@ -685,21 +1219,16 @@ function usage(month: string, seminar = false): WorkspaceLlmUsageReport {
 	};
 }
 
-function seminarHandlers(reply: (value: JsonBodyType) => HttpResponse<JsonBodyType>) {
+function seminarHandlers(
+	reply: (value: JsonBodyType) => HttpResponse<JsonBodyType>,
+	canAdminister: boolean,
+	owner: boolean,
+) {
 	const reviewUsage = usage(currentMonth, true);
 	return [
-		http.get(seminarAddress, () =>
-			HttpResponse.json({
-				...seminarWorkspace,
-				practiceReviewEventEnabled: false,
-				practiceReviewRequestEnabled: true,
-				publicActivityEnabled: false,
-				teamMentorEnabled: false,
-				updatedAt: new Date(outlineSyncedAt),
-			} satisfies Workspace),
-		),
-		http.get(`${seminarAddress}/connections/catalog`, () =>
-			reply([
+		...outlineDisconnectHandlers(
+			seminarAddress,
+			[
 				{
 					nextAction: "SYNC",
 					managedAtProvider: false,
@@ -709,20 +1238,23 @@ function seminarHandlers(reply: (value: JsonBodyType) => HttpResponse<JsonBodyTy
 					displayName: "Outline",
 					kind: "OUTLINE",
 				},
-			] satisfies Wire<IntegrationCatalogEntry>[]),
+			],
+			[seminarConnection],
+			seminarConnection.id,
+			canAdminister,
 		),
-		http.get(`${seminarAddress}/connections`, () => reply([seminarConnection])),
-		http.get(`${seminarAddress}/connections/21/sync`, () =>
-			reply({
+		...connectionSyncHandlers(
+			seminarAddress,
+			{
 				...outlineSync,
 				connectionId: seminarConnection.id,
 				resourceCounts: { ...outlineSync.resourceCounts, total: seminarResources.length },
-			}),
+			},
+			canAdminister,
 		),
 		http.get(`${seminarAddress}/connections/21/sync/resources`, () => reply(seminarResources)),
-		http.get(`${seminarAddress}/connections/21/sync/jobs`, () => reply(emptyJobs)),
 		http.get(`${seminarAddress}/connections/21/provider-resource-cleanup`, () => reply(emptyJobs)),
-		http.get(`${seminarAddress}/outline/collections`, () => reply(seminarCollections)),
+		...outlineCollectionHandlers(seminarAddress, seminarCollections, canAdminister),
 		http.get(`${seminarAddress}/outline/collections/candidates`, () => reply([])),
 		http.get(`${seminarAddress}/connections/outline/api-key`, () =>
 			reply({
@@ -733,7 +1265,7 @@ function seminarHandlers(reply: (value: JsonBodyType) => HttpResponse<JsonBodyTy
 		),
 		http.get(`${seminarAddress}/notices`, () => reply([])),
 		http.get(`${seminarAddress}/failed-events`, () => reply({ content: [] })),
-		http.get(`${seminarAddress}/model-assignments`, () => reply(modelAssignments)),
+		...modelAssignmentHandlers(seminarAddress, canAdminister),
 		http.get(`${seminarAddress}/llm/available-models`, () => reply(availableModels)),
 		http.get(`${seminarAddress}/llm/settings`, () =>
 			reply({ ownProviderAllowed: false } satisfies WorkspaceLlmSettings),
@@ -748,16 +1280,15 @@ function seminarHandlers(reply: (value: JsonBodyType) => HttpResponse<JsonBodyTy
 		),
 		http.get(`${seminarAddress}/config-audit/count`, () => reply({ total: 0 })),
 		http.get(`${seminarAddress}/support-resources`, () => reply({} satisfies SupportResources)),
-		http.get(`${seminarAddress}/onboarding/settings`, () =>
-			reply({
-				enabled: false,
-				requiredConnectionIds: [],
-				revision: 1,
-			} satisfies WorkspaceOnboardingSettings),
+		...firstVisitHandlers(
+			seminarAddress,
+			seminarCourse.name,
+			[outlineOnboardingLink(seminarConnection.id, seminarCourse.name)],
+			canAdminister,
+			owner,
+			true,
 		),
-		http.get(`${seminarAddress}/onboarding/settings/links`, () =>
-			reply([outlineOnboardingLink(seminarConnection.id, seminarCourse.name)]),
-		),
+		http.get(`${seminarAddress}/repositories`, () => HttpResponse.json([])),
 		http.get(`${seminarAddress}/activity/hidden-contributors`, () => reply([])),
 		http.get(`${seminarAddress}/public-activity`, () =>
 			reply({
@@ -766,13 +1297,7 @@ function seminarHandlers(reply: (value: JsonBodyType) => HttpResponse<JsonBodyTy
 				contributorsWithoutAccount: false,
 			} satisfies PublicActivityWorkspaceSettings),
 		),
-		http.get(`${seminarAddress}/passkey-policy`, () =>
-			reply({
-				required: false,
-				assuranceEnforced: true,
-				instanceRequired: false,
-			} satisfies WorkspacePasskeyPolicy),
-		),
+		...passkeyPolicyHandlers(seminarAddress, canAdminister),
 		http.get(`${seminarAddress}/mcp-grants`, () => reply([])),
 		http.get(`${seminarAddress}/practices`, () =>
 			reply(
@@ -824,11 +1349,27 @@ function seminarHandlers(reply: (value: JsonBodyType) => HttpResponse<JsonBodyTy
 
 export function handlers(role: WorkspaceMembership["role"], instanceAdmin = false) {
 	const canAdminister = role !== "MEMBER" || instanceAdmin;
+	const owner = role === "OWNER";
+	let eventRows = [...failedEvents];
+	const orbit = workspaceLifecycle(ws, workspaceDetail, canAdminister);
+	const seminar = workspaceLifecycle(seminarAddress, seminarDetail, canAdminister);
+	let publicActivity: PublicActivityWorkspaceSettings = {
+		enabled: false,
+		allowSearchEngines: false,
+		contributorsWithoutAccount: false,
+	};
 	const reply = (value: JsonBodyType) =>
 		canAdminister ? HttpResponse.json(value) : HttpResponse.json(null, { status: 403 });
 	return [
-		...accountSettings,
-		...seminarHandlers(reply),
+		...accountSettings(),
+		http.get("http://api.test/api/workspaces", () =>
+			orbit.changed() || seminar.changed()
+				? HttpResponse.json([orbit.detail(), seminar.detail()])
+				: undefined,
+		),
+		...orbit.handlers,
+		...seminar.handlers,
+		...seminarHandlers(reply, canAdminister, owner),
 		http.get(harbourAddress, () =>
 			reply({
 				...harbourWorkspace,
@@ -858,52 +1399,73 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 				? HttpResponse.json({ allowed: true, etag: '"1"' } satisfies PublicActivityPolicy)
 				: HttpResponse.json(null, { status: 403 }),
 		),
-		http.get(`${ws}/connections/catalog`, () => reply(integrations)),
-		http.get(`${ws}/connections`, () => reply(connections)),
+		...outlineDisconnectHandlers(ws, integrations, connections, 3, canAdminister),
 		http.get(`${ws}/connections/1`, () => reply(githubConnection)),
-		http.get(`${ws}/connections/1/sync`, () => reply({ ...githubSync, lastJob: recentJobs[0] })),
-		http.get(`${ws}/connections/2/sync`, () => reply(slackSync)),
-		http.get(`${ws}/connections/3/sync`, () => reply(outlineSync)),
+		...connectionSyncHandlers(ws, githubSync, canAdminister, recentJobs),
+		...connectionSyncHandlers(ws, slackSync, canAdminister),
+		...connectionSyncHandlers(ws, outlineSync, canAdminister),
 		http.get(`${ws}/connections/1/sync/resources`, () => reply(resources)),
 		http.get(`${ws}/connections/2/sync/resources`, () => reply(channelResources)),
 		http.get(`${ws}/connections/3/sync/resources`, () => reply(outlineResources)),
-		http.get(`${ws}/connections/1/sync/jobs`, () =>
-			reply({ ...emptyJobs, content: recentJobs, totalElements: recentJobs.length, totalPages: 1 }),
-		),
-		http.get(`${ws}/connections/:id/sync/jobs`, () => reply(emptyJobs)),
 		http.get(`${ws}/connections/:id/provider-resource-cleanup`, () => reply(emptyJobs)),
 		http.get(`${ws}/notices`, () => reply(notices)),
 		http.get(`${ws}/failed-events`, ({ request }) => {
 			const provider = new URL(request.url).searchParams.get("provider");
-			const content = failedEvents.filter(
-				(event) => provider === null || event.provider === provider,
-			);
+			const content = eventRows.filter((event) => provider === null || event.provider === provider);
 			return reply({ content });
+		}),
+		http.post(`${ws}/failed-events/:id/replays`, ({ params }) => {
+			if (!canAdminister) {
+				return failure(403, "Workspace administration is required");
+			}
+			const event = eventRows.find(({ id }) => id === Number(params.id));
+			if (event === undefined) {
+				return failure(404, "Failed event not found");
+			}
+			eventRows = eventRows.filter(({ id }) => id !== event.id);
+			return HttpResponse.json({
+				...event,
+				replayedAt: NOW.toISOString(),
+				replayedBy: instanceAdmin ? story.people.ines.id : story.people.theo.id,
+			} satisfies Wire<FailedEvent>);
 		}),
 		http.get(`${ws}/repositories`, () => reply([...story.repositories])),
 		http.get(`${ws}/slack/scopes`, () => reply({ missingScopes: [] } satisfies SlackScopes)),
-		http.get(`${ws}/slack/channels`, () => reply(channels)),
+		...slackChannelHandlers(canAdminister, instanceAdmin),
 		http.get(`${ws}/slack/channels/candidates`, () => reply([])),
-		http.get(`${ws}/outline/collections`, () => reply(outlineCollections)),
+		...outlineCollectionHandlers(ws, outlineCollections, canAdminister),
 		http.get(`${ws}/outline/collections/candidates`, () => reply([])),
 		http.get(`${ws}/connections/outline/api-key`, () =>
 			reply({ accepted: true, name: "Orbit reading key", lastActiveAt: outlineSyncedAt }),
 		),
 		http.get(`${ws}/activity/hidden-contributors`, () => reply([])),
-		http.get(`${ws}/public-activity`, () =>
-			reply({
-				enabled: false,
-				allowSearchEngines: false,
-				contributorsWithoutAccount: false,
-			} satisfies PublicActivityWorkspaceSettings),
-		),
+		http.get(`${ws}/public-activity`, () => reply(publicActivity)),
+		http.patch(`${ws}/public-activity`, async ({ request }) => {
+			if (!canAdminister) {
+				return failure(403, "Workspace administration is required");
+			}
+			const body = zUpdateWorkspacePublicActivityRequest.safeParse(await request.json());
+			if (!body.success) {
+				return failure(400, "The public activity settings are invalid");
+			}
+			const enabled = body.data.publicActivityEnabled ?? publicActivity.enabled;
+			publicActivity = {
+				enabled,
+				allowSearchEngines:
+					enabled && (body.data.allowSearchEngines ?? publicActivity.allowSearchEngines),
+				contributorsWithoutAccount:
+					enabled &&
+					(body.data.contributorsWithoutAccount ?? publicActivity.contributorsWithoutAccount),
+			};
+			return HttpResponse.json(publicActivity);
+		}),
 		http.get(`${ws}/support-resources`, () => reply({} satisfies SupportResources)),
 		http.get(`${ws}/llm/settings`, () =>
 			reply({ ownProviderAllowed: true } satisfies WorkspaceLlmSettings),
 		),
-		http.get(`${ws}/model-assignments`, () => reply(modelAssignments)),
+		...modelAssignmentHandlers(ws, canAdminister),
 		http.get(`${ws}/llm/available-models`, () => reply(availableModels)),
-		http.get(`${ws}/llm/connections`, () => reply([workspaceProvider])),
+		...providerHandlers(canAdminister),
 		http.get(`${ws}/llm/models`, () => reply([])),
 		http.get(`${ws}/llm/usage`, ({ request }) =>
 			reply(usage(new URL(request.url).searchParams.get("month") ?? currentMonth)),
@@ -915,15 +1477,10 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 		http.get(`${ws}/config-audit/:id`, ({ params }) =>
 			params.id === "1" ? reply(auditEntry) : HttpResponse.json(null, { status: 404 }),
 		),
-		http.get(`${ws}/onboarding/settings`, () =>
-			reply({
-				enabled: false,
-				requiredConnectionIds: [],
-				revision: 1,
-			} satisfies WorkspaceOnboardingSettings),
-		),
-		http.get(`${ws}/onboarding/settings/links`, () =>
-			reply([
+		...firstVisitHandlers(
+			ws,
+			orbitCourse.name,
+			[
 				{
 					connectionId: 2,
 					displayName: "Slack",
@@ -934,15 +1491,11 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 					required: false,
 				} satisfies WorkspaceOnboardingLink,
 				outlineOnboardingLink(3, orbitCourse.name),
-			]),
+			],
+			canAdminister,
+			owner,
 		),
-		http.get(`${ws}/passkey-policy`, () =>
-			reply({
-				required: false,
-				assuranceEnforced: true,
-				instanceRequired: false,
-			} satisfies WorkspacePasskeyPolicy),
-		),
+		...passkeyPolicyHandlers(ws, canAdminister),
 		http.get(`${ws}/mcp-grants`, () => reply([])),
 	];
 }
