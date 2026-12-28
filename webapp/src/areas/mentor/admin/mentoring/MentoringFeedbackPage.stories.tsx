@@ -31,9 +31,6 @@ const summary: MentoringDeliverySummary = {
 			{ stage: "PREPARED", pieces: 21 },
 			{ stage: "SENT", pieces: 14 },
 			{ stage: "WITHHELD", pieces: 7 },
-			{ stage: "SEEN", pieces: 8 },
-			{ stage: "ANSWERED", pieces: 5 },
-			{ stage: "ADDRESSED" },
 		],
 		withholdingReasons: [],
 	},
@@ -44,9 +41,6 @@ const summary: MentoringDeliverySummary = {
 			{ stage: "PREPARED", pieces: 17 },
 			{ stage: "SENT", pieces: 12 },
 			{ stage: "WITHHELD", pieces: 5 },
-			{ stage: "SEEN", pieces: 7 },
-			{ stage: "ANSWERED" },
-			{ stage: "ADDRESSED" },
 		],
 		withholdingReasons: [],
 	},
@@ -106,7 +100,12 @@ export const RefusedConnection = meta.story({
 			summary: {
 				...summary,
 				openFailures: [
-					{ reason: "DELIVERY_FAILED", description: "GitHub refused the connection", count: 1 },
+					{
+						reason: "DELIVERY_FAILED",
+						description: "GitHub refused the connection",
+						count: 1,
+						oldestFailure: daysBefore(8),
+					},
 				],
 			},
 		},

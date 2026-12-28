@@ -17,10 +17,7 @@ record MentoringFeedbackPeriod(
     enum Stage {
         PREPARED,
         SENT,
-        WITHHELD,
-        SEEN,
-        ANSWERED,
-        ADDRESSED
+        WITHHELD
     }
 
     @Schema(name = "MentoringFeedbackStageCount")

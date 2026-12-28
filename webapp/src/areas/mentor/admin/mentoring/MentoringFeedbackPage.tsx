@@ -129,7 +129,6 @@ export function MentoringFeedbackPage({
 				{defaults.status === "ready" && <WorkspaceDefault {...defaults} />}
 				{exceptions}
 			</Section>
-			{deliveryAvailable && deliveryBreakdown}
 			<Section
 				title="Delivery"
 				description={
@@ -149,7 +148,10 @@ export function MentoringFeedbackPage({
 									<Item key={cause.reason} variant="row" role="listitem">
 										<ItemContent>
 											<ItemTitle>{cause.description}</ItemTitle>
-											<ItemDescription>{formatNumber(cause.count)} to check</ItemDescription>
+											<ItemDescription>
+												{formatNumber(cause.count)} to check · Oldest{" "}
+												<RelativeTime value={cause.oldestFailure} />
+											</ItemDescription>
 										</ItemContent>
 										<ItemActions>{repairFor(cause.reason)}</ItemActions>
 									</Item>
@@ -226,6 +228,7 @@ export function MentoringFeedbackPage({
 					</>
 				)}
 			</Section>
+			{deliveryAvailable && deliveryBreakdown}
 			{deliveryAvailable && summary.status === "ready" && (
 				<PrivateFeedbackActivity
 					current={summary.summary.current}

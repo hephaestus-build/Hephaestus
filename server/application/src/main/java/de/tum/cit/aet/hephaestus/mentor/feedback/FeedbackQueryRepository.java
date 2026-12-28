@@ -187,20 +187,10 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
                COUNT(DISTINCT f.person_account_id) FILTER (WHERE reached) AS recipients,
                COUNT(DISTINCT f.person_account_id) FILTER (WHERE NOT reached) AS others
         FROM feedback f
-        LEFT JOIN LATERAL (
-          SELECT response.answered_at, response.resolution
-          FROM feedback_response response
-          WHERE response.workspace_id = f.workspace_id AND response.feedback_id = f.id
-          ORDER BY response.created_at DESC, response.id DESC
-          LIMIT 1
-        ) answer ON true
         CROSS JOIN LATERAL (VALUES
           ('PREPARED', true),
-          ('SENT', f.delivered_at IS NOT NULL),
-          ('WITHHELD', f.delivered_at IS NULL AND f.state IN ('WITHHELD','FAILED')),
-          ('SEEN', f.seen_at IS NOT NULL),
-          ('ANSWERED', answer.answered_at IS NOT NULL),
-          ('ADDRESSED', COALESCE(answer.resolution = 'ADDRESSED', false))
+          ('SENT', f.delivered_at IS NOT NULL AND f.delivered_at < :to),
+          ('WITHHELD', f.delivered_at IS NULL AND f.state IN ('WITHHELD','FAILED'))
         ) stages(stage, reached)
         WHERE\s""" + PRIVATE_FEEDBACK_PERIOD + """
         GROUP BY stage
@@ -249,7 +239,11 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
               WHEN cp.state = 'POSTED' THEN 'POSTED'
               ELSE 'PENDING'
             END AS comment_state,
-            cp.posted_at, COALESCE(cp.write_started_at, c.created_at) AS attempted_at
+            cp.posted_at, COALESCE(cp.write_started_at, c.created_at) AS attempted_at,
+            CASE WHEN COALESCE(f.withdrawn,false) AND c.removal_asked_at IS NOT NULL
+                 THEN c.removal_asked_at
+                 ELSE COALESCE(cp.write_started_at, c.created_at)
+            END AS failed_at
           FROM located f JOIN feedback_copy c ON c.feedback_id = f.id AND c.workspace_id = f.workspace_id
           JOIN LATERAL public.comment_receipts(c.workspace_id, ARRAY[c.id]) cp ON cp.owner_id = f.id
           WHERE f.destination = 'ON_WORK' AND c.kind <> 'CHAT_TURN'
@@ -290,16 +284,20 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
             @Param("failed") boolean failed);
 
     @Query(value = WORK_COMMENTS + """
-        SELECT count(*) AS count, concat(location, '/', comment_state) AS reason
+        SELECT count(*) AS count, concat(location, '/', comment_state) AS reason, min(failed_at) AS "oldestFailure"
         FROM comments
         WHERE\s""" + OPEN_COMMENT_FAILURE + "\n" + """
         GROUP BY reason
         ORDER BY count DESC, reason
         """, nativeQuery = true)
-    List<CountRow> openDeliveryFailures(
+    List<DeliveryFailure> openDeliveryFailures(
             @Param("workspaceId") long workspaceId,
             @Param("readableTeams") String readableTeams,
             @Param("endedReviews") String endedReviews);
+
+    interface DeliveryFailure extends CountRow {
+        Instant getOldestFailure();
+    }
 
     interface WorkComment {
         UUID getCopyId();

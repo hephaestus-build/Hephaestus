@@ -75,7 +75,10 @@ function ChatRoute() {
 		? (channels.data?.filter((channel) => channel.consentState === "ACTIVE").length ?? 0)
 		: 0;
 	const collectionCount = hasOutline
-		? (collections.data?.filter((collection) => collection.state !== "DELETED").length ?? 0)
+		? (collections.data?.filter((collection) => collection.state === "ENABLED").length ?? 0)
+		: 0;
+	const pausedCollections = hasOutline
+		? (collections.data?.filter((collection) => collection.state === "PAUSED").length ?? 0)
 		: 0;
 
 	return (
@@ -114,6 +117,7 @@ function ChatRoute() {
 									<>
 										{formatNumber(repositoryCount)} repositories, {formatNumber(channelCount)}{" "}
 										channels, {formatNumber(collectionCount)} collections
+										{pausedCollections > 0 && ` · ${formatNumber(pausedCollections)} paused`}
 										{collectionCount > 0 && (
 											<span className="block">
 												Members can receive content from mirrored collections they cannot open in

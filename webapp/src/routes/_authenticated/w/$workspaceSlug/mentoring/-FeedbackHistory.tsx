@@ -14,6 +14,7 @@ import { useReviewTabCounts } from "@/areas/reviews/hooks/use-review-tab-counts"
 import { useScopeRecordFilter } from "@/areas/reviews/hooks/use-scope-record-filter";
 import { Section } from "@/components/patterns/page/Section";
 import { InlineLink } from "@/components/ui/inline-link";
+import { utcDayWindow } from "@/lib/date-range-search";
 import { formatNumber } from "@/lib/numbers";
 import { useSearchState } from "@/lib/search-params";
 import { pagedListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
@@ -36,7 +37,7 @@ export function FeedbackHistory({
 	const counts = useReviewTabCounts(workspaceSlug, scope);
 	const options = listReviewFeedbackInfiniteOptions({
 		path: { workspaceSlug },
-		query: feedbackQuery(search, REVIEW_PAGE_SIZE),
+		query: { ...feedbackQuery(search, REVIEW_PAGE_SIZE), ...utcDayWindow(search) },
 	});
 	const feedback = useInfiniteQuery({ ...options, ...offsetPageParams });
 	const paused = usePausedNextPage(options.queryKey, feedback.fetchStatus);

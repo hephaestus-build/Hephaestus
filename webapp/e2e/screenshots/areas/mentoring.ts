@@ -14,7 +14,11 @@ import type {
 } from "@/api/types.gen";
 import { usageReport } from "@/areas/ai-models/admin/usage/fixtures";
 import { TIMELINES } from "@/areas/mentor/admin/plans/fixtures";
-import { failedFeedbackDetail } from "@/areas/reviews/admin/practice-reviews/fixtures";
+import {
+	deliveredFeedbackDetail,
+	failedFeedbackDetail,
+	practiceReviewOverview,
+} from "@/areas/reviews/admin/practice-reviews/fixtures";
 import type { Wire } from "@/lib/dates";
 
 import { daysAgo, NOW, story, WORKSPACE } from "#screenshot-story";
@@ -46,11 +50,38 @@ const plans: Wire<MentoringPlanSummary>[] = [
 export const comment: Wire<MentoringComment> = {
 	id: "8448c76b-3ebd-46c1-8ea4-b5ebbe9709b1",
 	reviewId: "1193d09f-e7ea-4a05-a3e0-e3b91cfb6290",
-	item: story.work.paging,
+	item: { ...story.work.paging, id: "219" },
 	feedbackId: "a1bdeaea-1c43-4653-9eb3-10a37b0be456",
 	attemptedAt: daysAgo(8),
 	state: "FAILED",
 };
+const postedComment: Wire<MentoringComment> = {
+	id: "8448c76b-3ebd-46c1-8ea4-b5ebbe9709b2",
+	reviewId: "1193d09f-e7ea-4a05-a3e0-e3b91cfb6291",
+	item: { ...story.work.metrics, id: "223" },
+	feedbackId: "a1bdeaea-1c43-4653-9eb3-10a37b0be457",
+	attemptedAt: daysAgo(2),
+	postedAt: daysAgo(2),
+	state: "POSTED",
+};
+
+const publicRecords = [
+	{
+		...failedFeedbackDetail,
+		id: comment.feedbackId,
+		reviewId: comment.reviewId,
+		item: comment.item,
+		createdAt: comment.attemptedAt,
+	},
+	{
+		...deliveredFeedbackDetail,
+		id: postedComment.feedbackId,
+		reviewId: postedComment.reviewId,
+		item: postedComment.item,
+		createdAt: postedComment.attemptedAt,
+	},
+];
+
 export const summary: Wire<MentoringDeliverySummary> = {
 	current: {
 		from: daysAgo(7),
@@ -59,9 +90,6 @@ export const summary: Wire<MentoringDeliverySummary> = {
 			{ stage: "PREPARED", pieces: 21 },
 			{ stage: "SENT", pieces: 14 },
 			{ stage: "WITHHELD", pieces: 7 },
-			{ stage: "SEEN", pieces: 8 },
-			{ stage: "ANSWERED", pieces: 5 },
-			{ stage: "ADDRESSED" },
 		],
 		withholdingReasons: [],
 	},
@@ -72,13 +100,17 @@ export const summary: Wire<MentoringDeliverySummary> = {
 			{ stage: "PREPARED", pieces: 17 },
 			{ stage: "SENT", pieces: 12 },
 			{ stage: "WITHHELD", pieces: 5 },
-			{ stage: "SEEN", pieces: 7 },
-			{ stage: "ANSWERED" },
-			{ stage: "ADDRESSED" },
 		],
 		withholdingReasons: [],
 	},
-	openFailures: [{ reason: "GITHUB/FAILED", description: "Comment delivery failed", count: 1 }],
+	openFailures: [
+		{
+			reason: "GITHUB/FAILED",
+			description: "Comment delivery failed",
+			count: 1,
+			oldestFailure: daysAgo(8),
+		},
+	],
 };
 const models: ModelAssignment[] = [
 	{
@@ -156,30 +188,58 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 		http.get(`${reviews}/delivery-summary`, () =>
 			canReadDelivery ? HttpResponse.json(summary) : new HttpResponse(null, { status: 403 }),
 		),
-		http.get(`${reviews}/comments`, () =>
-			canReadDelivery
-				? HttpResponse.json({
-						content: [comment],
-						page: 0,
-						size: 25,
-						totalElements: 1,
-						totalPages: 1,
-					})
-				: new HttpResponse(null, { status: 403 }),
+		http.get(`${reviews}/comments`, ({ request }) => {
+			if (!canReadDelivery) return new HttpResponse(null, { status: 403 });
+			const failed = new URL(request.url).searchParams.get("failed") === "true";
+			const content = failed ? [comment] : [comment, postedComment];
+			return HttpResponse.json({
+				content,
+				page: 0,
+				size: 25,
+				totalElements: content.length,
+				totalPages: 1,
+			});
+		}),
+		http.get(reviews, ({ request }) => {
+			if (!canReadDelivery) return new HttpResponse(null, { status: 403 });
+			const states = new URL(request.url).searchParams
+				.getAll("state")
+				.flatMap((state) => state.split(","));
+			const content = publicRecords.filter(
+				(row) => states.length === 0 || states.includes(row.state),
+			);
+			return HttpResponse.json({
+				content,
+				page: 0,
+				size: 25,
+				totalElements: content.length,
+				totalPages: 1,
+			});
+		}),
+		http.get(`${reviews}/locations`, ({ request }) => {
+			const state = new URL(request.url).searchParams.get("state");
+			return HttpResponse.json(
+				state === "DELIVERED" || state === "FAILED"
+					? [{ reason: "GITHUB", description: "GitHub", count: 1 }]
+					: [],
+			);
+		}),
+		http.get(`${reviews}/reasons`, () => HttpResponse.json([])),
+		http.get(`${base}/practices/reviews/overview`, () => HttpResponse.json(practiceReviewOverview)),
+		http.get(`${base}/practices/reviews/tab-counts`, () =>
+			HttpResponse.json({ reviews: 7, results: 14, problems: 5, feedback: publicRecords.length }),
 		),
-		http.get(`${reviews}/${comment.feedbackId}`, () =>
-			canReadDelivery
-				? HttpResponse.json({
-						...failedFeedbackDetail,
-						id: comment.feedbackId,
-						reviewId: comment.reviewId,
-						item: comment.item,
-						copies: failedFeedbackDetail.copies
-							.slice(0, 1)
-							.map((copy) => ({ ...copy, id: comment.id })),
-					})
-				: new HttpResponse(null, { status: 403 }),
-		),
+		http.get(`${reviews}/:feedbackId`, ({ params }) => {
+			const index = publicRecords.findIndex((row) => row.id === params.feedbackId);
+			const row = publicRecords[index];
+			const copy = [comment, postedComment][index];
+			if (!canReadDelivery) return new HttpResponse(null, { status: 403 });
+			if (!row || !copy) return new HttpResponse(null, { status: 404 });
+			return HttpResponse.json({
+				...row,
+				copies: row.copies.slice(0, 1).map((stored) => ({ ...stored, id: copy.id })),
+			});
+		}),
 		http.get(`${base}/repositories`, () => HttpResponse.json(story.repositories)),
 		http.get(`${base}/model-assignments`, () => HttpResponse.json(models)),
 		http.get(`${base}/llm/usage`, ({ request }) =>

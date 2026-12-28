@@ -1,7 +1,8 @@
-import { useQueries } from "@tanstack/react-query";
+import { useQueries, type UseQueryResult } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
 import { getLlmUsageReportOptions } from "@/api/@tanstack/react-query.gen";
+import type { WorkspaceLlmUsageReport } from "@/api/types.gen";
 import {
 	addMonths,
 	currentMonthUtc,
@@ -19,7 +20,7 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/components/ui/table";
-import { formatNumber } from "@/lib/numbers";
+import { formatCostUsd } from "@/lib/money";
 
 export function ChatUsage({ workspaceSlug }: { workspaceSlug: string }) {
 	const current = currentMonthUtc();
@@ -31,27 +32,21 @@ export function ChatUsage({ workspaceSlug }: { workspaceSlug: string }) {
 	});
 	return (
 		<Section
-			title="Chat use"
-			description="Model usage for workspace conversation attempts by month. One attempt can call a model several times."
+			title="Chat model spend"
+			description="Recorded model spend for workspace conversations, by month."
 		>
-			<Table aria-label="Workspace conversation usage">
+			<Table aria-label="Workspace conversation spend">
 				<TableHeader>
 					<TableRow>
 						<TableHead scope="col">Month</TableHead>
 						<TableHead scope="col" className="text-right">
-							Attempts
-						</TableHead>
-						<TableHead scope="col" className="text-right">
-							Model calls
+							Cost
 						</TableHead>
 					</TableRow>
 				</TableHeader>
 				<TableBody>
 					{reports.map((report, index) => {
 						const month = months[index] ?? current;
-						const conversation = report.data?.byJobType.find(
-							({ jobType }) => jobType === "CONVERSATION_TURN",
-						);
 						return (
 							<TableRow key={month}>
 								<TableHead scope="row">
@@ -67,40 +62,53 @@ export function ChatUsage({ workspaceSlug }: { workspaceSlug: string }) {
 										{formatMonthLabel(month)}
 									</InlineLink>
 								</TableHead>
-								{report.isError ? (
-									<TableCell colSpan={2}>
-										<QueryErrorAlert
-											title="We could not load chat use"
-											error={report.error}
-											pending={report.isFetching}
-											onRetry={() => {
-												void report.refetch();
-											}}
-										/>
-									</TableCell>
-								) : report.isPending ? (
-									<TableCell colSpan={2}>
-										<Skeleton className="h-5 w-28 max-w-full" />
-									</TableCell>
-								) : conversation === undefined ? (
-									<TableCell colSpan={2} className="text-right text-muted-foreground">
-										No usage recorded
-									</TableCell>
-								) : (
-									<>
-										<TableCell className="text-right tabular-nums">
-											{formatNumber(conversation.events)}
-										</TableCell>
-										<TableCell className="text-right tabular-nums">
-											{formatNumber(conversation.totalCalls)}
-										</TableCell>
-									</>
-								)}
+								<ChatSpend report={report} />
 							</TableRow>
 						);
 					})}
 				</TableBody>
 			</Table>
 		</Section>
+	);
+}
+
+function ChatSpend({ report }: { report: UseQueryResult<WorkspaceLlmUsageReport> }) {
+	if (report.isError) {
+		return (
+			<TableCell>
+				<QueryErrorAlert
+					title="We could not load chat use"
+					error={report.error}
+					pending={report.isFetching}
+					onRetry={() => {
+						void report.refetch();
+					}}
+				/>
+			</TableCell>
+		);
+	}
+	if (report.isPending) {
+		return (
+			<TableCell>
+				<Skeleton className="ms-auto h-5 w-28 max-w-full" />
+			</TableCell>
+		);
+	}
+	const conversation = report.data.byJobType.find(({ jobType }) => jobType === "CONVERSATION_TURN");
+	return (
+		<TableCell className="text-right tabular-nums">
+			{conversation === undefined ? (
+				<span className="text-muted-foreground">No usage recorded</span>
+			) : (
+				<>
+					{formatCostUsd(conversation.instanceTotalCostUsd + conversation.ownProviderTotalCostUsd)}
+					{conversation.unpricedEventCount > 0 && (
+						<span className="block text-xs text-muted-foreground">
+							Some model calls have no price
+						</span>
+					)}
+				</>
+			)}
+		</TableCell>
 	);
 }

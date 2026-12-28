@@ -28,8 +28,11 @@ import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.sql.Timestamp;
 import java.time.Clock;
+import java.time.DayOfWeek;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+import java.time.temporal.TemporalAdjusters;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -717,13 +720,17 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
     }
 
     private Feedback privatePiece(long accountId, FeedbackState state) {
-        var yesterday = clock.instant().truncatedTo(ChronoUnit.DAYS).minus(1, ChronoUnit.DAYS);
-        var piece =
-                piece(FeedbackDestination.PRACTICE_PAGE, state, state == FeedbackState.DELIVERED ? yesterday : null);
+        var lastWeek = clock.instant()
+                .atOffset(ZoneOffset.UTC)
+                .truncatedTo(ChronoUnit.DAYS)
+                .with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+                .minusDays(1)
+                .toInstant();
+        var piece = piece(FeedbackDestination.PRACTICE_PAGE, state, state == FeedbackState.DELIVERED ? lastWeek : null);
         jdbc.update(
                 "UPDATE feedback SET person_account_id=?, created_at=? WHERE workspace_id=? AND id=?",
                 accountId,
-                Timestamp.from(yesterday),
+                Timestamp.from(lastWeek),
                 workspace.getId(),
                 piece.getId());
         return piece;

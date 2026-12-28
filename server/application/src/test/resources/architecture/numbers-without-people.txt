@@ -213,6 +213,7 @@ LlmUsageByJobTypeDTO.unpricedEventCount
 McpAuthorizationController.token()  # opaque: an OAuth token response
 McpMetadataController.authorizationServer()  # opaque: OAuth metadata
 McpMetadataController.protectedResource()  # opaque: OAuth metadata
+MentoringDeliveryFailure.count  # public comment failures
 MentoringPlanDTO.publishedVersion
 MentoringPlanDTO.revision
 MentoringPlanPreviewDTO.revision

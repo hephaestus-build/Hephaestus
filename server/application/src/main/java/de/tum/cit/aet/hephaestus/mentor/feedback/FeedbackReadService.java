@@ -19,9 +19,11 @@ import de.tum.cit.aet.hephaestus.reviews.review.TeamContentReader;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReasonCountDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import java.time.Clock;
+import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+import java.time.temporal.TemporalAdjusters;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
@@ -68,6 +70,7 @@ public class FeedbackReadService {
         var to = clock.instant()
                 .atOffset(ZoneOffset.UTC)
                 .truncatedTo(ChronoUnit.DAYS)
+                .with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
                 .toInstant();
         var from = to.minus(7, ChronoUnit.DAYS);
         var content = teamContent.read(workspaceId);
@@ -75,8 +78,11 @@ public class FeedbackReadService {
                 queries
                         .openDeliveryFailures(workspaceId, content.teamsParameter(), content.endedReviewsParameter())
                         .stream()
-                        .map(row ->
-                                new ReasonCountDTO(row.getReason(), deliveryProblem(row.getReason()), row.getCount()))
+                        .map(row -> new MentoringDeliveryFailure(
+                                row.getReason(),
+                                deliveryProblem(row.getReason()),
+                                row.getCount(),
+                                row.getOldestFailure()))
                         .toList();
         return new MentoringDeliverySummary(
                 privateFeedbackPeriod(workspaceId, from, to),
@@ -92,7 +98,9 @@ public class FeedbackReadService {
                 .toList();
         var reasons = queries.privateFeedbackReasons(workspaceId, from, to);
         // Keep the entire private split out if any reason could point to a small group of recipients.
-        var breakdown = reasons.size() < 2 || reasons.stream().anyMatch(row -> !SmallCounts.enough(row.getRecipients()))
+        var breakdown = shownPrivateStage(stages.get(MentoringFeedbackPeriod.Stage.WITHHELD)) == null
+                        || reasons.size() < 2
+                        || reasons.stream().anyMatch(row -> !SmallCounts.enough(row.getRecipients()))
                 ? List.<ReasonCountDTO>of()
                 : reasons.stream()
                         .map(row -> new ReasonCountDTO(row.getReason(), description(row.getReason()), row.getCount()))
@@ -101,7 +109,7 @@ public class FeedbackReadService {
     }
 
     private static @Nullable Long shownPrivateStage(@Nullable FeedbackQueryRepository.PrivateStage stage) {
-        if (stage == null || stage.getPieces() == 0) return 0L;
+        if (stage == null) return 0L;
         return SmallCounts.enough(stage.getRecipients())
                         && (stage.getStage() == MentoringFeedbackPeriod.Stage.PREPARED
                                 || SmallCounts.enough(stage.getOthers()))

@@ -4,7 +4,7 @@ import { countReviewFeedbackByLocationOptions } from "@/api/@tanstack/react-quer
 import type { FeedbackState, ReasonCount } from "@/api/types.gen";
 import { DeliveryBreakdownCard } from "@/areas/reviews/admin/practice-reviews/DeliveryBreakdownCard";
 import { deliveryFailures } from "@/areas/reviews/admin/practice-reviews/overview-counts";
-import { rangeScope } from "@/areas/reviews/admin/practice-reviews/review-outcomes";
+import { rangeScope, scopeSearch } from "@/areas/reviews/admin/practice-reviews/review-outcomes";
 import {
 	ALL_TIME,
 	REVIEW_RANGE_DEFS,
@@ -12,6 +12,8 @@ import {
 	type ReviewRange,
 	reviewRangeStart,
 } from "@/areas/reviews/admin/practice-reviews/review-range";
+import { type ReviewScope } from "@/areas/reviews/admin/practice-reviews/review-scope";
+import { scopeQuery } from "@/areas/reviews/admin/practice-reviews/review-search";
 import type { ReviewOverviewState } from "@/areas/reviews/admin/practice-reviews/review-states";
 import {
 	useDeliveryBreakdown,
@@ -29,23 +31,31 @@ import { useSearchState } from "@/lib/search-params";
 export function DeliveryBreakdown({
 	workspaceSlug,
 	range,
+	feedbackScope,
 }: {
 	workspaceSlug: string;
 	range: ReviewRange;
+	feedbackScope: ReviewScope;
 }) {
 	const setSearch = useSearchState();
 	const now = useNow();
 	const from = range === ALL_TIME ? undefined : reviewRangeStart(now, range);
-	const scope = from === undefined ? {} : rangeScope(from, now);
+	const scope = { ...(from === undefined ? {} : rangeScope(from, now)), feedbackScope };
 	const overview = usePracticeReviewOverview(workspaceSlug, from);
 	useSettleWhenReviewsFinish(workspaceSlug, overview);
 	const { delivered, withheld } = useDeliveryBreakdown(workspaceSlug, scope, overview);
-	const days = utcDayWindow(scope);
+	const search = scopeSearch(scope);
+	const scoped = {
+		...scopeQuery(search),
+		...utcDayWindow(scope),
+		itemId: search.itemId,
+		itemKind: search.itemKind,
+	};
 	const counts = useQueries({
 		queries: PUBLIC_STATES.map((state) =>
 			countReviewFeedbackByLocationOptions({
 				path: { workspaceSlug },
-				query: { ...days, state: [state] },
+				query: { ...scoped, state: [state] },
 			}),
 		),
 	});
@@ -77,7 +87,11 @@ export function DeliveryBreakdown({
 	}
 
 	return (
-		<Section title="Delivery breakdown" id="delivery-breakdown">
+		<Section
+			title="Delivery breakdown"
+			id="delivery-breakdown"
+			description="Feedback on the work, by place and reason."
+		>
 			<RangeControls
 				options={REVIEW_RANGE_OPTIONS}
 				range={range}

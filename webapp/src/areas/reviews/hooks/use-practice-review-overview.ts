@@ -14,9 +14,13 @@ import type {
 	DeliveredByLocationState,
 	WithheldByReasonState,
 } from "@/areas/reviews/admin/practice-reviews/DeliveryBreakdownCard";
-import type { OutcomeScope } from "@/areas/reviews/admin/practice-reviews/review-outcomes";
+import {
+	type OutcomeScope,
+	scopeSearch,
+} from "@/areas/reviews/admin/practice-reviews/review-outcomes";
 import { QUEUE_POLL_MS, queueActive } from "@/areas/reviews/admin/practice-reviews/review-queue";
 import { ACTIVE_REVIEW_POLL_MS } from "@/areas/reviews/admin/practice-reviews/review-search";
+import { scopeQuery } from "@/areas/reviews/admin/practice-reviews/review-search";
 import type { ReviewOverviewState } from "@/areas/reviews/admin/practice-reviews/review-states";
 import type { ReviewQueueState } from "@/areas/reviews/admin/practice-reviews/ReviewQueueNow";
 import type { ReviewTimingState } from "@/areas/reviews/admin/practice-reviews/ReviewTimeCard";
@@ -113,7 +117,13 @@ export function useDeliveryBreakdown(
 ): DeliveryBreakdownReads {
 	const path = { workspaceSlug };
 	// The same UTC days as the tiles count.
-	const days = utcDayWindow(scope);
+	const search = scopeSearch(scope);
+	const scoped = {
+		...scopeQuery(search),
+		...utcDayWindow(scope),
+		itemId: search.itemId,
+		itemKind: search.itemKind,
+	};
 	const live = {
 		placeholderData: keepSameSubject({ workspaceSlug }),
 		refetchInterval:
@@ -124,21 +134,21 @@ export function useDeliveryBreakdown(
 	const deliveredQuery = useQuery({
 		...countReviewFeedbackByLocationOptions({
 			path,
-			query: { ...days, state: [...DELIVERED_STATES] },
+			query: { ...scoped, state: [...DELIVERED_STATES] },
 		}),
 		...live,
 	});
 	const partlyDeliveredQuery = useQuery({
 		...countReviewFeedbackByLocationOptions({
 			path,
-			query: { ...days, partlyDelivered: true },
+			query: { ...scoped, partlyDelivered: true },
 		}),
 		...live,
 	});
 	const withheldQuery = useQuery({
 		...countReviewFeedbackByReasonOptions({
 			path,
-			query: { ...days, state: ["WITHHELD"] },
+			query: { ...scoped, state: ["WITHHELD"] },
 		}),
 		...live,
 	});

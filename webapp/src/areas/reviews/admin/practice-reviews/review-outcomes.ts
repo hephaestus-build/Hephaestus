@@ -51,6 +51,7 @@ export interface OutcomeSlot {
  * built without one names no list, and reads as words only.
  */
 export interface OutcomeScope {
+	feedbackScope?: Partial<FeedbackSearch>;
 	from?: string;
 	to?: string;
 	practiceSlug?: string;
@@ -249,13 +250,13 @@ export function rangeScope(from: Date, nowMs: number): OutcomeScope {
 	return { from: toUtcDayParam(from), to: toUtcDayParam(new Date(nowMs)) };
 }
 
-export function scopeSearch(
-	scope: OutcomeScope,
-): Pick<FeedbackSearch, "from" | "to" | "practiceSlug"> {
+export function scopeSearch(scope: OutcomeScope): Partial<FeedbackSearch> {
 	return {
+		...scope.feedbackScope,
 		from: scope.from,
 		to: scope.to,
-		practiceSlug: scope.practiceSlug === undefined ? undefined : [scope.practiceSlug],
+		practiceSlug:
+			scope.practiceSlug === undefined ? scope.feedbackScope?.practiceSlug : [scope.practiceSlug],
 	};
 }
 

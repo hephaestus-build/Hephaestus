@@ -15,9 +15,6 @@ const meta = preview.meta({
 				{ stage: "PREPARED", pieces: 21 },
 				{ stage: "SENT", pieces: 14 },
 				{ stage: "WITHHELD", pieces: 7 },
-				{ stage: "SEEN", pieces: 8 },
-				{ stage: "ANSWERED", pieces: 5 },
-				{ stage: "ADDRESSED" },
 			],
 			withholdingReasons: [],
 		},
@@ -27,10 +24,7 @@ const meta = preview.meta({
 			stages: [
 				{ stage: "PREPARED", pieces: 17 },
 				{ stage: "SENT", pieces: 12 },
-				{ stage: "WITHHELD", pieces: 5 },
-				{ stage: "SEEN", pieces: 7 },
-				{ stage: "ANSWERED" },
-				{ stage: "ADDRESSED" },
+				{ stage: "WITHHELD" },
 			],
 			withholdingReasons: [],
 		},
@@ -44,7 +38,7 @@ export const TwoWeeks = meta.story({
 		);
 		const sent = within(table.getByRole("row", { name: /Sent 14 12/u }));
 		await expect(sent.getByRole("cell", { name: "14" })).toBeVisible();
-		const answered = within(table.getByRole("row", { name: /^Answered/u }));
-		await expect(answered.getByText("Count withheld")).toBeInTheDocument();
+		const withheld = within(table.getByRole("row", { name: /^Withheld or failed/u }));
+		await expect(withheld.getByText("Count withheld")).toBeInTheDocument();
 	},
 });

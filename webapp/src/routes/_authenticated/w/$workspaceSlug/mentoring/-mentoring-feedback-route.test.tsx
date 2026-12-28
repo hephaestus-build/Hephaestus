@@ -35,7 +35,14 @@ function serveFeedback() {
 			stages: [{ stage: "SENT", pieces: 10 }, { stage: "WITHHELD" }],
 			withholdingReasons: [],
 		},
-		openFailures: [{ count: 2, description: "Comment delivery failed", reason: "DELIVERY_FAILED" }],
+		openFailures: [
+			{
+				count: 2,
+				description: "Comment delivery failed",
+				reason: "DELIVERY_FAILED",
+				oldestFailure: "2026-10-10T00:00:00Z",
+			},
+		],
 	};
 	const commentFilters: (string | null)[] = [];
 	server.use(

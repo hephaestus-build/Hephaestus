@@ -19,6 +19,7 @@ import {
 	practiceReviewsSearchSchema,
 	parsePracticeReviewLevels,
 } from "@/areas/reviews/admin/practice-reviews/review-levels";
+import { readScope } from "@/areas/reviews/admin/practice-reviews/review-scope";
 import { feedbackSearchSchema } from "@/areas/reviews/admin/practice-reviews/review-search";
 import { detailStackKey } from "@/components/patterns/details/drawer/detail-stack";
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
@@ -156,7 +157,13 @@ function FeedbackRoute() {
 				}))}
 				exceptions={practiceLinks}
 				deliveryBreakdown={
-					readDelivery && <DeliveryBreakdown workspaceSlug={workspaceSlug} range={search.range} />
+					readDelivery && (
+						<DeliveryBreakdown
+							workspaceSlug={workspaceSlug}
+							range={search.range}
+							feedbackScope={readScope(search)}
+						/>
+					)
 				}
 				history={readDelivery && <FeedbackHistory workspaceSlug={workspaceSlug} search={search} />}
 				pending={update.isPending}

@@ -15,9 +15,6 @@ const STAGE_LABELS = {
 	PREPARED: "Prepared",
 	SENT: "Sent",
 	WITHHELD: "Withheld or failed",
-	SEEN: "Seen",
-	ANSWERED: "Answered",
-	ADDRESSED: "Marked addressed",
 } satisfies Record<MentoringFeedbackStage, string>;
 
 function periodLabel(period: MentoringFeedbackPeriod) {
@@ -66,9 +63,9 @@ export function PrivateFeedbackActivity({
 	);
 	return (
 		<Section
-			title="Private feedback activity"
+			title="Private feedback delivery"
 			id="private-delivery"
-			description="Groups feedback by when it was prepared. Later delivery and responses update the same week."
+			description="Counts feedback prepared in each complete UTC week and sent by its end."
 		>
 			<Table aria-label="Private feedback across two complete weeks">
 				<TableHeader>
