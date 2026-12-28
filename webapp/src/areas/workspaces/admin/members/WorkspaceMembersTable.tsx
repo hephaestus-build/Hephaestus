@@ -737,18 +737,19 @@ export function WorkspaceMembersTable({
 	const { rows } = table.getRowModel();
 	const renderRow = (row: (typeof rows)[number]) => {
 		const cells = row.getVisibleCells();
-		if (!compact)
+		if (!compact) {
 			return (
 				<TableRow key={row.id}>
 					<DataTableCells cells={cells} />
 				</TableRow>
 			);
+		}
 		const content = (id: string) => {
 			const cell = cells.find(({ column }) => column.id === id);
 			return cell === undefined ? undefined : <FlexRender cell={cell} />;
 		};
-		const primary = ["choose", "name", "teams", "role", "visibility", "actions"];
-		const details = cells.filter(({ column }) => !primary.includes(column.id));
+		const primary = new Set(["choose", "name", "teams", "role", "visibility", "actions"]);
+		const details = cells.filter(({ column }) => !primary.has(column.id));
 		return (
 			<TableRow key={row.id}>
 				<TableCell className="min-w-0 whitespace-normal">

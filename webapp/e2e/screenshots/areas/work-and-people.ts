@@ -185,7 +185,9 @@ function courseDirectoryHandlers() {
 			const personId = reader(cookies).id;
 			return course.reviews.flatMap((source): Wire<ProfileReview>[] => {
 				const item = items.get(source.item.id);
-				if (item === undefined || source.person.id !== personId) return [];
+				if (item === undefined || source.person.id !== personId) {
+					return [];
+				}
 				return [
 					{
 						positionOnWork: 1,

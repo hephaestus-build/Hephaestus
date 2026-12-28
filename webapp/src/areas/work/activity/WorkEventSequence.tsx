@@ -6,6 +6,7 @@ import type { ActivityWorkEvent, UserInfo } from "@/api/types.gen";
 import type { ActivityScope } from "@/areas/work/hooks/use-activity";
 import { LoadMore } from "@/components/patterns/results/LoadMore";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { definitionFor } from "@/components/patterns/status/status-def";
 import { FOCUS_RING } from "@/components/ui/focus";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -16,16 +17,16 @@ import { type ProviderType, workReference } from "@/lib/provider/provider-terms"
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 import { ActionChip } from "./ActionChip";
-import { ACTIVITY_KIND_DEFS } from "./activity-kind-defs";
+import { ACTIVITY_KIND_DEFS, UNKNOWN_ACTIVITY_KIND_DEF } from "./activity-kind-defs";
 import { periodQuery } from "./activity-period";
 import { ACTIVITY_TONES } from "./activity-tones";
 import type { ActivityWorkLogItem } from "./ActivityWorkLog";
 
-type WorkEventView = {
+interface WorkEventView {
 	scope: ActivityScope;
 	providerType: ProviderType;
 	personLink: (person: UserInfo) => ReactElement;
-};
+}
 
 export function WorkspaceWorkHandoffs({
 	items,
@@ -34,7 +35,9 @@ export function WorkspaceWorkHandoffs({
 	items: readonly ActivityWorkLogItem[];
 }) {
 	const shown = items.filter(({ work }) => work?.id !== undefined).slice(0, 3);
-	if (shown.length === 0) return null;
+	if (shown.length === 0) {
+		return null;
+	}
 	return (
 		<div className="space-y-2">
 			<p className="text-sm text-muted-foreground">
@@ -57,19 +60,21 @@ function WorkEventSequence({
 	item: ActivityWorkLogItem;
 }) {
 	const { work } = item;
-	if (work?.id === undefined) return null;
+	if (work?.id === undefined) {
+		return null;
+	}
 	const reference = workReference(view.providerType, work);
 	return (
 		<div className="grid gap-x-3 px-3 py-2 sm:grid-cols-[13rem_minmax(0,1fr)]">
 			<div className="flex flex-col gap-1 py-1 text-sm font-medium">
-				{work.htmlUrl !== undefined ? (
-					<InlineLink size="sm" href={work.htmlUrl} external>
-						{reference} · {work.title}
-					</InlineLink>
-				) : (
+				{work.htmlUrl === undefined ? (
 					<span>
 						{reference} · {work.title}
 					</span>
+				) : (
+					<InlineLink size="sm" href={work.htmlUrl} external>
+						{reference} · {work.title}
+					</InlineLink>
 				)}
 			</div>
 			<WorkEvents
@@ -179,7 +184,9 @@ function EventMarks({
 	providerType: ProviderType;
 }) {
 	const first = events[0]?.occurredAt;
-	if (first === undefined) return null;
+	if (first === undefined) {
+		return null;
+	}
 	const start = first.getTime();
 	const length = Math.max(0, lastOccurredAt.getTime() - start);
 	const lanes: number[] = [];
@@ -194,24 +201,28 @@ function EventMarks({
 		<div className="flex items-start gap-5 py-3" aria-hidden>
 			<div className="min-w-0 flex-1 px-4">
 				<div
-					className="relative border-t border-border"
-					style={{ height: `${lanes.length * 22 + 7}px` }}
+					className="relative h-(--track-height) border-t border-border"
+					style={{ "--track-height": `${lanes.length * 22 + 7}px` }}
 				>
 					{marks.map(({ event, offset, lane }) => {
-						const definition = ACTIVITY_KIND_DEFS[event.kind];
+						const definition = definitionFor(
+							ACTIVITY_KIND_DEFS,
+							event.kind,
+							UNKNOWN_ACTIVITY_KIND_DEF,
+						);
 						const Icon = definition.icon(providerType);
 						const description = `${definition.label} · ${event.person.name}`;
 						return (
 							<div
 								key={event.id}
-								className="absolute -top-1"
-								style={{ left: `${offset * 100}%` }}
+								className="absolute -top-1 left-(--event-offset)"
+								style={{ "--event-offset": `${offset * 100}%` }}
 								title={description}
 							>
 								<span className="block size-2 -translate-x-1/2 rounded-full bg-current" />
 								<span
-									className="absolute left-0 flex -translate-x-1/2 items-center gap-1 rounded bg-background px-0.5 text-xs font-medium tabular-nums"
-									style={{ top: `${lane * 22 + 8}px` }}
+									className="absolute top-(--event-lane) left-0 flex -translate-x-1/2 items-center gap-1 rounded bg-background px-0.5 text-xs font-medium tabular-nums"
+									style={{ "--event-lane": `${lane * 22 + 8}px` }}
 								>
 									<Icon size={14} className={ACTIVITY_TONES[definition.tone].text} />
 									{getInitials(event.person.name, event.person.login)}

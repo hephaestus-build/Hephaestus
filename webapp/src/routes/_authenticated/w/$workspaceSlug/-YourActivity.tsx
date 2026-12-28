@@ -47,9 +47,11 @@ import { hasText } from "@/lib/text";
 import { workspaceMembershipQueryOptions } from "@/runtime/auth/guard";
 
 const Route = getRouteApi("/_authenticated/w/$workspaceSlug/work");
-const ActivityDetailDrawer = lazy(async () => ({
-	default: (await import("@/areas/work/activity/ActivityDetailDrawer")).ActivityDetailDrawer,
-}));
+const ActivityDetailDrawer = lazy(async () => {
+	const { ActivityDetailDrawer: Component } =
+		await import("@/areas/work/activity/ActivityDetailDrawer");
+	return { default: Component };
+});
 
 const REQUEST_REVIEW_MUTATION_KEY = ["activityRequestReview"];
 

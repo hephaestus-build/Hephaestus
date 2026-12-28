@@ -38,9 +38,9 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/people")(
 		page: z.coerce.number().int().min(0).optional().catch(undefined),
 		size: z.coerce.number().int().min(10).max(50).optional().catch(undefined),
 	}),
-	beforeLoad: ({ search }) => ({ peopleSearch: search }),
-	loader: async ({ context, params: { workspaceSlug } }) => {
-		const { queryClient, peopleSearch } = context;
+	loaderDeps: ({ search }) => search,
+	loader: async ({ context, params: { workspaceSlug }, deps: peopleSearch }) => {
+		const { queryClient } = context;
 		const membership =
 			context.workspace && (await resolveWorkspaceMembership(queryClient, workspaceSlug));
 		if (

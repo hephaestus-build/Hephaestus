@@ -20,9 +20,10 @@ import type { ActivityWorkLogState } from "./ActivityWorkLog";
 import { type OpenWorkReviewNow, OpenWorkSections, type OpenWorkState } from "./OpenWorkSections";
 import { PersonActivitySections, memberRepositoryState } from "./PersonActivitySections";
 
-const ActivityWeeklySummary = lazy(async () => ({
-	default: (await import("./ActivityWeeklySummary")).ActivityWeeklySummary,
-}));
+const ActivityWeeklySummary = lazy(async () => {
+	const { ActivityWeeklySummary: Component } = await import("./ActivityWeeklySummary");
+	return { default: Component };
+});
 
 /** Whose activity the page reads: the account's login in this workspace, once the membership says. */
 export type ActivityAccount =

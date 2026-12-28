@@ -25,9 +25,10 @@ import { ActivityPeriodPicker } from "./ActivityPeriodPicker";
 import { personLevelLink } from "./people-links";
 import type { PublicPersonDrawerProps } from "./PublicPersonDrawer";
 
-const PublicPersonDrawer = lazy(async () => ({
-	default: (await import("./PublicPersonDrawer")).PublicPersonDrawer,
-}));
+const PublicPersonDrawer = lazy(async () => {
+	const { PublicPersonDrawer: Component } = await import("./PublicPersonDrawer");
+	return { default: Component };
+});
 
 export interface PublicActivityPageProps {
 	/** Undefined while the page could not read the workspace at all. */

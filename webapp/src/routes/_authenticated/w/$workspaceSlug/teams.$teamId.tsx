@@ -26,27 +26,28 @@ import { invalidateWorkspaceReads } from "@/runtime/tanstack-query/invalidate-wo
 import { MEMBER_VISIBILITY_READS } from "@/runtime/tanstack-query/member-visibility-reads";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
-const TeamActivity = lazy(async () => ({
-	default: (await import("./-TeamActivity")).TeamActivity,
-}));
+const TeamActivity = lazy(async () => {
+	const { TeamActivity: Component } = await import("./-TeamActivity");
+	return { default: Component };
+});
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/teams/$teamId")({
 	head: pageHead("Team"),
 	validateSearch: activityPeriodSearchSchema.extend({ week: activityWeekSearch }),
-	beforeLoad: ({ params }) => {
-		const teamId = Number(params.teamId);
-		if (!Number.isSafeInteger(teamId) || teamId <= 0) {
-			throw notFound();
-		}
-		return { teamId };
-	},
 	staticData: { workspaceAccess: { role: "MEMBER", instanceAdmin: true } },
 	component: Team,
 });
 
 function Team() {
-	const { workspaceSlug } = Route.useParams();
-	const { teamId } = Route.useRouteContext();
+	const { workspaceSlug, teamId: rawId } = Route.useParams();
+	const teamId = Number(rawId);
+	if (!Number.isSafeInteger(teamId) || teamId <= 0) {
+		throw notFound();
+	}
+	return <TeamDetails workspaceSlug={workspaceSlug} teamId={teamId} />;
+}
+
+function TeamDetails({ workspaceSlug, teamId }: { workspaceSlug: string; teamId: number }) {
 	const path = { workspaceSlug, teamId };
 	const options = getWorkspaceTeamOptions({ path });
 	const team = useQuery(options);

@@ -32,9 +32,11 @@ import { toScmProviderType } from "@/lib/provider/provider-terms";
 import { nonEmpty, useSearchState } from "@/lib/search-params";
 
 const Route = getRouteApi("/_authenticated/w/$workspaceSlug/work");
-const WorkspaceWorkHandoffs = lazy(async () => ({
-	default: (await import("@/areas/work/activity/WorkEventSequence")).WorkspaceWorkHandoffs,
-}));
+const WorkspaceWorkHandoffs = lazy(async () => {
+	const { WorkspaceWorkHandoffs: Component } =
+		await import("@/areas/work/activity/WorkEventSequence");
+	return { default: Component };
+});
 
 export function WorkspaceActivity() {
 	const { workspaceSlug } = Route.useParams();

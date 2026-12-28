@@ -39,9 +39,13 @@ export async function hasOwnWork(
 		...getOwnActivityOptions({ path, query: periodQuery(periodFromSearch(search)) }),
 		retry: false,
 	});
-	if (Object.values(counts).some((count) => count > 0)) return true;
+	if (Object.values(counts).some((count) => count > 0)) {
+		return true;
+	}
 	const { account } = await queryClient.query(workspaceMembershipQueryOptions(workspaceSlug));
-	if (workspaceIdentity(account, workspace?.providerType)?.login === undefined) return false;
+	if (workspaceIdentity(account, workspace?.providerType)?.login === undefined) {
+		return false;
+	}
 	const open = await queryClient.query({ ...getOpenWorkOptions({ path }), retry: false });
 	return Object.values(open).some(({ content }) => content.length > 0);
 }

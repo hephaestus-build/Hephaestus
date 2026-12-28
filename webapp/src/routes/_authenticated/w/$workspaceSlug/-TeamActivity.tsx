@@ -11,9 +11,11 @@ import { InlineLink } from "@/components/ui/inline-link";
 import type { ProviderType } from "@/lib/provider/provider-terms";
 
 const Route = getRouteApi("/_authenticated/w/$workspaceSlug/teams/$teamId");
-const WorkspaceWorkHandoffs = lazy(async () => ({
-	default: (await import("@/areas/work/activity/WorkEventSequence")).WorkspaceWorkHandoffs,
-}));
+const WorkspaceWorkHandoffs = lazy(async () => {
+	const { WorkspaceWorkHandoffs: Component } =
+		await import("@/areas/work/activity/WorkEventSequence");
+	return { default: Component };
+});
 
 export function TeamActivity({
 	workspaceSlug,

@@ -142,7 +142,7 @@ export function ActivityWeeklySummary({
 
 function comparison(current: number, previous: number, label: string) {
 	const change = current - previous;
-	const period = label.replace(/^the previous (.+)$/u, "the $1 before");
+	const period = label.replace(/^the previous (?<duration>.+)$/u, "the $<duration> before");
 	return `${change > 0 ? "+" : ""}${formatNumber(change)} against ${period}`;
 }
 

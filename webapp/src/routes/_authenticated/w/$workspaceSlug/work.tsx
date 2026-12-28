@@ -14,8 +14,14 @@ import { pageTitle } from "@/lib/page-title";
 import { hasScmActivity } from "@/lib/provider/provider-terms";
 import { carriedSearchParams } from "@/lib/search-params";
 
-const WorkReviews = lazy(async () => ({ default: (await import("./-WorkReviews")).WorkReviews }));
-const WorkTab = lazy(async () => ({ default: (await import("./-work-tabs")).WorkTab }));
+const WorkReviews = lazy(async () => {
+	const { WorkReviews: Component } = await import("./-WorkReviews");
+	return { default: Component };
+});
+const WorkTab = lazy(async () => {
+	const { WorkTab: Component } = await import("./-work-tabs");
+	return { default: Component };
+});
 
 /** Behind an import of its own, because what both tabs share would otherwise load with every page. */
 async function loadTab(view: PageView) {
@@ -25,6 +31,7 @@ async function loadTab(view: PageView) {
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/work")({
 	component: Work,
+	codeSplitGroupings: [["loader"], ["component"], ["errorComponent"], ["notFoundComponent"]],
 	staticData: { loadTab },
 	validateSearch: workSearchSchema,
 	search: {
