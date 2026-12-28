@@ -63,10 +63,14 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
         FILE("scm.file"),
         REPOSITORY("scm.repository");
 
-        private final ItemKind item;
+        private final String item;
 
         Kind(String item) {
-            this.item = new ItemKind(item);
+            this.item = item;
+        }
+
+        ItemKind item() {
+            return new ItemKind(item);
         }
     }
 
@@ -260,13 +264,13 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
             case FILE ->
                 items.upsert(new ItemRegistration(
                         workspace.getId(),
-                        kind.item,
+                        kind.item(),
                         null,
                         upstream.repository().itemId(),
                         "src/Main.java"));
             case REPOSITORY -> upstream.repository();
         };
-        var base = DefinitionTestFixtures.definition(kind.item, "Name the decision", "Name the decision.", null);
+        var base = DefinitionTestFixtures.definition(kind.item(), "Name the decision", "Name the decision.", null);
         var definition = base.about() != null
                 ? base
                 : new PracticeDefinition(
@@ -282,7 +286,7 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
                         false,
                         base.guidance());
         var practice = versions.create(new PracticeVersionService.NewPractice(
-                workspace.getId(), "decision", kind.item, definition, null, 0, null));
+                workspace.getId(), "decision", kind.item(), definition, null, 0, null));
         sandbox.quote(WORDS);
         return new Tried(workspace.getId(), workspace.getWorkspaceSlug(), admin, item, practice);
     }
@@ -328,7 +332,7 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
         jdbc.update("UPDATE slack_message SET author_account_id=? WHERE workspace_id=?", author, id);
         long thread = Objects.requireNonNull(
                 jdbc.queryForObject("SELECT id FROM slack_thread WHERE workspace_id=?", Long.class, id));
-        return items.upsert(new ItemRegistration(id, Kind.THREAD.item, thread, null, null));
+        return items.upsert(new ItemRegistration(id, Kind.THREAD.item(), thread, null, null));
     }
 
     private ItemRef document(Workspace workspace) {
@@ -349,7 +353,8 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
         document.setCreatedBySubject("creator");
         document.setCreatedByName("Creator");
         document = documents.saveAndFlush(document);
-        return items.upsert(new ItemRegistration(workspace.getId(), Kind.DOCUMENT.item, document.getId(), null, null));
+        return items.upsert(
+                new ItemRegistration(workspace.getId(), Kind.DOCUMENT.item(), document.getId(), null, null));
     }
 
     private static String team() {
