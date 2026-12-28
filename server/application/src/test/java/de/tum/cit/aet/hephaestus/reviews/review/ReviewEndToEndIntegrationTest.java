@@ -531,7 +531,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         jdbc.update(
                 "UPDATE account SET ai_choice = 'CLOUD', ai_choice_at = now() WHERE id = ?",
                 course.account().getId());
-        runtime.bindReviewModel(workspace);
+        runtime.bindCloudReviewModel(workspace);
         return new Board(
                 workspace,
                 Objects.requireNonNull(course.account().getId()),

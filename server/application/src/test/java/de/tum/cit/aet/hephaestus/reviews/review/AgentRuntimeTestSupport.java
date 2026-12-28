@@ -204,12 +204,12 @@ public class AgentRuntimeTestSupport implements InitializingBean, DisposableBean
         bindReviewModel(workspace, null, DataHandlingTier.UNDECLARED);
     }
 
-    /** A model of an outside provider: it also serves the private review of a member who allows cloud AI. */
+    /** A model of an outside provider: it also serves the board review of a member who allows cloud AI. */
     public void bindCloudReviewModel(Workspace workspace) {
         bindReviewModel(workspace, LlmDataOperator.PROVIDER, DataHandlingTier.CLOUD);
     }
 
-    /** A model that the organization runs: it also serves the private review of a member who allows only such AI. */
+    /** A model that the organization runs: it also serves the board review of a member who allows only such AI. */
     public void bindInHouseReviewModel(Workspace workspace) {
         bindReviewModel(workspace, LlmDataOperator.OWN_ORGANISATION, DataHandlingTier.IN_HOUSE);
     }

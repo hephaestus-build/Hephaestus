@@ -991,8 +991,9 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
     private UUID observed(HostCapturedVersionDTO version) {
         long item = rows.item(
                 course,
-                Objects.requireNonNull(jdbc.queryForObject(
-                        "SELECT work_id FROM captured_version WHERE id = ?", Long.class, version.versionId())));
+                Objects.requireNonNull(PostgreSQLTestContainer.ownerJdbc()
+                        .queryForObject(
+                                "SELECT work_id FROM captured_version WHERE id = ?", Long.class, version.versionId())));
         UUID result = rows.observation(
                 scenario, asker.account(), item, version.versionId(), "Name who returns the cups", Instant.now());
         return Objects.requireNonNull(
