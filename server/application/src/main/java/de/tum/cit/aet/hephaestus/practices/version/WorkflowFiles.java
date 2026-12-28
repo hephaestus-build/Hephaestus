@@ -1,187 +1,298 @@
 package de.tum.cit.aet.hephaestus.practices.version;
 
-import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.practices.contract.WorkflowMetaDTO;
+import de.tum.cit.aet.hephaestus.practices.contract.WorkflowMetaDTO.PhaseDTO;
 import de.tum.cit.aet.hephaestus.practices.version.dto.DefinitionSlugs;
-import de.tum.cit.aet.hephaestus.work.evidence.StrictJson;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.util.Collection;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.StreamReadFeature;
+import tools.jackson.core.json.JsonReadFeature;
 import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-/**
- * The files of a workflow package: {@code workflow.json} is its manifest, {@code workflow.ts} its entry point, and
- * {@code lib/<name>.ts} and {@code prompts/<name>.md} hold the rest.
- */
+/** Reads workflow metadata without executing TypeScript. */
 @Component
 class WorkflowFiles {
-    static final String FORMAT = "hephaestus.workflow/1";
-    static final String MANIFEST = "workflow.json";
     static final String ENTRY = "workflow.ts";
-    static final int MAX_FILES = 64;
-    static final int MAX_STEPS = 64;
-    static final int MAX_PRACTICES = 16;
-    static final int MAX_PURPOSES = 16;
-    private static final Set<String> STEP_KINDS = Set.of("WORKFLOW", "READ", "AGENT", "CODE");
-    private static final int MAX_LABEL_LENGTH = 80;
-    private static final int MAX_NAME_LENGTH = 128;
-    private static final String FILE_NAME = "[A-Za-z0-9](?:[A-Za-z0-9_-]|\\.(?!\\.)){0,99}";
-    private static final Pattern PATH =
-            Pattern.compile("workflow\\.json|workflow\\.ts|lib/" + FILE_NAME + "\\.ts|prompts/" + FILE_NAME + "\\.md");
+    private static final String FROZEN = "workflows/";
+    private static final int MAX_FILES = 64;
+    private static final Pattern PATH = Pattern.compile("(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_.-]+\\.ts");
     private static final Pattern KEY = Pattern.compile(DefinitionSlugs.DEFINITION_PATTERN);
+    private static final Pattern TOKEN =
+            Pattern.compile("\\s+|//[^\\n]*|/\\*[\\s\\S]*?\\*/|\"(?:\\\\[\\s\\S]|[^\"\\\\])*\""
+                    + "|'(?:\\\\[\\s\\S]|[^'\\\\])*'|`(?:\\\\[\\s\\S]|[^`\\\\])*`|[A-Za-z_$][\\w$]*|.");
 
     private final JsonMapper json;
 
     WorkflowFiles(JsonMapper json) {
-        // The stored file never changes, and the runner reads it too: a value that only Java converts would differ
-        // there.
-        this.json = StrictJson.configure(json.rebuild())
+        this.json = json.rebuild()
+                .enable(
+                        JsonReadFeature.ALLOW_UNQUOTED_PROPERTY_NAMES, JsonReadFeature.ALLOW_SINGLE_QUOTES,
+                        JsonReadFeature.ALLOW_TRAILING_COMMA, JsonReadFeature.ALLOW_JAVA_COMMENTS)
                 .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
                 .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
                 .build();
     }
 
-    /** Files that passed every check, as they are stored: the digest is of exactly these texts. */
-    record Checked(SortedMap<String, String> files, WorkflowManifest manifest, String digest) {}
+    record Checked(SortedMap<String, String> files, WorkflowMetaDTO meta, String digest) {}
 
     Checked check(Map<String, String> authored) {
-        if (authored.size() > MAX_FILES) throw refused("Use at most " + MAX_FILES + " files in a package.");
+        return check(authored, ignored -> null);
+    }
+
+    Checked check(Map<String, String> authored, Function<String, @Nullable Map<String, String>> resolve) {
         var files = new TreeMap<String, String>();
         var folded = new HashSet<String>();
-        long total = 0;
         for (var file : authored.entrySet()) {
             var path = file.getKey();
-            if (path == null || file.getValue() == null) throw refused("Give each file a path and a text.");
-            if (!PATH.matcher(path).matches())
-                throw refused("A package holds only " + MANIFEST + ", " + ENTRY
-                        + ", lib/<name>.ts and prompts/<name>.md. Remove or rename the other files.");
+            var text = file.getValue();
+            if (path == null || text == null) throw problem(ENTRY, "", 0, "Give each workflow file a path and text.");
+            if (!PATH.matcher(path).matches() || path.contains("..") || path.startsWith(FROZEN))
+                throw problem(path, text, 0, "Choose a TypeScript file path in this workflow.");
             if (!folded.add(path.toLowerCase(Locale.ROOT)))
-                throw refused("Rename " + path + ". Another file differs from it only in upper and lower case.");
-            var text = file.getValue().replace("\r\n", "\n").replace('\r', '\n');
-            if (!storable(text))
-                throw refused("Remove the control characters and the invalid Unicode characters from " + path + ".");
-            total += text.getBytes(StandardCharsets.UTF_8).length;
-            files.put(path, text);
+                throw problem(path, text, 0, "Another file has the same path with different capitalization.");
+            if (!storable(text)) throw problem(path, text, 0, "Remove invalid characters from this file.");
+            files.put(path, text.replace("\r\n", "\n").replace('\r', '\n'));
         }
-        if (total > PracticeFiles.MAX_BYTES)
-            throw refused("Keep a package within " + PracticeFiles.MAX_BYTES / 1024 + " KiB, with its practice.");
-        var source = files.get(MANIFEST);
-        if (source == null || !files.containsKey(ENTRY))
-            throw refused("A package needs " + MANIFEST + " and " + ENTRY + ".");
-        var manifest = manifest(source);
-        check(manifest);
-        checkChildren(manifest, files);
-        return new Checked(Collections.unmodifiableSortedMap(files), manifest, digest(files));
+        checkSize(files);
+        var source = files.get(ENTRY);
+        if (source == null) throw problem(ENTRY, "", 0, "Add workflow.ts.");
+        var meta = meta(source);
+        var phases = meta.phases().stream().map(PhaseDTO::title).collect(java.util.stream.Collectors.toSet());
+        var frozen = new TreeMap<String, String>();
+        files.forEach((path, text) -> checkFile(path, text, files, phases, name -> {
+            var dependency = resolve.apply(name);
+            if (dependency == null) return true;
+            if (dependency.containsKey("workflow.json") || !dependency.containsKey(ENTRY)) return false;
+            dependency.forEach((dependencyPath, dependencyText) -> {
+                String fullPath =
+                        dependencyPath.startsWith(FROZEN) ? dependencyPath : FROZEN + name + "/" + dependencyPath;
+                var earlier = frozen.putIfAbsent(fullPath, dependencyText);
+                if (earlier != null && !earlier.equals(dependencyText))
+                    throw problem(path, text, 0, "Called workflows use different versions of " + fullPath + ".");
+            });
+            return true;
+        }));
+        files.putAll(frozen);
+        checkSize(files);
+        return new Checked(Collections.unmodifiableSortedMap(files), meta, digest(files));
     }
 
-    WorkflowManifest manifest(String source) {
-        var manifest = parsed(source);
-        if (manifest == null)
-            throw refused("Correct " + MANIFEST + ". It is not valid JSON, a field is missing or has a wrong value,"
-                    + " or it has a duplicate or unknown field.");
-        return manifest;
-    }
-
-    /** Null for a wrong manifest. The exception of the parser quotes the file, so it must not become a cause. */
-    private @Nullable WorkflowManifest parsed(String source) {
-        try {
-            return json.readValue(source, WorkflowManifest.class);
-        } catch (JacksonException | IllegalArgumentException | NullPointerException exception) {
-            return null;
-        }
-    }
-
-    private void check(WorkflowManifest manifest) {
-        if (!FORMAT.equals(manifest.format()))
-            throw refused("Set format to " + FORMAT + ". This server reads no other format.");
-        line(manifest.name(), MAX_NAME_LENGTH, "name");
-        if (manifest.steps().isEmpty() || manifest.steps().size() > MAX_STEPS)
-            throw refused("List 1 to " + MAX_STEPS + " steps.");
-        var names = new HashSet<String>();
-        for (var step : manifest.steps()) {
-            key(step.name(), "step name");
-            if (!STEP_KINDS.contains(step.kind()))
-                throw refused("Set the kind of step " + step.name() + " to WORKFLOW, READ, AGENT or CODE.");
-            if (!names.add(step.name())) throw refused("List the step " + step.name() + " only once.");
-            line(step.label(), MAX_LABEL_LENGTH, "label of the step " + step.name());
-        }
-        if (manifest.practices().isEmpty() || manifest.practices().size() > MAX_PRACTICES)
-            throw refused("Name 1 to " + MAX_PRACTICES + " practices.");
-        manifest.practices().forEach((key, practice) -> {
-            key(key, "practice key");
-            distinctKeys(practice.modelPurposes(), key);
-        });
-    }
-
-    /** Each child workflow names its program, and only a child workflow does. */
-    private static void checkChildren(WorkflowManifest manifest, Map<String, String> files) {
-        for (var step : manifest.steps()) {
-            var program = step.file();
-            if (!"WORKFLOW".equals(step.kind())) {
-                if (program != null)
-                    throw refused("Remove file from the step " + step.name() + ". Only a WORKFLOW step has one.");
-                continue;
+    WorkflowMetaDTO meta(String source) {
+        var tokens = tokens(source);
+        for (int i = 0; i + 4 < tokens.size(); i++) {
+            if (!at(tokens, i, "export", "const", "meta")) continue;
+            if (!at(tokens, i + 3, "=", "{"))
+                throw problem(ENTRY, source, tokens.get(i + 3).offset(), "Set meta to an object literal.");
+            int start = tokens.get(i + 4).offset();
+            int depth = 1;
+            for (int end = i + 5; end < tokens.size(); end++) {
+                var token = tokens.get(end);
+                if (token.text().equals("{")) depth++;
+                if (token.text().equals("}") && --depth == 0) {
+                    if (end + 1 < tokens.size()
+                            && !Set.of(
+                                            ";",
+                                            "export",
+                                            "import",
+                                            "const",
+                                            "function",
+                                            "async",
+                                            "type",
+                                            "interface",
+                                            "let",
+                                            "class")
+                                    .contains(tokens.get(end + 1).text()))
+                        throw problem(ENTRY, source, tokens.get(end + 1).offset(), "Set meta to an object literal.");
+                    return readMeta(source, start, token.offset() + 1);
+                }
             }
-            if (program == null || !program.startsWith("lib/") || !files.containsKey(program))
-                throw refused("Set file of the step " + step.name()
-                        + " to a lib/<name>.ts of this package. It is the program of the child workflow.");
+            throw problem(ENTRY, source, start, "Close the meta object.");
+        }
+        throw problem(ENTRY, source, 0, "Export a meta object in workflow.ts.");
+    }
+
+    private WorkflowMetaDTO readMeta(String source, int start, int end) {
+        JsonNode node;
+        try {
+            node = json.readTree(source.substring(start, end));
+        } catch (JacksonException invalid) {
+            var location = invalid.getLocation();
+            int offset = location == null ? 0 : (int) location.getCharOffset();
+            throw problem(
+                    ENTRY, source, start + Math.max(0, offset - 1), "Write meta as a literal with distinct fields.");
+        }
+        fields(source, start, node, Set.of("name", "description", "phases", "models"));
+        String name = requiredText(source, start, node.path("name"), "name");
+        var description = optionalText(source, start, node.path("description"), "description");
+        var phases = new ArrayList<PhaseDTO>();
+        var seen = new HashSet<String>();
+        var phaseValues = node.path("phases");
+        if (!phaseValues.isArray()) throw problem(ENTRY, source, start, "Set phases to a list.");
+        for (var phase : phaseValues) {
+            fields(source, start, phase, Set.of("title", "detail"));
+            var title = requiredText(source, start, phase.path("title"), "title");
+            if (!seen.add(title)) throw problem(ENTRY, source, start, "Give each phase a distinct title.");
+            phases.add(new PhaseDTO(title, optionalText(source, start, phase.path("detail"), "detail")));
+        }
+        if (!node.has("models")) return new WorkflowMetaDTO(name, description, List.copyOf(phases), List.of("strong"));
+        var models = new ArrayList<String>();
+        if (!node.path("models").isArray()) throw problem(ENTRY, source, start, "Set models to a list.");
+        for (var model : node.path("models")) {
+            var value = requiredText(source, start, model, "model");
+            if ((!value.equals("quick") && !value.equals("strong")) || models.contains(value))
+                throw problem(ENTRY, source, start, "List quick and strong at most once in models.");
+            models.add(value);
+        }
+        return new WorkflowMetaDTO(name, description, List.copyOf(phases), List.copyOf(models));
+    }
+
+    private static void fields(String source, int offset, JsonNode node, Set<String> allowed) {
+        if (!node.isObject() || node.propertyNames().stream().anyMatch(field -> !allowed.contains(field)))
+            throw problem(ENTRY, source, offset, "Remove unknown fields from meta.");
+    }
+
+    private static @Nullable String optionalText(String source, int offset, JsonNode node, String field) {
+        return node.isMissingNode() ? null : requiredText(source, offset, node, field);
+    }
+
+    private static String requiredText(String source, int offset, JsonNode node, String field) {
+        if (!node.isString()
+                || node.asString().isBlank()
+                || !storable(node.asString())
+                || node.asString().length() > 128
+                || node.asString().contains("\n"))
+            throw problem(ENTRY, source, offset, "Give " + field + " in 1 to 128 characters on one line.");
+        return node.asString();
+    }
+
+    private void checkFile(
+            String path,
+            String source,
+            Map<String, String> files,
+            Set<String> phases,
+            Function<String, Boolean> resolve) {
+        var tokens = tokens(source);
+        boolean exported = false;
+        for (int i = 0; i < tokens.size(); i++) {
+            var token = tokens.get(i);
+            if (at(tokens, i, "export", "default")) exported = true;
+            if (at(tokens, i, "import", "(")) throw problem(path, source, token.offset(), "Use a static import.");
+            if ((token.text().equals("from")
+                            && i + 1 < tokens.size()
+                            && tokens.get(i + 1).quoted())
+                    || (token.text().equals("import")
+                            && i + 1 < tokens.size()
+                            && tokens.get(i + 1).quoted())) {
+                String name = literal(path, source, tokens.get(i + 1));
+                if (!name.equals("@hephaestus/workflow") && !local(path, name, files))
+                    throw problem(
+                            path,
+                            source,
+                            tokens.get(i + 1).offset(),
+                            "Import @hephaestus/workflow or a file in this workflow.");
+            }
+            if (at(tokens, i, "workflow", "(")) {
+                if (i + 3 >= tokens.size()
+                        || !tokens.get(i + 2).quoted()
+                        || !Set.of(",", ")").contains(tokens.get(i + 3).text()))
+                    throw problem(path, source, token.offset(), "Call workflow with a literal name.");
+                var name = literal(path, source, tokens.get(i + 2));
+                if (!isKey(name) || !resolve.apply(name))
+                    throw problem(path, source, tokens.get(i + 2).offset(), "Choose a workflow that exists.");
+            }
+            if ((at(tokens, i, "phase", "(") || at(tokens, i, "phase", ":"))
+                    && i + 2 < tokens.size()
+                    && tokens.get(i + 2).quoted()
+                    && !phases.contains(literal(path, source, tokens.get(i + 2))))
+                throw problem(path, source, tokens.get(i + 2).offset(), "Choose a phase from meta.");
+        }
+        if (path.equals(ENTRY) && !exported) throw problem(path, source, 0, "Add a default export to workflow.ts.");
+    }
+
+    private static boolean local(String file, String name, Map<String, String> files) {
+        if (!(name.startsWith("./") || name.startsWith("../"))
+                || name.contains("\\")
+                || !name.matches("[A-Za-z0-9._/-]+")) return false;
+        var path = Path.of(file).resolveSibling(name).normalize().toString();
+        return files.containsKey(path) || files.containsKey(path + ".ts");
+    }
+
+    private record Token(String text, int offset) {
+        boolean quoted() {
+            return text.startsWith("'") || text.startsWith("\"");
         }
     }
 
-    private static void distinctKeys(Collection<String> purposes, String practice) {
-        if (purposes.size() > MAX_PURPOSES)
-            throw refused("Name at most " + MAX_PURPOSES + " model purposes for the practice " + practice + ".");
-        purposes.forEach(purpose -> key(purpose, "model purpose"));
-        if (new HashSet<>(purposes).size() != purposes.size())
-            throw refused("Name each model purpose of the practice " + practice + " only once.");
+    private static List<Token> tokens(String source) {
+        var tokens = new ArrayList<Token>();
+        var matcher = TOKEN.matcher(source);
+        while (matcher.find()) {
+            var text = matcher.group();
+            if (!text.isBlank() && !text.startsWith("//") && !text.startsWith("/*"))
+                tokens.add(new Token(text, matcher.start()));
+        }
+        return tokens;
     }
 
-    /** Whether the text is a key of a package, a step, a practice or a model purpose. */
+    private static boolean at(List<Token> tokens, int offset, String... words) {
+        if (offset + words.length > tokens.size()) return false;
+        for (int i = 0; i < words.length; i++) {
+            if (!tokens.get(offset + i).text().equals(words[i])) return false;
+        }
+        return true;
+    }
+
+    private String literal(String file, String source, Token token) {
+        try {
+            return json.readTree(token.text()).asString();
+        } catch (JacksonException invalid) {
+            throw problem(file, source, token.offset(), "Use a string literal.");
+        }
+    }
+
+    private static void checkSize(SortedMap<String, String> files) {
+        long bytes = files.values().stream()
+                .mapToLong(text -> text.getBytes(StandardCharsets.UTF_8).length)
+                .sum();
+        if (files.size() > MAX_FILES || bytes > PracticeFiles.MAX_BYTES)
+            throw problem(
+                    ENTRY,
+                    "",
+                    0,
+                    "Keep the workflow and the files it calls within " + MAX_FILES + " files and "
+                            + PracticeFiles.MAX_BYTES / 1024 + " KiB.");
+    }
+
     static boolean isKey(@Nullable String value) {
         return value != null
                 && value.length() <= DefinitionSlugs.MAX_LENGTH
-                && KEY.matcher(value).find();
+                && KEY.matcher(value).matches();
     }
 
-    private static void key(@Nullable String value, String field) {
-        if (!isKey(value))
-            throw refused("Write each " + field + " in lowercase letters, digits and single hyphens, with at most "
-                    + DefinitionSlugs.MAX_LENGTH + " characters.");
-    }
-
-    private static void line(String value, int max, String field) {
-        if (value.isBlank()
-                || value.length() > max
-                || !storable(value)
-                || value.indexOf('\n') >= 0
-                || value.indexOf('\t') >= 0)
-            throw refused("Use 1 to " + max + " characters on one line for the " + field + ".");
-    }
-
-    /**
-     * Whether jsonb holds the text: no NUL character and no half of a surrogate pair. Of the other control characters
-     * only a tab and a line end are left. jsonb writes the rest with six bytes, which can exceed the check of the table.
-     */
     static boolean storable(String text) {
-        return text.chars().noneMatch(c -> Character.isISOControl(c) && c != '\n' && c != '\t')
+        return text.chars().noneMatch(c -> Character.isISOControl(c) && c != '\n' && c != '\t' && c != '\r')
                 && StandardCharsets.UTF_8.newEncoder().canEncode(text);
     }
 
-    /** For each file in path order: the byte length of the path, a colon and the path, then the same for the text. */
     static String digest(SortedMap<String, String> files) {
         try {
             var sha = MessageDigest.getInstance("SHA-256");
@@ -201,7 +312,7 @@ class WorkflowFiles {
         sha.update(bytes);
     }
 
-    private static InvalidInputException refused(String message) {
-        return new InvalidInputException(message);
+    private static WorkflowFileProblem problem(String file, String source, int offset, String message) {
+        return new WorkflowFileProblem(file, source, offset, message);
     }
 }

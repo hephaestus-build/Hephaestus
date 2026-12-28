@@ -49,11 +49,17 @@ public class WorkflowVersionService {
                     "Write the key of a workflow package in lowercase letters, digits and single hyphens, with at most 64 characters.");
         if (sourceCommit != null && !COMMIT.matcher(sourceCommit).matches())
             throw new InvalidInputException("Write the source commit as 7 to 64 lowercase hexadecimal digits.");
-        var checked = packages.check(files);
         catalog.acquire();
         if (!workspaces.holdActive(workspaceId))
             throw new InvalidInputException("This workspace is not active, so it cannot save a workflow package.");
         owners.ofWorkspaceJob(workspaceId);
+        var checked = packages.check(files, name -> {
+            if (name.equals("default")) return stored.defaultWorkflow().files();
+            if (name.equals(workflowKey)) return Map.of();
+            return rows.findFirstByWorkspaceIdAndWorkflowKeyOrderByVersionDesc(workspaceId, name)
+                    .map(WorkflowVersion::getFiles)
+                    .orElse(Map.of());
+        });
         return rows.findByWorkspaceIdAndWorkflowKeyAndDigest(workspaceId, workflowKey, checked.digest())
                 .orElseGet(() -> rows.saveAndFlush(new WorkflowVersion(
                         workspaceId,

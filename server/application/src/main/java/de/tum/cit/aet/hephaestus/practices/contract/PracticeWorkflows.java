@@ -11,6 +11,11 @@ public interface PracticeWorkflows {
      */
     Map<Long, PinnedWorkflow> pinned(long workspaceId, Set<Long> versionIds);
 
+    /** The workflow of each requested practice version, using the release default where the version names none. */
+    Map<Long, WorkflowContentDTO> forVersions(long workspaceId, Set<Long> versionIds);
+
+    WorkflowContentDTO defaultWorkflow();
+
     /** The files of one package by path, for the start of a run. Empty for a package that the workspace lacks. */
     Map<String, String> files(long workspaceId, long workflowId);
 }
