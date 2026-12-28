@@ -3,7 +3,7 @@ import preview from "#.storybook/preview";
 
 import { REMOVE_COMMENT_CHOICE } from "@/components/practice-vocabulary/comment-removal";
 
-import { FeedbackResponseForm } from "./FeedbackResponseForm";
+import { ADMINS_CAN_READ, FeedbackResponseForm } from "./FeedbackResponseForm";
 
 const meta = preview.meta({
 	component: FeedbackResponseForm,
@@ -13,6 +13,7 @@ const meta = preview.meta({
 		submitLabel: "Save note",
 		label: "What worked about this feedback?",
 		placeholder: "Optional: what helped, or what you did",
+		adminsCanRead: true,
 		onSave: fn(),
 		onCancel: fn(),
 	},
@@ -30,6 +31,7 @@ export const Optional = meta.story({
 	play: async ({ args, canvas }) => {
 		const field = canvas.getByRole("textbox", { name: args.label });
 		await expect(field).not.toBeRequired();
+		await expect(field).toHaveAccessibleDescription(ADMINS_CAN_READ);
 		await userEvent.click(canvas.getByRole("button", { name: "Save note" }));
 		await expect(args.onSave).toHaveBeenCalledWith("", false);
 		await userEvent.click(field);
@@ -38,6 +40,15 @@ export const Optional = meta.story({
 		await expect(field).toHaveValue("The split was the right call.");
 		await userEvent.click(canvas.getByRole("button", { name: "Cancel" }));
 		await expect(args.onCancel).toHaveBeenCalledOnce();
+	},
+});
+
+/** A change of an answer that admins cannot read does not say that they can. */
+export const ClosedToAdmins = meta.story({
+	args: { adminsCanRead: false },
+	play: async ({ args, canvas }) => {
+		await expect(canvas.getByRole("textbox", { name: args.label })).toBeVisible();
+		await expect(canvas.queryByText(ADMINS_CAN_READ)).toBeNull();
 	},
 });
 

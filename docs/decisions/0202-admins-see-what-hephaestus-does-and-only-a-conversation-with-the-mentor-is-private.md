@@ -27,7 +27,7 @@ It also grew: minimum counts, times without a clock, vague reasons, and tests th
    This covers each review, result, step, feedback text, reason, failure, time, token count and cost.
    It also covers who turned AI off, who disagreed and why, and who uses the Mentor and at what cost.
 2. **One thing is private: a person's conversation with the Mentor, and what they write for themselves there.**
-   Examples are goals, plans and private notes. Answers to feedback from before this decision ships also stay closed: the answer, the rating and the note.
+   Examples are goals, plans and private notes. An answer to feedback from before this decision ships also stays closed, with its rating and note. An edit does not open it. An answer that starts later is open.
 3. **Hephaestus is never a performance instrument.** It has no score, ranking or comparison of people.
    An admin can filter a list by person. A person's own practice standing stays with that person.
 4. **Access follows the workspace and the work.** Workspaces are separate. A repository has the readers that it has on the provider. Hephaestus reads a Slack channel only after consent.
@@ -37,7 +37,8 @@ A minimum count applies only where numbers leave a workspace: 5 people on the pu
 The product does not explain what it hides.
 
 **The code on 2026-12-28 still follows the old rule in many places.** The pages for users and admins describe that code.
-For a board review, admins see only the status, the cost, the coverage and the day.
+For a board review, admins see only who asked for it, the status, the cost, the coverage and the day. They do not see the board, its title or its results.
+
 [#8255](https://github.com/hephaestus-build/Hephaestus/pull/8255) changes the Overview, and [#8289](https://github.com/hephaestus-build/Hephaestus/pull/8289) and [#8295](https://github.com/hephaestus-build/Hephaestus/pull/8295) change the other admin pages. A later pull request removes the rest. Each one changes the pages that describe its part.
 
 ## Consequences

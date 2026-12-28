@@ -10,7 +10,6 @@ import { REMOVE_COMMENTS_CONFIRMATION } from "./comment-removal";
 /** The limit on FeedbackResponseRequest.comment. */
 const FEEDBACK_COMMENT_MAX_LENGTH = 2000;
 
-/** Each write of a response says that the person read this (`adminsMayRead`). */
 export const ADMINS_CAN_READ = "Your workspace admins can read this.";
 
 export interface FeedbackResponseFormProps {
@@ -18,6 +17,8 @@ export interface FeedbackResponseFormProps {
 	label: string;
 	placeholder: string;
 	submitLabel: string;
+	/** Whether the workspace admins can read what the person writes here. An older answer stays closed to them. */
+	adminsCanRead: boolean;
 	/** A rating can still be saving when its note opens. */
 	disabled?: boolean;
 	pending?: boolean;
@@ -33,6 +34,7 @@ export function FeedbackResponseForm({
 	label,
 	placeholder,
 	submitLabel,
+	adminsCanRead,
 	pending = false,
 	disabled = false,
 	removal,
@@ -65,7 +67,7 @@ export function FeedbackResponseForm({
 					placeholder={placeholder}
 					autoComplete="off"
 				/>
-				<FieldDescription>{ADMINS_CAN_READ}</FieldDescription>
+				{adminsCanRead && <FieldDescription>{ADMINS_CAN_READ}</FieldDescription>}
 			</Field>
 			{removal !== undefined && (
 				<Field orientation="horizontal">

@@ -124,6 +124,17 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldNameThePersonWhoAskedForABoardReview() {
+        var review = data.activeReview(scm, developer, ReviewStatus.QUEUED, Instant.now(), developer);
+        rows.asBoardReview(review.getId());
+
+        var detail = body("/practices/reviews/" + review.getId());
+
+        assertHidden(detail);
+        assertThat(detail.path("requestedBy").path("id").asString()).isEqualTo(String.valueOf(developer));
+    }
+
+    @Test
     void shouldLetAnAdministratorCancelABoardReview() {
         var hidden = data.activeReview(scm, developer, ReviewStatus.QUEUED, Instant.now(), developer);
         rows.asBoardReview(hidden.getId());

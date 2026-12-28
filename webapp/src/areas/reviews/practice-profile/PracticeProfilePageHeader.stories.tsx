@@ -187,7 +187,7 @@ export const Loading = meta.story({
 export const SaysWhoReadsAnAnswer = meta.story({
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByText(/Your workspace admins can read your answers to feedback\./u),
+			canvas.getByText(/Your workspace admins can read your new answers to feedback\./u),
 		).toBeVisible();
 	},
 });

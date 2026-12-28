@@ -32,6 +32,6 @@ public record FeedbackResponseRequestDTO(
         @Nullable
         @Schema(
                 description =
-                        "Whether the page told the person that the workspace admins can read this response. Without it,"
-                                + " admins do not see the response.")
+                        "Whether the page told the person that the workspace admins can read this response. It counts"
+                                + " when a response begins. A change keeps who can read the response.")
         Boolean adminsMayRead) {}

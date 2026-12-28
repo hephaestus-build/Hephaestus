@@ -56,7 +56,7 @@ export const PRACTICE_PROFILE_TITLE = entryLabel("practice-profile");
  * saves at once, so the page says so before it. Each part of the page explains itself in an (i) beside it.
  */
 export const PRACTICE_PROFILE_INTRO =
-	"See how your recent work meets your workspace’s practices. Your workspace admins can read your answers to feedback.";
+	"See how your recent work meets your workspace’s practices. Your workspace admins can read your new answers to feedback.";
 
 /** What the ring and its counts mean, beside them. The registry's sentence for each standing stays on its badge. */
 const STANDING_INFO = (

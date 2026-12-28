@@ -94,7 +94,7 @@ export function useFeedbackResponseWrite(workspaceSlug: string): FeedbackRespons
 			return saved(
 				replaceMutation.mutateAsync({
 					path: { workspaceSlug, feedbackId },
-					// Every surface that answers shows ADMINS_CAN_READ.
+					// Each page with an answer says that admins can read a new one. For a change, the server ignores this.
 					body: { ...response, adminsMayRead: true },
 				}),
 			);

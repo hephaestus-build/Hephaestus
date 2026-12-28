@@ -22,6 +22,7 @@ const ratedReview: ProfileReview = {
 			...detailFeedback,
 			response: {
 				usefulness: "HELPFUL",
+				adminsMayRead: true,
 				createdAt: daysBefore(1),
 			},
 		},

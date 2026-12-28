@@ -77,7 +77,7 @@ const SCOPE_WORDS: Record<string, { label: string; description: string }> = {
 	"practices:read": {
 		label: "Read practices",
 		description:
-			"See this workspace’s practices, review settings, members’ provider logins and review status.",
+			"See this workspace’s practices, review settings and members, with their names and provider logins. See its reviews: the work, who asked for each review, its cost, its counts of outcomes, and the output of its steps, which can quote code and results.",
 	},
 	"practices:write": {
 		label: "Change practices",
@@ -236,8 +236,8 @@ function Request({
 				)}
 			</div>
 			<p className="text-sm text-muted-foreground">
-				The client cannot read source code, observations, feedback, conversations or secrets. Access
-				ends after 90 days of inactivity or when an admin disconnects the client.
+				The client cannot open your repositories, feedback, conversations or secrets. Access ends
+				after 90 days of inactivity or when an admin disconnects the client.
 			</p>
 			{request.loopbackRedirect && (
 				<Alert>

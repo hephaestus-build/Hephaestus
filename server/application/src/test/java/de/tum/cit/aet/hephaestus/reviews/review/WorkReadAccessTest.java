@@ -12,8 +12,10 @@ import de.tum.cit.aet.hephaestus.work.registry.ScanScopes;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -21,6 +23,7 @@ import org.junit.jupiter.api.Test;
 class WorkReadAccessTest extends BaseUnitTest {
     private static final long WORKSPACE = 1;
     private static final long READER = 7;
+    private static final long OTHER_READER = 8;
     private static final long REPOSITORY = 500;
     private static final long REPOSITORY_ITEM = 50;
     private static final long PULL_REQUEST = 51;
@@ -45,9 +48,13 @@ class WorkReadAccessTest extends BaseUnitTest {
         assertThat(access.permits(WORKSPACE, PULL_REQUEST, READER)).isFalse();
 
         when(repositories.confirmedForAll(eq(WORKSPACE), eq(Set.of(REPOSITORY)), any()))
-                .thenReturn(Set.of(REPOSITORY));
+                .thenAnswer(
+                        call -> call.<Supplier<List<Long>>>getArgument(2).get().equals(List.of(READER))
+                                ? Set.of(REPOSITORY)
+                                : Set.of());
         assertThat(access.permits(WORKSPACE, PULL_REQUEST, READER)).isTrue();
         assertThat(access.permits(WORKSPACE, REPOSITORY_ITEM, READER)).isTrue();
+        assertThat(access.permits(WORKSPACE, PULL_REQUEST, OTHER_READER)).isFalse();
     }
 
     @Test

@@ -271,6 +271,55 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
         detail(earlier).jsonPath("$.response").isEmpty();
     }
 
+    @Test
+    @WithAdminUser
+    void shouldShowAnAnswerOnlyToAPersonWhoIsAnAdminOfTheWorkspaceNow() {
+        var parent = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.DELIVERED, AT);
+        responses.saveAndFlush(FeedbackResponse.builder()
+                .id(UUID.randomUUID())
+                .workspaceId(workspace.getId())
+                .feedbackId(parent.getId())
+                .resolution(FeedbackResolution.ADDRESSED)
+                .adminsMayRead(true)
+                .createdAt(AT)
+                .build());
+        String mentor = "mock-jwt-token-for-mentor-user";
+        var membership = ensureMembership(workspace, persistUser("mentor"), Membership.WorkspaceRole.MEMBER);
+        refusesTheDetail(parent, mentor);
+
+        membership.setRole(Membership.WorkspaceRole.ADMIN);
+        workspaceMembershipRepository.saveAndFlush(membership);
+        client.get()
+                .uri(route() + "/" + parent.getId())
+                .headers(headers -> headers.setBearerAuth(mentor))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.response.resolution")
+                .isEqualTo("ADDRESSED");
+        jdbc.update(
+                "UPDATE membership SET role = 'MEMBER' WHERE workspace_id = ? AND account_id = ?",
+                workspace.getId(),
+                membership.getId().getAccountId());
+        refusesTheDetail(parent, mentor);
+
+        // The signed-in user is also an instance admin, which does not replace the membership.
+        detail(parent).jsonPath("$.response.resolution").isEqualTo("ADDRESSED");
+        jdbc.update("DELETE FROM membership WHERE workspace_id = ? AND account_id = ?", workspace.getId(), developerId);
+        refusesTheDetail(parent, TestAuthUtils.getCurrentUserToken());
+    }
+
+    private void refusesTheDetail(Feedback parent, String token) {
+        client.get()
+                .uri(route() + "/" + parent.getId())
+                .headers(headers -> headers.setBearerAuth(token))
+                .exchange()
+                .expectStatus()
+                .isForbidden()
+                .expectBody(Void.class);
+    }
+
     /** A developer's answer holds later feedback back, so its reason reads as one with reasons that need no answer. */
     @Test
     @WithAdminUser

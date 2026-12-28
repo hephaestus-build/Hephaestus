@@ -689,7 +689,7 @@ export const Ratings = meta.story({
 
 /** The field for the reason says who reads it. */
 export const DisagreeOpen = meta.story({
-	args: { card: { ...card, state: "open" }, openForm: "disagreement" },
+	args: { card: { ...card, state: "open" }, openForm: "disagreement", adminsCanRead: true },
 	play: async ({ args, canvas }) => {
 		const field = canvas.getByRole("textbox", { name: "Why do you disagree?" });
 		await expect(field).not.toBeRequired();

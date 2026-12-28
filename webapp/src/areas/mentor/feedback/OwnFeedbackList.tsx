@@ -12,6 +12,7 @@ import {
 	type KnownFeedbackResolution,
 } from "@/components/practice-vocabulary/feedback-resolution-defs";
 import {
+	adminsCanReadResponse,
 	type FeedbackResponseControls,
 	isEmptyFeedbackResponse,
 } from "@/components/practice-vocabulary/feedback-response";
@@ -120,6 +121,7 @@ function FeedbackResponse({ feedback, responses }: FeedbackResponseProps) {
 	const isPending = responses.pendingResponses.has(feedback.id);
 	// Keep the pending response visible until it settles so controls do not jump between old and new answers.
 	const current = responses.responseOf(feedback.id, feedback.response);
+	const adminsCanRead = adminsCanReadResponse(feedback.response);
 	const shownResolution = pendingResolution ?? current.resolution;
 	const write = async (change: FeedbackResponseRequest) =>
 		responses.write(feedback.id, feedback.response, change);
@@ -155,7 +157,7 @@ function FeedbackResponse({ feedback, responses }: FeedbackResponseProps) {
 	return (
 		<div className="flex min-w-0 flex-col gap-2.5">
 			<span className="text-sm text-muted-foreground">
-				Your response{pendingResolution === undefined && `. ${ADMINS_CAN_READ}`}
+				Your response{adminsCanRead && pendingResolution === undefined && `. ${ADMINS_CAN_READ}`}
 			</span>
 			<div className="flex flex-wrap items-center gap-2">
 				<ToggleGroup
@@ -220,6 +222,7 @@ function FeedbackResponse({ feedback, responses }: FeedbackResponseProps) {
 					key={pendingResolution}
 					{...RESPONSE_LABELS[pendingResolution]}
 					placeholder="Note (optional)"
+					adminsCanRead={adminsCanRead}
 					submitLabel={pendingResolution === "DISAGREE" ? "Save disagreement" : "Save response"}
 					removal={
 						pendingResolution === "DISAGREE" &&

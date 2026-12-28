@@ -53,7 +53,7 @@ public class FeedbackResponseService {
         return response;
     }
 
-    /** An answer that no page took, so it stays closed to admins. */
+    /** For an answer that no page took: one that begins here stays closed to admins. */
     public FeedbackResponseDTO respond(
             long workspaceId,
             UUID feedbackId,
@@ -90,18 +90,11 @@ public class FeedbackResponseService {
         if (resolution != null && current.map(FeedbackResponse::getResolution).orElse(null) != resolution) {
             TransactionCallbacks.afterCommit(() -> trust.responded(resolution));
         }
-        // A client sends the note that stands along with a new rating, so a note that was closed to admins stays
-        // closed.
-        boolean closedNote = comment != null
-                && current.filter(row -> !row.isAdminsMayRead() && comment.equals(row.getComment()))
-                        .isPresent();
-        return append(
-                workspaceId,
-                feedbackId,
-                resolution,
-                usefulness,
-                comment,
-                Boolean.TRUE.equals(request.adminsMayRead()) && !closedNote);
+        // An edit keeps who may read the answer, so a change of an answer that was closed to admins opens nothing.
+        boolean adminsMayRead = current.filter(row -> !isCleared(row))
+                .map(FeedbackResponse::isAdminsMayRead)
+                .orElseGet(() -> Boolean.TRUE.equals(request.adminsMayRead()));
+        return append(workspaceId, feedbackId, resolution, usefulness, comment, adminsMayRead);
     }
 
     public FeedbackResponseDTO deleteResponse(WorkspaceContext workspace, UUID feedbackId) {
@@ -109,9 +102,7 @@ public class FeedbackResponseService {
         requireWritable(developerId);
         requireShown(workspace.id(), feedbackId, developerId, true);
         var current = responses.findCurrent(workspace.id(), feedbackId);
-        if (current.filter(
-                        row -> row.getResolution() == null && row.getUsefulness() == null && row.getComment() == null)
-                .isPresent()) {
+        if (current.filter(FeedbackResponseService::isCleared).isPresent()) {
             return FeedbackResponses.dto(current.get());
         }
         return append(workspace.id(), feedbackId, null, null, null, false);
@@ -124,6 +115,10 @@ public class FeedbackResponseService {
                 .findCurrent(workspace.id(), feedbackId)
                 .map(FeedbackResponses::dto)
                 .orElseGet(FeedbackResponseDTO::empty);
+    }
+
+    private static boolean isCleared(FeedbackResponse row) {
+        return row.getResolution() == null && row.getUsefulness() == null && row.getComment() == null;
     }
 
     private FeedbackResponseDTO append(

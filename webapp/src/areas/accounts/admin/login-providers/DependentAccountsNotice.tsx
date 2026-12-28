@@ -8,9 +8,15 @@ import type { PanelState } from "@/lib/panel-state";
 
 export type ProviderRemoval = "disable" | "delete";
 
-const CONSEQUENCE: Record<ProviderRemoval, string> = {
-	disable: "Those accounts cannot sign in until you enable the provider again.",
-	delete: "Those accounts lose their only way to sign in.",
+const CONSEQUENCE: Record<ProviderRemoval, { one: string; many: string }> = {
+	disable: {
+		one: "This account cannot sign in until you enable the provider again.",
+		many: "Those accounts cannot sign in until you enable the provider again.",
+	},
+	delete: {
+		one: "This account loses its only way to sign in.",
+		many: "Those accounts lose their only way to sign in.",
+	},
 };
 
 /** How many active accounts have no other way to sign in than the provider. */
@@ -59,7 +65,9 @@ export function DependentAccountsNotice({
 								: `${formatNumber(accounts.count)} accounts sign in`}{" "}
 							only with this provider
 						</AlertTitle>
-						<AlertDescription>{CONSEQUENCE[removal]}</AlertDescription>
+						<AlertDescription>
+							{CONSEQUENCE[removal][accounts.count === 1 ? "one" : "many"]}
+						</AlertDescription>
 					</Alert>
 				)}
 			</AlertRegion>

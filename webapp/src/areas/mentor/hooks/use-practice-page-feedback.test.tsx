@@ -321,6 +321,26 @@ describe("usePracticePageFeedback", () => {
 		expect(result.current.ratingProps(feedbackId).openForm).toBeUndefined();
 	});
 
+	it.each([
+		{ name: "no answer", response: undefined, says: true },
+		{ name: "a cleared answer", response: {}, says: true },
+		{
+			name: "an answer closed to them",
+			response: { usefulness: "HELPFUL", adminsMayRead: false },
+			says: false,
+		},
+		{
+			name: "an answer open to them",
+			response: { usefulness: "HELPFUL", adminsMayRead: true },
+			says: true,
+		},
+	] as const)("says that admins can read a note on $name: $says", async ({ response, says }) => {
+		const { result } = renderFeedback(response);
+		await waitFor(() => expect(result.current.cards).toHaveLength(1));
+
+		expect(result.current.ratingProps(feedbackId).adminsCanRead).toBe(says);
+	});
+
 	it("opens the disagreement form on Disagree and writes the disagreement with its reason on Send", async () => {
 		const { result, written } = renderFeedback({ usefulness: "HELPFUL" });
 		await waitFor(() => expect(result.current.cards).toHaveLength(1));

@@ -8,6 +8,10 @@ public final class FeedbackResponses {
 
     public static FeedbackResponseDTO dto(FeedbackResponse response) {
         return new FeedbackResponseDTO(
-                response.getResolution(), response.getUsefulness(), response.getComment(), response.getCreatedAt());
+                response.getResolution(),
+                response.getUsefulness(),
+                response.getComment(),
+                response.isAdminsMayRead(),
+                response.getCreatedAt());
     }
 }
