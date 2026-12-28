@@ -4,13 +4,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import java.nio.charset.StandardCharsets;
 import java.sql.DriverManager;
+import java.util.List;
 import java.util.UUID;
 import liquibase.Liquibase;
 import liquibase.database.DatabaseFactory;
 import liquibase.database.jvm.JdbcConnection;
 import liquibase.resource.ClassLoaderResourceAccessor;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
@@ -62,6 +65,22 @@ class RemovePracticeComparabilityMigrationTest {
                         database, "SELECT outcome FROM growth_point WHERE account_id=978003"))
                 .containsExactly("MET");
 
+        upgrade(database);
+        assertMigrated(database, before, expect);
+
+        // A crash can leave committed DDL without its Liquibase history row.
+        PracticeMigrationFixture.execute(
+                database, "DELETE FROM databasechangelog WHERE filename LIKE '%" + CHANGELOG + "'");
+        upgrade(database);
+        assertMigrated(database, before, expect);
+
+        PracticeMigrationFixture.execute(
+                database, "DELETE FROM person_data_request WHERE id='00000000-0000-0000-0000-000000978083'");
+        PracticeMigrationFixture.execute(database, seed);
+        PracticeMigrationFixture.execute(database, expect);
+    }
+
+    private static void upgrade(TestDatabase database) throws Exception {
         try (var connection =
                         DriverManager.getConnection(database.jdbcUrl(), database.username(), database.password());
                 var liquibase = new Liquibase(
@@ -71,7 +90,9 @@ class RemovePracticeComparabilityMigrationTest {
                                 .findCorrectDatabaseImplementation(new JdbcConnection(connection)))) {
             PracticeMigrationFixture.upgradeOnly(liquibase, "prod", CHANGELOG);
         }
+    }
 
+    private static void assertMigrated(TestDatabase database, List<@Nullable String> before, String expect) {
         assertThat(PracticeMigrationFixture.column(database, """
             SELECT (to_regclass('public.growth_point') IS NULL)::text
             """)).containsExactly("true");
@@ -92,12 +113,6 @@ class RemovePracticeComparabilityMigrationTest {
             SELECT kind || ':' || (refs ->> 'growthPointId') FROM privacy_journal
             WHERE entry_id='00000000-0000-0000-0000-000000978081'
             """)).containsExactly("GROWTH_DELETED:7");
-
-        PracticeMigrationFixture.execute(
-                database, "DELETE FROM person_data_request WHERE id='00000000-0000-0000-0000-000000978083'");
-        PracticeMigrationFixture.execute(database, seed);
-        PracticeMigrationFixture.execute(database, expect);
-
         assertThatThrownBy(() -> PracticeMigrationFixture.execute(
                         database, "UPDATE practice_version SET number=9 WHERE id=978005"))
                 .hasStackTraceContaining("practice versions are immutable");

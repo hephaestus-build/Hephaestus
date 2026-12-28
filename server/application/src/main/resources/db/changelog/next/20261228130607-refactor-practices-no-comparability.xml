@@ -33,12 +33,13 @@ BEGIN
  RETURN NEW;
 END $$;
         ]]></sql>
-        <dropTable schemaName="public" tableName="growth_point"/>
-        <sql>DROP FUNCTION public.admit_growth_point();
-            DROP FUNCTION public.guard_growth_point();
-            ALTER TABLE public.practice_version DROP CONSTRAINT ck_practice_version_identity;</sql>
-        <dropColumn schemaName="public" tableName="practice_version" columnName="comparability_class"/>
-        <dropColumn schemaName="public" tableName="practice_version" columnName="identity_key"/>
+        <sql>DROP TABLE IF EXISTS public.growth_point;
+            DROP FUNCTION IF EXISTS public.admit_growth_point();
+            DROP FUNCTION IF EXISTS public.guard_growth_point();
+            ALTER TABLE public.practice_version
+                DROP CONSTRAINT IF EXISTS ck_practice_version_identity,
+                DROP COLUMN IF EXISTS comparability_class,
+                DROP COLUMN IF EXISTS identity_key;</sql>
         <rollback>
             <sql splitStatements="false">DO $$ BEGIN
                 RAISE EXCEPTION 'Restore the pre-upgrade database backup to return to the previous release.';
