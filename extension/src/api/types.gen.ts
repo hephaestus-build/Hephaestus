@@ -20693,6 +20693,52 @@ export type GetOwnActivityResponses = {
 
 export type GetOwnActivityResponse = GetOwnActivityResponses[keyof GetOwnActivityResponses];
 
+export type GetOpenWorkData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/activity/me/open-work";
+};
+
+export type GetOpenWorkErrors = {
+	/**
+	 * A request parameter is not valid
+	 */
+	400: ProblemDetail;
+	/**
+	 * The caller is not a member of the workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * Workspace, contributor, team or repository not found
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetOpenWorkError = GetOpenWorkErrors[keyof GetOpenWorkErrors];
+
+export type GetOpenWorkResponses = {
+	/**
+	 * Open work listed
+	 */
+	200: OpenWork;
+};
+
+export type GetOpenWorkResponse = GetOpenWorkResponses[keyof GetOpenWorkResponses];
+
 export type GetOwnActivityWorkData = {
 	body?: never;
 	path: {
@@ -20821,56 +20867,6 @@ export type GetOwnActivityWorkListResponses = {
 
 export type GetOwnActivityWorkListResponse =
 	GetOwnActivityWorkListResponses[keyof GetOwnActivityWorkListResponses];
-
-export type GetOpenWorkData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		/**
-		 * The member's login
-		 */
-		login: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/activity/members/{login}/open-work";
-};
-
-export type GetOpenWorkErrors = {
-	/**
-	 * A request parameter is not valid
-	 */
-	400: ProblemDetail;
-	/**
-	 * The caller is not a member of the workspace
-	 */
-	403: ProblemDetail;
-	/**
-	 * Workspace, contributor, team or repository not found
-	 */
-	404: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetOpenWorkError = GetOpenWorkErrors[keyof GetOpenWorkErrors];
-
-export type GetOpenWorkResponses = {
-	/**
-	 * Open work listed
-	 */
-	200: OpenWork;
-};
-
-export type GetOpenWorkResponse = GetOpenWorkResponses[keyof GetOpenWorkResponses];
 
 export type GetActivityPeopleData = {
 	body?: never;

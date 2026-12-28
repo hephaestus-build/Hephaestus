@@ -13,7 +13,7 @@ import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { authClient } from "@/runtime/auth/auth-client";
-import { installPasskeyChallenge } from "@/runtime/auth/passkey-challenge";
+import { inlinePasskey, installPasskeyChallenge } from "@/runtime/auth/passkey-challenge";
 import { mockFeatureFlags } from "@/runtime/feature-flags/testing";
 import { deferred, nextFrame } from "@/test/async";
 import { loadRouteCode, renderRouteAtWithRouter, ROUTE_RENDER_WAIT } from "@/test/router-harness";
@@ -92,6 +92,28 @@ async function settleChrome(queryClient: QueryClient) {
 }
 
 const ACME = { path: { workspaceSlug: "acme" } };
+
+it("keeps the page and removes the local marker when a read handles its passkey refusal", async () => {
+	serveUnverifiedAdministrator();
+	let sentMarker = false;
+	server.use(
+		http.get("*/workspaces/acme/connections/catalog", ({ request }) => {
+			sentMarker = request.headers.has("X-Hephaestus-Inline-Passkey");
+			return HttpResponse.json(
+				{ status: 403, type: problemType("passkey-required") },
+				{ status: 403 },
+			);
+		}),
+	);
+	const { router, queryClient } = renderAt("/w/acme/people");
+	await screen.findByRole("heading", { name: "People" }, ROUTE_RENDER_WAIT);
+	await settleChrome(queryClient);
+	await expect(
+		getIntegrationCatalog({ ...ACME, ...inlinePasskey, throwOnError: true }),
+	).rejects.toMatchObject({ type: problemType("passkey-required") });
+	expect(sentMarker).toBe(false);
+	expect(router.state.location.pathname).toBe("/w/acme/people");
+});
 
 it("keeps an administrator on an ordinary page without requesting protected sidebar data", async () => {
 	const refused = serveUnverifiedAdministrator();

@@ -221,6 +221,8 @@ A grep that the runner sees produces a search receipt, also inside a codemode sc
 A cut, failed, filtered or narrower grep produces none.
 A file listing, a search through the shell and a pattern over 500 characters produce none.
 A checkout that the capture holds only in part produces none.
+
+A search that the loop cannot prove, also when its worker fails or runs out of time, produces none. The result is kept without it.
 A session keeps at most 20 search receipts.
 
 A result keeps only the search receipts of the decision that it keeps.

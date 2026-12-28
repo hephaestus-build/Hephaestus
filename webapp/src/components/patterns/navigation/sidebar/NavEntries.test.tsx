@@ -29,9 +29,7 @@ const WORKSPACE_DESTINATIONS: Destination[] = [
 	["/w/acme/practices?view=yours&detail=observation", "Practices"],
 	["/w/acme/people", "People"],
 	["/w/acme/admin/members", "People"],
-	// "teams" and "team-projects" share a prefix, so each must light up only its own entry.
 	["/w/acme/admin/teams", "People"],
-	["/w/acme/admin/team-projects", "Team projects"],
 	["/w/acme/admin/practices", "Practices"],
 	["/w/acme/admin/practices/releases", "Practices"],
 	// These lie below Practice setup or differ from each other by one character.

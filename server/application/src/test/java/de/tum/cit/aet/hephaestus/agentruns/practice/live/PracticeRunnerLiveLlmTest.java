@@ -464,7 +464,7 @@ class PracticeRunnerLiveLlmTest {
         private static ObjectNode nothingToCorrect(JsonNode request) {
             var checked = MAPPER.treeToValue(request, AdmissionRequestDTO.class);
             return MAPPER.valueToTree(
-                    new ResultCheckResponseDTO(checked.results().getFirst().practiceSlug(), false, List.of()));
+                    new ResultCheckResponseDTO(checked.results().getFirst().practiceSlug(), List.of()));
         }
 
         /** Every practice starts current: the fixture's sources never move and no other review takes it over. */

@@ -19,7 +19,6 @@ export function workspaceAdminEntries({
 	const integrations = linkOptions({ to: "/w/$workspaceSlug/integrations", params });
 	const models = linkOptions({ to: "/w/$workspaceSlug/models", params });
 	const settings = linkOptions({ to: "/w/$workspaceSlug/settings", params });
-	const teamProjects = linkOptions({ to: "/w/$workspaceSlug/admin/team-projects", params });
 	return [
 		{
 			id: "practice-reviews",
@@ -130,11 +129,6 @@ export function workspaceAdminEntries({
 					link: linkOptions({ to: "/w/$workspaceSlug/settings/audit", params, search: {} }),
 				},
 			],
-		},
-		{
-			id: "team-projects",
-			link: teamProjects,
-			pages: [{ id: "team-projects", link: teamProjects }],
 		},
 	];
 }

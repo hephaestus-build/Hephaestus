@@ -31,7 +31,6 @@ const ADMIN = [
 	"member-onboarding",
 	"workspace-security",
 	"workspace-audit-log",
-	"team-projects",
 ];
 const EVERYONE = [
 	"toggle-sidebar",
