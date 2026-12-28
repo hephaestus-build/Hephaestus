@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
+import de.tum.cit.aet.hephaestus.practices.contract.VersionFacts;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewMemberAiPolicy.TeamAiRuleUnreadable;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission;
@@ -29,12 +30,12 @@ import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityBoundary;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer.WaitReason;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.ArrayList;
-import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.dao.TransientDataAccessException;
 import org.springframework.http.HttpStatus;
@@ -90,23 +91,22 @@ class ReviewSteps {
 
     record Begin(
             String key,
-            String input,
             @Nullable UUID parent,
             ReviewStepKind kind,
             @Nullable String phase,
-            @Nullable String branch,
             @Nullable String label,
-            @Nullable String practice,
             @Nullable Model model,
             @Nullable Effort effort,
-            @Nullable JsonNode asked) {}
+            JsonNode asked) {}
 
     record Begun(UUID id, @Nullable Answer answer) {}
 
     record Answer(
             JsonNode value,
-            @JsonInclude(JsonInclude.Include.NON_EMPTY) List<String> searched,
-            long tokens) {}
+            long tokens,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable
+            JsonNode facts) {}
 
     record Finish(@Nullable FailureReason reason, ObjectNode content) {}
 
@@ -115,80 +115,52 @@ class ReviewSteps {
         var begun = held(fence, job -> {
             long workspace = fence.workspaceId();
             var claim = new Claim(job.getId(), fence.runId(), fence.epoch());
-            steps.lockJournal(workspace, job.getId());
-            var slug = call.practice();
-            Long practice = slug == null ? null : practiceId(workspace, job.getReviewId(), slug);
-            var parent = call.parent();
-            Long enclosingPractice = null;
-            if (parent == null) {
-                if (call.kind() != ReviewStepKind.WORKFLOW) throw refused("An agent needs a parent workflow.");
-            } else {
-                enclosingPractice = steps.parent(workspace, claim, job.getEvidenceCopyId(), parent)
-                        .orElseThrow(() -> refused("The parent workflow is closed or unknown."))
-                        .getPracticeId();
-                if (enclosingPractice != null && !enclosingPractice.equals(practice))
-                    throw refused("The call must use the parent workflow's practice.");
-            }
-            requirePhase(job, call, enclosingPractice);
-            String model = call.model() == null ? null : call.model().name();
-            String effort = call.effort() == null ? null : call.effort().name();
+            steps.lockJournal(workspace, job.getReviewId());
             var found = steps.lockByKey(workspace, job.getId(), job.getEvidenceCopyId(), call.key())
                     .orElse(null);
             if (found != null) {
-                if (!Objects.equals(found.getParentId(), parent)
-                        || !found.getInput().equals(call.input())
-                        || !found.getKind().equals(call.kind().name())
-                        || !Objects.equals(found.getPracticeId(), practice)
-                        || !Objects.equals(found.getModel(), model)
-                        || !Objects.equals(found.getEffort(), effort))
-                    throw refused("The call key belongs to a different call.");
-                var content = content(found);
-                boolean current = fence.runId().equals(found.getRunId()) && fence.epoch() == found.getLeaseEpoch();
-                if (model != null && State.SUCCEEDED.name().equals(found.getStatus())) {
-                    var answer = answer(content);
-                    if (answer != null) {
-                        if (!current) steps.claimReuse(workspace, claim, found.getId());
-                        return new Begun(found.getId(), answer);
-                    }
-                }
-                if (current) return new Begun(found.getId(), null);
-                if (State.RUNNING.name().equals(found.getStatus()))
-                    interrupted.add(call.kind().name());
-            } else if (model != null
-                    && practice != null
-                    && steps.countAgents(workspace, job.getId(), practice) >= STANDARD.calls()) {
+                var answer = answer(content(found));
+                if (answer != null) return new Begun(found.getId(), answer);
+                if (fence.runId().equals(found.getRunId()) && fence.epoch() == found.getLeaseEpoch())
+                    return new Begun(found.getId(), null);
+                if (State.RUNNING.name().equals(found.getStatus())) interrupted.add(found.getKind());
+            } else if (call.kind() == ReviewStepKind.AGENT
+                    && steps.countAgents(workspace, job.getReviewId()) >= STANDARD.calls()) {
                 throw refused(FailureReason.LIMIT.name());
+            }
+            var parent = call.parent();
+            if (parent != null
+                    && steps.parent(workspace, claim, job.getEvidenceCopyId(), parent)
+                            .isEmpty()) throw refused("The parent workflow is closed or unknown.");
+            requirePhase(job, call.phase());
+            if (call.kind() == ReviewStepKind.WORKFLOW) {
+                var slugs =
+                        practices
+                                .versions(workspace, steps.findPracticeVersions(workspace, job.getReviewId()))
+                                .values()
+                                .stream()
+                                .map(VersionFacts::practiceSlug)
+                                .collect(Collectors.toSet());
+                if (call.asked().path("practices").valueStream().anyMatch(key -> !slugs.contains(key.asString())))
+                    throw refused("Choose practices of this review.");
             }
             var text = json.createObjectNode();
             if (call.label() != null) text.put("label", ReviewStepContent.masked(call.label()));
-            if (call.asked() != null) text.set("asked", call.asked());
+            text.set("asked", call.asked());
             UUID id = found == null ? UUID.randomUUID() : found.getId();
-            if (steps.ask(workspace, claim, job.getEvidenceCopyId(), id, call, practice, json.writeValueAsString(text))
-                    == 0) throw refused("The call key belongs to a different call.");
+            steps.ask(workspace, claim, job.getEvidenceCopyId(), id, call, json.writeValueAsString(text));
             return new Begun(id, null);
         });
         interrupted.forEach(kind -> measuredEnd(kind, "interrupted", null));
         return begun;
     }
 
-    private void requirePhase(OpenJob job, Begin call, @Nullable Long enclosingPractice) {
-        String phase = call.phase();
+    private void requirePhase(OpenJob job, @Nullable String phase) {
         if (phase == null) return;
         String stored = job.getMeta();
-        if (stored != null && phase.equals(ReviewStepContent.masked(phase))) {
-            var meta = json.readTree(stored);
-            String practice = call.practice();
-            boolean known = (enclosingPractice == null && namesPhase(meta.path("review"), phase))
-                    || (practice != null
-                            && meta.properties().stream()
-                                    .filter(entry -> entry.getKey().equals("default")
-                                            || entry.getKey().equals(practice)
-                                            || entry.getKey().startsWith(practice + "/")
-                                            || (practice.equals("default")
-                                                    && entry.getKey().startsWith("practice-")))
-                                    .anyMatch(entry -> namesPhase(entry.getValue(), phase)));
-            if (known) return;
-        }
+        if (stored != null
+                && phase.equals(ReviewStepContent.masked(phase))
+                && json.readTree(stored).valueStream().anyMatch(meta -> namesPhase(meta, phase))) return;
         throw refused("Choose a phase from the frozen workflow.");
     }
 
@@ -200,28 +172,10 @@ class ReviewSteps {
 
     void start(AgentRunFence fence, UUID id) {
         held(fence, job -> {
-            steps.lockJournal(fence.workspaceId(), job.getId());
+            steps.lockJournal(fence.workspaceId(), job.getReviewId());
             var row = lock(fence, job, id);
-            var content = content(row);
-            boolean replay = content.path("rechecking").asBoolean();
-            if (!replay && (!State.RUNNING.name().equals(row.getStatus()) || row.getStartedAt() != null)) return true;
-            if (replay)
-                content.remove(List.of(
-                        "answer",
-                        "failure",
-                        "refused",
-                        "searched",
-                        "rechecking",
-                        "tokens",
-                        "did",
-                        "read",
-                        "places",
-                        "refusedAnswers"));
-            steps.started(
-                    fence.workspaceId(),
-                    new Claim(job.getId(), fence.runId(), fence.epoch()),
-                    id,
-                    json.writeValueAsString(content));
+            if (State.RUNNING.name().equals(row.getStatus()) && row.getStartedAt() == null)
+                steps.started(fence.workspaceId(), new Claim(job.getId(), fence.runId(), fence.epoch()), id);
             return true;
         });
     }
@@ -231,11 +185,17 @@ class ReviewSteps {
     @Nullable
     Answer end(AgentRunFence fence, UUID id, Finish end) {
         var ended = held(fence, job -> {
-            steps.lockJournal(fence.workspaceId(), job.getId());
+            steps.lockJournal(fence.workspaceId(), job.getReviewId());
             var row = lock(fence, job, id);
             var kind = ReviewStepKind.valueOf(row.getKind());
             var content = content(row);
             var update = end.content();
+            var value = update.get("answer");
+            if (value != null) {
+                var places = json.createArrayNode();
+                ReviewStepContent.linkPlaces(value, id, kind, places);
+                update.set("places", places);
+            }
             if (!State.RUNNING.name().equals(row.getStatus())) {
                 if (update.properties().stream()
                         .allMatch(field -> field.getValue().equals(content.get(field.getKey()))))
@@ -252,7 +212,7 @@ class ReviewSteps {
                     state.name(),
                     end.reason() == null ? null : end.reason().name(),
                     json.writeValueAsString(content));
-            return new Ended(kind, answer(content(lock(fence, job, id))), true);
+            return new Ended(kind, answer(content), true);
         });
         if (ended.changed())
             measuredEnd(ended.kind().name(), end.reason() == null ? "succeeded" : "failed", end.reason());
@@ -261,22 +221,15 @@ class ReviewSteps {
 
     private static @Nullable Answer answer(JsonNode content) {
         var value = content.get("answer");
-        return value == null
-                ? null
-                : new Answer(
-                        value,
-                        content.path("searched")
-                                .valueStream()
-                                .map(JsonNode::asString)
-                                .toList(),
-                        content.path("tokens").asLong(0));
+        return value == null ? null : new Answer(value, content.path("tokens").asLong(0), content.get("facts"));
     }
 
     void log(AgentRunFence fence, UUID id, JsonNode lines) {
         held(fence, job -> {
-            steps.lockJournal(fence.workspaceId(), job.getId());
+            steps.lockJournal(fence.workspaceId(), job.getReviewId());
             var row = lock(fence, job, id);
-            if (row.getModel() != null) throw refused("Only a workflow can write a log.");
+            if (!ReviewStepKind.WORKFLOW.name().equals(row.getKind()))
+                throw refused("Only a workflow can write a log.");
             var content = content(row);
             var previous = content.path("log");
             for (int i = 0; i < Math.min(previous.size(), lines.size()); i++) {
@@ -312,14 +265,6 @@ class ReviewSteps {
         String stored = row.getContent();
         if (stored == null) throw ended();
         return (ObjectNode) json.readTree(stored);
-    }
-
-    private long practiceId(long workspace, UUID review, String slug) {
-        return practices.versions(workspace, steps.findPracticeVersions(workspace, review)).values().stream()
-                .filter(version -> version.practiceSlug().equals(slug))
-                .mapToLong(version -> version.practiceId())
-                .findFirst()
-                .orElseThrow(() -> refused("The review has no practice with that slug."));
     }
 
     private <T> T held(AgentRunFence fence, Function<OpenJob, T> write) {

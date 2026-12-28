@@ -1,4 +1,4 @@
-import { notRead, type Result, type WorkViews, work } from "@hephaestus/workflow";
+import { perPerson, type Result, type Workflow, type WorkViews, work } from "@hephaestus/workflow";
 
 export const meta = {
 	name: "Merge only after someone else approved",
@@ -72,7 +72,7 @@ function standing(decisions: Decision[], mergeTime: number) {
 	};
 }
 
-export default async function review(): Promise<Result> {
+async function check(): Promise<Result> {
 	const pr = work.as("scm.pull_request");
 	const { state, mergedAt, merged_by, author, author_id, pr_url } = pr.record;
 	if (state !== "MERGED") {
@@ -82,21 +82,19 @@ export default async function review(): Promise<Result> {
 			evidence: [pr.evidence("state")],
 		};
 	}
-	// The core source counts as read only after the commit record is also read.
-	await pr.commits();
 	const mergeTime = Date.parse(mergedAt ?? "");
-	const reviews = await pr
-		.reviews()
-		.catch(() => notRead("The captured review decisions could not be read."));
+	const reviews = await pr.reviews();
 	if (
 		reviews === null ||
 		(merged_by ?? "") === "" ||
 		(author ?? "") === "" ||
 		!Number.isFinite(mergeTime)
 	) {
-		return notRead(
-			"The capture does not establish the author, merger, merge time, and review decisions.",
-		);
+		return {
+			outcome: "COULD_NOT_DETERMINE",
+			reason:
+				"The capture does not establish the author, merger, merge time, and review decisions.",
+		};
 	}
 
 	const merge = [pr.evidence("merged_at"), pr.evidence("merged_by")];
@@ -184,3 +182,5 @@ export default async function review(): Promise<Result> {
 		],
 	};
 }
+
+export default (async ({ practices }) => perPerson(practices, check)) satisfies Workflow;

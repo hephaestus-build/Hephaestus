@@ -5,6 +5,7 @@ import {
 	judge,
 	log,
 	parallel,
+	perPerson,
 	result,
 	work,
 	z,
@@ -20,26 +21,19 @@ export const meta = {
 const NOTES = z.object({ notes: z.array(z.object({ evidence, says: z.string().max(400) })) });
 const CHOICE = z.object({ keep: z.array(z.int()) });
 
-/** Once for each person whose work the practice is about, or once for the work as a whole. */
 async function judgeEach(
 	practice: Practice,
 	prompt: string,
 	options: Pick<AgentOptions, "work" | "data">,
 ) {
-	const people = practice.people.length === 0 ? [null] : practice.people;
-	const results = await parallel(
-		people.map((person) => async () => ({
-			...(await agent(`${judge(practice, person)}${prompt}`, {
-				...options,
-				schema: result,
-				phase: "Judge",
-				label: person === null ? practice.name : `${practice.name}: ${person.name}`,
-			})),
-			practice: practice.key,
-			person: person?.id ?? null,
-		})),
+	return perPerson([practice], async (_, person) =>
+		agent(`${judge(practice, person)}${prompt}`, {
+			...options,
+			schema: result,
+			phase: "Judge",
+			label: person === null ? practice.name : `${practice.name}: ${person.name}`,
+		}),
 	);
-	return results.filter((one) => one !== null);
 }
 
 async function check(practice: Practice) {

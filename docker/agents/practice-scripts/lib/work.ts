@@ -23,20 +23,20 @@ import { readBoard, type Board } from "../kits/team/index.ts";
 import { boardRecordSchema } from "../kits/team/records.ts";
 import type { RecordReader } from "./core/record.ts";
 import type { Evidence } from "./result.ts";
-import type { Json, Part, Practice, Source, Work } from "./workflow.ts";
+import type { Json, Part, Source, Work } from "./workflow.ts";
 
 export interface CapturedRecord {
 	path: string;
 	text: string;
 }
 
-export type WithEvidence<T> = T & { evidence: Evidence; mine: boolean };
+export type WithEvidence<T> = T & { evidence: Evidence; by?: string };
 
 export interface WorkLine {
 	number: number;
 	text: string;
 	evidence: Evidence;
-	mine: boolean;
+	by?: string;
 }
 
 export interface WorkFile {
@@ -75,7 +75,7 @@ export function changePaths(record: CapturedRecord, files = parseDiff(record.tex
 		path,
 		kind,
 		generated,
-		evidence: { path: record.path, line: heading, quote: header, added: false },
+		evidence: { path: record.path, line: heading, quote: header },
 	}));
 }
 
@@ -85,8 +85,7 @@ export interface WorkPort {
 	itemEvidence?: Evidence;
 	diff: CapturedRecord | null;
 	listedPaths?: readonly ChangePath[];
-	markListed?: () => void;
-	assertSource?: (source: Source) => void;
+
 	mark: (name: string) => void;
 	record: (name: string) => Promise<CapturedRecord | null>;
 	file: (path: string) => Promise<WorkFile | null>;
@@ -119,7 +118,7 @@ function quote(
 				.split("\n")[0]
 				?.trim();
 			if (snippet !== undefined && snippet !== "") {
-				locationQuote = { path: record.path, line: row, quote: snippet, added: false };
+				locationQuote = { path: record.path, line: row, quote: snippet };
 			}
 		}
 	}
@@ -135,7 +134,6 @@ function quote(
 		path: record.path,
 		line: index || 1,
 		quote: (lines[index - 1] ?? record.text).trim(),
-		added: false,
 	};
 }
 
@@ -143,8 +141,7 @@ function linesOf(record: CapturedRecord): WorkLine[] {
 	return record.text.split("\n").map((text, index) => ({
 		number: index + 1,
 		text,
-		evidence: { path: record.path, line: index + 1, quote: text, added: false },
-		mine: false,
+		evidence: { path: record.path, line: index + 1, quote: text },
 	}));
 }
 
@@ -156,15 +153,13 @@ function atElement(element: Board["elements"][number], evidence: Evidence) {
 	);
 }
 
-export function matchesIdentity(identities: readonly string[], id: unknown, login: unknown) {
-	return (
-		((typeof id === "number" || typeof id === "string") && identities.includes(String(id))) ||
-		(typeof login === "string" && identities.includes(login))
-	);
-}
-
-function viewOf(port: WorkPort, identities: readonly string[]) {
-	const mine = (id: unknown, login: unknown) => matchesIdentity(identities, id, login);
+function viewOf(port: WorkPort, people: Readonly<Record<string, string>>) {
+	function lookup(key: unknown) {
+		if ((typeof key === "string" || typeof key === "number") && Object.hasOwn(people, key))
+			return people[key];
+		return undefined;
+	}
+	const by = (id: unknown, login: unknown) => lookup(id) ?? lookup(login);
 	function primary() {
 		if (port.primary === null) {
 			throw new Error("The record is unavailable. Declare its source and check the capture.");
@@ -188,9 +183,9 @@ function viewOf(port: WorkPort, identities: readonly string[]) {
 			...value,
 			evidence:
 				captured === null
-					? (port.itemEvidence ?? { path: "", line: 1, quote: "", added: false })
+					? (port.itemEvidence ?? { path: "", line: 1, quote: "" })
 					: quote(captured),
-			mine: mine(
+			by: by(
 				account === undefined ? undefined : value[account],
 				writer === undefined ? undefined : value[writer],
 			),
@@ -232,13 +227,13 @@ function viewOf(port: WorkPort, identities: readonly string[]) {
 		if (captured === undefined) {
 			throw new Error("The record has no captured text.");
 		}
-		return { ...value, evidence: quote(captured, line, location), mine: mine(account, writer) };
+		return { ...value, evidence: quote(captured, line, location), by: by(account, writer) };
 	}
 	const { file } = port;
 	const grep = async (pattern: RegExp) => port.grep(pattern.source, pattern.flags);
-	function patchMine() {
+	function patchAuthor() {
 		const author = z.object({ author_id: z.unknown(), author: z.unknown() }).safeParse(port.item);
-		return author.success && mine(author.data.author_id, author.data.author);
+		return author.success ? by(author.data.author_id, author.data.author) : undefined;
 	}
 	const pr = {
 		get record() {
@@ -256,17 +251,15 @@ function viewOf(port: WorkPort, identities: readonly string[]) {
 		},
 		change: {
 			get paths() {
-				port.assertSource?.("scm.pull-request.diff");
 				const paths = port.diff === null ? port.listedPaths : changePaths(port.diff);
 				if (paths === undefined) {
 					return null;
 				}
-				port.markListed?.();
-				const isMine = patchMine();
-				return paths.map((path) => ({ ...path, mine: isMine }));
+
+				const author = patchAuthor();
+				return paths.map((path) => ({ ...path, by: author }));
 			},
 			files(rule?: (path: string) => boolean) {
-				port.assertSource?.("scm.pull-request.diff");
 				if (port.diff === null) {
 					if (port.listedPaths !== undefined) {
 						throw new Error("The change is too large for a program read. Use work.parts().");
@@ -283,13 +276,12 @@ function viewOf(port: WorkPort, identities: readonly string[]) {
 								{
 									number,
 									text,
-									mine: patchMine(),
+									by: patchAuthor(),
 									evidence: {
 										path,
 										line: number,
 										quote: text,
-										added: removed !== true,
-										...(removed === true ? { removed } : {}),
+										change: removed ? ("removed" as const) : ("added" as const),
 									},
 								},
 							]),
@@ -308,7 +300,7 @@ function viewOf(port: WorkPort, identities: readonly string[]) {
 			read(async (reader, captured) => {
 				const commits = await readCapturedCommits(reader);
 				return (
-					commits?.map((item) => at(item, captured.get("commits.json"), undefined, item.line)) ??
+					commits?.map((item) => at(item, captured.get("commits.json"), item.author, item.line)) ??
 					null
 				);
 			}),
@@ -457,7 +449,6 @@ function viewOf(port: WorkPort, identities: readonly string[]) {
 									path: `${captured.path}#/messages/${index}/text`,
 									line: 1,
 									quote: item.text,
-									added: false,
 								},
 							}
 						: raw;
@@ -544,11 +535,10 @@ export type WorkViews = ReturnType<typeof viewOf>;
 export function createWork(
 	kind: string,
 	name: string,
-	_person: Practice["person"],
+	people: Readonly<Record<string, string>>,
 	port: WorkPort,
-	identities: readonly string[] = [],
 ): Work {
-	const views = viewOf(port, identities);
+	const views = viewOf(port, people);
 	return {
 		kind,
 		name,

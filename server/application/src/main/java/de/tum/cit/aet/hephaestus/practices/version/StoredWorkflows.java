@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.practices.contract.PinnedWorkflow;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
 import de.tum.cit.aet.hephaestus.practices.contract.WorkflowContentDTO;
-import de.tum.cit.aet.hephaestus.practices.contract.WorkflowContentDTO.State;
 import de.tum.cit.aet.hephaestus.practices.contract.WorkflowMetaDTO;
 import de.tum.cit.aet.hephaestus.practices.version.dto.WorkflowPackageDTO;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -62,13 +61,6 @@ public class StoredWorkflows implements PracticeWorkflows {
     }
 
     @Override
-    public boolean needsRewrite(long workspaceId, long practiceVersionId) {
-        return rows.pinned(workspaceId, Set.of(practiceVersionId)).stream()
-                .map(this::content)
-                .anyMatch(workflow -> workflow.state() == State.NEEDS_REWRITE);
-    }
-
-    @Override
     public WorkflowContentDTO defaultWorkflow() {
         var files = new TreeMap<String, String>();
         try {
@@ -102,8 +94,6 @@ public class StoredWorkflows implements PracticeWorkflows {
         if (pin == null) return;
         var files = files(workspaceId, pin.workflowVersionId());
         if (files.isEmpty()) throw new InvalidInputException("Choose a workflow of this workspace.");
-        if (content("", "", files).state() == State.NEEDS_REWRITE)
-            throw new InvalidInputException(WorkflowContentDTO.REWRITE);
         requireDefinition(definition);
     }
 
@@ -144,10 +134,7 @@ public class StoredWorkflows implements PracticeWorkflows {
     }
 
     public List<PinnedWorkflow> fitting(List<WorkflowVersionRepository.Stored> stored, ItemKind kind) {
-        return stored.stream()
-                .filter(row -> content(row).state() == State.READY)
-                .map(row -> pinned(row, row.getWorkflowKey()))
-                .toList();
+        return stored.stream().map(row -> pinned(row, row.getWorkflowKey())).toList();
     }
 
     private PinnedWorkflow pinned(WorkflowVersionRepository.Stored row, String practiceKey) {
@@ -180,14 +167,7 @@ public class StoredWorkflows implements PracticeWorkflows {
     }
 
     private WorkflowContentDTO content(String name, String digest, Map<String, String> files) {
-        String source = files.get(WorkflowFiles.ENTRY);
-        if (!files.containsKey("workflow.json") && source != null) {
-            try {
-                return new WorkflowContentDTO(name, digest, files, packages.meta(source), State.READY);
-            } catch (WorkflowFileProblem invalid) {
-                // Stored files predate the current workflow grammar.
-            }
-        }
-        return new WorkflowContentDTO(name, digest, files, null, State.NEEDS_REWRITE);
+        return new WorkflowContentDTO(
+                name, digest, files, packages.meta(Objects.requireNonNull(files.get(WorkflowFiles.ENTRY))));
     }
 }

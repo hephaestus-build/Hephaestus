@@ -66,7 +66,11 @@ export interface WorkflowPackage {
 
 /** What happened beside the results of one workflow call. People read it, and no outcome depends on it. */
 export interface Facts {
-	/** For each source that agents or the program got text of: "38 of 40". The unit is that of the source, such as files or messages. */
+	/**
+	 * For each source: "38 of 40". The unit is that of the source, such as files or messages. Read means that its text stood
+	 * in the prompt of an agent that answered, that the program took it, or that a tool call of an agent named its path. A
+	 * search that only listed it does not count.
+	 */
 	read: readonly {
 		source: Source;
 		read: number;
@@ -138,6 +142,10 @@ export interface Answered {
 	value: Json;
 	/** Input and output tokens of the call, for `budget.spent()`. */
 	tokens: number;
+	/** Of an agent: its tool calls as stored, so a replayed one counts as read what it opened. */
+	did?: CallEnd["did"];
+	/** Of a workflow: what it stored at its end, so a replayed one saves its results with the same facts. */
+	facts?: Facts;
 }
 export type CallEnd = ({ answer: Json } | { failure: Failure }) & {
 	/** Answers that the agent had to correct. */

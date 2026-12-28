@@ -120,7 +120,7 @@ class PracticeDraftRequests {
         // Instructions are for the standard workflow, which runs no script.
         if (instructions != null)
             definition = definition.withCriteria(instructions).withoutScript();
-        var pin = instructions != null || versions.needsWorkflowRewrite(base) ? null : base.getWorkflow();
+        var pin = instructions != null ? null : base.getWorkflow();
         if (choice != null) {
             definition = definition.withoutScript();
             pin = new WorkflowPin(Long.parseLong(choice.workflowVersionId()), choice.practiceKey());

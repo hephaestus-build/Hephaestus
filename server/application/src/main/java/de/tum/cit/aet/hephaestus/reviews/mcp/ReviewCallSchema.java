@@ -8,20 +8,18 @@ import org.springframework.web.server.ResponseStatusException;
 
 final class ReviewCallSchema {
     private static final String REQUIRED = """
-        "id","key","input","parentId","attempt","kind","practiceSlug","phase","branch","label","state","model","modelName",
+        "id","key","parentId","attempt","kind","practiceSlugs","phase","label","state","model","modelName",
         "effort","askedAt","startedAt","endedAt","modelCalls","inputTokens","cachedTokens","outputTokens","cost",
         "refusedAnswers","failureReason","contentState"
         """;
     private static final String PROPERTIES = """
         "id":{"type":"string","format":"uuid"},
         "key":{"type":["string","null"]},
-        "input":{"type":["string","null"]},
         "parentId":{"type":["string","null"]},
         "attempt":{"type":["integer","null"]},
         "kind":{"enum":["AGENT","WORKFLOW"]},
-        "practiceSlug":{"type":["string","null"]},
+        "practiceSlugs":{"type":"array","items":{"type":"string"}},
         "phase":{"type":["string","null"]},
-        "branch":{"type":["string","null"]},
         "label":{"type":["string","null"]},
         "state":{"enum":["RUNNING","SUCCEEDED","FAILED","STOPPED"]},
         "model":{"enum":["QUICK","STRONG",null]},
@@ -42,18 +40,18 @@ final class ReviewCallSchema {
 
     static final String ROW = schema("", "");
     static final String OPENED = schema("""
-        ,"asked","did","answer","places","refused","failure","log","read"
+        ,"asked","did","answer","places","refused","failure","log","facts"
         """, """
         ,"asked":{"type":["object","null"]},
         "did":{"type":"array","items":{"type":"object"}},
         "answer":{},
         "places":{"type":"array","items":{"type":"object"}},
-        "refused":{"type":"array","items":{"type":"object","required":["at","answer","reasons"],
-          "properties":{"at":{"type":"integer"},"answer":{},"reasons":{"type":"array","items":{"type":"string"}}}}},
+        "refused":{"type":"array","items":{"type":"object","required":["at","answer","reason"],
+          "properties":{"at":{"type":"integer"},"answer":{},"reason":{"type":"string"}}}},
         "failure":{"type":["object","null"],"required":["reason","message","at"],"properties":{
           "reason":{"type":"string"},"message":{"type":"string"},"at":{"type":["string","null"]}}},
         "log":{"type":"array","items":{"type":"object"}},
-        "read":{"type":"array","items":{"type":"object"}}
+        "facts":{"type":["object","null"]}
         """);
 
     private ReviewCallSchema() {}

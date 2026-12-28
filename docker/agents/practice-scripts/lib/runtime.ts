@@ -1,19 +1,26 @@
 import type { z } from "zod";
-import type { AgentOptions, Budget, CallWorkflow, Check, Part, Work } from "./workflow.ts";
+import type { Result } from "./result.ts";
+import type { AgentOptions, Budget, WorkflowInput, Check, Part, Work } from "./workflow.ts";
 
 interface Runtime {
 	agent: (
 		prompt: string,
-		options?: AgentOptions & { schema?: z.ZodType; check?: Check<never>; decides?: true },
+		options?: AgentOptions & {
+			data?: z.output<ReturnType<typeof z.json>>;
+			schema?: z.ZodType;
+			check?: Check<never>;
+		},
 	) => Promise<unknown>;
-	workflow: CallWorkflow;
-	branch: () => {
-		run: <T>(index: number, run: () => Promise<T>) => Promise<T>;
-		joinBranches: () => void;
-	};
+	workflow: (
+		name: string,
+		input?: WorkflowInput,
+		options?: Pick<AgentOptions, "label" | "phase"> & { schema?: z.ZodType },
+	) => Promise<unknown>;
+	failed: (label: string, error: unknown) => void;
+	save: (results: readonly Result[]) => Promise<void>;
 	dataBytes: number;
 	workBytes: (part: Part) => number;
-	notRead: (error: Error) => void;
+
 	log: (message: string) => void;
 	budget: Budget;
 	work: Work;

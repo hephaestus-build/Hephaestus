@@ -305,16 +305,11 @@ public class PracticeVersionService {
         }
     }
 
-    public boolean needsWorkflowRewrite(PracticeVersion version) {
-        var id = version.getId();
-        return id != null && version.getWorkflow() != null && workflows.needsRewrite(version.getWorkspaceId(), id);
-    }
-
     /** As {@link #canRun}, without checking the fit of a new workflow. */
     public boolean canReview(ItemKind kind, PracticeVersion version) {
         try {
             pins.validateKeepingPin(kind, definitionOf(version));
-            return !needsWorkflowRewrite(version);
+            return true;
         } catch (JacksonException | IllegalArgumentException refused) {
             return false;
         }

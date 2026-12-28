@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
+import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobLifecycleService;
@@ -76,21 +77,50 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
 
         var old = fence();
         RuntimeJobTestData.reclaim(jdbc, job());
-        assertThatThrownBy(() -> journal.begin(old, rootCall())).isInstanceOf(RuntimeException.class);
+        assertThatThrownBy(() -> journal.begin(old, rootCall())).isInstanceOf(StaleRunException.class);
+        assertThatThrownBy(() -> journal.end(old, first.id(), finish("stale"))).isInstanceOf(StaleRunException.class);
         assertThat(root()).isEqualTo(root);
         var reused = agent(root);
         assertThat(reused.id()).isEqualTo(first.id());
         assertThat(Objects.requireNonNull(reused.answer()).value().asString()).isEqualTo("one");
-        journal.start(fence(), reused.id());
-        end(reused.id(), "two");
-        assertThat(Objects.requireNonNull(agent(root).answer()).value().asString())
-                .isEqualTo("two");
+
+        journal.start(fence(), root);
+        var facts = JSON.readTree("""
+                {"read":[{"source":"docs.document.core","read":1,"of":2,"missed":["section"]}],
+                 "agents":{"asked":1,"failed":0},"notCaptured":[]}
+                """);
+        var workflow = JSON.createObjectNode().putNull("answer");
+        workflow.set("facts", facts);
+        var answered = journal.end(fence(), root, new ReviewSteps.Finish(null, workflow));
+        assertThat(Objects.requireNonNull(answered).facts()).isEqualTo(facts);
+        RuntimeJobTestData.reclaim(jdbc, job());
+        assertThat(journal.begin(fence(), rootCall())).isEqualTo(new ReviewSteps.Begun(root, answered));
 
         RuntimeJobTestData.reclaim(jdbc, job());
         copy();
         var next = agent(root());
         assertThat(next.id()).isNotEqualTo(first.id());
         assertThat(next.answer()).isNull();
+    }
+
+    @Test
+    void shouldLinkAnAnswerToTheAgentThatQuotedThePlace() {
+        var call = agent(root()).id();
+        journal.start(fence(), call);
+        var payload = JSON.readTree("""
+                {"answer":{"example":{"path":"a.ts","source":"scm.pull-request.diff","line":2,
+                 "endLine":2,"quote":"words","change":"added","call":"untrusted"}}}
+                """);
+        var answer = journal.end(
+                fence(),
+                call,
+                new ReviewSteps.Finish(null, JSON.createObjectNode().set("answer", payload.path("answer"))));
+        assertThat(Objects.requireNonNull(answer)
+                        .value()
+                        .path("example")
+                        .path("call")
+                        .asString())
+                .isEqualTo(call.toString());
     }
 
     @Test
@@ -166,16 +196,15 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
     private ReviewSteps.Begin rootCall() {
         return new ReviewSteps.Begin(
                 CanonicalDigest.sha256Hex("root"),
-                CanonicalDigest.sha256Hex("review inputs"),
                 null,
                 ReviewStepKind.WORKFLOW,
                 null,
                 null,
                 null,
-                pending.scenario().practice().getSlug(),
                 null,
-                null,
-                null);
+                JSON.readTree("""
+                        {"workflow":"review","practices":["%s"],"people":[]}
+                        """.formatted(pending.scenario().practice().getSlug())));
     }
 
     private UUID root() {
@@ -187,23 +216,23 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
                 fence(),
                 new ReviewSteps.Begin(
                         CanonicalDigest.sha256Hex("agent"),
-                        CanonicalDigest.sha256Hex("agent inputs"),
                         root,
                         ReviewStepKind.AGENT,
                         null,
-                        null,
                         "Read the work",
-                        pending.scenario().practice().getSlug(),
                         ReviewStepView.Model.STRONG,
                         ReviewStepView.Effort.MEDIUM,
-                        null));
+                        JSON.readTree("""
+                                {"prompt":"read the work","parts":[]}
+                                """)));
     }
 
     private void end(UUID call, String answer) {
-        journal.end(
-                fence(),
-                call,
-                new ReviewSteps.Finish(null, JSON.createObjectNode().put("answer", answer)));
+        journal.end(fence(), call, finish(answer));
+    }
+
+    private static ReviewSteps.Finish finish(String answer) {
+        return new ReviewSteps.Finish(null, JSON.createObjectNode().put("answer", answer));
     }
 
     private ReviewJob job() {

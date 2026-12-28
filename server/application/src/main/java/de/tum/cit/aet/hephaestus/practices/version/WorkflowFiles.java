@@ -87,7 +87,7 @@ class WorkflowFiles {
         files.forEach((path, text) -> checkFile(path, text, files, phases, name -> {
             var dependency = resolve.apply(name);
             if (dependency == null) return true;
-            if (dependency.containsKey("workflow.json") || !dependency.containsKey(ENTRY)) return false;
+            if (!dependency.containsKey(ENTRY)) return false;
             dependency.forEach((dependencyPath, dependencyText) -> {
                 frozen.put(FROZEN + name + "/" + dependencyPath, dependencyText);
             });

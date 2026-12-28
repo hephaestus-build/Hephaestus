@@ -97,11 +97,7 @@ public class ReviewInputFiles {
             var definition = assignment.practice().definition();
             long version = assignment.practice().practiceVersionId();
             var workflow = Objects.requireNonNull(byVersion.get(version));
-            var name = packages.entrySet().stream()
-                    .filter(entry -> entry.getValue().digest().equals(workflow.digest()))
-                    .map(Map.Entry::getKey)
-                    .findFirst()
-                    .orElseGet(() -> "practice-" + version);
+            String name = workflow.digest().equals(standard.digest()) ? "default" : workflow.digest();
             packages.putIfAbsent(name, new FrozenWorkflow(workflow.digest(), workflow.files()));
             var value = practices.addObject();
             value.put("key", assignment.practiceSlug())
@@ -215,6 +211,11 @@ public class ReviewInputFiles {
         byte[] bytes = files.get(FILE);
         if (bytes == null) return;
         var input = mapper.readTree(bytes);
+        var groups = capture.putObject("workflowPractices");
+        for (var practice : input.path("practices")) {
+            groups.withArray(practice.path("workflow").asString())
+                    .add(practice.path("key").asString());
+        }
         var meta = capture.putObject("workflowMeta");
         var digests = capture.putObject("workflowDigests");
         retainWorkflow(meta, digests, "review", input.path("review"));

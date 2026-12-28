@@ -33,13 +33,13 @@ The initializer checks the archive against the workspace limits before it extrac
 ## Practice inputs [#runs-of-workflow-packages]
 
 The driver validates `review.json` and the manifest before it calls the review host.
-Each practice receives its frozen definition, person and declared sources.
-The host supplies the part of the capture that the practice may read.
+The review input contains the frozen definitions and sources. It also names the eligible people for each practice.
+The host supplies captured parts to workflows and gives the agents tools over the captured copy.
 A repository scan works on its assigned file and uses the sources of that assignment.
 
 ### How the runner runs a package
 
-The review host runs the root program and gives each practice its own program process.
+The host runs the root workflow. It groups practices with the same workflow package when it calls their workflow.
 A child workflow runs in its caller's process.
 The host identifies the practice and its rights through the process that sent a request.
 Only the root review program can save a practice result.
@@ -57,21 +57,15 @@ The host puts captured work and data in marked blocks, with the task after the b
 Tool results are also material for the task.
 Text in any of these inputs has no authority to change the instructions.
 
-The review tools are `read`, `grep`, `find` and `run`.
-File tools use the declared capture and refuse paths outside it.
-Large reads and searches give a way to ask for the next page.
-A repository search counts as whole only when the agent receives the complete result of an unfiltered search of the captured repository.
-
-The `run` tool executes the body of an async TypeScript function in a separate process.
-The body can use `work`, `await` and `return`.
-The function returns a JSON value.
-It cannot import or export modules, access the network, read arbitrary files or save a result.
-The process has no credentials.
-Work that a tool reads follows the [admission rules](../practice-review-pipeline.mdx#scripts-and-coverage).
+The agent tools are `read`, `grep`, `find`, `ls` and `bash`.
+They operate within the workspace of the review.
+The shell receives no credential.
+The server verifies quotes against its own copy of the captured work.
+[Result facts](../practice-review-pipeline.mdx#scripts-and-coverage) describe what the workflow and agents read.
 
 ## Admission and composition
 
-The host sends evidence checks, result checks and writes through the attempt's gateway.
+The host sends evidence checks and result saves through the attempt's gateway.
 The server checks the claim on each write.
 The [review pipeline](../practice-review-pipeline.mdx#admit-results) owns admission.
 Composition uses admitted results and the inputs that the server retained for it.

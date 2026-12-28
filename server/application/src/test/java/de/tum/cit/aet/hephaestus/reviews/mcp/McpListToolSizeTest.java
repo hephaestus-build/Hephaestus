@@ -240,13 +240,11 @@ class McpListToolSizeTest {
                 .mapToObj(index -> new ReviewCallDTO(
                         UUID.randomUUID(),
                         "a".repeat(64),
-                        "b".repeat(64),
                         UUID.randomUUID(),
                         Integer.MAX_VALUE,
                         ReviewStepKind.WORKFLOW,
-                        "s".repeat(64),
+                        List.of("s".repeat(64)),
                         "p".repeat(128),
-                        "1.1",
                         "l".repeat(512),
                         ReviewStepView.State.STOPPED,
                         null,
@@ -270,7 +268,7 @@ class McpListToolSizeTest {
         var last = ListReviewStepsTool.page(found, 1);
 
         assertThat(first.calls()).hasSize(ListReviewStepsTool.PAGE_SIZE).allSatisfy(step -> {
-            assertThat(step.practiceSlug()).isEqualTo("s".repeat(64));
+            assertThat(step.practiceSlugs()).containsExactly("s".repeat(64));
             assertThat(step.label()).isEqualTo("l".repeat(512));
         });
         assertThat(first.hasMore()).isTrue();

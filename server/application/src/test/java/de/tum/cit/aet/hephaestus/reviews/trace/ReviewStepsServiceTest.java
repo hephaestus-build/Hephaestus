@@ -83,13 +83,11 @@ class ReviewStepsServiceTest extends BaseUnitTest {
                 call,
                 UUID.randomUUID(),
                 "a".repeat(64),
-                "b".repeat(64),
                 1,
                 null,
                 ReviewStepKind.WORKFLOW,
+                List.of(),
                 null,
-                null,
-                "2.1",
                 null,
                 null,
                 null,
@@ -114,9 +112,7 @@ class ReviewStepsServiceTest extends BaseUnitTest {
         assertThat(opened.call().contentState()).isEqualTo(ContentState.HIDDEN);
         assertThat(opened.call().label()).isNull();
         assertThat(opened.call().key()).isNull();
-        assertThat(opened.call().input()).isNull();
         assertThat(opened.call().attempt()).isNull();
-        assertThat(opened.call().branch()).isNull();
         assertThat(opened.call().modelCalls()).isNull();
         assertThat(opened.answer()).isNull();
         assertThat(service.ofReview(1L, id, 2L).calls()).containsExactly(opened.call());
@@ -173,12 +169,10 @@ class ReviewStepsServiceTest extends BaseUnitTest {
                 UUID.randomUUID(),
                 UUID.randomUUID(),
                 "a".repeat(64),
-                "b".repeat(64),
                 0,
                 null,
                 ReviewStepKind.WORKFLOW,
-                null,
-                null,
+                List.of(),
                 null,
                 null,
                 null,

@@ -18,7 +18,9 @@ import de.tum.cit.aet.hephaestus.reviews.trace.dto.FollowedItemTraceDTO;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallDTO;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallDTO.ContentState;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallDetailDTO;
+import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallDetailDTO.AgentFactsDTO;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallDetailDTO.AskedDTO;
+import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallDetailDTO.FactsDTO;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallDetailDTO.FailureDTO;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallDetailDTO.LogLineDTO;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallDetailDTO.PartDTO;
@@ -138,7 +140,7 @@ public class ReviewStepsService {
                 row(step, contents),
                 asked.isObject()
                         ? new AskedDTO(
-                                asked.path("prompt").asString(),
+                                asked.path("prompt").asString(null),
                                 asked.get("data"),
                                 asked.path("parts")
                                         .valueStream()
@@ -149,7 +151,10 @@ public class ReviewStepsService {
                                                 part.path("characters").asLong()))
                                         .toList(),
                                 asked.path("truncated").asBoolean(),
-                                asked.has("decides") ? asked.path("decides").asBoolean() : null)
+                                asked.path("workflow").asString(null),
+                                strings(asked.path("practices")),
+                                strings(asked.path("people")),
+                                asked.get("args"))
                         : null,
                 content.path("did")
                         .valueStream()
@@ -157,29 +162,28 @@ public class ReviewStepsService {
                                 tool.path("at").asLong(),
                                 tool.path("tool").asString(),
                                 tool.path("on").asString(),
-                                tool.path("result").asString()))
+                                tool.path("failed").asBoolean() ? Boolean.TRUE : null))
                         .toList(),
                 content.get("answer"),
                 content.path("places")
                         .valueStream()
-                        .filter(ReviewStepContent::isPlace)
                         .map(place -> new PlaceDTO(
                                 place.path("path").asString(),
                                 place.path("line").asInt(),
                                 place.path("endLine").asInt(),
                                 place.path("quote").asString(),
                                 place.path("source").asString(),
-                                place.path("removed").isBoolean()
-                                        ? place.path("removed").asBoolean()
-                                        : null,
                                 place.path("label").asString(null),
-                                place.path("added").asBoolean(),
+                                place.path("change").asString(null),
+                                place.path("by").asString(null),
                                 origin(place)))
                         .toList(),
                 content.path("refused")
                         .valueStream()
                         .map(entry -> new RefusedAnswerDTO(
-                                entry.path("at").asLong(), entry.get("answer"), strings(entry.path("reasons"))))
+                                entry.path("at").asLong(),
+                                entry.get("answer"),
+                                entry.path("reason").asString()))
                         .toList(),
                 reason == null || failure.isMissingNode()
                         ? null
@@ -192,13 +196,24 @@ public class ReviewStepsService {
                         .map(line -> new LogLineDTO(
                                 line.path("at").asLong(), line.path("text").asString()))
                         .toList(),
-                content.path("read").properties().stream()
-                        .map(entry -> new ReadSourceDTO(
-                                entry.getKey(),
-                                entry.getValue().path("state").asString(),
-                                entry.getValue().path("leftOut").asString(null),
-                                strings(entry.getValue().path("gaps"))))
-                        .toList());
+                facts(content.path("facts")));
+    }
+
+    private static @Nullable FactsDTO facts(JsonNode facts) {
+        if (!facts.isObject()) return null;
+        var agents = facts.path("agents");
+        return new FactsDTO(
+                facts.path("read")
+                        .valueStream()
+                        .map(source -> new ReadSourceDTO(
+                                source.path("source").asString(),
+                                source.path("read").asLong(),
+                                source.path("of").asLong(),
+                                strings(source.path("missed"))))
+                        .toList(),
+                new AgentFactsDTO(
+                        agents.path("asked").asLong(), agents.path("failed").asLong()),
+                strings(facts.path("notCaptured")));
     }
 
     private JsonNode visiblePlaces(long workspaceId, ReviewStepView step) {
@@ -215,20 +230,20 @@ public class ReviewStepsService {
         var visible = steps.visibleOrigins(workspaceId, step.id(), candidates);
         for (var place : places) {
             var id = origin(place);
-            if (id == null || !visible.contains(id)) place.remove("from");
+            if (id == null || !visible.contains(id)) place.remove("call");
         }
         return kept;
     }
 
     private static void collectOrigins(JsonNode value, List<ObjectNode> places) {
-        if (value instanceof ObjectNode object && object.has("from") && ReviewStepContent.isPlace(object))
+        if (value instanceof ObjectNode object && object.has("call") && ReviewStepContent.isEvidence(object))
             places.add(object);
         else if (value.isArray() || value.isObject()) value.forEach(child -> collectOrigins(child, places));
     }
 
     private static @Nullable UUID origin(JsonNode place) {
         try {
-            return UUID.fromString(place.path("from").asString(""));
+            return UUID.fromString(place.path("call").asString(""));
         } catch (IllegalArgumentException invalid) {
             return null;
         }
@@ -270,13 +285,11 @@ public class ReviewStepsService {
         return new ReviewCallDTO(
                 step.id(),
                 open ? step.key() : null,
-                open ? step.input() : null,
                 step.parentId(),
                 open ? step.attempt() : null,
                 step.kind(),
-                step.practiceSlug(),
+                step.practiceSlugs(),
                 step.phase(),
-                open ? step.branch() : null,
                 open ? data(step).path("label").asString(null) : null,
                 step.state(),
                 step.model(),

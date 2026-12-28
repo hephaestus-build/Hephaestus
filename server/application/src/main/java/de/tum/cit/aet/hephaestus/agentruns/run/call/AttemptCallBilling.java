@@ -13,7 +13,7 @@ public interface AttemptCallBilling extends CallOwner {
      * Reads what the call's row names, in the transaction that opens the row, and holds there what keeps an erasure
      * from missing the row.
      *
-     * @param session the step and practice that the sandbox names, if any
+     * @param session the journal call that the sandbox names, if any
      * @throws StepRefused when this call names work that the attempt cannot bill
      * @return empty when the attempt may no longer bill a call: the caller opens no row
      */
@@ -34,13 +34,13 @@ public interface AttemptCallBilling extends CallOwner {
     }
 
     /** @param stepId the workflow step whose session makes the call; null for a practice outside a workflow */
-    record PracticeSession(@Nullable UUID stepId, long practiceId) {}
+    record PracticeSession(@Nullable UUID stepId, @Nullable Long practiceId) {}
 
     /**
      * @param reviewId the review that the call works for; null for a turn
      * @param admission the model and price that the attempt froze, as AI Models wrote them; null when it froze none
-     * @param session the practice verified against the job's assignments
-     * @param limit the work available to the practice in this attempt, for a call of a step
+     * @param session the journal call verified against the job
+     * @param limit the work available to the agent in this attempt
      */
     record Bill(
             @Nullable UUID reviewId,
