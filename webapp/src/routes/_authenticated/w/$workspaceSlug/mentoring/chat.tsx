@@ -44,6 +44,10 @@ function whoCanAsk(assignments: readonly ModelAssignment[]) {
 	return "Nobody yet. There is no model ready for chat.";
 }
 
+function sourceCount(connected: boolean, count: number, singular: string, plural: string) {
+	return connected ? `${formatNumber(count)} ${count === 1 ? singular : plural}` : undefined;
+}
+
 function ChatRoute() {
 	const path = Route.useParams();
 	const models = useQuery(listModelAssignmentsOptions({ path }));
@@ -79,15 +83,9 @@ function ChatRoute() {
 		? (collections.data?.filter((collection) => collection.state === "PAUSED").length ?? 0)
 		: 0;
 	const sourceCounts = [
-		scm === true
-			? `${formatNumber(repositoryCount)} ${repositoryCount === 1 ? "repository" : "repositories"}`
-			: undefined,
-		hasSlack
-			? `${formatNumber(channelCount)} ${channelCount === 1 ? "channel" : "channels"}`
-			: undefined,
-		hasOutline
-			? `${formatNumber(collectionCount)} ${collectionCount === 1 ? "collection" : "collections"}`
-			: undefined,
+		sourceCount(scm === true, repositoryCount, "repository", "repositories"),
+		sourceCount(hasSlack, channelCount, "channel", "channels"),
+		sourceCount(hasOutline, collectionCount, "collection", "collections"),
 	]
 		.filter((source) => source !== undefined)
 		.join(", ");
