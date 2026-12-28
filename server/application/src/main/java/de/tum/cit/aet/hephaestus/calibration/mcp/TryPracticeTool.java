@@ -50,7 +50,7 @@ class TryPracticeTool implements McpTool {
                "itemUrl": {"type": "string", "maxLength": 2048,
                            "description": "The address of a GitHub pull request or issue, or a GitLab merge request or issue. Give it or itemId"},
                "itemId": {"type": "string", "pattern": "^[1-9][0-9]*$",
-                          "description": "The item to try it on: a pull request, merge request or issue. Give it or itemUrl"},
+                          "description": "The item to try it on, of any kind but a board. list_reviews gives it as item.id. Give it or itemUrl"},
                "waitSeconds": {"type": "integer", "minimum": 0, "maximum": %d,
                                "description": "How long to wait for the trial to end before the tool returns it still running. Default 30"}}}
             """.formatted(MAX_WAIT_SECONDS);
@@ -71,8 +71,8 @@ class TryPracticeTool implements McpTool {
                 new McpTools.Text(
                         "try_practice",
                         "Try a practice on one item",
-                        "Runs one version of a practice on one pull request, merge request or issue, as a"
-                                + " review does, and returns the trial. Save the version first with save_practice_draft."
+                        "Runs one version of a practice on one piece of work of the kind that the practice reviews,"
+                                + " as a review does, and returns the trial. Save the version first with save_practice_draft."
                                 + " practiceVersionId names the practice version to try, such as a draft or a proposal. Without it the"
                                 + " trial runs the current version. Retry with the same requestKey to get the same trial. Use a new UUID for a new trial."
                                 + " The trial counts against the workspace's AI budget, and a workspace runs only a"

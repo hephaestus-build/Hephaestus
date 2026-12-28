@@ -2346,7 +2346,8 @@ Activation starts a draft in feedback mode Off. Deleting a draft deletes its tri
 
 ### Trial runs
 
-A trial checks one practice on one item.
+A trial checks one practice on one item, of each kind that the practice can review except captured work, such as a board.
+`ReviewGate.trial` refuses a practice with a `scan`, because it reviews listed files and never the repository as one item.
 `PracticeTrialService` requests it for a workspace admin.
 The database requires the [trial kind and origin](./practice-review-glossary.mdx#origins) together.
 A review keeps its kind after insertion.
