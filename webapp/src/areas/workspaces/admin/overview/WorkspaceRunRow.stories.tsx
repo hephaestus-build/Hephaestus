@@ -2,7 +2,7 @@ import preview from "#.storybook/preview";
 import { busyReviewQueue, reviewQueueHead } from "@/areas/reviews/admin/practice-reviews/fixtures";
 import { reviewLevel } from "@/areas/reviews/admin/practice-reviews/review-levels";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
-import { Table } from "@/components/ui/table";
+
 import { withStandardPage } from "@/stories/decorators";
 import { WorkspaceRunRow } from "./WorkspaceRunRow";
 
@@ -10,9 +10,9 @@ const meta = preview.meta({
 	component: WorkspaceRunRow,
 	decorators: [
 		(Story) => (
-			<Table>
+			<ul className="@container">
 				<Story />
-			</Table>
+			</ul>
 		),
 		withStandardPage,
 	],
@@ -22,7 +22,7 @@ const meta = preview.meta({
 		openReview: (id) => <DetailStackLink entry={reviewLevel(id)} single />,
 	},
 });
-/** The requester and the subject are separate. The running indicator stays still with reduced motion. */
+/** The requester and the subject are separate. Only a repeat attempt gets a number. */
 export const Review = meta.story({});
 export const Delayed = meta.story({
 	args: { item: { ...reviewQueueHead.waitingLong, delayReason: "MODEL_POOL" } },

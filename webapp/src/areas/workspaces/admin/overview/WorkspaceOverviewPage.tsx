@@ -1,9 +1,7 @@
-import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { WorkspaceStatus, type WorkspaceStatusProps } from "./WorkspaceStatus";
@@ -15,14 +13,14 @@ interface WorkspaceOverviewPageProps extends WorkspaceStatusProps {
 	now?: ReactNode;
 }
 
-/** Workspace health, current operations and activity in the selected UTC period. */
+/** Workspace health, current operations and activity in the selected period. */
 export function WorkspaceOverviewPage({
 	reviewActivity,
 	now,
 	...status
 }: WorkspaceOverviewPageProps) {
-	const { workspaceSlug, setupComplete, setupDetails, state, retrying, onRetry } = status;
-	const params = { workspaceSlug };
+	const { setupComplete, setupDetails, state, retrying, onRetry } = status;
+
 	const onboarding =
 		state.status === "ready" &&
 		state.overview.hasRuns === false &&
@@ -31,28 +29,7 @@ export function WorkspaceOverviewPage({
 		setupDetails != null;
 	return (
 		<PageLayout>
-			<PageHeader
-				title={PAGE_LABELS["workspace-overview"]}
-
-				actions={
-					<>
-						<Button
-							variant="ghost"
-							size="sm"
-							render={<Link params={params} to="/w/$workspaceSlug/admin/integrations" />}
-						>
-							Integrations
-						</Button>
-						<Button
-							variant="ghost"
-							size="sm"
-							render={<Link params={params} to="/w/$workspaceSlug/admin/settings" />}
-						>
-							Workspace settings
-						</Button>
-					</>
-				}
-			/>
+			<PageHeader title={PAGE_LABELS["workspace-overview"]} />
 			{state.status === "loading" && (
 				<div role="region" aria-label="Workspace overview" aria-busy="true" className="space-y-5">
 					<Skeleton className="h-20 w-full" aria-hidden />

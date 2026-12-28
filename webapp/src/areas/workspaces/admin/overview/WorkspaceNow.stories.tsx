@@ -121,27 +121,57 @@ export const InProgress = meta.story({
 			comparisons: [
 				{
 					comparisonId: "saved",
-					startedAt: asOf,
+					startedAt: new Date(asOf.getTime() - 81000),
 					running: true,
 					tests: [
-						{ startedAt: asOf, state: "COMPLETE", models: "GPT-4o", tokens: 3491 },
-						{ startedAt: asOf, state: "RUNNING", attempt: 1, models: "GPT-4o mini" },
+						{
+							startedAt: new Date(asOf.getTime() - 81000),
+							state: "COMPLETE",
+							models: "GPT-4o",
+							tokens: 3491,
+						},
+						{
+							startedAt: new Date(asOf.getTime() - 81000),
+							state: "RUNNING",
+							attempt: 1,
+							models: "GPT-4o mini",
+						},
 					],
 				},
 			],
 		},
 	},
-	play: async ({ canvas, userEvent }) => {
+	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Ada Lovelace", { exact: false })).toBeVisible();
 		await expect(canvas.getByText("4 running")).toBeVisible();
 		await expect(canvas.getByText("Lee Park")).toBeVisible();
-		const toggle = canvas.getByRole("button", { name: /Calibration comparison/u });
-		toggle.focus();
-		await userEvent.keyboard("{Enter}");
-		await expect(await canvas.findByText("Test 2")).toBeVisible();
-		await expect(canvas.queryByText(/leave live results/u)).toBeNull();
-		await userEvent.keyboard("{Enter}");
-		await expect(toggle).toHaveAttribute("aria-expanded", "false");
+		await expect(canvas.getByText("Test 2 · running")).toBeVisible();
+		await expect(canvas.getByText("Test 1 · completed")).toBeVisible();
+	},
+});
+/** The state totals come from the full queue even when the head has no room for held work. */
+export const BusyQueue = meta.story({
+	args: {
+		queue: {
+			status: "ready",
+			queue: {
+				...busyReviewQueue,
+				waiting: 40,
+				head: [
+					reviewQueueHead.runningLong,
+					reviewQueueHead.runningShort,
+					reviewQueueHead.waitingLong,
+				],
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("heading", { name: "40 waiting" })).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "View all 40 reviews waiting" })).toHaveAttribute(
+			"href",
+			expect.stringContaining("queueState=WAITING"),
+		);
+		await expect(canvas.getByRole("link", { name: "Check budget" })).toBeVisible();
 	},
 });
 export const Delayed = meta.story({
@@ -151,6 +181,7 @@ export const Delayed = meta.story({
 			queue: {
 				...idleReviewQueue,
 				finishedLastHour: 0,
+				oldestWaitingSince: new Date(asOf.getTime() - 4_200_000),
 				waiting: 1,
 				head: [
 					{

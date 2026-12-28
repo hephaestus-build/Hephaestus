@@ -126,8 +126,12 @@ it("returns to the selected Overview range when an admin closes a queue review",
 		...reviewHandlers(),
 	);
 	const { router } = renderRouteAtWithRouter("/w/acme/overview?range=7d");
-	const table = await screen.findByRole("table", { name: "Current runs" }, ROUTE_RENDER_WAIT);
-	await userEvent.click(within(table).getByRole("link"));
+	const running = await screen.findByRole(
+		"list",
+		{ name: "running operations" },
+		ROUTE_RENDER_WAIT,
+	);
+	await userEvent.click(within(running).getByRole("link"));
 	const drawer = await screen.findByRole("dialog", undefined, ROUTE_RENDER_WAIT);
 	expect(router.state.location.pathname).toBe("/w/acme/overview");
 	expect(router.state.location.search).toMatchObject({
@@ -218,14 +222,7 @@ it("reads the same period for turns and spend and opens test statistics without 
 	expect(reads.get("usage-false")).toBe(reads.get("turns-false"));
 	expect(reads.get("usage-true")).toBe(reads.get("turns-true"));
 	expect(reads.get("usage-true")).not.toBe(reads.get("usage-false"));
-	const toggle = await screen.findByRole(
-		"button",
-		{ name: /Calibration comparison/u },
-		ROUTE_RENDER_WAIT,
-	);
-	expect(tests).not.toHaveBeenCalled();
-	await userEvent.click(toggle);
-	await screen.findByText("Test 1", undefined, ROUTE_RENDER_WAIT);
+	await screen.findByText("Test 1 · running", undefined, ROUTE_RENDER_WAIT);
 	expect(tests).not.toHaveBeenCalled();
 });
 

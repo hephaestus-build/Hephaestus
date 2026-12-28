@@ -26,7 +26,7 @@ const meta = preview.meta({
 		docs: {
 			description: {
 				component:
-					"Follow the same workspace from its first connection to its first review, live mentoring, interruptions and recovery. Change the period, inspect a trend or expand a run. The page uses the same components as the workspace route.",
+					"Follow the same workspace from its first connection to its first review, live mentoring, interruptions and recovery. Change the period, inspect a trend or open a review. The page uses the same components as the workspace route.",
 			},
 		},
 	},
@@ -120,7 +120,7 @@ function sections(phase: Phase) {
 /** A review, feedback, a Mentor turn and a Calibration comparison are running. Expand a row to inspect it. */
 export const FullOverview = meta.story({
 	args: { ...sections("busy") },
-	play: async ({ canvas, userEvent }) => {
+	play: async ({ canvas }) => {
 		await expect(canvas.getByText("4 running")).toBeVisible();
 		await expect(canvas.queryByText("Setup complete")).toBeNull();
 		await expect(canvas.getByText("Lee Park")).toBeVisible();
@@ -151,10 +151,8 @@ export const FullOverview = meta.story({
 			"practice:thin-controllers",
 		);
 		await expect(canvas.getByRole("list", { name: "Mentoring outcomes" })).toBeVisible();
-		const turn = canvas.getByRole("button", { name: /Mentoring turn details/u });
-		await userEvent.click(turn);
 		await expect(canvas.getByText(/1,467 tokens|1.467 tokens/u)).toBeVisible();
-		await userEvent.click(turn);
+
 		turn.blur();
 	},
 });
