@@ -26,12 +26,12 @@ const meta = preview.meta({
 
 export const WithIncidents = meta.story({
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Connection faults on 19 Oct" }));
+		await userEvent.click(canvas.getByRole("button", { name: "1 connection fault on 19 Oct" }));
 		await expect(canvas.getByRole("link", { name: "Orbit Labs · Slack" })).toHaveAttribute(
 			"href",
 			"/admin/workspaces/1#connection-SLACK",
 		);
-		await userEvent.click(canvas.getByRole("button", { name: "Budget stops on 19 Oct" }));
+		await userEvent.click(canvas.getByRole("button", { name: "6 budget stops on 19 Oct" }));
 		await expect(
 			canvas.getByRole("link", { name: "Harbour Course · Review budget" }),
 		).toHaveAttribute("href", "/admin/workspaces/2#budget");

@@ -349,3 +349,26 @@ export const Dark = meta.story({
 		await expect(canvas.getByRole("link", { name: "See all" })).toBeVisible();
 	},
 });
+
+export const ServerQueue = meta.story({
+	render: () => (
+		<ReviewQueueNow
+			state={{
+				status: "ready",
+				asOf: new Date("2026-10-20T09:30:00Z"),
+				queue: {
+					waiting: 12,
+					running: null,
+					heldForBudget: 0,
+					oldestWaitingSince: new Date("2026-10-20T08:30:00Z"),
+				},
+			}}
+		/>
+	),
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Fewer than 5")).toBeVisible();
+		await expect(canvas.getByText("oldest wait")).toBeVisible();
+		await expect(canvas.queryByRole("link")).toBeNull();
+		await expect(canvas.queryByRole("table")).toBeNull();
+	},
+});

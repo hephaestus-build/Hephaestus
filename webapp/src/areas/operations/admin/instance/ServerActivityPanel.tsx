@@ -35,7 +35,7 @@ import { asDate, formatUtcShortDay } from "@/lib/dates";
 import { formatNumber } from "@/lib/numbers";
 import type { PanelState } from "@/lib/panel-state";
 import { getProviderLabel } from "@/lib/provider/provider-labels";
-import { REVIEW_FIGURE_WITHHELD } from "@/lib/small-counts";
+import { FEWER_THAN_SMALLEST, REVIEW_FIGURE_WITHHELD } from "@/lib/small-counts";
 
 const SERIES = {
 	incoming: {
@@ -228,7 +228,7 @@ function ActivityTimeline({ activity }: { activity: ServerActivity }) {
 					return affected.length > 0 ? (
 						<IncidentMarker
 							key={date}
-							label={`Budget stops on ${label}`}
+							label={`${stoppedForBudget ?? FEWER_THAN_SMALLEST} budget stops on ${label}`}
 							active={active}
 							onClick={() => setSelected(active ? undefined : { row: "budget", day: date })}
 						>
@@ -241,7 +241,7 @@ function ActivityTimeline({ activity }: { activity: ServerActivity }) {
 								? "–"
 								: (stoppedForBudget ?? (
 										<>
-											<span className="sr-only">Not shown</span>
+											<span className="sr-only">{FEWER_THAN_SMALLEST}</span>
 											<span aria-hidden>·</span>
 										</>
 									))}
@@ -258,7 +258,7 @@ function ActivityTimeline({ activity }: { activity: ServerActivity }) {
 					) : (
 						<IncidentMarker
 							key={date}
-							label={`Connection faults on ${label}`}
+							label={`${faults.length} connection ${faults.length === 1 ? "fault" : "faults"} on ${label}`}
 							active={active}
 							onClick={() => setSelected(active ? undefined : { row: "connection", day: date })}
 						>
@@ -409,13 +409,10 @@ function ActivityValues({ days }: { days: ServerActivityDay[] }) {
 						{days.map((day) => (
 							<TableRow key={dateKey(day.from)}>
 								<TableHead scope="row">{dayLabel(dateKey(day.from))}</TableHead>
-								{[day.incoming, day.reviews, day.feedback, day.stoppedForBudget].map(
-									(value, index) => (
-										<TableCell key={index}>
-											{value == null ? REVIEW_FIGURE_WITHHELD : formatNumber(value)}
-										</TableCell>
-									),
-								)}
+								<TableCell>{figure(day.incoming, REVIEW_FIGURE_WITHHELD)}</TableCell>
+								<TableCell>{figure(day.reviews, FEWER_THAN_SMALLEST)}</TableCell>
+								<TableCell>{figure(day.feedback, REVIEW_FIGURE_WITHHELD)}</TableCell>
+								<TableCell>{figure(day.stoppedForBudget, FEWER_THAN_SMALLEST)}</TableCell>
 							</TableRow>
 						))}
 					</TableBody>
@@ -423,4 +420,8 @@ function ActivityValues({ days }: { days: ServerActivityDay[] }) {
 			</CollapsibleContent>
 		</Collapsible>
 	);
+}
+
+function figure(value: number | null, missing: string) {
+	return value === null ? missing : formatNumber(value);
 }

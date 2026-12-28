@@ -577,3 +577,28 @@ export const NoStageTimes = meta.story({
 		await expect(canvas.queryByRole("list", { name: "Where the time went" })).toBeNull();
 	},
 });
+
+export const ServerTiming = meta.story({
+	render: () => (
+		<ReviewTimeCard
+			scope="server"
+			label="Last 7 days"
+			during="in the last seven complete days"
+			state={{
+				status: "ready",
+				timing: {
+					samples: 27,
+					medianSeconds: 240,
+					queueShare: 0.25,
+					preparationShare: 0.25,
+					executionShare: 0.5,
+				},
+			}}
+		/>
+	),
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("median, submission to end of attempt")).toBeVisible();
+		await expect(stagesOf(canvas)).toHaveLength(3);
+		await expect(canvas.queryByRole("link")).toBeNull();
+	},
+});

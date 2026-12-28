@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/table";
 import { asDate, durationText } from "@/lib/dates";
 import type { PanelState } from "@/lib/panel-state";
+import { FEWER_THAN_SMALLEST } from "@/lib/small-counts";
 
 import { type CardFigure, FigureCaption, FigureRow } from "./CardFigures";
 import { OVERVIEW_TYPE } from "./overview-type-scale";
@@ -216,7 +217,7 @@ function QueueFigures({
 	longWait: boolean;
 	longest?: ReviewQueueItem;
 }) {
-	const withheld = "Withheld";
+	const withheld = FEWER_THAN_SMALLEST;
 	const figures: CardFigure[] = [
 		{
 			key: "waiting",
