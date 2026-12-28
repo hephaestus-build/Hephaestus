@@ -362,17 +362,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         running(pending, 1);
         var candidate = admissions.candidate(pending, ResultOutcome.NOT_MET);
 
-        staging.stage(
-                pending.review().getWorkspaceId(),
-                pending.jobId(),
-                new PracticeStagingStore.StagedPractice(
-                        new ReviewAssignmentId(pending.review().getId(), candidate.practiceId(), candidate.itemId()),
-                        1,
-                        "a".repeat(64),
-                        candidate,
-                        json.createObjectNode(),
-                        null,
-                        null));
+        stageCandidate(pending, candidate);
 
         assertThat(memberStateAndReason(pending)).isEqualTo("WITHHELD TEAM_AI_NOT_PERMITTED");
         assertThat(staging.receipt(
@@ -1295,6 +1285,20 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 .isZero();
     }
 
+    private void stageCandidate(ReviewAdmissionData.Pending pending, ResultCandidate candidate) {
+        staging.stage(
+                pending.review().getWorkspaceId(),
+                pending.jobId(),
+                new PracticeStagingStore.StagedPractice(
+                        new ReviewAssignmentId(pending.review().getId(), candidate.practiceId(), candidate.itemId()),
+                        1,
+                        "a".repeat(64),
+                        candidate,
+                        json.createObjectNode(),
+                        null,
+                        null));
+    }
+
     /** How a trial's run ends its one membership, through the production path that ends it that way. */
     enum TrialEnd {
         KEPT_AT_ADMISSION("DONE", null),
@@ -1357,12 +1361,12 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
             case KEPT_AT_ADMISSION, POLICY_AT_ADMISSION ->
                 store.admit(ws, id.reviewId(), pending.jobId(), 1, List.of(kept));
             case REFUSED_AT_ADMISSION -> store.admit(ws, id.reviewId(), pending.jobId(), 1, List.of(malformed));
-            case REFUSED_AT_STAGING -> stageWithAnswers(pending, malformed);
-            case POLICY_AT_STAGING, STAGED_AT_CLOSURE -> stageWithAnswers(pending, kept);
+            case REFUSED_AT_STAGING -> stageCandidate(pending, malformed);
+            case POLICY_AT_STAGING, STAGED_AT_CLOSURE -> stageCandidate(pending, kept);
             case REFUSED_AT_VERIFICATION ->
                 assignments.withhold(ws, id, CandidateRefusal.QUOTE_UNVERIFIED, "The quote could not be verified.");
             case COPY_REFUSED -> {
-                stageWithAnswers(pending, kept);
+                stageCandidate(pending, kept);
                 staging.refuseCopy(ws, pending.jobId(), 1, id);
             }
             case VERSION_ENDED ->

@@ -124,7 +124,8 @@ public class ReviewAssignmentQueryService implements ReviewAssignmentQuery {
         if (method == null || itemVersion == null) return Optional.empty();
         var raw = version.definition();
         if (!raw.has("about")) return Optional.empty();
-        var definition = json.convertValue(raw, PracticeDefinition.class);
+        var definition = PracticeDefinition.readable(json, raw);
+        if (definition == null) return Optional.empty();
         var detail = member.getDetail();
         if (parent.getKind().checksOneItem() && (detail == null || !detail.has("developerId"))) return Optional.empty();
         Long developer = parent.getKind() == ReviewKind.SCAN
