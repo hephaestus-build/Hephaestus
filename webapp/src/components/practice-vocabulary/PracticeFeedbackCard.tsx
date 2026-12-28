@@ -17,6 +17,7 @@ import {
 	UntrustedMarkdown,
 } from "@/components/patterns/content/UntrustedMarkdown";
 import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { definitionFor, statusValues } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { FeedbackResponseForm } from "@/components/practice-vocabulary/FeedbackResponseForm";
@@ -38,6 +39,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useNow } from "@/hooks/use-now";
 import { formatDay, formatDayTime, formatShortDay } from "@/lib/dates";
+import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 
 import { UNVERIFIED_HISTORY_NOTE } from "./claim-currentness";
@@ -57,6 +59,7 @@ import {
 	type FeedbackUsefulness,
 } from "./feedback-usefulness-defs";
 import { type WorkSeenIn, workKey, workSeenIn } from "./feedback-work-kind";
+import { FeedbackPoint, type FeedbackPointData } from "./FeedbackPoint";
 import { FeedbackText } from "./FeedbackText";
 import { FeedbackWorkTimeline } from "./FeedbackWorkTimeline";
 import type { Outcome } from "./outcome-defs";
@@ -321,7 +324,26 @@ export interface PracticeFeedbackCardProps extends FeedbackRatingProps {
 	 * A card without it or without a `copySummary` has no control, as does a withdrawn card.
 	 */
 	copy?: ReactNode;
+	point?: FeedbackPointData;
+	why?: ReactNode;
+	discuss?: ReactNode;
+	reviewAgain?: ReactNode;
+	onUndoDisagreement?: () => void;
 	className?: string;
+}
+
+interface PracticeFeedbackDisclosureProps extends Omit<PracticeFeedbackCardProps, "card"> {
+	card?: never;
+	disclosure: {
+		id: string;
+		headline: string;
+		practice: string;
+		workspace?: string;
+		state: FeedbackState;
+		open: boolean;
+		onOpenChange: (open: boolean) => void;
+		detail: PanelState<{ card: PracticeFeedbackCardEntry | CopyOnlyFeedbackCardEntry }>;
+	};
 }
 
 const RESOLVING_ANSWERS: ResolvingAnswer[] = ["ADDRESSED", "NOT_APPLICABLE"];
@@ -409,7 +431,68 @@ function UnverifiedHistoryNotice({ unverified }: { unverified?: boolean }) {
  * keeps the head and the footer only, with the notice in between. A card whose words the page
  * cannot show keeps only its work, its copy on the work and the footer.
  */
-export function PracticeFeedbackCard(props: PracticeFeedbackCardProps) {
+export function PracticeFeedbackCard(
+	props: PracticeFeedbackCardProps | PracticeFeedbackDisclosureProps,
+) {
+	if ("disclosure" in props) {
+		const { disclosure, ...actions } = props;
+		const { detail } = disclosure;
+		const state =
+			disclosure.state === "new" || detail.status !== "ready" || isCopyOnly(detail.card)
+				? disclosure.state
+				: detail.card.state;
+		return (
+			<div id={disclosure.id} className={cn("overflow-hidden", CARD_EDGE, props.className)}>
+				<Collapsible open={disclosure.open} onOpenChange={disclosure.onOpenChange}>
+					<CollapsibleTrigger
+						className={cn(
+							"group flex w-full items-center gap-3 p-3.5 text-start text-sm hover:bg-muted/50",
+							FOCUS_RING,
+							"focus-visible:-outline-offset-2",
+						)}
+					>
+						<ChevronRightIcon
+							className="size-4 shrink-0 text-muted-foreground group-aria-expanded:rotate-90"
+							aria-hidden
+						/>
+						<span className="min-w-0 grow">
+							<span className="block font-semibold wrap-anywhere">{disclosure.headline}</span>
+							<span className="mt-1 block text-xs text-muted-foreground">
+								{disclosure.practice}
+								{disclosure.workspace === undefined ? "" : ` · ${disclosure.workspace}`}
+							</span>
+						</span>
+						<StatusBadge
+							def={FEEDBACK_STATE_DEFS[state]}
+							className={FEEDBACK_STATE_DEFS[state].className}
+						/>
+					</CollapsibleTrigger>
+					<CollapsibleContent aria-busy={detail.status === "loading"} className="border-t">
+						{detail.status === "loading" && (
+							<PracticeFeedbackCardSkeleton className="rounded-none border-0" />
+						)}
+						{detail.status === "error" && (
+							<div className="p-3.5">
+								<QueryErrorAlert
+									title="We could not open this feedback"
+									error={detail.error}
+									pending={detail.pending}
+									onRetry={detail.onRetry}
+								/>
+							</div>
+						)}
+						{detail.status === "ready" && (
+							<PracticeFeedbackBody {...actions} card={detail.card} insideDisclosure />
+						)}
+					</CollapsibleContent>
+				</Collapsible>
+			</div>
+		);
+	}
+	return <PracticeFeedbackBody {...props} />;
+}
+
+function PracticeFeedbackBody(props: PracticeFeedbackCardProps & { insideDisclosure?: boolean }) {
 	const { card } = props;
 	return isCopyOnly(card) ? (
 		<CopyOnlyCard {...props} card={card} />
@@ -432,8 +515,10 @@ function CopyOnlyCard({
 	pending = false,
 	onRemoveComments,
 	className,
+	insideDisclosure = false,
 }: Pick<PracticeFeedbackCardProps, "copy" | "pending" | "onRemoveComments" | "className"> & {
 	card: CopyOnlyFeedbackCardEntry;
+	insideDisclosure?: boolean;
 }) {
 	const headingId = useId();
 	const [confirming, setConfirming] = useState(false);
@@ -441,7 +526,11 @@ function CopyOnlyCard({
 	return (
 		<article
 			aria-labelledby={headingId}
-			className={cn("flex flex-col overflow-hidden", CARD_EDGE, className)}
+			className={cn(
+				"flex flex-col overflow-hidden",
+				insideDisclosure ? undefined : CARD_EDGE,
+				className,
+			)}
 		>
 			<div className="flex flex-col gap-3 p-4">
 				<p className="text-sm text-muted-foreground">
@@ -529,8 +618,14 @@ function WordedCard({
 	onOpenGroup,
 	onOpenObservation,
 	copy,
+	point,
+	why,
+	discuss,
+	reviewAgain,
+	onUndoDisagreement,
 	className,
-}: PracticeFeedbackCardProps & { card: PracticeFeedbackCardEntry }) {
+	insideDisclosure = false,
+}: PracticeFeedbackCardProps & { card: PracticeFeedbackCardEntry; insideDisclosure?: boolean }) {
 	const headingId = useId();
 	const responseId = useId();
 	const shownTimestamp = formatTimestamp(timestamp, state, new Date(useNow()));
@@ -538,6 +633,8 @@ function WordedCard({
 	const closed = state === "closed";
 	const open = isOpenFeedback(state);
 	const answerable = open || state === "marked";
+	const showsAnswers = onResolve !== undefined && answerable;
+	const edge = insideDisclosure ? undefined : CARD_EDGE;
 	const GroupIcon = group?.icon ?? PackageIcon;
 	const groupPill = hasText(group?.color) ? pillClasses(group.color) : undefined;
 	const cleanCount = cleanWork.length;
@@ -609,7 +706,7 @@ function WordedCard({
 		return (
 			<article
 				aria-labelledby={headingId}
-				className={cn("flex flex-col overflow-hidden", CARD_EDGE, className)}
+				className={cn("flex flex-col overflow-hidden", edge, className)}
 			>
 				<div className="flex flex-col gap-3 p-4">
 					{head}
@@ -641,7 +738,7 @@ function WordedCard({
 			aria-labelledby={headingId}
 			className={cn(
 				"group/card group/link relative isolate flex flex-col overflow-hidden",
-				CARD_EDGE,
+				edge,
 				onLearnMore && ["cursor-pointer", ABOVE_CARD_LINK, CARD_LINK_STATE],
 				state === "new" && "border-brand/45",
 				resolved && "border-success/35",
@@ -652,7 +749,10 @@ function WordedCard({
 			{/* What it is about. */}
 			<div className="flex flex-col gap-3 p-4">
 				{head}
-				<h3 id={headingId} className="max-w-3xl text-lg leading-snug font-semibold">
+				<h3
+					id={headingId}
+					className={cn("max-w-3xl text-lg leading-snug font-semibold", point && "sr-only")}
+				>
 					{headline}
 				</h3>
 				<UnverifiedHistoryNotice unverified={unverifiedHistory} />
@@ -660,18 +760,7 @@ function WordedCard({
 				 * The whole explanation under a heading that names it: it is short, and a clamp only hid the
 				 * reason behind a click.
 				 */}
-				<div className="flex flex-col gap-1">
-					<h4 className={ZONE_HEADING}>Why this was raised</h4>
-					<div className={cn(UNTRUSTED_MARKDOWN_PROSE, "max-w-3xl text-sm text-foreground")}>
-						<UntrustedMarkdown
-							renderText={(value) => <FeedbackText segments={linkWork(value, knownWork)} />}
-						>
-							{body}
-						</UntrustedMarkdown>
-					</div>
-					{/* The headline, this explanation and the next step are one text that Hephaestus wrote. */}
-					<WrittenByHephaestusNote />
-				</div>
+				<CardExplanation point={point} body={body} knownWork={knownWork} />
 				{onLearnMore && (
 					// Muted at rest; while the card is hovered or this link focused it is a link as the app draws
 					// one everywhere (`InlineLink`): in the accent and underlined, one pixel thick at the
@@ -693,7 +782,15 @@ function WordedCard({
 				)}
 			</div>
 
-			<NextStepBand tone={nextStepTone(state)} nextStep={nextStep} />
+			{point === undefined && <NextStepBand tone={nextStepTone(state)} nextStep={nextStep} />}
+
+			<CardLinks
+				why={why}
+				discuss={discuss}
+				reviewAgain={reviewAgain}
+				pending={pending}
+				onUndoDisagreement={onUndoDisagreement}
+			/>
 
 			{/*
 			 * Work reviewed for this practice: on the left, where the practice was seen, along the timeline; on the
@@ -730,7 +827,7 @@ function WordedCard({
 							onOpenObservation={onOpenObservation}
 						/>
 					</div>
-					{(!closed || (onResolve && answerable)) && (
+					{(!closed || showsAnswers) && (
 						// One compact block: the meter with its count on one line, then the reader's own way to
 						// close the card. Its left edges align; on a wide card it stands right of the timeline,
 						// as wide as its answers, and on a narrow one it takes the full width under it.
@@ -746,7 +843,7 @@ function WordedCard({
 									description={open ? <FeedbackText segments={condition} /> : undefined}
 								/>
 							)}
-							{onResolve && answerable && (
+							{showsAnswers && (
 								<div className="flex flex-col gap-1.5">
 									<span id={responseId} className="text-xs text-muted-foreground">
 										Or mark it yourself
@@ -828,7 +925,6 @@ function WordedCard({
 							})}
 						{onDisagree && (
 							<FeedbackAction
-								iconOnly
 								value="DISAGREE"
 								label={DISAGREE.label}
 								description={DISAGREE.description}
@@ -841,35 +937,136 @@ function WordedCard({
 				)}
 			</div>
 
-			{/* The response form must sit above the card link. */}
-			<div className="relative z-10 flex flex-col">
-				{openForm === "disagreement" && (
-					<FeedbackResponseForm
-						key="disagreement"
-						name="Why you disagree"
-						label="Why do you disagree?"
-						submitLabel="Save disagreement"
-						placeholder="Private note (optional)"
-						removal={removalChoice(copySummary)}
-						disabled={pending}
-						pending={pendingControl === "send"}
-						onSave={onSaveDisagreement}
-						onCancel={onCancelResponse}
-					/>
-				)}
-				{openForm === "comment" && usefulness !== undefined && (
-					<FeedbackResponseForm
-						key={usefulness}
-						submitLabel="Save note"
-						{...definitionFor(FEEDBACK_USEFULNESS_DEFS, usefulness, UNKNOWN_USEFULNESS_DEF).note}
-						disabled={pending}
-						pending={pendingControl === "send"}
-						onSave={(comment) => onSaveNote?.(comment)}
-						onCancel={onCancelResponse}
-					/>
-				)}
-			</div>
+			<CardResponseForms
+				{...{
+					usefulness,
+					openForm,
+					pending,
+					pendingControl,
+					copySummary,
+					onSaveDisagreement,
+					onSaveNote,
+					onCancelResponse,
+				}}
+			/>
 		</article>
+	);
+}
+
+function CardExplanation({
+	point,
+	body,
+	knownWork,
+}: {
+	point?: FeedbackPointData;
+	body: string;
+	knownWork: ItemRef[];
+}) {
+	return (
+		<div className="flex flex-col gap-1">
+			{point === undefined ? (
+				<>
+					<h4 className={ZONE_HEADING}>Why this was raised</h4>
+					<div className={cn(UNTRUSTED_MARKDOWN_PROSE, "max-w-3xl text-sm text-foreground")}>
+						<UntrustedMarkdown
+							renderText={(value) => <FeedbackText segments={linkWork(value, knownWork)} />}
+						>
+							{body}
+						</UntrustedMarkdown>
+					</div>
+				</>
+			) : (
+				<FeedbackPoint point={point} showHeadline={false} />
+			)}
+			<WrittenByHephaestusNote />
+		</div>
+	);
+}
+
+function CardLinks({
+	why,
+	discuss,
+	reviewAgain,
+	pending,
+	onUndoDisagreement,
+}: Pick<
+	PracticeFeedbackCardProps,
+	"why" | "discuss" | "reviewAgain" | "pending" | "onUndoDisagreement"
+>) {
+	if (
+		[why, discuss, reviewAgain, onUndoDisagreement].every(
+			(action) => action == null || action === false,
+		)
+	) {
+		return null;
+	}
+	return (
+		<div className="flex flex-wrap items-center gap-2 px-4">
+			{why}
+			{discuss}
+			{reviewAgain}
+			{onUndoDisagreement && (
+				<Button
+					type="button"
+					size="sm"
+					variant="ghost"
+					pending={pending}
+					onClick={onUndoDisagreement}
+				>
+					Undo disagreement
+				</Button>
+			)}
+		</div>
+	);
+}
+
+function CardResponseForms({
+	usefulness,
+	openForm,
+	pending,
+	pendingControl,
+	copySummary,
+	onSaveDisagreement,
+	onSaveNote,
+	onCancelResponse,
+}: Pick<
+	FeedbackRatingProps,
+	| "usefulness"
+	| "openForm"
+	| "pending"
+	| "pendingControl"
+	| "onSaveDisagreement"
+	| "onSaveNote"
+	| "onCancelResponse"
+> & { copySummary?: CopySummary }) {
+	return (
+		<div className="relative z-10 flex flex-col">
+			{openForm === "disagreement" && (
+				<FeedbackResponseForm
+					key="disagreement"
+					name="Why you disagree"
+					label="Why do you disagree?"
+					submitLabel="Save disagreement"
+					placeholder="Private note (optional)"
+					removal={removalChoice(copySummary)}
+					disabled={pending}
+					pending={pendingControl === "send"}
+					onSave={onSaveDisagreement}
+					onCancel={onCancelResponse}
+				/>
+			)}
+			{openForm === "comment" && usefulness !== undefined && (
+				<FeedbackResponseForm
+					key={usefulness}
+					submitLabel="Save note"
+					{...definitionFor(FEEDBACK_USEFULNESS_DEFS, usefulness, UNKNOWN_USEFULNESS_DEF).note}
+					disabled={pending}
+					pending={pendingControl === "send"}
+					onSave={(comment) => onSaveNote?.(comment)}
+					onCancel={onCancelResponse}
+				/>
+			)}
+		</div>
 	);
 }
 
@@ -924,9 +1121,9 @@ function NextStepBand({ tone, nextStep }: { tone: NextStepTone; nextStep: string
 }
 
 /** The card's zones while the feedback loads. */
-export function PracticeFeedbackCardSkeleton() {
+export function PracticeFeedbackCardSkeleton({ className }: { className?: string } = {}) {
 	return (
-		<div aria-hidden className={cn("flex flex-col overflow-hidden", CARD_EDGE)}>
+		<div aria-hidden className={cn("flex flex-col overflow-hidden", CARD_EDGE, className)}>
 			<div className="flex flex-col gap-3 p-4">
 				<div className="flex flex-wrap items-center justify-between gap-4">
 					<div className="flex items-center gap-3">

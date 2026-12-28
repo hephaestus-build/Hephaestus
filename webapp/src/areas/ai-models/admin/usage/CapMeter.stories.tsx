@@ -13,7 +13,6 @@ const meta = preview.meta({
 	args: {
 		spendUsd: 12.4,
 		capUsd: 50,
-		percent: 24.8,
 		paused: false,
 		label: "Shared-model budget used",
 	},
