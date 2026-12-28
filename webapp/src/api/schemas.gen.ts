@@ -877,6 +877,34 @@ export const AdminWorkspaceViewSchema = {
 	],
 } as const;
 
+export const AgentFactsSchema = {
+	type: "object",
+	properties: {
+		asked: {
+			type: "integer",
+			format: "int64",
+		},
+		failed: {
+			type: "integer",
+			format: "int64",
+		},
+	},
+} as const;
+
+export const AgentsSchema = {
+	type: "object",
+	properties: {
+		asked: {
+			type: "integer",
+			format: "int64",
+		},
+		failed: {
+			type: "integer",
+			format: "int64",
+		},
+	},
+} as const;
+
 export const AiChoiceSchema = {
 	type: "string",
 	enum: ["NO_AI", "IN_HOUSE_ONLY", "CLOUD"],
@@ -1025,6 +1053,46 @@ export const AroundMilestonePlanMomentSchema = {
 			},
 		},
 	],
+} as const;
+
+export const AskedSchema = {
+	type: "object",
+	properties: {
+		args: {
+			type: ["number", "boolean", "string", "null", "array", "object"],
+		},
+		data: {
+			type: ["number", "boolean", "string", "null", "array", "object"],
+		},
+		parts: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/Part",
+			},
+		},
+		people: {
+			type: "array",
+			items: {
+				type: "string",
+			},
+		},
+		practices: {
+			type: "array",
+			items: {
+				type: "string",
+			},
+		},
+		prompt: {
+			type: ["string", "null"],
+		},
+		truncated: {
+			type: "boolean",
+		},
+		workflow: {
+			type: ["string", "null"],
+		},
+	},
+	required: ["args", "data", "parts", "people", "practices", "prompt", "truncated", "workflow"],
 } as const;
 
 export const AssignRoleRequestSchema = {
@@ -3779,28 +3847,6 @@ export const CopyWordsSchema = {
 	required: ["notes"],
 } as const;
 
-export const CoverageOmissionSchema = {
-	type: "object",
-	properties: {
-		count: {
-			type: "integer",
-			format: "int32",
-		},
-		items: {
-			type: "array",
-			items: {
-				type: "string",
-			},
-		},
-		reason: {
-			$ref: "#/components/schemas/OmissionReason",
-		},
-		what: {
-			type: "string",
-		},
-	},
-} as const;
-
 export const CreateConnectionRequestSchema = {
 	discriminator: {
 		mapping: {
@@ -5306,6 +5352,27 @@ export const ExternalDeliverySchema = {
 	required: ["handler", "locator", "workspaceId"],
 } as const;
 
+export const FactsSchema = {
+	type: "object",
+	properties: {
+		agents: {
+			$ref: "#/components/schemas/AgentFacts",
+		},
+		notCaptured: {
+			type: "array",
+			items: {
+				type: "string",
+			},
+		},
+		read: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ReadSource",
+			},
+		},
+	},
+} as const;
+
 export const FailedEventSchema = {
 	type: "object",
 	description:
@@ -5345,6 +5412,22 @@ export const FailedEventSchema = {
 		},
 	},
 	required: ["errorClass", "failedAt", "id", "provider", "receivedAt"],
+} as const;
+
+export const FailureSchema = {
+	type: "object",
+	properties: {
+		at: {
+			type: ["string", "null"],
+		},
+		message: {
+			type: "string",
+		},
+		reason: {
+			$ref: "#/components/schemas/ReviewCallFailureReason",
+		},
+	},
+	required: ["at", "message", "reason"],
 } as const;
 
 export const FeatureFlagsSchema = {
@@ -6446,7 +6529,7 @@ export const FolderWorkflowSchema = {
 			additionalProperties: {
 				type: "string",
 			},
-			description: "each text by its path in the package, such as <code>workflow.json</code>",
+			description: "each text by its path in the package, such as <code>workflow.ts</code>",
 		},
 		key: {
 			type: "string",
@@ -7077,46 +7160,6 @@ export const HostCapturedVersionSchema = {
 		},
 	},
 	required: ["capturedAt", "created", "expiresAt", "versionId"],
-} as const;
-
-export const HostCoverageSchema = {
-	allOf: [
-		{
-			$ref: "#/components/schemas/ResultCoverage",
-		},
-		{
-			type: "object",
-			properties: {
-				complete: {
-					type: "boolean",
-				},
-				failedReads: {
-					type: "integer",
-					format: "int32",
-				},
-				omitted: {
-					type: "array",
-					items: {
-						$ref: "#/components/schemas/CoverageOmission",
-					},
-				},
-				reads: {
-					type: "integer",
-					format: "int32",
-				},
-				receipts: {
-					type: "array",
-					items: {
-						$ref: "#/components/schemas/ReadReceipt",
-					},
-				},
-				truncatedReads: {
-					type: "integer",
-					format: "int32",
-				},
-			},
-		},
-	],
 } as const;
 
 export const HostLatestPrivateReviewSchema = {
@@ -9522,6 +9565,19 @@ export const LlmUsageByJobTypeSchema = {
 	],
 } as const;
 
+export const LogLineSchema = {
+	type: "object",
+	properties: {
+		at: {
+			type: "integer",
+			format: "int64",
+		},
+		text: {
+			type: "string",
+		},
+	},
+} as const;
+
 export const LoginProviderDependentAccountsSchema = {
 	type: "object",
 	description: "The accounts that depend on a login provider.",
@@ -10988,24 +11044,6 @@ export const OffsetPageDTOWorkspaceMembershipSchema = {
 	required: ["content", "page", "size", "totalElements", "totalPages"],
 } as const;
 
-export const OmissionReasonSchema = {
-	type: "string",
-	enum: [
-		"selection",
-		"truncated",
-		"no-access",
-		"unavailable",
-		"budget",
-		"deadline",
-		"too-large",
-		"off-format",
-		"refused",
-		"error",
-		"unchecked-answer",
-		"cancelled",
-	],
-} as const;
-
 export const OpenQuestionSchema = {
 	type: "object",
 	properties: {
@@ -11509,6 +11547,31 @@ export const PackageRefSchema = {
 	required: ["key", "practiceKey", "version"],
 } as const;
 
+export const PartSchema = {
+	type: "object",
+	properties: {
+		characters: {
+			type: "integer",
+			format: "int64",
+		},
+		paths: {
+			type: "array",
+			items: {
+				type: "string",
+			},
+		},
+		sources: {
+			type: "array",
+			items: {
+				type: "string",
+			},
+		},
+		title: {
+			type: "string",
+		},
+	},
+} as const;
+
 export const PasskeyCredentialSchema = {
 	type: "object",
 	properties: {
@@ -11863,6 +11926,55 @@ export const PersonalGoalSchema = {
 export const PersonalModelProblemSchema = {
 	type: "string",
 	enum: ["DISABLED", "PRICE_INCOMPLETE", "LIMITS_UNKNOWN"],
+} as const;
+
+export const PhaseSchema = {
+	type: "object",
+	properties: {
+		detail: {
+			type: ["string", "null"],
+		},
+		title: {
+			type: "string",
+		},
+	},
+	required: ["detail", "title"],
+} as const;
+
+export const PlaceSchema = {
+	type: "object",
+	properties: {
+		by: {
+			type: "string",
+		},
+		call: {
+			type: "string",
+			format: "uuid",
+		},
+		change: {
+			type: "string",
+		},
+		endLine: {
+			type: "integer",
+			format: "int32",
+		},
+		label: {
+			type: "string",
+		},
+		line: {
+			type: "integer",
+			format: "int32",
+		},
+		path: {
+			type: "string",
+		},
+		quote: {
+			type: "string",
+		},
+		source: {
+			type: "string",
+		},
+	},
 } as const;
 
 export const PlanAudienceSchema = {
@@ -12459,7 +12571,7 @@ export const PracticeFileCheckRequestSchema = {
 				type: "string",
 			},
 			description:
-				"File contents by path, such as practice.md, guide.md, visual.svg, figures/<name>.svg and workflow/workflow.json",
+				"File contents by path, such as practice.md, guide.md, visual.svg, figures/<name>.svg and workflow.ts and its TypeScript imports",
 		},
 	},
 	required: ["files"],
@@ -13194,14 +13306,14 @@ export const PracticeProfileOverviewSchema = {
 				{
 					$ref: "#/components/schemas/ProfileReviewRef",
 					description:
-						"The latest review attempt in the profile history that ended without an observation about the reader. Excludes policy decisions and reused results. A review in progress or a later observation takes precedence. The time is when the review was ordered.",
+						"The latest review attempt in the profile history that ended without an observation about the reader. Excludes policy decisions. A review in progress or a later observation takes precedence. The time is when the review was ordered.",
 				},
 				{
 					type: "null",
 				},
 			],
 			description:
-				"The latest review attempt in the profile history that ended without an observation about the reader. Excludes policy decisions and reused results. A review in progress or a later observation takes precedence. The time is when the review was ordered.",
+				"The latest review attempt in the profile history that ended without an observation about the reader. Excludes policy decisions. A review in progress or a later observation takes precedence. The time is when the review was ordered.",
 		},
 		latestReview: {
 			anyOf: [
@@ -15935,57 +16047,56 @@ export const RateLimitSnapshotSchema = {
 	required: ["observedAt"],
 } as const;
 
+export const ReadSchema = {
+	type: "object",
+	properties: {
+		missed: {
+			type: "array",
+			items: {
+				type: "string",
+			},
+		},
+		of: {
+			type: "integer",
+			format: "int64",
+		},
+		read: {
+			type: "integer",
+			format: "int64",
+		},
+		source: {
+			type: "string",
+		},
+	},
+	required: ["source"],
+} as const;
+
 export const ReadNeedSchema = {
 	type: "string",
 	enum: ["REQUIRED", "COMPLETE", "OPTIONAL"],
 } as const;
 
-export const ReadReceiptSchema = {
+export const ReadSourceSchema = {
 	type: "object",
 	properties: {
-		contentDigest: {
-			type: "string",
+		missed: {
+			type: "array",
+			items: {
+				type: "string",
+			},
 		},
-		endLine: {
+		of: {
 			type: "integer",
-			format: "int32",
+			format: "int64",
 		},
-		matches: {
+		read: {
 			type: "integer",
-			format: "int32",
-			description:
-				"how many matches a {@link ReadReceiptStatus#SEARCHED ReadReceiptStatus#SEARCHED} search found; null on every other receipt",
+			format: "int64",
 		},
-		path: {
-			type: "string",
-		},
-		pattern: {
-			type: "string",
-			description:
-				"what a {@link ReadReceiptStatus#SEARCHED ReadReceiptStatus#SEARCHED} search looked for; null on every other receipt",
-		},
-		sourceKind: {
-			type: "string",
-		},
-		sourcePath: {
-			type: "string",
-		},
-		startLine: {
-			type: "integer",
-			format: "int32",
-		},
-		status: {
-			$ref: "#/components/schemas/ReadReceiptStatus",
-		},
-		version: {
+		source: {
 			type: "string",
 		},
 	},
-} as const;
-
-export const ReadReceiptStatusSchema = {
-	type: "string",
-	enum: ["COMPLETE", "TRUNCATED", "FAILED", "BINARY", "ABSENT", "SEARCHED"],
 } as const;
 
 export const ReadSourceOptionSchema = {
@@ -16095,6 +16206,23 @@ export const RedeemHostPairingRequestSchema = {
 		},
 	},
 	required: ["codeVerifier"],
+} as const;
+
+export const RefusedAnswerSchema = {
+	type: "object",
+	properties: {
+		answer: {
+			type: ["number", "boolean", "string", "null", "array", "object"],
+		},
+		at: {
+			type: "integer",
+			format: "int64",
+		},
+		reason: {
+			type: "string",
+		},
+	},
+	required: ["answer", "at", "reason"],
 } as const;
 
 export const RegisterOutlineCollectionRequestSchema = {
@@ -16832,18 +16960,6 @@ export const RestoreSendSchema = {
 	required: ["createdAt", "id", "kind", "outcome"],
 } as const;
 
-export const ResultCoverageSchema = {
-	discriminator: {
-		propertyName: "source",
-	},
-	properties: {
-		source: {
-			type: "string",
-		},
-	},
-	required: ["source"],
-} as const;
-
 export const ResultDetailSchema = {
 	type: "object",
 	properties: {
@@ -16856,20 +16972,6 @@ export const ResultDetailSchema = {
 			format: "date-time",
 			description:
 				"When the observation's capture read the work: the work as of that time. A later check that found the work unchanged is not recorded. Null when the capture record is missing.",
-		},
-		coverage: {
-			anyOf: [
-				{
-					oneOf: [
-						{
-							$ref: "#/components/schemas/HostCoverage",
-						},
-					],
-				},
-				{
-					type: "null",
-				},
-			],
 		},
 		currentness: {
 			$ref: "#/components/schemas/Currentness",
@@ -16910,6 +17012,16 @@ export const ResultDetailSchema = {
 		},
 		explanation: {
 			type: ["string", "null"],
+		},
+		facts: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/WorkflowFacts",
+				},
+				{
+					type: "null",
+				},
+			],
 		},
 		feedback: {
 			type: "array",
@@ -17006,13 +17118,13 @@ export const ResultDetailSchema = {
 	required: [
 		"acceptedAt",
 		"capturedAt",
-		"coverage",
 		"currentness",
 		"endReason",
 		"endedAt",
 		"evidence",
 		"example",
 		"explanation",
+		"facts",
 		"feedback",
 		"id",
 		"item",
@@ -17262,78 +17374,6 @@ export const ResultOutcomeSchema = {
 export const ResultSortSchema = {
 	type: "string",
 	enum: ["NEWEST", "OLDEST", "ACTIONABILITY"],
-} as const;
-
-export const ReusedScanReportItemSchema = {
-	type: "object",
-	properties: {
-		currentness: {
-			$ref: "#/components/schemas/Currentness",
-		},
-		item: {
-			$ref: "#/components/schemas/ItemRef",
-		},
-		itemVersion: {
-			type: "string",
-		},
-		outcome: {
-			$ref: "#/components/schemas/ResultOutcome",
-		},
-		practiceName: {
-			type: "string",
-		},
-		practiceSlug: {
-			type: "string",
-		},
-		problemCount: {
-			type: "integer",
-			format: "int32",
-		},
-		recordedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		resultId: {
-			type: "string",
-			format: "uuid",
-		},
-		severity: {
-			anyOf: [
-				{
-					$ref: "#/components/schemas/Severity",
-				},
-				{
-					type: "null",
-				},
-			],
-		},
-		sourceReviewId: {
-			type: "string",
-			format: "uuid",
-		},
-		status: {
-			type: "string",
-			enum: ["REUSED"],
-		},
-		summary: {
-			type: ["string", "null"],
-		},
-	},
-	required: [
-		"currentness",
-		"item",
-		"itemVersion",
-		"outcome",
-		"practiceName",
-		"practiceSlug",
-		"problemCount",
-		"recordedAt",
-		"resultId",
-		"severity",
-		"sourceReviewId",
-		"status",
-		"summary",
-	],
 } as const;
 
 export const ReviewSchema = {
@@ -17861,6 +17901,416 @@ export const ReviewBucketSchema = {
 export const ReviewCadenceSchema = {
 	type: "string",
 	enum: ["DAILY", "WEEKLY"],
+} as const;
+
+export const ReviewCallSchema = {
+	type: "object",
+	properties: {
+		askedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		attempt: {
+			type: ["null", "integer"],
+			format: "int32",
+		},
+		cachedTokens: {
+			type: ["null", "integer"],
+			format: "int64",
+		},
+		contentState: {
+			$ref: "#/components/schemas/ReviewCallContentState",
+		},
+		cost: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/ReviewCost",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
+		effort: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/ReviewCallEffort",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
+		endedAt: {
+			type: ["string", "null"],
+			format: "date-time",
+		},
+		failureReason: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/ReviewCallFailureReason",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
+		id: {
+			type: "string",
+			format: "uuid",
+		},
+		inputTokens: {
+			type: ["null", "integer"],
+			format: "int64",
+		},
+		key: {
+			type: ["string", "null"],
+		},
+		kind: {
+			$ref: "#/components/schemas/ReviewStepKind",
+		},
+		label: {
+			type: ["string", "null"],
+		},
+		model: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/ReviewCallModel",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
+		modelCalls: {
+			type: ["null", "integer"],
+			format: "int64",
+		},
+		modelName: {
+			type: ["string", "null"],
+		},
+		outputTokens: {
+			type: ["null", "integer"],
+			format: "int64",
+		},
+		parentId: {
+			type: ["string", "null"],
+			format: "uuid",
+		},
+		phase: {
+			type: ["string", "null"],
+		},
+		practiceSlugs: {
+			type: "array",
+			items: {
+				type: "string",
+			},
+		},
+		refusedAnswers: {
+			type: ["null", "integer"],
+			format: "int32",
+		},
+		startedAt: {
+			type: ["string", "null"],
+			format: "date-time",
+		},
+		state: {
+			$ref: "#/components/schemas/ReviewCallState",
+		},
+	},
+	required: [
+		"askedAt",
+		"attempt",
+		"cachedTokens",
+		"contentState",
+		"cost",
+		"effort",
+		"endedAt",
+		"failureReason",
+		"id",
+		"inputTokens",
+		"key",
+		"kind",
+		"label",
+		"model",
+		"modelCalls",
+		"modelName",
+		"outputTokens",
+		"parentId",
+		"phase",
+		"practiceSlugs",
+		"refusedAnswers",
+		"startedAt",
+		"state",
+	],
+} as const;
+
+export const ReviewCallContentStateSchema = {
+	type: "string",
+	enum: ["KEPT", "DELETED", "HIDDEN"],
+} as const;
+
+export const ReviewCallDetailSchema = {
+	type: "object",
+	properties: {
+		answer: {
+			type: ["number", "boolean", "string", "null", "array", "object"],
+		},
+		asked: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/Asked",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
+		askedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		attempt: {
+			type: ["null", "integer"],
+			format: "int32",
+		},
+		cachedTokens: {
+			type: ["null", "integer"],
+			format: "int64",
+		},
+		contentState: {
+			$ref: "#/components/schemas/ReviewCallContentState",
+		},
+		cost: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/ReviewCost",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
+		did: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ToolCall",
+			},
+		},
+		effort: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/ReviewCallEffort",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
+		endedAt: {
+			type: ["string", "null"],
+			format: "date-time",
+		},
+		facts: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/Facts",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
+		failure: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/Failure",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
+		failureReason: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/ReviewCallFailureReason",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
+		id: {
+			type: "string",
+			format: "uuid",
+		},
+		inputTokens: {
+			type: ["null", "integer"],
+			format: "int64",
+		},
+		key: {
+			type: ["string", "null"],
+		},
+		kind: {
+			$ref: "#/components/schemas/ReviewStepKind",
+		},
+		label: {
+			type: ["string", "null"],
+		},
+		log: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/LogLine",
+			},
+		},
+		model: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/ReviewCallModel",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
+		modelCalls: {
+			type: ["null", "integer"],
+			format: "int64",
+		},
+		modelName: {
+			type: ["string", "null"],
+		},
+		outputTokens: {
+			type: ["null", "integer"],
+			format: "int64",
+		},
+		parentId: {
+			type: ["string", "null"],
+			format: "uuid",
+		},
+		phase: {
+			type: ["string", "null"],
+		},
+		places: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/Place",
+			},
+		},
+		practiceSlugs: {
+			type: "array",
+			items: {
+				type: "string",
+			},
+		},
+		refused: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/RefusedAnswer",
+			},
+		},
+		refusedAnswers: {
+			type: ["null", "integer"],
+			format: "int32",
+		},
+		startedAt: {
+			type: ["string", "null"],
+			format: "date-time",
+		},
+		state: {
+			$ref: "#/components/schemas/ReviewCallState",
+		},
+	},
+	required: [
+		"answer",
+		"asked",
+		"askedAt",
+		"attempt",
+		"cachedTokens",
+		"contentState",
+		"cost",
+		"did",
+		"effort",
+		"endedAt",
+		"facts",
+		"failure",
+		"failureReason",
+		"id",
+		"inputTokens",
+		"key",
+		"kind",
+		"label",
+		"log",
+		"model",
+		"modelCalls",
+		"modelName",
+		"outputTokens",
+		"parentId",
+		"phase",
+		"places",
+		"practiceSlugs",
+		"refused",
+		"refusedAnswers",
+		"startedAt",
+		"state",
+	],
+} as const;
+
+export const ReviewCallEffortSchema = {
+	type: "string",
+	enum: ["LOW", "MEDIUM", "HIGH"],
+} as const;
+
+export const ReviewCallFailureReasonSchema = {
+	type: "string",
+	enum: [
+		"NOT_CAPTURED",
+		"NO_ACCESS",
+		"MODEL_FAILED",
+		"TIME",
+		"BUDGET",
+		"LIMIT",
+		"WORKFLOW_FAILED",
+		"PROVIDER_AWAY",
+		"INTERRUPTED",
+	],
+} as const;
+
+export const ReviewCallModelSchema = {
+	type: "string",
+	enum: ["QUICK", "STRONG"],
+} as const;
+
+export const ReviewCallStateSchema = {
+	type: "string",
+	enum: ["RUNNING", "SUCCEEDED", "FAILED", "STOPPED"],
+} as const;
+
+export const ReviewCallsSchema = {
+	type: "object",
+	properties: {
+		calls: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ReviewCall",
+			},
+		},
+		contentState: {
+			$ref: "#/components/schemas/ReviewContentState",
+		},
+		reviewId: {
+			type: "string",
+			format: "uuid",
+		},
+		workflows: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/Workflow",
+			},
+		},
+	},
+	required: ["calls", "contentState", "reviewId", "workflows"],
 } as const;
 
 export const ReviewChangeSchema = {
@@ -18800,17 +19250,13 @@ export const ReviewHealthSeveritySchema = {
 export const ReviewItemCountsSchema = {
 	type: "object",
 	description:
-		"The planned pairs of one practice, or of one practice level, by what became of them. Each planned pair is reviewed,\n withheld or not reviewed. A reused pair is reviewed too, so <code>reused</code> is a part of <code>reviewed</code>.",
+		"The planned pairs of one practice, or of one practice level, by what became of them. Each planned pair is reviewed,\n withheld or not reviewed.",
 	properties: {
 		listed: {
 			type: "integer",
 			format: "int32",
 		},
 		notReviewed: {
-			type: "integer",
-			format: "int32",
-		},
-		reused: {
 			type: "integer",
 			format: "int32",
 		},
@@ -18823,7 +19269,7 @@ export const ReviewItemCountsSchema = {
 			format: "int32",
 		},
 	},
-	required: ["listed", "notReviewed", "reused", "reviewed", "withheld"],
+	required: ["listed", "notReviewed", "reviewed", "withheld"],
 } as const;
 
 export const ReviewJobSchema = {
@@ -18843,10 +19289,6 @@ export const ReviewJobSchema = {
 		},
 		errorMessage: {
 			type: ["string", "null"],
-		},
-		exitCode: {
-			type: ["null", "integer"],
-			format: "int32",
 		},
 		id: {
 			type: "string",
@@ -18871,7 +19313,6 @@ export const ReviewJobSchema = {
 		"availableAt",
 		"completedAt",
 		"errorMessage",
-		"exitCode",
 		"id",
 		"processingStatus",
 		"startedAt",
@@ -19286,13 +19727,13 @@ export const ReviewPairSchema = {
 		reason: {
 			type: ["string", "null"],
 			description:
-				"The stored code of why the pair is withheld, still listed or not reviewed: a candidate refusal, a staging code or the review's stop reason. Null for a judged or reused pair. Map each known code to a fixed line and every other code to one generic line. A reason is never a claim about the work.",
+				"The stored code of why the pair is withheld, still listed or not reviewed: a candidate refusal, a staging code or the review's stop reason. Null for a judged pair. Map each known code to a fixed line and every other code to one generic line. A reason is never a claim about the work.",
 		},
 		resultId: {
 			type: ["string", "null"],
 			format: "uuid",
 			description:
-				"The observation of a judged pair, or the reused observation of a reused pair. Null for every other status, and for an observation that the reader may not read: one of a personal review, or of a team that the reader is not in.",
+				"The observation of a judged pair. Null for every other status, and for an observation that the reader may not read: one of a personal review, or of a team that the reader is not in.",
 		},
 		status: {
 			$ref: "#/components/schemas/ReviewPairStatus",
@@ -19303,7 +19744,7 @@ export const ReviewPairSchema = {
 
 export const ReviewPairStatusSchema = {
 	type: "string",
-	enum: ["LISTED", "JUDGED", "REUSED", "WITHHELD", "NOT_REVIEWED"],
+	enum: ["LISTED", "JUDGED", "WITHHELD", "NOT_REVIEWED"],
 } as const;
 
 export const ReviewPersonSchema = {
@@ -19444,8 +19885,8 @@ export const ReviewPracticeCountsSchema = {
 export const ReviewPracticeStageSchema = {
 	type: "string",
 	description:
-		"The one state a status display shows for a practice of a review. RESULT_PENDING: the practice is finished, as the review's progress counts it, and the review did not accept its result yet. It does not say what the practice found, nor whether it found anything.",
-	enum: ["QUEUED", "READY", "RUNNING", "RESULT_PENDING", "DONE", "WITHHELD", "FAILED"],
+		"The one state a status display shows for a practice of a review. A practice is DONE or WITHHELD as soon as it ended, while the review can still run.",
+	enum: ["QUEUED", "READY", "RUNNING", "DONE", "WITHHELD", "FAILED"],
 } as const;
 
 export const ReviewPracticeStatusSchema = {
@@ -20178,20 +20619,6 @@ export const ReviewResultDetailSchema = {
 			description:
 				"When the observation's capture read the work: the work as of that time. A later check that found the work unchanged is not recorded. Null when the capture record is missing.",
 		},
-		coverage: {
-			anyOf: [
-				{
-					oneOf: [
-						{
-							$ref: "#/components/schemas/HostCoverage",
-						},
-					],
-				},
-				{
-					type: "null",
-				},
-			],
-		},
 		currentness: {
 			$ref: "#/components/schemas/Currentness",
 		},
@@ -20238,6 +20665,16 @@ export const ReviewResultDetailSchema = {
 		},
 		explanation: {
 			type: ["string", "null"],
+		},
+		facts: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/WorkflowFacts",
+				},
+				{
+					type: "null",
+				},
+			],
 		},
 		feedback: {
 			type: "array",
@@ -20335,7 +20772,6 @@ export const ReviewResultDetailSchema = {
 	required: [
 		"acceptedAt",
 		"capturedAt",
-		"coverage",
 		"currentness",
 		"endReason",
 		"endedAt",
@@ -20344,6 +20780,7 @@ export const ReviewResultDetailSchema = {
 		"evidenceVersion",
 		"example",
 		"explanation",
+		"facts",
 		"feedback",
 		"id",
 		"item",
@@ -20603,198 +21040,9 @@ export const ReviewStatusCountsSchema = {
 	required: ["cancelled", "complete", "failed", "partial", "queued", "running"],
 } as const;
 
-export const ReviewStepSchema = {
-	type: "object",
-	description:
-		"One step, without its contents. It is what the program of the review says about itself.",
-	properties: {
-		attempt: {
-			type: "integer",
-			format: "int32",
-			description: "The last attempt of the job that ran the step, counted from 0",
-		},
-		contents: {
-			$ref: "#/components/schemas/ReviewStepContents",
-		},
-		endedAt: {
-			type: ["string", "null"],
-			format: "date-time",
-			description: "Null while the step runs, and when its attempt ended before the step",
-		},
-		id: {
-			type: "string",
-			format: "uuid",
-		},
-		jobId: {
-			type: "string",
-			format: "uuid",
-			description: "The job that the step belongs to",
-		},
-		kind: {
-			$ref: "#/components/schemas/ReviewStepKind",
-		},
-		label: {
-			type: ["string", "null"],
-			description:
-				"What the workflow package says that the step does, such as what it reads. Null for a step that the package does not describe",
-		},
-		name: {
-			type: "string",
-		},
-		parentPath: {
-			type: ["string", "null"],
-			description: "The step that this one runs in, or null",
-		},
-		path: {
-			type: "string",
-			description:
-				"The place of the step in the workflow. A run of a workflow and a round of a loop have a number in brackets there, counted over the steps of the review.",
-		},
-		practice: {
-			anyOf: [
-				{
-					$ref: "#/components/schemas/ReviewStepPractice",
-					description: "The practice of the review that the step checks. Null for every other step",
-				},
-				{
-					type: "null",
-				},
-			],
-			description: "The practice of the review that the step checks. Null for every other step",
-		},
-		reason: {
-			anyOf: [
-				{
-					$ref: "#/components/schemas/ReviewStepReason",
-					description: "Null unless the state is FAILED",
-				},
-				{
-					type: "null",
-				},
-			],
-			description: "Null unless the state is FAILED",
-		},
-		startedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		state: {
-			$ref: "#/components/schemas/ReviewStepState",
-		},
-	},
-	required: [
-		"attempt",
-		"contents",
-		"endedAt",
-		"id",
-		"jobId",
-		"kind",
-		"label",
-		"name",
-		"parentPath",
-		"path",
-		"practice",
-		"reason",
-		"startedAt",
-		"state",
-	],
-} as const;
-
-export const ReviewStepContentsSchema = {
-	type: "string",
-	description:
-		"STORED: the step has at least one of them, and the reader may open it. EXPIRED: Hephaestus deleted them. NONE: the step stored none. UNAVAILABLE: the reader may not open them now.",
-	enum: ["STORED", "EXPIRED", "NONE", "UNAVAILABLE"],
-} as const;
-
-export const ReviewStepDetailSchema = {
-	type: "object",
-	description: "One step with its contents. The contents can quote the reviewed work.",
-	properties: {
-		error: {
-			type: ["string", "null"],
-			description:
-				"One line of the program about a failure. Null unless the step failed and contents is STORED.",
-		},
-		loopKey: {
-			type: ["string", "null"],
-			description:
-				"What the round of the loop is about, such as a file path. Null when the step is no round, and unless contents is STORED.",
-		},
-		output: {
-			type: ["number", "boolean", "string", "null", "array", "object"],
-			description:
-				"What the step gave back: any JSON value. Null when the step gave back null or did not succeed, and unless contents is STORED.",
-		},
-		step: {
-			$ref: "#/components/schemas/ReviewStep",
-		},
-	},
-	required: ["error", "loopKey", "output", "step"],
-} as const;
-
 export const ReviewStepKindSchema = {
 	type: "string",
-	enum: ["WORKFLOW", "READ", "AGENT", "CODE"],
-} as const;
-
-export const ReviewStepPracticeSchema = {
-	type: "object",
-	description:
-		"The practice that a step checks, with the name that its definition had in the review.",
-	properties: {
-		name: {
-			type: "string",
-		},
-		slug: {
-			type: "string",
-		},
-	},
-	required: ["name", "slug"],
-} as const;
-
-export const ReviewStepReasonSchema = {
-	type: "string",
-	enum: [
-		"READ_DENIED",
-		"SOURCE_UNAVAILABLE",
-		"TIMED_OUT",
-		"MODEL_FAILED",
-		"LIMIT",
-		"INVALID_OUTPUT",
-		"PROGRAM_FAILED",
-		"CALL_UNKNOWN",
-	],
-} as const;
-
-export const ReviewStepStateSchema = {
-	type: "string",
-	enum: ["RUNNING", "SUCCEEDED", "FAILED", "INTERRUPTED", "CANCELLED"],
-} as const;
-
-export const ReviewStepsSchema = {
-	type: "object",
-	description: "The steps of a review, as its reader may read them.",
-	properties: {
-		contentState: {
-			$ref: "#/components/schemas/ReviewContentState",
-			description:
-				"HIDDEN: a review whose team the reader may not read, or a personal review. UNAVAILABLE: the submitted version that the review read is no longer available. Both list no steps.",
-		},
-		reviewId: {
-			type: "string",
-			format: "uuid",
-		},
-		steps: {
-			type: "array",
-			description:
-				"Every step, in the order in which they began. Empty when the review has no stored steps, and unless contentState is SHOWN.",
-			items: {
-				$ref: "#/components/schemas/ReviewStep",
-			},
-		},
-	},
-	required: ["contentState", "reviewId", "steps"],
+	enum: ["WORKFLOW", "AGENT"],
 } as const;
 
 export const ReviewStopReasonSchema = {
@@ -21971,7 +22219,7 @@ export const SavePracticeDraftRequestSchema = {
 				type: "string",
 			},
 			description:
-				"File contents by path, such as practice.md, guide.md, visual.svg, figures/<name>.svg and workflow/workflow.json. Without a workflow package, Hephaestus follows the instructions in practice.md",
+				"File contents by path, such as practice.md, guide.md, visual.svg, figures/<name>.svg and workflow.ts and its TypeScript imports. Without a workflow package, Hephaestus follows the instructions in practice.md",
 		},
 		instructions: {
 			type: "string",
@@ -22107,10 +22355,6 @@ export const ScanCountsSchema = {
 			type: "integer",
 			format: "int32",
 		},
-		reused: {
-			type: "integer",
-			format: "int32",
-		},
 		reviewed: {
 			type: "integer",
 			format: "int32",
@@ -22128,7 +22372,6 @@ export const ScanCountsSchema = {
 		"notReviewed",
 		"openProblems",
 		"problems",
-		"reused",
 		"reviewed",
 		"withheld",
 	],
@@ -22360,7 +22603,6 @@ export const ScanReportItemSchema = {
 			JUDGED: "#/components/schemas/JudgedScanReportItem",
 			LISTED: "#/components/schemas/ListedScanReportItem",
 			NOT_REVIEWED: "#/components/schemas/NotReviewedScanReportItem",
-			REUSED: "#/components/schemas/ReusedScanReportItem",
 			WITHHELD: "#/components/schemas/WithheldScanReportItem",
 		},
 		propertyName: "status",
@@ -22368,9 +22610,6 @@ export const ScanReportItemSchema = {
 	oneOf: [
 		{
 			$ref: "#/components/schemas/JudgedScanReportItem",
-		},
-		{
-			$ref: "#/components/schemas/ReusedScanReportItem",
 		},
 		{
 			$ref: "#/components/schemas/WithheldScanReportItem",
@@ -24153,6 +24392,25 @@ export const TimeBucketSizeSchema = {
 	enum: ["DAY", "WEEK", "MONTH"],
 } as const;
 
+export const ToolCallSchema = {
+	type: "object",
+	properties: {
+		at: {
+			type: "integer",
+			format: "int64",
+		},
+		failed: {
+			type: "boolean",
+		},
+		on: {
+			type: "string",
+		},
+		tool: {
+			type: "string",
+		},
+	},
+} as const;
+
 export const ToolChoiceTestErrorSchema = {
 	type: "string",
 	description: "Extensible enum: a client accepts a value that the examples do not name.",
@@ -25450,6 +25708,9 @@ export const VersionWorkflowSchema = {
 	type: "object",
 	description: "What checks the work for one practice version",
 	properties: {
+		content: {
+			$ref: "#/components/schemas/WorkflowContent",
+		},
 		itemKind: {
 			type: "string",
 			description: "The item kind that it checks",
@@ -25934,6 +26195,25 @@ export const WorkSourceSchema = {
 	required: ["active", "failed", "provider", "ready", "selected", "usable"],
 } as const;
 
+export const WorkflowSchema = {
+	type: "object",
+	properties: {
+		meta: {
+			$ref: "#/components/schemas/WorkflowMeta",
+		},
+		name: {
+			type: "string",
+		},
+		practiceSlugs: {
+			type: "array",
+			items: {
+				type: "string",
+			},
+		},
+	},
+	required: ["meta", "name", "practiceSlugs"],
+} as const;
+
 export const WorkflowChoiceSchema = {
 	type: "object",
 	description:
@@ -25952,11 +26232,92 @@ export const WorkflowChoiceSchema = {
 	required: ["practiceKey", "workflowVersionId"],
 } as const;
 
+export const WorkflowContentSchema = {
+	type: "object",
+	description:
+		"The files fixed for a practice version, or the default that the current release provides.",
+	properties: {
+		digest: {
+			type: "string",
+		},
+		files: {
+			type: "object",
+			additionalProperties: {
+				type: "string",
+			},
+		},
+		meta: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/WorkflowMeta",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
+		name: {
+			type: "string",
+		},
+	},
+	required: ["digest", "files", "meta", "name"],
+} as const;
+
+export const WorkflowFactsSchema = {
+	type: "object",
+	properties: {
+		agents: {
+			$ref: "#/components/schemas/Agents",
+		},
+		model: {
+			type: "string",
+		},
+		notCaptured: {
+			type: "array",
+			items: {
+				type: "string",
+			},
+		},
+		read: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/Read",
+			},
+		},
+	},
+	required: ["agents", "notCaptured", "read"],
+} as const;
+
+export const WorkflowMetaSchema = {
+	type: "object",
+	properties: {
+		models: {
+			type: "array",
+			items: {
+				type: "string",
+			},
+		},
+		name: {
+			type: "string",
+		},
+		phases: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/Phase",
+			},
+		},
+	},
+	required: ["models", "name", "phases"],
+} as const;
+
 export const WorkflowPackageSchema = {
 	type: "object",
 	description:
 		"One version of a workflow package, and the check in it that belongs to the practice",
 	properties: {
+		content: {
+			$ref: "#/components/schemas/WorkflowContent",
+		},
 		key: {
 			type: "string",
 			description: "The key of the package in its workspace. The versions of one package share it",
