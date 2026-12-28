@@ -107,6 +107,15 @@
 		},
 		{
 			"module": "Practices",
+			"contract": "PracticeVersions",
+			"kind": "call",
+			"calls": [
+				"slugs(workspaceId: long, practiceIds: Set<Long>): Map<Long, String>",
+				"versions(workspaceId: long, versionIds: Set<Long>): Map<Long, VersionFacts>"
+			]
+		},
+		{
+			"module": "Practices",
 			"contract": "PracticeWorkflows",
 			"kind": "call",
 			"calls": [
@@ -507,6 +516,30 @@
 		},
 		{
 			"module": "Practices",
+			"value": "PracticeFeedbackMode",
+			"parts": [
+				"PracticeFeedbackMode.NotDecided",
+				"PracticeFeedbackMode.FollowsWorkspace",
+				"PracticeFeedbackMode.Own"
+			]
+		},
+		{
+			"module": "Practices",
+			"value": "PracticeFeedbackMode.FollowsWorkspace",
+			"parts": []
+		},
+		{
+			"module": "Practices",
+			"value": "PracticeFeedbackMode.NotDecided",
+			"parts": []
+		},
+		{
+			"module": "Practices",
+			"value": "PracticeFeedbackMode.Own",
+			"parts": ["mode: FeedbackMode"]
+		},
+		{
+			"module": "Practices",
 			"value": "PracticeLevel",
 			"parts": ["ITEM", "MEMBER"]
 		},
@@ -537,7 +570,7 @@
 				"state: String",
 				"kind: String",
 				"stopped: boolean",
-				"feedbackMode: String?",
+				"feedbackMode: PracticeFeedbackMode",
 				"stoppedAt: Instant?",
 				"current: VersionFacts"
 			]
