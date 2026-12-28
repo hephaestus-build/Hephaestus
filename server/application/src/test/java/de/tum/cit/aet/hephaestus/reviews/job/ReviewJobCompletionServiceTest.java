@@ -46,7 +46,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -728,56 +727,6 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
                         anyLong(),
                         any(),
                         argThat(completion -> completion.status() == ReviewStatus.CANCELLED
-                                && completion.reason() == ReviewStopReason.TEAM_AI_NOT_PERMITTED));
-    }
-
-    /** #5527 row 7: results that capture reused stay, so a refused review that keeps only those ends partial. */
-    @Test
-    void shouldEndARefusedReviewThatKeepsOnlyReusedResultsAsPartial() {
-        var job = RuntimeReviewTestData.job();
-        ReviewJobFixtures.withStatus(job, ReviewJobStatus.COMPLETED);
-        job.setAdmissionAttempt(0);
-        job.setAdmissionDigest("reused-only");
-        var capture = new JsonMapper().createObjectNode();
-        teamWithheld(capture);
-        job.setCapture(capture);
-        when(members.reusedPractices(1L, job.getReviewId(), job.getId())).thenReturn(Set.of(7L));
-
-        service(job, ReviewKind.ITEM).tick();
-
-        verify(reviews)
-                .complete(
-                        anyLong(),
-                        any(),
-                        argThat(completion -> completion.status() == ReviewStatus.PARTIAL
-                                && completion.reason() == ReviewStopReason.TEAM_AI_NOT_PERMITTED));
-    }
-
-    /**
-     * P2 row 9: a result that capture reused stays when the claim of a later attempt cancels the job for the team rule,
-     * so the review ends partial with the team reason, not cancelled.
-     */
-    @Test
-    void shouldEndAReviewThatKeepsAReusedResultAsPartialWhenItsClaimCancelledItForTheTeamRule() {
-        var job = RuntimeReviewTestData.job();
-        job.setStartedAt(Instant.now());
-        job.cancel(ReviewJobCancellationReason.TEAM_AI_NOT_PERMITTED, "Team work.", Instant.now());
-        when(members.reusedPractices(1L, job.getReviewId(), job.getId())).thenReturn(Set.of(7L));
-
-        service(job, ReviewKind.ITEM).tick();
-
-        verify(members)
-                .fail(
-                        1,
-                        RuntimeReviewTestData.assignment(null, null).id(),
-                        job.getId(),
-                        ReviewStopReason.TEAM_AI_NOT_PERMITTED,
-                        "The execution ended without an admitted result (TEAM_AI_NOT_PERMITTED).");
-        verify(reviews)
-                .complete(
-                        anyLong(),
-                        any(),
-                        argThat(completion -> completion.status() == ReviewStatus.PARTIAL
                                 && completion.reason() == ReviewStopReason.TEAM_AI_NOT_PERMITTED));
     }
 

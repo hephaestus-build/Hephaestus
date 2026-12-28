@@ -321,6 +321,14 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         var review = pending.review().getId();
         var job = pending.jobId();
         store.admit(ws, review, job, 1, answers);
+        var bobsResult = results
+                .ofAssignment(
+                        ws, review, scenario.practice().getId(), scenario.item().getId())
+                .stream()
+                .filter(r -> Objects.equals(r.getDeveloperId(), bob))
+                .findFirst()
+                .orElseThrow();
+        assertThat(bobsResult.getFacts()).isNotNull();
         var copy = UUID.randomUUID();
         ReviewStepFixtures.store(ws, job, copy);
         jdbc.sql("""
@@ -364,6 +372,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
             }
         });
         assertThat(ReviewStepFixtures.withContents(job)).isEmpty();
+        assertThat(results.findByIdAndWorkspaceId(bobsResult.getId(), ws)).isEmpty();
         assertThat(jdbc.sql("SELECT count(*) FROM review_composition_basis WHERE workspace_id=:ws AND job_id=:job")
                         .param("ws", ws)
                         .param("job", job)
