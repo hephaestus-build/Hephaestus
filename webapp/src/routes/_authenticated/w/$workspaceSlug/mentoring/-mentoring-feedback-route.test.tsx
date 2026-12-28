@@ -148,7 +148,7 @@ it("replaces a saved legacy default and saves the workspace's copy choice with i
 	await user.click(
 		await screen.findByRole("button", { name: "Change the workspace default" }, ROUTE_RENDER_WAIT),
 	);
-	await screen.findByText(/^Only when asked is saved/u);
+	await screen.findByText(/saved Only when asked mode/u);
 	await user.click(screen.getByRole("radio", { name: "Automatic" }));
 	await user.click(await screen.findByRole("button", { name: "Send automatically" }));
 	await screen.findByRole("radio", { name: "Automatic", checked: true });

@@ -98,7 +98,7 @@ export function FeedbackFilters({
 			scope={readScope(search)}
 			onChange={onPatch}
 			onClearScope={onClearScope}
-			dateTitle="Composed"
+			dateTitle={search.utc === true ? "Composed (UTC)" : "Composed"}
 			groups={groups}
 			practices={practices}
 			record={record}

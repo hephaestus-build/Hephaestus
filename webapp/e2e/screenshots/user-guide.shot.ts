@@ -137,14 +137,6 @@ const shots: Shot[] = [
 		ready: (page) => page.getByRole("heading", { level: 2, name: /^The revised work/u }),
 		inView: (page) => page.getByRole("figure", { name: /total\.test\.ts/u }).first(),
 	},
-	{
-		page: "workspace",
-		name: "feedback-mode",
-		route: `/w/${WORKSPACE}/admin/practices/review`,
-		role: "ADMIN",
-		ready: (page) => page.getByText("Post on the work", { exact: true }).first(),
-		inView: (page) => page.getByText("Post on the work", { exact: true }).first(),
-	},
 ];
 
 async function open(

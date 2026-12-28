@@ -79,7 +79,7 @@ export function readScope(search: ScopeSource): ReviewScope {
 		groupSlug: present(search.groupSlug),
 		practiceSlug: present(search.practiceSlug),
 		from: search.from,
-		utc: search.utc,
+		...(search.utc === true && { utc: true }),
 		to: search.to,
 		itemKind: search.itemKind,
 		itemId: search.itemId,

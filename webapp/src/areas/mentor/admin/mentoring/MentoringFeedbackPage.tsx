@@ -137,17 +137,10 @@ export function MentoringFeedbackPage({
 				{defaults.status === "ready" && <WorkspaceDefault {...defaults} />}
 				{exceptions}
 			</Section>
-			<Section
-				title="Delivery"
-				id="comments-on-the-work"
-				description={
-					deliveryAvailable
-						? undefined
-						: "Workspace admins who belong to this workspace can see delivery."
-				}
-			>
-				{deliveryAvailable && (
-					<>
+			{deliveryAvailable &&
+				(summary.status === "error" ||
+					(summary.status === "ready" && summary.summary.openFailures.length > 0)) && (
+					<Section title="Open delivery failures">
 						{summary.status === "error" && (
 							<QueryErrorAlert title="We could not load delivery counts" {...summary} />
 						)}
@@ -167,6 +160,27 @@ export function MentoringFeedbackPage({
 								))}
 							</ItemGroup>
 						)}
+					</Section>
+				)}
+			{deliveryAvailable && activity}
+			{deliveryAvailable && deliveryBreakdown}
+			{deliveryAvailable && summary.status === "ready" && (
+				<PrivateFeedbackActivity
+					current={summary.summary.current}
+					previous={summary.summary.previous}
+				/>
+			)}
+			<Section
+				title="Comments on the work"
+				id="comments-on-the-work"
+				description={
+					deliveryAvailable
+						? undefined
+						: "Workspace admins who belong to this workspace can see delivery."
+				}
+			>
+				{deliveryAvailable && (
+					<>
 						<SegmentedControl
 							aria-label="Comment delivery filter"
 							value={failedOnly ? "FAILED" : "ALL"}
@@ -251,14 +265,6 @@ export function MentoringFeedbackPage({
 					</>
 				)}
 			</Section>
-			{deliveryAvailable && activity}
-			{deliveryAvailable && deliveryBreakdown}
-			{deliveryAvailable && summary.status === "ready" && (
-				<PrivateFeedbackActivity
-					current={summary.summary.current}
-					previous={summary.summary.previous}
-				/>
-			)}
 			{deliveryAvailable && history}
 		</PageLayout>
 	);
@@ -272,7 +278,11 @@ function WorkspaceDefault({ settings, pending, onChange }: WorkspaceDefaultProps
 	return (
 		<Collapsible>
 			<p className="text-sm text-muted-foreground">
-				<FeedbackSendingStatus deliveryStatus="ACTIVE" settings={settings} />
+				{currentMode === "ON_REQUEST" ? (
+					"Practices that follow the workspace keep the saved Only when asked mode."
+				) : (
+					<FeedbackSendingStatus deliveryStatus="ACTIVE" settings={settings} />
+				)}
 			</p>
 			<CollapsibleSummary>Change the workspace default</CollapsibleSummary>
 			<CollapsibleContent>
@@ -281,9 +291,7 @@ function WorkspaceDefault({ settings, pending, onChange }: WorkspaceDefaultProps
 						This applies to practices that follow the workspace.
 					</p>
 					{currentMode === "ON_REQUEST" && (
-						<p className="text-sm">
-							Only when asked is saved. Choose Automatic or Off to change it.
-						</p>
+						<p className="text-sm">Choose Automatic or Off to change the saved setting.</p>
 					)}
 					<RadioGroup<"AUTOMATIC" | "OFF">
 						aria-label="Workspace feedback mode"

@@ -69,18 +69,24 @@ export function PrivateFeedbackActivity({
 			id="private-delivery"
 			description="Counts feedback prepared in each complete UTC week and sent by its end."
 		>
-			<Table aria-label="Private feedback across two complete weeks">
+			<Table aria-label="Private feedback across two complete weeks" className="table-fixed">
 				<TableHeader>
 					<TableRow>
 						<TableHead scope="col">Stage</TableHead>
-						<TableHead scope="col">{periodLabel(current)}</TableHead>
-						<TableHead scope="col">{periodLabel(previous)}</TableHead>
+						<TableHead scope="col" className="whitespace-normal">
+							{periodLabel(current)}
+						</TableHead>
+						<TableHead scope="col" className="whitespace-normal">
+							{periodLabel(previous)}
+						</TableHead>
 					</TableRow>
 				</TableHeader>
 				<TableBody>
 					{current.stages.map((row) => (
 						<TableRow key={row.stage}>
-							<TableHead scope="row">{STAGE_LABELS[row.stage]}</TableHead>
+							<TableHead scope="row" className="whitespace-normal">
+								{STAGE_LABELS[row.stage]}
+							</TableHead>
 							<Pieces pieces={row.pieces} scale={scale} />
 							<Pieces pieces={previousByStage.get(row.stage)} scale={scale} />
 						</TableRow>
@@ -92,12 +98,16 @@ export function PrivateFeedbackActivity({
 				small group.
 			</p>
 			{reasons.size > 0 && (
-				<Table aria-label="Why private feedback was withheld">
+				<Table aria-label="Why private feedback was withheld" className="table-fixed">
 					<TableHeader>
 						<TableRow>
 							<TableHead scope="col">Reason</TableHead>
-							<TableHead scope="col">{periodLabel(current)}</TableHead>
-							<TableHead scope="col">{periodLabel(previous)}</TableHead>
+							<TableHead scope="col" className="whitespace-normal">
+								{periodLabel(current)}
+							</TableHead>
+							<TableHead scope="col" className="whitespace-normal">
+								{periodLabel(previous)}
+							</TableHead>
 						</TableRow>
 					</TableHeader>
 					<TableBody>
@@ -106,7 +116,9 @@ export function PrivateFeedbackActivity({
 							const before = previous.withholdingReasons.find((row) => row.reason === reason);
 							return (
 								<TableRow key={reason}>
-									<TableHead scope="row">{now?.description ?? before?.description}</TableHead>
+									<TableHead scope="row" className="whitespace-normal">
+										{now?.description ?? before?.description}
+									</TableHead>
 									<TableCell>{now === undefined ? "—" : formatNumber(now.count)}</TableCell>
 									<TableCell>{before === undefined ? "—" : formatNumber(before.count)}</TableCell>
 								</TableRow>

@@ -153,7 +153,7 @@ export const LegacyWorkspaceDefault = meta.story({
 	},
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Change the workspace default" }));
-		await expect(canvas.getByText(/^Only when asked is saved/u)).toBeVisible();
+		await expect(canvas.getByText(/saved Only when asked mode/u)).toBeVisible();
 		const modes = within(canvas.getByRole("radiogroup", { name: "Workspace feedback mode" }));
 		await expect(modes.getAllByRole("radio")).toHaveLength(2);
 		await userEvent.click(modes.getByRole("radio", { name: "Automatic" }));

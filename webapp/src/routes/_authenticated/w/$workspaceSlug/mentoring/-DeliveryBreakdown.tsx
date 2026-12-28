@@ -40,7 +40,10 @@ export function DeliveryBreakdown({
 	const setSearch = useSearchState();
 	const now = useNow();
 	const from = range === ALL_TIME ? undefined : reviewRangeStart(now, range);
-	const scope = { ...(from === undefined ? {} : rangeScope(from, now)), feedbackScope };
+	const scope = {
+		...(from === undefined ? {} : rangeScope(from, now)),
+		feedbackScope: { ...feedbackScope, utc: from === undefined ? undefined : (true as const) },
+	};
 	const overview = usePracticeReviewOverview(workspaceSlug, from);
 	useSettleWhenReviewsFinish(workspaceSlug, overview);
 	const { delivered, withheld } = useDeliveryBreakdown(workspaceSlug, scope, overview);
