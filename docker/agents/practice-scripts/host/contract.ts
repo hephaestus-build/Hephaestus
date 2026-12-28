@@ -46,7 +46,10 @@ export interface WorkflowPackage {
 	files: Readonly<Record<string, string>>;
 }
 
-/** What the host saw an agent that answered, a search or the program read. No workflow and no model reports it. */
+/**
+ * What the host saw an agent that answered, a search or the program read. No workflow and no model reports it. WHOLE is
+ * all that was captured: what the capture lacks is no fault of a reader, and the prompt names it.
+ */
 export type SourcesRead = Readonly<Record<string, "WHOLE" | "PART" | "NONE">>;
 
 /** The exact place of an evidence value. A line belongs to the side that the place names. */

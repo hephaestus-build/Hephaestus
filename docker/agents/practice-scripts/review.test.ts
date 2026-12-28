@@ -51,7 +51,7 @@ interface Item {
 	derived?: boolean;
 }
 
-async function folder(t: TestContext, items: Item[]) {
+async function folder(t: TestContext, items: Item[], state: Record<string, unknown> = {}) {
 	const root = await mkdtemp(path.join(tmpdir(), "workflow-review-"));
 	t.after(async () => rm(root, { force: true, recursive: true }));
 	await Promise.all(
@@ -66,7 +66,7 @@ async function folder(t: TestContext, items: Item[]) {
 		JSON.stringify({
 			sources: [...new Set(items.map(({ source }) => source))].map((kind) => ({
 				kind,
-				state: { availability: "AVAILABLE", completeness: "COMPLETE" },
+				state: { availability: "AVAILABLE", completeness: "COMPLETE", ...state },
 			})),
 			files: items
 				.filter(
@@ -542,8 +542,54 @@ void test("model context sizes parts and prompts, and an oversized line keeps it
 				{ note: "test" },
 				{ name: "Sam", role: "AUTHOR" },
 				true,
+				[],
 				100,
 			),
 		/Task: 200, person: \d+, work: \d+, data: \d+/u,
 	);
+});
+
+void test("an agent learns what the capture lacks, and all that was captured counts as read whole", async (t) => {
+	const source = "design.work.elements";
+	const root = await folder(
+		t,
+		[
+			{ source, path: "inputs/context/snapshot/main.txt", text: "Board\nA note" },
+			{
+				source,
+				path: "inputs/context/board.json",
+				text: JSON.stringify({
+					text: "snapshot/main.txt",
+					elements: [],
+					limitations: [{ code: "IMAGE", count: 2 }],
+				}),
+				derived: true,
+			},
+		],
+		{ completeness: "PARTIAL", limitations: ["IMAGE"], extent: "PART_OF_PAGE" },
+	);
+	const scope = (await openCapture(root)).scope(
+		{
+			key: "P",
+			slug: "test",
+			name: "Test",
+			criteria: "",
+			limits: [],
+			about: null,
+			workflow: "default",
+			sources: [source, "docs.document.core"].map((kind) => ({ kind, required: false })),
+			models: ["strong"],
+		},
+		"design.board",
+		{},
+		contextSize(25_000).part,
+	);
+	assert.deepEqual(await scope.gaps(), [
+		`${source}: not captured: image 2.`,
+		`${source}: only a part of the page was sent. Nothing is known about the rest.`,
+		"docs.document.core: not captured. Nothing is known about it.",
+	]);
+	const { parts } = await scope.parts([source]);
+	scope.observeParts(scope.resolveParts(parts.map(({ id }) => id)), new Set());
+	assert.equal(scope.snapshot()[source], "WHOLE");
 });

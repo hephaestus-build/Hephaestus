@@ -178,6 +178,7 @@ export const runReview: RunReview = async (input, outside) => {
 					request.data,
 					practice.about,
 					request.schema !== undefined,
+					await scope.gaps(),
 					sizes.prompt,
 				),
 				schema: request.schema,

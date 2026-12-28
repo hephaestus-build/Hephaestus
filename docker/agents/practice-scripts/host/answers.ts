@@ -21,6 +21,7 @@ export function promptFor(
 	data: Json | undefined,
 	about: Practice["about"],
 	schema: boolean,
+	gaps: readonly string[],
 	maxBytes: number,
 ) {
 	const person = about === null ? "" : block("review-person", JSON.stringify(about));
@@ -48,7 +49,6 @@ Give a separate quote for each board element you cite.
 If a line continues, cite its original line number and leave out the continuation marks.
 For a change, cite the source file and its line from the hunk.
 If the change removes a quoted line, set removed to true.
-A gap in the capture does not establish a gap in the work.
 When the task is about a person, use evidence from that person's own work.
 If the answer is refused, correct all reasons you can verify.`;
 	return {
@@ -56,6 +56,9 @@ If the answer is refused, correct all reasons you can verify.`;
 		prompt: [
 			prompt,
 			person,
+			gaps.length === 0
+				? ""
+				: `Hephaestus could not read all of the work. Never call something missing that can be in these gaps:\n${gaps.map((gap) => `- ${gap}`).join("\n")}`,
 			workBlock,
 			dataBlock,
 			schema ? "Finish by calling the answer tool." : "Finish with your answer in text.",

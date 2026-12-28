@@ -29,8 +29,9 @@ const manifestSchema = z.object({
 			kind: z.string(),
 			state: z.object({
 				availability: z.string(),
-				completeness: z.string().optional(),
 				content: z.string().optional(),
+				limitations: z.array(z.string()).default([]),
+				extent: z.enum(["WHOLE_PAGE", "PART_OF_PAGE", "NOT_KNOWN"]).optional(),
 			}),
 		}),
 	),
@@ -85,6 +86,16 @@ const SOURCES_OF_RECORD: Readonly<Record<string, string>> = {
 	"checks.json": "scm.pull-request.checks",
 	"document.md": "docs.document.core",
 };
+
+const boardGaps = z.object({
+	limitations: z.array(z.object({ code: z.string(), count: z.int() })).default([]),
+});
+const gapWords = (code: string) => code.toLowerCase().replaceAll("_", " ");
+const EXTENTS = {
+	WHOLE_PAGE: "one whole page was sent. Other pages of the file were not sent.",
+	PART_OF_PAGE: "only a part of the page was sent. Nothing is known about the rest.",
+	NOT_KNOWN: "it is not known whether the whole page was sent.",
+} as const;
 
 export async function openCapture(folder: string) {
 	const root = await realpath(folder);
@@ -481,6 +492,28 @@ export async function openCapture(folder: string) {
 					diff: patch === undefined ? null : serve(patch, await read(patch)),
 				};
 			},
+			/** What the capture lacks, one line for each declared source. */
+			async gaps(): Promise<string[]> {
+				const board = allowed.find(
+					(entry) => entry.derived === true && contextName(entry.path) === "board.json",
+				);
+				const counts =
+					board === undefined ? [] : boardGaps.parse(JSON.parse(await read(board))).limitations;
+				return sources.flatMap((source) => {
+					const state = availability.get(source);
+					if (state?.availability !== "AVAILABLE") {
+						return [`${source}: not captured. Nothing is known about it.`];
+					}
+					const lacks =
+						board?.source === source && counts.length > 0
+							? counts.map(({ code, count }) => `${gapWords(code)} ${count}`)
+							: state.limitations.map(gapWords);
+					return [
+						...(lacks.length > 0 ? [`${source}: not captured: ${lacks.join(", ")}.`] : []),
+						...(state.extent === undefined ? [] : [`${source}: ${EXTENTS[state.extent]}`]),
+					];
+				});
+			},
 			mark(path: string) {
 				const entry = served.get(path);
 				if (entry === undefined) {
@@ -612,7 +645,8 @@ export async function openCapture(folder: string) {
 							rawRead ||
 							states.some((state) => state !== "NONE") ||
 							[...observations].some((entry) => readUnits.get(entry) === source);
-						if (rawRead && availability.get(source)?.completeness === "COMPLETE") {
+						// WHOLE is all that was captured. What the capture lacks is in `gaps`, and no agent can read it.
+						if (rawRead && !omitted.has(source)) {
 							return [source, "WHOLE"];
 						}
 						return [source, anything ? "PART" : "NONE"];
