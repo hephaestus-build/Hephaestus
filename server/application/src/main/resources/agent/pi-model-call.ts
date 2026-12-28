@@ -23,6 +23,7 @@ const liveClock: ModelClock = {
 	now: () => performance.now(),
 	wait: async (ms, signal) => sleep(ms, undefined, { signal }),
 };
+const poolRefusals = new Set(["CALLS_IN_FLIGHT", "CAPACITY", "CONTEXT_BUSY"]);
 
 /** One provider outage window across all agents of the review. Pending requests may be waiting in the gateway's pool. */
 export function providerCalls(clock: ModelClock = liveClock) {
@@ -64,7 +65,7 @@ export function providerCalls(clock: ModelClock = liveClock) {
 					progress,
 				);
 				signal.throwIfAborted();
-				if (refusal !== "CONTEXT_BUSY") {
+				if (refusal === null || !poolRefusals.has(refusal)) {
 					count(message);
 					const failure = providerFailure(message);
 					if (failure.ended || refusal === "ATTEMPT_ENDED") {
