@@ -84,7 +84,13 @@ public class GitHubScopeSync {
     /** A first read of an installation discovers its monitors before it reads the repositories. */
     public void syncNewConnection(long workspaceId, SyncExecutionHandle handle) {
         var installationId = session(workspaceId).installationId();
-        if (installationId != null && !comparedWithInstallation(workspaceId, installationId)) {
+        boolean discovered = installationId == null || comparedWithInstallation(workspaceId, installationId);
+        if (Thread.interrupted()) {
+            handle.reportCancelled();
+            return;
+        }
+        if (handle.stopsHere()) return;
+        if (!discovered) {
             handle.reportWarnings(SyncProgress.of(SyncPhase.REPOSITORIES, "Repository discovery did not finish."));
             return;
         }
@@ -154,14 +160,13 @@ public class GitHubScopeSync {
                         try {
                             dataSyncService.waitForRateLimitReset(session.scopeId(), handle::isCancellationRequested);
                         } catch (InterruptedException e) {
-                            Thread.currentThread().interrupt();
                             log.info(
                                     "Scheduled sync interrupted while waiting for rate limit: scopeId={}, reposProcessed={}, reposRemaining={}",
                                     session.scopeId(),
                                     reposProcessed,
                                     session.syncTargets().size() - reposProcessed);
-                            handle.reportWarnings();
-                            break;
+                            handle.reportCancelled();
+                            return;
                         }
                         // The wait returns early on a cancel, so the repository it was waiting for is skipped.
                         if (handle.stopsHere()) {
@@ -169,6 +174,10 @@ public class GitHubScopeSync {
                         }
                     }
                     if (!again(session, () -> dataSyncService.syncSyncTarget(target))) {
+                        if (Thread.interrupted()) {
+                            handle.reportCancelled();
+                            return;
+                        }
                         handle.reportWarnings();
                     }
                     reposProcessed++;

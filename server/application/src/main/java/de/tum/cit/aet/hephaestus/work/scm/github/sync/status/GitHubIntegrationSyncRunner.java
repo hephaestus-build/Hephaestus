@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.sync.status;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.work.scm.github.sync.GitHubDataSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.sync.GitHubScopeSync;
@@ -65,17 +66,25 @@ public class GitHubIntegrationSyncRunner implements IntegrationSyncRunner {
 
     @Override
     public void readWaiting(WorkspaceConnectionRef ref, SyncExecutionHandle handle) {
-        for (var target : syncTargetProvider.waitingRepositories(
-                ref.workspaceId(), ref.connectionId(), kind(), handle.startedAt())) {
-            if (handle.stopsHere()) return;
-            if (target.readSince(handle.startedAt()) || !dataSync.syncAddedTarget(target)) {
-                handle.reportWarnings(SyncProgress.ofResource(
-                        SyncPhase.REPOSITORIES,
-                        "Repository refresh did not complete.",
-                        target.repositoryNameWithOwner(),
-                        null,
-                        null));
+        try {
+            for (var target : syncTargetProvider.waitingRepositories(
+                    ref.workspaceId(), ref.connectionId(), kind(), handle.startedAt())) {
+                if (handle.stopsHere()) return;
+                if (target.readSince(handle.startedAt()) || !dataSync.syncAddedTarget(target)) {
+                    if (Thread.interrupted()) {
+                        handle.reportCancelled();
+                        return;
+                    }
+                    handle.reportWarnings(SyncProgress.ofResource(
+                            SyncPhase.REPOSITORIES,
+                            "Repository refresh did not complete.",
+                            target.repositoryNameWithOwner(),
+                            null,
+                            null));
+                }
             }
+        } catch (ConnectionEndedException ended) {
+            handle.reportCancelled();
         }
     }
 

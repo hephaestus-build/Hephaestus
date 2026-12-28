@@ -168,6 +168,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
     @Autowired
     private GitHubExceptionClassifier exceptionClassifier;
 
+    private final WorkspaceRepositoryMonitorService monitors = mock(WorkspaceRepositoryMonitorService.class);
     private final GitHubRepositorySyncService metadata = mock(GitHubRepositorySyncService.class);
     private final CommitRepository commits = mock(CommitRepository.class);
     private final ActivityLedgerRepair ledger = mock(ActivityLedgerRepair.class);
@@ -314,6 +315,90 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         assertThat(issueRows.findByRepositoryIdAndNumber(first.getId(), 1)).isPresent();
         assertThat(monitor(first).getIssueRecentCursor()).isNull();
         assertCompleted(first);
+    }
+
+    @Test
+    void shouldContinueOnAnotherServerAfterAnInterruptedRateLimitWait() {
+        var stopping = new SyncJobService(jobRepository, rows, connections, requests, transactions);
+        Run run = connect(false, stopping, 15);
+        when(graphQlClients.isRateLimitCritical(workspace.getId())).thenReturn(true, true, false);
+        when(graphQlClients.getRateLimitResetAt(workspace.getId())).thenAnswer(invocation -> {
+            stopping.stop();
+            Thread.currentThread().interrupt();
+            return Instant.now();
+        });
+
+        run.initial();
+
+        assertPending(run);
+        assertThat(processed).isEmpty();
+
+        server(jobs, run.runner()).tick();
+
+        assertBothCompleted();
+        assertSuccessful(run);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldRetryAnInterruptedOnlyRepositoryOnAnotherServer(boolean waitingOnly) {
+        var stopping = new SyncJobService(jobRepository, rows, connections, requests, transactions);
+        Run run = connect(false, stopping, 15);
+        monitorRepository.delete(monitor(second));
+        doAnswer(invocation -> {
+                    stopping.stop();
+                    Thread.currentThread().interrupt();
+                    return new RecentSyncResult(SyncResult.abortedError(0), null);
+                })
+                .doAnswer(invocation -> {
+                    processed.add(invocation.getArgument(1));
+                    return new RecentSyncResult(SyncResult.completed(1), null);
+                })
+                .when(issues)
+                .syncForRepository(any(), any(), any(), any());
+
+        run.start(waitingOnly);
+
+        assertPending(run);
+        assertThat(monitor(first).getRecentSyncError()).isNull();
+
+        server(jobs, run.runner()).tick();
+
+        assertThat(processed).containsExactly(first.getId());
+        assertCompleted(first);
+        assertSuccessful(run);
+    }
+
+    @Test
+    void shouldRepeatInterruptedInstallationDiscoveryOnAnotherServer() {
+        var stopping = new SyncJobService(jobRepository, rows, connections, requests, transactions);
+        Run run = connect(true, stopping, 15);
+        when(monitors.ensureAllInstallationRepositoriesCovered(123L, null, true))
+                .thenAnswer(invocation -> {
+                    stopping.stop();
+                    Thread.currentThread().interrupt();
+                    return false;
+                })
+                .thenReturn(true);
+
+        run.initial();
+
+        assertPending(run);
+        assertThat(processed).isEmpty();
+
+        server(jobs, run.runner()).tick();
+
+        verify(monitors, times(2)).ensureAllInstallationRepositoriesCovered(123L, null, true);
+        assertBothCompleted();
+        assertSuccessful(run);
+    }
+
+    private void assertPending(Run run) {
+        assertThat(rows.findFirstByWorkspaceIdAndConnectionIdOrderByCreatedAtDescIdDesc(
+                        workspace.getId(), run.connection().getId()))
+                .get()
+                .extracting(SyncJob::getStatus)
+                .isEqualTo(SyncJobStatus.PENDING);
     }
 
     @ParameterizedTest
@@ -635,7 +720,6 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 ledger,
                 mock(GitHubIssueCommentSyncService.class),
                 sourceWrites);
-        var monitors = mock(WorkspaceRepositoryMonitorService.class);
         when(monitors.ensureAllInstallationRepositoriesCovered(123L, null, true))
                 .thenReturn(true);
         var scope = new GitHubScopeSync(

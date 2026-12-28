@@ -8,7 +8,9 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -131,6 +133,19 @@ class GitHubScopeSyncTest extends BaseUnitTest {
                 null,
                 List.of(),
                 new SyncContext(WORKSPACE_ID, "acme-workspace", "Acme", 100L));
+    }
+
+    @Test
+    void shouldDiscoverInstallationRepositoriesBeforeTheirFirstRead() {
+        when(syncTargetProvider.getSyncSession(WORKSPACE_ID, IntegrationKind.GITHUB))
+                .thenReturn(Optional.of(session()));
+        var handle = mock(SyncExecutionHandle.class);
+
+        scopeSync.syncNewConnection(WORKSPACE_ID, handle);
+
+        var order = inOrder(repositoryMonitors, dataSyncService);
+        order.verify(repositoryMonitors).ensureAllInstallationRepositoriesCovered(100L, null, true);
+        order.verify(dataSyncService).syncAllRepositories(WORKSPACE_ID, handle);
     }
 
     /**

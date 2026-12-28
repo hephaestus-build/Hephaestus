@@ -453,7 +453,7 @@ Each claim writes a new value to `held_by`. Only the holder of this value stores
 
 | What happens | What the job does |
 | --- | --- |
-| The server stops as planned | The runner stops between two pages, and the job goes back to `PENDING`. Another server continues the same row. |
+| The server stops as planned | The runner stops at a checkpoint or an interrupt stops its read. The job goes back to `PENDING`, and another server continues the same row. |
 | The server disappears | After 3 minutes without a heartbeat, another server puts the job back to `PENDING`. This adds one to `lost`. |
 | The server disappears for the third time | The job ends as `FAILED` with the reason `The server stopped three times during this sync.` |
 | The workspace pauses | The job waits. It continues after the resume. |

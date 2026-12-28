@@ -38,7 +38,6 @@ import de.tum.cit.aet.hephaestus.work.scm.github.repository.RepositoryIdentityMi
 import de.tum.cit.aet.hephaestus.work.scm.github.repository.collaborator.GitHubCollaboratorSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.repository.collaborator.GitHubCollaboratorSyncService.CollaboratorListing;
 import de.tum.cit.aet.hephaestus.work.scm.github.subissue.GitHubSubIssueSyncService;
-import de.tum.cit.aet.hephaestus.work.scm.github.sync.exception.SyncInterruptedException;
 import de.tum.cit.aet.hephaestus.work.scm.github.team.GitHubTeamSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter.OrganizationSyncedEvent;
@@ -276,6 +275,7 @@ public class GitHubDataSyncService {
                 syncTargetProvider.recordRepositoryLoss(readersRead);
                 throw e;
             } catch (Exception e) {
+                if (Thread.currentThread().isInterrupted()) return false;
                 exceptionClassifier.recordFailure(e);
                 syncTargetProvider.retryUnavailableRepository(scopeId, syncTarget.id());
                 syncTargetProvider.finishRecentRead(
@@ -283,6 +283,7 @@ public class GitHubDataSyncService {
                 return false;
             }
             if (syncedRepository.isEmpty()) {
+                if (Thread.currentThread().isInterrupted()) return false;
                 syncTargetProvider.retryUnavailableRepository(scopeId, syncTarget.id());
                 // Transient failure (auth, transport, rate limit, classification). Leave the
                 // RTM in place so the next cycle retries. See ADR-0012.
@@ -313,6 +314,7 @@ public class GitHubDataSyncService {
                     repository = syncedRepository.get();
                     log.debug("Synced repository metadata: scopeId={}, repoId={}", scopeId, repositoryId);
                 } else {
+                    if (Thread.currentThread().isInterrupted()) return false;
                     syncTargetProvider.retryUnavailableRepository(scopeId, syncTarget.id());
                     syncTargetProvider.finishRecentRead(
                             syncTarget.id(), readersRead.requestedAt(), "Repository metadata sync failed");
@@ -372,6 +374,7 @@ public class GitHubDataSyncService {
                     repositoryId,
                     RecentWindows.resumeCursor(syncTarget.issueRecentWindow()),
                     syncTarget.lastIssuesSyncedAt());
+            if (Thread.currentThread().isInterrupted()) return false;
             RecentWindows.record(
                     syncTargetProvider,
                     syncTarget.id(),
@@ -384,6 +387,7 @@ public class GitHubDataSyncService {
                     repositoryId,
                     RecentWindows.resumeCursor(syncTarget.pullRequestRecentWindow()),
                     syncTarget.lastPullRequestsSyncedAt());
+            if (Thread.currentThread().isInterrupted()) return false;
             RecentWindows.record(
                     syncTargetProvider,
                     syncTarget.id(),
@@ -467,6 +471,7 @@ public class GitHubDataSyncService {
                 log.warn("Activity ledger repair failed: workspaceId={}, repositoryId={}", scopeId, repositoryId, e);
                 if (error == null) error = "Activity ledger repair failed";
             }
+            if (Thread.currentThread().isInterrupted()) return false;
             syncTargetProvider.finishRecentRead(syncTarget.id(), readersRead.requestedAt(), error);
             return error == null;
         } catch (StaleRepositoryMetadataException e) {
@@ -478,6 +483,7 @@ public class GitHubDataSyncService {
             syncTargetProvider.recordRepositoryLoss(readersRead);
             throw e;
         } catch (Exception e) {
+            if (Thread.currentThread().isInterrupted()) return false;
             ClassificationResult classification = e instanceof RepositoryNotFoundOnGitProviderException
                     ? ClassificationResult.of(Category.NOT_FOUND, "Repository not found or not accessible")
                     : exceptionClassifier.classifyWithDetails(e);
@@ -520,10 +526,7 @@ public class GitHubDataSyncService {
                             Thread.sleep(waitTime.toMillis());
                         } catch (InterruptedException ie) {
                             Thread.currentThread().interrupt();
-                            SyncInterruptedException interrupted =
-                                    new SyncInterruptedException("Sync interrupted while waiting for rate limit", ie);
-                            interrupted.addSuppressed(e);
-                            throw interrupted;
+                            return false;
                         }
                     }
                 }
@@ -640,14 +643,14 @@ public class GitHubDataSyncService {
                     try {
                         waitForRateLimitReset(scopeId, handle::isCancellationRequested);
                     } catch (InterruptedException e) {
-                        Thread.currentThread().interrupt();
                         log.info(
                                 "Startup sync interrupted while waiting for rate limit: scopeId={}, reposProcessed={},"
                                         + " reposRemaining={}",
                                 scopeId,
                                 reposProcessed,
                                 syncTargets.size() - reposProcessed);
-                        break;
+                        handle.reportCancelled();
+                        return;
                     }
                     if (handle.isCancellationRequested()) {
                         log.info(
@@ -660,8 +663,12 @@ public class GitHubDataSyncService {
                         break;
                     }
                 }
-                if (shouldSync(target)) {
-                    if (!again(scopeId, () -> syncSyncTarget(target))) reportIncomplete(target, handle);
+                if (shouldSync(target) && !again(scopeId, () -> syncSyncTarget(target))) {
+                    if (Thread.interrupted()) {
+                        handle.reportCancelled();
+                        return;
+                    }
+                    reportIncomplete(target, handle);
                 }
                 reposProcessed++;
                 handle.progress(
@@ -676,6 +683,8 @@ public class GitHubDataSyncService {
                                 reposProcessed,
                                 syncTargets.size()));
             }
+
+            if (handle.stopsHere()) return;
 
             // Teams sync after repositories exist (team repo permissions need repos to exist).
             syncTeams(scopeId);
