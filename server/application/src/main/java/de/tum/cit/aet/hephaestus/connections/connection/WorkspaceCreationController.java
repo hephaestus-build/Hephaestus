@@ -109,7 +109,7 @@ public class WorkspaceCreationController {
     }
 
     @RateLimited(RateLimit.PROVIDER_CALL)
-    @PostMapping("/without-source")
+    @PostMapping("/providers/without-source")
     @RequireWorkspaceCreation
     @RequiresRecentSignIn(refusal = "WORKSPACE_CREATION_WITH_TOKEN")
     @Operation(summary = "Create a workspace without a Git source")

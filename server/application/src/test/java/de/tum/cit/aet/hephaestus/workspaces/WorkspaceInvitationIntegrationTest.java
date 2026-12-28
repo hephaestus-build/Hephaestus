@@ -44,7 +44,7 @@ class WorkspaceInvitationIntegrationTest extends AbstractWorkspaceIntegrationTes
         owner = Objects.requireNonNull(persistAccount("Ada").getId());
         student = Objects.requireNonNull(persistAccount("Alex").getId());
         client.post()
-                .uri("/workspaces/without-source")
+                .uri("/workspaces/providers/without-source")
                 .headers(h -> h.setBearerAuth(auth(owner)))
                 .bodyValue(Map.of("workspaceSlug", slug, "displayName", "Design"))
                 .exchange()

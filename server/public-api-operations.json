@@ -1690,7 +1690,7 @@
 		"access": "internal"
 	},
 	{
-		"operation": "POST /workspaces/without-source",
+		"operation": "POST /workspaces/providers/without-source",
 		"access": "internal"
 	},
 	{
