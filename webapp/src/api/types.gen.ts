@@ -11975,6 +11975,10 @@ export type UpdateWorkspaceLlmModelRequest = {
 	reasoningEffort?: ReasoningEffort;
 };
 
+export type UpdateWorkspaceNameRequest = {
+	displayName: string;
+};
+
 export type UpdateWorkspacePasskeyPolicy = {
 	required: boolean;
 };
@@ -22865,6 +22869,43 @@ export type CountWorkspaceConfigAuditEventsResponses = {
 export type CountWorkspaceConfigAuditEventsResponse =
 	CountWorkspaceConfigAuditEventsResponses[keyof CountWorkspaceConfigAuditEventsResponses];
 
+export type GetWorkspaceConfigAuditEventData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		id: number;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/config-audit/{id}";
+};
+
+export type GetWorkspaceConfigAuditEventErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetWorkspaceConfigAuditEventError =
+	GetWorkspaceConfigAuditEventErrors[keyof GetWorkspaceConfigAuditEventErrors];
+
+export type GetWorkspaceConfigAuditEventResponses = {
+	/**
+	 * OK
+	 */
+	200: ConfigAuditEntryView;
+};
+
+export type GetWorkspaceConfigAuditEventResponse =
+	GetWorkspaceConfigAuditEventResponses[keyof GetWorkspaceConfigAuditEventResponses];
+
 export type ListData = {
 	body?: never;
 	path: {
@@ -23981,6 +24022,7 @@ export type ListFailedEventsData = {
 		workspaceSlug: string;
 	};
 	query?: {
+		provider?: IntegrationKind;
 		cursor?: string;
 		size?: number;
 	};
@@ -26136,6 +26178,41 @@ export type ListMyReviewStepsResponses = {
 
 export type ListMyReviewStepsResponse =
 	ListMyReviewStepsResponses[keyof ListMyReviewStepsResponses];
+
+export type UpdateWorkspaceNameData = {
+	body: UpdateWorkspaceNameRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/name";
+};
+
+export type UpdateWorkspaceNameErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type UpdateWorkspaceNameError = UpdateWorkspaceNameErrors[keyof UpdateWorkspaceNameErrors];
+
+export type UpdateWorkspaceNameResponses = {
+	/**
+	 * OK
+	 */
+	200: Workspace;
+};
+
+export type UpdateWorkspaceNameResponse =
+	UpdateWorkspaceNameResponses[keyof UpdateWorkspaceNameResponses];
 
 export type ListWorkspaceNoticesData = {
 	body?: never;
