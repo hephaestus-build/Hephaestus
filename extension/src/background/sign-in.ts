@@ -46,7 +46,7 @@ export function callbackErrorMessage(error: string): string {
 		return "The provider declined the sign-in. Try again.";
 	}
 	if (error === "no_account") {
-		return "Sign in another way, then connect Figma in User settings under Connected accounts.";
+		return "Sign in another way, then connect Figma in Your settings under Connected accounts.";
 	}
 	if (error === "connection_failed") {
 		return "We could not finish with Figma. Try again. If it keeps failing, contact your instance operator.";
