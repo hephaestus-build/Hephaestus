@@ -365,7 +365,7 @@
   "trial.refused.uncapturable-reads": "This version reads a source that Hephaestus cannot capture for this work, or it pins an older source contract. Save a version whose reads Hephaestus captures, and try that version.",
   "problem.trial-refused": "Hephaestus cannot try this version on this work.",
   "review.refused.address-unknown": "No pull request, merge request or issue of this workspace has this address.",
-  "review.refused.trial-kind-unreadable": "Hephaestus cannot try a practice on a board yet.",
+  "review.refused.trial-kind-unreadable": "Hephaestus cannot try a practice on a board or on one file yet.",
   "review.refused.version-not-available": "This version is not available for review.",
   "review.refused.workspace-inactive": "The workspace is inactive.",
   "review.refused.practices-disabled": "Practice reviews are disabled.",

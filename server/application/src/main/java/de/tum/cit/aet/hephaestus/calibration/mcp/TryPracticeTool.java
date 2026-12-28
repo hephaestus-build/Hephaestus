@@ -50,7 +50,7 @@ class TryPracticeTool implements McpTool {
                "itemUrl": {"type": "string", "maxLength": 2048,
                            "description": "The address of a GitHub pull request or issue, or a GitLab merge request or issue. Give it or itemId"},
                "itemId": {"type": "string", "pattern": "^[1-9][0-9]*$",
-                          "description": "The item to try it on, of any kind but a board. list_reviews gives it as item.id. Give it or itemUrl"},
+                          "description": "The item to try it on, of any kind but a board or a file. list_reviews gives it as item.id. Give it or itemUrl"},
                "waitSeconds": {"type": "integer", "minimum": 0, "maximum": %d,
                                "description": "How long to wait for the trial to end before the tool returns it still running. Default 30"}}}
             """.formatted(MAX_WAIT_SECONDS);

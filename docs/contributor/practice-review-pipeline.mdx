@@ -858,7 +858,7 @@ A new attempt uses the current copy again only when each of these is true (`Kept
 - The sources of every practice that the capture decided on are current. The check syncs them first.
   This includes a practice that already ended, because the copy holds its sources too.
   A scan compares no source: it checks its item as the capture read it.
-  A trial of a repository or a file also compares none, because the commit that it reads never changes.
+  A trial of a repository also compares none, because the commit that it reads never changes.
   A trial on a saved case compares no source, because the case can be older than the work. Each attempt first checks that the trial may still read the case (`SavedTrialInputs`).
 
 If one is false, all open practices start again on a new copy.
@@ -2346,7 +2346,8 @@ Activation starts a draft in feedback mode Off. Deleting a draft deletes its tri
 
 ### Trial runs
 
-A trial checks one practice on one item, of each kind that the practice can review except captured work, such as a board.
+A trial checks one practice on one item.
+The item can have any kind except captured work, such as a board, and a file.
 `ReviewGate.trial` refuses a practice with a `scan`, because it reviews listed files and never the repository as one item.
 `PracticeTrialService` requests it for a workspace admin.
 The database requires the [trial kind and origin](./practice-review-glossary.mdx#origins) together.

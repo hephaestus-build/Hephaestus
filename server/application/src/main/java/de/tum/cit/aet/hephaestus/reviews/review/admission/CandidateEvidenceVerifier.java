@@ -327,14 +327,17 @@ public class CandidateEvidenceVerifier {
             CandidateProblem problem,
             int index,
             int citationOffset) {
-        if (scope == ReviewKind.SCAN && !(problem.basis() instanceof StateBasis))
-            throw new Unverified(CandidateRefusal.BASIS_STATE_UNSUPPORTED, "A scan requires a state basis", null);
+        // A scan and a trial of a repository read a tree at one commit, where nothing changes.
+        boolean atCommit = scope == ReviewKind.SCAN || assignment.item().kind().isReadAtCommit();
+        if (atCommit && !(problem.basis() instanceof StateBasis))
+            throw new Unverified(
+                    CandidateRefusal.BASIS_STATE_UNSUPPORTED, "Work at one commit requires a state basis", null);
         return switch (problem.basis()) {
             case StateBasis state -> {
-                if (scope != ReviewKind.SCAN)
+                if (!atCommit)
                     throw new Unverified(
                             CandidateRefusal.BASIS_STATE_UNSUPPORTED,
-                            "State claims are supported only in a scan",
+                            "State claims are supported only for work at one commit",
                             null);
                 // The repository's state shows in any file of the tree that it read, a file's in the file.
                 String itemPath = assignment.item().path();

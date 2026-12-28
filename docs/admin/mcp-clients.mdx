@@ -34,8 +34,8 @@ A trial still counts after a change that does not touch what Hephaestus checks, 
 A proposal stays in the list until its first use, until the practice's definition matches it again, or until you dismiss it. Another change to the practice keeps it.
 `remove_practice_proposal` dismisses a proposal. Its version and its trials stay, and saving the same definition again brings it back.
 The client can try a draft on any work of the kind that the practice reviews.
-For a Slack thread, a document, a file or a repository, the client passes the `itemId` that `list_reviews` gives. Such work has no address that `try_practice` takes.
-A practice that reviews the files of a repository cannot be tried yet.
+For a Slack thread, a document or a repository, the client passes the `itemId` that `list_reviews` gives. Such work has no address that `try_practice` takes.
+A practice that reviews the files of a repository cannot be tried yet, also not on one file.
 A practice for boards cannot be tried.
 
 Give the client `practices:publish` only if it may decide what future reviews check.

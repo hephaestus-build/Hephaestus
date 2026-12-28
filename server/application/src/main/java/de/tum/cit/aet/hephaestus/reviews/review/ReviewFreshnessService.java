@@ -153,7 +153,7 @@ public class ReviewFreshnessService implements ReviewFreshness {
         freshness.sync(workspaceId, results.findByWorkspaceIdAndIdIn(workspaceId, resultIds));
     }
 
-    /** A scan, or a trial of a repository or a file: the commit that it reads never changes, so no source can move. */
+    /** A scan, or a trial of a repository: the commit that it reads never changes, so no source can move. */
     private static boolean readsCommit(Review review) {
         return review.getKind() == ReviewKind.SCAN || new ItemKind(review.getItemKind()).isReadAtCommit();
     }

@@ -103,7 +103,8 @@ public class PracticeTrialService {
                 .findFirst()
                 .orElseThrow(() -> new EntityNotFoundException("Practice", request.practiceSlug()));
         var item = item(workspaceId, request);
-        if (item.kind().isCapturedWork())
+        // Only a scan reviews a file, for a practice of the repository.
+        if (item.kind().isCapturedWork() || item.kind().value().equals("scm.file"))
             throw new ReviewRequestRejected(
                     ReviewRequestRejected.Reason.ITEM_INELIGIBLE, ReviewRefusal.TRIAL_KIND_UNREADABLE);
         return ReviewRequest.builder()

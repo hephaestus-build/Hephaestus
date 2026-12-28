@@ -365,7 +365,7 @@
   "trial.refused.uncapturable-reads": "Diese Version liest eine Quelle, die Hephaestus für diese Arbeit nicht erfassen kann, oder sie legt einen älteren Quellenvertrag fest. Speichere eine Version, deren Quellen Hephaestus erfasst, und probiere diese Version aus.",
   "problem.trial-refused": "Hephaestus kann diese Version an dieser Arbeit nicht ausprobieren.",
   "review.refused.address-unknown": "Kein Pull Request, kein Merge Request und kein Issue dieses Workspace hat diese Adresse.",
-  "review.refused.trial-kind-unreadable": "Hephaestus kann eine Praktik noch nicht an einem Board ausprobieren.",
+  "review.refused.trial-kind-unreadable": "Hephaestus kann eine Praktik noch nicht an einem Board oder an einer einzelnen Datei ausprobieren.",
   "review.refused.version-not-available": "Diese Version ist für eine Prüfung nicht verfügbar.",
   "review.refused.workspace-inactive": "Der Workspace ist nicht aktiv.",
   "review.refused.practices-disabled": "Prüfungen von Praktiken sind ausgeschaltet.",

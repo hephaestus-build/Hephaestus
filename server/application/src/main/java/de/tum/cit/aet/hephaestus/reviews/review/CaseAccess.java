@@ -85,8 +85,8 @@ class CaseAccess {
                 || !admins.mayAdminister(ws, owner)
                 || people.anyRefuses(deps)) return Access.ENDED;
         var item = items.find(ws, capture.item()).orElse(null);
-        if (item == null || !deps.kind().equals(item.kind().value())) return Access.ENDED;
-        var state = source.check(item, deps);
+        if (item == null || !deps.kind().equals(item.kind().value()) || item.sourceId() == null) return Access.ENDED;
+        var state = source.check(item, item.sourceId(), deps);
         if (state != Access.AVAILABLE) return state;
         if (item.kind().isRepositoryWork() && !repositories.confirms(ws, owner, deps.sourceRepositories())) {
             if (hold)

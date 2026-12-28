@@ -61,7 +61,6 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
     private enum Kind {
         THREAD("chat.thread"),
         DOCUMENT("docs.document"),
-        FILE("scm.file"),
         REPOSITORY("scm.repository");
 
         private final String item;
@@ -190,26 +189,39 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
         assertThat(storedCases(tried)).isZero();
     }
 
-    /** A scan runs such a practice on each file that it lists, and never on the repository as one item. */
+    /** Only a scan runs such a practice, on each file that it lists. */
     @Test
-    void shouldRefuseToTestAPracticeForFilesOnTheWholeRepository() throws Exception {
+    void shouldRefuseToTestAPracticeForFilesOnTheWholeRepositoryOrOnOneFile() throws Exception {
         var upstream = upstream(Map.of("src/Main.java", WORDS + "\n"));
+        var workspace = upstream.workspace();
         long admin = claimed(accountId(upstream.admin()));
-        var files = practice(upstream.workspace(), "clear-files", List.of("src/**"), List.of());
-        client.post()
-                .uri("/workspaces/{slug}/practice-trials", upstream.workspace().getWorkspaceSlug())
-                .headers(h -> h.setBearerAuth("mock-jwt-user-sub-" + admin))
-                .header("Idempotency-Key", UUID.randomUUID().toString())
-                .bodyValue(Map.of(
-                        "practiceSlug",
-                        files.getSlug(),
-                        "itemId",
-                        Long.toString(upstream.repository().itemId())))
-                .exchange()
-                .expectStatus()
-                .isEqualTo(422)
-                .expectBody(JsonNode.class)
-                .value(body -> assertThat(body.toString()).contains("trial.refused.other-kind"));
+        var files = practice(workspace, "clear-files", List.of("src/**"), List.of());
+        var file = items.upsert(new ItemRegistration(
+                workspace.getId(),
+                new ItemKind("scm.file"),
+                null,
+                upstream.repository().itemId(),
+                "src/Main.java"));
+        assertThat(refusal(new Tried(
+                        workspace.getId(), workspace.getWorkspaceSlug(), admin, upstream.repository(), files)))
+                .contains("trial.refused.other-kind");
+        assertThat(refusal(new Tried(workspace.getId(), workspace.getWorkspaceSlug(), admin, file, files)))
+                .contains("review.refused.trial-kind-unreadable");
+    }
+
+    private String refusal(Tried tried) {
+        return Objects.requireNonNull(client.post()
+                        .uri("/workspaces/{slug}/practice-trials", tried.slug())
+                        .headers(h -> h.setBearerAuth("mock-jwt-user-sub-" + tried.admin()))
+                        .header("Idempotency-Key", UUID.randomUUID().toString())
+                        .bodyValue(target(tried))
+                        .exchange()
+                        .expectStatus()
+                        .isEqualTo(422)
+                        .expectBody(JsonNode.class)
+                        .returnResult()
+                        .getResponseBody())
+                .toString();
     }
 
     private void assertTried(UUID trial) {
@@ -262,13 +274,6 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
         var item = switch (kind) {
             case THREAD -> thread(workspace);
             case DOCUMENT -> document(workspace);
-            case FILE ->
-                items.upsert(new ItemRegistration(
-                        workspace.getId(),
-                        kind.item(),
-                        null,
-                        upstream.repository().itemId(),
-                        "src/Main.java"));
             case REPOSITORY -> upstream.repository();
         };
         var base = DefinitionTestFixtures.definition(kind.item(), "Name the decision", "Name the decision.", null);
@@ -288,7 +293,10 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
                         base.guidance());
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(), "decision", kind.item(), definition, null, 0, null));
-        sandbox.quote(WORDS);
+        if (kind == Kind.REPOSITORY) {
+            sandbox.judgeFiles((slug, path) -> ReviewSandboxStub.Judgement.met());
+            sandbox.judgeRepository(slug -> ReviewSandboxStub.Judgement.notMet("No file names the decision"));
+        } else sandbox.quote(WORDS);
         return new Tried(workspace.getId(), workspace.getWorkspaceSlug(), admin, item, practice);
     }
 
@@ -303,7 +311,7 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
                 jdbc.update(
                         "UPDATE connection SET state='DISCONNECTED' WHERE workspace_id=? AND kind='OUTLINE'",
                         tried.workspace());
-            case FILE, REPOSITORY ->
+            case REPOSITORY ->
                 jdbc.update(
                         "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=NULL,"
                                 + " public_observation_at=NULL WHERE workspace_id=?",
