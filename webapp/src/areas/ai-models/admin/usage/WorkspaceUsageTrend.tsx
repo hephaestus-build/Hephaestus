@@ -1,4 +1,4 @@
-import { CartesianGrid, Line, LineChart, ReferenceLine, XAxis, YAxis } from "recharts";
+import { Bar, CartesianGrid, Line, ComposedChart, ReferenceLine, XAxis, YAxis } from "recharts";
 
 import type { WorkspaceLlmUsageReport } from "@/api/types.gen";
 import { PURSE_DEFS, type Purse } from "@/areas/ai-models/vocabulary/purse-defs";
@@ -83,9 +83,12 @@ export default function WorkspaceUsageTrend({
 	});
 
 	const heading = PURSE_DEFS[purse].label;
-	const scaleMax = daily
+	const peak = daily
 		? Math.max(...amounts.values(), 0.01)
 		: Math.max(1, cap ?? 0, projection?.projectedMonthEndUsd ?? 0, spendUsd);
+	const step = Math.max(0.01, 10 ** Math.floor(Math.log10(peak / 4)));
+	const interval = Math.ceil((peak * 1.1) / (4 * step)) * step;
+	const ticks = Array.from({ length: 5 }, (_, i) => Number((interval * i).toFixed(2)));
 	return (
 		<div className="min-w-0 space-y-2">
 			<h4 className="font-medium">{heading}</h4>
@@ -103,22 +106,23 @@ export default function WorkspaceUsageTrend({
 				)}
 			</p>
 			<ChartContainer config={series} className="aspect-auto h-52 w-full overflow-hidden">
-				<LineChart
-					data={points}
+				<ComposedChart
+					data={daily ? points.slice(1) : points}
 					title={`${heading} ${daily ? "daily" : "confirmed"} spend in ${formatMonthLabel(month)}, USD`}
 				>
 					<CartesianGrid vertical={false} />
 					<XAxis
 						dataKey="day"
 						ticks={[1, 7, 14, 21, lastDay]}
-						type="number"
-						domain={[daily ? 1 : 0, lastDay]}
+						type={daily ? "category" : "number"}
+						domain={daily ? undefined : [0, lastDay]}
 						tickMargin={6}
 					/>
 					<YAxis
 						tickFormatter={(value: number) => formatCapUsd(value)}
 						width={60}
-						domain={[0, scaleMax]}
+						ticks={ticks}
+						domain={[0, interval * 4]}
 					/>
 					<ChartTooltip
 						content={
@@ -137,13 +141,23 @@ export default function WorkspaceUsageTrend({
 							strokeDasharray="3 3"
 						/>
 					)}
-					<Line
-						dataKey={daily ? "daily" : "confirmed"}
-						stroke="var(--series-confirmed)"
-						strokeWidth={2}
-						dot={false}
-						isAnimationActive={false}
-					/>
+					{daily ? (
+						<Bar
+							dataKey="daily"
+							fill="var(--series-daily)"
+							maxBarSize={24}
+							radius={[2, 2, 0, 0]}
+							isAnimationActive={false}
+						/>
+					) : (
+						<Line
+							dataKey="confirmed"
+							stroke="var(--series-confirmed)"
+							strokeWidth={2}
+							dot={false}
+							isAnimationActive={false}
+						/>
+					)}
 					{projection !== null && (
 						<Line
 							dataKey="estimated"
@@ -154,7 +168,7 @@ export default function WorkspaceUsageTrend({
 							isAnimationActive={false}
 						/>
 					)}
-				</LineChart>
+				</ComposedChart>
 			</ChartContainer>
 			<p className="text-xs text-muted-foreground">Day of month (UTC) · USD</p>
 			{projection !== null && (

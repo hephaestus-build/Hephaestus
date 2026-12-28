@@ -166,8 +166,17 @@ To keep a provider off, disable it.
 
 ## Workspaces
 
-1. Inspect workspace metadata and status.
-2. In the row of the workspace you need, select **Open administration**.
+The table puts workspaces that need attention first. Within each group, the most recent activity comes first.
+Use **Needs attention** to find a refused connection, a missing owner, or a budget problem.
+Use **Reviews** to find reviews on hold, missing review models, recent failures, or workspaces with no requests in 30 days.
+
+The table shows a failure count if at least three reviews failed in six hours and the failure rate reached 20%.
+The rate counts only successful and failed reviews.
+Select **Failed in the last 6 hours** to include smaller counts.
+Select a review count to see the daily requests and outcomes.
+
+1. Select the workspace name to check integrations, budget, ownership, or recent changes.
+2. To open the settings from the table, select **Open administration** in the workspace row.
    The workspace administration opens on its settings.
    For a suspended workspace, the settings offer only **Resume workspace** and deletion, as [Resume a suspended workspace](/user/workspace#resume-a-suspended-workspace) describes.
 
@@ -191,8 +200,7 @@ If every signed-in user can [create workspaces](./github-integration#who-creates
 An owner whose account is blocked, or who never signed in, does not count, because that person cannot act.
 Without an owner, nobody can delete the workspace, change owner-only settings, or make a member an owner.
 
-The **Workspaces** page shows **No active owner** in the row of such a workspace.
-A notice above the table counts the workspaces for which you can appoint an owner.
+On **Workspaces**, select **Needs attention → No owner** to list these workspaces.
 
 1. Open the workspace from **Workspaces**. Select **Appoint owner**.
 2. Find the member. Only a current member whose account is active is listed.
@@ -297,10 +305,12 @@ In the current month, **Choose budget** or **Change budget** on a row sets the w
 A row offers **Choose budget** while no person has chosen its budget.
 To give each new workspace a starting budget, see [Workspace budgets and alerting](./ai-providers#workspace-budgets-and-alerting).
 
-Select the name of a workspace to open **Usage details** for the selected month.
+Select the name of a workspace to open **Budget and spend** for the selected month.
 Under **By day**, switch from **Daily** to **Month to date** to see how spend increased.
 For a workspace with a limit, the estimate uses the daily average of the confirmed spend in the current UTC month.
 An estimate does not change the budget or stop calls.
+
+Open **By use** or **Daily spend table** for the figures.
 In those tables, **No price set** counts the uses that have usage without a price.
 [Read AI usage](/user/ai-models#read-ai-usage) describes those tables.
 

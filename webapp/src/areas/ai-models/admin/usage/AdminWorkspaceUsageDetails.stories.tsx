@@ -35,7 +35,7 @@ export const ProjectedSpend = meta.story({
 });
 export const ByUseAndDay = meta.story({
 	play: async ({ canvas, userEvent }) => {
-		await expect(canvas.getByRole("heading", { name: "By use" })).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "By use" })).toBeVisible();
 		await expect(canvas.getByRole("heading", { name: "By day" })).toBeVisible();
 		const disclosure = canvas.getByRole("button", { name: "Daily spend table" });
 		await expect(disclosure).toHaveAttribute("aria-expanded", "false");

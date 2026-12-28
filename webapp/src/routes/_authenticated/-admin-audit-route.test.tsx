@@ -90,6 +90,28 @@ beforeEach(() => {
 });
 
 describe("audit read lifecycle", () => {
+	it("scopes both the audit entries and count to the linked workspace and clears the filter", async () => {
+		const records: (string | null)[] = [];
+		const counts: (string | null)[] = [];
+		server.use(
+			http.get("*/admin/config-audit", ({ request }) => {
+				records.push(new URL(request.url).searchParams.get("workspaceId"));
+				return HttpResponse.json(auditPage([configEntry]));
+			}),
+			http.get("*/admin/config-audit/count", ({ request }) => {
+				counts.push(new URL(request.url).searchParams.get("workspaceId"));
+				return HttpResponse.json({ total: 1 });
+			}),
+		);
+		renderRouteAtWithRouter("/admin/settings/audit?tab=settings&workspaceId=1");
+		await waitFor(
+			() => expect([records.at(-1), counts.at(-1)]).toStrictEqual(["1", "1"]),
+			ROUTE_RENDER_WAIT,
+		);
+		await userEvent.setup().click(screen.getByRole("button", { name: "All workspaces" }));
+		await waitFor(() => expect([records.at(-1), counts.at(-1)]).toStrictEqual([null, null]));
+	});
+
 	it("keeps the actor and dates when switching logs and clears the Access account filter", async () => {
 		const user = userEvent.setup();
 		serveAuthEvents([[authEvent]]);

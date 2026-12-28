@@ -174,6 +174,7 @@ function WorkspaceAudit({ workspaceId }: { workspaceId: number }) {
 	const audit = useAdminConfigAuditRead(search, workspaceId);
 	return (
 		<ConfigAuditPanel
+			recent
 			search={search}
 			onSearchChange={(patch) => {
 				void setSearch((previous) => ({ ...previous, ...patch }));

@@ -5,12 +5,9 @@ import {
 	CheckIcon,
 	LockIcon,
 	Settings,
-	TriangleAlert,
 	UnplugIcon,
 	XIcon,
 } from "lucide-react";
-import type { ReactNode } from "react";
-import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 
 import type {
 	AdminWorkspaceView,
@@ -18,7 +15,7 @@ import type {
 	WorkspaceOperationalStatus,
 	ServerOperations,
 } from "@/api/types.gen";
-import { getProviderIcon } from "@/components/icons/integration-provider-icons";
+
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import {
@@ -26,10 +23,10 @@ import {
 	type StatusDef,
 	type StatusDefs,
 } from "@/components/patterns/status/status-def";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+
 import { Button, buttonVariants } from "@/components/ui/button";
 import { InlineLink } from "@/components/ui/inline-link";
-import { Meter } from "@/components/ui/meter";
+
 import {
 	Popover,
 	PopoverClose,
@@ -47,12 +44,12 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/components/ui/table";
-import { asDate, formatDate, formatUtcDayRange, formatUtcShortDay } from "@/lib/dates";
+import { asDate, formatUtcDayRange, formatUtcShortDay } from "@/lib/dates";
 import { formatCapUsd, formatCostUsd } from "@/lib/money";
 import { formatNumber } from "@/lib/numbers";
 import { getProviderLabel } from "@/lib/provider/provider-labels";
 import { elapsedTime, labels as stageLabels, reviewHoldReasons } from "@/lib/review-flow";
-import { hasText } from "@/lib/text";
+
 import type { RetainedReadState } from "@/runtime/tanstack-query/retained-read";
 import { reviewHistory } from "./workspace-review-flow";
 
@@ -60,6 +57,7 @@ export interface AdminWorkspacesTableProps {
 	workspaces: AdminWorkspaceView[];
 	state: RetainedReadState;
 	hasSearch: boolean;
+	showFailures?: boolean;
 	operations?: Pick<ServerOperations, "asOf" | "workspaces"> | null;
 	operationalStatus?: WorkspaceOperationalStatus[] | null;
 	sharedBudgets?: WorkspaceSharedBudget[] | null;
@@ -123,14 +121,9 @@ export function canAppointWorkspaceOwner(workspace: AdminWorkspaceView) {
 	return !workspace.hasOwner && (workspace.status === "ACTIVE" || isClosed(workspace));
 }
 
-function formatCreatedAt(value: AdminWorkspaceView["createdAt"]): string {
-	const date = asDate(value);
-	return date ? formatDate(date) : "—";
-}
-
-const SKELETON_COLUMNS = ["w-28", "w-32", "w-14", "w-20", "w-20", "w-12", "w-28", "w-32", null];
+const SKELETON_COLUMNS = ["w-32", "w-32", "w-28", "w-16", "w-28", null];
 const pinned =
-	"sticky start-0 z-10 min-w-[min(42vw,10rem)] max-w-[min(42vw,12rem)] bg-background whitespace-normal wrap-anywhere";
+	"sticky start-0 z-10 min-w-28 max-w-[min(42vw,14rem)] bg-background align-middle whitespace-normal wrap-anywhere";
 
 function WorkspacesTableHeader() {
 	return (
@@ -139,28 +132,13 @@ function WorkspacesTableHeader() {
 				<TableHead scope="col" className={pinned}>
 					Workspace
 				</TableHead>
-				<TableHead scope="col">
-					Review requests
-					<br />
-					30 days
-				</TableHead>
-				<TableHead scope="col" numeric>
-					Failed
-					<br />
-					30 days
-				</TableHead>
-				<TableHead scope="col">Reviews now</TableHead>
-				<TableHead scope="col">Owner</TableHead>
+				<TableHead scope="col">Needs attention</TableHead>
+				<TableHead scope="col">Reviews · 30 days</TableHead>
 				<TableHead scope="col" numeric>
 					Members
 				</TableHead>
-				<TableHead scope="col">
-					Connections
-					<br />
-					Last successful sync
-				</TableHead>
-				<TableHead scope="col" className="whitespace-normal">
-					Shared budget this month
+				<TableHead scope="col" numeric>
+					Shared spend this month
 				</TableHead>
 				<TableHead scope="col">
 					<span className="sr-only">Administration</span>
@@ -168,6 +146,59 @@ function WorkspacesTableHeader() {
 			</TableRow>
 		</TableHeader>
 	);
+}
+
+type History = ReturnType<typeof reviewHistory>;
+
+function concerns(
+	workspace: AdminWorkspaceView,
+	status: WorkspaceOperationalStatus | undefined,
+	budget: WorkspaceSharedBudget | undefined,
+	history: History | undefined,
+	showFailures = false,
+) {
+	const reasons: string[] = [];
+	if (workspace.status !== "ACTIVE") {
+		reasons.push(adminWorkspaceStatus(workspace).label);
+	}
+	if (!workspace.hasOwner && workspace.status !== "PURGED") {
+		reasons.push("No owner");
+	}
+	for (const connection of status?.integrations ?? []) {
+		const name = getProviderLabel(connection.kind);
+		if (connection.refused) {
+			reasons.push(`${name} refused`);
+		} else if (connection.state === "DISCONNECTED") {
+			reasons.push(`${name} disconnected`);
+		} else if (connection.problems.length > 0) {
+			reasons.push(`${name} needs attention`);
+		}
+	}
+	if (budget?.unchosen === true) {
+		reasons.push("No budget chosen");
+	}
+	if (budget?.verdict === "UNVERIFIABLE") {
+		reasons.push("Some cost is unknown");
+	}
+	const flow = history?.flow;
+	if (flow) {
+		if (!flow.reviewModelAssigned && !flow.holds.some((h) => h.cause === "REVIEW_MODEL_UNBOUND")) {
+			reasons.push("No review model assigned");
+		}
+		for (const hold of flow.holds) {
+			if (hold.cause === "BUDGET_EXHAUSTED" && budget?.verdict === "EXHAUSTED") {
+				continue;
+			}
+			reasons.push(definitionFor(reviewHoldReasons, hold.cause, "Reviews on hold"));
+		}
+		const failed = flow.hours.reduce((n, h) => n + h.failed, 0);
+		const completed = flow.hours.reduce((n, h) => n + h.finished, 0);
+		// A single failure in a quiet workspace should not put it ahead of a blocked queue.
+		if ((showFailures && failed > 0) || (failed >= 3 && failed * 5 >= failed + completed)) {
+			reasons.push(`${formatNumber(failed)} failed in 6 hours`);
+		}
+	}
+	return reasons;
 }
 
 /**
@@ -178,6 +209,7 @@ export function AdminWorkspacesTable({
 	workspaces,
 	state,
 	hasSearch,
+	showFailures,
 	operations,
 	operationalStatus,
 	sharedBudgets,
@@ -211,12 +243,26 @@ export function AdminWorkspacesTable({
 		);
 	}
 
-	const ownerless = workspaces.filter(canAppointWorkspaceOwner).length;
+	const missingSpend = sharedBudgets === null ? "Could not check" : "—";
+	const statusById = new Map(operationalStatus?.map((row) => [row.workspaceId, row]));
+	const budgetBySlug = new Map(sharedBudgets?.map((row) => [row.workspaceSlug, row]));
 	const flowById = new Map(operations?.workspaces.map((flow) => [flow.workspaceId, flow]));
 	const rows = workspaces.map((workspace) => {
 		const flow = flowById.get(workspace.id);
 		const history = flow && operations ? reviewHistory(flow, operations.asOf) : undefined;
-		return { workspace, history };
+		const status = statusById.get(workspace.id);
+		const budget = budgetBySlug.get(workspace.workspaceSlug);
+		const reasons = concerns(workspace, status, budget, history, showFailures);
+		const attention = reasons.length > 0 || budget?.verdict === "EXHAUSTED";
+		const last = Math.max(
+			...[
+				flow?.lastRequestAt,
+				flow?.lastCompletedAt,
+				flow?.lastFeedbackAt,
+				status?.lastSuccessfulSyncAt,
+			].map((d) => asDate(d)?.getTime() ?? 0),
+		);
+		return { workspace, history, budget, reasons, attention, last };
 	});
 	let peak = 1;
 	for (const { history } of rows) {
@@ -224,36 +270,19 @@ export function AdminWorkspacesTable({
 			peak = Math.max(peak, ...history.days.map((day) => day.requested));
 		}
 	}
-	const statusById = new Map(operationalStatus?.map((row) => [row.workspaceId, row]));
-	const budgetBySlug = new Map(sharedBudgets?.map((row) => [row.workspaceSlug, row]));
-
+	rows.sort((a, b) => Number(b.attention) - Number(a.attention) || b.last - a.last);
 	return (
 		<>
 			{refreshAlert}
-			{ownerless > 0 && (
-				<Alert variant="warning">
-					<TriangleAlert aria-hidden />
-					<AlertTitle>
-						{ownerless === 1
-							? "1 workspace has no active owner"
-							: `${ownerless} workspaces have no active owner`}
-					</AlertTitle>
-					<AlertDescription>
-						{ownerless === 1
-							? "Nobody can delete it or change who owns it. Appoint one of its current members as the owner."
-							: "Nobody can delete them or change who owns them. Appoint a current member of each as its owner."}
-					</AlertDescription>
-				</Alert>
-			)}
 			<Table aria-label="Workspaces" containerClassName="scroll-ps-[min(42vw,12rem)]">
 				<WorkspacesTableHeader />
 				<TableBody>
-					{rows.map(({ workspace: ws, history }) => (
+					{rows.map(({ workspace: ws, history, budget, reasons }) => (
 						<TableRow key={ws.id}>
 							<TableHead scope="row" variant="body" className={pinned}>
 								<InlineLink
 									tone="action"
-									className="after:absolute after:inset-0"
+									className="align-middle after:absolute after:inset-0"
 									render={
 										<Link
 											to="/admin/workspaces/$workspaceId"
@@ -264,34 +293,50 @@ export function AdminWorkspacesTable({
 									<ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />
 									{ws.displayName}
 								</InlineLink>
-								<div className="ms-5 text-xs font-normal text-muted-foreground">
-									{ws.workspaceSlug} ·{" "}
-									{ws.status === "ACTIVE" ? (
-										<span>{adminWorkspaceStatus(ws).label}</span>
-									) : (
-										<StatusBadge def={adminWorkspaceStatus(ws)} wrap />
-									)}
-									<div>Created {formatCreatedAt(ws.createdAt)}</div>
-								</div>
 							</TableHead>
-							<ReviewCells
+							<TableCell className="max-w-72 whitespace-normal">
+								<div className="flex flex-wrap gap-x-3 gap-y-1">
+									{budget?.verdict === "EXHAUSTED" && (
+										<InlineLink
+											render={
+												<Link
+													to="/admin/workspaces/$workspaceId"
+													params={{ workspaceId: String(ws.id) }}
+													hash="budget"
+												/>
+											}
+										>
+											Budget used up
+										</InlineLink>
+									)}
+									{reasons.map((reason) => (
+										<span key={reason} className="text-warning">
+											{reason}
+										</span>
+									))}
+									{operationalStatus === null && <span>Could not check connections</span>}
+								</div>
+							</TableCell>
+							<ReviewCell
 								name={ws.displayName}
 								history={operations === null ? null : history}
 								peak={peak}
 							/>
-							<TableCell className="max-w-36 min-w-24 wrap-anywhere whitespace-normal">
-								{ws.hasOwner || ws.status === "PURGED" ? (
-									(ws.ownerLogin ?? "—")
+							<TableCell numeric>{formatNumber(ws.memberCount)}</TableCell>
+							<TableCell numeric>
+								{budget ? (
+									<>
+										{formatCostUsd(budget.spendUsd)}{" "}
+										{budget.capUsd != null && (
+											<span className="text-muted-foreground">
+												of {formatCapUsd(budget.capUsd)}
+											</span>
+										)}
+									</>
 								) : (
-									<span className="text-warning">No active owner</span>
+									missingSpend
 								)}
 							</TableCell>
-							<TableCell numeric>{formatNumber(ws.memberCount)}</TableCell>
-							<WorkspaceOperationalCells
-								workspace={ws}
-								status={operationalStatus === null ? null : statusById.get(ws.id)}
-								shared={sharedBudgets === null ? null : budgetBySlug.get(ws.workspaceSlug)}
-							/>
 							<TableCell className="text-end">
 								{ws.status === "PURGED" ? (
 									<span className="text-xs whitespace-normal text-muted-foreground">
@@ -327,7 +372,7 @@ function failureShare(failed: number, outcomes: number) {
 	return ratio < 1 && ratio > 0.999 ? ">99.9%" : percent.format(ratio);
 }
 
-function ReviewCells({
+function ReviewCell({
 	name,
 	history,
 	peak,
@@ -338,13 +383,13 @@ function ReviewCells({
 }) {
 	if (!history) {
 		return (
-			<TableCell colSpan={3} className="text-muted-foreground">
+			<TableCell className="text-muted-foreground">
 				{history === null ? "Could not check" : "—"}
 			</TableCell>
 		);
 	}
 	const { flow, asOf, start, days, failed, requested, outcomes } = history;
-	const recentFailures = flow.hours.reduce((sum, hour) => sum + hour.failed, 0);
+
 	const active = flow.stages.filter((stage) => stage.active > 0);
 	const jobs = active.reduce((sum, stage) => sum + stage.active, 0);
 	const oldest = active
@@ -355,228 +400,102 @@ function ReviewCells({
 		.sort((a, b) => a.time.getTime() - b.time.getTime())[0];
 	const holds = flow.holds.filter((hold) => hold.amount > 0);
 	return (
-		<>
-			<TableCell>
-				<Popover presentation="auto">
-					<PopoverTrigger
-						render={<Button variant="ghost" size="sm" className="-mx-2.5 tabular-nums" />}
-						aria-label={`${formatNumber(requested)} review requests in 30 days for ${name}. Show daily counts`}
-					>
-						<span aria-hidden className="flex h-7 w-22 items-end gap-px border-b sm:w-30">
-							{days.map((day) => (
-								<span
-									key={day.date.getTime()}
-									className={
-										day.requested > 0 ? "h-(--bar-height) min-h-px flex-1 bg-foreground" : "flex-1"
-									}
-									style={{ "--bar-height": `${(100 * day.requested) / peak}%` }}
-								/>
-							))}
-						</span>
-						{formatNumber(requested)}
-					</PopoverTrigger>
-					<PopoverContent className="max-h-(--available-height) w-96 overflow-auto">
-						<div className="flex items-center justify-between gap-2">
-							<PopoverTitle>Reviews in {name}</PopoverTitle>
-							<PopoverClose
-								render={<Button variant="ghost" size="icon-sm" aria-label="Close daily counts" />}
-							>
-								<XIcon aria-hidden />
-							</PopoverClose>
-						</div>
-						<PopoverDescription>
-							{formatUtcDayRange(start, asOf)} UTC. The failure rate includes only completed and
-							failed reviews.
-						</PopoverDescription>
-						<Table aria-label="Daily reviews" containerClassName="max-h-72 overflow-y-auto">
-							<TableHeader sticky>
-								<TableRow variant="static">
-									<TableHead scope="col">Day</TableHead>
-									<TableHead scope="col" numeric>
-										Requested
-									</TableHead>
-									<TableHead scope="col" numeric>
-										Completed
-									</TableHead>
-									<TableHead scope="col" numeric>
-										Failed
-									</TableHead>
-								</TableRow>
-							</TableHeader>
-							<TableBody>
-								{[...days].reverse().map((day) => (
-									<TableRow key={day.date.getTime()} variant="static">
-										<TableHead scope="row" variant="body">
-											{formatUtcShortDay(day.date)}
-										</TableHead>
-										<TableCell numeric>{formatNumber(day.requested)}</TableCell>
-										<TableCell numeric>{formatNumber(day.completed)}</TableCell>
-										<TableCell numeric>{formatNumber(day.failed)}</TableCell>
-									</TableRow>
-								))}
-							</TableBody>
-						</Table>
-					</PopoverContent>
-				</Popover>
-				<div className="mt-1 max-w-40 text-xs whitespace-normal text-muted-foreground">
-					{flow.lastRequestAt ? (
-						<>
-							Last <RelativeTime value={flow.lastRequestAt} />
-						</>
-					) : (
-						"None recorded"
-					)}
-				</div>
-			</TableCell>
-			<TableCell numeric>
-				{outcomes === 0 ? (
-					"—"
-				) : (
-					<>
-						<span className={failed > 0 ? "text-destructive" : undefined}>
-							{failureShare(failed, outcomes)}
-						</span>
-						<div className="text-xs text-muted-foreground">
-							{formatNumber(failed)} of {formatNumber(outcomes)}
-						</div>
-						{recentFailures > 0 && (
-							<div className="text-xs text-destructive">
-								{formatNumber(recentFailures)} in the last 6 hours
-							</div>
-						)}
-					</>
-				)}
-			</TableCell>
-			<TableCell className="max-w-40 min-w-28 whitespace-normal">
-				{!flow.reviewModelAssigned &&
-					!flow.holds.some((hold) => hold.cause === "REVIEW_MODEL_UNBOUND") && (
-						<p className="text-warning">No review model assigned</p>
-					)}
-				{jobs === 0 && holds.length === 0 && flow.reviewModelAssigned && (
-					<span className="text-muted-foreground">—</span>
-				)}
-				{jobs > 0 && (
-					<div>
-						{jobs === 1 ? "1 job" : `${formatNumber(jobs)} jobs`}
-						{oldest && (
-							<div className="text-xs text-muted-foreground">
-								{definitionFor(stageLabels, oldest.stage, "In this stage")} ·{" "}
-								{elapsedTime(oldest.time, asOf)}
-							</div>
-						)}
-					</div>
-				)}
-				{holds.map((hold) => (
-					<p className="text-warning" key={hold.cause}>
-						{formatNumber(hold.amount)} {hold.amount === 1 ? "change" : "changes"} on hold ·{" "}
-						{definitionFor(reviewHoldReasons, hold.cause, "Other reason")}
-					</p>
-				))}
-			</TableCell>
-		</>
-	);
-}
-
-function WorkspaceOperationalCells({
-	workspace,
-	status,
-	shared,
-}: {
-	workspace: AdminWorkspaceView;
-	status?: WorkspaceOperationalStatus | null;
-	shared?: WorkspaceSharedBudget | null;
-}) {
-	const emptyStatus = status === null ? "Could not check" : "—";
-	let budget: ReactNode = shared === null ? "Could not check" : "—";
-	if (shared != null) {
-		let limit = shared.unchosen ? "No budget chosen" : "No limit";
-		if (shared.capUsd != null) {
-			limit = `of ${formatCapUsd(shared.capUsd)}`;
-		}
-		budget = (
-			<div className="grid gap-1.5 tabular-nums">
-				<div className="flex flex-wrap justify-between gap-x-3">
-					<span>
-						{formatCostUsd(shared.spendUsd)}{" "}
-						<span className="text-xs text-muted-foreground">confirmed</span>
-					</span>
-					<span className={shared.unchosen ? "text-warning" : "text-muted-foreground"}>
-						{limit}
-					</span>
-				</div>
-				{shared.capUsd != null && shared.capUsd > 0 && (
-					<Meter
-						value={shared.spendUsd}
-						max={shared.capUsd}
-						locale="en-US"
-						aria-label={`Shared budget for ${workspace.displayName}`}
-						getValueLabel={() => `${formatCostUsd(shared.spendUsd)} confirmed ${limit}`}
-					/>
-				)}
-				{shared.verdict === "EXHAUSTED" && (
-					<InlineLink
-						render={
-							<Link
-								to="/admin/workspaces/$workspaceId"
-								params={{ workspaceId: String(workspace.id) }}
-								hash="budget"
+		<TableCell>
+			<Popover presentation="auto">
+				<PopoverTrigger
+					render={<Button variant="ghost" size="sm" className="-mx-2.5 tabular-nums" />}
+					aria-label={`${formatNumber(requested)} review requests in 30 days for ${name}. Show daily counts`}
+				>
+					<span aria-hidden className="flex h-7 w-22 items-end gap-px border-b sm:w-30">
+						{days.map((day) => (
+							<span
+								key={day.date.getTime()}
+								className={
+									day.requested > 0 ? "h-(--bar-height) min-h-px flex-1 bg-foreground" : "flex-1"
+								}
+								style={{ "--bar-height": `${(100 * day.requested) / peak}%` }}
 							/>
-						}
-					>
-						Limit reached
-					</InlineLink>
-				)}
-				{shared.verdict === "UNVERIFIABLE" && (
-					<p className="text-xs text-warning">Some cost is unknown</p>
-				)}
-			</div>
-		);
-	}
-	return (
-		<>
-			<TableCell className="max-w-56 whitespace-normal">
-				{status == null && emptyStatus}
-				{status?.integrations.length === 0 && "—"}
-				{status != null && status.integrations.length > 0 && (
-					<ul className="flex flex-wrap gap-x-3 gap-y-1">
-						{status.integrations.map((connection) => {
-							const Icon = getProviderIcon(connection.kind);
-							return (
-								<li key={connection.kind} className="flex items-center gap-1">
-									<Icon aria-hidden className="size-4 shrink-0" />
-									<span className={connection.refused ? "text-destructive" : undefined}>
-										{getProviderLabel(connection.kind)}
-										{connection.refused && " · Refused"}
-										{!connection.refused &&
-											connection.state === "DISCONNECTED" &&
-											" · Disconnected"}
-										{!connection.refused &&
-											connection.state === "ACTIVE" &&
-											connection.problems.length > 0 &&
-											" · Needs attention"}
-									</span>
-								</li>
-							);
-						})}
-					</ul>
-				)}
-				{hasText(workspace.providerType) &&
-					(workspace.accountLogin !== workspace.workspaceSlug ||
-						status?.integrations.some(
-							(connection) => connection.kind === workspace.providerType,
-						) !== true) && (
-						<div className="text-xs wrap-anywhere text-muted-foreground">
-							<span>{getProviderLabel(workspace.providerType, "Another provider")}</span> ·{" "}
-							{workspace.accountLogin}
-						</div>
-					)}
-				{status && (
-					<div className="text-xs text-muted-foreground">
-						<RelativeTime value={status.lastSuccessfulSyncAt} fallback="No sync recorded" />
+						))}
+					</span>
+					{formatNumber(requested)}
+				</PopoverTrigger>
+				<PopoverContent className="max-h-(--available-height) w-96 overflow-auto">
+					<div className="flex items-center justify-between gap-2">
+						<PopoverTitle>Reviews in {name}</PopoverTitle>
+						<PopoverClose
+							render={<Button variant="ghost" size="icon-sm" aria-label="Close daily counts" />}
+						>
+							<XIcon aria-hidden />
+						</PopoverClose>
 					</div>
-				)}
-			</TableCell>
-			<TableCell className="min-w-36 whitespace-normal">{budget}</TableCell>
-		</>
+					<PopoverDescription>
+						{formatUtcDayRange(start, asOf)} UTC.
+						{outcomes > 0 && (
+							<>
+								{" "}
+								<span>
+									{formatNumber(failed)} of {formatNumber(outcomes)}
+								</span>{" "}
+								reviews failed (<span>{failureShare(failed, outcomes)}</span>).
+							</>
+						)}
+						{flow.lastRequestAt && (
+							<>
+								{" "}
+								Last request <RelativeTime value={flow.lastRequestAt} />.
+							</>
+						)}
+						{jobs > 0 && (
+							<>
+								{" "}
+								{jobs === 1 ? "1 review" : `${formatNumber(jobs)} reviews`} in progress
+								{oldest && (
+									<>
+										{" "}
+										· {definitionFor(stageLabels, oldest.stage, "In this stage")} for{" "}
+										{elapsedTime(oldest.time, asOf)}
+									</>
+								)}
+								.
+							</>
+						)}
+						{holds.map((h) => (
+							<span className="block" key={h.cause}>
+								{h.amount} {h.amount === 1 ? "review" : "reviews"} on hold ·{" "}
+								{definitionFor(reviewHoldReasons, h.cause, "Other reason")}
+							</span>
+						))}
+					</PopoverDescription>
+					<Table aria-label="Daily reviews" containerClassName="max-h-72 overflow-y-auto">
+						<TableHeader sticky>
+							<TableRow variant="static">
+								<TableHead scope="col">Day</TableHead>
+								<TableHead scope="col" numeric>
+									Requested
+								</TableHead>
+								<TableHead scope="col" numeric>
+									Completed
+								</TableHead>
+								<TableHead scope="col" numeric>
+									Failed
+								</TableHead>
+							</TableRow>
+						</TableHeader>
+						<TableBody>
+							{[...days].reverse().map((day) => (
+								<TableRow key={day.date.getTime()} variant="static">
+									<TableHead scope="row" variant="body">
+										{formatUtcShortDay(day.date)}
+									</TableHead>
+									<TableCell numeric>{formatNumber(day.requested)}</TableCell>
+									<TableCell numeric>{formatNumber(day.completed)}</TableCell>
+									<TableCell numeric>{formatNumber(day.failed)}</TableCell>
+								</TableRow>
+							))}
+						</TableBody>
+					</Table>
+				</PopoverContent>
+			</Popover>
+		</TableCell>
 	);
 }

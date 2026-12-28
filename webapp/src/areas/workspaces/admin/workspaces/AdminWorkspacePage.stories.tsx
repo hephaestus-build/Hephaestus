@@ -7,7 +7,12 @@ import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
 import { courseLedger, orbitAudit, orbitDetails } from "@/stories/server-fixtures";
-import { exampleReview, pilotOperations } from "@/stories/server-operations";
+import {
+	exampleReview,
+	pilotOperations,
+	busyOperations,
+	busyOrbitLedger,
+} from "@/stories/server-operations";
 import {
 	ServerStoryConfigAudit,
 	ServerStoryNow,
@@ -54,6 +59,10 @@ export const WithBudget = meta.story({
 		).toBeVisible();
 		await expect(canvas.getByText("Theo Marsh")).toBeVisible();
 		await expect(canvas.getByText("Refused")).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "Check connection" })).toHaveAttribute(
+			"href",
+			"/w/orbit/admin/integrations/slack",
+		);
 		await expect(canvas.getByRole("link", { name: "Manage Slack" })).toHaveAttribute(
 			"href",
 			"/w/orbit/admin/integrations/slack",
@@ -67,26 +76,38 @@ export const WithBudget = meta.story({
 	},
 });
 
+function usageDetails(
+	usage: AdminWorkspaceDetails["usage"],
+	ledger: ReturnType<typeof courseLedger>,
+) {
+	return (
+		<ServerStoryWorkspaceUsage
+			workspace={usage}
+			fx={undefined}
+			detail={{
+				status: "ready",
+				report: {
+					...usageReport(orbitDetails.month),
+					...usage,
+					...ledger,
+				},
+			}}
+			month={orbitDetails.month}
+			now={NOW}
+			isCurrentMonth
+		/>
+	);
+}
+
 export const WithUsageAndAudit = meta.story({
 	args: {
-		usageDetails: (
-			<ServerStoryWorkspaceUsage
-				workspace={orbitDetails.usage}
-				fx={undefined}
-				detail={{
-					status: "ready",
-					report: {
-						...usageReport(orbitDetails.month),
-						...courseLedger(orbitDetails.workspace.workspaceSlug, orbitDetails.month),
-					},
-				}}
-				month={orbitDetails.month}
-				now={NOW}
-				isCurrentMonth
-			/>
+		usageDetails: usageDetails(
+			orbitDetails.usage,
+			courseLedger(orbitDetails.workspace.workspaceSlug, orbitDetails.month),
 		),
 		audit: (
 			<ServerStoryConfigAudit
+				recent
 				search={{}}
 				onSearchChange={fn()}
 				list={{
@@ -102,10 +123,44 @@ export const WithUsageAndAudit = meta.story({
 		),
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("heading", { name: "By use" })).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "By use" })).toBeVisible();
 		await expect(canvas.getByRole("heading", { name: "By day" })).toBeVisible();
-		await expect(canvas.getByRole("heading", { name: "Audit log" })).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "View audit log" })).toBeVisible();
 		await expect(canvas.getByText("Ines Okafor")).toBeVisible();
+		await expect(canvas.queryByText(/reached around/u)).toBeNull();
+		await expect(canvas.getByRole("link", { name: "View audit log" })).toHaveAttribute(
+			"href",
+			expect.stringContaining("workspaceId=1"),
+		);
+	},
+});
+
+const busyOrbit = {
+	...orbitDetails,
+	usage: {
+		...orbitDetails.usage,
+		instanceTotalCostUsd: busyOrbitLedger.instanceTotalCostUsd,
+		events: busyOrbitLedger.events,
+	},
+};
+export const BusyWorkspace = meta.story({
+	args: {
+		...WithUsageAndAudit.input.args,
+		state: { status: "ready", details: busyOrbit },
+		now: (
+			<ServerStoryNow
+				state={{ status: "ready", renderReview: exampleReview, operations: busyOperations }}
+				workspaceId={busyOrbit.workspace.id}
+			/>
+		),
+		lastFeedbackAt: undefined,
+		inboxes: busyOperations.inboxes.filter((row) => row.workspaceId === busyOrbit.workspace.id),
+		budget: <ServerStoryWorkspaceBudget details={busyOrbit} />,
+		usageDetails: usageDetails(busyOrbit.usage, busyOrbitLedger),
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByText("A stage is taking longer than usual")).toBeNull();
+		await expect(canvas.queryByRole("table", { name: "Longest unusual runs" })).toBeNull();
 	},
 });
 

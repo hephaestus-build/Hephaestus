@@ -3,14 +3,14 @@ import preview from "#.storybook/preview";
 
 import type { AdminWorkspaceView } from "@/api/types.gen";
 import { expectNoPageOverflow } from "@/stories/reflow";
+import { orbitDetails, pilotWorkspaces, serverHealth } from "@/stories/server-fixtures";
 import {
-	courseLedger,
-	courseMonth,
-	orbitDetails,
-	pilotWorkspaces,
-	serverHealth,
-} from "@/stories/server-fixtures";
-import { busyOperations, busyWorkspaces, pilotOperations } from "@/stories/server-operations";
+	pilotBudgets,
+	busyBudgets,
+	busyOperations,
+	busyWorkspaces,
+	pilotOperations,
+} from "@/stories/server-operations";
 
 import { AdminWorkspacesTable } from "./AdminWorkspacesTable";
 
@@ -97,11 +97,10 @@ export const Default = meta.story({
 		await expect(within(deleted).queryByRole("button")).toBeNull();
 		await expect(within(deleted).getByText("Available when active")).toBeVisible();
 		// Statuses and providers in words, never the constants the wire carries.
-		await expect(canvas.getByText("Active")).toBeVisible();
+		await expect(canvas.queryByText("Active")).toBeNull();
 		await expect(canvas.getByText("Suspended")).toBeVisible();
 		await expect(canvas.getByText("Being deleted")).toBeVisible();
-		await expect(canvas.getAllByText("GitHub")).toHaveLength(2);
-		canvas.getByText("GitLab");
+		await expect(canvas.queryByText("GitLab")).toBeNull();
 		await expect(
 			canvas.queryByText(/^(?:ACTIVE|SUSPENDED|PURGED|GITHUB|GITLAB)$/u),
 		).not.toBeInTheDocument();
@@ -115,25 +114,12 @@ export const SmallMembership = meta.story({
 	},
 });
 
-const sharedBudgets = pilotWorkspaces.map(({ id, workspaceSlug }) => {
-	const ledger = courseLedger(workspaceSlug, courseMonth);
-	return {
-		workspaceSlug,
-		spendUsd: ledger.instanceTotalCostUsd,
-		capUsd:
-			id === orbitDetails.workspace.id ? orbitDetails.usage.instanceMonthlyBudgetUsd : undefined,
-		unchosen: serverHealth.unchosenBudgetWorkspaceIds.includes(id),
-		verdict: ledger.unpricedEventCount > 0 ? ("UNVERIFIABLE" as const) : ("WITHIN" as const),
-	};
-});
-
 const pilot = {
 	workspaces: pilotWorkspaces,
 	operations: pilotOperations,
 	operationalStatus: serverHealth.workspaces,
-	sharedBudgets,
+	sharedBudgets: pilotBudgets,
 };
-
 export const Pilot = meta.story({
 	args: pilot,
 	play: async ({ canvas, userEvent }) => {
@@ -150,10 +136,15 @@ export const Pilot = meta.story({
 });
 
 export const Busy = meta.story({
-	args: { ...pilot, workspaces: busyWorkspaces, operations: busyOperations },
+	args: {
+		...pilot,
+		workspaces: busyWorkspaces,
+		operations: busyOperations,
+		sharedBudgets: busyBudgets,
+	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("16 changes on hold · No review model assigned")).toBeVisible();
-		await expect(canvas.getByText("4 changes on hold · Review budget exhausted")).toBeVisible();
+		await expect(canvas.getByText("No review model assigned")).toBeVisible();
+		await expect(canvas.getByText("Budget used up")).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "Software Lab 40" })).toHaveAttribute(
 			"href",
 			"/admin/workspaces/40",
@@ -185,7 +176,7 @@ export const OperationalStatus = meta.story({
 	},
 	play: async ({ canvas }) => {
 		const row = canvas.getByRole("row", { name: /Orbit Labs/u });
-		await expect(within(row).getByText("Slack · Refused")).toBeVisible();
+		await expect(within(row).getByText("Slack refused")).toBeVisible();
 		await expect(within(row).getByText("of $100")).toBeVisible();
 		await expect(within(row).getByRole("link", { name: "Orbit Labs" })).toHaveAttribute(
 			"href",
@@ -202,7 +193,7 @@ export const OperationalStatus = meta.story({
 export const WithoutOwner = meta.story({
 	args: { workspaces: [{ ...activeWorkspace, hasOwner: false, ownerLogin: undefined }] },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("1 workspace has no active owner")).toBeVisible();
+		await expect(canvas.getByText("No owner")).toBeVisible();
 	},
 });
 
@@ -316,7 +307,7 @@ export const LimitReached = meta.story({
 		],
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("link", { name: "Limit reached" })).toHaveAttribute(
+		await expect(canvas.getByRole("link", { name: "Budget used up" })).toHaveAttribute(
 			"href",
 			"/admin/workspaces/1#budget",
 		);

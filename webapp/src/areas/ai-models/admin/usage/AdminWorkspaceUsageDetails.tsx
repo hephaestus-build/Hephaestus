@@ -55,9 +55,25 @@ export function AdminWorkspaceUsageDetails({
 	const hasTables = report == null || hasBreakdown(report) || !detailsExpired;
 	return (
 		<Section
-			title="Usage details"
+			level={3}
+			title={hasTables && detail.status !== "error" ? "By day" : "Spend"}
 			description={monthControl == null ? formatMonthLabel(month) : undefined}
-			actions={monthControl}
+			actions={
+				<div className="flex flex-wrap items-center gap-2">
+					{monthControl}
+					{hasTables && report && purses.some((purse) => dailySpendMatchesTotal(report, purse)) ? (
+						<FilterToggle
+							label="Spend"
+							options={[
+								{ value: "daily", label: "Daily" },
+								{ value: "running", label: "Month to date" },
+							]}
+							value={view}
+							onChange={setView}
+						/>
+					) : undefined}
+				</div>
+			}
 		>
 			{detail.status === "error" ? (
 				<QueryErrorAlert
@@ -109,43 +125,28 @@ export function AdminWorkspaceUsageDetails({
 					{detailsExpired && <ExpiredDetailsNote hasTables={hasTables} />}
 					{hasTables && (
 						<>
-							<Section level={3} title="By use">
-								<LlmUsageByJobTypeTable report={report} purses={purses} />
-							</Section>
-							<Section
-								level={3}
-								title="By day"
-								actions={
-									report && purses.some((purse) => dailySpendMatchesTotal(report, purse)) ? (
-										<FilterToggle
-											label="Spend"
-											options={[
-												{ value: "daily", label: "Daily" },
-												{ value: "running", label: "Month to date" },
-											]}
-											value={view}
-											onChange={setView}
-										/>
-									) : undefined
-								}
-							>
-								{report &&
-									purses.map((purse) => (
-										<WorkspaceUsageTrend
-											key={purse}
-											report={report}
-											purse={purse}
-											now={now}
-											daily={view === "daily"}
-										/>
-									))}
-								<Collapsible id="daily-spend">
-									<CollapsibleSummary>Daily spend table</CollapsibleSummary>
-									<CollapsibleContent>
-										<LlmUsageByDayTable report={report} purses={purses} />
-									</CollapsibleContent>
-								</Collapsible>
-							</Section>
+							{report &&
+								purses.map((purse) => (
+									<WorkspaceUsageTrend
+										key={purse}
+										report={report}
+										purse={purse}
+										now={now}
+										daily={view === "daily"}
+									/>
+								))}
+							<Collapsible>
+								<CollapsibleSummary>By use</CollapsibleSummary>
+								<CollapsibleContent>
+									<LlmUsageByJobTypeTable report={report} purses={purses} />
+								</CollapsibleContent>
+							</Collapsible>
+							<Collapsible id="daily-spend">
+								<CollapsibleSummary>Daily spend table</CollapsibleSummary>
+								<CollapsibleContent>
+									<LlmUsageByDayTable report={report} purses={purses} />
+								</CollapsibleContent>
+							</Collapsible>
 						</>
 					)}
 				</div>

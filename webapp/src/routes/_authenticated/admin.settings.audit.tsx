@@ -14,6 +14,7 @@ import { useAdminConfigAuditRead } from "@/areas/operations/hooks/use-config-aud
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { FilterToggle } from "@/components/patterns/results/FilterToggle";
+import { Button } from "@/components/ui/button";
 import { instanceAdminHead } from "@/lib/page-title";
 import { useSearchState } from "@/lib/search-params";
 
@@ -60,6 +61,18 @@ function AdminAuditPage() {
 						}));
 					}}
 				/>
+				{search.tab === "settings" && search.workspaceId !== undefined && (
+					<div className="flex items-center gap-2 text-sm">
+						{resolveWorkspaceName(search.workspaceId) ?? `Workspace #${search.workspaceId}`}
+						<Button
+							size="sm"
+							variant="outline"
+							onClick={() => patchSearch({ workspaceId: undefined })}
+						>
+							All workspaces
+						</Button>
+					</div>
+				)}
 				<Log
 					search={search}
 					onSearchChange={patchSearch}
@@ -81,5 +94,11 @@ function AccessLog(props: LogProps) {
 }
 
 function SettingsLog(props: LogProps) {
-	return <ConfigAuditPanel {...props} {...useAdminConfigAuditRead(props.search)} showWorkspace />;
+	return (
+		<ConfigAuditPanel
+			{...props}
+			{...useAdminConfigAuditRead(props.search, props.search.workspaceId)}
+			showWorkspace
+		/>
+	);
 }

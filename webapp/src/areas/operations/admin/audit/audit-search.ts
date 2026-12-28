@@ -10,6 +10,7 @@ import { multiValue } from "@/lib/search-params";
  * open the log, less narrowly filtered, instead of failing `validateSearch` into an error page.
  */
 export const auditSearchSchema = z.object({
+	workspaceId: z.number().int().positive().optional().catch(undefined),
 	tab: z.enum(["signins", "settings"]).catch("signins"),
 	eventType: multiValue,
 	outcome: multiValue,
@@ -26,6 +27,7 @@ export type AuditSearch = z.infer<typeof auditSearchSchema>;
 
 export const workspaceAuditSearchSchema = auditSearchSchema.omit({
 	tab: true,
+	workspaceId: true,
 	eventType: true,
 	outcome: true,
 	accountId: true,

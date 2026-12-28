@@ -25,13 +25,19 @@ export const courses = [orbitCourse, studioCourse, seminarCourse];
 /** Price and run counts follow the course's completed reviews in the selected month. */
 export function courseLedger(workspaceSlug: string, month: string) {
 	const course = courses.find(({ slug }) => slug === workspaceSlug);
-	const reviews = course?.reviews ?? [];
+	return reviewLedger(course?.reviews ?? [], month);
+}
+
+export function reviewLedger(
+	reviews: readonly { completedAt: string | null; costCents?: number }[],
+	month: string,
+) {
 	const daily = new Map<string, { cents: number; events: number; unpriced: number }>();
 	for (const review of reviews) {
 		if (review.completedAt == null || !review.completedAt.startsWith(month)) {
 			continue;
 		}
-		const cost = "costCents" in review ? review.costCents : undefined;
+		const cost = review.costCents;
 		if (cost === 0) {
 			continue;
 		}

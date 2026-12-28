@@ -256,7 +256,7 @@ export function projectBudget(
 	month: string,
 	now: Date,
 ): BudgetProjection | null {
-	if (capUsd == null || capUsd <= 0 || spendUsd <= 0) {
+	if (capUsd == null || capUsd <= 0 || spendUsd <= 0 || spendUsd >= capUsd) {
 		return null;
 	}
 	if (now.toISOString().slice(0, 7) !== month) {

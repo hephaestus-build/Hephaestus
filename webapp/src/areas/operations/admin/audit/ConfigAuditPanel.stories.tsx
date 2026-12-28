@@ -90,6 +90,19 @@ export const WorkspaceScope = meta.story({
 	args: { showWorkspace: false, resolveWorkspaceName: undefined },
 });
 
+export const RecentChanges = meta.story({
+	args: {
+		showWorkspace: false,
+		recent: true,
+		list: loaded([...entries, { ...llmConnectionCreated, id: 7 }]),
+		total: 4,
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getAllByRole("row")).toHaveLength(4);
+		await expect(canvas.queryByRole("button", { name: "Setting" })).toBeNull();
+	},
+});
+
 export const Empty = meta.story({
 	args: { list: loaded([]), total: 0 },
 });
