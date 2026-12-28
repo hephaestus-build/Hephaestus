@@ -25,6 +25,11 @@ public interface IntegrationManifest {
     /** Every integration declares its review contribution, including {@link ReviewContribution#none()}. */
     ReviewContribution reviewContribution();
 
+    /** Work a member submits directly, without a connection or a provider event. */
+    default Set<ItemKind> submittedKinds() {
+        return Set.of();
+    }
+
     default ItemDescriptor.Words nameFor(ItemDescriptor descriptor) {
         return descriptor.words().name();
     }

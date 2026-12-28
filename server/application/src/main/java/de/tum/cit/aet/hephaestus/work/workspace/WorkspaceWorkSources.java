@@ -22,7 +22,6 @@ import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeMode;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider.SourceState;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewScopeModes;
-import de.tum.cit.aet.hephaestus.workspaces.spi.TeamAiPermission;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import java.util.ArrayList;
 import java.util.List;
@@ -49,7 +48,8 @@ public class WorkspaceWorkSources {
     private final MessageTeams teams;
     private final MessageRequests messages;
     private final List<ConnectionSyncStateProvider> states;
-    private final TeamAiPermission sharedWork;
+    private final BoardSubmissions submissions;
+
     /** An administrator sees the submission policy. No submission or personal choice enters this read. */
     public WorkspaceSetupDTO setup(long workspaceId) {
         var sources = new ArrayList<WorkSourceDTO>();
@@ -58,20 +58,21 @@ public class WorkspaceWorkSources {
                 .ifPresent(connection -> sources.add(
                         repositories(workspaceId, connection, recorded.get(connection.kind()) == SourceState.ACTIVE)));
         teams.findActive(workspaceId)
-                .ifPresent(
-                        team -> sources.add(channels(team, recorded.get(IntegrationKind.SLACK) == SourceState.ACTIVE)));
+                .ifPresent(team -> sources.add(
+                        channels(team, recorded.get(team.connection().kind()) == SourceState.ACTIVE)));
         documents
                 .findActive(workspaceId)
                 .forEach(server ->
-                        sources.add(collections(server, recorded.get(IntegrationKind.OUTLINE) == SourceState.ACTIVE)));
+                        sources.add(collections(server, recorded.get(documents.kind()) == SourceState.ACTIVE)));
         var found = sources.stream().map(WorkSourceDTO::provider).collect(Collectors.toSet());
         recorded.forEach((kind, state) -> {
             if (found.contains(kind)) return;
             boolean active = state != SourceState.DISCONNECTED;
             sources.add(new WorkSourceDTO(kind, active, false, false, null, active, false));
         });
-        if (takesBoards(workspaceId))
-            sources.add(new WorkSourceDTO(IntegrationKind.FIGMA, true, true, true, null, false, true));
+        submissions
+                .permitted(workspaceId)
+                .forEach(kind -> sources.add(new WorkSourceDTO(kind, true, true, true, null, false, true)));
         return new WorkspaceSetupDTO(sources.stream().noneMatch(WorkSourceDTO::ready), List.copyOf(sources));
     }
 
@@ -82,14 +83,6 @@ public class WorkspaceWorkSources {
             // The connection records the problem. Other sources can still be ready.
             return false;
         }
-    }
-
-    boolean takesBoards(long workspaceId) {
-        return workspaces
-                .findById(workspaceId)
-                .filter(WorkspaceQueries.ReviewWorkspace::active)
-                .filter(sharedWork::takesPrivateReviews)
-                .isPresent();
     }
 
     private WorkSourceDTO repositories(long id, ActiveConnection connection, boolean running) {
@@ -127,7 +120,7 @@ public class WorkspaceWorkSources {
                         .filter(OutlineCollection::isEnabled)
                         .toList();
         boolean usable = running
-                && readableToken(server.workspaceId(), IntegrationKind.OUTLINE)
+                && readableToken(server.workspaceId(), documents.kind())
                 && requests.filter(reader -> reader.findActive(server.workspaceId())
                                 .filter(grant -> grant.connectionId() == server.connectionId())
                                 .filter(reader::isCurrent)
@@ -136,12 +129,12 @@ public class WorkspaceWorkSources {
         boolean read = selected.stream().anyMatch(row -> row.getDocumentsSyncedAt() != null);
         boolean failed = selected.stream().anyMatch(row -> row.getLastSyncError() != null);
         return new WorkSourceDTO(
-                IntegrationKind.OUTLINE, true, usable, !selected.isEmpty(), read, failed || !usable, usable && read);
+                documents.kind(), true, usable, !selected.isEmpty(), read, failed || !usable, usable && read);
     }
 
     private WorkSourceDTO channels(MessageTeam team, boolean running) {
         var provider = states.stream()
-                .filter(state -> state.kind() == IntegrationKind.SLACK)
+                .filter(state -> state.kind() == team.connection().kind())
                 .findFirst();
         var rows = provider.stream()
                 .flatMap(state -> state.resources(team.ref(), team.connection().connectionId()).stream())
@@ -149,7 +142,7 @@ public class WorkspaceWorkSources {
         var active = rows.stream().filter(row -> "ACTIVE".equals(row.state())).toList();
         boolean usable = running
                 && provider.isPresent()
-                && readableToken(team.workspaceId(), IntegrationKind.SLACK)
+                && readableToken(team.workspaceId(), team.connection().kind())
                 && teams.findUse(team.workspaceId())
                         .allowed()
                         .filter(team::equals)
@@ -159,7 +152,7 @@ public class WorkspaceWorkSources {
                                 grant.connectionId() == team.connection().connectionId())
                         .isPresent();
         return new WorkSourceDTO(
-                IntegrationKind.SLACK,
+                team.connection().kind(),
                 true,
                 usable,
                 !active.isEmpty(),

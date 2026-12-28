@@ -55,10 +55,8 @@ public class WorkOptionsController {
 
     private Stream<WorkOptionDTO> optionsFor(IntegrationManifest manifest) {
         var contribution = manifest.reviewContribution();
-        var kinds = manifest.kind() == IntegrationKind.FIGMA
-                ? Set.of(new ItemKind(ItemKind.CAPTURED_BOARD))
-                : contribution.observes();
-        return kinds.stream()
+        return Stream.concat(contribution.observes().stream(), manifest.submittedKinds().stream())
+                .distinct()
                 .sorted(Comparator.comparing(ItemKind::value))
                 .map(descriptors::require)
                 .map(descriptor -> option(manifest, descriptor));
