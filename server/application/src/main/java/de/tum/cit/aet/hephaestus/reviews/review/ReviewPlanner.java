@@ -246,9 +246,7 @@ class ReviewPlanner {
                     var version = versionFor.apply(p);
                     var workflow = packages.get(version.id());
                     boolean needsModel = needsModel(workflow);
-                    boolean rewrite = workflow != null && workflow.state() == WorkflowContentDTO.State.NEEDS_REWRITE;
-                    return selection(
-                            p, version, needsModel, rewrite, request.kind(), itemCoverage, checksSource, headChecks);
+                    return selection(p, version, needsModel, request.kind(), itemCoverage, checksSource, headChecks);
                 })
                 .toList();
         if (itemCoverage != null && refusedByOwnChoice(request, planned, itemCoverage)) throw ownAiChoiceRefusal();
@@ -261,10 +259,6 @@ class ReviewPlanner {
                     ReviewRequestReason.NO_ACTIVE_PRACTICE);
         // A trial with nothing to try would end at once; it is refused instead, with the reason it could not run.
         if (request.kind() == ReviewKind.TRIAL && planned.getFirst().reason() != null) {
-            var workflow = packages.get(planned.getFirst().version().id());
-            if (workflow != null && workflow.state() == WorkflowContentDTO.State.NEEDS_REWRITE)
-                throw new ReviewRequestRejected(
-                        ReviewRequestRejected.Reason.ITEM_INELIGIBLE, WorkflowContentDTO.REWRITE);
             var refusal =
                     new ReviewRequestRejected(ReviewRequestRejected.Reason.ITEM_INELIGIBLE, ReviewRefusal.CANNOT_TRY);
             refusal.getBody().setProperty("withheldReason", planned.getFirst().reason());
@@ -422,7 +416,6 @@ class ReviewPlanner {
             PracticeFacts practice,
             PracticeVersionFacts version,
             boolean needsModel,
-            boolean rewrite,
             ReviewKind kind,
             ReviewItemCoverage.@Nullable Covered itemCoverage,
             @Nullable SourceKind checksSource,
@@ -436,11 +429,9 @@ class ReviewPlanner {
                     needsModel,
                     definition.scan() != null ? PracticeLevel.MEMBER : PracticeLevel.ITEM,
                     List.of(),
-                    rewrite ? ReviewStopReason.WORKFLOW_FAILED.name() : null);
+                    null);
         var holders = Objects.requireNonNull(itemCoverage).holders(definition.about());
         String reason = holders.reason();
-        // Before the readiness reasons: a later event lifts those, and no event makes an unknown purpose known.
-        if (reason == null && rewrite) reason = ReviewStopReason.WORKFLOW_FAILED.name();
         if (reason == null) reason = readiness(definition, checksSource, checks);
         return new SelectedPractice(practice, version, needsModel, PracticeLevel.ITEM, holders.accounts(), reason);
     }

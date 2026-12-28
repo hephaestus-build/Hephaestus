@@ -12,9 +12,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRun;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
-import de.tum.cit.aet.hephaestus.reviews.scm.domain.item.ScmCitationVerifier;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -27,27 +25,28 @@ import tools.jackson.databind.json.JsonMapper;
 class ReviewStepControllerTest extends BaseUnitTest {
     private final ReviewSteps steps = mock(ReviewSteps.class);
     private final JsonMapper json = new JsonMapper();
-    private final ReviewStepController routes =
-            new ReviewStepController(steps, json, List.of(new ScmCitationVerifier(json)));
+    private final ReviewStepController routes = new ReviewStepController(steps, json);
     private final AgentRunFence fence = new AgentRunFence(UUID.randomUUID(), 1L, 1);
     private final SandboxRun run = mock(SandboxRun.class);
 
     @Test
-    void shouldReturnAStoredNullAnswerAndItsSearchedSources() {
+    void shouldReturnAStoredNullAnswerAndFacts() {
         when(run.kind()).thenReturn(AgentRunKind.REVIEW);
         when(run.fence()).thenReturn(fence);
         var id = UUID.randomUUID();
         when(steps.begin(eq(fence), any()))
                 .thenReturn(new ReviewSteps.Begun(
-                        id, new ReviewSteps.Answer(json.readTree("null"), List.of("scm.pull-request.diff"), 12)));
-        var begun = routes.begin(
-                run,
-                json.createObjectNode()
-                        .put("kind", "WORKFLOW")
-                        .put("key", "a".repeat(64))
-                        .put("input", "b".repeat(64)));
-        assertThat(json.writeValueAsString(begun))
-                .contains("\"value\":null", "\"searched\":[\"scm.pull-request.diff\"]");
+                        id, new ReviewSteps.Answer(json.nullNode(), 12, json.readTree("{\"read\":[]}"))));
+        var begun = routes.begin(run, json.readTree("""
+                        {"kind":"WORKFLOW","key":"%s",
+                         "asked":{"workflow":"review","practices":["work"],"people":["1"],"args":{"note":"check"}}}
+                        """.formatted("a".repeat(64))));
+        assertThat(json.writeValueAsString(begun)).contains("\"value\":null", "\"facts\":{\"read\":[]}");
+        var call = ArgumentCaptor.forClass(ReviewSteps.Begin.class);
+        verify(steps).begin(eq(fence), call.capture());
+        assertThat(call.getValue().asked().path("practices").path(0).asString()).isEqualTo("work");
+        assertThat(call.getValue().asked().path("people").path(0).asString()).isEqualTo("1");
+        assertThat(call.getValue().asked().path("args").path("note").asString()).isEqualTo("check");
     }
 
     @Test
@@ -56,15 +55,10 @@ class ReviewStepControllerTest extends BaseUnitTest {
         when(run.fence()).thenReturn(fence);
         var id = UUID.randomUUID();
         when(steps.begin(eq(fence), any())).thenReturn(new ReviewSteps.Begun(id, null));
-        routes.begin(
-                run,
-                json.createObjectNode()
-                        .put("kind", "AGENT")
-                        .put("key", "a".repeat(64))
-                        .put("input", "b".repeat(64))
-                        .put("practice", "work")
-                        .put("model", "quick")
-                        .put("effort", "high"));
+        routes.begin(run, json.readTree("""
+                        {"kind":"AGENT","key":"%s","model":"quick","effort":"high",
+                         "asked":{"prompt":"Read the work","parts":[]}}
+                        """.formatted("a".repeat(64))));
 
         var call = ArgumentCaptor.forClass(ReviewSteps.Begin.class);
         verify(steps).begin(eq(fence), call.capture());
@@ -82,7 +76,7 @@ class ReviewStepControllerTest extends BaseUnitTest {
                 "{\"failure\":{\"reason\":\"UNKNOWN\"}}",
                 "{\"failure\":{\"reason\":\"PROVIDER_AWAY\",\"message\":\"No provider\"}}",
                 "{\"failure\":{\"reason\":\"INTERRUPTED\",\"message\":\"Interrupted\"}}",
-                "{\"answer\":1,\"searched\":[{}]}"
+                "{\"answer\":1,\"did\":[{}]}"
             })
     void shouldRefuseAnInvalidEnd(String body) {
         when(run.kind()).thenReturn(AgentRunKind.REVIEW);
@@ -94,29 +88,34 @@ class ReviewStepControllerTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldKeepTheListedChangeAndRefuseTheStateForOtherSources() {
+    void shouldKeepWorkflowFactsAndToolFailures() {
         when(run.kind()).thenReturn(AgentRunKind.REVIEW);
         when(run.fence()).thenReturn(fence);
         var id = UUID.randomUUID();
         var body = json.readTree("""
-                {"answer":null,"read":{"scm.pull-request.diff":{"state":"LISTED"}}}
+                {"answer":null,"facts":{"read":[{"source":"docs.document.core","read":1,"of":2,"missed":["section"]}],
+                "agents":{"asked":2,"failed":1},"notCaptured":[]},
+                 "did":[{"at":1,"tool":"read","on":"file","failed":true}]}
                 """);
         routes.end(run, id, body);
         var end = ArgumentCaptor.forClass(ReviewSteps.Finish.class);
         verify(steps).end(eq(fence), eq(id), end.capture());
-        assertThat(end.getValue()
-                        .content()
-                        .path("read")
-                        .path("scm.pull-request.diff")
-                        .path("state")
-                        .asString())
-                .isEqualTo("LISTED");
-        assertThatThrownBy(() -> routes.end(run, id, json.readTree("""
-                {"answer":null,"read":{"docs.document.core":{"state":"LISTED"}}}
-                """)))
+        assertThat(end.getValue().content().path("facts")).isEqualTo(body.path("facts"));
+        assertThat(end.getValue().content().path("did")).isEqualTo(body.path("did"));
+    }
+
+    @Test
+    void shouldRefuseMoreThanTwoHundredMissedNames() {
+        when(run.kind()).thenReturn(AgentRunKind.REVIEW);
+        var body = json.createObjectNode();
+        body.putNull("answer");
+        var missed = body.putObject("facts").putArray("read").addObject().putArray("missed");
+        for (int i = 0; i < 201; i++) missed.add("section " + i);
+        assertThatThrownBy(() -> routes.end(run, UUID.randomUUID(), body))
                 .isInstanceOfSatisfying(
                         ResponseStatusException.class,
                         error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT));
+        verifyNoInteractions(steps);
     }
 
     @Test

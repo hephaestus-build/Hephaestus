@@ -36,9 +36,9 @@ class ReviewEngineSwitchMigrationTest {
     private static final String WORDS = """
             {"label":"person-marker","asked":{"prompt":"person-marker","parts":[{"title":"person-marker"}]},
              "did":[{"on":"person-marker"}],"answer":"person-marker","places":[{"quote":"person-marker"}],
-             "refused":[{"answer":"person-marker","reasons":["person-marker"]}],
+             "refused":[{"answer":"person-marker","reason":"person-marker"}],
              "failure":{"message":"person-marker"},"log":[{"text":"person-marker"}],
-             "read":{"s":{"gaps":["person-marker"]}}}
+             "facts":{"notCaptured":["person-marker"]}}
             """;
     private static final String REVIEW_ROWS = """
             SELECT to_jsonb(r)::text FROM review r WHERE r.workspace_id=978001 ORDER BY r.item_id,r.id
@@ -55,13 +55,14 @@ class ReviewEngineSwitchMigrationTest {
             """;
 
     @Test
-    void shouldReplaceOnlyTheJournalAndKeepItsPrivacyRules() throws Exception {
+    void shouldReplaceTheJournalAndRemoveOldWorkflowFiles() throws Exception {
         var name = "review_switch_" + UUID.randomUUID().toString().replace("-", "");
         var db = TestDatabaseCleanup.createDatabase(name);
         PostgreSQLTestContainer.applyDatabaseRoles(name);
         var owner = PostgreSQLTestContainer.asOwner(db);
         PracticeMigrationFixture.upgradeBefore(owner, CONTEXT, CHANGELOG);
         seedOldEngine(owner);
+        seedOldWorkflow(owner);
         var reviews = PracticeMigrationFixture.column(owner, REVIEW_ROWS);
         var jobs = PracticeMigrationFixture.column(owner, JOB_ROWS);
         var usage = PracticeMigrationFixture.column(owner, USAGE_ROWS);
@@ -69,19 +70,14 @@ class ReviewEngineSwitchMigrationTest {
         assertThat(jobs).hasSize(2);
         assertThat(usage).singleElement().asString().contains("\"call_state\": \"OPEN\"");
 
-        String path;
         try (var connection = DriverManager.getConnection(owner.jdbcUrl(), owner.username(), owner.password());
                 var liquibase = new Liquibase(
                         "db/master.xml",
                         new ClassLoaderResourceAccessor(),
                         DatabaseFactory.getInstance()
                                 .findCorrectDatabaseImplementation(new JdbcConnection(connection)))) {
-            path = liquibase.listUnrunChangeSets(new Contexts(CONTEXT), new LabelExpression()).stream()
-                    .map(change -> change.getFilePath())
-                    .filter(file -> file.endsWith(CHANGELOG))
-                    .findFirst()
-                    .orElseThrow();
-            PracticeMigrationFixture.upgradeOnly(liquibase, CONTEXT, CHANGELOG);
+            // The later change sets of the engine cutover own reviews and results.
+            liquibase.update(3, new Contexts(CONTEXT), new LabelExpression());
         }
 
         assertThat(PracticeMigrationFixture.column(owner, REVIEW_ROWS)).isEqualTo(reviews);
@@ -93,32 +89,15 @@ class ReviewEngineSwitchMigrationTest {
                 .containsExactly("An earlier text.");
         assertThat(PracticeMigrationFixture.column(owner, "SELECT state FROM review_feedback WHERE id=" + READER))
                 .containsExactly("OPEN");
+        assertThat(PracticeMigrationFixture.column(owner, "SELECT workflow_key FROM workflow_version WHERE id=978070"))
+                .isEmpty();
+        assertThat(PracticeMigrationFixture.column(
+                        owner,
+                        "SELECT id::text FROM practice_version WHERE id=978008"
+                                + " AND workflow_version_id IS NULL AND workflow_practice_key IS NULL"))
+                .containsExactly("978008");
         seedJournal(owner);
         assertWorkspaceIsolation(db);
-        assertPrivateCallCannotHaveAParent(db);
-
-        var history = PracticeMigrationFixture.column(
-                owner, "SELECT to_jsonb(d)::text FROM databasechangelog d ORDER BY orderexecuted");
-        try (var connection = DriverManager.getConnection(owner.jdbcUrl(), owner.username(), owner.password());
-                var liquibase = new Liquibase(
-                        path,
-                        new ClassLoaderResourceAccessor(),
-                        DatabaseFactory.getInstance()
-                                .findCorrectDatabaseImplementation(new JdbcConnection(connection)))) {
-            assertThat(liquibase.listUnrunChangeSets(new Contexts(CONTEXT), new LabelExpression()))
-                    .isEmpty();
-            liquibase.update(new Contexts(CONTEXT), new LabelExpression());
-        }
-        assertThat(PracticeMigrationFixture.column(
-                        owner, "SELECT to_jsonb(d)::text FROM databasechangelog d ORDER BY orderexecuted"))
-                .isEqualTo(history);
-        assertThat(PracticeMigrationFixture.column(owner, PERSONAL_ROWS)).hasSize(6);
-        PracticeMigrationFixture.execute(owner, "DELETE FROM review_feedback WHERE id=" + READER);
-        assertThat(PracticeMigrationFixture.column(
-                        owner, "SELECT reader_id::text FROM review_step WHERE call_key=repeat('f',64)"))
-                .containsExactly(READER.replace("'", ""));
-        // Only Reviews will delete this call when the feedback reader is removed.
-        PracticeMigrationFixture.execute(owner, "DELETE FROM review_step WHERE reader_id=" + READER);
 
         PracticeMigrationFixture.execute(owner, "SELECT expire_review_steps(now()-interval '24 hours', 10)");
         assertThat(PracticeMigrationFixture.column(owner, PERSONAL_ROWS))
@@ -152,10 +131,6 @@ class ReviewEngineSwitchMigrationTest {
                 owner, "SELECT clear_review_steps(978001, ARRAY[" + KEPT_JOB + "]::uuid[], " + KEPT_COPY + "::uuid)");
         assertThat(PracticeMigrationFixture.column(owner, PERSONAL_ROWS)).containsExactly("d".repeat(64));
 
-        PracticeMigrationFixture.execute(owner, "DELETE FROM practice WHERE id=978007 AND workspace_id=978001");
-        assertThat(PracticeMigrationFixture.column(
-                        owner, "SELECT call_key FROM review_step WHERE practice_id IS NULL ORDER BY call_key"))
-                .containsExactly("c".repeat(64), "d".repeat(64));
         PracticeMigrationFixture.execute(owner, """
                 BEGIN;
                 UPDATE agent_run SET state='LEASED', lease_epoch=1, leased_until=now()+interval '1 hour', started_at=now()
@@ -287,19 +262,29 @@ class ReviewEngineSwitchMigrationTest {
                         ADMITTED));
     }
 
-    private static void seedJournal(TestDatabase db) {
+    private static void seedOldWorkflow(TestDatabase db) {
         PracticeMigrationFixture.execute(db, """
                 BEGIN;
+                INSERT INTO workflow_version (id,workspace_id,workflow_key,version,digest,files,created_at)
+                VALUES (978070,978001,'old-workflow',1,repeat('b',64),
+                        '{"workflow.json":"Old manifest","workflow.ts":"Old TypeScript"}',now());
                 INSERT INTO practice(id,workspace_id,slug,kind,current_version_id,feedback_mode)
-                VALUES (978007,978001,'removed-practice','scm.pull_request',978008,'AUTOMATIC');
-                INSERT INTO practice_version(id,workspace_id,practice_id,number,definition)
-                SELECT 978008,978001,978007,1,definition FROM practice_version WHERE id=978005;
+                VALUES (978007,978001,'old-practice','scm.pull_request',978008,'AUTOMATIC');
+                INSERT INTO practice_version(id,workspace_id,practice_id,number,definition,workflow_version_id,
+                                             workflow_practice_key)
+                SELECT 978008,978001,978007,1,definition,978070,'old-practice' FROM practice_version WHERE id=978005;
                 COMMIT;
-                INSERT INTO review_step (id,workspace_id,job_id,call_key,input_digest,kind,practice_id,evidence_copy_id,
-                    job_attempt,run_id,lease_epoch,status,asked_at,content,content_bytes,phase,branch,model,effort)
+                """);
+    }
+
+    private static void seedJournal(TestDatabase db) {
+        PracticeMigrationFixture.execute(
+                db, """
+                INSERT INTO review_step (id,workspace_id,job_id,call_key,kind,evidence_copy_id,
+                    job_attempt,run_id,lease_epoch,status,asked_at,content,content_bytes,phase,model,effort)
                 SELECT CASE WHEN k='a' THEN '00000000-0000-0000-0000-000000978035'::uuid ELSE gen_random_uuid() END,
-                    j.workspace_id,j.id,repeat(k,64),repeat('b',64),kind,978007,copy,0,j.run_id,1,'RUNNING',
-                    now()-interval '48 hours',words,octet_length(words::text),'Judge','2.3/1.1',model,effort
+                    j.workspace_id,j.id,repeat(k,64),kind,copy,0,j.run_id,1,'RUNNING',
+                    now()-interval '48 hours',words,octet_length(words::text),'Judge',model,effort
                 FROM (VALUES ('a',%s::uuid,%s::uuid,'WORKFLOW',NULL,NULL),
                              ('b',%s::uuid,%s::uuid,'AGENT','STRONG','MEDIUM'),
                              ('c',%s::uuid,gen_random_uuid(),'WORKFLOW',NULL,NULL),
@@ -309,45 +294,7 @@ class ReviewEngineSwitchMigrationTest {
                 CROSS JOIN LATERAL (SELECT '%s'::jsonb words) c;
                 UPDATE review_step SET parent_id='00000000-0000-0000-0000-000000978035'
                     WHERE workspace_id=978001 AND call_key=repeat('b',64);
-                INSERT INTO review_step (id,workspace_id,job_id,call_key,input_digest,kind,model,reader_id,evidence_copy_id,
-                    job_attempt,run_id,lease_epoch,status,asked_at,content,content_bytes)
-                SELECT gen_random_uuid(),j.workspace_id,j.id,repeat('f',64),repeat('b',64),'AGENT','STRONG',%s,%s,
-                    0,j.run_id,1,'RUNNING',now(),'%s'::jsonb,octet_length('%s')
-                FROM review_job j WHERE j.id=%s;
-                """.formatted(
-                        JOB,
-                        COPY,
-                        JOB,
-                        COPY,
-                        KEPT_JOB,
-                        KEPT_JOB,
-                        KEPT_COPY,
-                        JOB,
-                        EXPIRED_COPY,
-                        WORDS,
-                        READER,
-                        KEPT_COPY,
-                        WORDS,
-                        WORDS,
-                        KEPT_JOB));
-    }
-
-    private static void assertPrivateCallCannotHaveAParent(TestDatabase db) throws Exception {
-        try (var connection = DriverManager.getConnection(db.jdbcUrl(), db.username(), db.password());
-                var statement = connection.createStatement()) {
-            connection.setAutoCommit(false);
-            statement.execute("SET LOCAL ROLE hephaestus_app");
-            statement.execute("SET LOCAL hephaestus.owner_workspace = '978001'");
-            assertThatThrownBy(() -> statement.executeUpdate("""
-                    UPDATE review_step SET parent_id=(
-                        SELECT id FROM review_step WHERE workspace_id=978001 AND call_key=repeat('d',64)
-                    ) WHERE workspace_id=978001 AND call_key=repeat('f',64)
-                    """))
-                    .isInstanceOfSatisfying(
-                            SQLException.class,
-                            error -> assertThat(error.getSQLState()).isEqualTo("23514"));
-            connection.rollback();
-        }
+                """.formatted(JOB, COPY, JOB, COPY, KEPT_JOB, KEPT_JOB, KEPT_COPY, JOB, EXPIRED_COPY, WORDS));
     }
 
     private static void assertWorkspaceIsolation(TestDatabase db) throws Exception {

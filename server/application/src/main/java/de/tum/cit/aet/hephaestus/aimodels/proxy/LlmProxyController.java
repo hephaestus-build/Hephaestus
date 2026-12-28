@@ -73,13 +73,12 @@ public class LlmProxyController {
     @Parameter(
             name = ProxyCallLedger.PRACTICE_HEADER,
             in = ParameterIn.HEADER,
-            description =
-                    "The practice id, or up to 200 distinct practice ids in ascending order separated by commas for a step",
+            description = "The practice id when a call names a single practice",
             schema = @Schema(type = "string"))
     @Parameter(
             name = ProxyCallLedger.STEP_HEADER,
             in = ParameterIn.HEADER,
-            description = "The open agent step of a workflow session. Required for a practice in a workflow.",
+            description = "The open agent call of a review workflow",
             schema = @Schema(type = "string", format = "uuid"))
     @io.swagger.v3.oas.annotations.parameters.RequestBody(
             required = true,

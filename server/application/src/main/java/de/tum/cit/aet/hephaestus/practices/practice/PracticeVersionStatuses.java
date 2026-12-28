@@ -113,13 +113,9 @@ public class PracticeVersionStatuses {
                 workflow(practice, definition, pinned == null ? null : WorkflowPackageDTO.of(pinned), content),
                 compared && change == PracticeChange.CHECK,
                 false,
-                content != null && content.state() == WorkflowContentDTO.State.NEEDS_REWRITE
-                        ? "This workflow must be rewritten"
-                        : !versions.canReview(practice.getKind(), version)
-                                ? whyItCannotRun(version)
-                                : change == PracticeChange.NONE
-                                        ? "This version is the same as the version in use."
-                                        : null);
+                !versions.canReview(practice.getKind(), version)
+                        ? whyItCannotRun(version)
+                        : change == PracticeChange.NONE ? "This version is the same as the version in use." : null);
     }
 
     /** What an admin reads about a version that this release cannot check work with. */

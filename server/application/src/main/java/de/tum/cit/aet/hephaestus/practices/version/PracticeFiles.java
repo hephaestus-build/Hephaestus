@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.version;
 
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
-import de.tum.cit.aet.hephaestus.practices.contract.WorkflowContentDTO;
 import de.tum.cit.aet.hephaestus.practices.version.dto.DefinitionSlugs;
 import de.tum.cit.aet.hephaestus.practices.version.dto.PracticeFileProblemDTO;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -36,7 +35,7 @@ import tools.jackson.dataformat.yaml.YAMLWriteFeature;
 /**
  * A practice as a folder of files: {@code practice.md} holds YAML front matter and the criteria as its body, and
  * {@code guide.md}, {@code figures/<name>.svg} and {@code visual.svg} hold the rest. A workflow package lies in
- * {@code workflow/}. The export of a version from before workflows can hold a {@code script.ts}, which no save takes
+ * the same folder. The export of a version from before workflows can hold a {@code script.ts}, which no save takes
  * back. The files are a serialization of {@link PracticeDefinition}, not a second model: reading checks a folder with
  * the validator of a save in the web app (ADR 0118 decision 1).
  */
@@ -51,7 +50,6 @@ public class PracticeFiles {
     /** The one limit for a whole practice: the bytes of its folder as {@link #write} gives it, with its package. */
     public static final int MAX_BYTES = 768 * 1024;
 
-    static final String WORKFLOW = "workflow/";
     /** A move to another group saves no version, so the longest group and keys always count. YAML quotes digits. */
     private static final String LONGEST_KEY = "1".repeat(DefinitionSlugs.MAX_LENGTH);
 
@@ -68,7 +66,6 @@ public class PracticeFiles {
             "reviewedBy",
             "lineNotes",
             "scan",
-            "workflow",
             "guidance");
     private static final Map<String, String> FIELD_LABELS = Map.of(
             "name", "Name",
@@ -154,8 +151,6 @@ public class PracticeFiles {
         front.set("reviewedBy", reviewedBy);
         if (definition.lineNotes()) front.put("lineNotes", true);
         if (definition.scan() != null) front.set("scan", tree.get("scan"));
-        if (workflow != null && workflow.files().containsKey("workflow.json"))
-            front.putObject("workflow").put("key", workflow.key()).put("practice", workflow.practice());
         var guidance = definition.guidance();
         var guidanceNode = json.createObjectNode();
         if (guidance.whyItMatters() != null) guidanceNode.put("whyItMatters", guidance.whyItMatters());
@@ -175,8 +170,7 @@ public class PracticeFiles {
         if (definition.script() != null) files.put(SCRIPT, definition.script());
         if (workflow != null)
             workflow.files().forEach((path, text) -> {
-                if (workflow.files().containsKey("workflow.json")) files.put(WORKFLOW + path, text);
-                else if (!path.startsWith("workflows/")) files.put(path, text);
+                if (!path.startsWith("workflows/")) files.put(path, text);
             });
         return files;
     }
@@ -385,8 +379,6 @@ public class PracticeFiles {
             problems.add(locations.at(
                     "/group", PracticeFileProblemDTO.FIELD_INVALID, "Set group to the slug of a practice group."));
         var packaged = packaged(files);
-        if (front.has("workflow") || files.keySet().stream().anyMatch(path -> path.startsWith(WORKFLOW)))
-            problems.add(problem(WorkflowFiles.ENTRY, PracticeFileProblemDTO.FILE_INVALID, WorkflowContentDTO.REWRITE));
         boolean hasVisual = files.containsKey(VISUAL);
         boolean hasAlt = front.path("guidance").has("visualAlt");
         if (hasVisual != hasAlt)
@@ -562,7 +554,6 @@ public class PracticeFiles {
                 || GUIDE.equals(path)
                 || VISUAL.equals(path)
                 || SCRIPT.equals(path)
-                || path.startsWith(WORKFLOW)
                 || path.endsWith(".ts")
                 || FIGURE.matcher(path).matches();
     }

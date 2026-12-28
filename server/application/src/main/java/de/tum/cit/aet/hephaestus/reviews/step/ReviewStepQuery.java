@@ -17,6 +17,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -24,13 +25,13 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Reads the journal after the caller has admitted the reader to the review. */
@@ -76,39 +77,39 @@ public class ReviewStepQuery {
     public List<ReviewCallsDTO.WorkflowDTO> workflows(
             long workspaceId, UUID reviewId, @Nullable Set<String> practiceSlugs) {
         owners.ofWorkspaceJob(workspaceId);
+        var frozen = new LinkedHashMap<String, WorkflowMetaDTO>();
+        var groups = new LinkedHashMap<String, Set<String>>();
+        for (var snapshot : steps.findWorkflowMetadata(workspaceId, reviewId)) {
+            json.readValue(snapshot.getMetadata(), META).forEach(frozen::putIfAbsent);
+            var held = snapshot.getPractices();
+            if (held != null) {
+                for (var entry : json.readTree(held).properties()) {
+                    groups.computeIfAbsent(entry.getKey(), key -> new LinkedHashSet<>())
+                            .addAll(strings(entry.getValue()));
+                }
+            }
+        }
+        if (!frozen.isEmpty()) {
+            var metadata = new ArrayList<ReviewCallsDTO.WorkflowDTO>();
+            frozen.forEach((name, meta) -> {
+                var slugs = groups.getOrDefault(name.split("/", 2)[0], Set.of()).stream()
+                        .filter(slug -> practiceSlugs == null || practiceSlugs.contains(slug))
+                        .toList();
+                if (practiceSlugs == null || !slugs.isEmpty() || name.equals("default"))
+                    metadata.add(new ReviewCallsDTO.WorkflowDTO(slugs, name, meta));
+            });
+            return List.copyOf(metadata);
+        }
         var versions = practices.versions(workspaceId, steps.findPracticeVersions(workspaceId, reviewId));
         var shown = versions.values().stream()
                 .filter(version -> practiceSlugs == null || practiceSlugs.contains(version.practiceSlug()))
                 .collect(Collectors.toMap(VersionFacts::id, VersionFacts::practiceSlug));
-        var frozen = new LinkedHashMap<String, WorkflowMetaDTO>();
-        steps.findWorkflowMetadata(workspaceId, reviewId)
-                .forEach(text -> json.readValue(text, META).forEach(frozen::putIfAbsent));
-        if (!frozen.isEmpty())
-            return frozen.entrySet().stream()
-                    .flatMap(entry -> {
-                        var path = List.of(entry.getKey().split("/"));
-                        var name = path.get(path.size() - 1);
-                        if (path.size() == 1 && (name.equals("review") || name.equals("default")))
-                            return name.equals("default") || practiceSlugs == null
-                                    ? Stream.of(new ReviewCallsDTO.WorkflowDTO(null, name, entry.getValue()))
-                                    : Stream.empty();
-                        var owner = shown.entrySet().stream()
-                                .filter(version -> path.get(0).equals(version.getValue())
-                                        || (version.getValue().equals("default")
-                                                && path.get(0).equals("practice-" + version.getKey())))
-                                .map(Map.Entry::getValue)
-                                .findFirst()
-                                .orElse(null);
-                        if (owner == null) return Stream.empty();
-                        return Stream.of(new ReviewCallsDTO.WorkflowDTO(owner, name, entry.getValue()));
-                    })
-                    .toList();
         var metadata = new ArrayList<ReviewCallsDTO.WorkflowDTO>();
         var root = new ClassPathResource("workflows/review.ts");
         if (practiceSlugs == null && root.exists()) {
             try {
                 metadata.add(new ReviewCallsDTO.WorkflowDTO(
-                        null, "review", workflows.meta(root.getContentAsString(StandardCharsets.UTF_8))));
+                        List.of(), "review", workflows.meta(root.getContentAsString(StandardCharsets.UTF_8))));
             } catch (IOException missing) {
                 throw new IllegalStateException("Cannot read the review workflow.", missing);
             }
@@ -120,12 +121,12 @@ public class ReviewStepQuery {
                     var meta = workflow.meta();
                     if (meta == null) return;
                     var slug = Objects.requireNonNull(shown.get(entry.getKey()));
-                    metadata.add(new ReviewCallsDTO.WorkflowDTO(slug, workflow.name(), meta));
+                    metadata.add(new ReviewCallsDTO.WorkflowDTO(List.of(slug), workflow.name(), meta));
                     workflow.files().entrySet().stream()
                             .filter(file -> file.getKey().matches("(workflows/[^/]+/)+workflow\\.ts"))
                             .sorted(Map.Entry.comparingByKey())
                             .forEach(file -> metadata.add(new ReviewCallsDTO.WorkflowDTO(
-                                    slug, workflowName(file.getKey()), workflows.meta(file.getValue()))));
+                                    List.of(slug), workflowName(file.getKey()), workflows.meta(file.getValue()))));
                 });
         return List.copyOf(metadata);
     }
@@ -139,43 +140,42 @@ public class ReviewStepQuery {
             long workspaceId, UUID reviewId, @Nullable UUID id, @Nullable Set<String> practiceSlugs) {
         owners.ofWorkspaceJob(workspaceId);
         var all = steps.findSteps(workspaceId, reviewId, id);
-        var versions = practices.versions(
-                workspaceId,
-                all.stream()
-                        .map(Row::getPracticeVersionId)
-                        .filter(Objects::nonNull)
-                        .collect(Collectors.toSet()));
-        if (practiceSlugs != null) {
-            all = all.stream()
-                    .filter(row -> {
-                        var slug = slug(row, versions);
-                        return slug != null && practiceSlugs.contains(slug);
-                    })
+        if (practiceSlugs == null)
+            return all.stream()
+                    .map(row -> view(row, slugs(row), row.getParentId()))
                     .toList();
+        var shown = new LinkedHashMap<Row, List<String>>();
+        for (var row : all) {
+            var slugs = slugs(row);
+            if (!slugs.isEmpty() && practiceSlugs.containsAll(slugs)) shown.put(row, slugs);
         }
-        var shown = all.stream().map(Row::getId).collect(Collectors.toSet());
-        return all.stream()
-                .map(row -> view(
-                        row,
-                        slug(row, versions),
-                        practiceSlugs == null || shown.contains(row.getParentId()) ? row.getParentId() : null))
+        var shownIds = shown.keySet().stream().map(Row::getId).collect(Collectors.toSet());
+        return shown.entrySet().stream()
+                .map(entry -> {
+                    var row = entry.getKey();
+                    var parent = row.getParentId();
+                    return view(row, entry.getValue(), shownIds.contains(parent) ? parent : null);
+                })
                 .toList();
     }
 
-    private static @Nullable String slug(Row row, Map<Long, VersionFacts> versions) {
-        Long versionId = row.getPracticeVersionId();
-        if (versionId == null) return null;
-        var version = versions.get(versionId);
-        return version == null ? null : version.practiceSlug();
+    private List<String> slugs(Row row) {
+        String practices = row.getPractices();
+        return practices == null ? List.of() : strings(json.readTree(practices));
     }
 
-    private ReviewStepView view(Row row, @Nullable String slug, @Nullable UUID parent) {
+    private static List<String> strings(JsonNode list) {
+        return list.valueStream().map(JsonNode::asString).toList();
+    }
+
+    private ReviewStepView view(Row row, List<String> slugs, @Nullable UUID parent) {
         String model = row.getModel();
         String effort = row.getEffort();
         String reason = row.getReason();
         String content = row.getContent();
         var cost = row.getCostUsd();
-        var costView = row.getModelCalls() == 0
+        var kind = ReviewStepKind.valueOf(row.getKind());
+        var costView = row.getModelCalls() == 0 || (kind == ReviewStepKind.AGENT && row.getParentId() != null)
                 ? null
                 : new ReviewCostDTO(
                         cost == null || !row.getPriced() ? null : cost.toPlainString(),
@@ -185,13 +185,11 @@ public class ReviewStepQuery {
                 row.getId(),
                 row.getJobId(),
                 row.getKey(),
-                row.getInput(),
                 row.getAttempt(),
                 parent,
-                ReviewStepKind.valueOf(row.getKind()),
-                slug,
+                kind,
+                slugs,
                 row.getPhase(),
-                row.getBranch(),
                 model == null ? null : Model.valueOf(model),
                 row.getModelName(),
                 effort == null ? null : Effort.valueOf(effort),

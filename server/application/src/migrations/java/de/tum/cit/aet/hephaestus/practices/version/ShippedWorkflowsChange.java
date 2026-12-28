@@ -69,6 +69,16 @@ public final class ShippedWorkflowsChange implements CustomTaskChange, CustomPre
         if (!(database.getConnection() instanceof JdbcConnection connection))
             throw new CustomChangeException("Shipped workflows require a JDBC database");
         var json = JsonMapper.builder().build();
+        // A pending conversion uses the files of the release that runs it, including TypeScript-only packages.
+        try (var statement = connection.getUnderlyingConnection().createStatement()) {
+            statement.execute("""
+                    ALTER TABLE public.workflow_version DROP CONSTRAINT ck_workflow_version_files,
+                        ADD CONSTRAINT ck_workflow_version_files CHECK (jsonb_typeof(files) = 'object'
+                            AND jsonb_exists(files, 'workflow.ts') AND octet_length(files::text) <= 1589248)
+                    """);
+        } catch (SQLException exception) {
+            throw new CustomChangeException("The shipped workflow files could not be prepared", exception);
+        }
         try (var insert = connection
                 .getUnderlyingConnection()
                 .prepareStatement(
