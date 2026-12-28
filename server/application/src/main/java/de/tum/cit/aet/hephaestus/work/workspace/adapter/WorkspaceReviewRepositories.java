@@ -1,13 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.workspace.adapter;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoryQuery;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorQuery;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewRepositoryTarget;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewRepositoryScope;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewScopeModes;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import java.util.Comparator;
 import java.util.List;
@@ -23,10 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class WorkspaceReviewRepositories implements ReviewRepositoryScope {
     private final WorkspaceQueries workspaces;
-    private final ReviewScopeModes scope;
     private final MonitoredRepositoryQuery monitored;
-    private final RepositoryMonitorQuery monitors;
-    private final ActiveConnections connections;
 
     @Override
     public List<ReviewRepositoryTarget> selected(long workspaceId) {
@@ -38,20 +31,5 @@ public class WorkspaceReviewRepositories implements ReviewRepositoryScope {
                         Objects.requireNonNull(indexed.get(target.repositoryMonitorId())), target.baseBranches()))
                 .sorted(Comparator.comparingLong(ReviewRepositoryTarget::repositoryItemId))
                 .toList();
-    }
-
-    /** Whether the workspace has no active GitHub or GitLab connection, or no monitored repository in review scope. */
-    public boolean setupOpen(long workspaceId) {
-        return connections.findActive(workspaceId).isEmpty() || !hasInScope(workspaceId);
-    }
-
-    private boolean hasInScope(long workspaceId) {
-        var modes = scope.modes(workspaceId)
-                .orElseThrow(() -> new EntityNotFoundException("Workspace", Long.toString(workspaceId)));
-        return ReviewRepositoryScope.countInScope(
-                        modes.repositories(),
-                        () -> monitors.repositorySettings(workspaceId).size(),
-                        () -> selected(workspaceId).size())
-                > 0;
     }
 }

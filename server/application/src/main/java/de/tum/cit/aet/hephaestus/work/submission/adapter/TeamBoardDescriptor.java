@@ -27,8 +27,8 @@ public class TeamBoardDescriptor implements ItemDescriptor {
     }
 
     @Override
-    public String displayName() {
-        return "Team board";
+    public WorkWords words() {
+        return new WorkWords("Team board", new Words("team board", "team boards"), new Words("section", "sections"));
     }
 
     @Override
