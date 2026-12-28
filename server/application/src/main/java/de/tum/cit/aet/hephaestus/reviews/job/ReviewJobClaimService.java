@@ -445,7 +445,7 @@ public class ReviewJobClaimService {
             else if (model != null) {
                 var tokens = budgets.planningTokens(job.getWorkspaceId(), model.json());
                 if (tokens == null) frozen.putNull(ReviewJob.PLANNING_BUDGET);
-                else frozen.put(ReviewJob.PLANNING_BUDGET, tokens.longValue() / Math.max(1, assigned.size()));
+                else frozen.put(ReviewJob.PLANNING_BUDGET, tokens.longValue());
             } else frozen.putNull(ReviewJob.PLANNING_BUDGET);
             config = frozen;
         }

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
@@ -24,7 +25,6 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Records a planned review in the locked step of its request: the review, its practice assignments with the source
@@ -32,13 +32,14 @@ import tools.jackson.databind.json.JsonMapper;
  * membership, or publishes {@link ReviewRequested} for any other.
  */
 @Component
+@OwnerScope.StoredOwnerOperation
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class ReviewRecorder {
     private final ReviewRepository reviews;
     private final ReviewPracticeRepository assignments;
     private final ReviewItemRepository memberships;
-    private final JsonMapper json;
+    private final OwnerScope owners;
     private final Clock clock;
     private final ReviewClosure closure;
     private final ApplicationEventPublisher events;
@@ -127,10 +128,14 @@ class ReviewRecorder {
                     .build());
             // A practice of the item itself has its one pair from the start; a scan lists its file pairs later.
             if (selected.level() == PracticeLevel.ITEM) {
-                var roles = selected.roles();
-                var detail = json.createObjectNode();
-                if (roles.size() == 1) detail.put("developerId", roles.getFirst());
-                else detail.putNull("developerId");
+                if (!selected.roles().isEmpty()) {
+                    owners.ofWorkspaceJob(request.workspaceId());
+                    memberships.freezePeople(
+                            request.workspaceId(),
+                            review.getId(),
+                            selected.version().definition().path("about").asString(),
+                            selected.roles().toArray(Long[]::new));
+                }
                 var reason = selected.reason();
                 memberships.save(ReviewItem.builder()
                         .workspaceId(request.workspaceId())
@@ -142,7 +147,6 @@ class ReviewRecorder {
                         .itemVersion(pinned.version().value())
                         .state(reason == null ? ReviewItemState.LISTED : ReviewItemState.WITHHELD)
                         .reason(reason)
-                        .detail(detail)
                         .build());
                 assignment.setItemsListed(1);
                 assignment.setListingComplete(true);

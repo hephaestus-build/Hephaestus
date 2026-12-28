@@ -92,7 +92,7 @@ class SealedAdmissionsTest {
                 .orElseThrow();
         var first = RuntimeReviewTestData.assignment(5L, null);
         var second = new ReviewAssignmentSnapshot(
-                first.id(), first.item(), first.version(), first.developerId(), "renamed", first.practice());
+                first.id(), first.item(), first.version(), first.people(), "renamed", first.practice());
         when(assignments.load(job.getWorkspaceId(), job.getReviewId(), job.getInput()))
                 .thenReturn(List.of(first, second));
 

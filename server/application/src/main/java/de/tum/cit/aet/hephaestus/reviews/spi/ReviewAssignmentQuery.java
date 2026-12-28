@@ -24,11 +24,10 @@ public interface ReviewAssignmentQuery {
      * Who a retained assignment was about, for history only: the item and the developer its review row names. Unlike
      * {@link #find}, it needs no executable practice version, so a retired practice still has its history.
      *
-     * @param developerId the developer the review attributed the item to; {@code null} for a scan, or where the review
+     * @param people the people the review attributed the item to; {@code null} for a scan, or where the review
      *     attributed it to nobody
      */
-    record Retained(
-            ReviewAssignmentId id, ItemRef item, @Nullable Long developerId) {}
+    record Retained(ReviewAssignmentId id, ItemRef item, List<Long> people) {}
 
     /**
      * The retained assignments of one job of a review: those its frozen {@code ids} name or, when it recorded none, those

@@ -843,7 +843,12 @@ class ReviewAnswersTest extends BaseUnitTest {
         when(practice.level()).thenReturn(level);
         lenient().when(practice.practiceVersionId()).thenReturn(32L);
         return new ReviewAssignmentSnapshot(
-                new ReviewAssignmentId(UUID.randomUUID(), 31, 2), item, version, person, "clear-names", practice);
+                new ReviewAssignmentId(UUID.randomUUID(), 31, 2),
+                item,
+                version,
+                person == null ? List.of() : List.of(person),
+                "clear-names",
+                practice);
     }
 
     private void register(SourceKind source, String path, String staged, String body) throws IOException {

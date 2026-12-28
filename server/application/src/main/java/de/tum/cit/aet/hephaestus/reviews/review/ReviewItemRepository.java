@@ -18,6 +18,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -43,11 +44,37 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
         """, nativeQuery = true)
     Set<Long> practicesReusedInFull(long workspaceId, UUID reviewId);
 
-    /** The people whose practices the review took up. A practice that planning withheld has no job and names nobody here. */
+    @Modifying
     @Query(value = """
-        SELECT DISTINCT CAST(detail->>'developerId' AS bigint) FROM review_item
-        WHERE workspace_id=:workspaceId AND review_id=:reviewId AND detail->>'developerId' IS NOT NULL
-          AND (job_id IS NOT NULL OR state<>'WITHHELD')
+        INSERT INTO review_person(workspace_id,review_id,account_id,role)
+        SELECT :workspaceId,:reviewId,a,:role FROM unnest(CAST(:accounts AS bigint[])) a
+        ON CONFLICT DO NOTHING
+        """, nativeQuery = true)
+    void freezePeople(long workspaceId, UUID reviewId, String role, Long[] accounts);
+
+    String PEOPLE = """
+        FROM review_practice p JOIN practice_version v ON v.workspace_id=p.workspace_id AND v.id=p.practice_version_id
+        JOIN LATERAL public.review_people(p.workspace_id,p.review_id) a ON a.role=v.definition->>'about'
+        """;
+
+    interface Holder {
+        UUID getReviewId();
+
+        long getPracticeId();
+
+        long getAccountId();
+    }
+
+    @Query(
+            value = "SELECT p.review_id AS reviewId,p.practice_id AS practiceId,a.account_id AS accountId " + PEOPLE
+                    + " WHERE p.workspace_id=:workspaceId AND p.review_id IN (:ids) ORDER BY a.account_id",
+            nativeQuery = true)
+    List<Holder> holders(long workspaceId, Collection<UUID> ids);
+
+    @Query(value = "SELECT DISTINCT a.account_id " + PEOPLE + """
+        JOIN review_item m ON m.workspace_id=p.workspace_id AND m.review_id=p.review_id AND m.practice_id=p.practice_id
+        WHERE p.workspace_id=:workspaceId AND p.review_id=:reviewId
+          AND (m.job_id IS NOT NULL OR m.state<>'WITHHELD' OR m.attempted_at IS NOT NULL)
         """, nativeQuery = true)
     List<Long> people(long workspaceId, UUID reviewId);
 
@@ -56,8 +83,10 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
         FROM (
           SELECT review_id,item_id,practice_id FROM result WHERE workspace_id=:workspaceId AND person_account_id=:account
           UNION ALL
-          SELECT review_id,item_id,practice_id FROM review_item WHERE workspace_id=:workspaceId
-            AND detail->>'developerId' IS NOT NULL AND (detail->>'developerId')=CAST(:account AS text)
+          SELECT m.review_id,m.item_id,m.practice_id
+          """ + PEOPLE + """
+          JOIN review_item m ON m.workspace_id=p.workspace_id AND m.review_id=p.review_id AND m.practice_id=p.practice_id
+          WHERE p.workspace_id=:workspaceId AND a.account_id=:account
         ) links JOIN review q ON q.id=links.review_id AND q.workspace_id=:workspaceId AND q.item_id=links.item_id
         WHERE q.kind='ITEM' AND\s""" + TeamAudience.REVIEW_Q;
 
@@ -298,7 +327,9 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
             MAX(v.recorded_at) AS last_verdict
           FROM result v WHERE v.workspace_id=m.workspace_id AND v.item_id=m.item_id
             AND v.practice_id=m.practice_id
-            AND v.person_account_id IS NOT DISTINCT FROM (m.detail->>'developerId')::bigint
+            AND (v.person_account_id IS NULL OR EXISTS (SELECT 1 FROM public.review_people(m.workspace_id,m.review_id) a
+                JOIN practice_version pv ON pv.workspace_id=m.workspace_id AND pv.id=p.practice_version_id
+                WHERE a.role=pv.definition->>'about' AND a.account_id=v.person_account_id))
             AND v.lineage_setup_id IS NOT DISTINCT FROM r.lineage_setup_id
         ) history ON true WHERE m.workspace_id=:workspaceId
         AND m.review_id=:reviewId AND m.item_id=:itemId AND m.state='LISTED' AND p.status IN ('QUEUED','READY')

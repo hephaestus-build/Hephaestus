@@ -32,7 +32,6 @@ import org.jspecify.annotations.Nullable;
 public final class ReviewWithholdings {
 
     public static final String ROLE_UNAVAILABLE = "ROLE_UNAVAILABLE";
-    public static final String ROLE_AMBIGUOUS = "ROLE_AMBIGUOUS";
     public static final String BOT_AUTHOR = "BOT_AUTHOR";
     public static final String BOT_REVIEWER = "BOT_REVIEWER";
     public static final String OUTSIDE_REVIEW_SCOPE = "OUTSIDE_REVIEW_SCOPE";
@@ -116,7 +115,6 @@ public final class ReviewWithholdings {
                     CARRIED.stream().filter(reason -> !reason.equals(ReviewStopReason.NOT_RUN.name())),
                     Stream.of(
                             ROLE_UNAVAILABLE,
-                            ROLE_AMBIGUOUS,
                             BOT_AUTHOR,
                             BOT_REVIEWER,
                             OUTSIDE_REVIEW_SCOPE,

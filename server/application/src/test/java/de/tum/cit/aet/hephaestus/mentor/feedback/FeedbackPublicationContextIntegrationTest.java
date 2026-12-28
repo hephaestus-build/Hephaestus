@@ -1479,7 +1479,7 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
                 new ReviewAssignmentId(reviewId, base.id().practiceId(), itemId),
                 item,
                 base.version(),
-                developerId,
+                List.of(developerId),
                 base.practiceSlug(),
                 base.practice());
         var assignments = mock(ReviewJobAssignments.class);

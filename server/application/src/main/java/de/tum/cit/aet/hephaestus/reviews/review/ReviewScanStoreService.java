@@ -198,7 +198,6 @@ public class ReviewScanStoreService implements ReviewScanStore {
                     .itemVersion(member.version().value())
                     .state(withheld == null ? ReviewItemState.LISTED : ReviewItemState.WITHHELD)
                     .reason(withheld)
-                    .detail(JsonNodeFactory.instance.objectNode().putNull("developerId"))
                     .build());
         }
         practice.setItemsListed(

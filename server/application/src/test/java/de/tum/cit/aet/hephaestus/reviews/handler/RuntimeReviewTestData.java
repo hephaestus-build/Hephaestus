@@ -68,7 +68,7 @@ public final class RuntimeReviewTestData {
                 new ReviewAssignmentId(REVIEW, 31, 2),
                 ITEM,
                 new ItemVersion("docs:one", null),
-                developer,
+                developer == null ? List.of() : List.of(developer),
                 "clear-names",
                 practice);
     }
@@ -80,7 +80,7 @@ public final class RuntimeReviewTestData {
                 assignment.id(),
                 assignment.item(),
                 assignment.version(),
-                assignment.developerId(),
+                assignment.people(),
                 assignment.practiceSlug(),
                 new PinnedPractice(
                         p.practiceId(), p.practiceVersionId(), p.definition(), p.reviewDigest(), p.method(), level));

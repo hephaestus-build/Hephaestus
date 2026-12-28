@@ -27,7 +27,7 @@ public interface ProfileOverviewRepository extends Repository<Result, UUID> {
     // Selection freezes the subject on the item. The requester can be someone else.
     String SUBJECT = """
         SELECT 1 FROM review_item m WHERE m.workspace_id=q.workspace_id AND m.review_id=q.id
-          AND m.item_id=q.item_id AND m.detail->>'developerId'=CAST(:account AS text)
+          AND m.item_id=q.item_id AND EXISTS(SELECT 1 FROM public.review_people(m.workspace_id,m.review_id) a WHERE a.account_id=:account)
         """;
 
     String WITHOUT_RESULT = """

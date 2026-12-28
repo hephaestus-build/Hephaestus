@@ -77,6 +77,7 @@ import tools.jackson.databind.ObjectMapper;
     "result_mark",
     "review_item_copied_identity",
     "review_item",
+    "review_person",
     "problem",
     "problem_lineage",
     "result",
@@ -326,6 +327,16 @@ public class PracticesPersonDataCatalog
                         new JdbcPersonDataStore(
                                 jdbc,
                                 mapper,
+                                "review_person",
+                                "review_person",
+                                "t.account_id=:account",
+                                "workspace_id,review_id,account_id,role",
+                                "workspace_id,review_id,account_id,role",
+                                "",
+                                -174),
+                        new JdbcPersonDataStore(
+                                jdbc,
+                                mapper,
                                 "practice_version",
                                 "practice_version",
                                 "t.created_by_account_id=:account",
@@ -345,7 +356,7 @@ public class PracticesPersonDataCatalog
                                 "review",
                                 "t.origin='TRIAL' AND t.report IS NOT NULL AND EXISTS(SELECT 1 FROM review_item m WHERE"
                                         + " m.workspace_id=t.workspace_id AND m.review_id=t.id"
-                                        + " AND (m.detail->>'developerId'=CAST(:account AS text) OR "
+                                        + " AND (EXISTS(SELECT 1 FROM review_person rp WHERE rp.workspace_id=m.workspace_id AND rp.review_id=m.review_id AND rp.account_id=:account) OR "
                                         + NAMED_THE_PERSON + "))",
                                 "id,workspace_id,status,created_at,completed_at",
                                 "id,workspace_id",
@@ -521,7 +532,9 @@ public class PracticesPersonDataCatalog
                                 mapper,
                                 bindings,
                                 "review_item",
+                                "review_person",
                                 "review_item",
+                                "review_person",
                                 "t." + OF_PRIVATE_REVIEW + " OR t.result_id IN(" + RESULT_IDS
                                         + ") OR EXISTS(SELECT 1 FROM review_item m WHERE"
                                         + " (m.workspace_id,m.review_id,m.practice_id,m.item_id)="

@@ -167,7 +167,6 @@ final class McpTrialCodes {
     private static Step withholding(String code) {
         return switch (code) {
             case ReviewWithholdings.ROLE_UNAVAILABLE,
-                    ReviewWithholdings.ROLE_AMBIGUOUS,
                     ReviewWithholdings.BOT_AUTHOR,
                     ReviewWithholdings.BOT_REVIEWER,
                     ReviewWithholdings.OUTSIDE_REVIEW_SCOPE,

@@ -89,13 +89,7 @@ class ReviewClosure {
         if (review.getKind() != ReviewKind.ITEM) return;
         long workspace = review.getWorkspaceId();
         var id = review.getId();
-        var people = new TreeSet<Long>();
-        for (var member : memberships.findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(workspace, id)) {
-            if (member.leftOutAtSelection()) continue;
-            var detail = member.getDetail();
-            if (detail != null && detail.path("developerId").isIntegralNumber())
-                people.add(detail.path("developerId").asLong());
-        }
+        var people = new TreeSet<>(memberships.people(workspace, id));
         ended.reviewEnded(new ReviewEnded.End(
                 workspace,
                 id,

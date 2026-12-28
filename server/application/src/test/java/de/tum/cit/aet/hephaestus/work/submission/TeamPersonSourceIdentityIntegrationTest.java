@@ -253,7 +253,7 @@ class TeamPersonSourceIdentityIntegrationTest extends BaseIntegrationTest {
                 some.id(),
                 new ItemRef(id(course), 1L, new ItemKind(BOARD), item, null, null),
                 some.version(),
-                some.developerId(),
+                some.people(),
                 some.practiceSlug(),
                 some.practice());
         UUID restriction = restrict(linkSlackSubmitter());
