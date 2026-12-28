@@ -88,6 +88,7 @@ export const PROBLEMS: WireProblem[] = [
 /** Install base handlers first so each test can prepend its own overrides. */
 export function adminHandlers() {
 	return [
+		http.get("*/api/user/home/activity", () => HttpResponse.json({ hasNew: false })),
 		http.get("*/workspaces/:workspaceSlug/members/me", () =>
 			HttpResponse.json(ownMembership("ADMIN")),
 		),

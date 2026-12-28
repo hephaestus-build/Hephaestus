@@ -39,6 +39,15 @@ describe("practice review search", () => {
 		expect(feedbackSearchSchema.parse({ to: "2026-07-03" }).to).toBeUndefined();
 	});
 
+	it("preserves a work kind this client does not recognize", () => {
+		const itemKind = "research.protocol";
+		const search = resultsSearchSchema.parse({ itemKind });
+
+		expect(resultsQuery(search, 25).itemKind).toBe(itemKind);
+		expect(carriedScope(search)).toStrictEqual({ itemKind });
+		expect(clearedScopeFilters()).toHaveProperty("itemKind", undefined);
+	});
+
 	it("uses an inclusive day start and exclusive next-day end", () => {
 		const search = feedbackSearchSchema.parse({ from: "2026-07-01", to: "2026-07-03" });
 		const query = feedbackQuery(search, 25);
