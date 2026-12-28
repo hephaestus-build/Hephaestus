@@ -14908,6 +14908,7 @@ paths:
       - mcp-client-grant
   /workspaces/{workspaceSlug}/members:
     get:
+      description: The list of members is for workspace admins.
       operationId: listMemberships
       parameters:
       - description: Workspace slug
