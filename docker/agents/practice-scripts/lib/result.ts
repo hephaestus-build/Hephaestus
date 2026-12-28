@@ -4,7 +4,7 @@ import { z } from "zod";
 const words = z.string().trim().min(1);
 
 /**
- * A place in the captured work. A model sees only the input: it may omit the line and cannot say `changed`. The server
+ * A place in the captured work. A model sees only the input: it may omit the line and cannot say `added`. The server
  * looks for the quote, and `agent()` returns the server's place. In any schema, an object with a `path` and a `quote` is
  * evidence. The object is not strict, because a place of the server comes back in a result; the server asks again.
  */
@@ -18,8 +18,8 @@ export const evidence = z
 	.transform((place) => ({
 		...place,
 		line: place.line ?? 1,
-		/** The change adds or removes a line of the quote. Only the server sets it. */
-		changed: false as boolean,
+		/** The change adds a line of the quote. Only the server sets it. */
+		added: false as boolean,
 	}));
 export type Evidence = z.infer<typeof evidence>;
 
@@ -40,7 +40,7 @@ export const problem = z.strictObject({
 		),
 	missing: words
 		.optional()
-		.describe("What is not there, if the problem is that something is missing"),
+		.describe("What is not there, if the problem is that something is missing. Always name it here then"),
 });
 export type Problem = z.infer<typeof problem>;
 
