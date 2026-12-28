@@ -3,6 +3,7 @@ import { useState } from "react";
 import { cn } from "cn";
 
 import type { TimeBucketSize } from "@/api/types.gen";
+import { Slider, SliderControl, SliderThumb, SliderTrack } from "@/components/ui/slider";
 import { useNow } from "@/hooks/use-now";
 import { formatUtcShortDay } from "@/lib/dates";
 
@@ -26,6 +27,7 @@ export interface BucketBarsProps {
 	fill: string;
 	/** The aligned preceding counts, when both windows have comparable buckets. */
 	previous?: readonly (number | null)[];
+	showAxis?: boolean;
 	selected?: number;
 	onSelect?: (start: number) => void;
 }
@@ -42,6 +44,7 @@ export function BucketBars({
 	name,
 	fill,
 	previous,
+	showAxis = true,
 	selected,
 	onSelect,
 	withheldLabel = "Count withheld",
@@ -64,84 +67,122 @@ export function BucketBars({
 		const end = new Date(span.to.getTime() - 1);
 		lastDay = formatUtcShortDay(end);
 	}
-	return (
-		<div aria-hidden className="space-y-1">
-			<div
-				data-slot="chart"
-				className="relative flex h-16 px-1 pt-4"
-				onPointerLeave={() => setHovered(undefined)}
-			>
-				{rows.map(({ start, count }, index) => {
-					const prior = previous?.[index];
-					return (
-						<div
-							key={start}
-							className={cn(
-								"flex min-w-0 flex-1 items-end justify-center",
-								onSelect && "cursor-pointer",
-							)}
-							onPointerEnter={() => setHovered(start)}
-							onPointerUp={onSelect && (() => onSelect(start))}
-						>
-							<div
-								data-slot={count === null ? undefined : "bucket-track"}
-								className={cn(
-									"relative h-full w-4/5 max-w-6 rounded-t",
-									count !== null && "bg-muted",
-								)}
-							>
-								{count !== null && (
-									<div
-										className={cn(
-											"absolute bottom-0 left-0 h-(--bar-height) rounded-t bg-(--bar-color)",
-											previous === undefined ? "w-full" : "w-1/2",
-										)}
-										style={{
-											"--bar-height": height(count),
-											"--bar-color": start === selected ? "var(--color-foreground)" : fill,
-										}}
-									>
-										{index === peakAt && (
-											<span
-												data-slot="peak-label"
-												className="absolute bottom-full left-1/2 -translate-x-1/2 text-xs font-medium whitespace-nowrap text-foreground tabular-nums"
-											>
-												{count}
-											</span>
-										)}
-									</div>
-								)}
-								{prior != null && prior > 0 && (
-									<div
-										className="absolute right-0 bottom-0 h-(--bar-height) w-1/2 rounded-t border border-muted-foreground"
-										style={{ "--bar-height": height(prior) }}
-									/>
-								)}
-							</div>
-						</div>
-					);
-				})}
-				{detail !== undefined && (
+	const chart = (
+		<div
+			aria-hidden
+			data-slot="chart"
+			className="relative flex h-16 w-full pt-4"
+			onPointerLeave={() => setHovered(undefined)}
+		>
+			{rows.map(({ start, count }, index) => {
+				const prior = previous?.[index];
+				return (
 					<div
-						className="pointer-events-none absolute bottom-4 left-(--tooltip-left) z-10 grid w-max max-w-full -translate-x-1/2 gap-0.5 rounded-lg border bg-background px-2.5 py-1.5 text-xs shadow-lg"
-						style={{
-							"--tooltip-left": `clamp(min(5rem, 50%), ${((shown + 0.5) / rows.length) * 100}%, max(calc(100% - 5rem), 50%))`,
-						}}
+						key={start}
+						className="flex min-w-0 flex-1 items-end justify-center"
+						onPointerEnter={() => setHovered(start)}
 					>
-						<span className="text-sm font-semibold tabular-nums">
-							{detail.count ?? withheldLabel}
-						</span>
-						<span className="text-muted-foreground">
-							{name} · {utcBucketLabel(new Date(detail.start), bucket, span)}
-						</span>
-						{earlier != null && (
-							<span className="text-muted-foreground">Previous period: {earlier}</span>
-						)}
+						<div
+							data-slot={count === null ? undefined : "bucket-track"}
+							className={cn(
+								"relative h-full w-4/5 max-w-6 rounded-t-sm",
+								start === selected && "ring-1 ring-foreground ring-inset",
+								count !== null && "bg-muted",
+							)}
+						>
+							{count !== null && (
+								<div
+									className="absolute bottom-0 left-0 h-(--bar-height) w-full rounded-t-sm bg-(--bar-color) motion-safe:transition-colors motion-safe:duration-150"
+									style={{
+										"--bar-height": height(count),
+										"--bar-color": start === selected ? "var(--color-foreground)" : fill,
+									}}
+								/>
+							)}
+							{prior != null && prior > 0 && (
+								<div
+									data-slot="previous-count"
+									className={cn(
+										"absolute bottom-(--bar-height) left-0 h-px w-full bg-muted-foreground/70 ring-1 ring-background/70",
+										start !== selected && "max-sm:hidden",
+									)}
+									style={{ "--bar-height": height(prior) }}
+								/>
+							)}
+						</div>
 					</div>
-				)}
-			</div>
-			{first !== undefined && (
-				<div className="flex justify-between text-xs text-muted-foreground">
+				);
+			})}
+			{peakAt !== undefined && peak > 0 && (
+				<span
+					data-slot="peak-label"
+					className="pointer-events-none absolute top-0 left-(--peak-left) -translate-x-1/2 text-xs font-medium whitespace-nowrap text-foreground tabular-nums"
+					style={{
+						"--peak-left": `clamp(2ch, ${((peakAt + 0.5) / rows.length) * 100}%, 100% - 2ch)`,
+					}}
+				>
+					{peak}
+				</span>
+			)}
+			{detail !== undefined && (
+				<div
+					className="pointer-events-none absolute bottom-full left-(--tooltip-left) z-10 grid w-max max-w-full -translate-x-1/2 gap-0.5 rounded-lg border bg-background px-2.5 py-1.5 text-xs shadow-lg"
+					style={{
+						"--tooltip-left": `clamp(min(7rem, 50%), ${((shown + 0.5) / rows.length) * 100}%, max(calc(100% - 7rem), 50%))`,
+					}}
+				>
+					<span className="text-sm font-semibold tabular-nums">
+						{detail.count ?? withheldLabel}
+					</span>
+					<span className="text-muted-foreground">
+						{name} · {utcBucketLabel(new Date(detail.start), bucket, span)}
+					</span>
+					{earlier != null && (
+						<span className="text-muted-foreground">Previous period: {earlier}</span>
+					)}
+				</div>
+			)}
+		</div>
+	);
+	const position = rows.findIndex(({ start }) => start === selected);
+	return (
+		<div className="min-w-0 space-y-1 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-4 has-[:focus-visible]:outline-ring">
+			{onSelect && position !== -1 && rows.length > 1 ? (
+				<Slider<number>
+					min={0}
+					max={rows.length - 1}
+					value={position}
+					thumbAlignment="center"
+					format={(index) => {
+						const row = rows[index];
+						return row
+							? `${utcBucketLabel(new Date(row.start), bucket, span)}, ${name} ${row.count ?? withheldLabel}`
+							: "";
+					}}
+					onValueChange={(index) => {
+						const row = rows[index];
+						if (row) {
+							onSelect(row.start);
+						}
+					}}
+				>
+					<SliderControl className="relative h-16 pointer-coarse:data-horizontal:h-16">
+						{chart}
+						<div
+							className="pointer-events-none absolute inset-x-(--inset) opacity-0"
+							style={{ "--inset": `${50 / rows.length}%` }}
+						>
+							<SliderTrack>
+								<SliderThumb aria-label={`Date for ${name.toLowerCase()}`} />
+							</SliderTrack>
+						</div>
+					</SliderControl>
+				</Slider>
+			) : (
+				chart
+			)}
+			{showAxis && first !== undefined && (
+				<div aria-hidden className="flex justify-between text-xs text-muted-foreground">
 					<span>{utcStartLabel(new Date(first.start), bucket, nowMs)}</span>
 					<span>UTC {bucket.toLowerCase()}s</span>
 					<span>{lastDay}</span>

@@ -1,4 +1,4 @@
-import { expect } from "storybook/test";
+import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { expectNoPageOverflow } from "@/stories/reflow";
@@ -40,6 +40,32 @@ export const WithheldCount = meta.story({
 	args: { rows: days([3, 5, 0, 9, null, 8, 2]) },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Gaps: Count withheld")).toBeVisible();
+	},
+});
+
+export const CompareDays = meta.story({
+	args: {
+		previous: [2, 4, 0, 3, 7, 9, 10],
+		selected: Date.UTC(2025, 5, 1),
+		onSelect: fn(),
+		rows: days([1250, 7, 0, 3, 5, null, 2]),
+	},
+	globals: { viewport: { value: "reflow" } },
+	play: async ({ canvas, canvasElement, args, userEvent }) => {
+		await userEvent.tab();
+		const slider = canvas.getByRole("slider", { name: "Date for reviews" });
+		await expect(slider).toHaveFocus();
+		await userEvent.keyboard("{ArrowRight}");
+		await expect(args.onSelect).toHaveBeenCalledWith(Date.UTC(2025, 5, 2));
+		const marks = canvasElement.querySelectorAll('[data-slot="previous-count"]');
+		if (window.innerWidth < 640) {
+			await expect([...marks].filter((mark) => mark.checkVisibility())).toHaveLength(1);
+		}
+		const peak = canvas.getByText("1250");
+		await expect(peak.getBoundingClientRect().height).toBeLessThanOrEqual(
+			Number.parseFloat(getComputedStyle(peak).lineHeight),
+		);
+		await expectNoPageOverflow();
 	},
 });
 
