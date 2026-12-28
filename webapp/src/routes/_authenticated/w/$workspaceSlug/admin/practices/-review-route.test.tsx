@@ -739,32 +739,14 @@ describe("review route", () => {
 		);
 	});
 
-	it("saves a group's choice about posting on the work with the mode it shows", async () => {
-		const bodies: SetFeedbackModeRequest[] = [];
-		const [hygiene] = fixture.groups;
-		assert(hygiene);
-		stubWorkspace([
-			http.patch<PathParams, SetFeedbackModeRequest>(
-				"*/workspaces/:workspaceSlug/practice-groups/:groupSlug/feedback-mode",
-				async ({ request }) => {
-					bodies.push(await request.json());
-					return HttpResponse.json(hygiene);
-				},
-			),
-		]);
-
+	it("keeps controls for posting on the work at the practice level", async () => {
+		stubWorkspace([]);
 		renderRouteAt("/w/acme/admin/practices/review");
-
-		await userEvent.click(
-			await screen.findByRole(
-				"switch",
-				{ name: "Post on the work for Hygiene" },
-				ROUTE_RENDER_WAIT,
-			),
-		);
-		await waitFor(() =>
-			expect(bodies).toStrictEqual([{ feedbackMode: "AUTOMATIC", workCopyEnabled: false }]),
-		);
+		const row = await openPractice("States the motivation");
+		expect(
+			within(row).getByRole("switch", { name: "Post on the work for States the motivation" }),
+		).not.toBeNull();
+		expect(screen.queryByRole("switch", { name: "Post on the work for Hygiene" })).toBeNull();
 	});
 
 	it("saves a selected scope with nobody in it as nobody, never as everyone", async () => {

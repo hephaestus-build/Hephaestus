@@ -1,6 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
-import { useState } from "react";
 
 import {
 	getPracticeDefinitionOptionsOptions,
@@ -63,7 +62,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/practices
 function AddPracticeRoute() {
 	const { workspaceSlug } = Route.useParams();
 	const navigate = Route.useNavigate();
-	const { detail } = Route.useSearch();
+	const { detail, write } = Route.useSearch();
 	const stack = parseDetailStack(detail, ["catalog-group", "catalog-practice", "practice"]);
 	const levels = useDetailStack();
 	const pathAt = levelPathAt(stack, {
@@ -71,16 +70,18 @@ function AddPracticeRoute() {
 		labelOf: (entry) => PRACTICE_SETUP_LEVEL_LABELS[entry.kind],
 	});
 	const path = { workspaceSlug };
-	const [mode, setMode] = useState<"catalog" | "write">("catalog");
+	const changeMode = (next: true | undefined) => {
+		void navigate({ search: { write: next }, replace: true });
+	};
 	const refresh = useRefreshPractices(workspaceSlug);
 	const catalog = useQuery({
 		...listAdoptablePracticesOptions({ path, ...inlinePasskey }),
 		select: parseAdoptablePractices,
-		enabled: mode === "catalog",
+		enabled: write !== true,
 	});
 	const options = useQuery({
 		...getPracticeDefinitionOptionsOptions({ path, ...inlinePasskey }),
-		enabled: mode === "write",
+		enabled: write === true,
 	});
 	const groups = useQuery({
 		...listPracticeGroupsOptions({ path, ...inlinePasskey }),
@@ -117,11 +118,11 @@ function AddPracticeRoute() {
 		onError: (error) =>
 			toast.error("We could not save the practice", { description: problemDetailOf(error) }),
 	});
-	const failed = (mode === "catalog" ? [catalog, groups] : [options, groups]).find(
+	const failed = (write === true ? [options, groups] : [catalog, groups]).find(
 		(query) => query.isError,
 	);
 	const retry = () => {
-		if (mode === "catalog") {
+		if (write !== true) {
 			void catalog.refetch();
 		} else {
 			void options.refetch();
@@ -143,14 +144,14 @@ function AddPracticeRoute() {
 				actions={
 					<>
 						<Button
-							variant={mode === "catalog" ? "default" : "outline"}
-							onClick={() => setMode("catalog")}
+							variant={write !== true ? "default" : "outline"}
+							onClick={() => changeMode(undefined)}
 						>
 							From the catalog
 						</Button>
 						<Button
-							variant={mode === "write" ? "default" : "outline"}
-							onClick={() => setMode("write")}
+							variant={write === true ? "default" : "outline"}
+							onClick={() => changeMode(true)}
 						>
 							Write a practice
 						</Button>
@@ -170,7 +171,7 @@ function AddPracticeRoute() {
 					/>
 				))}
 			{!failed &&
-				mode === "catalog" &&
+				write !== true &&
 				(catalog.data && groups.data ? (
 					<Section title="Practice catalog">
 						<WorkspaceAvailablePracticeList
@@ -200,7 +201,7 @@ function AddPracticeRoute() {
 				)}
 			</DetailDrawerStack>
 			{!failed &&
-				mode === "write" &&
+				write === true &&
 				(options.data && groups.data ? (
 					<WorkspacePracticeForm
 						mode="create"

@@ -123,7 +123,7 @@ const SIDEBAR_GROUPS: readonly Command["group"][] = ["Workspace", "Admin"];
 /** Setup and catalog updates open from Practices. The server opens on its Overview. */
 const ENTRY_OF: Partial<Record<string, string>> = {
 	"Manage practices": "Practices",
-	"Practice updates": "Practices",
+	"Catalog updates": "Practices",
 	"Create practice": "Practices",
 	"Instance administration": "Overview",
 };

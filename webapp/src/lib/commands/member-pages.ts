@@ -33,7 +33,11 @@ function sharedAdminPages(workspaceSlug: string) {
 			},
 			{
 				id: "create-practice",
-				link: linkOptions({ to: "/w/$workspaceSlug/practices/new", params }),
+				link: linkOptions({
+					to: "/w/$workspaceSlug/practices/new",
+					params,
+					search: { write: true },
+				}),
 				keywords: ["new practice", "add practice", "define a practice"],
 			},
 		],
