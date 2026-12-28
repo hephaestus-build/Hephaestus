@@ -48,8 +48,11 @@ import type { Json } from "./work/practice-scripts/lib/workflow.ts";
 const ANSWER = "answer";
 type Stream = AgentSession["agent"]["streamFunction"];
 
-function failure(message: string, reason: Failure["reason"] = "MODEL_FAILED") {
-	return new Error(message, { cause: { reason, message } satisfies Failure });
+class AgentRunError extends Error {
+	override name = "AgentRunError";
+	constructor(message: string, reason: Failure["reason"] = "MODEL_FAILED") {
+		super(message, { cause: { reason, message } satisfies Failure });
+	}
 }
 
 interface AgentOptions {
@@ -76,7 +79,7 @@ function modelConfiguration(folder: string, task: AgentTask): ProviderConfig {
 	// The capture names the strong model. It also serves quick calls until a workspace can set both.
 	const config = loadProviderConfig(folder);
 	if (config === null) {
-		throw failure("The review has no model");
+		throw new AgentRunError("The review has no model");
 	}
 	const efforts = { low: "LOW", medium: "MEDIUM", high: "HIGH" } as const;
 	return {
@@ -87,22 +90,39 @@ function modelConfiguration(folder: string, task: AgentTask): ProviderConfig {
 
 export function reviewAgent(options: AgentOptions): RunAgent {
 	const redact = reviewRedactor(options.gateway.headers);
-	const run: RunAgent = async (task) => {
-		task.signal.throwIfAborted();
-		const scratch = await mkdtemp(path.join(tmpdir(), "review-agent-"));
-		const cwd = path.join(scratch, "capture");
-		const outputs = new Set<string>();
+	return async (task) => {
 		try {
-			await mkdir(cwd);
-			return await runInView(task, scratch, cwd, outputs);
-		} finally {
-			await Promise.all([
-				rm(scratch, { recursive: true, force: true }),
-				...[...outputs].map(async (file) => rm(file, { force: true })),
-			]);
+			task.signal.throwIfAborted();
+			const scratch = await mkdtemp(path.join(tmpdir(), "review-agent-"));
+			const cwd = path.join(scratch, "capture");
+			const outputs = new Set<string>();
+			try {
+				await mkdir(cwd);
+				return await runInView(task, scratch, cwd, outputs);
+			} finally {
+				await Promise.allSettled([
+					rm(scratch, { recursive: true, force: true }),
+					...[...outputs].map(async (file) => rm(file, { force: true })),
+				]);
+			}
+		} catch (error) {
+			if (
+				error instanceof AttemptEndedError ||
+				error instanceof AwayError ||
+				error instanceof AgentRunError
+			) {
+				throw error;
+			}
+			if (task.signal.aborted) {
+				const reason: unknown = task.signal.reason;
+				if (reason instanceof AttemptEndedError || reason instanceof AwayError) {
+					throw reason;
+				}
+				throw new AgentRunError("The task stopped before the agent could answer", "TIME");
+			}
+			throw new AgentRunError("The agent could not complete its task");
 		}
 	};
-	return run;
 
 	async function runInView(task: AgentTask, scratch: string, cwd: string, outputs: Set<string>) {
 		const config = modelConfiguration(options.folder, task);
@@ -112,11 +132,11 @@ export function reviewAgent(options: AgentOptions): RunAgent {
 			allowModelNetwork: false,
 		});
 		if (!registerRunProvider(runtime, config, options.gateway)) {
-			throw failure("The review model could not be registered");
+			throw new AgentRunError("The review model could not be registered");
 		}
 		const model = runtime.getModel("hephaestus", config.modelId);
 		if (model === undefined || task.maxModelCalls < 1) {
-			throw failure("The agent cannot make a model call");
+			throw new AgentRunError("The agent cannot make a model call");
 		}
 
 		let calls = 0;
@@ -137,7 +157,7 @@ export function reviewAgent(options: AgentOptions): RunAgent {
 		const { schema } = task;
 		if (schema !== undefined) {
 			if (schema === null || typeof schema !== "object" || Array.isArray(schema)) {
-				throw failure("The answer tool needs a JSON Schema object");
+				throw new AgentRunError("The answer tool needs a JSON Schema object");
 			}
 			const prepare = answerArguments(schema);
 			const answerTool: ToolDefinition = {
@@ -161,7 +181,7 @@ export function reviewAgent(options: AgentOptions): RunAgent {
 					try {
 						result = await task.answer(answer);
 					} catch (error) {
-						stopped = error instanceof Error ? error : failure("The answer check stopped");
+						stopped = error instanceof Error ? error : new AgentRunError("The answer check stopped");
 						stop.abort(stopped);
 						throw new Error("The answer check stopped", { cause: error });
 					}
@@ -208,7 +228,7 @@ export function reviewAgent(options: AgentOptions): RunAgent {
 		session.agent.streamFunction = async (requestModel, context, request) => {
 			signal.throwIfAborted();
 			if (calls >= task.maxModelCalls) {
-				stopped = failure("The agent reached its model call limit without an answer");
+				stopped = new AgentRunError("The agent reached its model call limit without an answer");
 				throw stopped;
 			}
 			calls += 1;
@@ -277,7 +297,7 @@ export function reviewAgent(options: AgentOptions): RunAgent {
 							return output;
 						}
 						if (!away.signal.aborted && !problem.retry && code !== "CONTEXT_BUSY") {
-							throw failure("The provider could not answer this task");
+							throw new AgentRunError("The provider could not answer this task");
 						}
 					} catch (error) {
 						active.throwIfAborted();
@@ -293,7 +313,7 @@ export function reviewAgent(options: AgentOptions): RunAgent {
 					}
 				}
 			} catch (error) {
-				stopped = error instanceof Error ? error : failure("The provider request stopped");
+				stopped = error instanceof Error ? error : new AgentRunError("The provider request stopped");
 				throw stopped;
 			} finally {
 				clearTimeout(idle);
@@ -328,7 +348,7 @@ export function reviewAgent(options: AgentOptions): RunAgent {
 				return { answer: accepted.value, tokens };
 			}
 			if (schema !== undefined) {
-				throw failure("The agent ended without an accepted answer");
+				throw new AgentRunError("The agent ended without an accepted answer");
 			}
 			const answer =
 				session.messages
@@ -336,24 +356,15 @@ export function reviewAgent(options: AgentOptions): RunAgent {
 					?.content.flatMap((part) => (part.type === "text" ? [part.text] : []))
 					.join("\n") ?? "";
 			if (!answer.trim()) {
-				throw failure("The agent ended without a text answer");
+				throw new AgentRunError("The agent ended without a text answer");
 			}
 			if (Buffer.byteLength(answer) > options.answerBytes) {
-				throw failure("The answer is too large", "LIMIT");
+				throw new AgentRunError("The answer is too large", "LIMIT");
 			}
 			return { answer: redact(answer), tokens };
-		} catch (error) {
-			if (stopped instanceof AttemptEndedError || stopped instanceof AwayError) {
-				throw stopped;
-			}
-			task.signal.throwIfAborted();
-			if (error instanceof Error && error.cause !== undefined) {
-				throw error;
-			}
-			throw failure("The agent could not complete its task");
 		} finally {
 			signal.removeEventListener("abort", abort);
-			await session.abort();
+			await abortSession();
 			session.dispose();
 		}
 	}
