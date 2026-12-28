@@ -1445,6 +1445,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "PATCH /workspaces/{workspaceSlug}/practices/feedback-modes",
+		"access": "internal"
+	},
+	{
 		"operation": "PATCH /workspaces/{workspaceSlug}/practices/review-batches/{batchId}/status",
 		"access": "internal"
 	},
