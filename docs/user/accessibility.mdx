@@ -1,64 +1,48 @@
 ---
 title: Accessibility statement
-description: The accessibility status, evaluation results, known limitations, and support channels for Hephaestus.
+description: How to report a barrier in the Hephaestus web app, what the accessibility audit checked and where gaps remain.
 page_type: reference
 ---
 
-**Last reviewed: 3 October 2026**
+If you cannot use part of the Hephaestus web app, you can [report a barrier on GitHub](https://github.com/hephaestus-build/Hephaestus/issues/new?template=bug.yml).
+For help with your instance or an alternative way to complete a task, contact your operator.
 
-This statement explains which accessibility checks are complete, which limitations remain, and how to report a barrier.
-Hephaestus aims to support people who use a keyboard, magnify content, use speech input, or use a screen reader.
+## Report a barrier
 
-## Conformance status
+GitHub reports are public.
+Keep personal details and private workspace data out of the report, including any screenshots.
 
-We have not established that the Hephaestus web application conforms to [WCAG 2.2 Level AA](https://www.w3.org/TR/WCAG22/).
-We do not claim conformance.
+1. Under **What happened?**, describe what you tried to do and what stopped you.
+2. Under **How can we reproduce it?**, name the page and list the steps.
+3. Under **Environment**, include your browser, its version and any assistive technology you used.
 
-The evaluation is partial.
-Automated checks are complete for each page.
-Keyboard checks are complete for the admin pages.
-Nobody has run the application with a screen reader.
-The results below therefore say nothing about how NVDA or VoiceOver read it.
-AA conformance requires full pages and complete processes to meet the applicable success criteria.
+## Accessibility status
 
-This statement covers the Hephaestus single-page application, including how it shows imported content.
-It does not cover linked external sites or identity-provider pages.
+Hephaestus has not established conformance with [WCAG 2.2 Level AA](https://www.w3.org/TR/WCAG22/).
+The [October 3, 2026 audit](../contributor/accessibility-audit-record-2026-10-03) covered the web app as it was on that date.
+It did not cover later changes, external sites or your sign-in provider’s pages.
 
-## What we evaluated
+## Known barriers
 
-On 3 October 2026, we evaluated all 51 application pages:
+- Some forms left a button disabled without saying which required field was empty. The Tab key skipped the button.
+- You could not reach the environment label’s tooltip by keyboard. The label itself showed the same information.
+- Imported text from GitHub, GitLab, Slack and Outline can have its own barriers. The audit did not check that content.
 
-- Automated checks used axe-core 4.13.0 in light and dark color schemes on Linux. Browsers were Chromium 153, Firefox 155, and WebKit 26.6. Every page passes.
-- Keyboard checks on the admin pages examined Tab order, visible focus on each control, and focus traps. Each checked page passes. Using only a keyboard, we signed in and accepted the terms. We also created and deleted a practice group and sent an idea to instance admins.
-- Layout checks examined horizontal scroll at 320 and 640 pixels wide. These widths correspond to 400% and 200% zoom on a 1280-pixel window. We visually checked a sample of pages at WCAG 2.2 text spacing. We also checked for continuous motion.
+## What the audit checked
 
-The evaluation found and fixed sixteen barriers.
-These included pages without their own titles, a skip link hidden behind the sidebar, menu items without screen-reader menu semantics, and continuous animation.
-The [audit record](/contributor/accessibility-audit-record-2026-10-03) lists each barrier and its fix.
+Scripts checked 51 pages on Linux in Chromium 153, Firefox 155 and WebKit 26.6.
+The [audit record](../contributor/accessibility-audit-record-2026-10-03#findings) describes 16 barriers and their fixes, including a hidden skip link and missing page titles.
 
-## Known limitations
+- Automated checks covered both color schemes with axe-core 4.13.0, page titles, continuous motion and layouts at 320 and 640 pixels.
+- Keyboard checks covered Tab order, visible focus and focus traps. The signed-in checks used an admin account.
+- Three tasks passed by keyboard in all three browsers. The scripts signed in locally and accepted the terms. They created and deleted a practice group. They also sent an idea to instance admins.
 
-- Screen readers are untested. Nobody ran NVDA with Firefox or VoiceOver with Safari on any page or process. Barriers that affect only screen-reader users may remain. After you follow a link, the application announces the new page title. We have not confirmed how screen readers voice it.
-- Safari on macOS is untested with any assistive technology. WebKit passes the same checks on Linux, but that is not the same as testing Safari.
-- Pages with real data are only partly evaluated. The evaluated installation had no synced work, reviews, or language-model provider. Component tests used sample data for feedback, review observations, activity, usage charts, and audit entries. We did not check these pages or conversations in a live installation.
-- We checked Tab order only as an instance admin. Workspace member pages pass automated checks, but we have not checked them by keyboard.
-- We did not test recovery from failed requests in any process. Nobody forced a request to fail to check what the page tells you.
-- Some processes are untested with a keyboard or screen reader. These include workspace creation from a provider, feedback responses on work, conversations, and account deletion. GitHub or GitLab sign-in leaves the application. That handoff is also untested.
-- Some forms keep a button disabled until a required field has a value. They do not say which field is missing.
-- Imported GitHub, GitLab, Slack, and Outline titles and text retain their source accessibility. We do not check them.
+## What the audit did not check
 
-## Review
+- Screen readers, including NVDA with Firefox and VoiceOver with Safari. How they announce page changes remains unconfirmed.
+- Safari on macOS, keyboard navigation as a regular member and recovery after a failed request.
+- Sign-in through GitHub or GitLab, workspace creation through a provider, responses to feedback, conversations and account deletion.
 
-We reviewed this statement on 3 October 2026 from the [audit record of that date](/contributor/accessibility-audit-record-2026-10-03).
-The next review follows the first screen-reader evaluation.
-Until then, the conformance status above stays unchanged.
-The [audit plan](/contributor/accessibility-audit-plan) describes the evaluation procedure.
-
-## Feedback and contact
-
-If an accessibility problem stops you from using Hephaestus:
-
-1. Open an [accessibility issue](https://github.com/hephaestus-build/Hephaestus/issues/new?template=bug.yml).
-2. Under **What happened?**, describe the page and what you tried to do.
-3. Under **Environment**, enter your browser, its version, and your assistive technology.
-4. Do not include private workspace data in a public report.
+The test instance had no synced work, practice reviews or AI provider.
+Some component tests used sample data.
+The [audit plan](../contributor/accessibility-audit-plan) describes the checks for a full evaluation.

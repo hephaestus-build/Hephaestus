@@ -93,7 +93,7 @@ See [who can see what](./docs/user/privacy.mdx#who-can-see-what).
   [First steps](https://docs.hephaestus.build/admin/first-steps) takes you from a login provider and the first admin to the first practice review.
   [Install on one host (k3s)](https://docs.hephaestus.build/admin/k3s) and the [Helm chart guide](https://docs.hephaestus.build/admin/kubernetes) cover the installation.
 - **Researchers:** Hephaestus is the research platform for a study at TUM.
-  [Project origins](#project-origins) says what is studied and what is not evidence yet.
+  [The research behind Hephaestus](https://docs.hephaestus.build/next/user/research) describes the study and the choice to take part.
 
 ## What connects today
 
@@ -141,7 +141,8 @@ See [who can see what](./docs/user/privacy.mdx#who-can-see-what).
 - Ask usage and installation questions in [Support](https://github.com/hephaestus-build/Hephaestus/discussions/categories/support).
 - Propose a change in [Ideas](https://github.com/hephaestus-build/Hephaestus/discussions/categories/ideas).
   A discussion can explore a proposal before it becomes selected work.
-- Report reproducible bugs in [GitHub Issues](https://github.com/hephaestus-build/Hephaestus/issues).
+- [Report a bug](https://github.com/hephaestus-build/Hephaestus/issues/new?template=bug.yml) or [an accessibility barrier](https://docs.hephaestus.build/user/accessibility).
+- For a personal data request, use the privacy contact in **Privacy** on your instance. Keep personal data out of public issues.
 - Report security vulnerabilities privately as described in [SECURITY.md](./SECURITY.md).
 
 ## Contributing
@@ -154,15 +155,11 @@ The [Code of Conduct](./CODE_OF_CONDUCT.md) governs participation in the project
 
 ## Project origins
 
-Developed at the Technical University of Munich.
-There, Hephaestus is the research platform for a study of whether and how AI-generated feedback improves how developers apply engineering practices.
-No study results are published yet, and Hephaestus makes no claim that it improves learning.
-The [Applied Education Technologies](https://aet.cit.tum.de/) group maintains it under the [MIT license](./LICENSE).
+The [Applied Education Technologies](https://aet.cit.tum.de/) research group at the Technical University of Munich maintains Hephaestus under the [MIT license](./LICENSE).
+Felix T.J. Dietrich leads the project.
+Prof. Dr. Stephan Krusche leads the research group and guides the project.
+[About Hephaestus](https://hephaestus.build/about) introduces the contributors.
 To cite Hephaestus, use [CITATION.cff](./CITATION.cff).
-
-Its name comes from the Greek god of the forge.
-In Plato's myth, someone stole the god's craft from his workshop and gave it to people.
-This let them make things for themselves.
 
 <p align="center">
   <strong>Developed by</strong><br><br>
@@ -179,5 +176,5 @@ This let them make things for themselves.
     <img alt="Technical University of Munich" align="middle" hspace="12" src="./webapp/public/brand/tum-logo.svg#gh-light-mode-only" height="56">
   </a>
   <br>
-  <sub><a href="https://aet.cit.tum.de/">Research Group for Applied Education Technologies</a> · <a href="https://www.tum.de/en/">Technical University of Munich</a></sub>
+  <sub><a href="https://aet.cit.tum.de/">Applied Education Technologies</a> · <a href="https://www.tum.de/en/">Technical University of Munich</a></sub>
 </p>

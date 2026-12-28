@@ -9,6 +9,7 @@
 		"getting-started",
 		"practice-feedback-example",
 		"privacy",
+		"[Accessibility](/user/accessibility)",
 		"---Using Hephaestus---",
 		"ai-code-review",
 		"practice-profile",
@@ -34,7 +35,6 @@
 		"practice-reviews",
 		"repository-reviews",
 		"ai-models",
-		"publish-public-activity",
-		"[Accessibility](/user/accessibility)"
+		"publish-public-activity"
 	]
 }
