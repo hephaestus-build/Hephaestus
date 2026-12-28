@@ -16,6 +16,7 @@ import {
 	reviewLevel,
 } from "@/areas/reviews/admin/practice-reviews/review-levels";
 import { ReviewActions } from "@/areas/reviews/admin/practice-reviews/ReviewActions";
+import { ReviewCalls } from "@/areas/reviews/admin/practice-reviews/ReviewCalls";
 import {
 	ReviewHistory,
 	ReviewTechnicalDetails,
@@ -24,6 +25,7 @@ import { ReviewSteps } from "@/areas/reviews/admin/practice-reviews/ReviewSteps"
 import { useRequestPracticeReview } from "@/areas/reviews/hooks/use-request-practice-review";
 import { ReviewRequestedNotice } from "@/areas/reviews/practice-trace/ReviewRequestedNotice";
 import {
+	caseCalls,
 	caseContext,
 	caseResults,
 	ownCaseResults,
@@ -118,7 +120,8 @@ function ReviewRoute() {
 	const visibleStaff = staff && detail?.contentState === "SHOWN" ? detail : undefined;
 	const technicalReview = visibleStaff?.audience.kind === "PERSONAL" ? undefined : visibleStaff;
 	const trace = reads.trace?.status === "ready" ? reads.trace.data.content : undefined;
-	const context = caseContext(own ?? trace);
+	const staffContext = caseContext(trace);
+	const context = own === undefined ? staffContext : caseContext(own);
 	const needsPasskey =
 		admin && reads.admin.status === "error" && isProblemType(reads.admin.error, "passkey-required");
 	const item = own?.item ?? (detail?.contentState === "SHOWN" ? detail.item : undefined);
@@ -205,7 +208,7 @@ function ReviewRoute() {
 					review={technicalReview}
 					reads={reads}
 					stepId={step}
-					context={context}
+					context={staffContext}
 				/>
 			}
 			feedback={<CaseFeedback path={path} own={own} item={item} trace={trace ?? undefined} />}
@@ -316,10 +319,16 @@ function AdminTrace({
 	context: ReviewCaseContext | undefined;
 }) {
 	const { steps, trace } = reads;
+	const content = trace?.status === "ready" ? trace.data.content : undefined;
+	const calls = caseCalls(content);
+	const setSearch = useSearchState();
 	const focused =
-		steps?.status === "ready" && steps.data.contentState === "SHOWN"
+		calls === undefined && steps?.status === "ready" && steps.data.contentState === "SHOWN"
 			? steps.data.steps.find(({ id }) => id === stepId)
 			: undefined;
+	const related = (call: string) => (
+		<CallEvidenceLinks call={call} review={review} content={content} context={context} />
+	);
 	return (
 		<>
 			<Section
@@ -335,58 +344,51 @@ function AdminTrace({
 				}
 			>
 				<ReviewLineageRead workspaceSlug={path.workspaceSlug} review={review} />
+				{calls !== undefined && (
+					<ReviewCalls
+						state={{ status: "ready", calls }}
+						detail={{
+							selected: stepId,
+							onSelect: (id) => void setSearch((previous) => ({ ...previous, step: id })),
+							renderRelated: related,
+						}}
+					/>
+				)}
 				{focused !== undefined && (
 					<Section level={3} title={focused.label ?? focused.practice?.name ?? focused.name}>
 						<TraceEntryRead path={{ ...path, stepId: focused.id }} />
-						{Object.entries(context?.results ?? {}).flatMap(
-							([resultId, evidence]) =>
-								evidence.evidence
-									?.filter(({ call }) => call === focused.id)
-									.map((place) => (
-										<p key={resultId + (place.id ?? place.path)}>
-											<InlineLink
-												render={
-													<Link
-														to="."
-														resetScroll
-														search={{ view: "evidence", result: resultId, quote: place.id }}
-													/>
-												}
-											>
-												{place.label ?? place.path}
-											</InlineLink>
-										</p>
-									)) ?? [],
-						)}
+						{related(focused.id)}
 					</Section>
 				)}
-				<Collapsible>
-					<CollapsibleSummary>Workflow log</CollapsibleSummary>
-					<CollapsibleContent className="space-y-4">
-						{steps?.status === "loading" && (
-							<Skeleton
-								aria-busy="true"
-								aria-label="Loading workflow log"
-								className="h-28 w-full"
-							/>
-						)}
-						{steps?.status === "ready" && steps.data.contentState === "SHOWN" && (
-							<ReviewSteps
-								state={{ status: "ready", steps: steps.data.steps }}
-								renderDetail={(step) => <TraceEntryRead path={{ ...path, stepId: step.id }} />}
-							/>
-						)}
-						{steps?.status === "ready" &&
-							steps.data.contentState === "SHOWN" &&
-							steps.data.steps.length === 0 && <p>No steps were recorded.</p>}
-						{steps?.status === "ready" && steps.data.contentState !== "SHOWN" && (
-							<p>{withheldContentWords(steps.data.contentState)}</p>
-						)}
-						{steps?.status === "error" && problemStatusOf(steps.error) !== 404 && (
-							<QueryErrorAlert {...steps} title="We could not load the workflow log" />
-						)}
-					</CollapsibleContent>
-				</Collapsible>
+				{calls === undefined && (
+					<Collapsible>
+						<CollapsibleSummary>Workflow log</CollapsibleSummary>
+						<CollapsibleContent className="space-y-4">
+							{steps?.status === "loading" && (
+								<Skeleton
+									aria-busy="true"
+									aria-label="Loading workflow log"
+									className="h-28 w-full"
+								/>
+							)}
+							{steps?.status === "ready" && steps.data.contentState === "SHOWN" && (
+								<ReviewSteps
+									state={{ status: "ready", steps: steps.data.steps }}
+									renderDetail={(step) => <TraceEntryRead path={{ ...path, stepId: step.id }} />}
+								/>
+							)}
+							{steps?.status === "ready" &&
+								steps.data.contentState === "SHOWN" &&
+								steps.data.steps.length === 0 && <p>No steps were recorded.</p>}
+							{steps?.status === "ready" && steps.data.contentState !== "SHOWN" && (
+								<p>{withheldContentWords(steps.data.contentState)}</p>
+							)}
+							{steps?.status === "error" && problemStatusOf(steps.error) !== 404 && (
+								<QueryErrorAlert {...steps} title="We could not load the workflow log" />
+							)}
+						</CollapsibleContent>
+					</Collapsible>
+				)}
 				{trace?.status === "error" && problemStatusOf(trace.error) !== 404 && (
 					<QueryErrorAlert {...trace} title="We could not load the results" />
 				)}
@@ -402,6 +404,49 @@ function AdminTrace({
 				}
 			/>
 		</>
+	);
+}
+
+function CallEvidenceLinks({
+	call,
+	review,
+	content,
+	context,
+}: {
+	call: string;
+	review: ReviewDetail;
+	content: ReviewTraceContent | null | undefined;
+	context: ReviewCaseContext | undefined;
+}) {
+	const links = caseResults(review.practices, content?.results.shown ?? [], context).flatMap(
+		(result) =>
+			(result.context?.places ?? [])
+				.filter((place) => place.call === call && place.id !== undefined)
+				.map((place) => ({ result, place })),
+	);
+	if (links.length === 0) {
+		return null;
+	}
+	return (
+		<Section level={4} title="Evidence from this call">
+			<ul className="space-y-1">
+				{links.map(({ result, place }) => (
+					<li key={`${result.id}:${place.id}`}>
+						<InlineLink
+							render={
+								<Link
+									to="."
+									resetScroll
+									search={{ view: "evidence", result: result.id, quote: place.id }}
+								/>
+							}
+						>
+							{place.label ?? place.path}
+						</InlineLink>
+					</li>
+				))}
+			</ul>
+		</Section>
 	);
 }
 

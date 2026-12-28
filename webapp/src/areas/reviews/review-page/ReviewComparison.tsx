@@ -60,9 +60,11 @@ export function ReviewComparison({
 										<span className="block text-muted-foreground">{row.subject}</span>
 									)}
 								</TableHead>
-								<TableCell>{outcome(row.before)}</TableCell>
-								<TableCell>{outcome(row.after)}</TableCell>
-								<TableCell>{changeLabel(row.before, row.after)}</TableCell>
+								<TableCell>{outcome(row.before, row.unpaired)}</TableCell>
+								<TableCell>{outcome(row.after, row.unpaired)}</TableCell>
+								<TableCell>
+									{row.unpaired ? "Results cannot be paired" : changeLabel(row.before, row.after)}
+								</TableCell>
 							</TableRow>
 						))}
 					</TableBody>
@@ -79,12 +81,11 @@ export function ReviewComparison({
 	);
 }
 
-function outcome(result: CaseResultSummary | undefined) {
-	return result === undefined ? (
-		"No result"
-	) : (
-		<StatusBadge def={definitionFor(OUTCOME_DEFS, result.outcome)} />
-	);
+function outcome(result: CaseResultSummary | undefined, unpaired: boolean) {
+	if (result === undefined) {
+		return unpaired ? "—" : "No result";
+	}
+	return <StatusBadge def={definitionFor(OUTCOME_DEFS, result.outcome)} />;
 }
 
 function changeLabel(before: CaseResultSummary | undefined, after: CaseResultSummary | undefined) {
@@ -110,8 +111,8 @@ function compareResults(before: CaseResultSummary[], after: CaseResultSummary[])
 		const current = next.get(key) ?? [];
 		if (previous.length > 1 || current.length > 1) {
 			return [
-				...previous.map((entry) => comparisonRow(entry.id, entry, undefined)),
-				...current.map((entry) => comparisonRow(entry.id, undefined, entry)),
+				...previous.map((entry) => comparisonRow(entry.id, entry, undefined, true)),
+				...current.map((entry) => comparisonRow(entry.id, undefined, entry, true)),
 			];
 		}
 		return [comparisonRow(key, previous[0], current[0])];
@@ -133,6 +134,7 @@ function comparisonRow(
 	key: string,
 	before: CaseResultSummary | undefined,
 	after: CaseResultSummary | undefined,
+	unpaired = false,
 ) {
 	const displayed = after ?? before;
 	return {
@@ -141,6 +143,7 @@ function comparisonRow(
 		subject: displayed?.context?.subject?.name,
 		before,
 		after,
+		unpaired,
 	};
 }
 

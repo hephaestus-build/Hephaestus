@@ -112,7 +112,6 @@ function FeedbackCards({
 	);
 	return (
 		<div className="space-y-5">
-			{delivery !== undefined && pieces.length === 0 && <p>{delivery}</p>}
 			{pieces.length > 0 && (
 				<ul aria-label="Feedback on the work" className="space-y-3">
 					{pieces.map((piece) => {
@@ -179,28 +178,28 @@ function FeedbackCards({
 			{remaining.length > 0 && (
 				<section aria-label="Results without feedback on the work" className="space-y-2">
 					<h3 className="font-semibold">Results without feedback on the work</h3>
+					{pieces.length === 0 && delivery !== undefined && <p>{delivery}</p>}
 					<ul className="divide-y rounded-md border">
-						{remaining.map((result) => (
-							<li className="space-y-1 p-3" key={result.id}>
-								<FeedbackResult
-									path={path}
-									result={result}
-									practiceName={practiceNames.get(result.practiceSlug)}
-								/>
-								<p className="text-muted-foreground">
-									{practicePage.has(result.id)
-										? "Personal feedback is available to its reader."
-										: (resultDelivery(result.id, pieces, onWorkById) ??
-											delivery ??
-											"No delivery decision was recorded.")}
-								</p>
-							</li>
-						))}
+						{remaining.map((result) => {
+							const reason = practicePage.has(result.id)
+								? "Personal feedback is available to its reader."
+								: resultDelivery(result.id, pieces, onWorkById);
+							return (
+								<li className="space-y-1 p-3" key={result.id}>
+									<FeedbackResult
+										path={path}
+										result={result}
+										practiceName={practiceNames.get(result.practiceSlug)}
+									/>
+									{reason !== undefined && <p className="text-muted-foreground">{reason}</p>}
+								</li>
+							);
+						})}
 					</ul>
 				</section>
 			)}
-			{remaining.length === 0 && pieces.length === 0 && delivery === undefined && (
-				<p>No feedback on the work was recorded.</p>
+			{remaining.length === 0 && pieces.length === 0 && (
+				<p>{delivery ?? "No feedback on the work was recorded."}</p>
 			)}
 		</div>
 	);

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import {
 	REVIEW_CALL_KIND_LABELS,
 	REVIEW_CALL_MODEL_LABELS,
@@ -21,7 +21,11 @@ const CALLS_OPEN = 10;
 export interface ReviewCallListProps {
 	calls: readonly Call[];
 	/** Omit to show only the summary of each call. */
-	detail?: { selected?: string; onSelect: (id: string | undefined) => void };
+	detail?: {
+		selected?: string;
+		onSelect: (id: string | undefined) => void;
+		renderRelated?: (id: string) => ReactNode;
+	};
 }
 type Detail = ReviewCallListProps["detail"];
 
@@ -114,7 +118,12 @@ function CallRow({ call, detail }: { call: Call; detail: Detail }) {
 						Call details
 					</CollapsibleSummary>
 					<CollapsibleContent>
-						{detail.selected === call.id && <ReviewCallDetail call={call} />}
+						{detail.selected === call.id && (
+							<>
+								<ReviewCallDetail call={call} />
+								{detail.renderRelated?.(call.id)}
+							</>
+						)}
 					</CollapsibleContent>
 				</Collapsible>
 			)}

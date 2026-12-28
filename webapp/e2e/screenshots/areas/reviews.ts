@@ -46,8 +46,8 @@ import {
 	caseCitations,
 	casePredecessor,
 	completeCaseContext,
+	caseWorkflowCalls,
 	completeCaseRecords,
-	exampleCallAnswers,
 	exampleCalls,
 	previousCaseRecords,
 	unreturnedPractice,
@@ -542,6 +542,7 @@ function courseTrace(entry: (typeof courseReviews)[number]) {
 		...trace,
 		content: {
 			...trace.content,
+			calls: entry.id === caseId ? caseWorkflowCalls(entry, results) : undefined,
 			caseContext:
 				entry.id === caseId || entry.id === earlierCase?.id
 					? completeCaseContext(results)
@@ -1011,7 +1012,7 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 				entry === undefined ? undefined : courseSteps(entry).find(({ id }) => id === params.stepId);
 			const agent =
 				params.reviewId === caseId
-					? exampleCallAnswers[exampleCalls.findIndex(({ id }) => id === params.stepId)]
+					? exampleCalls.find(({ id }) => id === params.stepId)
 					: undefined;
 			const answer = allCourseResults.find(
 				(recorded) =>
@@ -1026,7 +1027,7 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 							answer?.summary ??
 							(answer?.outcome === "MET" ? "The reviewed change follows this practice." : null),
 						error: step.state === "FAILED" ? "The check did not finish in time." : null,
-						...agent,
+						...(agent === undefined ? {} : { prompt: agent.prompt, output: agent.output }),
 					} satisfies ReviewStepDetail)
 				: unknown();
 		}),

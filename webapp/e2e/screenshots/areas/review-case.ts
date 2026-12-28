@@ -1,4 +1,5 @@
 import type { EvidenceCitation } from "@/api/types.gen";
+import type { Call, Facts, Result } from "@/areas/reviews/admin/practice-reviews/review-call-types";
 import {
 	asEvidencePlace,
 	type ReviewCaseContext,
@@ -22,55 +23,48 @@ export const exampleCalls = [
 		phase: "Read the work",
 		label: "Read the description",
 		status: "finished",
-		elapsed: "2 s",
-		costUsd: "0.013",
-	},
-	{
-		id: "71000000-0000-4000-8000-000000000002",
-		phase: "Check the practices",
-		label: "Check the retry and its tests",
-		status: "finished",
-		elapsed: "9 s",
-		costUsd: "0.029",
-	},
-	{
-		id: "71000000-0000-4000-8000-000000000003",
-		phase: "Check the practices",
-		label: "Read the review comments",
-		status: "finished",
-		elapsed: "6 s",
-		costUsd: "0.021",
-	},
-	{
-		id: "71000000-0000-4000-8000-000000000004",
-		phase: "Check the practices",
-		label: "Check the generated settings",
-		status: "failed",
-		elapsed: "12 s",
-		costUsd: "0.016",
-	},
-] as const;
-
-export const exampleCallAnswers = [
-	{
+		seconds: 2,
+		tokens: 540,
+		paths: ["Pull request description"],
 		prompt:
 			"Read the pull request description. Explain whether it gives the reason for the client timeout and tells a reviewer how to reproduce it.",
 		output:
 			"The description lists the changed paths. It gives no reason for the timeout or instructions to verify it.",
 	},
 	{
+		id: "71000000-0000-4000-8000-000000000002",
+		phase: "Check the practices",
+		label: "Check the retry and its tests",
+		status: "finished",
+		seconds: 9,
+		tokens: 1480,
+		paths: ["src/queue/retry.ts", "src/queue/worker.ts", "test/queue/retry.test.ts"],
 		prompt:
 			"Read the retry, worker, and test files. Check whether the focused test exercises a timeout.",
 		output:
 			"The retry passes a client timeout to the worker. The test asserts the error returned for a slow request.",
 	},
 	{
+		id: "71000000-0000-4000-8000-000000000003",
+		phase: "Check the practices",
+		label: "Read the review comments",
+		status: "finished",
+		seconds: 6,
+		tokens: 930,
+		paths: ["Review comments"],
 		prompt:
 			"Read the review conversation. Check which participants answered requests to explain their changes.",
 		output:
 			"Two replies address the requested checks. One reply confirms a settings change without saying why it belongs in this pull request.",
 	},
 	{
+		id: "71000000-0000-4000-8000-000000000004",
+		phase: "Check the practices",
+		label: "Check the generated settings",
+		status: "failed",
+		seconds: 12,
+		tokens: 410,
+		paths: ["generated/settings.json"],
 		prompt: "Read the generated settings and check whether they belong in this pull request.",
 		output: null,
 	},
@@ -84,6 +78,80 @@ const workerText =
 	"const next = await queue.take();\nif (next) {\n  await run(next.request, { signal: next.signal });\n}";
 const testText =
 	'it("rejects a retry after the client timeout", async () => {\n  await expect(retry(slowRequest)).rejects.toThrow("Timeout");\n});';
+
+const caseFacts: Facts = {
+	read: [
+		{
+			source: "scm.pull-request.diff",
+			read: 3,
+			of: 4,
+			missed: ["generated/settings.json"],
+		},
+	],
+	agents: { asked: 4, failed: 1 },
+	notCaptured: ["1 diagram"],
+};
+
+export function caseWorkflowCalls(review: CourseReview, records: CourseResult[]): Call[] {
+	const root = "review-workflow";
+	const start = new Date(review.createdAt).getTime();
+	const at = (seconds: number) => new Date(start + seconds * 1000).toISOString();
+	const results: Result[] = records.map((result) => {
+		const subject = subjectOf(result);
+		return {
+			practice: result.practiceSlug,
+			person: subject.kind === "person" ? subject.id : null,
+			outcome: result.outcome,
+			reason: result.summary ?? evidenceSummary(result.practiceSlug),
+			evidence: resultPlaces(result),
+		};
+	});
+	return [
+		{
+			id: root,
+			kind: "WORKFLOW",
+			status: "SUCCEEDED",
+			askedAt: at(0),
+			startedAt: at(1),
+			endedAt: at(18),
+			asked: {
+				workflow: "Review the retry change",
+				practices: [...new Set(results.map(({ practice }) => practice))],
+				people: [...new Set(results.flatMap(({ person }) => (person === null ? [] : [person])))],
+			},
+			answer: results,
+		},
+		...exampleCalls.map((call, index): Call => {
+			const { prompt, output, paths, tokens } = call;
+			const ended = index + 2 + call.seconds;
+			const failed = call.status === "failed";
+			return {
+				id: call.id,
+				parent: root,
+				kind: "AGENT",
+				phase: call.phase,
+				label: call.label,
+				model: index === 1 ? "strong" : "quick",
+				status: failed ? "FAILED" : "SUCCEEDED",
+				askedAt: at(index + 1),
+				startedAt: at(index + 2),
+				endedAt: at(ended),
+				asked: { prompt, parts: [{ title: "Work to read", paths: [...paths] }] },
+				answer: output ?? undefined,
+				failure: failed
+					? { reason: "TIME", message: "The call reached its time limit." }
+					: undefined,
+				tokens,
+				did: paths.map((on) => ({
+					at: start + (index + 2) * 1000,
+					tool: "Read",
+					on,
+					failed: failed ? true : undefined,
+				})),
+			};
+		}),
+	];
+}
 
 function examplePlace(number: number, input: Omit<ReviewCasePlace, "id">): ReviewCasePlace {
 	return { ...input, id: `72000000-0000-4000-8000-${String(number).padStart(12, "0")}` };
@@ -326,11 +394,7 @@ export function completeCaseContext(records: CourseResult[]): ReviewCaseContext 
 				];
 			}),
 		),
-		facts: {
-			read: [{ source: "files", read: 3, of: 4 }],
-			agents: { asked: 4, failed: 1 },
-			notCaptured: ["Generated settings were not captured."],
-		},
+		facts: caseFacts,
 	};
 }
 

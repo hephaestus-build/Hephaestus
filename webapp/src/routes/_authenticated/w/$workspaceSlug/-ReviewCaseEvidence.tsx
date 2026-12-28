@@ -240,7 +240,7 @@ function CaseResultGroups<T extends CaseResultSummary>({
 						key={slug}
 						name={name}
 						def={state}
-						reason={reason}
+						reason={selectedPractice === slug ? undefined : reason}
 						selected={selectedPractice === slug}
 						onSelect={() => onPractice(slug)}
 					/>
@@ -375,7 +375,7 @@ function UnansweredPractice({ reason }: { reason?: string }) {
 		<section className="space-y-3">
 			<h2 className="text-base font-semibold">Evidence</h2>
 			<p className="text-muted-foreground">
-				{reason ?? "This practice has no recorded result yet."}
+				{reason ?? "No result was recorded for this practice."}
 			</p>
 		</section>
 	);

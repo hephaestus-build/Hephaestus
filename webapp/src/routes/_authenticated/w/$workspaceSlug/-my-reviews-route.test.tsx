@@ -9,6 +9,7 @@ import {
 	reviewDetailCompleted,
 	reviewTraceOf,
 } from "@/areas/reviews/admin/practice-reviews/fixtures";
+import type { Call } from "@/areas/reviews/admin/practice-reviews/review-call-types";
 import { reviewStep } from "@/areas/reviews/admin/practice-reviews/review-step-fixtures";
 import { metOwnResult, ownItemTrace } from "@/areas/reviews/practice-trace/fixtures";
 import { problemType } from "@/lib/problem-detail";
@@ -303,17 +304,40 @@ it("moves Evidence with Places and compares the previous review", async () => {
 		outcome: "MET" as const,
 		places: [],
 	};
+	const call = {
+		id: "queue-timeout",
+		kind: "AGENT",
+		status: "SUCCEEDED",
+		label: "Check how the queue stops",
+		askedAt: "2026-01-03T10:00:00Z",
+		asked: { prompt: "Check what the queue does on timeout.", parts: [] },
+		answer: "A timeout stops the queue.",
+	} satisfies Call;
+	const quote = {
+		id: "queue-line",
+		path: "src/queue.ts",
+		line: 14,
+		endLine: 14,
+		change: "added",
+		source: "scm.pull-request.diff",
+		quote: "return queued;",
+		call: call.id,
+	};
 	const caseContext = {
 		results: {
-			[entry.id]: { person: "alex" },
+			[entry.id]: { person: "alex", evidence: [quote] },
 			[peer.id]: { person: "priya" },
 			[before.id]: { person: "alex" },
+			"234f22a9-b5a3-4f4b-8bde-3ef6446027ac": {
+				person: "alex",
+				evidence: [{ ...quote, path: "src/hidden.ts" }],
+			},
 		},
 		people: { alex: "Alex Rivera", priya: "Priya Nair" },
 		facts: {
-			read: [{ source: "files", read: 1, of: 2 }],
+			read: [{ source: "scm.pull-request.diff", read: 1, of: 2 }],
 			agents: { asked: 2, failed: 1 },
-			notCaptured: ["A diagram was not captured."],
+			notCaptured: ["1 diagram"],
 		},
 	};
 	server.use(
@@ -328,7 +352,12 @@ it("moves Evidence with Places and compares the previous review", async () => {
 		http.get(`${api}/practices/reviews/${review.id}/trace`, () =>
 			HttpResponse.json({
 				...trace,
-				content: { ...trace.content, caseContext, results: { total: 2, shown: [entry, peer] } },
+				content: {
+					...trace.content,
+					caseContext,
+					calls: [call],
+					results: { total: 2, shown: [entry, peer] },
+				},
 			}),
 		),
 		http.get(`${api}/practices/reviews/${earlier.id}/trace`, () =>
@@ -380,12 +409,49 @@ it("moves Evidence with Places and compares the previous review", async () => {
 		.getByRole("button", { name: new RegExp(second.practiceName, "u") })
 		.closest("li");
 	expect(missing?.textContent).toContain("ran past the time");
+	await userEvent.click(screen.getByRole("link", { name: "Agent call" }));
+	await screen.findByText("A timeout stops the queue.", undefined, ROUTE_RENDER_WAIT);
+	expect(screen.queryByRole("link", { name: "src/hidden.ts" })).toBeNull();
+	await userEvent.click(screen.getByRole("link", { name: "src/queue.ts" }));
+	await screen.findByText("src/queue.ts · After", undefined, ROUTE_RENDER_WAIT);
 	await userEvent.click(screen.getByRole("tab", { name: "Feedback" }));
 	await screen.findAllByText(/gives personal feedback only/u, undefined, ROUTE_RENDER_WAIT);
 	await userEvent.click(screen.getByRole("tab", { name: "Changes" }));
 	await screen.findByText("Previous review", undefined, ROUTE_RENDER_WAIT);
 	expect(screen.getByRole("columnheader", { name: "This review" })).not.toBeNull();
 	await screen.findAllByText("Quoted text changed", undefined, ROUTE_RENDER_WAIT);
+});
+
+it("keeps a different person’s result out of every tab of an own review", async () => {
+	servesOwnReview();
+	const otherResult = "97000000-0000-4000-8000-000000000001";
+	let otherReads = 0;
+	server.use(
+		http.get(`${api}/my-reviews/${review.id}/steps`, () =>
+			HttpResponse.json({ reviewId: review.id, contentState: "SHOWN", steps: [] }),
+		),
+		http.get(`${api}/practices/results/${otherResult}`, () => {
+			otherReads += 1;
+			return HttpResponse.json({ status: 404 }, { status: 404 });
+		}),
+		http.get(`${api}/practices/reviews/${review.id}/trace`, () => {
+			otherReads += 1;
+			return HttpResponse.json({ status: 404 }, { status: 404 });
+		}),
+	);
+	renderRouteAtWithRouter(`${detail}?result=${otherResult}`);
+	await screen.findByText(metOwnResult.practiceName, undefined, ROUTE_RENDER_WAIT);
+	await userEvent.click(screen.getByRole("tab", { name: "Workflow" }));
+	await screen.findByText(
+		"No steps were recorded for the practices shown to you.",
+		undefined,
+		ROUTE_RENDER_WAIT,
+	);
+	await userEvent.click(screen.getByRole("tab", { name: "Feedback" }));
+	await screen.findByRole("link", { name: "Feedback on your work" }, ROUTE_RENDER_WAIT);
+	await userEvent.click(screen.getByRole("tab", { name: "Changes" }));
+	await screen.findByRole("link", { name: "Open the work and its history" }, ROUTE_RENDER_WAIT);
+	expect(otherReads).toBe(0);
 });
 
 it("gives a colleague the same answer for a private and an unknown review", async () => {

@@ -10,9 +10,9 @@ export const MissingSources = meta.story({
 	args: {
 		context: {
 			facts: {
-				read: [{ source: "files", read: 38, of: 40 }],
+				read: [{ source: "scm.pull-request.diff", read: 38, of: 40 }],
 				agents: { asked: 25, failed: 1 },
-				notCaptured: ["Two diagrams were not captured."],
+				notCaptured: ["2 diagrams"],
 			},
 		},
 	},

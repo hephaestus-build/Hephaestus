@@ -81,6 +81,48 @@ export const SeparateCodePassages = meta.story({
 	},
 });
 
+export const ContextAroundRemovedLines = meta.story({
+	args: {
+		citations: [
+			{
+				...citation,
+				sourceKind: "scm.pull-request.diff",
+				path: "src/queue.ts",
+				startLine: 14,
+				endLine: 14,
+				side: "OLD",
+				quote: "return retryQueue.enqueue(request);",
+			},
+		],
+		placeFacts: [
+			{
+				path: "src/queue.ts",
+				line: 14,
+				endLine: 14,
+				source: "scm.pull-request.diff",
+				change: "removed",
+				quote: "return retryQueue.enqueue(request);",
+				context: {
+					startLine: 13,
+					lines: [
+						"export function retry(request: Request) {",
+						"return retryQueue.enqueue(request);",
+						"}",
+					],
+				},
+			},
+		],
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("export function retry(request: Request) {")).toBeVisible();
+		await expect(
+			canvas
+				.getByText("return retryQueue.enqueue(request);")
+				.closest('[data-slot="code-block-line"]'),
+		).toHaveAttribute("data-variant", "highlighted");
+	},
+});
+
 export const Board = meta.story({
 	args: {
 		work: reviewedWork(studioCourse.work[0].item),

@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import type { EvidencePlace, ResultList, ReviewPractice, ReviewTraceResult } from "@/api/types.gen";
+import type { Call } from "@/areas/reviews/admin/practice-reviews/review-call-types";
 import { evidenceSourceDef } from "@/components/practice-vocabulary/evidence-source-defs";
 
 const placeSchema = z.object({
@@ -31,6 +32,7 @@ const facts = z.object({
 			source: z.string(),
 			read: z.number().int().nonnegative(),
 			of: z.number().int().nonnegative(),
+			missed: z.array(z.string()).optional(),
 		}),
 	),
 	agents: z.object({
@@ -45,6 +47,62 @@ const recordedContext = z.object({
 	people: z.record(z.string(), z.string()).optional(),
 	facts: facts.optional(),
 });
+
+const recordedCalls = z.array(
+	z.object({
+		id: z.string().min(1).max(128),
+		parent: z.string().optional(),
+		kind: z.enum(["AGENT", "WORKFLOW"]),
+		phase: z.string().optional(),
+		label: z.string().optional(),
+		model: z.enum(["quick", "strong"]).optional(),
+		effort: z.string().optional(),
+		status: z.enum(["RUNNING", "SUCCEEDED", "FAILED", "STOPPED"]),
+		askedAt: z.iso.datetime(),
+		startedAt: z.iso.datetime().optional(),
+		endedAt: z.iso.datetime().optional(),
+		asked: z.union([
+			z.object({
+				prompt: z.string(),
+				data: z.unknown().optional(),
+				parts: z.array(z.object({ title: z.string(), paths: z.array(z.string()) })),
+			}),
+			z.object({
+				workflow: z.string(),
+				practices: z.array(z.string()),
+				people: z.array(z.string()),
+				args: z.unknown().optional(),
+			}),
+		]),
+		answer: z.unknown().optional(),
+		failure: z
+			.object({ reason: z.string(), message: z.string(), at: z.string().optional() })
+			.optional(),
+		did: z
+			.array(
+				z.object({
+					at: z.number(),
+					tool: z.string(),
+					on: z.string(),
+					failed: z.literal(true).optional(),
+				}),
+			)
+			.optional(),
+		refused: z
+			.array(z.object({ at: z.number(), answer: z.unknown(), reason: z.string() }))
+			.optional(),
+		facts: facts.optional(),
+		log: z.array(z.object({ at: z.number(), text: z.string() })).optional(),
+		tokens: z.number().int().nonnegative().optional(),
+	}),
+);
+
+export function caseCalls(trace: object | null | undefined): Call[] | undefined {
+	if (trace == null) {
+		return;
+	}
+	return recordedCalls.safeParse(Reflect.get(trace, "calls")).data;
+}
 
 export type ReviewCaseContext = z.infer<typeof recordedContext>;
 export type ReviewCasePlace = z.infer<typeof placeSchema>;
