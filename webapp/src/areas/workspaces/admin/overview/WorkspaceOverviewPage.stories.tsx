@@ -117,9 +117,14 @@ export const FullOverview = meta.story({
 		await expect(canvas.getByText("4 running")).toBeVisible();
 		await expect(canvas.getByText("Setup complete")).toBeVisible();
 		await expect(canvas.getByText("Lee Park")).toBeVisible();
-		await expect(canvas.queryByRole("combobox")).toBeNull();
+		await expect(canvas.queryByRole("combobox", { name: "Date in review activity" })).toBeNull();
 		const github = canvas.getByRole<HTMLAnchorElement>("link", { name: /GitHub delivered/u });
 		await expect(new URL(github.href).searchParams.get("location")).toBe("GITHUB");
+		const withheld = canvas.getByRole<HTMLAnchorElement>("link", { name: /GitHub withheld/u });
+		const heldSearch = new URL(withheld.href).searchParams;
+		await expect(heldSearch.get("location")).toBe("GITHUB");
+		await expect(heldSearch.get("state")).toContain("WITHHELD");
+		await expect(heldSearch.get("from")).toBe(new URL(github.href).searchParams.get("from"));
 		await expect(canvas.queryByText("Recent comments")).toBeNull();
 		await expect(canvas.getByRole("list", { name: "Test outcomes" })).toBeVisible();
 		await expect(canvas.getByRole("list", { name: "Preparation outcomes" })).toBeVisible();

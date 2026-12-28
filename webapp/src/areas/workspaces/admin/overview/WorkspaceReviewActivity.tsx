@@ -20,6 +20,8 @@ import type {
 	ReviewOverviewState,
 } from "@/areas/reviews/admin/practice-reviews/review-states";
 import type { ReviewTimingState } from "@/areas/reviews/admin/practice-reviews/ReviewTimeCard";
+import { utcDayWindow } from "@/lib/date-range-search";
+import { runTimeline } from "./ActivityRow";
 import { WorkspaceReviewCalendar } from "./WorkspaceReviewCalendar";
 
 export interface WorkspaceReviewActivityProps {
@@ -59,6 +61,13 @@ export function WorkspaceReviewActivity({
 }: WorkspaceReviewActivityProps) {
 	const rangeDef = REVIEW_RANGE_DEFS[range];
 	const compare = range !== "today" && range !== "all";
+	const activity = mentoring.status === "ready" ? mentoring.activity : undefined;
+	const timeline = runTimeline(
+		overview.status === "ready" && !overview.stale ? overview.overview : undefined,
+		activity,
+		usage.status === "ready" ? usage.usage : undefined,
+		utcDayWindow(scope),
+	);
 	const empty =
 		overview.status === "ready" &&
 		!overview.stale &&
@@ -90,43 +99,39 @@ export function WorkspaceReviewActivity({
 				</Card>
 			) : (
 				<>
-					{overview.status === "error" ? (
+					{overview.status === "error" && (
 						<QueryErrorAlert
 							title="We could not load review activity"
 							error={overview.error}
 							pending={overview.pending}
 							onRetry={overview.onRetry}
 						/>
-					) : (
-						<WorkspaceReviewCalendar
-							locations={locations}
-							withheldLocations={withheldLocations}
-							provider={provider}
-							stages={
-								feedbackSupported ? ["reviews", "results", "feedback"] : ["reviews", "results"]
-							}
-							activity={mentoring.status === "ready" ? mentoring.activity : undefined}
-							previousActivity={compare ? previousActivity : undefined}
-							state={overview}
-							previous={compare ? previous : { status: "none" }}
-							previousName={rangeDef.previous}
-							scope={scope}
-							workspaceSlug={workspaceSlug}
-						/>
 					)}
+					<WorkspaceReviewCalendar
+						timeline={timeline}
+						locations={locations}
+						withheldLocations={withheldLocations}
+						provider={provider}
+						stages={feedbackSupported ? ["reviews", "results", "feedback"] : ["reviews", "results"]}
+						activity={activity}
+						previousActivity={compare ? previousActivity : undefined}
+						state={overview}
+						previous={compare ? previous : { status: "none" }}
+						previousName={rangeDef.previous}
+						scope={scope}
+						workspaceSlug={workspaceSlug}
+					/>
 
 					{mentoring.status === "error" && (
 						<QueryErrorAlert title="We could not load run activity" {...mentoring} />
 					)}
 					{mentoring.status === "loading" && <p role="status">Loading run activity…</p>}
 					<WorkspaceResources
-						timeline={
-							overview.status === "ready" && !overview.stale ? overview.overview : undefined
-						}
+						timeline={timeline}
 						workspaceSlug={workspaceSlug}
 						timing={timing}
 						usage={usage}
-						activity={mentoring.status === "ready" ? mentoring.activity : undefined}
+						activity={activity}
 						previousActivity={compare ? previousActivity : undefined}
 						previousUsage={compare ? previousUsage : undefined}
 						previousName={rangeDef.previous}

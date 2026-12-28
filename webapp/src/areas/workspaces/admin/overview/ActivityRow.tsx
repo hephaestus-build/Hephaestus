@@ -1,11 +1,57 @@
+import { millisecondsInDay } from "date-fns/constants";
 import { ChevronRightIcon, type LucideIcon } from "lucide-react";
 import type { ReactNode, ReactElement } from "react";
-import type { ReviewOverview } from "@/api/types.gen";
+import type { ReviewOverview, MentoringActivity, PeriodUsage } from "@/api/types.gen";
 import { BucketBars } from "@/components/patterns/metrics/BucketBars";
 import { utcBucketWindow } from "@/components/patterns/metrics/time-buckets";
 import { InlineLink } from "@/components/ui/inline-link";
 
-export type Timeline = Pick<ReviewOverview, "bucket" | "buckets" | "from" | "to">;
+export type Timeline = Pick<ReviewOverview, "bucket" | "from" | "to"> & {
+	buckets: { start: Date }[];
+};
+
+/** The all-time review query starts at the first review. Calls and turns can predate it. */
+export function runTimeline(
+	overview: ReviewOverview | undefined,
+	activity: MentoringActivity | undefined,
+	usage: PeriodUsage | undefined,
+	scope: { from?: Date; to?: Date },
+): Timeline | undefined {
+	const to = overview?.to ?? scope.to ?? activity?.asOf ?? usage?.to;
+	if (!to) {
+		return undefined;
+	}
+	let from = scope.from ?? to;
+	if (!scope.from) {
+		for (const rows of [activity?.days ?? [], usage?.models ?? []]) {
+			for (const row of rows) {
+				if (row.day < from) {
+					from = row.day;
+				}
+			}
+		}
+	}
+	if (overview && from >= overview.from) {
+		return overview;
+	}
+	if (from >= to) {
+		return undefined;
+	}
+	const days = (to.getTime() - from.getTime()) / millisecondsInDay;
+	const timeline: Timeline = { from, to, bucket: "DAY", buckets: [] };
+	const start = new Date(from);
+	if (days > 184) {
+		timeline.bucket = "MONTH";
+		start.setUTCDate(1);
+	} else if (days > 31) {
+		timeline.bucket = "WEEK";
+		start.setUTCDate(start.getUTCDate() - ((start.getUTCDay() + 6) % 7));
+	}
+	for (let date = start; date < to; date = utcBucketWindow(date, timeline.bucket).to) {
+		timeline.buckets.push({ start: date });
+	}
+	return timeline;
+}
 
 export function byDate<T extends { day: Date }>(
 	timeline: Timeline,

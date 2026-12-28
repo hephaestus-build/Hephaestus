@@ -37,17 +37,18 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { durationText } from "@/lib/dates";
 import { isKnownItemKind, itemKindNoun, itemKindIcon } from "@/lib/item-kinds";
 import { exactCount, sumText } from "@/lib/small-counts";
-import { ActivityRow, byDate } from "./ActivityRow";
+import { ActivityRow, byDate, type Timeline } from "./ActivityRow";
 import type { WorkspaceReviewActivityProps } from "./WorkspaceReviewActivity";
 
-type CalendarProps = Pick<
-	ReviewPipelineProps,
-	"state" | "previous" | "previousName" | "scope" | "stages"
-> &
+type CalendarProps = Pick<ReviewPipelineProps, "previous" | "previousName" | "scope" | "stages"> &
 	Pick<
 		WorkspaceReviewActivityProps,
 		"workspaceSlug" | "provider" | "locations" | "withheldLocations" | "previousActivity"
-	> & { activity?: MentoringActivity };
+	> & {
+		activity?: MentoringActivity;
+		timeline?: Timeline;
+		state: WorkspaceReviewActivityProps["overview"];
+	};
 
 function Outcomes({
 	slots,
@@ -317,14 +318,14 @@ const countRuns = (days: WorkspaceRunDay[]) => days.reduce((n, day) => n + day.a
 
 function RunActivity({
 	operation,
-	overview,
+	timeline,
 	activity,
 	previousActivity,
 	previousName,
 	workspaceSlug,
 }: Pick<CalendarProps, "activity" | "previousActivity" | "previousName" | "workspaceSlug"> & {
 	operation: keyof typeof runKinds;
-	overview: ReviewOverview;
+	timeline?: Timeline;
 }) {
 	const rows = activity?.days.filter((day) => day.operation === operation);
 	if (!rows || rows.length === 0) {
@@ -367,8 +368,8 @@ function RunActivity({
 					: String(countRuns(rows))
 			}
 			previous={before > 0 ? `${before} in ${previousName}` : undefined}
-			rows={byDate(overview, rows, countRuns)}
-			timeline={overview}
+			rows={timeline && byDate(timeline, rows, countRuns)}
+			timeline={timeline}
 		>
 			<Outcomes label={legend} slots={slots} workspaceSlug={workspaceSlug} />
 			<p className="text-xs text-muted-foreground">
@@ -398,20 +399,20 @@ function RunActivity({
 
 export function WorkspaceReviewCalendar(props: CalendarProps) {
 	const { state, previous, previousName, scope, stages, workspaceSlug } = props;
-	if (state.status === "loading" || state.stale) {
+	if (state.status === "loading" || (state.status === "ready" && state.stale)) {
 		return (
 			<div aria-busy="true" role="status" aria-label="Loading activity">
 				<Skeleton className="h-64 w-full" />
 			</div>
 		);
 	}
-	const { overview } = state;
+	const overview = state.status === "ready" ? state.overview : undefined;
 	const run = (operation: keyof typeof runKinds) => (
-		<RunActivity {...props} overview={overview} operation={operation} />
+		<RunActivity {...props} timeline={props.timeline ?? overview} operation={operation} />
 	);
 	const stage = (key: "reviews" | "results" | "feedback", detail: ReactNode) => {
 		const def = REVIEW_STAGES.find((s) => s.key === key);
-		if (!def || (stages && !stages.includes(key))) {
+		if (!overview || !def || (stages && !stages.includes(key))) {
 			return null;
 		}
 		const total = def.total(overview);
@@ -471,35 +472,38 @@ export function WorkspaceReviewCalendar(props: CalendarProps) {
 	};
 	return (
 		<div className="@container divide-y">
-			{stage(
-				"reviews",
-				<>
-					<WorkKinds {...props} counts={overview.workKinds} />
-					<Reasons title="Why reviews failed" reasons={overview.failedReviews} review />
-				</>,
-			)}
-			{stage(
-				"results",
-				<div className="flex flex-wrap items-center gap-x-3">
-					<Practices overview={overview} scope={scope} workspaceSlug={workspaceSlug} />
-					{overview.resultsMarkedIncorrect !== null && overview.resultsMarkedIncorrect > 0 && (
-						<Outcomes
-							slots={[markedIncorrectSlot(overview.resultsMarkedIncorrect, scope)]}
-							workspaceSlug={workspaceSlug}
-							label="Corrections"
-						/>
-					)}
-				</div>,
-			)}
+			{overview &&
+				stage(
+					"reviews",
+					<>
+						<WorkKinds {...props} counts={overview.workKinds} />
+						<Reasons title="Why reviews failed" reasons={overview.failedReviews} review />
+					</>,
+				)}
+			{overview &&
+				stage(
+					"results",
+					<div className="flex flex-wrap items-center gap-x-3">
+						<Practices overview={overview} scope={scope} workspaceSlug={workspaceSlug} />
+						{overview.resultsMarkedIncorrect !== null && overview.resultsMarkedIncorrect > 0 && (
+							<Outcomes
+								slots={[markedIncorrectSlot(overview.resultsMarkedIncorrect, scope)]}
+								workspaceSlug={workspaceSlug}
+								label="Corrections"
+							/>
+						)}
+					</div>,
+				)}
 			{run("FEEDBACK")}
-			{stage(
-				"feedback",
+			{overview &&
+				stage(
+					"feedback",
 
-				<div className="flex flex-wrap gap-x-3">
-					<Reasons title="Why feedback was withheld" reasons={overview.withheldFeedback} />
-					<Reasons title="Why delivery failed" reasons={overview.failedFeedback} />
-				</div>,
-			)}
+					<div className="flex flex-wrap gap-x-3">
+						<Reasons title="Why feedback was withheld" reasons={overview.withheldFeedback} />
+						<Reasons title="Why delivery failed" reasons={overview.failedFeedback} />
+					</div>,
+				)}
 			{run("TURN")}
 			{run("CALIBRATION")}
 		</div>

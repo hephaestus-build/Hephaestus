@@ -62,6 +62,12 @@ export const InspectActivity = meta.story({
 		await userEvent.keyboard("{Home}");
 		await expect(results).toHaveAttribute("href", href);
 		await userEvent.tab();
+		const practices = canvas.getByRole("button", { name: /^\d+ practices$/u });
+		await userEvent.click(practices);
+		const dialog = await screen.findByRole("dialog");
+		const link = dialog.querySelector("a");
+		await expect(link).toHaveAttribute("href", expect.stringContaining("practiceSlug="));
+		await userEvent.keyboard("{Escape}");
 	},
 });
 /** A successful read with no activity is distinct from a missing response. */
@@ -131,6 +137,7 @@ export const CalendarFailed = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("We could not load review activity")).toBeVisible();
+		await expect(canvas.getByRole("list", { name: "Turn outcomes" })).toBeVisible();
 		await expect(canvas.getByRole("region", { name: "AI spend" })).toBeVisible();
 	},
 });
@@ -140,5 +147,25 @@ export const LoadingDestinations = meta.story({ args: { locations: { status: "lo
 export const DestinationsUnavailable = meta.story({
 	args: {
 		locations: { status: "error", error: new Error("Unavailable"), onRetry: fn(), pending: false },
+	},
+});
+
+/** All time starts with real activity even when the workspace has never reviewed work. */
+export const BeforeFirstReview = meta.story({
+	args: {
+		range: "all",
+		scope: { liveOnly: true },
+		overview: {
+			status: "ready",
+			stale: false,
+			overview: { ...quietPracticeReviewOverview, from: practiceReviewOverview.to, buckets: [] },
+		},
+	},
+	play: async ({ canvas, userEvent }) => {
+		const turn = canvas.getByRole("slider", { name: "Date for mentoring turns" });
+		turn.focus();
+		await userEvent.keyboard("{Home}");
+		await expect(turn).toHaveValue("0");
+		await expect(canvas.queryByRole("heading", { name: "Reviews" })).toBeNull();
 	},
 });
