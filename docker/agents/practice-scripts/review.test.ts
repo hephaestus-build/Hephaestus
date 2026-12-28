@@ -450,6 +450,26 @@ void test("model context sizes parts and prompts, and an oversized line keeps it
 	);
 });
 
+void test("a changed file is shown under the plain path that a quote of it must carry", () => {
+	const [part] = packParts(
+		[
+			{
+				source: "scm.pull-request.diff",
+				path: "context/change.json#/diff",
+				file: "src/a.ts",
+				title: "src/a.ts",
+				start: 1,
+				lines: ["@@ -1 +1 @@", "-old", "+new"],
+				diff: true,
+			},
+		],
+		4000,
+	);
+	const rows = part?.pieces[0]?.text.split("\n") ?? [];
+	assert.ok(rows.includes('Path: "src/a.ts"'));
+	assert.ok(rows.includes("+1| new"));
+});
+
 const people = [
 	{ id: "1", name: "Untrusted name", roles: ["AUTHOR"] },
 	{ id: "2", name: "Sam", roles: ["AUTHOR"] },

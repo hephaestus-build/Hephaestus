@@ -108,9 +108,10 @@ function* split(section: Section, limit: number): Generator<Piece> {
 	const heading = section.title.slice(0, 160).toWellFormed();
 	const board =
 		section.board === true ? "You see words, sections and connections, not the look.\n" : "";
-	const path =
-		section.file === undefined ? section.path : `${section.file} (change: ${section.path})`;
-	const header = `${board}Path: ${JSON.stringify(path)}\nItem: ${JSON.stringify(heading)}\n`;
+	// An agent cites the path as it stands here, so it holds nothing but the path.
+	const path = `Path: ${JSON.stringify(section.file ?? section.path)}\n`;
+	const diff = section.file === undefined ? "" : `Diff: ${JSON.stringify(section.path)}\n`;
+	const header = `${board}${path}${diff}Item: ${JSON.stringify(heading)}\n`;
 	const headerBytes = Buffer.byteLength(header);
 	if (headerBytes + 100 > limit) {
 		throw new Error(`The path ${section.path} leaves no room for lines in a work part.`);
