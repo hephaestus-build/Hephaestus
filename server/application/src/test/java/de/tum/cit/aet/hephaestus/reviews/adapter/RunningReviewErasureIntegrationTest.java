@@ -299,11 +299,11 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
 
         retention.purgeWorkspaceBefore(workspace, Instant.ofEpochSecond(1_700_000_001));
 
-        assertThat(member(running)).isEqualTo(tuple("WITHHELD", "CANCELLED"));
         assertThat(copies(ended)).isZero();
         assertThat(copies(running)).isEqualTo(2);
         settle();
         assertThat(copies(running)).isZero();
+        assertThat(member(running)).isEqualTo(tuple("WITHHELD", "CANCELLED"));
         assertThat(copies(other)).isEqualTo(2);
     }
 
@@ -368,7 +368,6 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
 
         erase(work(kind), () -> {});
 
-        assertThat(member(running)).isEqualTo(tuple("WITHHELD", "CANCELLED"));
         assertThat(copies(ended)).isZero();
 
         assertThat(runtimeRows.unreadIssues(workspace, ended.review().getId())).isEmpty();
@@ -376,6 +375,7 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
         // The job of the stopped review was still active, so its settlement clears what it stored.
         settle();
         assertThat(copies(running)).isZero();
+        assertThat(member(running)).isEqualTo(tuple("WITHHELD", "CANCELLED"));
         assertThat(state(running)).isEqualTo(tuple("CANCELLED", true));
 
         assertThat(member(other)).isEqualTo(tuple("LISTED", null));

@@ -20,7 +20,7 @@ import org.jspecify.annotations.Nullable;
  * longer covers the work or the developer. Only history holds {@code STALE_ROLLOUT_REVISION}: a review setting changed
  * while the review waited or ran, whether or not it was about the review. A team review that no team AI rule lets a model read writes
  * {@code TEAM_AI_NOT_PERMITTED}. A seal after a submitted version ended writes {@code VERSION_UNAVAILABLE} for each
- * open or staged assignment, and the cleanup of that version for each that is still staged. Capture writes
+ * open assignment. Capture writes
  * {@code CONSENT_WITHHELD} for each open practice when a person whose work the capture reads has not allowed it, and
  * {@code PRACTICE_STOPPED} for a practice that an admin stopped after the review was asked for. Selection writes
  * {@code MODEL_PURPOSE_UNKNOWN}.

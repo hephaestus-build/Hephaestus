@@ -641,12 +641,12 @@ public class ReviewJobClaimService {
      * Whether a queued job spent every attempt its retry limit gives it. A review with saved results can still seal
      * them. An admitted review gets {@link ReviewRunKind#WITHHOLD_ATTEMPTS} more to withhold what it has open.
      */
-    private boolean retriesExhausted(ReviewJob job, boolean staged) {
+    private boolean retriesExhausted(ReviewJob job, boolean saved) {
         int limit = runs.capacity().reviewRetries();
         int spent = runs.requireFacts(job.run()).spentAttempts();
         return ResultAdmissionService.isAdmitted(job)
                 ? spentOnComposition(job) >= limit + ReviewRunKind.WITHHOLD_ATTEMPTS
-                : !staged && spent > limit;
+                : !saved && spent > limit;
     }
 
     /** Measurement retries do not spend a composition's chance to deliver admitted results. */

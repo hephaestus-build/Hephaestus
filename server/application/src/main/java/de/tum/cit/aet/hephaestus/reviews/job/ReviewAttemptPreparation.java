@@ -130,15 +130,15 @@ public class ReviewAttemptPreparation {
                     new ResultAdmissionService.AdmissionIdentity(
                             jobId, fence.workspaceId(), job.getAttempt(), fence.runId()),
                     ReviewStopReason.valueOf(stop.asString()));
-            boolean staged = admission.admittedResults(owned(jobId, fence));
-            return new PreparedSandbox(null, new PreparedJobInputs(Map.of(), List.of(), List.of(), null, null), staged);
+            boolean saved = admission.admittedResults(owned(jobId, fence));
+            return new PreparedSandbox(null, new PreparedJobInputs(Map.of(), List.of(), List.of(), null, null), saved);
         }
         // Keeping a result, staging one and withholding a practice commit at capture, at practice start or at staging.
         // If an earlier attempt ended every practice and then failed or was lost, this one has nothing left to capture.
         // Staging kept the inputs that a saved result's composition reads.
         if (handler.endedEveryPractice(owned(jobId, fence))) {
-            boolean staged = completeWithoutExecution(owned(jobId, fence));
-            return new PreparedSandbox(null, new PreparedJobInputs(Map.of(), List.of(), List.of(), null, null), staged);
+            boolean saved = completeWithoutExecution(owned(jobId, fence));
+            return new PreparedSandbox(null, new PreparedJobInputs(Map.of(), List.of(), List.of(), null, null), saved);
         }
         int sessionLimit = model == null ? 0 : sessionLimit(job);
         var capture = jobTelemetry.stage(ReviewStageTelemetry.Stage.CAPTURE);
@@ -174,8 +174,8 @@ public class ReviewAttemptPreparation {
             if (report == null || report.decisions().stream().noneMatch(report::runs)) {
                 stage.set(PreparationFailure.Stage.PROVENANCE);
                 provenance.recordUnmeasured(owned(jobId, fence), fence, preparedInputs);
-                boolean staged = completeWithoutExecution(owned(jobId, fence));
-                return new PreparedSandbox(null, preparedInputs, staged);
+                boolean saved = completeWithoutExecution(owned(jobId, fence));
+                return new PreparedSandbox(null, preparedInputs, saved);
             }
             stage.set(PreparationFailure.Stage.CREDENTIAL);
             // Sandboxes access providers through the LLM proxy with an attempt-scoped credential.

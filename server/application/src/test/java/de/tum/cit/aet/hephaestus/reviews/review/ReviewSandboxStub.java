@@ -309,7 +309,8 @@ final class ReviewSandboxStub implements SandboxClaims {
             try {
                 lost = measure(claim.name(), gateway + "/internal/llm", base, headers, token);
             } catch (RunEnded ended) {
-                // The server ended the run. The runner stops on a 409, and no further request is necessary.
+                // The runner stops on a 409. The sandbox then pulls the review's next attempt.
+                measured.remove(claim.name());
                 continue;
             }
             if (lost == null) {

@@ -251,7 +251,7 @@ public class ReviewAttemptResults {
 
     private void refuse(
             ReviewJob job, AgentRunFence fence, RefusalOutcome outcome, RefusalDetails refusal, String reason) {
-        // What earlier attempts staged is sealed and composed; the open practices keep the refusal's reason.
+        // What earlier attempts saved is sealed and composed; the open practices keep the refusal's reason.
         if (keptResults(job, fence, ReviewStopReason.EVIDENCE_TOO_LARGE)) return;
         JsonNode details = objectMapper.valueToTree(refusal);
         Integer refused = transactionTemplate.execute(status -> terminal.refuse(job.getId(), fence, outcome, details));
@@ -330,9 +330,9 @@ public class ReviewAttemptResults {
     }
 
     /**
-     * An attempt that stops before it measures keeps what earlier attempts staged, as the end of a sandbox does: it seals
+     * An attempt that stops before it measures keeps what earlier attempts saved, as the end of a sandbox does: it seals
      * them, withholds each open practice for {@code reason}, and hands the job on to the run that composes their
-     * feedback. Staging kept the inputs that this composition reads, so the seal reads nothing of this attempt. A seal
+     * feedback. Each save kept the inputs that this composition reads, so the seal reads nothing of this attempt. A seal
      * that cannot run, or admits no result, leaves the job to its terminal path. A seal that ran marks the job admitted,
      * so its review then closes partial, not failed.
      *
@@ -347,7 +347,7 @@ public class ReviewAttemptResults {
                     reason);
         } catch (RuntimeException failure) {
             log.warn(
-                    "Staged results stay unsealed after the attempt stopped before measuring: jobId={}, failure={}",
+                    "Saved results stay unsealed after the attempt stopped before measuring: jobId={}, failure={}",
                     job.getId(),
                     failure.getClass().getSimpleName());
             return false;

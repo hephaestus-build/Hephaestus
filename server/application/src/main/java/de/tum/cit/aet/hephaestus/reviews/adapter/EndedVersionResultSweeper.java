@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultErasureCause;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobOutputs;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.spi.SubmittedVersions;
 import java.time.Clock;
@@ -249,9 +248,7 @@ class EndedVersionResultSweeper {
                     // Nothing derived from an ended version stays, so an answer that showed feedback from it goes too.
                     erased = eraser.erase(workspaceId, ids, ResultErasureCause.WITHDRAWAL);
                 }
-                return erased
-                        + copies.clear(
-                                workspaceId, List.of(review.getReviewId()), ReviewWithholdings.VERSION_UNAVAILABLE);
+                return erased + copies.clear(workspaceId, List.of(review.getReviewId()));
             });
             if (removed == null) run.incomplete = true;
             else run.removed += removed;

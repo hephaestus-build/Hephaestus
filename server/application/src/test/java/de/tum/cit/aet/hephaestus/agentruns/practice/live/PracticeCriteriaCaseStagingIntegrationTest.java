@@ -240,7 +240,9 @@ class PracticeCriteriaCaseStagingIntegrationTest {
                 workspace.resolve(SandboxLayout.PRACTICES_PREFIX + "index.json").toFile());
         assertThat(index).hasSize(1);
         assertThat(index.get(0).path("slug").asString()).isEqualTo("scope-one-reviewable-change");
-        assertThat(index.get(0).path("exhaustiveSources")).isEmpty();
+        assertThat(index.get(0).path("exhaustiveSources"))
+                .extracting(JsonNode::asString)
+                .containsExactly("scm.pull-request.diff");
         assertThat(index.get(0).path("readsSources"))
                 .extracting(JsonNode::asString)
                 .containsExactly(

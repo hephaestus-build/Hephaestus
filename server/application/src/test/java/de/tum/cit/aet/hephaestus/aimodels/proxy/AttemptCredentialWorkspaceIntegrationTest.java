@@ -208,6 +208,8 @@ class AttemptCredentialWorkspaceIntegrationTest extends AbstractResultAdmissionI
                 .complete(any(), any());
         doNothing().when(reviewCopies).ensureAttemptFolder(any());
         doReturn(true).when(reviewCopies).vouchesForLiveAttempt(any(ResultAdmissionService.AdmissionIdentity.class));
+        doReturn(Optional.of(UUID.randomUUID())).when(reviewCopies).completeReceipt(any());
+        doReturn(true).when(reviewCopies).holdVouchingReceipt(any(), any());
         var results = new ReviewAnswersController(
                 new ReviewAnswerGate(
                         beans.getBean(ResultAdmissionService.class),

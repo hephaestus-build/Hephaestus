@@ -299,10 +299,7 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
             });
             assertThat(call(second, "/runtime", fence.epoch()).statusCode()).isEqualTo(409);
             var ended = jobs.findById(job.getId()).orElseThrow();
-            assertThat(ended.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
-            assertThat(ended.getRunId()).isNotEqualTo(fence.runId());
-            assertThat(RuntimeJobTestData.nextAttempt(jdbc, ended)).isEqualTo(job.getAttempt() + 1);
-            assertThat(RuntimeJobTestData.spent(jdbc, ended)).isZero();
+            assertThat(ended.getStatus()).isEqualTo(ReviewJobStatus.COMPLETED);
             assertThat(runs.isCurrent(fence.run(), fence.epoch())).isFalse();
         }
     }

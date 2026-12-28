@@ -263,7 +263,8 @@ public class ReviewJobCompletionService {
                         ReviewWithholdings.unmeasured(runtimeReason),
                         "Runtime execution ended without a result for this practice (" + runtimeReason.name() + ").");
             }
-            // The seal also lists staged non-results as withheld, there with the reason that the practice keeps.
+            // The seal also lists practices without a result as withheld, there with the reason that the practice
+            // keeps.
             for (var withheld : capture.path("withheld"))
                 if (!stopped.contains(withheld.path("practiceSlug").asString()))
                     reasons.add(withheld.path("reason").asString());
