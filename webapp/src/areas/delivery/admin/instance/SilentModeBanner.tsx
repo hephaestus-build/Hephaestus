@@ -8,11 +8,16 @@ import { buttonVariants } from "@/components/ui/button";
 import { asDate } from "@/lib/dates";
 import { hasText } from "@/lib/text";
 
+import { silentModeActor } from "./silent-mode-actor";
+
 export interface SilentModeBannerProps {
 	silentMode: SilentMode;
+	/** The account that reads the page, so that the text can say "you". */
+	readerId: string | undefined;
 }
 
-export function SilentModeBanner({ silentMode }: SilentModeBannerProps) {
+export function SilentModeBanner({ silentMode, readerId }: SilentModeBannerProps) {
+	const actor = silentModeActor(silentMode, readerId);
 	const engagedAt = asDate(silentMode.changedAt);
 
 	return (
@@ -23,12 +28,10 @@ export function SilentModeBanner({ silentMode }: SilentModeBannerProps) {
 			</AlertTitle>
 			<AlertDescription className="min-w-0 break-words">
 				Hephaestus withholds practice feedback, Slack messages, and email across all workspaces.
-				{silentMode.changedByAccountId != null || engagedAt ? (
+				{actor !== undefined || engagedAt ? (
 					<>
 						{" Turned on"}
-						{silentMode.changedByAccountId == null
-							? ""
-							: ` by account #${silentMode.changedByAccountId}`}
+						{actor === undefined ? "" : ` by ${actor}`}
 						{engagedAt ? (
 							<>
 								{" "}

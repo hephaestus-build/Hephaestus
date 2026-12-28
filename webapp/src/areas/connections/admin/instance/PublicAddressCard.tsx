@@ -219,7 +219,7 @@ function WaitingChanges() {
 				<li>
 					Disconnecting ends access here immediately. Webhooks and tokens stay at the provider while
 					changes are on hold. After 24 hours, Hephaestus may delete the credential needed for
-					removal. If that happens, finish the removal under Provider resource cleanup.
+					removal. If that happens, finish the removal under Settings, on the Cleanup tab.
 				</li>
 			</ul>
 		</div>

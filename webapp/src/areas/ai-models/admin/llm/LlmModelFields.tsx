@@ -444,7 +444,7 @@ export function LlmModelFields({
 			<FieldSet>
 				<FieldLegend variant="label">Data handling</FieldLegend>
 				<FieldDescription>
-					Declare who operates the connection. Check the provider agreement for data location,
+					Declare who operates the provider. Check the provider agreement for data location,
 					retention, and training terms.
 				</FieldDescription>
 

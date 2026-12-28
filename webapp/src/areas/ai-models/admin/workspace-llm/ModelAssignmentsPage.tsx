@@ -13,6 +13,7 @@ import type {
 } from "@/api/types.gen";
 import { purseCap } from "@/areas/ai-models/admin/usage/usage-utils";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
 import type { LoadState } from "@/lib/panel-state";
 
 import { DataHandlingMark } from "@/areas/ai-models/vocabulary/DataHandlingMark";
@@ -145,7 +146,7 @@ export function ModelAssignmentsPage({
 	return (
 		<PageLayout>
 			<PageHeader
-				title="AI models"
+				title={PAGE_LABELS["workspace-ai-models"]}
 				description={
 					<>
 						Choose the models that run practice reviews and conversations.{" "}
@@ -354,7 +355,7 @@ function PurposeGroups({
 			search={{ section: "automated-review" }}
 			className="underline underline-offset-4"
 		>
-			Open Review settings
+			Open review settings
 		</Link>
 	);
 	const off = !props.practicesEnabled;

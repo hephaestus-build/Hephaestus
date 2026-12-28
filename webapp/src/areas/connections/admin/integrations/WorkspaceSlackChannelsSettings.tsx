@@ -152,7 +152,7 @@ export function WorkspaceSlackChannelsSettings({
 					<CardDescription>
 						Hephaestus reads the messages in monitored channels, including{" "}
 						<strong>recent ones from before activation</strong>, and uses AI to record practice
-						observations. The observations go to each author’s private Practice profile,{" "}
+						observations. The observations go to each author’s private Practices page,{" "}
 						<strong>never into the channel</strong>. Each monitored channel gets a{" "}
 						<strong>visible announcement</strong> in the channel, and any member can{" "}
 						<strong>opt out</strong> from the app’s Home tab. Removing a channel{" "}
@@ -325,7 +325,7 @@ function ChannelsContent({
 					variant="plain"
 					icon={<RadioIcon />}
 					title="No channels monitored yet"
-					description="Add a Slack channel so that Hephaestus reviews its conversations. Their authors see the observations on their Practice profile, not in the channel. Monitoring begins only when you activate the channel."
+					description="Add a Slack channel so that Hephaestus reviews its conversations. Their authors see the observations on their Practices page, not in the channel. Monitoring begins only when you activate the channel."
 					action={
 						<Button size="sm" onClick={onAddChannel}>
 							<PlusIcon className="size-4" />

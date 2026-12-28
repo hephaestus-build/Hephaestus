@@ -152,7 +152,7 @@ function pageContext(label: string) {
 
 /** In the Hephaestus panel: the page the developer asks from travels with the message until they remove it. */
 export const WithContext = meta.story({
-	args: { context: pageContext("From Practice profile") },
+	args: { context: pageContext("From Practices page") },
 });
 
 /** The composer as the Hephaestus panel draws it in a 319px phone window: 287px inside the panel's padding. */

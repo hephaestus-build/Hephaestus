@@ -137,7 +137,7 @@ export const PriceMissing = meta.story({
 export const ConnectionOff = meta.story({
 	args: { models: withReadiness("CONNECTION_OFF", "CONNECTION_OFF", "CONNECTION_OFF") },
 	play: async ({ canvas }) => {
-		await expectStatuses(canvas, ["Connection off", "Connection off", "Connection off"]);
+		await expectStatuses(canvas, ["Provider off", "Provider off", "Provider off"]);
 	},
 });
 

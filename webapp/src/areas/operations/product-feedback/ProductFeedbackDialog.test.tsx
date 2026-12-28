@@ -6,7 +6,7 @@ import { ProductFeedbackDialog, type ProductFeedbackSharingChoice } from "./Prod
 
 afterEach(cleanup);
 
-const pagePath = "/w/$workspaceSlug/practice-profile";
+const pagePath = "/w/$workspaceSlug/practices";
 
 function renderDialog(overrides: Partial<React.ComponentProps<typeof ProductFeedbackDialog>> = {}) {
 	const props = {

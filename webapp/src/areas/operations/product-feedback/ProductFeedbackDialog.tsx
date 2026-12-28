@@ -84,7 +84,7 @@ function destinationCopy(sharing: ProductFeedbackSharingChoice): string {
 export interface ProductFeedbackDialogProps {
 	view: ProductFeedbackComposerView;
 	onViewChange: (view: ProductFeedbackComposerView) => void;
-	/** The page's route, such as `/w/$workspaceSlug/activity`, never its address: no workspace slug or id. */
+	/** The page's route, such as `/w/$workspaceSlug/work`, never its address: no workspace slug or id. */
 	pagePath?: string;
 	sharing: ProductFeedbackSharingChoice;
 	pending: boolean;

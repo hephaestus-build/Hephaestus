@@ -20,10 +20,10 @@ export const MODEL_READINESS_DEFS: StatusDefs<ModelNotReady> = {
 		description: "Turned off, so nothing new runs on it until it is turned on again.",
 	},
 	CONNECTION_OFF: {
-		label: "Connection off",
+		label: "Provider off",
 		icon: UnplugIcon,
 		badgeVariant: "secondary",
-		description: "Its connection is turned off, so nothing new runs on this model.",
+		description: "Its provider is turned off, so nothing new runs on this model.",
 	},
 	PRICE_MISSING: {
 		label: "Price missing",

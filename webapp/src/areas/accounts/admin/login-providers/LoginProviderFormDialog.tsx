@@ -167,7 +167,7 @@ function ProviderForm({ editing, pending, onCreate, onUpdate, onCancel }: Provid
 			<DialogHeader>
 				<DialogTitle>{isEdit ? "Edit sign-in provider" : "Add sign-in provider"}</DialogTitle>
 				<DialogDescription>
-					People can connect accounts in User settings. Slack and Outline cannot sign people in.
+					People can connect accounts in Your settings. Slack and Outline cannot sign people in.
 				</DialogDescription>
 			</DialogHeader>
 

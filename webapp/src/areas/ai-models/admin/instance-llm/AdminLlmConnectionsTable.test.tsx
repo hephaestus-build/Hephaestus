@@ -98,11 +98,11 @@ describe("AdminLlmConnectionsTable", () => {
 		const confirm = screen.getByRole("alertdialog");
 		expect(within(confirm).getByRole("heading").textContent).toBe("Turn off “OpenAI production”?");
 		expect(confirm.textContent).toContain(
-			"This immediately stops requests through all 2 models on this connection.",
+			"This immediately stops requests through all 2 models of this provider.",
 		);
 		expect(onToggleEnabled).not.toHaveBeenCalled();
 
-		fireEvent.click(screen.getByRole("button", { name: "Turn off connection" }));
+		fireEvent.click(screen.getByRole("button", { name: "Turn off provider" }));
 		expect(onToggleEnabled).toHaveBeenCalledWith(connection, false);
 	});
 
@@ -112,7 +112,7 @@ describe("AdminLlmConnectionsTable", () => {
 		fireEvent.click(screen.getByRole("switch", { name: "OpenAI production" }));
 
 		expect(screen.getByRole("alertdialog").textContent).toContain(
-			"This immediately stops requests through the model on this connection.",
+			"This immediately stops requests through the model of this provider.",
 		);
 	});
 

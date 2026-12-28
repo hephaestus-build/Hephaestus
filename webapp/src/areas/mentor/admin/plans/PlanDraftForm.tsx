@@ -139,8 +139,8 @@ export function PlanDraftForm({
 				/>
 			</Section>
 			<Section
-				title="Moments"
-				description="Good times to help, around a milestone or each week. A plan works without them."
+				title="Moments · not sent yet"
+				description="Good times to help, around a milestone or each week. Hephaestus does not write at these moments yet, and a plan works without them."
 			>
 				<PlanMomentsFields
 					id={id}

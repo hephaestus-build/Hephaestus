@@ -46,7 +46,7 @@ describe("AdminLlmConnectionFormDialog", () => {
 	it("offers the four create-time presets", () => {
 		renderDialog();
 		expect(screen.queryByRole("switch", { name: "Active" })).toBeNull();
-		screen.getByText(/new connections start inactive/iu);
+		screen.getByText(/new providers start inactive/iu);
 		expect(screen.queryByLabelText("Slug")).toBeNull();
 		fireEvent.click(screen.getByRole("combobox", { name: "Endpoint preset" }));
 		screen.getByRole("option", { name: "Anthropic" });
@@ -61,7 +61,7 @@ describe("AdminLlmConnectionFormDialog", () => {
 		fireEvent.change(screen.getByLabelText("Display name"), { target: { value: "Completions" } });
 		await userEvent.click(screen.getByRole("combobox", { name: "API" }));
 		await userEvent.click(await screen.findByRole("option", { name: "Chat Completions API" }));
-		await userEvent.click(screen.getByRole("button", { name: "Add connection" }));
+		await userEvent.click(screen.getByRole("button", { name: "Add provider" }));
 		expect(onCreate).toHaveBeenCalledWith(
 			expect.objectContaining({ displayName: "Completions", apiProtocol: "openai-completions" }),
 		);
@@ -71,7 +71,7 @@ describe("AdminLlmConnectionFormDialog", () => {
 		const onCreate = vi.fn<AdminLlmConnectionFormDialogProps["onCreate"]>();
 		renderDialog({ onCreate });
 		fireEvent.change(screen.getByLabelText("Display name"), { target: { value: "Chat" } });
-		fireEvent.click(screen.getByRole("button", { name: "Add connection" }));
+		fireEvent.click(screen.getByRole("button", { name: "Add provider" }));
 		expect(onCreate).toHaveBeenCalledWith(
 			expect.objectContaining({ apiProtocol: "openai-responses" }),
 		);
@@ -163,7 +163,7 @@ describe("AdminLlmConnectionFormDialog", () => {
 			target: { value: "https://gw.example.com/v1?api-key=SECRET" },
 		});
 
-		fireEvent.click(screen.getByRole("button", { name: "Add connection" }));
+		fireEvent.click(screen.getByRole("button", { name: "Add provider" }));
 
 		const rejection = validateLlmConnectionForm({
 			displayName: "Gateway",

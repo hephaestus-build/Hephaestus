@@ -21,14 +21,14 @@ A new connection and a new model start inactive.
 A model can become active only after its connection is active and its price is set.
 
 1. Open **Instance administration → AI models**.
-2. Select **Add connection**.
+2. Select **Add provider**.
 3. Enter a **Display name**.
 4. In **Endpoint preset**, choose the provider. The preset fills **API** and **Base URL**, as [Presets](#presets) lists.
 5. Check **Base URL**. For **Azure OpenAI v1**, replace `RESOURCE` with your Azure resource name.
 6. Enter the **API key**.
 7. Optional: in **Service receiving requests**, choose the service that receives the requests, such as Azure or a gateway.
 8. Select **Test and fetch models**. The result says **Reachable** and the number of models found.
-9. Select **Add connection**.
+9. Select **Add provider**.
 
 **Base URL**, **API**, and the authentication cannot change after you save.
 To move to another endpoint, add a connection, test it, point the assignments to its models, and turn off the old one.
@@ -113,7 +113,7 @@ If another admin deletes the model that you selected, the list shows **Model no 
 
 ## Rotate the API key
 
-1. Open the connection with **Edit connection**.
+1. Open the provider with **Edit provider**.
 2. Enter the new key in **API key**.
 3. Select **Test changes**.
 4. Select **Save changes**.

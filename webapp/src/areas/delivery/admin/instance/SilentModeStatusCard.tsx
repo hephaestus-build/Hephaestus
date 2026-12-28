@@ -12,11 +12,15 @@ import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/componen
 import { Skeleton } from "@/components/ui/skeleton";
 import { problemIsRetryable } from "@/lib/problem-detail";
 
+import { silentModeActor } from "./silent-mode-actor";
+
 interface SilentModeStatusCardProps {
 	state: PanelState<{ silentMode: SilentMode }>;
+	/** The account that reads the page, so that the text can say "you". */
+	readerId: string | undefined;
 }
 
-export function SilentModeStatusCard({ state }: SilentModeStatusCardProps) {
+export function SilentModeStatusCard({ state, readerId }: SilentModeStatusCardProps) {
 	const engaged = state.status === "ready" && state.silentMode.engaged;
 	let Icon = CircleHelp;
 	if (state.status === "ready") {
@@ -40,14 +44,13 @@ export function SilentModeStatusCard({ state }: SilentModeStatusCardProps) {
 			</div>
 		);
 	} else if (engaged) {
+		const actor = silentModeActor(state.silentMode, readerId);
 		body = (
 			<div className="space-y-1">
 				<Badge variant="destructive">Silent mode is on</Badge>
 				<p className="text-sm text-muted-foreground">
 					Workspace delivery is blocked
-					{state.silentMode.changedByAccountId == null
-						? ""
-						: `, turned on by account #${state.silentMode.changedByAccountId}`}
+					{actor === undefined ? "" : `, turned on by ${actor}`}
 					{state.silentMode.changedAt ? (
 						<>
 							{" "}

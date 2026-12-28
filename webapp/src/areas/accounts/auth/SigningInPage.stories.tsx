@@ -10,7 +10,7 @@ const meta = preview.meta({
 	component: SigningInPage,
 	parameters: { layout: "fullscreen" },
 	tags: ["page"],
-	args: { returnTo: "/w/aet/practice-profile", showBackLink: false },
+	args: { returnTo: "/w/aet/practices", showBackLink: false },
 });
 
 /** A fast return: the status alone, with no way back that competes with it. */
@@ -28,7 +28,7 @@ export const Slow = meta.story({
 		await expect(canvas.getByText("Signing you in…")).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "Back to sign in" })).toHaveAttribute(
 			"href",
-			"/login?returnTo=/w/aet/practice-profile",
+			"/login?returnTo=/w/aet/practices",
 		);
 	},
 });

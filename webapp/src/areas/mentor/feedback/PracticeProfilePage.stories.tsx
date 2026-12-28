@@ -51,7 +51,7 @@ const meta = preview.meta({
 
 export const Default = meta.story({
 	play: async ({ args, canvas }) => {
-		await expect(canvas.getByRole("heading", { level: 1, name: "Practice profile" })).toBeVisible();
+		await expect(canvas.getByRole("heading", { level: 1, name: "Practices" })).toBeVisible();
 		// The table of every practice is a level over the page, not a section of it.
 		await expect(canvas.queryByRole("table", { name: "All practice groups" })).toBeNull();
 		// The cards sit under their own sub-heading and a tab row that opens on the open ones.
@@ -91,7 +91,7 @@ export const Default = meta.story({
 		});
 		await expect(canvas.getAllByRole("heading", { level: 2 })[0]).toBe(firstSection);
 		await expect(
-			precedes(canvas.getByRole("heading", { level: 1, name: "Practice profile" }), firstSection),
+			precedes(canvas.getByRole("heading", { level: 1, name: "Practices" }), firstSection),
 		).toBe(true);
 		await expect(canvas.queryByRole("img", { name: PAGE_LABELS["ask-hephaestus"] })).toBeNull();
 		await expect(canvas.queryByText("What changed")).toBeNull();
@@ -395,7 +395,7 @@ export const LoadFailed = meta.story({
 	play: async ({ args: { state }, canvas }) => {
 		await expect(canvas.getByText("We could not load your practices")).toBeVisible();
 		// The reader still knows which page failed.
-		await expect(canvas.getByRole("heading", { level: 1, name: "Practice profile" })).toBeVisible();
+		await expect(canvas.getByRole("heading", { level: 1, name: "Practices" })).toBeVisible();
 		// A failed load makes no claim about the work: no count, no empty tab, no cold-start copy.
 		await expect(canvas.queryByText("No practices set up yet")).toBeNull();
 		await expect(canvas.queryByRole("tab")).toBeNull();

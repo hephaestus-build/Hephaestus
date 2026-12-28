@@ -19,7 +19,7 @@ const meta = preview.meta({
 	decorators: [withPageBehind, withProvider("GITHUB")],
 	tags: ["drawer-level"],
 	args: {
-		path: { behind: [{ label: "Practice profile", depth: 0 }], onClose: fn() },
+		path: { behind: [{ label: "Practices", depth: 0 }], onClose: fn() },
 		children: <PracticeGroupsTableExample />,
 	},
 	argTypes: { path: { control: false }, children: { control: false } },

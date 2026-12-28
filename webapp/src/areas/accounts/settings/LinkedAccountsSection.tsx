@@ -382,8 +382,8 @@ function UnlinkControl({ headingRef, name, providerType, unlink }: UnlinkControl
 				title={`Disconnect ${name}?`}
 				description={
 					isLinkOnly
-						? `Hephaestus will stop attributing your ${provider} activity to this account. You can reconnect ${provider} at any time from User settings.`
-						: `You’ll no longer be able to sign in to Hephaestus with this ${provider} account. You can connect it again in User settings.`
+						? `Hephaestus will stop attributing your ${provider} activity to this account. You can reconnect ${provider} at any time from Your settings.`
+						: `You’ll no longer be able to sign in to Hephaestus with this ${provider} account. You can connect it again in Your settings.`
 				}
 				confirmLabel="Disconnect"
 				confirmVariant="destructive"

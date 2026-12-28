@@ -53,7 +53,7 @@ const meta = preview.meta({
 
 export const Default = meta.story({
 	play: async ({ canvas }) => {
-		const reason = "Delete the models on this connection first.";
+		const reason = "Delete the models of this provider first.";
 		const keeps = canvas.getByRole("button", { name: "Delete OpenAI production" });
 		await expect(keeps).toHaveAttribute("aria-disabled", "true");
 		await expect(keeps).toHaveAccessibleDescription(reason);
@@ -84,7 +84,7 @@ export const NothingKeepsModels = meta.story({
 		await expect(
 			canvas.getByRole("button", { name: "Delete OpenAI production" }),
 		).not.toHaveAttribute("aria-disabled", "true");
-		await expect(canvas.queryByText(/Delete the models on this connection first/u)).toBeNull();
+		await expect(canvas.queryByText(/Delete the models of this provider first/u)).toBeNull();
 	},
 });
 
@@ -120,7 +120,7 @@ export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByRole("table", { name: "Provider connections on this instance", busy: true }),
+			canvas.getByRole("table", { name: "AI providers on this instance", busy: true }),
 		).toBeVisible();
 	},
 });

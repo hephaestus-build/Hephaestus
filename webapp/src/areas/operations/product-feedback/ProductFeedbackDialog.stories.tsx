@@ -23,7 +23,7 @@ const meta = preview.meta({
 		view: "open",
 		onViewChange: fn(),
 		reportsLink: <a href="/product-feedback">Feedback you sent</a>,
-		pagePath: "/w/$workspaceSlug/practice-profile",
+		pagePath: "/w/$workspaceSlug/practices",
 		sharing: { status: "off" },
 		pending: false,
 		onSubmit: fn(async () => true),
@@ -238,7 +238,7 @@ function OnAPage(args: ProductFeedbackDialogProps) {
 		<>
 			<div className="flex items-center gap-4">
 				<ProductFeedbackButton ref={openerRef} onSendFeedback={openPanel} />
-				<a href="#practice-profile">Practice profile</a>
+				<a href="#practice-profile">Practices</a>
 			</div>
 			<ProductFeedbackDialog
 				{...args}
@@ -322,7 +322,7 @@ export const TabReachesThePage = meta.story({
 		await userEvent.tab();
 		await expect(within(dialog).getByRole("button", { name: /^Send/u })).toHaveFocus();
 		await userEvent.tab();
-		const page = screen.getByRole("link", { name: "Practice profile" });
+		const page = screen.getByRole("link", { name: "Practices" });
 		await expect(page).toHaveFocus();
 		await expect(screen.getByRole("dialog", { name: "Send feedback" })).toBeVisible();
 		await userEvent.keyboard("{Control>}{Shift>}F{/Shift}{/Control}");
@@ -355,7 +355,7 @@ export const TabReachesThePage = meta.story({
 export const CloseReturnsToTheHeaderButton = meta.story({
 	...onAPage,
 	play: async () => {
-		const page = screen.getByRole("link", { name: "Practice profile" });
+		const page = screen.getByRole("link", { name: "Practices" });
 		page.focus();
 		await userEvent.keyboard("{Control>}{Shift>}F{/Shift}{/Control}");
 		const dialog = await screen.findByRole("dialog", { name: "Send feedback" });
