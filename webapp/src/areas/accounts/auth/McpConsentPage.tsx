@@ -82,7 +82,12 @@ const SCOPE_WORDS: Record<string, { label: string; description: string }> = {
 	"practices:write": {
 		label: "Change practices",
 		description:
-			"Read, add, edit and remove practices. Choose who and what to review. Set feedback modes, pause feedback, run trials and read the results.",
+			"Save and edit drafts. Change when reviews of a practice in use start, its line notes and most of its guidance directly. Stop, resume and remove practices, set feedback modes, choose the repositories and people that Hephaestus reviews, and pause feedback. Try practices on work and read what a trial found. This includes reading practices.",
+	},
+	"practices:publish": {
+		label: "Publish and use practice versions",
+		description:
+			"Publish a draft, even without a test, and choose which version Hephaestus uses for new reviews. Add practices and groups from the catalog, accept or decline catalog updates, and reset practices to the catalog.",
 	},
 	"plans:read": {
 		label: "Read plans",

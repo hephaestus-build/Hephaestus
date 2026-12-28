@@ -10,6 +10,7 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import type { Browser, BrowserContext, BrowserContextOptions, Page } from "playwright";
 
+import { asArray, asRecord, asString, asStringArray, readJsonFileSync } from "./lib/json.ts";
 import {
 	awaitOutcome,
 	checkStoryFailures,
@@ -24,8 +25,7 @@ import {
 	WATCHED_EVENTS,
 	type LifecycleEvent,
 	type OpenContext,
-} from "./check-story-plays.ts";
-import { asArray, asRecord, asString, asStringArray, readJsonFileSync } from "./lib/json.ts";
+} from "./story-frames.ts";
 
 const STORY_LIMIT = 150;
 const FIXED_TIME = new Date("2026-12-02T10:00:00Z");
@@ -375,7 +375,7 @@ const FILE_TYPES: Readonly<Record<string, string>> = {
 	".woff2": "font/woff2",
 };
 
-async function serve(directory: string): Promise<Server> {
+export async function serve(directory: string): Promise<Server> {
 	const root = await realpath(directory);
 	const server = createServer((request, response) => {
 		async function send() {
@@ -405,7 +405,7 @@ async function serve(directory: string): Promise<Server> {
 	return server;
 }
 
-function origin(server: Server): string {
+export function origin(server: Server): string {
 	const address = server.address();
 	if (address === null || typeof address === "string") {
 		throw new Error("Storybook server has no port");

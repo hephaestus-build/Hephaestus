@@ -47,12 +47,12 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryProperties
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitTransportFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitTreeSnapshots;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
-import de.tum.cit.aet.hephaestus.work.scm.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamRepositorySettings;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamRepositorySettingsRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ContextLoadException;
 import de.tum.cit.aet.hephaestus.work.spi.ContextLoader;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryCheckoutException;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;

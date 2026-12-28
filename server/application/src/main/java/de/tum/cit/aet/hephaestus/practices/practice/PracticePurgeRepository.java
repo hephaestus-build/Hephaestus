@@ -14,4 +14,8 @@ interface PracticePurgeRepository extends Repository<Practice, Long> {
     @Modifying
     @Query(value = "DELETE FROM practice WHERE workspace_id = :workspaceId", nativeQuery = true)
     void deleteAllByWorkspaceId(@Param("workspaceId") long workspaceId);
+
+    /** After the practice versions, which name the packages. */
+    @Query(value = "SELECT CAST(public.delete_practice_workflows(:workspaceId) AS text)", nativeQuery = true)
+    String deleteWorkflowsByWorkspaceId(@Param("workspaceId") long workspaceId);
 }

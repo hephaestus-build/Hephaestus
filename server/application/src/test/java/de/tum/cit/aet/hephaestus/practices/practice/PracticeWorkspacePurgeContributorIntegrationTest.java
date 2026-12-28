@@ -22,7 +22,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * current version, and the database checks that reference only at commit.
  */
 class PracticeWorkspacePurgeContributorIntegrationTest extends AbstractWorkspaceIntegrationTest {
-    private static final List<String> TABLES = List.of("practice_version", "practice", "practice_group");
+    private static final List<String> TABLES =
+            List.of("practice_version_use", "practice_version", "practice", "practice_group");
 
     @Autowired
     PracticeWorkspacePurgeContributor purge;

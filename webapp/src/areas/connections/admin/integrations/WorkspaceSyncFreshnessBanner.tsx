@@ -1,8 +1,7 @@
 import { onlineManager } from "@tanstack/react-query";
-import { RssIcon, WifiOffIcon } from "lucide-react";
+import { WifiOffIcon } from "lucide-react";
 import { useSyncExternalStore } from "react";
 
-import { useLivePushUnavailable } from "@/areas/connections/hooks/use-sync-liveness";
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 
 function useIsOnline(): boolean {
@@ -19,7 +18,6 @@ function useIsOnline(): boolean {
  */
 export function WorkspaceSyncFreshnessBanner() {
 	const isOnline = useIsOnline();
-	const livePushUnavailable = useLivePushUnavailable();
 
 	return (
 		<AlertRegion className="mx-auto max-w-5xl">
@@ -31,13 +29,6 @@ export function WorkspaceSyncFreshnessBanner() {
 						Everything below is a snapshot. Sync status stopped updating when the connection
 						dropped. It will catch up once you’re back online.
 					</AlertDescription>
-				</Alert>
-			)}
-			{isOnline && livePushUnavailable && (
-				<Alert>
-					<RssIcon />
-					<AlertTitle>Live updates are unavailable</AlertTitle>
-					<AlertDescription>This section refreshes on a timer instead.</AlertDescription>
 				</Alert>
 			)}
 		</AlertRegion>

@@ -2,8 +2,6 @@ package de.tum.cit.aet.hephaestus.reviews.review.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
-import de.tum.cit.aet.hephaestus.reviews.spi.PracticeScriptRunDTO;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewPracticeStatus;
 import io.swagger.v3.oas.annotations.media.Schema;
 import org.jspecify.annotations.Nullable;
 
@@ -18,12 +16,16 @@ public record ReviewPracticeDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
         Integer number,
 
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewPracticeStatus status,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewPracticeStage status,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
         String reason,
 
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewItemCountsDTO itemCounts,
+        @Schema(
+                requiredMode = Schema.RequiredMode.REQUIRED,
+                description = "The practice's items by what became of them. While its result is pending, only listed is"
+                        + " set")
+        ReviewItemCountsDTO itemCounts,
 
         @Schema(
                 requiredMode = Schema.RequiredMode.REQUIRED,
@@ -31,8 +33,5 @@ public record ReviewPracticeDTO(
                         + " private")
         @Nullable
         ReviewResultCountsDTO results,
-
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
-        PracticeScriptRunDTO script,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) PracticeLevel level) {}

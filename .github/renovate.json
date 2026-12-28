@@ -213,13 +213,6 @@
 			"description": "Compatibility override for older transitive consumers: retain patched releases within the supported major, rather than forcing a breaking API",
 			"matchManagers": ["npm"],
 			"matchDepTypes": ["pnpm-workspace.overrides"],
-			"matchDepNames": ["glob@>=9.0.0 <14.0.2"],
-			"allowedVersions": "14.x"
-		},
-		{
-			"description": "Compatibility override for older transitive consumers: retain patched releases within the supported major, rather than forcing a breaking API",
-			"matchManagers": ["npm"],
-			"matchDepTypes": ["pnpm-workspace.overrides"],
 			"matchDepNames": ["postcss-selector-parser@<6.1.5"],
 			"allowedVersions": "6.x"
 		},

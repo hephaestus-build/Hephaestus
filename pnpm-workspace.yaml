@@ -93,20 +93,16 @@ packageExtensions:
       "@hylimo/wasm-libs": 3.0.0-alpha.2
 
 overrides:
-  mermaid: 12.2.0
+  mermaid: 12.4.1
   vitest: "catalog:"
   "@vitest/browser": "catalog:"
   dompurify: 3.5.2
   "js-yaml@>=4.0.0": 4.3.3
-  # CVE-2026-116795. markdownlint pins 2.8.6 exactly.
-  "re2js@<2.8.7": 2.10.0
   # CVE-2026-110816 (GHSA-6pq8-jhm2-2vcw) reaches 6.16.0 itself.
   "qs@>=2.2.5 <6.16.1": 6.17.2
   "shell-quote@<1.11.0": 1.12.0
   "undici@>=8.0.0 <8.13.0": 8.13.0
   "uuid@<11.1.1": 11.1.1
-  # CVE-2026-118773 (GHSA-3g3m-2fjr-6pw4). No consumer releases a range that reaches 14.0.2.
-  "glob@>=9.0.0 <14.0.2": 14.0.9
   # CVE-2026-118764 (GHSA-g3hv-75wg-m249). ESLint and ts-morph still require ^10.
   "minimatch@>=10.0.0 <11.0.12": 11.0.23
   # minimatch 11.0.22 and later require 5.1.6 and the Pi SDK pins 5.0.12: one version for both.

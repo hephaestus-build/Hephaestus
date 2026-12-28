@@ -36,6 +36,67 @@ A rolling upgrade keeps a ready server, and a stopped upgrade stops every server
 During a stopped upgrade, no server receives provider deliveries.
 [Reception during a restart](./runtime-roles#reception-during-a-restart) says how each provider delivers them again.
 
+## Switch practice reviews to workflows
+
+Use a [stopped upgrade](#stopped-schema-upgrades). Never run both engines together.
+Measure the migration and a backup during the rehearsal.
+
+The migration changes the practices of all workspaces:
+
+| Current version of the practice | Result |
+| --- | --- |
+| The script of the catalog, unchanged since the last accepted update, and this release ships a workflow for the practice | A new version with the workflow that this release ships for the practice. Its other text stays the same. Earlier observations stay comparable. |
+| Another script, or a practice for which this release ships no workflow | The practice stops. Its text and its observations stay. |
+| No script | No change. |
+
+If an instance admin wrote another script for a practice in the catalog, only copies with the shipped script get the workflow.
+Copies with a script of the instance admin, or with an older shipped script, stop.
+If the instance admin put the shipped script back before the upgrade, the migration cannot recognize a copy of the earlier script. That copy gets the workflow, and its older version keeps the script.
+
+Older versions with a script stay readable, but nobody can use them again.
+
+### Before the switch
+
+Rehearse the migration on the [isolated copy](#validate-the-actual-production-data).
+Before the first change, the migration checks the stored text of each practice in use. If a text is damaged, it stops.
+The log then names each damaged practice and its workspace:
+
+`The stored text of the practice "<name>" in workspace <ID> is damaged. Keep the current release and report this line to the maintainers.`
+
+Restart the unchanged release. Report only this line.
+Do not change the stored text.
+After the maintainers supply a repair, rehearse again on a fresh copy.
+
+Let queued and running reviews finish if you need their results.
+The update deletes the stored script runs of earlier reviews, with their timings, errors and call counts. Each practice keeps its status and reason.
+
+### During the switch
+
+1. Close access and pause review starts, configuration changes and feedback delivery across all replicas.
+2. Stop the old writers. Check outstanding model charges and delivery receipts before you take the final backup.
+3. Run the migration. Keep access closed. If the check stops it, [keep the current release](#before-the-switch). The migration marks open reviews. Each one ends with `ENGINE_CHANGED` when the new release next picks it up.
+
+### Decide whether to restore
+
+Keep the server stopped. Check the log and the `Complete` condition of the [phase 2 migration Job](#stopped-schema-upgrades).
+If the Job failed, follow [If migration fails](#if-migration-fails).
+
+Decide now whether to restore. The first application write after migration ends the option to restore without data loss.
+Startup syncs can write even while access stays closed. New reviews, feedback delivery and event recovery also write.
+
+- Before that write, you can restore the previous release and its matching backup together.
+  [Reapply erasures](./erasure-recovery) and check delivery receipts before you reopen access.
+- After that write, keep access closed and repair the new installation. A restore would lose new data.
+
+### After the switch
+
+1. Start the matching release. Use the same accounts as before the upgrade to check access to earlier results and replies.
+2. Reconcile uncertain deliveries before you resume delivery.
+3. Check a new review. Recover missed events [by provider](./runtime-roles#reception-during-a-restart).
+4. Ask workspace admins to look for stopped practices in **Practice setup**. The page says why a version cannot run.
+   They save new instructions or a workflow, publish that version, then [resume the practice](/user/practices#stop-a-practice).
+5. Ask workspace admins to [reconnect MCP clients](./mcp-clients#what-the-client-may-do) that need permission to publish.
+
 ## Validate the actual production data
 
 Run a restricted copy of production on the production host, so that the production data stays on that host.
@@ -131,7 +192,10 @@ Check the [upgrade path](./compatibility-policy#upgrade-path) before you start.
 6. Read the target release's migration instructions, and update your protected `site.yaml` and Secret as they require.
 7. Verify the target release's joint lock, as [Independent verification](./release-image-lock#independent-verification) describes.
 8. Do the [rolling](#upgrade-a-schema-compatible-release) or the [stopped](#stopped-schema-upgrades) upgrade that [the table](#choose-a-rolling-or-a-stopped-upgrade) selects.
-   During a rolling upgrade, reviews continue, and silent mode withholds their feedback on the work.
+   During a rolling upgrade, reviews continue unless the release notes name a new review engine.
+   Then a review that already started ends when a server with another engine picks it up. It does not start again.
+   This also ends a review of the new engine that an old server picks up.
+   You can request a new review. Silent mode withholds feedback on the work.
 9. Check the migration Job and the readiness of the server, as [Check that it worked](#check-that-it-worked) describes.
 10. If the migration fails, or Helm times out or reports a pending or failed release, follow [If migration fails](#if-migration-fails).
     A failed Helm status does not prove that the migration Job has stopped.

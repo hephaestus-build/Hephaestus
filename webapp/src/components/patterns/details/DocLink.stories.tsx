@@ -30,12 +30,12 @@ export const Default = meta.story({
 
 /** A target with a heading opens the page at that section. */
 export const Section = meta.story({
-	args: { doc: "practiceScriptTraceLine", children: "Why scripts stop early" },
+	args: { doc: "practiceGuideWriting", children: "Add a guide" },
 	play: async ({ canvas }) => {
-		const link = canvas.getByRole("link", { name: "Why scripts stop early (opens in a new tab)" });
+		const link = canvas.getByRole("link", { name: "Add a guide (opens in a new tab)" });
 		await expect(link).toHaveAttribute(
 			"href",
-			expect.stringMatching(/\/admin\/practice-review-operations#the-trace-line$/u),
+			expect.stringMatching(/\/user\/practices#add-a-guide$/u),
 		);
 	},
 });
@@ -52,14 +52,15 @@ export const Dark = meta.story({
 /** Long link text wraps with its sentence at 320px. */
 export const LongText = meta.story({
 	args: {
-		doc: "practiceScriptGuide",
-		children: "Write a practice script that decides in code before the review model reads the work",
+		doc: "upgradeGuide",
+		children:
+			"Read how to upgrade Hephaestus and check that your installation works after the upgrade",
 	},
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("link")).toHaveAttribute(
 			"href",
-			expect.stringMatching(/\/admin\/practice-scripts$/u),
+			expect.stringMatching(/\/admin\/upgrade$/u),
 		);
 	},
 });

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.Code;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.Problem;
@@ -36,6 +37,7 @@ class StoppedPractices {
     private final ReviewGate gate;
     private final ItemDescriptorRegistry items;
     private final ReviewModelBindings models;
+    private final PracticeWorkflows workflows;
 
     List<Problem> problems(long workspaceId, List<PracticeFacts> inUse) {
         var descriptors = items.all().stream().collect(Collectors.toMap(ItemDescriptor::kind, Function.identity()));
@@ -67,7 +69,18 @@ class StoppedPractices {
         }
         // The model for work of nobody in particular: without it, no person's work has one either.
         var model = models.models(workspaceId, Collections.singletonList(null)).getFirst();
-        if (model.model() == null) problems.add(problem(Code.NO_MODEL, Severity.CRITICAL, reviewed));
+        if (model.model() == null) {
+            var packages = workflows.pinned(
+                    workspaceId, inUse.stream().map(p -> p.current().id()).collect(Collectors.toSet()));
+            var blocked = inUse.stream()
+                    .filter(p -> reviewed.contains(p.slug()))
+                    .filter(p -> !ReviewPlanner.namedPurposes(
+                                    packages.get(p.current().id()))
+                            .isEmpty())
+                    .map(PracticeFacts::slug)
+                    .toList();
+            if (!blocked.isEmpty()) problems.add(problem(Code.NO_MODEL, Severity.CRITICAL, blocked));
+        }
         if (!unoffered.isEmpty()) problems.add(problem(Code.UNOFFERED_CAPABILITIES, Severity.WARNING, unoffered));
         if (!uncapturable.isEmpty()) problems.add(problem(Code.UNCAPTURABLE_READS, Severity.WARNING, uncapturable));
         return problems;

@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.agentruns.gateway;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.Application;
+import de.tum.cit.aet.hephaestus.agentruns.gateway.route.SandboxRoute;
 import de.tum.cit.aet.hephaestus.aimodels.config.ModelControllerAdvice;
 import de.tum.cit.aet.hephaestus.aimodels.config.PersonalAiController;
 import de.tum.cit.aet.hephaestus.aimodels.proxy.LlmProxyController;

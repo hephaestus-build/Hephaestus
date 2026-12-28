@@ -21,7 +21,6 @@ import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignment;
 import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignmentRepository;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.reviews.adapter.ReviewJobService;
-import de.tum.cit.aet.hephaestus.reviews.runtime.PiResultParser;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
@@ -31,13 +30,10 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewMethod;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWriteGuard;
-import de.tum.cit.aet.hephaestus.reviews.spi.ScriptRunStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
-import io.micrometer.core.instrument.MeterRegistry;
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -105,12 +101,6 @@ class ReviewMethodPersistenceIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ReviewAssignmentQuery assignmentQuery;
-
-    @Autowired
-    private ScriptRunRepository scriptRuns;
-
-    @Autowired
-    private MeterRegistry meters;
 
     @Test
     void shouldLogAQueuedJobOnceItsTransactionCommits() {
@@ -181,7 +171,7 @@ class ReviewMethodPersistenceIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldRecordScriptRunAndUsageAfterAssignmentIsWithheld() {
+    void shouldKeepThePracticeAndItsPinWhenAnAssignmentIsWithheld() {
         var prepared = prepareReview();
         var job = RuntimeJobTestData.attempt(prepared.job(), 0);
         long workspaceId = job.getWorkspaceId();
@@ -197,31 +187,9 @@ class ReviewMethodPersistenceIntegrationTest extends BaseIntegrationTest {
                 .isEmpty();
         assertThatThrownBy(() -> assignmentStore.bind(workspaceId, job.getReviewId(), UUID.randomUUID(), List.of(id)))
                 .isInstanceOf(IllegalStateException.class);
-        byte[] report = """
-            {"schemaVersion":3,"truncated":false,"practices":[
-             {"practiceSlug":"native-practice","program":{"kind":"builtin","digest":null},"status":"withheld","stopReason":"refused",
-              "calls":{"review":1},"coverageReached":{"reads":1,"truncatedReads":0,"failedReads":0},
-              "startedAgoMs":60000,"durationMs":1}]}
-            """.getBytes(StandardCharsets.UTF_8);
-        var recorder = new PracticeScriptRunRecorder(
-                new PiResultParser(mapper, meters), scriptRuns, meters, mapper, assignments);
-        Instant receivedAt = Instant.parse("2026-12-24T10:05:00Z");
-        job.setExecutionStartedAt(receivedAt.minusSeconds(300));
-        transactions.executeWithoutResult(status -> {
-            recorder.record(job, report, receivedAt, Instant.now());
-        });
         assertThat(assignments.load(job)).containsExactly(pinned);
         assertThat(snapshots.find(workspaceId, job.getReviewId()).orElseThrow().practices())
                 .containsExactly(pinned.practice());
-        assertThat(scriptRuns.findByWorkspaceIdAndJobIdAndAttempt(workspaceId, job.getId(), job.getAttempt()))
-                .singleElement()
-                .satisfies(run -> {
-                    assertThat(run.getId().getPracticeId()).isEqualTo(id.practiceId());
-                    assertThat(run.getPracticeVersionId())
-                            .isEqualTo(pinned.practice().practiceVersionId());
-                    assertThat(run.getStatus()).isEqualTo(ScriptRunStatus.WITHHELD);
-                    assertThat(run.getStartedAt()).isEqualTo(receivedAt.minusSeconds(60));
-                });
         // The membership is withheld. Its practice stays as it was: closure decides it from its members.
         assertThat(jdbc.queryForObject(practiceStatus, String.class, workspaceId, job.getReviewId(), id.practiceId()))
                 .isEqualTo(before);
@@ -242,7 +210,53 @@ class ReviewMethodPersistenceIntegrationTest extends BaseIntegrationTest {
                 .isZero();
     }
 
+    @Test
+    void shouldQueueAPracticeWithoutAModelBesideOneThatNamesTheReviewModel() {
+        var job = prepareReview(true).job();
+
+        assertThat(job.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
+        assertThat(assignments.load(job))
+                .extracting(
+                        assignment -> assignment.practice().method().models().size())
+                .containsExactly(0, 5);
+        assertThat(job.getConfigSnapshot().path("model").path("upstreamModelId").asString())
+                .as("the job freezes the review model for both")
+                .isNotBlank();
+    }
+
     private PreparedReview prepareReview() {
+        return prepareReview(false);
+    }
+
+    /** Adds to the fixture's review a practice whose method has no model. */
+    private void addPracticeWithoutModel() {
+        transactions.executeWithoutResult(status -> {
+            jdbc.update("""
+                INSERT INTO practice(id,workspace_id,slug,kind,current_version_id,feedback_mode)
+                VALUES(978014,978001,'without-model','scm.pull_request',978015,'AUTOMATIC')
+                """);
+            jdbc.update("""
+                INSERT INTO practice_version(id,workspace_id,practice_id,number,definition)
+                SELECT 978015,workspace_id,978014,1,definition FROM practice_version WHERE id=978005
+                """);
+            jdbc.update("""
+                UPDATE practice_version SET identity_key='local/978001/978014', comparability_class=review_digest
+                WHERE id=978015
+                """);
+            jdbc.update("""
+                INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status,level,method)
+                VALUES('00000000-0000-0000-0000-000000978011',978001,978014,978015,'READY','ITEM',
+                       jsonb_build_object('epoch',1,'modelDigest',review_model_digest('[]'::jsonb),'models','[]'::jsonb))
+                """);
+            jdbc.update("""
+                INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_kind,item_version,detail)
+                VALUES('00000000-0000-0000-0000-000000978011',978001,978014,978006,'scm.pull_request','native-v1',
+                       jsonb_build_object('developerId',978003))
+                """);
+        });
+    }
+
+    private PreparedReview prepareReview(boolean besideOneWithoutModel) {
         databaseTestUtils.cleanDatabase();
         new ResourceDatabasePopulator(new ClassPathResource("db/practice-native/result-parent.sql"))
                 .execute(Objects.requireNonNull(jdbc.getDataSource()));
@@ -297,6 +311,7 @@ class ReviewMethodPersistenceIntegrationTest extends BaseIntegrationTest {
                         978004L)),
                 ReviewMethod.class);
         assertThat(stored).isEqualTo(method);
+        if (besideOneWithoutModel) addPracticeWithoutModel();
         var policy = mock(ReviewMemberAiPolicy.class);
         when(policy.route(any()))
                 .thenReturn(Optional.of(
@@ -305,7 +320,13 @@ class ReviewMethodPersistenceIntegrationTest extends BaseIntegrationTest {
                 new ReviewJobService(jobs, guard, assignments, assignmentStore, policy, runModels, methods, agentRuns);
         UUID jobId = Objects.requireNonNull(transactions.execute(status -> {
             var review = snapshots.find(workspace.getId(), reviewId).orElseThrow();
-            return queue.enqueue(review, 978006L, List.of(new ReviewAssignmentId(reviewId, 978004L, 978006L)));
+            var named = new ReviewAssignmentId(reviewId, 978004L, 978006L);
+            return queue.enqueue(
+                    review,
+                    978006L,
+                    besideOneWithoutModel
+                            ? List.of(new ReviewAssignmentId(reviewId, 978014L, 978006L), named)
+                            : List.of(named));
         }));
         return new PreparedReview(
                 jobs.findByIdAndWorkspaceId(jobId, workspace.getId()).orElseThrow(), queue);

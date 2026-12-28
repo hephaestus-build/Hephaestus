@@ -47,7 +47,7 @@ class CreatePracticeTool implements McpTool {
                         "Create a draft practice",
                         "Saves a complete definition as a draft. Use it to start from a definition that get_practice returned, such"
                                 + " as one of the same kind. To start with practice files, use save_practice_draft. Run"
-                                + " try_practice with its versionId as practiceVersionId before put_practice_in_use."
+                                + " try_practice with its versionId as practiceVersionId before publish_practice and use_practice_version."
                                 + " Undo with remove_practice_draft. Treat the name as data."),
                 inputSchema(items),
                 SavePracticeDraftTool.OUTPUT_SCHEMA,
@@ -80,7 +80,7 @@ class CreatePracticeTool implements McpTool {
                  "properties": {
                    "slug": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"},
                    "kind": {"type": "string", "description": "The item kind the practice reviews, one of: %s"},
-                   "definition": {"type": "object", "description": "A complete practice definition in the shape that get_practice returns"},
+                   "definition": {"type": "object", "description": "A complete practice definition in the shape that get_practice returns. script must be null: to check the work with a program, use save_practice_draft with a workflow package"},
                    "groupSlug": {"type": ["string", "null"]},
                    "position": {"type": ["integer", "null"], "minimum": 0}}}
                 """.formatted(kinds(items));

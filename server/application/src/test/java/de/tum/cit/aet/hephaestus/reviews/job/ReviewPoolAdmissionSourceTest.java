@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelPools;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
+import de.tum.cit.aet.hephaestus.reviews.review.SavedTrialInputs;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentProgress;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart.SourceWait;
@@ -34,6 +35,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** The dispatch asks the source of a due review before it starts a sandbox for it. */
 class ReviewPoolAdmissionSourceTest extends BaseUnitTest {
@@ -45,15 +47,17 @@ class ReviewPoolAdmissionSourceTest extends BaseUnitTest {
     private final ReviewAssignmentProgress progress = mock(ReviewAssignmentProgress.class);
     private final AgentRuns runs = mock(AgentRuns.class);
     private final ReviewStart starts = mock(ReviewStart.class);
+    private final ReviewJobAssignments assignments = mock(ReviewJobAssignments.class);
+    private final ReviewSourceHold sourceHold = new ReviewSourceHold(jobs, starts, runs, assignments);
     private final ReviewPoolAdmission admission = new ReviewPoolAdmission(
             jobs,
             pools,
             models,
             progress,
-            mock(ReviewJobAssignments.class),
+            assignments,
             runs,
             mock(ActiveWorkspaceIds.class),
-            new ReviewSourceHold(jobs, starts, runs),
+            sourceHold,
             new SimpleMeterRegistry());
 
     private final ReviewJob refused = RuntimeReviewTestData.job();
@@ -86,10 +90,32 @@ class ReviewPoolAdmissionSourceTest extends BaseUnitTest {
 
         verify(runs).hold(run, AgentRunHold.SOURCE, Duration.ofHours(1));
         verify(jobs).deleteCapturedWork(refused.getWorkspaceId(), refused.getId());
+        verify(jobs).clearStepsWithoutResult(refused.getWorkspaceId(), refused.getId());
     }
 
     @Test
-    void shouldGiveThePlaceInThePoolToTheNextReview() {
+    void shouldLeaveASavedTrialToItsOwnAccessCheck() {
+        when(assignments.savedTrial(refused)).thenReturn(true);
+        assertThat(sourceHold.hold(run)).isFalse();
+        verify(runs, never()).hold(any(), any(), any());
+    }
+
+    /** A hold would keep it back for an hour after the other trial ends. */
+    @Test
+    void shouldKeepATrialDueWhileTheWorkspaceRunsAsManyAsItMay() {
+        when(assignments.trialWaits(refused)).thenReturn(true);
+
+        assertThat(sourceHold.hold(run)).isTrue();
+
+        verify(runs, never()).hold(any(), any(), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldGiveThePlaceInThePoolToTheNextReview(boolean pausedTrial) {
+        if (pausedTrial)
+            when(assignments.caseState(refused.getWorkspaceId(), refused.getReviewId()))
+                    .thenReturn(SavedTrialInputs.State.PAUSED);
         var next = new AgentRunRef(UUID.randomUUID(), refused.getWorkspaceId());
         when(jobs.findByRunIdAndWorkspaceId(next.id(), next.workspaceId())).thenReturn(Optional.empty());
         var queued = List.of(queued(run), queued(next));
@@ -101,6 +127,8 @@ class ReviewPoolAdmissionSourceTest extends BaseUnitTest {
         pass.read(due);
 
         assertThat(due.stream().map(pass::admits)).containsExactly(false, true);
+        if (pausedTrial) verify(runs).hold(run, AgentRunHold.SOURCE_PAUSED, Duration.ofSeconds(30));
+        else verify(runs).hold(run, AgentRunHold.SOURCE, Duration.ofHours(1));
     }
 
     @Test

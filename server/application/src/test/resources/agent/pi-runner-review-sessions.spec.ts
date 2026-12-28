@@ -9,6 +9,7 @@ import {
 	readJsonFile,
 	runRunner,
 	SESSION_CANDIDATE,
+	stagedRequest,
 	stagePractices,
 } from "./program-host-runner.ts";
 
@@ -31,7 +32,7 @@ const MET = {
 };
 
 /** One built-in practice; with `unread`, a required source that the session never reads. */
-async function review(t: test.TestContext, unread: boolean) {
+async function review(t: test.TestContext, unread: boolean, candidate: unknown = MET) {
 	const cwd = mkdtempSync(path.join(tmpdir(), "pi-review-sessions-"));
 	t.after(() => rmSync(cwd, { recursive: true, force: true }));
 	stagePractices(cwd, [{ slug: "test-practice" }]);
@@ -42,7 +43,7 @@ async function review(t: test.TestContext, unread: boolean) {
 		manifest.files.push({ kind: "scm.pull-request.core", file: { path: "evidence/unseen.json" } });
 		writeFileSync(manifestPath, JSON.stringify(manifest));
 	}
-	const exit = await runRunner(cwd, {}, { PI_HOST_SESSION_CANDIDATE: JSON.stringify(MET) });
+	const exit = await runRunner(cwd, {}, { PI_HOST_SESSION_CANDIDATE: JSON.stringify(candidate) });
 	const report = executionReportSchema.parse(readJsonFile(cwd, "out/practice-scripts.json"));
 	const [entry] = report.practices;
 	assert.ok(entry, exit.stderr);
@@ -58,6 +59,10 @@ void test("a MET result the evidence check refused reports the refusals, not a f
 	assert.ok(entry.reviewSessions.evidenceRefusals >= 1);
 	assert.equal(entry.reviewSessions.formatRefusals, 0);
 	assert.ok(entry.reviewSessions.modelCalls >= 1);
+	assert.deepEqual(
+		z.looseObject({ nonResults: z.unknown() }).parse(stagedRequest(cwd)).nonResults,
+		[{ practiceSlug: "test-practice", reason: "EVIDENCE_NOT_READ" }],
+	);
 
 	const debug = debugSchema.parse(readJsonFile(cwd, "out/runner-debug.json"));
 	const unseen = debug.practiceSources["test-practice"]?.find(
@@ -68,6 +73,15 @@ void test("a MET result the evidence check refused reports the refusals, not a f
 		read: "none",
 	});
 	assert.doesNotMatch(JSON.stringify(debug.practiceSources), /Independent evidence/u);
+});
+
+void test("a practice whose answers only have the wrong format ends without a claim about its evidence", async (t) => {
+	const { cwd, entry } = await review(t, false, { outcome: "MET" });
+	assert.equal(entry.status, "failed");
+	assert.deepEqual(
+		z.looseObject({ nonResults: z.unknown() }).parse(stagedRequest(cwd)).nonResults,
+		[{ practiceSlug: "test-practice", reason: "EXECUTION_FAILED" }],
+	);
 });
 
 void test("an admitted result reports its review calls and no refusals", async (t) => {

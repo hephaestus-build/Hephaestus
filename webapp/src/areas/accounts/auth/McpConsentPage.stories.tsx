@@ -77,7 +77,13 @@ function ChoosingScopes({ state, ...props }: McpConsentPageProps) {
 	);
 }
 
-const allScopes = ["practices:read", "practices:write", "plans:read", "plans:draft"];
+const allScopes = [
+	"practices:read",
+	"practices:write",
+	"practices:publish",
+	"plans:read",
+	"plans:draft",
+];
 
 /** Each permission has its own choice, and only the account's choice reaches the client. */
 export const SeveralPermissions = meta.story({
@@ -100,6 +106,10 @@ export const SeveralPermissions = meta.story({
 		await expect(readPractices).toBeChecked();
 		await expect(readPractices).toBeDisabled();
 
+		await userEvent.click(
+			canvas.getByRole("checkbox", { name: "Publish and use practice versions" }),
+		);
+		await expect(canvas.getByRole("checkbox", { name: "Change practices" })).toBeChecked();
 		await userEvent.click(canvas.getByRole("checkbox", { name: "Change practices" }));
 		await expect(readPractices).toBeChecked();
 		await expect(readPractices).toBeEnabled();

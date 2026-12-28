@@ -48,7 +48,6 @@ For a proposal with an implementation, the entry covers the part in use. The pro
 - [0099](0099-aggregates-own-their-lifecycle-and-module-boundaries.md) Each module owns its aggregates, declares its dependencies, and changes a lifecycle only through the aggregate.
 - [0100](0100-the-server-serves-the-web-app.md) The server serves the web app.
 - [0101](0101-a-connection-cannot-adopt-an-upstream-resource-whose-removal-is-unresolved.md) A connection cannot adopt an upstream resource whose removal is unresolved.
-- [0102](0102-sync-status-hints-use-postgresql-notifications.md) Sync-status hints use PostgreSQL notifications.
 - [0103](0103-the-public-api-grows-only-by-addition-and-every-client-tolerates-what-it-does-not-know.md) The public API grows only by addition, and every client tolerates what it does not know.
 - [0104](0104-the-system-key-and-the-signing-key-rotate-without-a-stop.md) The system key and the signing key rotate without a stop.
 - [0105](0105-generated-text-carries-a-signed-provenance-record.md) Generated text carries a signed provenance record.
@@ -145,6 +144,7 @@ Later decisions replaced these designs. Check the point below before you remove 
 - [0051](0051-practices-across-the-workspace-counts-developers.md) Review of the audience for workspace practice figures.
 - [0052](0052-activity-sorts-by-contributions-and-can-be-public.md) Notice and privacy assessment for a public audience.
 - [0068](0068-reviews-and-heph-run-on-one-agent-runtime.md) Attempt signing keys, rotation and revocation.
+- [0102](0102-sync-status-hints-use-postgresql-notifications.md) Why each PostgreSQL listener keeps its own connection, and why no broker returns.
 
 ## These are repo-only, not on the docs site
 

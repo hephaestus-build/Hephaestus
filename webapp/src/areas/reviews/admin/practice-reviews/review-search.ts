@@ -38,7 +38,7 @@ export const REVIEW_PAGE_SIZE = 25;
  * How often a queued or running review is re-asked for, on every screen that watches one. Applied
  * through TanStack Query's `refetchInterval`, which stops on its own at a terminal status.
  */
-export const ACTIVE_REVIEW_POLL_MS = 5000;
+export const ACTIVE_REVIEW_POLL_MS = 3000;
 
 export const PRACTICE_REVIEW_READS: ReadonlySet<string> = new Set([
 	"getReviewOverview",
@@ -57,6 +57,7 @@ export const PRACTICE_REVIEW_READS: ReadonlySet<string> = new Set([
 	"getReviewFeedback",
 	"listFeedbackDecisions",
 	"listReviewFeedbackChecks",
+	"listReviewSteps",
 	"getReviewLineage",
 	"getReviewQueue",
 	"getReviewTiming",

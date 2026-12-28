@@ -44,17 +44,21 @@ const meta = preview.meta({
 	parameters: { layout: "padded", chromatic: { viewports: [320, 1440] } },
 	args: { review: completed },
 	decorators: [
-		(Story, { args }: StoryContext<ReviewSummaryRowProps>) => (
-			<ReviewDayTable
-				aria-label="Practice reviews, newest first"
-				timeLabel="Created"
-				columns={REVIEW_SUMMARY_COLUMNS}
-				reviews={[args.review]}
-				dateOf={(entry) => entry.createdAt}
-				reviewKey={(entry) => entry.id}
-				renderRow={() => <Story />}
-				empty={null}
-			/>
+		(Story, { args, parameters }: StoryContext<ReviewSummaryRowProps>) => (
+			<div
+				className={typeof parameters.frameClassName === "string" ? parameters.frameClassName : ""}
+			>
+				<ReviewDayTable
+					aria-label="Practice reviews, newest first"
+					timeLabel="Created"
+					columns={REVIEW_SUMMARY_COLUMNS}
+					reviews={[args.review]}
+					dateOf={(entry) => entry.createdAt}
+					reviewKey={(entry) => entry.id}
+					renderRow={() => <Story />}
+					empty={null}
+				/>
+			</div>
 		),
 	],
 });
@@ -190,11 +194,27 @@ export const PartialScan = meta.story({
 	},
 });
 
+async function expectButtonsAboveLink({ canvas }: Pick<StoryContext, "canvas">) {
+	const link = canvas.getByRole("link", { name: /^Open review of #1423,/u });
+	const trace = canvas.getByRole("link", { name: /^Trace review of #1423,/u });
+	await expect(trace.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+		link.getBoundingClientRect().top,
+	);
+}
+
+/** Stacked on a phone, the row's buttons end above the link that opens it. */
 export const Narrow = meta.story({
 	globals: { viewport: { value: "reflow" } },
-	play: async () => {
+	play: async (context) => {
 		await expectNoPageOverflow();
+		await expectButtonsAboveLink(context);
 	},
+});
+
+/** The widest table that still stacks its rows, such as in a wide panel. */
+export const StackedAtItsWidest = meta.story({
+	parameters: { frameClassName: "w-167.5" },
+	play: expectButtonsAboveLink,
 });
 
 export const OpenInThePanel = meta.story({

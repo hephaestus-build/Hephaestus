@@ -484,6 +484,18 @@ final class CapturedWork {
             known.set("notInCapture", notInCapture);
             workItems.add(known);
         }
+        var elsewhere = record.path("otherRepositories");
+        if (elsewhere.isArray()) {
+            var notes = shown.putArray("otherRepositories");
+            for (var link : elsewhere) {
+                if (link.path("reference").isString())
+                    notes.add(
+                            "Hephaestus did not read " + link.path("reference").asString() + ".");
+            }
+            shown.put(
+                    "otherRepositoriesOmitted",
+                    record.path("otherRepositoriesOmitted").asInt(0));
+        }
         var references = shown.putArray("unresolvedReferences");
         unresolved.forEach(reference -> {
             if (reference.isNumber()) references.add(reference);
@@ -492,6 +504,9 @@ final class CapturedWork {
                 "\n",
                 "#### `" + label + "` (" + LINKED_SOURCE + ")",
                 "Work items of the same repository that this work links. `how: closesOnMerge` means the provider records a closing candidate, which may close on an eligible merge; only its `state` and `closedAt` say whether it closed. `how: mentions` means only that the work names it. An unresolved reference names nothing this repository stores."
+                        + (elsewhere.isArray()
+                                ? " Never infer that an unread issue exists, that it does not exist, or that the work links no issue."
+                                : "")
                         + (LeftOutWords.in(items, "body")
                                 ? " An item whose title and body are `" + LeftOutWords.MARKER
                                         + "` may not be read: what it says is unknown, so never say that it states nothing."

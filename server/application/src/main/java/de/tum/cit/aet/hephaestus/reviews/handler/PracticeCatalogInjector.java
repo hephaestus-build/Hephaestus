@@ -16,7 +16,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
-/** Stages only the pinned definitions and scripts assigned to this job. */
+/** Stages only the pinned definitions assigned to this job. */
 @Component
 public class PracticeCatalogInjector {
     private final ObjectMapper mapper;
@@ -56,11 +56,6 @@ public class PracticeCatalogInjector {
             files.put(
                     SandboxLayout.PRACTICES_PREFIX + assignment.practiceSlug() + ".md",
                     definition.criteria().getBytes(StandardCharsets.UTF_8));
-            String script = definition.script();
-            if (script != null)
-                files.put(
-                        SandboxLayout.PRACTICE_SCRIPT_PRACTICES_PREFIX + assignment.practiceSlug() + ".ts",
-                        script.getBytes(StandardCharsets.UTF_8));
         }
         files.put(SandboxLayout.PRACTICES_PREFIX + "index.json", mapper.writeValueAsBytes(index));
     }

@@ -47,6 +47,7 @@ Judge ONE check, for the main material effect in the patch: the one the title, d
 
 ## Applicability
 This is a gate. When the change is one of these kinds and nothing else, record DOES_NOT_APPLY, name the kind, and stop: these have no runtime result to check. The kinds: an empty diff; whitespace, formatting or unchanged file moves; planning prose; a conceptual diagram and its explanatory README; README prose that explains architecture or tool usage without an operational procedure; scaffolding — a template "Hello World" view nothing references, a control still holding Xcode's placeholder tokens, the deletion of template files the project does not reference. Scaffolding beside a material effect is never the main effect. Judge the patch, not the title; a documentation change that adds setup or run instructions IS material. Material effects: behaviour, appearance, navigation, persistence, configuration or project settings (build manifests, dependencies, ignore patterns, editor settings that run commands), tests, build scripts, and operational documentation (setup, run, deploy).
+If the author adopted an issue in `otherRepositories` and you need it to check the entry, action or expected result, answer `NO_ACCESS`.
 
 ## Sources
 Read all of these before judging; an element found anywhere here counts as author-supplied.

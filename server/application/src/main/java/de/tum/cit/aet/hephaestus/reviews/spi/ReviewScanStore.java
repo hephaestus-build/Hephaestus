@@ -10,7 +10,10 @@ public interface ReviewScanStore {
 
     record ActiveScan(long workspaceId, UUID reviewId) {}
 
-    /** Requires the caller's transaction; holds the tenant-scoped review lock. */
+    /**
+     * Requires the caller's transaction; holds the tenant-scoped review lock. A scan that another engine build started
+     * ends here, so the caller gets it terminal and adds nothing to it.
+     */
     ScanExecutionSnapshot lock(long workspaceId, UUID reviewId);
 
     List<ReviewAssignmentSnapshot> pending(long workspaceId, UUID reviewId, int limit);

@@ -2,6 +2,7 @@ import {
 	Activity,
 	Building2,
 	ChartNoAxesGantt,
+	ClipboardList,
 	Compass,
 	History,
 	MessageCircle,
@@ -13,6 +14,7 @@ import {
 /** Search uses the same icons as the sidebar and the account menu. */
 export const memberPageIcons = {
 	"practice-profile": Compass,
+	"my-reviews": ClipboardList,
 	activity: Activity,
 	"ask-hephaestus": MessageCircle,
 	"practices-across-the-workspace": ChartNoAxesGantt,

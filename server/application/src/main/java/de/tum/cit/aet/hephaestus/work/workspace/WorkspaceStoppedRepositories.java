@@ -4,13 +4,11 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.work.spi.StoppedRepositories;
-import de.tum.cit.aet.hephaestus.work.spi.StoppedRepositoriesChangedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceBoundPurge;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,7 +25,6 @@ class WorkspaceStoppedRepositories implements StoppedRepositories, WorkspaceBoun
     private final StoppedRepositoryRepository repositories;
     private final IdentityProviderLookup providers;
     private final OwnerScope owners;
-    private final ApplicationEventPublisher events;
 
     @Override
     @Transactional(readOnly = true)
@@ -48,14 +45,12 @@ class WorkspaceStoppedRepositories implements StoppedRepositories, WorkspaceBoun
             long workspaceId, IdentityProviderType type, String serverUrl, long nativeId, @Nullable UUID receipt) {
         owners.ofWorkspaceJob(workspaceId);
         repositories.stop(workspaceId, provider(type, serverUrl), nativeId, receipt);
-        events.publishEvent(new StoppedRepositoriesChangedEvent(workspaceId));
     }
 
     @Override
     public void include(long workspaceId, IdentityProviderType type, String serverUrl, long nativeId) {
         owners.ofWorkspaceJob(workspaceId);
         repositories.include(workspaceId, provider(type, serverUrl), nativeId);
-        events.publishEvent(new StoppedRepositoriesChangedEvent(workspaceId));
     }
 
     /** The purge keeps the row of the workspace, so no foreign key removes its stops. */

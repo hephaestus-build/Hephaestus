@@ -60,6 +60,7 @@ describe("commandList", () => {
 		const commands = commandList(member);
 		expect(idsIn(commands, "You")).toStrictEqual([
 			"practice-profile",
+			"my-reviews",
 			"activity",
 			"ask-hephaestus",
 			"your-mentoring-plans",
@@ -184,6 +185,7 @@ describe("commandList", () => {
 			showConversation: false,
 		});
 		expect(idsIn(commands, "You")).toStrictEqual([
+			"my-reviews",
 			"activity",
 			"your-mentoring-plans",
 			"personal-goal",

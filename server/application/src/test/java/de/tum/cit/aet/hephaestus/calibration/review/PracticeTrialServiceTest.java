@@ -24,12 +24,14 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeContractFixtures;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRefusal;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestRejected;
+import de.tum.cit.aet.hephaestus.reviews.review.SavedCases;
 import de.tum.cit.aet.hephaestus.reviews.review.TrialReviews;
 import de.tum.cit.aet.hephaestus.reviews.review.TrialReviews.Trial;
 import de.tum.cit.aet.hephaestus.reviews.review.TrialReviews.TrialItem;
 import de.tum.cit.aet.hephaestus.reviews.review.TrialReviews.TrialPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
@@ -91,7 +93,8 @@ class PracticeTrialServiceTest {
                 trialTargets,
                 removals,
                 sources,
-                JsonMapper.builder().build());
+                JsonMapper.builder().build(),
+                mock(SavedCases.class));
     }
 
     @BeforeEach
@@ -254,10 +257,18 @@ class PracticeTrialServiceTest {
                 .thenReturn(Map.of(tried.practiceId(), PracticeContractFixtures.practice(current, false, null)));
     }
 
+    private void targetTeamVersion() {
+        when(targets.target(eq(WORKSPACE), eq(3L), any(), isNull(), any())).thenAnswer(call -> {
+            ReviewRequest.ReviewRequestBuilder trial = call.getArgument(4);
+            trial.audience(ReviewAudience.TEAM).audienceTeamId(UUID.randomUUID());
+            return true;
+        });
+    }
+
     /** The team item source refuses every pin with ITEM_REMOVED, so a version that ended in between reads as ended. */
     @Test
     void shouldAnswerASubmittedVersionThatEndedBeforeItsPinAsAnEndedVersion() {
-        when(targets.target(eq(WORKSPACE), eq(3L), any(), isNull(), any())).thenReturn(true);
+        targetTeamVersion();
         var ended = new ItemCaptureException(ItemCaptureCode.ITEM_REMOVED, "The version is no longer available");
         when(reviews.request(any())).thenThrow(ended);
 
@@ -287,7 +298,7 @@ class PracticeTrialServiceTest {
 
     @Test
     void shouldPassOnAnyOtherCaptureFailureOfASubmittedVersion() {
-        when(targets.target(eq(WORKSPACE), eq(3L), any(), isNull(), any())).thenReturn(true);
+        targetTeamVersion();
         var unavailable = new ItemCaptureException(ItemCaptureCode.VERSION_UNAVAILABLE, "The pin failed");
         when(reviews.request(any())).thenThrow(unavailable);
 

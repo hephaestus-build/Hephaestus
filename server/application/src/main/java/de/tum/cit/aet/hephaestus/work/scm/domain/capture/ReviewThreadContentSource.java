@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullReq
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.DeliveredPullRequestCommentLookup;
+import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries.Kind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import java.time.Instant;
@@ -165,6 +166,7 @@ public class ReviewThreadContentSource {
                 }
                 if (decides(review.getState(), review.getBody())
                         && !delivered(posted.reviews(), review.getNativeId())) {
+                    CapturedReferences.include(Kind.REVIEW_DECISION, review.getNativeId());
                     ObjectNode decision = decision(review);
                     if (request.leftOut(review.getAuthor())) {
                         leaveOutWords(decision);

@@ -120,7 +120,7 @@ function detailOf(key: string, overrides: Partial<ReviewDetail> = {}): ReviewDet
 			reviewId: ref.id,
 		},
 		stopReason: null,
-		runtime: { jobs: [job({})] },
+		runtime: { firstStartedAt: null, jobs: [job({})] },
 		...overrides,
 	};
 }
@@ -130,6 +130,7 @@ describe("traceBottleneck for the review itself", () => {
 		const { lineage } = lineageStateCase("running");
 		const detail = detailOf("running", {
 			runtime: {
+				firstStartedAt: null,
 				jobs: [
 					job({
 						startedAt: at("16:41:00"),
@@ -155,6 +156,7 @@ describe("traceBottleneck for the review itself", () => {
 			const { lineage } = lineageStateCase("running");
 			const detail = detailOf("running", {
 				runtime: {
+					firstStartedAt: null,
 					jobs: [job({ processingStatus: "PENDING" }), job({ status, completedAt: null })],
 				},
 			});
@@ -166,7 +168,10 @@ describe("traceBottleneck for the review itself", () => {
 	it("keeps failed invocation processing distinct from review success", () => {
 		const { lineage } = lineageStateCase("running");
 		const detail = detailOf("running", {
-			runtime: { jobs: [job({ status: "FAILED", processingStatus: "FAILED" })] },
+			runtime: {
+				firstStartedAt: null,
+				jobs: [job({ status: "FAILED", processingStatus: "FAILED" })],
+			},
 		});
 		expect(traceBottleneck(lineage, REVIEW, detail, NOW)).toMatchObject({
 			kind: "waiting",
@@ -192,7 +197,10 @@ describe("traceBottleneck for the review itself", () => {
 			traceBottleneck(
 				lineage,
 				REVIEW,
-				detailOf("failed", { stopReason: "EXECUTION_FAILED", runtime: { jobs } }),
+				detailOf("failed", {
+					stopReason: "EXECUTION_FAILED",
+					runtime: { firstStartedAt: null, jobs },
+				}),
 				NOW,
 			).text;
 		const failed = { status: "FAILED", errorMessage: "The diff could not be read" } as const;
@@ -415,7 +423,10 @@ describe("traceBottleneck where nothing was lost", () => {
 		const { lineage } = lineageStateCase("complete");
 		const detail = detailOf("complete", {
 			completedAt: at("15:52:00"),
-			runtime: { jobs: [job({ startedAt: at("15:45:00"), completedAt: at("15:52:00") })] },
+			runtime: {
+				firstStartedAt: null,
+				jobs: [job({ startedAt: at("15:45:00"), completedAt: at("15:52:00") })],
+			},
 		});
 		const bottleneck = traceBottleneck(lineage, REVIEW, detail, NOW);
 		expect(bottleneck).toMatchObject({ kind: "slow", title: "Slow queue", span: "queue" });
@@ -428,6 +439,7 @@ const continued = (attempt: number) =>
 		createdAt: at("13:28:20"),
 		completedAt: at("13:46:57"),
 		runtime: {
+			firstStartedAt: null,
 			jobs: [
 				job({
 					attempt,

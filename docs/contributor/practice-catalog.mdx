@@ -37,7 +37,10 @@ The web app saves an admin's edits directly.
 An MCP client creates a draft and puts it in use in a second step.
 No trial is mandatory, because a mandatory trial invites empty runs.
 The app and the MCP client say if the practice was tried, and if a trial gave an answer.
-Both read `PracticeTrials.tried`: a trial counts for each version of its practice with the same [review digest](#review-identity), and only an accepted answer ends the warning.
+
+Both read `PracticeTrials.tried`.
+A trial counts for each version of its practice with the same [review digest](#review-identity) and [workflow package](#workflow-packages).
+Only an accepted answer ends the warning.
 
 For a practice in use, the client saves changes to the review criteria, the name or `guidance.whyItMatters` beside the current version.
 The admin can save that definition as a new current version.
@@ -58,14 +61,16 @@ The adoption preview tag covers the inherited feedback mode, its source and the 
 The tag for a group includes the tag for each practice.
 If the tag changes, request a new preview before adoption.
 
-Adoption copies the selected instance definition into a new workspace practice version.
-The workspace retains the exact catalog base used for comparison.
-Later catalog changes are proposals rather than implicit changes to a local practice.
+Adoption copies the definition and its workflow package into the workspace.
+The workspace keeps the catalog document as the base for comparisons.
+A later catalog change gives the workspace an offer.
+The practice keeps its current version until an admin accepts a change.
 
-Accepting selected offered fields creates a new version.
-Declining advances the catalog base while retaining local text.
-It does not hide every future offer.
-Reset replaces local customization with the current catalog definition.
+When an admin declines an offer, its document becomes the new base.
+The practice keeps its text and package.
+Use `includeDeclined=true` to list local differences or open an offer again.
+A reset restores the catalog definition, package and group.
+An admin can use the earlier version again to restore its definition and package.
 
 Include and exclude control whether workspaces can adopt an entry.
 Neither action rewrites existing workspace definitions or past results.
@@ -76,12 +81,23 @@ The slugs `order` and `reorder` are valid for both operations.
 
 ## Release behavior
 
-Proposals compare current, base and offered definitions.
-Each changed field identifies local changes, offered changes and conflicts.
-Writes require the returned concurrency token.
-A stale comparison cannot overwrite newer customization.
+The preview compares the current practice, the base and the offer.
+Choose the fields of the definition separately and the files of the workflow package together.
+The preview lists the files that the selected change adds, changes or removes.
+It also shows which practices share the package.
+Select each practice that must use the new package.
 
-Instance release acceptance uses the instance proposal, without a workspace version identifier.
+The preview tag covers the offer, the choices and the selected versions.
+Send the tag in `If-Match` and the current version ID of each selected practice.
+For a reset, use the tag from a preview with `reset=true`.
+
+If the check changes, give the workspace's answer about the expectation and the reason.
+An exact offer needs no separate publication step.
+For a new combination of checks, the admin must confirm use without a test.
+The server applies all selected changes in one transaction.
+
+The instance preview shows how many active team workspaces have a copy of the practice.
+It uses no workspace version ID.
 
 ## Review identity
 
@@ -97,7 +113,7 @@ The digest of any other definition starts with `v7:`.
 The database generates the digest from its canonical JSONB projection.
 Known-field presence distinguishes an unknown historical role from explicit About null.
 Java and TypeScript do not maintain separate canonical digest implementations.
-Reuse requires the same review digest and the frozen model-slot method. It does not require the same practice version.
+Reuse requires the same review digest, the same [workflow package](#workflow-packages) and the frozen model-slot method. It does not require the same practice version.
 
 ### Meaning key
 
@@ -108,7 +124,106 @@ The review digest does not decide these. It decides if an earlier result can be 
 The database gives a new version the key of the earlier versions of its practice with the same review digest.
 If there are none, the ID of the new version starts a new key.
 The key is a value. It stays when the version that it names is deleted.
-A version never changes its key.
+
+The publication of a version can change its key, by what changed since the version in use:
+
+| Change | Key |
+| --- | --- |
+| Not the check, or a corrected check that expects the same (`SAME`) | The key of the version in use |
+| Who reviews | The key of the version with the same review digest and package that was in use last, or a new key |
+| A check that expects something new (`NEW`) | A new key |
+| The first version of a practice | A new key |
+
+A new key is the ID of the published version.
+A trigger refuses each other change of the key. It also refuses a change after the version was published or in use.
+Thus the key of a version that a reader can compare never changes.
+
+### When a version was in use
+
+`practice_version_use` has a row for each time that a version of a practice came into use.
+A trigger on `practice` writes it when a practice first comes into use, and when the current version of a practice in use changes.
+The IDs of the rows give the order. A draft has none.
+
+The migration that added the table wrote one row for each version that was in use before.
+Its time is the creation time of the version.
+For the version with which a draft came into use, it is the time of the audit entry of that start.
+The earlier versions of such a draft have no row.
+If retention had already deleted that entry, the migration took the practice for one that never was a draft.
+
+A version of an earlier time can come into use again. That adds a row, and no new version.
+The history of a practice and the definition before the present one also follow these rows.
+A reader that asks which version counted at an earlier time reads this table.
+The creation time of a version does not answer that question.
+
+### Save, publish, use
+
+`PracticeChanges` changes practices in three steps.
+Each step takes several practices and changes all of them or none.
+An admin names the version of each practice that they saw. If one of them changed since, the step changes nothing.
+
+| Step | Effect |
+| --- | --- |
+| `save` | Stores a new version, and the package in its folder. The version in use stays in use. |
+| `publish` | Records the answer about the expectation with its reason, and if the version was tested. A version that is published already does not change. |
+| `use` | Makes a published version the current one. A version that was in use before needs no publication. |
+
+`practice_version_publication` has one row for each published version. The row changes only when an erasure removes the person.
+
+`publish` takes the write fence of the person after the workspace row and before the practices, so that no erasure misses a new row.
+
+Two practices of a workspace cannot use the same check of the same package version. `use` refuses the second one.
+
+The routes in `PracticeDraftController` and `PracticeWorkflowController` call these steps.
+The MCP tools `save_practice_draft`, `publish_practice` and `use_practice_version` call these steps.
+These paths make a definition current without a publication:
+
+- the edit on the practice page
+- an edit with the MCP tool `update_practice` that applies directly
+- the start of a draft practice with `PATCH /practice-drafts/{practiceSlug}/state`
+- a new practice that starts in use, also from the catalog
+
+An accepted catalog update and a reset to the catalog publish the version before they use it. This is also true for exactly the version of the catalog.
+
+## Workflow packages
+
+A workflow package is a set of files that checks one or more practices.
+`workflow_version` stores each version of a package, and a row never changes.
+`WorkflowVersionService.save` is its only writer. The same files give the version that exists.
+
+| File | Content |
+| --- | --- |
+| `workflow.json` | The manifest lists the package name, run mode, steps, step kinds and labels. Each practice has an item kind and model purposes. The practice definition alone has the reads and the scan. |
+| `workflow.ts` | The entry point |
+| `lib/<name>.ts`, `prompts/<name>.md` | Code and prompts that the entry point uses |
+
+The save first changes each CRLF and each CR to LF, in every file. The stored text and the digest have only LF.
+The digest is the SHA-256 of all files in path order, with the byte length and a colon before each path and each text.
+`WorkflowFiles` refuses other paths, text that the database cannot store, and a package above its limits.
+
+A practice version names at most one package, and its own key in that package.
+An edit of the practice in the web app keeps the package. An adopted or reset version names the package of the catalog entry, if it has one.
+An update names the offered package or keeps the current check of the workspace, which can be Standard.
+The item kind of the practice must agree with the manifest. Only the practice definition names the reads and the scan.
+
+A change of the package alone does not change the [meaning key](#meaning-key), so the results stay current.
+An earlier answer is used again only if the version names the same package and key.
+
+The table records no author. A practice version records who saved it, also when it names a package.
+A package that no practice version names stays until the workspace is purged.
+
+A review stores which of its practices run together (`checks.invocations`).
+The practices of one run name the same version of a package that says `runsTogether`.
+They have the same role, the same person and the same reads.
+In a scan, each practice that checks a file gets its own run so it can read only its permitted files.
+A trial runs the package of the selected practice version.
+Every other practice with a package gets its own run.
+
+At the start of an attempt, the server stages each run that still has a practice to check ([workspace ABI](agent/agent-workspace-abi.mdx#runs-of-workflow-packages)).
+The review runner then starts the program of the run ([how it runs](agent/agent-workspace-abi.mdx#how-the-runner-runs-a-package)).
+
+Another module asks `PracticeWorkflows` for the package of a version and for its files, and never reads the table.
+Row security shows the table only to a transaction that is bound to the workspace.
+Thus these reads use a database function that takes the workspace.
 
 ## Reading a practice from another module
 
@@ -138,7 +253,7 @@ It reads only `workspace_id`, `id` and `kind` from `practice`.
 `PracticeMeanings` compares versions by their [meaning key](#meaning-key).
 `withCurrentMeaning` keeps the versions that expect the same as the current version of their practice.
 `keys` gives the key of each version of a practice. A query can compare these keys without a read of `practice_version`.
-`ReviewDigests` gives the versions with the same review digest. Only the reuse of a result asks it.
+`ReviewDigests` gives the versions with the same review digest and workflow package. Only the reuse of a result asks it.
 
 `PracticeLocks` holds a practice in use while the transaction of the caller writes a row that names it.
 
@@ -159,7 +274,12 @@ In `catalog.yaml`, specify only the fields that differ from the default, next to
 - `domain` and `key` make the identity key `<domain>/<key>`, at most 160 characters. `local` is not a domain.
   Do not change a key. Stored versions keep the old key, so a change splits a practice's history.
   If you must change it, list the old key in `formerly` of the same practice. Do not also retire the old key.
-- `classes` groups review digests that judge the same thing. The first digest names the class. Never reorder or remove it.
+- `classes` groups digests that judge the same thing. The first digest names the class. Never reorder or remove it.
+  For a version without a package, the digest is the review digest.
+  For a check in a package, it is the digest of the check, which starts with `v0:`.
+  Each shipped package has its digest in a group. For a changed package, a test fails and names the new digest.
+  If the package judges the same thing, add this digest to the old group.
+  If it judges something else, put the digest first in a new group.
   A digest in no group is its own class. Thus, an edit to a field in the [review digest](#review-identity) starts a new class by default.
   An edit can leave the judgment the same, such as a fix of a spelling error.
   Then add the new digest to the old group in the same release as the edit. A stored class never changes, so a group added later does not reach versions stored before it.
@@ -204,12 +324,29 @@ A practice version stores `identity_key` and `comparability_class` when it is wr
 - A practice adopted from the catalog gets the key of its catalog practice, if it has the same item kind.
 - Any other practice gets `local/<workspace id>/<practice id>`. That key is not portable and never leaves its workspace.
 - Each later version keeps the key of the practice's earlier versions. A catalog edit cannot move a practice to another identity.
-- The class is the declared class of the review digest at the time of the write, or that digest itself.
+- The class of a version without a package is the declared class of its review digest. If there is none, it is the digest itself.
+
+A [workflow package](#workflow-packages) also decides what a version judges, and the review digest does not contain it.
+These rules give the class of a version with a package. The first rule that applies decides.
+
+| The new version | Class |
+| --- | --- |
+| Has the review digest, package version and practice key of the current version, or else of an earlier version in use | The class of that version. Of the earlier ones, the version in use last decides. |
+| Is any other version with a package | The declared class for the digest of its check, or else that digest itself. |
+
+The digest of a check comes from the identity key, the review digest, the practice key and the package files.
+An [accepted pin](./item-source-contract.mdx#compatible-earlier-versions) of the same sources makes no difference.
+It starts with `v0:`, which no review digest does.
+
+The same files under another package key are another package version, so the first row does not apply to them.
+The other row does not use the package key.
 
 The upgrade recomputes the stored digests with version 7. Existing practice versions and growth points keep their original classes.
 Version 6 grouped definitions with different names or reasons. Both fields affect the judgment.
 Do not group a version 7 digest with a version 6 digest, even for a bundled practice.
-The first new version after the upgrade starts a new class, even if only `lineNotes` changed.
+
+The first new version without a package after the upgrade starts a new class, even if only `lineNotes` changed.
+For a version with a package, the table above gives the class.
 
 Version 8 applies only to a definition with questions. Its upgrade follows the same rules.
 A definition without questions keeps its version 7 digest and its class.
@@ -225,7 +362,8 @@ The upgrade to this schema fills both columns from a copy of the catalog in its 
 1. Export a practice of the same kind. Use the [practice file format](/user/practice-files).
 2. Put the folder in `server/application/src/main/resources/practices/<group>/<slug>/`.
    Set `group` in `<slug>/practice.md` to the group slug. Write the full criteria below the front matter.
-   Keep the script in `<slug>/script.ts` and the guide in `<slug>/guide.md`.
+   Keep the guide in `<slug>/guide.md`.
+   If a [workflow package](#workflow-packages) checks the practice, put it in `server/application/src/main/resources/workflows/bundled/<slug>/`.
 3. In `practices/catalog.yaml`, add `- slug: <slug>` to the group's `practices` list.
    The order of the groups and the order of the practices in each group set their positions.
    For a new group, supply the slug, name, description, icon and color. An empty group has `practices: []`.
@@ -285,19 +423,16 @@ Going well text is stored for every practice, including custom practices.
 There is no catalog-only lookup for that sentence.
 The [visuals guide](./practice-visuals.mdx) owns validated SVG and guide content.
 
-### Practice scripts
+### Upgrade from scripts to workflows
 
-A null script uses the built-in script.
-Custom scripts use the core author entry point and a domain kit where they need domain evidence.
-The [runner guide](./practice-script-runner.mdx) owns the strict contract.
-The [operator guide](/admin/practice-scripts) owns the rewrite procedure for older scripts.
+Hephaestus refuses a script in each save of a practice.
 
-#### Bundled script upgrade
+The migration appends a version with the bundled workflow to each unchanged copy and puts it in use.
+A copy is unchanged if its script equals the script in its stored catalog base. Line ends and outer spaces do not count.
+An instance admin can change the script of a catalog entry.
+Then the migration converts only a copy with the script in the base of that entry.
 
-Append new active versions when source or script contracts change.
-Do not rewrite pinned historical definitions.
-Unchanged bundled copies receive the audited catalog update.
-Changed copies retain their text until an admin accepts the offer or rewrites them.
-The [operator migration guide](https://github.com/hephaestus-build/Hephaestus/blob/main/MIGRATION.md) owns the script preflight and cutover procedure.
-
-An invalid script cannot fall back silently.
+The new version keeps the meaning key, the identity and the comparability class, so its results compare with earlier ones.
+Its publication has the channel `UPGRADE` and names the version before it.
+The migration rewrites no stored version and converts no draft or proposal.
+The [upgrade guide](/admin/upgrade#switch-practice-reviews-to-workflows) says what an operator does.
