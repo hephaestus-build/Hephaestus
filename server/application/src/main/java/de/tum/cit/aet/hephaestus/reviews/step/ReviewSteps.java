@@ -106,7 +106,10 @@ class ReviewSteps {
             long tokens,
 
             @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable
-            JsonNode facts) {}
+            JsonNode facts,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable
+            JsonNode did) {}
 
     record Finish(@Nullable FailureReason reason, ObjectNode content) {}
 
@@ -221,7 +224,9 @@ class ReviewSteps {
 
     private static @Nullable Answer answer(JsonNode content) {
         var value = content.get("answer");
-        return value == null ? null : new Answer(value, content.path("tokens").asLong(0), content.get("facts"));
+        return value == null
+                ? null
+                : new Answer(value, content.path("tokens").asLong(0), content.get("facts"), content.get("did"));
     }
 
     void log(AgentRunFence fence, UUID id, JsonNode lines) {
