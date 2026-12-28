@@ -36,7 +36,7 @@ async function storyProject(ci: string | undefined): Promise<Record<string, unkn
 		const configExport = asRecord(loaded, "webapp/vite.config.ts").default;
 		const evaluated: unknown =
 			typeof configExport === "function"
-				? await configExport({ command: "serve", mode: "test" })
+				? await Reflect.apply(configExport, undefined, [{ command: "serve", mode: "test" }])
 				: configExport;
 		const config = asRecord(evaluated, "the config");
 		const projects = asArray(asRecord(config.test, "config.test").projects, "test.projects");
