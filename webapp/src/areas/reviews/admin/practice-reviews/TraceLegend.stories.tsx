@@ -108,6 +108,9 @@ export const Open = meta.story({
 		await expect(legend.queryByText(/verdict/iu)).toBeNull();
 		const cannot = legend.getByRole("heading", { name: "What the trace cannot show" });
 		await expect(cannot.nextElementSibling?.querySelectorAll("li")).toHaveLength(3);
+		await expect(
+			legend.getByText(/Open the result to see if an admin marked it incorrect/u),
+		).toBeVisible();
 	},
 });
 

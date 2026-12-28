@@ -36,6 +36,9 @@ beforeEach(() => {
 				reviews: { content: [], page: 0, size: 1, totalElements: 0, totalPages: 0 },
 			}),
 		),
+		http.get(`${api}/practices/items/${item.id}/trace`, () =>
+			HttpResponse.json({ item, events: [], practices: [], reviews: [review] }),
+		),
 		http.get(`${api}/practices/reviews/lineage`, () =>
 			HttpResponse.json({ status: 404 }, { status: 404 }),
 		),
@@ -126,12 +129,19 @@ it("keeps an admin on their own review and follows the previous review across a 
 			});
 		}),
 	);
-	renderRouteAtWithRouter(list);
+	const { router } = renderRouteAtWithRouter(list);
 	await userEvent.click(await screen.findByRole("link", { name: item.label }, ROUTE_RENDER_WAIT));
 	await screen.findByText(metOwnResult.practiceName, undefined, ROUTE_RENDER_WAIT);
-	await userEvent.click(screen.getByRole("tab", { name: "Changes" }));
+	await userEvent.click(screen.getByRole("button", { name: "Changes" }));
 	await screen.findByText("Previous review", undefined, ROUTE_RENDER_WAIT);
 	expect(fetched).toContain(1);
+	expect(router.state.location.search).toMatchObject({ view: "changes" });
+	router.history.back();
+	await waitFor(() =>
+		expect(screen.getByRole("button", { name: "Changes" }).getAttribute("aria-expanded")).toBe(
+			"false",
+		),
+	);
 	expect(staffReads).toBe(0);
 });
 
@@ -159,7 +169,7 @@ it("shows the owner their recorded steps without opening private contents throug
 		}),
 	);
 	renderRouteAtWithRouter(detail);
-	await userEvent.click(await screen.findByRole("tab", { name: "Workflow" }, ROUTE_RENDER_WAIT));
+	await userEvent.click(await screen.findByRole("button", { name: "Workflow" }, ROUTE_RENDER_WAIT));
 	await screen.findByText("Check the change", undefined, ROUTE_RENDER_WAIT);
 	expect(screen.queryByRole("button", { name: "Inspect Check the change" })).toBeNull();
 	expect(staffReads).toBe(0);
@@ -214,11 +224,11 @@ it("shows an admin personal review status without opening the result or agent re
 	renderRouteAtWithRouter(detail);
 	await screen.findByText("Only the person can read the results.", undefined, ROUTE_RENDER_WAIT);
 	expect(screen.queryByText(metOwnResult.practiceName)).toBeNull();
-	await userEvent.click(screen.getByRole("tab", { name: "Workflow" }));
+	await userEvent.click(screen.getByRole("button", { name: "Workflow" }));
 	await screen.findByText("The workflow log is unavailable to you.");
-	await userEvent.click(screen.getByRole("tab", { name: "Feedback" }));
+	await userEvent.click(screen.getByRole("button", { name: "Feedback" }));
 	await screen.findByText("Feedback is unavailable to you.");
-	await userEvent.click(screen.getByRole("tab", { name: "Changes" }));
+	await userEvent.click(screen.getByRole("button", { name: "Changes" }));
 	await screen.findByRole("link", { name: "Open the work and its history" });
 	expect(reads).toBe(0);
 });
@@ -285,8 +295,8 @@ it("reads an operational agent's answer when an admin opens its trace entry", as
 			});
 		}),
 	);
-	renderRouteAtWithRouter(detail);
-	await userEvent.click(await screen.findByRole("tab", { name: "Workflow" }, ROUTE_RENDER_WAIT));
+	const { router } = renderRouteAtWithRouter(detail);
+	await userEvent.click(await screen.findByRole("button", { name: "Workflow" }, ROUTE_RENDER_WAIT));
 	await userEvent.click(
 		await screen.findByRole("button", { name: "Workflow log" }, ROUTE_RENDER_WAIT),
 	);
@@ -299,6 +309,11 @@ it("reads an operational agent's answer when an admin opens its trace entry", as
 	await userEvent.click(open);
 	await screen.findByText(/The README names the command/u, undefined, ROUTE_RENDER_WAIT);
 	expect(answerReads).toBe(1);
+	expect(router.state.location.search).toMatchObject({
+		view: "workflow",
+		step: step.id,
+		workflowTab: "step",
+	});
 });
 
 it("checks later feedback pages before calling a result undelivered", async () => {
@@ -507,6 +522,8 @@ it("moves Evidence with Places and compares the previous review", async () => {
 		),
 	);
 	renderRouteAtWithRouter(detail);
+	const listing = await screen.findByRole("region", { name: "Results" }, ROUTE_RENDER_WAIT);
+	await userEvent.click(within(listing).getByRole("button", { name: /Alex Rivera/u }));
 	await screen.findByText("src/queue.ts · After", undefined, ROUTE_RENDER_WAIT);
 	await userEvent.click(screen.getByRole("button", { name: "Next file" }));
 	await screen.findByText("src/worker.ts · After", undefined, ROUTE_RENDER_WAIT);
@@ -535,7 +552,7 @@ it("moves Evidence with Places and compares the previous review", async () => {
 		screen.getByRole("link", { name: `src/queue.ts · ${practice.practiceName}` }),
 	);
 	await screen.findByText("src/queue.ts · After", undefined, ROUTE_RENDER_WAIT);
-	await userEvent.click(screen.getByRole("tab", { name: "Feedback" }));
+	await userEvent.click(screen.getByRole("button", { name: "Feedback" }));
 	await screen.findAllByText(/gives personal feedback only/u, undefined, ROUTE_RENDER_WAIT);
 	const withoutFeedback = within(
 		screen.getByRole("region", { name: "Results without feedback on the work" }),
@@ -543,7 +560,7 @@ it("moves Evidence with Places and compares the previous review", async () => {
 	expect(withoutFeedback.getByText("Alex Rivera")).not.toBeNull();
 	expect(withoutFeedback.getByText("Priya Nair")).not.toBeNull();
 	expect(ownReads).toBe(0);
-	await userEvent.click(screen.getByRole("tab", { name: "Changes" }));
+	await userEvent.click(screen.getByRole("button", { name: "Changes" }));
 	await screen.findByText("Previous review", undefined, ROUTE_RENDER_WAIT);
 	expect(screen.getByRole("columnheader", { name: "This review" })).not.toBeNull();
 	await screen.findAllByText("Quoted text changed", undefined, ROUTE_RENDER_WAIT);
@@ -568,15 +585,15 @@ it("keeps a different person’s result out of every tab of an own review", asyn
 	);
 	renderRouteAtWithRouter(`${detail}?result=${otherResult}`);
 	await screen.findByText(metOwnResult.practiceName, undefined, ROUTE_RENDER_WAIT);
-	await userEvent.click(screen.getByRole("tab", { name: "Workflow" }));
+	await userEvent.click(screen.getByRole("button", { name: "Workflow" }));
 	await screen.findByText(
 		"No steps were recorded for the practices shown to you.",
 		undefined,
 		ROUTE_RENDER_WAIT,
 	);
-	await userEvent.click(screen.getByRole("tab", { name: "Feedback" }));
+	await userEvent.click(screen.getByRole("button", { name: "Feedback" }));
 	await screen.findByRole("link", { name: "Feedback on your work" }, ROUTE_RENDER_WAIT);
-	await userEvent.click(screen.getByRole("tab", { name: "Changes" }));
+	await userEvent.click(screen.getByRole("button", { name: "Changes" }));
 	await screen.findByRole("link", { name: "Open the work and its history" }, ROUTE_RENDER_WAIT);
 	expect(otherReads).toBe(0);
 });

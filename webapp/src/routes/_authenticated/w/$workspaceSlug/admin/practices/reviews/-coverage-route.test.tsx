@@ -106,7 +106,7 @@ describe("the files a review covered, on its sheet", () => {
 				]),
 			ROUTE_RENDER_WAIT,
 		);
-		expect(router.state.location.pathname).toBe(REVIEWS);
+		expect(router.state.location.pathname).toBe("/w/acme/reviews");
 	});
 
 	it("says it could not load the files when the review is not one the reader may read", async () => {

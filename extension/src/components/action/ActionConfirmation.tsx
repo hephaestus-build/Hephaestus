@@ -71,7 +71,7 @@ function outcomeText(outcome: ActionOutcome): {
 		case "SUBMITTED": {
 			return {
 				title: "Review requested",
-				body: "The review runs in the background. Its observations appear in the practice review on the page once they are recorded.",
+				body: "The review runs in the background. Its results appear in the practice review on the page once they are recorded.",
 				icon: CircleCheckIcon,
 				tone: "text-success",
 			};

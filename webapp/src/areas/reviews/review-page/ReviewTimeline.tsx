@@ -1,7 +1,13 @@
 import type { ReviewStep } from "@/api/types.gen";
 import type { Call } from "@/areas/reviews/admin/practice-reviews/review-call-types";
 import { callTree, type CallNode } from "@/areas/reviews/admin/practice-reviews/review-calls";
-import { stepTree, type ReviewStepNode } from "@/areas/reviews/admin/practice-reviews/review-steps";
+import {
+	firstFailedStep,
+	reviewDuration,
+	stepTree,
+	type ReviewStepNode,
+} from "@/areas/reviews/admin/practice-reviews/review-steps";
+import { Button } from "@/components/ui/button";
 import { Waterfall, type WaterfallData } from "@/components/ui/waterfall";
 import { useNow } from "@/hooks/use-now";
 import { formatNumber } from "@/lib/numbers";
@@ -17,18 +23,23 @@ interface ReviewTimelineProps {
 	onSelect: (id: string | undefined) => void;
 }
 
+export function firstReviewFailure(
+	calls: ReviewTimelineProps["calls"],
+	steps: ReviewTimelineProps["steps"],
+) {
+	if (calls !== undefined && calls.length > 0) {
+		return calls
+			.filter((call) => call.status === "FAILED")
+			.sort((a, b) => Date.parse(a.endedAt ?? a.askedAt) - Date.parse(b.endedAt ?? b.askedAt))[0]
+			?.id;
+	}
+	return firstFailedStep(steps ?? [])?.id;
+}
+
 type Span = WaterfallData[number];
 
 function interval(start: number, end: number, origin: number) {
 	return { start: start - origin, duration: Math.max(0, end - start) };
-}
-
-function formatTime(ms: number) {
-	if (ms < 1000) {
-		return `${formatNumber(Math.round(ms))} ms`;
-	}
-	const seconds = Math.round(ms / 1000);
-	return seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min ${seconds % 60} s`;
 }
 
 function callState(call: Call): string | undefined {
@@ -73,7 +84,7 @@ function callSpan({ call, phases }: CallNode, origin: number, now: number): Span
 		label: [
 			title,
 			callState(call),
-			start > asked ? `Waited ${formatTime(start - asked)}` : undefined,
+			start > asked ? `Waited ${reviewDuration(start - asked)}` : undefined,
 		]
 			.filter(Boolean)
 			.join(" · "),
@@ -141,6 +152,7 @@ export function ReviewTimeline({
 	if (!Number.isFinite(end) || end <= 0) {
 		return null;
 	}
+	const failure = firstReviewFailure(calls, steps);
 	const expanded: string[] = [];
 	const compact = (calls?.length ?? steps?.length ?? 0) > 40;
 	openBranches(items, selected, expanded, compact);
@@ -153,11 +165,24 @@ export function ReviewTimeline({
 	}
 	return (
 		<div className="min-w-0 space-y-4">
+			{failure !== undefined && failure !== selected && (
+				<Button variant="outline" size="sm" onClick={() => onSelect(failure)}>
+					First failure
+				</Button>
+			)}
 			<Waterfall
+				key={selected === failure && failure !== undefined ? failure : "timeline"}
 				aria-label="Review timeline"
 				items={items}
 				range={[0, end]}
-				format={formatTime}
+				rowLabel="Step"
+				format={reviewDuration}
+				formatTick={(time) => {
+					if (time === 0) {
+						return "0";
+					}
+					return end < 1000 ? `${formatNumber(time)} ms` : `${formatNumber(time / 1000)} s`;
+				}}
 				defaultExpanded={expanded}
 				value={selected ?? null}
 				onValueChange={(id) => {

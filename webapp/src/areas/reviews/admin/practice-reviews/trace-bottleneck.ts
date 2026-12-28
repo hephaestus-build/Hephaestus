@@ -209,7 +209,7 @@ export function feedbackLoss(feedback: ReviewBoundFeedback): FeedbackLoss | unde
 			title: "Withdrawn",
 			text: reachedDeveloper(feedback)
 				? "An admin withdrew it after it was delivered."
-				: "An admin withdrew it before it reached the developer.",
+				: "An admin withdrew it before delivery.",
 			short: "withdrawn by an admin",
 			tone: "secondary",
 		};
@@ -224,19 +224,19 @@ export function feedbackLoss(feedback: ReviewBoundFeedback): FeedbackLoss | unde
 			};
 		}
 		case "FAILED": {
-			// Partly delivered: a copy reached the developer, so the piece is not lost; its trace says which part failed.
+			// Partly delivered: a copy was delivered, so the piece is not lost; its trace says which part failed.
 			if (feedback.deliveredAt !== null) {
 				return undefined;
 			}
 			return {
 				title: "Delivery failed",
-				text: "Sending it failed, so it never reached the developer.",
+				text: "Delivery failed.",
 				short: "delivery failed",
 				tone: "destructive",
 			};
 		}
 		case "REPLACED": {
-			// Replaced after it reached the developer is the ordinary course of a re-review.
+			// Replaced after it was delivered is the ordinary course of a re-review.
 			if (feedback.deliveredAt !== null) {
 				return undefined;
 			}
@@ -252,7 +252,7 @@ export function feedbackLoss(feedback: ReviewBoundFeedback): FeedbackLoss | unde
 				title: "Withheld",
 				text:
 					feedback.deliveredAt === null
-						? "It was withheld before it reached the developer. Its feedback record says why."
+						? "It was withheld before delivery. Its feedback record says why."
 						: "It was delivered, then withheld. Its feedback record says why.",
 				short: "withheld",
 				tone: "warning",
@@ -439,7 +439,7 @@ function lossBottleneck(
 			kind: "lost",
 			stage: "feedback",
 			title: "Delivery losses",
-			text: `${countOf(losses.length, "listed piece", "listed pieces")} of feedback did not reach the developer — ${lossesByReason(losses)}.`,
+			text: `${countOf(losses.length, "listed piece", "listed pieces")} of feedback had no delivery — ${lossesByReason(losses)}.`,
 			...lost(losses),
 		};
 	}
@@ -447,7 +447,7 @@ function lossBottleneck(
 		kind: "lost",
 		stage: "feedback",
 		title: "Partly lost",
-		text: `${reached} of ${pieces.length} listed pieces reached the developer, with ${countOf(losses.length, "recorded loss", "recorded losses")} — ${lossesByReason(losses)}.`,
+		text: `${reached} of ${pieces.length} listed pieces were delivered, with ${countOf(losses.length, "recorded loss", "recorded losses")} — ${lossesByReason(losses)}.`,
 		...lost(losses),
 	};
 }

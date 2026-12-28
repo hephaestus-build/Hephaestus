@@ -29,7 +29,7 @@ import {
 	wireReport,
 } from "./-report-server";
 
-const REPORT_URL = `/w/acme/admin/practices/reviews/${REVIEW_ID}/report`;
+const REPORT_URL = `/w/acme/reviews/${REVIEW_ID}/report`;
 
 beforeAll(
 	async () => loadRouteCode("/w/acme/admin/practices/reviews/problems", REPORT_URL),
@@ -91,6 +91,19 @@ const outage = () => HttpResponse.json({ status: 503 }, { status: 503 });
 describe("review report route", () => {
 	afterEach(() => {
 		vi.restoreAllMocks();
+	});
+
+	it("keeps the filters and anchor of a report linked from an earlier comment", async () => {
+		serveReport({ review: () => reviewIn("COMPLETE") });
+		const { router } = renderRouteAtWithRouter(
+			`/w/acme/admin/practices/reviews/${REVIEW_ID}/report?tab=files&fileStatus=WITHHELD#files`,
+		);
+		await screen.findByRole("heading", { name: "ls1intum/hephaestus" }, ROUTE_RENDER_WAIT);
+		expect(router.state.location).toMatchObject({
+			pathname: REPORT_URL,
+			search: { tab: "files", fileStatus: "WITHHELD" },
+			hash: "files",
+		});
 	});
 
 	it("reads an active review again and stops once it is terminal", async () => {

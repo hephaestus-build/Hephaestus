@@ -1,4 +1,10 @@
 import type { ReviewStep } from "@/api/types.gen";
+import { durationText } from "@/lib/dates";
+import { formatNumber } from "@/lib/numbers";
+
+export function reviewDuration(ms: number) {
+	return ms > 0 && ms < 1000 ? `${formatNumber(Math.round(ms))} ms` : durationText(ms / 1000);
+}
 
 /** One step, with the steps inside it. */
 export interface ReviewStepNode {
@@ -53,4 +59,16 @@ export function stepTree(steps: readonly ReviewStep[]): ReviewStepNode[] {
 		(parent?.children ?? top).push(node);
 	}
 	return top;
+}
+
+/** A failed child can end before the workflow that reports its failure. */
+export function firstFailedStep(steps: readonly ReviewStep[]) {
+	return steps
+		.filter((step) => step.state === "FAILED")
+		.sort(
+			(a, b) =>
+				(a.endedAt ?? a.startedAt).getTime() - (b.endedAt ?? b.startedAt).getTime() ||
+				b.startedAt.getTime() - a.startedAt.getTime() ||
+				Number(a.kind === "WORKFLOW") - Number(b.kind === "WORKFLOW"),
+		)[0];
 }

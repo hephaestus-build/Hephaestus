@@ -1,5 +1,5 @@
 import type { StoryContext } from "@storybook/react-vite";
-import { expect, fn, screen, waitFor } from "storybook/test";
+import { expect, fn, screen } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { ReviewSummary } from "@/api/types.gen";
@@ -123,9 +123,8 @@ export const RequestAnotherReview = meta.story({
 	args: { request: { work: "pull request #1423", onRequest: requestReview } },
 	play: async ({ canvas, userEvent }) => {
 		requestReview.mockClear();
-		await userEvent.click(
-			canvas.getByRole("button", { name: "Request review of pull request #1423" }),
-		);
+		await userEvent.click(canvas.getByRole("button", { name: /^More actions for/u }));
+		await userEvent.click(await screen.findByRole("menuitem", { name: "Request review" }));
 		await expect(requestReview).toHaveBeenCalledOnce();
 	},
 });
@@ -136,10 +135,10 @@ export const RequestBlockedWhileRunning = meta.story({
 		request: { work: "pull request #1436", blocked: REQUEST_BLOCKED.active },
 	},
 	play: async ({ canvas, userEvent }) => {
-		const button = canvas.getByRole("button", { name: /^Request review of /u });
+		await userEvent.click(canvas.getByRole("button", { name: /^More actions for/u }));
+		const button = await screen.findByRole("menuitem", { name: /^Request review/u });
 		await expect(button).toHaveAttribute("aria-disabled", "true");
-		await userEvent.hover(button);
-		await waitFor(async () => expect(screen.getByText(REQUEST_BLOCKED.active)).toBeVisible());
+		await expect(screen.getByText(REQUEST_BLOCKED.active)).toBeVisible();
 	},
 });
 
@@ -196,27 +195,27 @@ export const PartialScan = meta.story({
 	},
 });
 
-async function expectButtonsAboveLink({ canvas }: Pick<StoryContext, "canvas">) {
+async function expectCompactRow({ canvas }: Pick<StoryContext, "canvas">) {
 	const link = canvas.getByRole("link", { name: /^Open review of #1423,/u });
-	const trace = canvas.getByRole("link", { name: /^Trace review of #1423,/u });
-	await expect(trace.getBoundingClientRect().bottom).toBeLessThanOrEqual(
-		link.getBoundingClientRect().top,
-	);
+	await expect(link).toHaveTextContent(completed.item.title ?? completed.item.label);
+	await expect(
+		canvas.getByRole("button", { name: /^More actions for review of #1423,/u }),
+	).toBeVisible();
+	await expect(canvas.queryByText("Open review")).toBeNull();
 }
 
-/** Stacked on a phone, the row's buttons end above the link that opens it. */
 export const Narrow = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	play: async (context) => {
 		await expectNoPageOverflow();
-		await expectButtonsAboveLink(context);
+		await expectCompactRow(context);
 	},
 });
 
 /** The widest table that still stacks its rows, such as in a wide panel. */
 export const StackedAtItsWidest = meta.story({
 	parameters: { frameClassName: "w-167.5" },
-	play: expectButtonsAboveLink,
+	play: expectCompactRow,
 });
 
 export const OpenInThePanel = meta.story({

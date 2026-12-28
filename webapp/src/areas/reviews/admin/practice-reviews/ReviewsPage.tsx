@@ -155,8 +155,8 @@ export function ReviewsPage({
 							title={hasFilter ? "No reviews match these filters" : "No reviews yet"}
 							description={
 								hasFilter
-									? "Change or clear the filters to see more."
-									: "Reviews appear when an event on the work starts one, when a recurring check runs, or when someone requests one."
+									? undefined
+									: "An event on the work, a recurring check or a request can start a review."
 							}
 							action={
 								hasFilter && (
@@ -183,7 +183,7 @@ export function ReviewsPage({
 				</div>
 			)}
 			<ReviewFilters
-				withResultFilters={workspaceSlug !== undefined}
+				withResultFilters
 				record={record}
 				search={search}
 				onPatch={onSearchChange}

@@ -119,7 +119,7 @@ const COLUMN_INFO = {
 	couldNotDetermine: `The results where the review could not decide, out of all its results. From ${minimumResults} results, a practice where ${Math.round(oftenUndecidedShare * 100)}% or more could not be determined is marked "${PRACTICE_MARKER_DEFS.OFTEN_UNDECIDED.label}".`,
 	markedIncorrect: `The results an admin marked incorrect, out of all its results. They keep their outcome too. ${MARKED_INCORRECT.note}`,
 	feedbackDelivered:
-		"The share of feedback about this practice that reached the developer. Replaced feedback does not count. The list filtered by practice omits personal reviews.",
+		"The share of feedback about this practice that Hephaestus delivered. Replaced feedback does not count. The list filtered by practice omits personal reviews.",
 } as const;
 
 export type PracticeSort = "ATTENTION" | "BUSIEST";

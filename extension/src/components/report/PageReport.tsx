@@ -126,7 +126,7 @@ function Footer({
 	);
 }
 
-/** Whether the report shows a comment that Hephaestus posted or an observation it wrote. */
+/** Whether the report shows a comment that Hephaestus posted or a result it wrote. */
 function showsHephaestusWords(
 	results: Loadable<ResultPage> | undefined,
 	feedback: Loadable<WorkFeedback> | undefined,

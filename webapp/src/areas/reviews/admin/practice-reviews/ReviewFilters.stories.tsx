@@ -130,7 +130,7 @@ export const QueueStateFromTheQueueCard = meta.story({
 
 /** The pill's own remove clears the queue state alone. */
 export const RemovingTheQueueState = meta.story({
-	args: { search: { status: ["RUNNING"], queueState: "HELD" }, total: 1 },
+	args: { withResultFilters: true, search: { status: ["RUNNING"], queueState: "HELD" }, total: 1 },
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(
 			canvas.getByRole("button", { name: "Clear queue now filter (On hold for budget)" }),

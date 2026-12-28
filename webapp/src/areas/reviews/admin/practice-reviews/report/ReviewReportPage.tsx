@@ -175,6 +175,8 @@ export function ReviewReportPage({
 	);
 }
 
+const WITHHELD_REASONS = "review-report-withheld";
+const NOT_REVIEWED_REASONS = "review-report-not-reviewed";
 const EXPORT_REFUSAL_ID = "review-report-export-refusal";
 const PUBLIC_ONLY_REASON: Record<
 	ScanReport["availability"]["repositoryVisibility"],
@@ -298,6 +300,10 @@ function LoadedReport({
 					recorded={!active && report.recordedCounts !== null}
 					progress={progress}
 					countedNothing={nothingCounted}
+					withheldReasonsId={report.withheldReasons.length > 0 ? WITHHELD_REASONS : undefined}
+					notReviewedReasonsId={
+						!active && report.notReviewedReasons.length > 0 ? NOT_REVIEWED_REASONS : undefined
+					}
 				/>
 			</div>
 			<Tabs
@@ -457,7 +463,8 @@ function ReportNotes({
 			</AlertRegion>
 			{report.withheldReasons.length > 0 && (
 				<ReasonList
-					title="Why pairs were withheld"
+					id={WITHHELD_REASONS}
+					title="Why practice and file pairs were withheld"
 					reasons={report.withheldReasons.map((reason) => ({
 						key: reason.reason,
 						sentence: withheldSentence(reason.reason),
@@ -476,7 +483,8 @@ function ReportNotes({
 			)}
 			{report.notReviewedReasons.length > 0 && progress !== "active" && (
 				<ReasonList
-					title="Why pairs were not reviewed"
+					id={NOT_REVIEWED_REASONS}
+					title="Why practice and file pairs were not reviewed"
 					reasons={report.notReviewedReasons.map((reason) => ({
 						key: reason.reason,
 						sentence:
@@ -491,14 +499,21 @@ function ReportNotes({
 }
 
 function ReasonList({
+	id,
 	title,
 	reasons,
 }: {
+	id?: string;
 	title: string;
 	reasons: { key: string; sentence: string; count: number }[];
 }) {
 	return (
-		<section aria-label={title} className="space-y-1 text-sm">
+		<section
+			id={id}
+			tabIndex={id === undefined ? undefined : -1}
+			aria-label={title}
+			className="scroll-mt-20 space-y-1 text-sm"
+		>
 			<h2 className="font-medium">{title}</h2>
 			<ul className="space-y-0.5 text-muted-foreground">
 				{reasons.map((reason) => (

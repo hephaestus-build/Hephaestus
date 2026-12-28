@@ -205,9 +205,7 @@ describe("the overview's figures open the lists filtered to them", () => {
 		const { router } = renderRouteAtWithRouter(`${OVERVIEW}?range=30d`);
 
 		await userEvent.click(await screen.findByRole("link", { name: "See all" }, ROUTE_RENDER_WAIT));
-		await waitFor(() =>
-			expect(router.state.location.pathname).toBe("/w/acme/admin/practices/reviews"),
-		);
+		await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/reviews"));
 		expect(router.state.location.search).toMatchObject({ status: ["RUNNING", "QUEUED"] });
 	});
 
@@ -251,9 +249,7 @@ describe("the overview's range across the tabs", () => {
 		);
 		const tabs = screen.getByRole("navigation", { name: "Reviews" });
 		await userEvent.click(within(tabs).getByRole("link", { name: /^All reviews/u }));
-		await waitFor(() =>
-			expect(router.state.location.pathname).toBe("/w/acme/admin/practices/reviews"),
-		);
+		await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/reviews"));
 		expect(router.state.location.search).not.toHaveProperty("range");
 
 		await userEvent.click(within(tabs).getByRole("link", { name: /^Overview/u }));
@@ -275,9 +271,7 @@ describe("the overview's range across the tabs", () => {
 			ROUTE_RENDER_WAIT,
 		);
 		router.history.push("/w/acme/admin/practices/reviews");
-		await waitFor(() =>
-			expect(router.state.location.pathname).toBe("/w/acme/admin/practices/reviews"),
-		);
+		await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/reviews"));
 		router.history.push(OVERVIEW);
 		await waitFor(
 			() => expect(router.state.location.search).toMatchObject({ range: "7d" }),

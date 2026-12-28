@@ -63,14 +63,13 @@ describe("traceVerdict on a review", () => {
 		});
 	});
 
-	it("says how long a review took and how much of its feedback reached the developer", () => {
+	it("says how long a review took and how much of its feedback was delivered", () => {
 		expect(verdictOf("complete")).toMatchObject({
-			sentence:
-				"This review completed after 9 min, and the one listed piece of feedback reached the developer.",
-			end: { kind: "delivered", reason: "it reached the developer on GitHub" },
+			sentence: "This review completed after 9 min. This feedback was delivered on GitHub.",
+			end: { kind: "delivered", reason: "it was delivered on GitHub" },
 		});
 		expect(verdictOf("many-feedback").sentence).toBe(
-			"This review completed after 9 min, and all 10 listed pieces of feedback reached the developer.",
+			"This review completed after 9 min. Delivery was recorded for 10 of 10 listed pieces of feedback. The listed feedback was intended for delivery on GitHub and on the practice page.",
 		);
 	});
 
@@ -99,7 +98,7 @@ describe("traceVerdict on a review", () => {
 
 	it("counts only the review's own results, not an earlier review's", () => {
 		expect(verdictOf("answered-earlier").sentence).toBe(
-			"This review completed after 9 min, and the one listed piece of feedback reached the developer.",
+			"This review completed after 9 min. This feedback was delivered on GitHub.",
 		);
 	});
 
@@ -144,14 +143,14 @@ describe("traceVerdict on a result", () => {
 
 	it("limits the delivery verdict to the one withheld piece the trace lists", () => {
 		expect(verdictOf("origin-backfill").sentence).toContain(
-			"the one listed piece of feedback has not reached the developer",
+			"This feedback was withheld before delivery.",
 		);
 	});
 
 	it("counts many different ends by kind, with the best one naming the path", () => {
 		expect(verdictOf("delivery-states", resultNode(STATE_RESULT_ID))).toMatchObject({
 			sentence:
-				"This trace lists 8 pieces of feedback for the result, of which one was delivered, two are still open, four did not arrive, and one has no known end.",
+				"Not met. This trace lists 8 pieces of feedback for the result, of which one was delivered, two are still open, four did not arrive, and one has no known end. The listed feedback was intended for delivery on GitHub and in conversation.",
 			end: { kind: "delivered" },
 		});
 	});
@@ -199,12 +198,12 @@ describe("traceVerdict on a result", () => {
 describe("traceVerdict on a piece of feedback", () => {
 	const piece = feedbackNode(STATE_FEEDBACK_ID);
 
-	it("names where a delivered piece reached the developer", () => {
+	it("names where a delivered piece was delivered", () => {
 		expect(verdictOf("destination-on-work", piece).sentence).toBe(
-			"This feedback reached the developer on GitHub.",
+			"This feedback was delivered on GitHub.",
 		);
 		expect(verdictOf("destination-conversation", piece).sentence).toBe(
-			"This feedback reached the developer in conversation.",
+			"This feedback was delivered in conversation.",
 		);
 	});
 
@@ -218,24 +217,24 @@ describe("traceVerdict on a piece of feedback", () => {
 			deliveredAt: null,
 		});
 		expect(traceVerdict(lineage, piece).sentence).toBe(
-			`This feedback has not reached the developer yet: ${sentence}.`,
+			`This feedback has not been delivered yet. ${sentence.replace(/^it/u, "It")}.`,
 		);
 	});
 
-	it("says an admin withdrew a piece, before or after it reached the developer", () => {
+	it("says an admin withdrew a piece, before or after it was delivered", () => {
 		expect(verdictOf("withdrawn", piece).sentence).toBe(
-			"This feedback reached the developer on the practice page, then an admin withdrew it.",
+			"This feedback was delivered on the practice page, then an admin withdrew it.",
 		);
 		const unsent = withFeedback(lineageStateCase("state-ready").lineage, { withdrawn: true });
 		expect(traceVerdict(unsent, piece)).toMatchObject({
-			sentence: "This feedback did not reach the developer: an admin withdrew it first.",
-			end: { kind: "lost", reason: "an admin withdrew it before it reached the developer" },
+			sentence: "This feedback was withdrawn by an admin before delivery.",
+			end: { kind: "lost", reason: "an admin withdrew it before delivery" },
 		});
 	});
 
 	it("says what stopped a piece on its way", () => {
 		expect(verdictOf("state-rejected", piece).sentence).toBe(
-			"This feedback did not reach the developer: an admin rejected it.",
+			"This feedback was rejected by an admin before delivery.",
 		);
 		expect(verdictOf("state-awaiting-approval", piece).end).toMatchObject({
 			kind: "open",
@@ -252,7 +251,7 @@ describe("traceVerdict on a piece of feedback", () => {
 		(state, rest) => {
 			const lineage = withFeedback(lineageStateCase("destination-on-work").lineage, { state });
 			expect(traceVerdict(lineage, piece)).toMatchObject({
-				sentence: `Part of this feedback reached the developer on GitHub, and ${rest}.`,
+				sentence: `Part of this feedback was delivered on GitHub, and ${rest}.`,
 				end: { kind: "delivered", label: "Partly delivered" },
 			});
 		},
@@ -270,7 +269,7 @@ describe("traceVerdict on a piece of feedback", () => {
 			destination: "EMAIL",
 		});
 		expect(traceVerdict(unknownPlace, piece).sentence).toBe(
-			"This feedback has not reached the developer yet: it is ready for a destination that this version of Hephaestus does not recognize.",
+			"This feedback has not been delivered yet. It is ready for a destination that this version of Hephaestus does not recognize.",
 		);
 	});
 

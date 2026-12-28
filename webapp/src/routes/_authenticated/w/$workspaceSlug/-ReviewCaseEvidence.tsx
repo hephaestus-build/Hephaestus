@@ -11,7 +11,7 @@ import {
 	resultLevel,
 } from "@/areas/reviews/admin/practice-reviews/review-levels";
 import {
-	caseSubjectKey,
+	groupCaseResults,
 	asEvidencePlace,
 	evidencePlaceKey,
 	ownCaseResults,
@@ -175,16 +175,7 @@ function CaseResultGroups<T extends CaseResultSummary>({
 }: CaseResultGroupsProps<T>) {
 	const [by, groupBy] = useState<"practice" | "person">("practice");
 	const named = results.some(({ context }) => context?.subject !== undefined);
-	const groups = new Map<string, { label: string; results: T[] }>();
-	for (const result of results) {
-		const subject = result.context?.subject;
-		const key = by === "practice" ? result.practiceSlug : caseSubjectKey(subject);
-		const label =
-			by === "practice" ? result.practiceName : (subject?.name ?? "Subject unavailable");
-		const group = groups.get(key) ?? { label, results: [] };
-		group.results.push(result);
-		groups.set(key, group);
-	}
+	const groups = groupCaseResults(results, by);
 	const unanswered = planned.filter(
 		({ slug }) => !results.some((result) => result.practiceSlug === slug),
 	);

@@ -1,5 +1,6 @@
 import { HttpResponse, http } from "msw";
 import { z } from "zod";
+import { healthy as workspaceOverview } from "@/areas/workspaces/admin/overview/overview-fixtures";
 
 import type {
 	ItemRef,
@@ -289,6 +290,7 @@ export function reviewHandlers({
 	const resultRows = results ?? reviewResults;
 	const feedbackRows = feedback ?? reviewFeedback;
 	return [
+		http.get("*/workspaces/:workspaceSlug/overview", () => HttpResponse.json(workspaceOverview)),
 		// The parent gate reads the member list; both workspaces are used by these review fixtures.
 		http.get("*/workspaces", () =>
 			HttpResponse.json([

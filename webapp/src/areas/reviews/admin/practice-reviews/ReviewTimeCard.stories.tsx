@@ -94,6 +94,7 @@ export const Default = meta.story({
 	play: async ({ canvas, canvasElement }) => {
 		// The title is no link: the Reviews tab opens the same list.
 		await expect(canvas.queryByRole("link", { name: /^Review time/u })).not.toBeInTheDocument();
+		await expect(canvas.getByText(/each stage’s share of total time/u)).toBeVisible();
 		const figure = canvas.getByText("median time to first comment").previousElementSibling;
 		await expect(figure).toHaveTextContent("15 min");
 		await expect(stagesOf(canvas)).toStrictEqual([
@@ -476,7 +477,7 @@ export const NoStageTimes = meta.story({
 	},
 	play: async ({ canvas }) => {
 		canvas.getByText("median time to finish");
-		canvas.getByText("There is no measured stage time to split.");
+		canvas.getByText("No stage times are available, or they add up to zero.");
 		await expect(canvas.queryByRole("list", { name: "Where the time went" })).toBeNull();
 	},
 });

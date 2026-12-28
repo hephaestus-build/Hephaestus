@@ -27,6 +27,22 @@ export const Thread = meta.story({
 	},
 });
 export const Waiting = meta.story({ args: { calls: [{ ...runningCall, startedAt: undefined }] } });
+export const ShortCall = meta.story({
+	args: {
+		calls: [
+			{
+				...agentCall,
+				askedAt: "2026-02-01T10:00:00Z",
+				startedAt: "2026-02-01T10:00:00.105Z",
+				endedAt: "2026-02-01T10:00:00.989Z",
+			},
+		],
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Waited 105 ms")).toBeVisible();
+		await expect(canvas.getByText("Ran for 884 ms")).toBeVisible();
+	},
+});
 export const Stopped = meta.story({ args: { calls: [{ ...runningCall, status: "STOPPED" }] } });
 export const SummaryOnly = meta.story({});
 export const SelectCall = meta.story({

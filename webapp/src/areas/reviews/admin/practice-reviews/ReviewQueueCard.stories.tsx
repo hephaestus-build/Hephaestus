@@ -143,7 +143,9 @@ export const Idle = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByLabelText("Queue now")).toBeNull();
-		await expect(canvas.getByText("Nothing waits or runs.")).toBeVisible();
+		await expect(
+			canvas.getByText("No reviews are waiting, running or on hold for budget."),
+		).toBeVisible();
 	},
 });
 

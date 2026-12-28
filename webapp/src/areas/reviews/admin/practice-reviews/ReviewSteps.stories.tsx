@@ -37,6 +37,13 @@ export const Empty = meta.story({
 	},
 });
 
+export const Inspect = meta.story({
+	args: { onInspect: fn() },
+	play: async ({ canvas, userEvent, args }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Inspect Reading the linked issue" }));
+		await expect(args.onInspect).toHaveBeenCalledWith(reviewSteps[1]);
+	},
+});
 export const Unavailable = meta.story({
 	args: {
 		state: { status: "error", error: new Error("Unavailable"), onRetry: fn(), pending: false },

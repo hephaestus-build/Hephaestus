@@ -83,7 +83,7 @@ export const Default = meta.story({
 		]);
 		await expect(sections.getByRole("link", { name: "All reviews" })).toHaveAttribute(
 			"href",
-			"/w/demo/admin/practices/reviews",
+			"/w/demo/reviews",
 		);
 		canvas.getByText("The section renders here.");
 	},

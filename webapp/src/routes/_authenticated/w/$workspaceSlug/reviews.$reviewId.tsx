@@ -1,7 +1,7 @@
 import { createFileRoute, Link, Navigate, notFound } from "@tanstack/react-router";
 import { z } from "zod";
 import { costText } from "@/areas/reviews/admin/practice-reviews/review-usage";
-import { ReviewTimeline } from "@/areas/reviews/review-page/ReviewTimeline";
+import { firstReviewFailure, ReviewTimeline } from "@/areas/reviews/review-page/ReviewTimeline";
 
 import type {
 	FollowedItemTrace,
@@ -35,6 +35,12 @@ import {
 import { ReviewComparison } from "@/areas/reviews/review-page/ReviewComparison";
 import { ReviewPage, type ReviewPageProps } from "@/areas/reviews/review-page/ReviewPage";
 import { withheldContentWords } from "@/areas/reviews/vocabulary/review-content-state";
+import {
+	REVIEW_STEP_REASON_SENTENCES,
+	REVIEW_STEP_STATE_DEFS,
+	UNKNOWN_STEP_REASON,
+} from "@/areas/reviews/vocabulary/review-step-defs";
+import { feedbackSentence } from "@/areas/reviews/vocabulary/withholding-defs";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { PageBack } from "@/components/patterns/details/PageBack";
 import { Section } from "@/components/patterns/page/Section";
@@ -48,6 +54,7 @@ import {
 } from "@/components/practice-vocabulary/review-outcome-counts";
 import {
 	REVIEW_STATUS_DEFS,
+	reviewStopReasonSentence,
 	isActiveReview,
 } from "@/components/practice-vocabulary/review-status-defs";
 import { Button } from "@/components/ui/button";
@@ -55,8 +62,9 @@ import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/component
 import { InlineLink } from "@/components/ui/inline-link";
 import { ItemGroup } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
-import { durationBetween, formatCalendarDate } from "@/lib/dates";
+import { durationBetween, durationText, formatCalendarDate } from "@/lib/dates";
 import { ITEM_KIND, reviewedWorkVersion, workFeedbackDestinationNote } from "@/lib/item-kinds";
 import { pageHead } from "@/lib/page-title";
 import { isProblemType, problemStatusOf } from "@/lib/problem-detail";
@@ -83,6 +91,7 @@ const uuid = z.guid();
 const reviewSearch = reportSearchSchema.extend({
 	mine: z.literal(true).optional().catch(undefined),
 	result: uuid.optional().catch(undefined),
+	workflowTab: z.enum(["path", "step"]).optional().catch(undefined),
 	step: z.string().min(1).max(128).optional().catch(undefined),
 	quote: z.string().min(1).max(1024).optional().catch(undefined),
 	view: z.enum(["evidence", "workflow", "feedback", "changes"]).optional().catch(undefined),
@@ -111,6 +120,55 @@ function visibleSteps(steps: ReturnType<typeof useReviewPageReads>["steps"]) {
 		? steps.data.steps
 		: undefined;
 }
+function reviewOverview(
+	own: FollowedItemTrace | undefined,
+	review: ReviewDetail | undefined,
+	trace: ReviewTraceContent | null | undefined,
+	steps: ReturnType<typeof visibleSteps>,
+	step: string | undefined,
+	result: string | undefined,
+) {
+	const calls = caseCalls(trace);
+	const failed = review?.status === "FAILED";
+	const firstFailure = firstReviewFailure(calls, steps);
+	const running = [...(calls ?? [])].reverse().find((call) => call.status === "RUNNING");
+	const current = [...(steps ?? [])].reverse().find((entry) => entry.state === "RUNNING");
+	const agents = calls?.filter((call) => call.kind === "AGENT").length ?? 0;
+	let workflow: string | undefined;
+	if (running || current) {
+		workflow =
+			running?.label ??
+			current?.label ??
+			current?.practice?.name ??
+			current?.name ??
+			"Agent running";
+	} else if (agents > 0) {
+		workflow = agents === 1 ? "1 agent call" : `${agents} agent calls`;
+	} else if (steps && steps.length > 0) {
+		workflow = steps.length === 1 ? "1 step" : `${steps.length} steps`;
+	}
+	let results: ReviewPageProps["results"];
+	if (own) {
+		results = ownCaseResults(own.results, caseContext(own));
+	} else if (trace && review) {
+		results = caseResults(review.practices, trace.results.shown, caseContext(trace));
+	}
+	const defaultView: ReviewPageProps["view"] =
+		failed && result === undefined ? "workflow" : "evidence";
+	return {
+		results,
+		calls,
+		workflow,
+		defaultView,
+		focus: step ?? (failed ? firstFailure : undefined),
+		failure: review?.stopReason == null ? undefined : reviewStopReasonSentence(review.stopReason),
+	};
+}
+
+function hasTimeline(calls: ReturnType<typeof caseCalls>, steps: ReturnType<typeof visibleSteps>) {
+	return (calls?.length ?? 0) > 0 || (steps?.length ?? 0) > 0;
+}
+
 function ReviewRoute() {
 	const path = Route.useParams();
 	const { workspaceSlug } = path;
@@ -143,12 +201,31 @@ function ReviewRoute() {
 	);
 	const state = reviewPageState(reads, own, detail, admin, needsPasskey);
 	const active = state.status === "ready" && isActiveReview(state.reviewStatus);
-	const repeatable = item !== undefined && REVIEWABLE_ON_DEMAND.has(item.kind) && !active;
-	const cancel = active && detail !== undefined ? <ReviewActions {...reads.cancel} /> : undefined;
+	const history = useReviewHistory(
+		path,
+		item,
+		own !== undefined,
+		technicalReview !== undefined && technicalReview.kind !== "SCAN",
+	);
+	const steps = visibleSteps(reads.steps);
+	const { results, calls, focus, defaultView, workflow, failure } = reviewOverview(
+		own,
+		technicalReview,
+		trace,
+		steps,
+		step,
+		result,
+	);
+	const actions = reviewActions(
+		item,
+		state,
+		request,
+		active && detail !== undefined ? <ReviewActions {...reads.cancel} /> : undefined,
+	);
 	if (detail?.kind === "SCAN") {
 		return (
 			<Navigate
-				to="/w/$workspaceSlug/admin/practices/reviews/$reviewId/report"
+				to="/w/$workspaceSlug/reviews/$reviewId/report"
 				params={path}
 				search={search}
 				replace
@@ -158,9 +235,28 @@ function ReviewRoute() {
 	return (
 		<ReviewPage
 			state={state}
-			view={search.view ?? "evidence"}
+			view={search.view ?? defaultView}
+			summaries={{
+				changes: changeSummary(history, state),
+				feedback: deliverySummary(technicalReview, own),
+				workflow: active ? runningSummary(workflow, history) : workflow,
+			}}
+			failure={failure}
+			results={results}
+			selectedResult={result}
+			onResult={(id) => {
+				void setSearch((previous) => ({
+					...previous,
+					view: "evidence",
+					result: id,
+					quote: undefined,
+					step: undefined,
+				}));
+			}}
 			onViewChange={(view) => {
-				void setSearch((previous) => ({ ...previous, view }), { replace: true });
+				void setSearch((previous) => ({ ...previous, view }), {
+					replace: search.view !== undefined && search.view !== "evidence",
+				});
 			}}
 			outcome={search.outcome}
 			renderOutcome={(outcome) => (
@@ -169,6 +265,9 @@ function ReviewRoute() {
 					search={(previous) => ({
 						...previous,
 						outcome: outcome === previous.outcome ? undefined : outcome,
+						result: undefined,
+						quote: undefined,
+						step: undefined,
 						view: "evidence",
 					})}
 					resetScroll={false}
@@ -180,21 +279,14 @@ function ReviewRoute() {
 					<Link to="/w/$workspaceSlug/work/$itemId" params={{ workspaceSlug, itemId: item.id }} />
 				)
 			}
-			actions={
-				repeatable ? (
-					<Button
-						variant="outline"
-						pending={request.asking !== undefined}
-						onClick={() => request.ask(item.id)}
-					>
-						{request.asking === undefined ? "Review again" : "Requesting review…"}
-					</Button>
-				) : (
-					cancel
-				)
-			}
+			actions={actions}
+			workflowTab={search.workflowTab ?? (focus === undefined ? "path" : "step")}
+			onWorkflowTab={(workflowTab) => {
+				void setSearch((previous) => ({ ...previous, workflowTab }), { replace: true });
+			}}
 			timeline={
-				technicalReview && (
+				technicalReview &&
+				hasTimeline(calls, steps) && (
 					<ReviewTimeline
 						createdAt={technicalReview.createdAt}
 						practiceNames={Object.fromEntries(
@@ -203,11 +295,16 @@ function ReviewRoute() {
 								practice.practiceName,
 							]),
 						)}
-						calls={caseCalls(trace)}
-						steps={visibleSteps(reads.steps)}
-						selected={step}
+						calls={calls}
+						steps={steps}
+						selected={focus}
 						onSelect={(id) => {
-							void setSearch((previous) => ({ ...previous, view: "workflow", step: id }));
+							void setSearch((previous) => ({
+								...previous,
+								view: "workflow",
+								workflowTab: "step",
+								step: id,
+							}));
 						}}
 					/>
 				)
@@ -234,7 +331,7 @@ function ReviewRoute() {
 					own={own}
 					review={technicalReview}
 					reads={reads}
-					stepId={step}
+					stepId={focus}
 					context={staffContext}
 				/>
 			}
@@ -242,6 +339,7 @@ function ReviewRoute() {
 			changes={
 				item && (
 					<ReviewChanges
+						history={history}
 						path={path}
 						item={item}
 						own={own !== undefined}
@@ -272,6 +370,33 @@ function currentReviewReaders(access: ReturnType<typeof useWorkspaceAccess>, min
 		staff: mine !== true && member && hasMinimumWorkspaceRole(access.role, "ADMIN"),
 		admin: !(mine === true && member) && access.isAdmin && access.error === undefined,
 	};
+}
+
+function reviewActions(
+	item: ItemRef | undefined,
+	state: ReviewPageProps["state"],
+	request: ReturnType<typeof useRequestPracticeReview>,
+	cancel: ReviewPageProps["actions"],
+) {
+	if (
+		state.status !== "ready" ||
+		!item ||
+		isActiveReview(state.reviewStatus) ||
+		!REVIEWABLE_ON_DEMAND.has(item.kind)
+	) {
+		return cancel;
+	}
+	const retry = state.reviewStatus === "FAILED";
+	const label = retry ? "Run again" : "Review again";
+	return (
+		<Button
+			variant={retry ? "default" : "outline"}
+			pending={request.asking !== undefined}
+			onClick={() => request.ask(item.id)}
+		>
+			{request.asking === undefined ? label : "Requesting review…"}
+		</Button>
+	);
 }
 
 function reviewPageState(
@@ -350,7 +475,9 @@ function AdminTrace({
 	const { steps, trace } = reads;
 	const content = trace?.status === "ready" ? trace.data.content : undefined;
 	const calls = caseCalls(content);
-	const patchSearch = useSearchPatch<{ step: string | undefined }>();
+	const patchSearch = useSearchPatch<{ step: string | undefined; workflowTab: "path" | "step" }>();
+	const mobile = useIsMobile();
+	const selectedCall = calls?.find((call) => call.id === stepId);
 	const focused =
 		calls === undefined && steps?.status === "ready" && steps.data.contentState === "SHOWN"
 			? steps.data.steps.find(({ id }) => id === stepId)
@@ -374,7 +501,10 @@ function AdminTrace({
 			>
 				{calls !== undefined && (
 					<ReviewCalls
-						state={{ status: "ready", calls }}
+						state={{
+							status: "ready",
+							calls: mobile && selectedCall ? [selectedCall] : calls,
+						}}
 						names={{
 							people: context?.people ?? {},
 							practices: Object.fromEntries(
@@ -386,14 +516,27 @@ function AdminTrace({
 						}}
 						detail={{
 							selected: stepId,
-							onSelect: (step) => patchSearch({ step }),
+							onSelect: (step) =>
+								patchSearch({ step, workflowTab: step === undefined ? "path" : "step" }),
 							renderRelated: related,
 						}}
 					/>
 				)}
 				{focused !== undefined && (
 					<Section level={3} title={focused.label ?? focused.practice?.name ?? focused.name}>
-						<TraceEntryRead path={{ ...path, stepId: focused.id }} />
+						<div className="flex flex-wrap items-center gap-2 text-sm">
+							<StatusBadge def={definitionFor(REVIEW_STEP_STATE_DEFS, focused.state)} />
+							{focused.reason !== null && (
+								<span>
+									{definitionFor(REVIEW_STEP_REASON_SENTENCES, focused.reason, UNKNOWN_STEP_REASON)}
+								</span>
+							)}
+						</div>
+						{focused.contents === "STORED" ? (
+							<TraceEntryRead path={{ ...path, stepId: focused.id }} />
+						) : (
+							<p>The trace entry is unavailable.</p>
+						)}
 						{related(focused.id)}
 					</Section>
 				)}
@@ -411,7 +554,7 @@ function AdminTrace({
 							{steps?.status === "ready" && steps.data.contentState === "SHOWN" && (
 								<ReviewSteps
 									state={{ status: "ready", steps: steps.data.steps }}
-									renderDetail={(step) => <TraceEntryRead path={{ ...path, stepId: step.id }} />}
+									onInspect={(step) => patchSearch({ step: step.id, workflowTab: "step" })}
 								/>
 							)}
 							{steps?.status === "ready" &&
@@ -573,7 +716,12 @@ function CasePractices({
 						<Link
 							to="."
 							resetScroll
-							search={(previous) => ({ ...previous, view: "workflow", step: id })}
+							search={(previous) => ({
+								...previous,
+								view: "workflow",
+								workflowTab: "step",
+								step: id,
+							})}
 						/>
 					}
 				>
@@ -593,7 +741,12 @@ function CasePractices({
 							<Link
 								to="."
 								resetScroll
-								search={(previous) => ({ ...previous, step: step.id, view: "workflow" })}
+								search={(previous) => ({
+									...previous,
+									step: step.id,
+									view: "workflow",
+									workflowTab: "step",
+								})}
 							/>
 						}
 					>
@@ -654,24 +807,13 @@ function CaseFeedback({
 	return <StaffReviewFeedback {...path} trace={trace} destinationNote={destinationNote} />;
 }
 
-function ReviewChanges({
-	path,
-	item,
-	own,
-	staff,
-	state,
-	ownCase,
-	trace,
-}: {
-	path: { workspaceSlug: string; reviewId: string };
-	item: ItemRef;
-	own: boolean;
-	staff: boolean;
-	state: ReviewPageProps["state"];
-	ownCase: FollowedItemTrace | undefined;
-	trace: ReviewTraceContent | null | undefined;
-}) {
-	const reads = useReviewChanges(path, item.id, own, staff);
+function useReviewHistory(
+	path: { workspaceSlug: string; reviewId: string },
+	item: ItemRef | undefined,
+	own: boolean,
+	staff: boolean,
+) {
+	const reads = useReviewChanges(path, item?.id ?? "", own, staff);
 	const history = reads.status === "ready" ? reads.reviews : [];
 	const present = history.find(({ review }) => review.id === path.reviewId);
 	const earlier = history
@@ -684,6 +826,109 @@ function ReviewChanges({
 		.sort((left, right) => right.review.createdAt.getTime() - left.review.createdAt.getTime());
 	const previous = present === undefined ? undefined : earlier[0];
 	const priorTrace = usePreviousReviewTrace(path.workspaceSlug, previous?.review.id, staff && !own);
+	return { reads, present, earlier, previous, priorTrace };
+}
+
+function runningSummary(step: string | undefined, history: ReturnType<typeof useReviewHistory>) {
+	const durations = history.earlier
+		.flatMap(({ review }) =>
+			review.status === "COMPLETE" && review.completedAt && review.completedAt >= review.createdAt
+				? [(review.completedAt.getTime() - review.createdAt.getTime()) / 1000]
+				: [],
+		)
+		.slice(0, 5)
+		.sort((a, b) => a - b);
+	const middle = Math.floor(durations.length / 2);
+	const high = durations[middle];
+	const low = durations[durations.length - 1 - middle];
+	if (durations.length < 3 || high === undefined || low === undefined) {
+		return step;
+	}
+	return [
+		step,
+		`Median of ${durations.length} previous reviews of this work was ${durationText((high + low) / 2)}`,
+	]
+		.filter(Boolean)
+		.join(" · ");
+}
+
+function changeSummary(
+	history: ReturnType<typeof useReviewHistory>,
+	current: ReviewPageProps["state"],
+) {
+	if (current.status !== "ready") {
+		return;
+	}
+	if (history.reads.status === "loading") {
+		return "Loading earlier reviews…";
+	}
+	if (!history.present) {
+		return;
+	}
+	if (!history.previous) {
+		return "First recorded review";
+	}
+	const earlier = history.priorTrace.data?.content?.results;
+	const results =
+		history.previous.results ??
+		(earlier?.total === earlier?.shown.length ? earlier?.shown : undefined);
+	if (
+		results === undefined ||
+		!current.outcomes ||
+		results.length === 0 ||
+		isActiveReview(current.reviewStatus)
+	) {
+		return "Previous review available";
+	}
+	const before = countReviewOutcomes(results);
+	const after = current.outcomes;
+	if (before.notMet !== after.notMet) {
+		return `${before.notMet} not met before, ${after.notMet} now`;
+	}
+	if (before.met !== after.met) {
+		return `${before.met} met before, ${after.met} now`;
+	}
+	return "Same number met and not met";
+}
+
+function deliverySummary(review: ReviewDetail | undefined, own: FollowedItemTrace | undefined) {
+	if (review) {
+		const { delivered, failed, withheld, unconfirmed, ready } = review.feedback;
+		const counts = [
+			delivered > 0 && `${delivered} delivered`,
+			failed > 0 && `${failed} failed`,
+			withheld > 0 && `${withheld} withheld`,
+			unconfirmed > 0 && `${unconfirmed} unconfirmed`,
+			ready > 0 && `${ready} ready`,
+		].filter(Boolean);
+		if (counts.length > 0) {
+			return counts.join(", ");
+		}
+	}
+	const decision = own?.review.feedbackAfterReview ?? review?.feedbackAfterReview;
+	return feedbackSentence(decision, "work") ?? feedbackSentence(decision, "personal");
+}
+
+function ReviewChanges({
+	history,
+	path,
+	item,
+	own,
+	staff,
+	state,
+	ownCase,
+	trace,
+}: {
+	history: ReturnType<typeof useReviewHistory>;
+	path: { workspaceSlug: string; reviewId: string };
+	item: ItemRef;
+	own: boolean;
+	staff: boolean;
+	state: ReviewPageProps["state"];
+	ownCase: FollowedItemTrace | undefined;
+	trace: ReviewTraceContent | null | undefined;
+}) {
+	const { reads, present, earlier, previous, priorTrace } = history;
 	const currentVersion = state.status === "ready" ? state.reviewedVersion : undefined;
 	const work = (
 		<InlineLink

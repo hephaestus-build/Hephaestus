@@ -318,7 +318,7 @@ describe("traceBottleneck for lost feedback", () => {
 			kind: "lost",
 			stage: "feedback",
 			title: "Withheld",
-			text: "It was withheld before it reached the developer. Its feedback record says why.",
+			text: "It was withheld before delivery. Its feedback record says why.",
 			tone: "warning",
 		});
 	});
@@ -331,11 +331,11 @@ describe("traceBottleneck for lost feedback", () => {
 		});
 	});
 
-	it("counts the reasons where some pieces reached the developer and some did not", () => {
+	it("counts the reasons where some pieces were delivered and some did not", () => {
 		const bottleneck = bottleneckOf("delivery-states");
 		expect(bottleneck).toMatchObject({ kind: "lost", title: "Partly lost", tone: "destructive" });
 		expect(bottleneck.text).toBe(
-			"2 of 8 listed pieces reached the developer, with 3 recorded losses — withheld (1), rejected (1), delivery failed (1).",
+			"2 of 8 listed pieces were delivered, with 3 recorded losses — withheld (1), rejected (1), delivery failed (1).",
 		);
 	});
 
@@ -343,7 +343,7 @@ describe("traceBottleneck for lost feedback", () => {
 		expect(bottleneckOf("origin-backfill")).toMatchObject({ kind: "lost", title: "Withheld" });
 	});
 
-	it("does not count feedback replaced after it reached the developer as lost", () => {
+	it("does not count feedback replaced after it was delivered as lost", () => {
 		const { lineage } = lineageStateCase("delivery-states");
 		expect(traceBottleneck(lineage, pieceIn(lineage, "REPLACED"), undefined, NOW).kind).not.toBe(
 			"lost",
@@ -512,7 +512,7 @@ describe("feedbackLoss", () => {
 		expect(feedbackLoss(piece)?.text).toBe("An admin withdrew it after it was delivered.");
 		expect(feedbackLoss({ ...piece, state: "READY", deliveredAt: null })).toMatchObject({
 			title: "Withdrawn",
-			text: "An admin withdrew it before it reached the developer.",
+			text: "An admin withdrew it before delivery.",
 		});
 	});
 
@@ -525,9 +525,7 @@ describe("feedbackLoss", () => {
 			withdrawn: false,
 		};
 		expect(feedbackLoss(piece)).toBeUndefined();
-		expect(feedbackLoss({ ...piece, deliveredAt: null })?.text).toBe(
-			"Sending it failed, so it never reached the developer.",
-		);
+		expect(feedbackLoss({ ...piece, deliveredAt: null })?.text).toBe("Delivery failed.");
 	});
 
 	it("says a piece replaced before it was delivered was replaced", () => {

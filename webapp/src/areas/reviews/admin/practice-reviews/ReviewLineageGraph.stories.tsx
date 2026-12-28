@@ -72,8 +72,8 @@ export const ResultStory = meta.story({
 		// The verdict carries a closed glossary tooltip, which UI SDK keeps in the page as `hidden`.
 		const verdict = verdictOf(canvasElement);
 		await expect(verdict).not.toBeNull();
-		await expect(visibleText(verdict ?? canvasElement)).toBe(
-			"This trace lists 4 pieces of feedback for the result, of which two were delivered, and two did not arrive.",
+		await expect(visibleText(verdict ?? canvasElement)).toContain(
+			"Not met. This trace lists 4 pieces of feedback for the result, of which two were delivered, and two did not arrive.",
 		);
 		await expect(hereOf(canvasElement)).toHaveAttribute(
 			"data-lineage-node",
@@ -300,7 +300,7 @@ export const AllShown = meta.story({
 		await userEvent.click(expand);
 		await expect(expand).toHaveAccessibleName("Collapse all");
 		await expect(verdictOf(canvasElement)).toHaveTextContent(
-			"This review completed after 5 min, and 6 of the 9 listed pieces of feedback reached the developer.",
+			"This review completed after 5 min. Delivery was recorded for 6 of 9 listed pieces of feedback.",
 		);
 		// The partial package adds two basis edges; the earlier review’s comment has none here.
 		await waitFor(async () => {
@@ -318,7 +318,7 @@ export const DeliveredFeedback = meta.story({
 	args: { lineage: wholeReview, here: { kind: "feedback", id: LINEAGE_FEEDBACK.onGitHub } },
 	play: async ({ canvasElement }) => {
 		await expect(verdictOf(canvasElement)).toHaveTextContent(
-			"This feedback reached the developer on GitHub.",
+			"This feedback was delivered on GitHub.",
 		);
 		await expect(endOf(canvasElement)).toHaveAttribute("data-end", "delivered");
 	},

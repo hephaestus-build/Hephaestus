@@ -218,14 +218,21 @@ export function ReviewFilters({
 		...facets.slice(1).map((facet) => facet.pills.length > 0),
 		(search.groupSlug?.length ?? 0) > 0,
 		search.kind !== undefined,
+		search.liveOnly === true,
+		(search.practiceSlug?.length ?? 0) > 1,
 		search.queueState !== undefined,
 		search.batchId !== undefined,
-		search.itemId !== undefined || search.reviewId !== undefined || search.itemKind !== undefined,
+		search.itemKind !== undefined ||
+			(search.selected !== true &&
+				(search.itemId !== undefined ||
+					search.reviewId !== undefined ||
+					search.resultId !== undefined ||
+					search.feedbackId !== undefined)),
 		search.order === "OLDEST" || search.mostActionable === true,
 		showTurnedOff,
 	].filter(Boolean).length;
 	return (
-		<Collapsible>
+		<Collapsible defaultOpen={advanced > 0}>
 			<FilterToolbar
 				hasFilter={hasReviewFilter(search)}
 				onReset={() => onPatch(clearedReviewFilters())}

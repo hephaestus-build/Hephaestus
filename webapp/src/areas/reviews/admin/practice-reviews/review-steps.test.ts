@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { reviewStep, reviewSteps } from "./review-step-fixtures";
-import { type ReviewStepNode, stepTree } from "./review-steps";
+import { firstFailedStep, type ReviewStepNode, stepTree } from "./review-steps";
 
 interface Shape {
 	id: string;
@@ -53,4 +53,10 @@ describe("stepTree", () => {
 			{ id: "gone/check", inside: [] },
 		]);
 	});
+});
+
+it("selects the failed read if its workflow failed at the same instant", () => {
+	const root = reviewStep("check", { kind: "WORKFLOW", state: "FAILED" });
+	const failed = reviewStep("check/read", { kind: "READ", state: "FAILED" });
+	expect(firstFailedStep([root, failed])).toBe(failed);
 });

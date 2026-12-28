@@ -206,6 +206,23 @@ export function caseSubjectKey(subject: ReviewCaseSubject | undefined) {
 	return subject === undefined ? "" : `${subject.kind}:${subject.id}`;
 }
 
+export function groupCaseResults<T extends CaseResultSummary>(
+	results: readonly T[],
+	by: "practice" | "person",
+) {
+	const groups = new Map<string, { label: string; results: T[] }>();
+	for (const result of results) {
+		const subject = result.context?.subject;
+		const key = by === "practice" ? result.practiceSlug : caseSubjectKey(subject);
+		const label =
+			by === "practice" ? result.practiceName : (subject?.name ?? "Subject unavailable");
+		const group = groups.get(key) ?? { label, results: [] };
+		group.results.push(result);
+		groups.set(key, group);
+	}
+	return [...groups].sort(([, a], [, b]) => (by === "person" ? a.label.localeCompare(b.label) : 0));
+}
+
 export function asEvidencePlace(place: ReviewCasePlace): EvidencePlace {
 	const code = evidenceSourceDef(place.source).locator === "code";
 	const side = place.change === "removed" ? "OLD" : "NEW";

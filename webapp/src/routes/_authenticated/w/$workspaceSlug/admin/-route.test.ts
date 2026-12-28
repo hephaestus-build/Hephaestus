@@ -94,7 +94,6 @@ describe("workspace-admin route gate", () => {
 		"/w/$workspaceSlug/user/$username/achievements",
 		"/w/$workspaceSlug/admin/achievements",
 		"/w/$workspaceSlug/admin/achievement-designer",
-		"/w/$workspaceSlug/reviews",
 		"/w/$workspaceSlug/reviews/$artifactKind/$artifactId",
 	])("does not register the retired route %s", (path) => {
 		expect(routePaths).not.toContain(path);
@@ -115,6 +114,15 @@ describe("workspace-admin route gate", () => {
 	it.each(adminUrls)("redirects a MEMBER away from %s", async (url) => {
 		mockMembership("MEMBER");
 		await expect(land(url)).resolves.toBe(WORKSPACE_HOME);
+	});
+
+	it.each([
+		"/w/acme/reviews",
+		"/w/acme/reviews/settings",
+		"/w/acme/reviews/11111111-1111-4111-8111-111111111111/report",
+	])("takes a member from %s to reviews of their own work", async (url) => {
+		mockMembership("MEMBER");
+		await expect(land(url)).resolves.toBe("/w/acme/work/reviews");
 	});
 
 	it("admits an instance administrator to a verified nonmember workspace's admin page", async () => {

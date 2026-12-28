@@ -39,7 +39,7 @@ const PAGE = "https://github.com/octo/app/pull/1";
 const NOW = Date.parse("2026-11-03T00:00:00Z");
 const MAX_DEPTH = 12;
 const COMMENT_URL = `${PAGE}#issuecomment-1`;
-const OBSERVATION = "The description explains the purpose of the change.";
+const RESULT_SUMMARY = "The description explains the purpose of the change.";
 
 const FIXTURE_VALUES: Readonly<Record<string, string>> = {
 	id: "item-1",
@@ -49,7 +49,7 @@ const FIXTURE_VALUES: Readonly<Record<string, string>> = {
 	provider: "GITHUB",
 	serverUrl: "https://github.com",
 	externalUrl: COMMENT_URL,
-	summary: OBSERVATION,
+	summary: RESULT_SUMMARY,
 };
 
 const schemas = oldestServer.components.schemas as Record<string, Schema>;
@@ -345,7 +345,7 @@ describe("the extension on an older server", () => {
 		);
 	});
 
-	it("shows comments and observations when the reader has no review to trace", async () => {
+	it("shows comments and results when the reader has no review to trace", async () => {
 		const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
 			answer(new Request(input, init), { nulls: false }, false),
 		);
@@ -361,7 +361,7 @@ describe("the extension on an older server", () => {
 
 		const page = openedReport(state, feedback, results);
 		expect(page).toContain(`href="${COMMENT_URL}"`);
-		expect(page).toContain(OBSERVATION);
+		expect(page).toContain(RESULT_SUMMARY);
 		// Only the summary asks about every workspace; each section asks the chosen one alone.
 		const paths = fetch.mock.calls.map(
 			([input, init]) => new URL(new Request(input, init).url).pathname,

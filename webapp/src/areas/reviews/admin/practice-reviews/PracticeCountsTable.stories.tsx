@@ -123,6 +123,15 @@ export const Default = meta.story({
 			await screen.findByRole("dialog", { name: "How Results is counted" }),
 		).not.toHaveTextContent("percentage");
 		await userEvent.keyboard("{Escape}");
+		await userEvent.click(
+			canvas.getByRole("button", { name: "How Feedback delivered is counted" }),
+		);
+		await expect(
+			await screen.findByRole("dialog", { name: "How Feedback delivered is counted" }),
+		).toHaveTextContent(
+			"The share of feedback about this practice that Hephaestus delivered. Replaced feedback does not count.",
+		);
+		await userEvent.keyboard("{Escape}");
 		// A practice that fired twice and led to no feedback still reads as a row, its feedback a
 		// plain 0, with nothing composed to be out of.
 		await expect(

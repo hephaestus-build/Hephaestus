@@ -1,5 +1,6 @@
 import type { ReviewCost, ReviewStep } from "@/api/types.gen";
 import type { Call } from "@/areas/reviews/admin/practice-reviews/review-call-types";
+import { reviewDuration } from "@/areas/reviews/admin/practice-reviews/review-steps";
 import { InlineLink } from "@/components/ui/inline-link";
 import {
 	Table,
@@ -9,7 +10,6 @@ import {
 	TableCell,
 	TableRow,
 } from "@/components/ui/table";
-import { durationText } from "@/lib/dates";
 import { formatCostUsd } from "@/lib/money";
 import { formatNumber } from "@/lib/numbers";
 
@@ -66,7 +66,7 @@ function total(rows: Reading[], key: "inputTokens" | "cachedTokens" | "outputTok
 		}
 		value += count;
 	}
-	return key === "wait" ? durationText(value / 1000) : formatNumber(value);
+	return key === "wait" ? reviewDuration(value) : formatNumber(value);
 }
 function highestCallCost(rows: Reading[]) {
 	let amount = 0;
@@ -84,9 +84,7 @@ function elapsed(rows: Reading[]) {
 	if (ends.length !== rows.length) {
 		return "—";
 	}
-	return durationText(
-		Math.max(0, Math.max(...ends) - Math.min(...rows.map((row) => row.start))) / 1000,
-	);
+	return reviewDuration(Math.max(0, Math.max(...ends) - Math.min(...rows.map((row) => row.start))));
 }
 
 // A call that checks several practices belongs in a shared row. Assigning its full cost to each

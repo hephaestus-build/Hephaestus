@@ -468,7 +468,7 @@ function TraceProblemList({
 						) : (
 							<button
 								type="button"
-								title="Open its sheet"
+								title="Open problem details"
 								aria-label={name}
 								onClick={() => {
 									open({ kind: "problem", id: problem.id });

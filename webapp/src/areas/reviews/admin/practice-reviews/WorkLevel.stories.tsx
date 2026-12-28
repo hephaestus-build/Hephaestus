@@ -141,6 +141,10 @@ export const WithEvents = meta.story({
 	play: async ({ args, userEvent }) => {
 		const panelElement = await settledDrawerPanel();
 		const panel = within(panelElement);
+		await expect(panel.getByRole("link", { name: "Open work and review history" })).toHaveAttribute(
+			"href",
+			`/w/demo/work/${reviewItem.id}`,
+		);
 		await expect(
 			panel.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent),
 		).toStrictEqual([

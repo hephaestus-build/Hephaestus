@@ -43,6 +43,12 @@ export const SharedCall = meta.story({
 		await expect(args.onSelect).toHaveBeenCalledWith(failedCall.id);
 	},
 });
+export const SmallCost = meta.story({
+	args: { calls: [{ ...agentCall, ...usage, cost: { ...usage.cost, costUsd: "0.000497" } }] },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("<$0.01")).toBeVisible();
+	},
+});
 export const RecordedSteps = meta.story({
 	args: { calls: undefined, steps: reviewSteps },
 	play: async ({ canvas }) => {

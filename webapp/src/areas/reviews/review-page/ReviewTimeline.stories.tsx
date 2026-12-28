@@ -64,7 +64,13 @@ export const OneAgent = meta.story({
 		await expect(args.onSelect).toHaveBeenCalledWith(agentCall.id);
 	},
 });
-export const EightAgents = meta.story({ args: { calls: parallelCalls(8), selected: "agent-7" } });
+export const EightAgents = meta.story({
+	args: { calls: parallelCalls(8), selected: "agent-2" },
+	play: async ({ canvas, userEvent, args }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "First failure" }));
+		await expect(args.onSelect).toHaveBeenCalledWith("agent-7");
+	},
+});
 export const TwoHundredAgents = meta.story({
 	args: { calls: parallelCalls(200), selected: "agent-199" },
 	play: async ({ canvas }) => {

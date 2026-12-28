@@ -187,7 +187,10 @@ export const AllOn = meta.story({
 		for (const name of ["Times", "System info", "Siblings", "Connections"]) {
 			await expect(showToggle(panel, name)).toHaveAttribute("aria-pressed", "true");
 		}
-		await expect(panel.querySelector("[data-step-facts]")).toHaveTextContent(/Asked for/u);
+		await expect(panel.querySelector("[data-step-facts]")).toHaveTextContent(/Review created/u);
+		await expect(panel.querySelector("[data-step-facts]")).toHaveTextContent(
+			/Results and delivery.*delivered in full or in part/u,
+		);
 		await expect(panel.querySelector("[data-step-facts]")).toHaveTextContent(
 			/openai\/gpt-oss-120b/u,
 		);
@@ -279,7 +282,7 @@ export const ScanJobsWithARetry = meta.story({
 		const panel = await settledDrawerPanel();
 		await expect(panel.querySelector('[data-step="end"]')).not.toBeNull();
 		const facts = [...panel.querySelectorAll("[data-step-facts]")];
-		await expect(facts.some((fact) => /Asked for/u.test(fact.textContent))).toBe(true);
+		await expect(facts.some((fact) => /Review created/u.test(fact.textContent))).toBe(true);
 		for (const fact of facts) {
 			await expect(fact).not.toHaveTextContent(/Attempts|\d+ attempts?\b|Latest attempt/u);
 		}

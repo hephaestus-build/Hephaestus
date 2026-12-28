@@ -4,7 +4,7 @@ import { definitionFor } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
-import { asDate, durationBetween } from "@/lib/dates";
+import { asDate } from "@/lib/dates";
 import { countOf } from "./lineage-chain";
 import {
 	REVIEW_CALL_KIND_LABELS,
@@ -14,6 +14,7 @@ import {
 } from "./review-call-defs";
 import type { Call, CallNames } from "./review-call-types";
 import { callTree, type CallNode, personName, practiceName } from "./review-calls";
+import { reviewDuration } from "./review-steps";
 import { ReviewCallDetail } from "./ReviewCallDetail";
 import { WorkflowFacts } from "./WorkflowFacts";
 
@@ -166,7 +167,7 @@ function CallTimes({
 			)}
 			{asked !== undefined && waitEndedAt !== undefined && (
 				<span className="text-muted-foreground tabular-nums">
-					Waited {durationBetween(asked, waitEndedAt)}
+					Waited {reviewDuration(waitEndedAt.getTime() - asked.getTime())}
 				</span>
 			)}
 			{started !== undefined && ended === undefined && (
@@ -176,7 +177,7 @@ function CallTimes({
 			)}
 			{started !== undefined && ended !== undefined && (
 				<span className="text-muted-foreground tabular-nums">
-					Ran for {durationBetween(started, ended)}
+					Ran for {reviewDuration(ended.getTime() - started.getTime())}
 				</span>
 			)}
 		</>

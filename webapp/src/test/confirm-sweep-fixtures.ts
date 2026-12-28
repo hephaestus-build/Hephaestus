@@ -1,4 +1,6 @@
 import { HttpResponse, http } from "msw";
+import { ownItemTrace } from "@/areas/reviews/practice-trace/fixtures";
+import { healthy as workspaceOverview } from "@/areas/workspaces/admin/overview/overview-fixtures";
 
 import type {
 	AccountAiChoice,
@@ -684,6 +686,7 @@ export function workspaceHandlers() {
 	});
 	const gitLab = (slug: unknown) => slug === GITLAB_WORKSPACE;
 	return [
+		http.get("*/workspaces/:workspaceSlug/overview", () => HttpResponse.json(workspaceOverview)),
 		...conversations.flatMap((conversation) => conversation.handlers()),
 		http.get("*/workspaces/:workspaceSlug", ({ params }) =>
 			HttpResponse.json(gitLab(params.workspaceSlug) ? gitLabWorkspace : workspace),
@@ -926,6 +929,24 @@ export function workspaceHandlers() {
 		),
 		http.get("*/workspaces/:workspaceSlug/practice-profile/overview", () =>
 			HttpResponse.json(OVERVIEW_FIXTURE),
+		),
+		http.get(`*/workspaces/:workspaceSlug/practices/items/${ownItemTrace.item.id}`, () =>
+			HttpResponse.json({ item: ownItemTrace.item, reviews: page([]) }),
+		),
+		http.get(`*/workspaces/:workspaceSlug/practices/items/${ownItemTrace.item.id}/trace`, () =>
+			HttpResponse.json({
+				item: ownItemTrace.item,
+				events: [],
+				practices: [],
+				reviews: [ownItemTrace.review],
+			}),
+		),
+		http.get(`*/workspaces/:workspaceSlug/my-reviews/${ownItemTrace.review.id}`, () =>
+			HttpResponse.json({
+				...ownItemTrace,
+				results: [],
+				live: { practices: [], stopping: false, status: "COMPLETE" },
+			}),
 		),
 		http.get("*/workspaces/:workspaceSlug/my-reviews", () => HttpResponse.json({ content: [] })),
 		http.get("*/workspaces/:workspaceSlug/practices/standings", () =>

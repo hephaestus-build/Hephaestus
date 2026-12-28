@@ -115,7 +115,6 @@ export function TraceLegend({ open, onOpenChange }: TraceLegendProps) {
 						>
 							How to read the trace
 						</h3>
-						<p className="text-muted-foreground">Each mark as the trace draws it.</p>
 					</div>
 					<div className="grid gap-x-8 gap-y-4 px-4 py-3 sm:grid-cols-2">
 						<div className="space-y-4">
@@ -239,8 +238,14 @@ export function TraceLegend({ open, onOpenChange }: TraceLegendProps) {
 								What the trace cannot show
 							</h4>
 							<ul className="list-disc space-y-0.5 pl-4">
-								<li>Whether a result is right: only an admin’s “Marked incorrect”.</li>
-								<li>Why the model judged so: only its rationale is stored.</li>
+								<li>
+									Whether a result is correct. Open the result to see if an admin marked it
+									incorrect.
+								</li>
+								<li>
+									How the model made its decision. Hephaestus keeps only the explanation the model
+									gave.
+								</li>
 								<li>Whether the developer read a comment on the work, or learned from it.</li>
 							</ul>
 						</section>

@@ -45,6 +45,7 @@ export const Failed = meta.story({
 	args: { call: failedCall },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/Time limit reached/u)).toBeVisible();
+		await expect(canvas.getAllByRole("term")[0]).toHaveTextContent("Failure");
 	},
 });
 export const WorkflowWithoutModel = meta.story({ args: { call: workflowCall } });

@@ -1050,7 +1050,7 @@ describe("the way to a review an accepted ask created", () => {
 		const elsewhere = "/w/other/admin/practices/reviews";
 		const { router, queryClient } = renderRouteAtWithRouter(OLD_SHEET);
 		const askAndLeave = async (asks: number) => {
-			await waitFor(() => expect(router.state.location.pathname).toBe(REVIEWS));
+			await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/reviews"));
 			await askFrom(
 				await screen.findByRole("dialog", { name: sheetName }, ROUTE_RENDER_WAIT),
 				"Request another review",

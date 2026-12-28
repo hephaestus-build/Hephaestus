@@ -16,7 +16,7 @@ import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/tes
 beforeAll(
 	async () =>
 		loadRouteCode(
-			"/w/acme/admin/practices/reviews",
+			"/w/acme/reviews",
 			"/w/acme/admin/practices/reviews/results",
 			"/w/acme/admin/practices/reviews/feedback",
 		),
@@ -24,7 +24,7 @@ beforeAll(
 );
 
 const REVIEWS = "/w/acme/admin/practices/reviews";
-const REVIEWS_TAB = REVIEWS;
+const REVIEWS_TAB = "/w/acme/reviews";
 
 const REVIEW = "3f2b6c1e-8a4d-4f0b-9c7e-2d5a1b0c9e84";
 const RESULT = "9a1d3c5e-7b2f-4e6a-8c0d-1f3b5d7e9a2c";
@@ -96,10 +96,11 @@ describe("the selection across practice review tabs", () => {
 
 		const toggle = await screen.findByRole(
 			"button",
-			{ name: /^Track review of #1423, .+\d:\d{2}/u },
+			{ name: /^More actions for review of #1423, .+\d:\d{2}/u },
 			ROUTE_RENDER_WAIT,
 		);
 		await userEvent.click(toggle);
+		await userEvent.click(await screen.findByRole("menuitem", { name: "Track" }));
 
 		await waitFor(() =>
 			expect(router.state.location.search).toMatchObject({ reviewId: REVIEW, selected: true }),

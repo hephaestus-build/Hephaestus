@@ -516,6 +516,20 @@ function ReviewWhat({
 	return (
 		<DescriptionList variant="grid">
 			<DescriptionListRow label="Kind">{kindLabel(review)}</DescriptionListRow>
+			{review.contentState === "SHOWN" && review.origin !== "TRIAL" && (
+				<DescriptionListRow label="Review">
+					<InlineLink
+						render={
+							<Link
+								to="/w/$workspaceSlug/reviews/$reviewId"
+								params={{ workspaceSlug, reviewId: review.id }}
+							/>
+						}
+					>
+						Open full review
+					</InlineLink>
+				</DescriptionListRow>
+			)}
 			{review.kind !== "SCAN" && (
 				<DescriptionListRow label="Reviewed work">
 					<InlineLink render={<DetailStackLink entry={itemLevel(review.item.id)} single />}>
@@ -568,7 +582,7 @@ function ReviewWhat({
 			{review.kind === "SCAN" && review.contentState === "SHOWN" && (
 				<DescriptionListRow label="Report">
 					<Link
-						to="/w/$workspaceSlug/admin/practices/reviews/$reviewId/report"
+						to="/w/$workspaceSlug/reviews/$reviewId/report"
 						params={{ workspaceSlug, reviewId: review.id }}
 						className={buttonVariants({ variant: "link", size: "inline" })}
 					>
@@ -709,7 +723,21 @@ function firstDeliveryAfter(
 }
 
 /** What an operator needs to find a job in traces and logs, and how it ended. */
-function ReviewJobs({ jobs, times }: { jobs: ReviewJob[] | undefined; times: boolean }) {
+function ReviewJobs({
+	jobs,
+	times,
+	usage,
+}: {
+	jobs: ReviewJob[] | undefined;
+	times: boolean;
+	usage: ReviewUsage | null;
+}) {
+	const costs = new Map(
+		usage?.attempts.map((attempt) => [
+			`${attempt.jobId}-${attempt.attempt}`,
+			attemptCostText(attempt),
+		]),
+	);
 	return (
 		<Section level={4} size="sm" title="Jobs" className="space-y-2">
 			{jobs === undefined || jobs.length === 0 ? (
@@ -717,7 +745,12 @@ function ReviewJobs({ jobs, times }: { jobs: ReviewJob[] | undefined; times: boo
 			) : (
 				<ol aria-label="Jobs" className="space-y-3 text-sm">
 					{jobs.map((job) => (
-						<ReviewJobEntry key={job.id} job={job} times={times} />
+						<ReviewJobEntry
+							key={job.id}
+							job={job}
+							times={times}
+							cost={costs.get(`${job.id}-${job.attempt}`)}
+						/>
 					))}
 				</ol>
 			)}
@@ -726,13 +759,14 @@ function ReviewJobs({ jobs, times }: { jobs: ReviewJob[] | undefined; times: boo
 }
 
 // A hidden review's job times are UTC days, so a length between them would be false (ADR 0125 decision 14).
-function ReviewJobEntry({ job, times }: { job: ReviewJob; times: boolean }) {
+function ReviewJobEntry({ job, times, cost }: { job: ReviewJob; times: boolean; cost?: string }) {
 	// The server records NONE until the job ends, so on an active job it means "not yet", not "nothing".
 	const active = job.status === "QUEUED" || job.status === "RUNNING";
 	return (
 		<li className="min-w-0 space-y-1">
 			<p className="flex flex-wrap items-center gap-2">
 				<span className="font-medium">{attemptLabel(job.attempt)}</span>
+				{cost !== undefined && <span className="tabular-nums">{cost}</span>}
 				<StatusBadge def={definitionFor(REVIEW_JOB_STATUS_DEFS, job.status)} />
 				{(!active || job.processingStatus !== "NONE") && (
 					<StatusBadge def={definitionFor(REVIEW_JOB_PROCESSING_DEFS, job.processingStatus)} />
@@ -788,7 +822,11 @@ export function ReviewTechnicalDetails({
 			foldKey={levelFoldKey("review", "technical")}
 		>
 			{review.audience !== "PERSONAL" && (
-				<ReviewJobs jobs={review.runtime?.jobs} times={showsTimes(review.contentState)} />
+				<ReviewJobs
+					usage={review.usage}
+					jobs={review.runtime?.jobs}
+					times={showsTimes(review.contentState)}
+				/>
 			)}
 			<GeneratedPaths review={review} />
 			{history}

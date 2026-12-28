@@ -173,6 +173,10 @@ export const Default = meta.story({
 	play: async ({ args, userEvent }) => {
 		const panelElement = await settledDrawerPanel();
 		const panel = within(panelElement);
+		await expect(panel.getByRole("link", { name: "Open full review" })).toHaveAttribute(
+			"href",
+			`/w/demo/reviews/${reviewDetailCompleted.id}`,
+		);
 		// The fixed order of every sheet.
 		const headings = panel
 			.getAllByRole("heading", { level: 3 })
@@ -863,7 +867,7 @@ export const ScanWithManyRuns = meta.story({
 		await expect(panel.queryByText(/observations and feedback/u)).not.toBeInTheDocument();
 		await expect(panel.getByRole("link", { name: "Open the report" })).toHaveAttribute(
 			"href",
-			expect.stringContaining(`/admin/practices/reviews/${reviewDetailScanManyJobs.id}/report`),
+			expect.stringContaining(`/reviews/${reviewDetailScanManyJobs.id}/report`),
 		);
 		const runs = within(panel.getByRole("list", { name: "Jobs" })).getAllByRole("listitem");
 		await expect(runs).toHaveLength(reviewDetailScanManyJobs.runtime?.jobs.length ?? 0);
@@ -1008,6 +1012,9 @@ export const CostPerAttempt = meta.story({
 		panel.getByText(/^\$0\.04 over 2 attempts/u);
 		panel.getByText("7.7% of 26,000 tokens");
 		await expect(panel.getByText("Attempt 2: $0.03")).toBeVisible();
+		const jobs = panel.getByRole("list", { name: "Jobs" });
+		await expect(jobs).toHaveTextContent(/Attempt 1\s*\$0\.01/u);
+		await expect(jobs).not.toHaveTextContent("$0.03");
 		await expect(panel.getByText("13,000 tokens read · 614 written · 4 calls")).toBeVisible();
 		await expect(panel.getByRole("link", { name: "Usage and budget" })).toHaveAttribute(
 			"href",

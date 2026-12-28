@@ -209,7 +209,7 @@ describe("what became of a piece of feedback", () => {
 		expect(
 			branchOutcome(piece({ withdrawn: true, state: "READY", deliveredAt: null }), undefined)
 				.detail,
-		).toBe("Taken back before it reached the developer.");
+		).toBe("Withdrawn before delivery.");
 	});
 
 	it("says a piece was delivered before it was withheld", () => {
@@ -224,7 +224,7 @@ describe("what became of a piece of feedback", () => {
 });
 
 describe("what the chain lost", () => {
-	it("counts every piece the graph holds and those that reached the developer", () => {
+	it("counts every piece the graph holds and those that were delivered", () => {
 		const counts = stageCounts(whole);
 		expect(counts.results).toBe(whole.results.length);
 		expect(counts.feedback).toBe(whole.feedback.length);

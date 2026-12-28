@@ -37,7 +37,7 @@ import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/tes
 beforeAll(
 	async () =>
 		loadRouteCode(
-			"/w/acme/admin/practices/reviews",
+			"/w/acme/reviews",
 			"/w/acme/admin/practices/reviews/results",
 			"/w/acme/admin/practices/reviews/feedback",
 		),
@@ -245,7 +245,7 @@ describe("a row's own record, Track and Trace", () => {
 	 * with, so the browser's Back afterwards does not open them again.
 	 */
 	it("opens a review, then its trace, from its row; the path closes the trace and the sheet over it", async () => {
-		const { router } = renderRouteAtWithRouter(REVIEWS);
+		const { router } = renderRouteAtWithRouter("/w/acme/reviews");
 		const [open] = await screen.findAllByRole(
 			"link",
 			{ name: /^Open review of #/u },
@@ -260,16 +260,20 @@ describe("a row's own record, Track and Trace", () => {
 			]),
 		);
 		await within(review).findByRole("heading", { name: "State and history" }, ROUTE_RENDER_WAIT);
+		expect(
+			within(review).getByRole("link", { name: "Open full review" }).getAttribute("href"),
+		).toBe(`/w/acme/reviews/${REVIEW}`);
 		pressEscape();
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull(), ROUTE_RENDER_WAIT);
 
-		const [trace] = await screen.findAllByRole(
-			"link",
-			{ name: /^Trace review of #/u },
+		const [more] = await screen.findAllByRole(
+			"button",
+			{ name: /^More actions for review of #/u },
 			ROUTE_RENDER_WAIT,
 		);
-		assert(trace);
-		await userEvent.click(trace);
+		assert(more);
+		await userEvent.click(more);
+		await userEvent.click(await screen.findByRole("menuitem", { name: "Trace" }));
 		await waitFor(() =>
 			expect(router.state.location.search).toMatchObject({
 				detail: TRACE,
@@ -464,7 +468,7 @@ describe("the trace and a record over it", () => {
 			http.get(`*${OTHER}/practices/reviews/lineage`, heldWorkspaceRead(held.promise)),
 		);
 		try {
-			const { router } = renderRouteAtWithRouter(REVIEWS);
+			const { router } = renderRouteAtWithRouter("/w/acme/reviews");
 			await screen.findByRole("link", { name: "All reviews, 1" }, ROUTE_RENDER_WAIT);
 			await act(async () => router.history.push(`${REVIEWS}?detail=${TRACE}`));
 			within(await traceSheet()).getByText("You started here");

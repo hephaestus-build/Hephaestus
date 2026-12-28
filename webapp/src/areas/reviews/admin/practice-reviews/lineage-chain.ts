@@ -206,7 +206,7 @@ export interface BranchOutcome {
 	/** When it happened, where the record says. */
 	at?: Date;
 	/**
-	 * `delivered` reached the developer and stands; `withheld` never reached them, or no longer
+	 * `delivered` records a delivery that still stands; `withheld` never reached them, or no longer
 	 * stands; `waiting` is still on its way or waits for a person; `replaced` a newer piece took its
 	 * place.
 	 */
@@ -227,7 +227,7 @@ export function branchOutcome(
 			text: "Withdrawn by an admin",
 			detail: reachedDeveloper(feedback)
 				? `Delivered ${lowerFirst(location.label)}, then taken off them.`
-				: "Taken back before it reached the developer.",
+				: "Withdrawn before delivery.",
 			kind: "withheld",
 		};
 	}

@@ -62,7 +62,7 @@ export const Idle = meta.story({
 	args: { state: { status: "ready", queue: idleReviewQueue } },
 	play: async ({ canvas }) => {
 		const now = canvas.getByRole("region", { name: "The queue" });
-		await expect(now).toHaveTextContent("Nothing waits or runs.");
+		await expect(now).toHaveTextContent("No reviews are waiting, running or on hold for budget.");
 		await expect(canvas.queryByLabelText("Queue now")).toBeNull();
 		await expect(canvas.queryByRole("list", { name: "First in the queue" })).toBeNull();
 		await expect(canvas.queryByRole("link", { name: /^See all/u })).toBeNull();

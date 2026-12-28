@@ -391,7 +391,7 @@ export const Empty = meta.story({
 	},
 	play: async ({ canvas }) => {
 		for (const said of [
-			"Nothing waits or runs.",
+			"No reviews are waiting, running or on hold for budget.",
 			"No measured review time in the last 30 days.",
 			"Nothing delivered in the last 30 days",
 			"Nothing withheld in the last 30 days",

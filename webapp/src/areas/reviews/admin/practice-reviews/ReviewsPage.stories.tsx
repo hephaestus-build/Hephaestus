@@ -133,39 +133,16 @@ export const StatusFilter = meta.story({
 
 export const RequestReviewFromARow = meta.story({
 	args: { requestReview: storyRequestActions() },
-	parameters: { chromatic: { viewports: [1440] } },
-	play: async ({ canvas }) => {
-		const table = await canvas.findByRole("table", LIST);
-		await expect(
-			within(table).getAllByRole("button", { name: /^Request review of /u }).length,
-		).toBeGreaterThan(0);
-	},
-});
-
-/**
- * The (i) over the actions column leads each term with its button's icon, so the reader sees which
- * button does what; the icon is decoration, the term and its words stay what a screen reader hears.
- */
-export const RowActionsLegend = meta.story({
-	args: { requestReview: storyRequestActions() },
-	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas, userEvent }) => {
 		const table = await canvas.findByRole("table", LIST);
-		const buttons = {
-			Track: within(table).getAllByRole("button", { name: /^Track /u })[0],
-			Trace: within(table).getAllByRole("link", { name: /^Trace /u })[0],
-			"Request review": within(table).getAllByRole("button", { name: /^Request review of /u })[0],
-		};
-		await userEvent.click(within(table).getByRole("button", { name: "About the row actions" }));
-		const legend = await screen.findByRole("dialog", { name: "About the row actions" });
-		for (const [term, button] of Object.entries(buttons)) {
-			const line = within(legend).getByText(term, { selector: "strong" }).closest("p");
-			const icon = line?.querySelector("svg");
-			await expect(icon).toHaveAttribute("aria-hidden", "true");
-			await expect(icon?.getAttribute("class")).toContain(
-				button?.querySelector("svg")?.getAttribute("class"),
-			);
-		}
+		await userEvent.click(
+			within(table).getByRole("button", { name: /^More actions for review of #1423,/u }),
+		);
+		const menu = within(await screen.findByRole("menu"));
+		await expect(menu.getByRole("menuitem", { name: "Track" })).toBeVisible();
+		await expect(menu.getByRole("menuitem", { name: "Trace" })).toBeVisible();
+		await expect(menu.getByRole("menuitem", { name: "Request review" })).toBeVisible();
+		await userEvent.keyboard("{Escape}");
 	},
 });
 
@@ -226,6 +203,7 @@ export const NoReviewsYet = meta.story({
 	render: (args) => <ReviewsPage {...args} />,
 	play: async ({ canvas }) => {
 		await canvas.findByText("No reviews yet");
+		canvas.getByText("An event on the work, a recurring check or a request can start a review.");
 		await expect(
 			canvas.queryByRole("button", { name: "Clear all filters" }),
 		).not.toBeInTheDocument();
@@ -238,6 +216,11 @@ export const NoReviewsMatch = meta.story({
 	render: (args) => <ReviewsPage {...args} />,
 	play: async ({ canvas }) => {
 		await canvas.findByText("No reviews match these filters");
+		await expect(
+			canvas.queryByText(
+				"An event on the work, a recurring check or a request can start a review.",
+			),
+		).toBeNull();
 		canvas.getByRole("button", { name: "Clear all filters" });
 	},
 });

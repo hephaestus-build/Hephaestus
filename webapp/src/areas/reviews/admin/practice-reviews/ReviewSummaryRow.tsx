@@ -4,8 +4,8 @@ import { definitionFor, type StatusDef } from "@/components/patterns/status/stat
 import { OutcomeStrip } from "@/components/practice-vocabulary/OutcomeStrip";
 import { outcomeSlots } from "@/components/practice-vocabulary/review-outcome-counts";
 
+import { EllipsisIcon } from "lucide-react";
 import { type RecordTableColumn, RecordTimeCell } from "@/areas/reviews/practice-trace/RecordTable";
-import { ReviewItemCell } from "@/areas/reviews/practice-trace/ReviewDayTable";
 import { PracticeTableRow } from "@/areas/reviews/vocabulary/PracticeTable";
 import {
 	localDateOfUtcDay,
@@ -25,20 +25,31 @@ import {
 	shownReviewStatusDef,
 } from "@/components/practice-vocabulary/review-status-defs";
 import { ReviewStatusBadge } from "@/components/practice-vocabulary/ReviewStatusBadge";
+import { Button } from "@/components/ui/button";
+import {
+	DropdownMenu,
+	DropdownMenuTrigger,
+	DropdownMenuContent,
+	DropdownMenuItem,
+} from "@/components/ui/dropdown-menu";
+import { InlineLink } from "@/components/ui/inline-link";
 import { TableCell } from "@/components/ui/table";
 import { useNow } from "@/hooks/use-now";
 import { durationBetween, formatCalendarDate, formatDayTime } from "@/lib/dates";
+import { itemName } from "@/lib/item-kinds";
+import { useSearchState } from "@/lib/search-params";
+import { traceLevel, recordSelection } from "./review-layers";
+import type { ReviewRange } from "./review-range";
+import { carriedScope, type ScopeSource } from "./review-scope";
+import { selectionSearch } from "./review-selection";
 
-import { RecordRowActions, ROW_OPEN_COLUMN, rowActionsColumn } from "./RecordRowActions";
 import type { RowReviewRequest } from "./RequestReviewAction";
 import { reviewLevel } from "./review-levels";
 import { useTracked } from "./use-tracked";
 
 export const REVIEW_SUMMARY_COLUMNS: readonly RecordTableColumn[] = [
-	{ label: "Started by", className: "w-44" },
-	{ label: "Outcome", className: "w-60" },
-	rowActionsColumn({ request: true }),
-	ROW_OPEN_COLUMN,
+	{ label: "Started by", className: "w-32" },
+	{ label: "Outcome", className: "w-72" },
 ];
 
 export interface ReviewSummaryRowProps {
@@ -70,30 +81,18 @@ export function ReviewSummaryRow({
 		: formatDayTime(review.createdAt, today);
 	const activeLabel = review.status === "QUEUED" ? "Waiting for " : "Elapsed ";
 	const tracked = useTracked({ kind: "review", id: review.id });
+	const setSearch = useSearchState();
+	const record = { kind: "review", id: review.id } as const;
+	const selection = recordSelection(record);
+	const label = itemName(review.item);
+	const title = review.item.title ?? label;
+	const render = <DetailStackLink entry={reviewLevel(review.id)} single />;
 	return (
 		<PracticeTableRow
 			open={open}
-			link={{
-				text: "Open review",
-				name: `of ${name}, ${when}`,
-				render:
-					workspaceSlug === undefined ? (
-						<DetailStackLink entry={reviewLevel(review.id)} single />
-					) : (
-						<Link
-							to="/w/$workspaceSlug/reviews/$reviewId"
-							params={{ workspaceSlug, reviewId: review.id }}
-						/>
-					),
-			}}
+			link={{ text: title, name: label, render }}
+			linkInCell
 			variant={tracked ? "highlighted" : undefined}
-			action={
-				<RecordRowActions
-					record={{ kind: "review", id: review.id }}
-					name={`review of ${name}, ${when}`}
-					request={request}
-				/>
-			}
 		>
 			<RecordTimeCell
 				status={shownReviewStatusDef(
@@ -106,9 +105,19 @@ export function ReviewSummaryRow({
 				statusTooltip={false}
 				utcDay={utcDay}
 			/>
-			<ReviewItemCell item={review.item} linked={false}>
-				<ReviewMarkers review={review} />
-			</ReviewItemCell>
+			<TableCell className="align-top whitespace-normal">
+				<div className="flex flex-wrap items-center gap-x-2">
+					<InlineLink
+						render={render}
+						data-row-link=""
+						aria-label={`Open review of ${name}, ${when}`}
+					>
+						{title}
+					</InlineLink>
+					<ReviewMarkers review={review} />
+				</div>
+				{title !== label && <span className="text-xs text-muted-foreground">{label}</span>}
+			</TableCell>
 			<TableCell className="align-top whitespace-normal">
 				<StartedBy review={review} />
 				{!utcDay && (review.completedAt != null || isActiveReview(review.status)) && (
@@ -118,8 +127,68 @@ export function ReviewSummaryRow({
 					</span>
 				)}
 			</TableCell>
-			<TableCell className="space-y-1 align-top whitespace-normal">
-				<ReviewOutcomeCell review={review} workspaceSlug={workspaceSlug} />
+			<TableCell className="align-top whitespace-normal">
+				<div className="flex items-start gap-2">
+					<div className="min-w-0 flex-1 space-y-1">
+						<ReviewOutcomeCell review={review} workspaceSlug={workspaceSlug} />
+					</div>
+					<DropdownMenu>
+						<DropdownMenuTrigger
+							render={
+								<Button
+									variant="ghost"
+									size="icon"
+									aria-label={`More actions for review of ${name}, ${when}`}
+								/>
+							}
+						>
+							<EllipsisIcon />
+						</DropdownMenuTrigger>
+						<DropdownMenuContent align="end" className="max-w-72" data-row-actions="">
+							<DropdownMenuItem
+								onSelect={() => {
+									void setSearch(
+										(previous) => ({
+											...previous,
+											...selectionSearch(tracked ? undefined : selection),
+										}),
+										{ replace: true },
+									);
+								}}
+							>
+								{tracked ? "Stop tracking" : "Track"}
+							</DropdownMenuItem>
+							<DropdownMenuItem
+								render={
+									<DetailStackLink
+										entry={traceLevel(record)}
+										single
+										levelSearch={{ ...selectionSearch(selection), queue: undefined }}
+									/>
+								}
+							>
+								Trace
+							</DropdownMenuItem>
+							{request !== undefined && (
+								<DropdownMenuItem
+									onSelect={request.onRequest}
+									disabled={
+										request.blocked !== undefined ||
+										request.onRequest === undefined ||
+										request.requesting === true
+									}
+								>
+									<span>
+										{request.requesting === true ? "Requesting review…" : "Request review"}
+										{request.blocked !== undefined && (
+											<span className="block text-xs whitespace-normal">{request.blocked}</span>
+										)}
+									</span>
+								</DropdownMenuItem>
+							)}
+						</DropdownMenuContent>
+					</DropdownMenu>
+				</div>
 			</TableCell>
 		</PracticeTableRow>
 	);
@@ -145,28 +214,39 @@ function ReviewOutcomeCell({
 						<Link
 							to="/w/$workspaceSlug/admin/practices/reviews/results"
 							params={{ workspaceSlug }}
-							search={{ reviewId: review.id, outcome: [outcome] }}
+							search={(previous: ScopeSource & { range?: ReviewRange }) => ({
+								...carriedScope(previous),
+								range: previous.range,
+								reviewId: review.id,
+								outcome: [outcome],
+							})}
 						/>
 					),
 				)}
 			/>
-			{workspaceSlug !== undefined && review.results.notMet > 0 && (
-				<Link
-					className="text-sm underline"
-					to="/w/$workspaceSlug/admin/practices/reviews/problems"
-					params={{ workspaceSlug }}
-					search={{ reviewId: review.id }}
-				>
-					Problems
-				</Link>
-			)}
-			{review.feedback.delivered > 0 && (
-				<p className="text-xs text-muted-foreground">{review.feedback.delivered} delivered</p>
-			)}
-			{review.feedback.withheld > 0 && (
-				<p className="text-xs text-muted-foreground">{review.feedback.withheld} withheld</p>
-			)}
-			{note !== undefined && <p className="text-xs text-muted-foreground">{note}</p>}
+			<div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+				{workspaceSlug !== undefined && review.results.notMet > 0 && (
+					<Link
+						className="underline"
+						to="/w/$workspaceSlug/admin/practices/reviews/problems"
+						params={{ workspaceSlug }}
+						search={(previous: ScopeSource & { range?: ReviewRange }) => ({
+							...carriedScope(previous),
+							range: previous.range,
+							reviewId: review.id,
+						})}
+					>
+						Problems
+					</Link>
+				)}
+				{review.feedback.delivered > 0 && (
+					<p className="text-xs text-muted-foreground">{review.feedback.delivered} delivered</p>
+				)}
+				{review.feedback.withheld > 0 && (
+					<p className="text-xs text-muted-foreground">{review.feedback.withheld} withheld</p>
+				)}
+				{note !== undefined && <p>{note}</p>}
+			</div>
 		</>
 	);
 }

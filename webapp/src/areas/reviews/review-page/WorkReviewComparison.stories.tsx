@@ -41,11 +41,14 @@ function attempt(day: number): ProfileReview {
 }
 const meta = preview.meta({
 	component: WorkReviewComparison,
-	args: { workspaceSlug: "orbit", reviews: [attempt(1), attempt(2), attempt(3)] },
+	args: { workspaceSlug: "orbit", reviews: [attempt(3), attempt(1), attempt(2)] },
 });
 export const ByPractice = meta.story({
 	play: async ({ canvas }) => {
 		const result = canvas.getByRole("link", { name: /^Met Test the timeout/u });
+		await expect(canvas.getByRole("row", { name: /Test the timeout/u })).toHaveTextContent(
+			/Not met\s*to\s*Met/u,
+		);
 		await expect(result).toHaveAttribute(
 			"href",
 			expect.stringContaining("result=10000000-0000-4000-8000-000000000001"),
@@ -53,7 +56,7 @@ export const ByPractice = meta.story({
 		await expect(canvas.getAllByRole("link", { name: /^Not met Test the timeout/u })).toHaveLength(
 			2,
 		);
-		await expect(canvas.getByLabelText("No result")).toBeVisible();
+		await expect(canvas.getByText("Not reviewed this time")).toBeVisible();
 	},
 });
 export const OneReview = meta.story({

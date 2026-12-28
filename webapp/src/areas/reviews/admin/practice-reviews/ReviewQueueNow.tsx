@@ -198,7 +198,11 @@ function QueueFigures({
 			{total > 0 && (
 				<FigureRow label="Queue now" figures={figures.filter((figure) => figure.none !== true)} />
 			)}
-			{total === 0 && <p className={OVERVIEW_TYPE.empty}>Nothing waits or runs.</p>}
+			{total === 0 && (
+				<p className={OVERVIEW_TYPE.empty}>
+					No reviews are waiting, running or on hold for budget.
+				</p>
+			)}
 			{rows.length > 0 && <QueueTable queue={queue} rows={rows} openReview={openReview} />}
 			{total > rows.length && (
 				<p className="text-sm">

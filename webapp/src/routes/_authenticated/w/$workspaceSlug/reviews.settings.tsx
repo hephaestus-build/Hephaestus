@@ -5,7 +5,7 @@ import {
 	useQuery,
 	useQueryClient,
 } from "@tanstack/react-query";
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { differenceInCalendarDays } from "date-fns";
 import type { ReactNode } from "react";
 import {
@@ -77,26 +77,17 @@ import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { useSearchState } from "@/lib/search-params";
 import { hasText } from "@/lib/text";
 import { toast } from "@/lib/toast";
-import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
-import { resolveWorkspaceMembership } from "@/runtime/auth/guard";
 import { pagedListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { loadedPages, offsetPageParams } from "@/runtime/tanstack-query/list-pages";
 import { useEveryPage } from "@/runtime/tanstack-query/use-every-page";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
+import { requireReviewAdmin } from "./-review-admin-access";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/reviews/settings")({
 	head: workspaceAdminHead(PAGE_LABELS["review-settings"]),
 	validateSearch: reviewSearchSchema,
 	staticData: { workspaceAccess: { role: "ADMIN", instanceAdmin: true } },
-	beforeLoad: async ({ context, params }) => {
-		if (context.administrationWorkspace !== undefined) {
-			return;
-		}
-		const membership = await resolveWorkspaceMembership(context.queryClient, params.workspaceSlug);
-		if (!hasMinimumWorkspaceRole(membership?.role, "ADMIN")) {
-			throw redirect({ to: "/w/$workspaceSlug/work/reviews", params, replace: true });
-		}
-	},
+	beforeLoad: async ({ context, params }) => requireReviewAdmin(context, params.workspaceSlug),
 	codeSplitGroupings: [["loader"], ["component"], ["errorComponent"], ["notFoundComponent"]],
 	loaderDeps: ({ search }) => ({ section: search.section ?? DEFAULT_REVIEW_SECTION }),
 	// The router scrolls to a link's heading once, on the first render, so the data that draws the

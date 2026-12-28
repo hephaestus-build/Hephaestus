@@ -98,6 +98,15 @@ export const Complete = meta.story({
 		await expect(canvas.getByRole("heading", { name: "ls1intum/hephaestus" })).toBeVisible();
 		await expect(canvas.getByText("Started by Ada Lovelace")).toBeVisible();
 		await expect(canvas.getByText("Budget $10")).toBeVisible();
+		for (const state of ["withheld", "not reviewed"]) {
+			const section = canvas.getByRole("region", {
+				name: `Why practice and file pairs were ${state}`,
+			});
+			await expect(canvas.getByRole("link", { name: `1 ${state}. Show reasons` })).toHaveAttribute(
+				"href",
+				`#${section.id}`,
+			);
+		}
 		await expect(canvas.getByRole("link", { name: "Back to the review" })).toHaveAttribute(
 			"href",
 			expect.stringContaining(`review:${COMPLETE_REVIEW.id}`),
@@ -340,9 +349,9 @@ export const WithheldNoProblems = meta.story({
 		problems: list([]),
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("region", { name: "Why pairs were withheld" })).toHaveTextContent(
-			"2 · This practice could not run because no review model was available.",
-		);
+		await expect(
+			canvas.getByRole("region", { name: "Why practice and file pairs were withheld" }),
+		).toHaveTextContent("2 · This practice could not run because no review model was available.");
 		await expect(canvas.queryByText(/SOMETHING_NEW/u)).not.toBeInTheDocument();
 		await expect(
 			canvas.getByText(

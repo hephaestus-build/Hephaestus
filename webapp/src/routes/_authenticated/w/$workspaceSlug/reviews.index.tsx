@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { createFileRoute, Link, redirect } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { ChevronDownIcon } from "lucide-react";
 import { PracticeReviewsLayout } from "@/areas/reviews/admin/practice-reviews/PracticeReviewsLayout";
 import { carriedScope } from "@/areas/reviews/admin/practice-reviews/review-scope";
@@ -20,6 +20,7 @@ import {
 	listReviewsInfiniteOptions,
 } from "@/api/@tanstack/react-query.gen";
 import { REVIEWABLE_ON_DEMAND } from "@/areas/reviews/admin/practice-reviews/job-utils";
+import { practiceReviewsHead } from "@/areas/reviews/admin/practice-reviews/review-levels";
 import {
 	ACTIVE_REVIEW_POLL_MS,
 	REVIEW_PAGE_SIZE,
@@ -43,30 +44,20 @@ import {
 	DropdownMenuItem,
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { workspaceAdminHead } from "@/lib/page-title";
 import { useSearchState } from "@/lib/search-params";
-import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
-import { resolveWorkspaceMembership } from "@/runtime/auth/guard";
 import { pagedListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { loadedPages, offsetPageParams } from "@/runtime/tanstack-query/list-pages";
 import { BACKGROUND_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
+import { requireReviewAdmin } from "./-review-admin-access";
 import { PracticeReviewDrawer } from "./admin/practices/reviews/-PracticeReviewDrawer";
 import { useReviewRecordDrawer } from "./admin/practices/reviews/-use-review-record-drawer";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/reviews/")({
 	validateSearch: reviewsSearchSchema,
 	staticData: { workspaceAccess: { role: "ADMIN", instanceAdmin: true } },
-	beforeLoad: async ({ context, params }) => {
-		if (context.administrationWorkspace !== undefined) {
-			return;
-		}
-		const membership = await resolveWorkspaceMembership(context.queryClient, params.workspaceSlug);
-		if (!hasMinimumWorkspaceRole(membership?.role, "ADMIN")) {
-			throw redirect({ to: "/w/$workspaceSlug/work/reviews", params, replace: true });
-		}
-	},
-	head: workspaceAdminHead(PAGE_LABELS["all-reviews"]),
+	beforeLoad: async ({ context, params }) => requireReviewAdmin(context, params.workspaceSlug),
+	head: practiceReviewsHead(PAGE_LABELS["all-reviews"]),
 	component: ReviewsRoute,
 });
 
@@ -108,22 +99,12 @@ function ReviewsRoute() {
 	const counts = useReviewTabCounts(workspaceSlug, scope);
 	const selected = useReviewSelection(workspaceSlug, parseSelectionSearch(search));
 	const drawer = useReviewRecordDrawer();
+	const front = drawer.stack.at(-1);
 
 	return (
 		<PracticeReviewsLayout
 			workspaceSlug={workspaceSlug}
 			counts={counts}
-			selection={
-				selected.picked &&
-				selected.selection && (
-					<ReviewSelectionBar
-						kind={selected.selection.kind}
-						name={selected.name}
-						onClear={() => updateSearch(selectionSearch(undefined))}
-						trace={selected.trace}
-					/>
-				)
-			}
 			actions={
 				<DropdownMenu>
 					<DropdownMenuTrigger render={<Button variant="outline" />}>
@@ -150,7 +131,16 @@ function ReviewsRoute() {
 				</DropdownMenu>
 			}
 		>
+			{selected.picked && selected.selection && (
+				<ReviewSelectionBar
+					kind={selected.selection.kind}
+					name={selected.name}
+					onClear={() => updateSearch(selectionSearch(undefined))}
+					trace={selected.trace}
+				/>
+			)}
 			<ReviewsPage
+				openReviewId={front?.kind === "review" ? front.id : undefined}
 				workspaceSlug={workspaceSlug}
 				search={search}
 				onSearchChange={updateSearch}

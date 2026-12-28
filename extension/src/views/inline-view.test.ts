@@ -87,7 +87,7 @@ it.each([
 	{ status: "FAILED", text: "review failed", interval: VISIBLE_REFRESH_MS },
 	{ status: "CANCELLED", text: "review cancelled", interval: VISIBLE_REFRESH_MS },
 ] as const)(
-	"shows a $status request on first load without observations",
+	"shows a $status request on first load without results",
 	async ({ status, text, interval }) => {
 		const trace = required(READY_ON_GITHUB.trace);
 		const context = {
@@ -216,7 +216,7 @@ it("refreshes new and repaired results while the report stays open", async () =>
 	await act(async () => {
 		await vi.advanceTimersByTimeAsync(100);
 	});
-	expect(container.textContent).toContain("No observations about your work here.");
+	expect(container.textContent).toContain("No results about your work here.");
 	expect(container.textContent).not.toContain(NOT_MET_ROW.summary);
 
 	answers.set("list-results", ok(OWN_PAGE));

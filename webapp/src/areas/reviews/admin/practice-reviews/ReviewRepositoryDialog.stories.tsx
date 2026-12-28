@@ -41,6 +41,7 @@ const openDialog = async () => {
 export const Default = meta.story({
 	play: async ({ args, userEvent }) => {
 		const dialog = await openDialog();
+		await expect(dialog.getByText("Set this review’s spending limit for AI models.")).toBeVisible();
 		await userEvent.click(dialog.getByRole("button", { name: "Review repository" }));
 		await expect(dialog.getByText("Choose a repository.")).toBeVisible();
 		await expect(dialog.getByText(/^Enter an amount in US dollars/u)).toBeVisible();

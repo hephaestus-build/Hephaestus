@@ -163,7 +163,7 @@ function ReviewRepositoryForm({
 						<FieldDescription>
 							{budgetError === null
 								? `The review stops when it has spent ${formatCapUsd(Number(budget))}. Its report keeps what it recorded until then.`
-								: "The most that this review may spend on AI models."}
+								: "Set this review’s spending limit for AI models."}
 						</FieldDescription>
 						{shownBudgetError !== null && <FieldError match>{shownBudgetError}</FieldError>}
 					</Field>

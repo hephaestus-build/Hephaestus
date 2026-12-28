@@ -149,7 +149,7 @@ function stageSummary(
 		}
 		return (
 			<span className="text-xs text-muted-foreground tabular-nums">
-				{`${countOf(counts.feedback, "listed piece", "listed pieces")}, ${counts.reached} reached the developer`}
+				{`${countOf(counts.feedback, "listed piece", "listed pieces")}, ${counts.reached} delivered in full or in part`}
 			</span>
 		);
 	}
@@ -302,7 +302,7 @@ function SiblingsStep({
 				variant="link"
 				size="inline"
 				className="ml-1.5 text-muted-foreground"
-				title="List them on the rail"
+				title="Show related records"
 				onClick={onShowSiblings}
 			>
 				<ChevronRightIcon aria-hidden className="size-3" />

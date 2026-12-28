@@ -634,12 +634,15 @@ describe("practice review list routes", () => {
 		async (tab, date, own, entry, label) => {
 			recordRequests();
 			renderRouteAtWithRouter(
-				`/w/acme/admin/practices/reviews/${tab}?from=2026-09-01&to=2026-09-10`,
+				`/w/acme/admin/practices/reviews/${tab}?from=2026-09-01&to=2026-09-10&groupSlug=design`,
 			);
 
 			const scope = await screen.findByRole("group", { name: label }, ROUTE_RENDER_WAIT);
 			const sections = screen.getByRole("navigation", { name: entry });
-			const filters = screen.getByRole("group", { name: "Filters" });
+			const filters = screen
+				.getAllByRole("group", { name: "Filters" })
+				.find((group) => within(group).queryByRole("combobox", { name: own }) !== null);
+			assert(filters);
 			expect(precedes(sections, scope)).toBe(true);
 			expect(precedes(scope, filters)).toBe(true);
 			within(scope).getByRole("combobox", { name: "Group" });
@@ -764,6 +767,6 @@ describe("practice review list routes", () => {
 				`review:${requestedReview.id}`,
 			]);
 		});
-		expect(router.state.location.pathname).toBe("/w/acme/admin/practices/reviews");
+		expect(router.state.location.pathname).toBe("/w/acme/reviews");
 	});
 });

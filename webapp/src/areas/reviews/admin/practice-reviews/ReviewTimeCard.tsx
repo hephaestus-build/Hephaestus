@@ -216,7 +216,7 @@ function StageBar({ typical }: { typical: TypicalReview }) {
 const SHARES_UNAVAILABLE_TEXT = {
 	WITHHELD: `The stage breakdown includes a group with fewer than ${SMALLEST_COUNT} reviews.`,
 	RETRIED: "The stage times are unavailable because reviews were retried.",
-	NO_MEASURED_TIME: "There is no measured stage time to split.",
+	NO_MEASURED_TIME: "No stage times are available, or they add up to zero.",
 } satisfies Record<NonNullable<ReviewTiming["totalSharesUnavailable"]>, string>;
 
 function TimeFigures({
@@ -257,6 +257,11 @@ function TimeFigures({
 				</span>
 			</p>
 			<StageBar typical={typical} />
+			{typical.stages.length > 0 && (
+				<p className={OVERVIEW_TYPE.label}>
+					The bar splits the median by each stage’s share of total time.
+				</p>
+			)}
 			{typical.stages.length === 0 && (
 				<p className={OVERVIEW_TYPE.empty}>
 					{SHARES_UNAVAILABLE_TEXT[sharesUnavailable ?? "NO_MEASURED_TIME"]}

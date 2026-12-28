@@ -208,7 +208,7 @@ function UnreviewedTrace({
 						<button
 							type="button"
 							data-step-key="moment"
-							title="Open its sheet"
+							title="Open work details"
 							onClick={onOpen}
 							className="block w-full rounded-md px-1.5 py-1 text-left hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
 						>

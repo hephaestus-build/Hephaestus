@@ -124,6 +124,25 @@ export const ManyRounds = meta.story({
 	},
 });
 
+export const NestedFailure = meta.story({
+	args: {
+		steps: [
+			...Array.from({ length: 12 }, (_, i) => reviewStep(`check[${i}]`)),
+			...Array.from({ length: 12 }, (_, i) =>
+				reviewStep(
+					`check[11]/read[${i}]`,
+					i === 11 ? { state: "FAILED", label: "Read the last file" } : {},
+				),
+			),
+		],
+	},
+	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.queryByText("Read the last file")).toBeNull();
+		await userEvent.click(canvas.getByRole("link", { name: "First failure" }));
+		await expect(canvas.getByText("Read the last file").closest("li")).toHaveFocus();
+	},
+});
+
 export const Dark = meta.story({
 	parameters: { chromatic: { disableSnapshot: true } },
 	globals: { theme: "dark" },
