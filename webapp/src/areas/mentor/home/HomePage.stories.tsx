@@ -4,7 +4,6 @@ import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { HomeFeedback } from "@/api/types.gen";
-import { GoalSummary } from "@/areas/work/our-work/GoalEditor";
 import { NoWorkspace } from "@/components/patterns/status/NoWorkspace";
 import { PracticeFeedbackDisclosure } from "@/components/practice-vocabulary/PracticeFeedbackDisclosure";
 import { Button } from "@/components/ui/button";
@@ -14,7 +13,7 @@ import { withStandardPage } from "@/stories/decorators";
 import { NEW_FEEDBACK_CARD } from "@/stories/practice-feedback-cards-story-mock-data";
 import { pullRequest } from "@/stories/practice-profile-story-mock-data";
 
-import { HomePage, UpcomingStep } from "./HomePage";
+import { GoalSummary, HomePage, UpcomingStep } from "./HomePage";
 
 const ORBIT = { slug: "orbit", name: "Orbit Labs" };
 const HARBOUR = { slug: "harbour", name: "Harbour Course" };

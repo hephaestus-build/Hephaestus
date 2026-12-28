@@ -60,20 +60,6 @@ export interface GoalEditorProps {
 	onCancel?: () => void;
 }
 
-export function GoalSummary({ words, onEdit }: { words?: string; onEdit: () => void }) {
-	const saved = hasText(words);
-	return (
-		<div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
-			<p className={saved ? "wrap-anywhere" : "text-muted-foreground"}>
-				{saved ? words : "You have no goal yet."}
-			</p>
-			<Button size="sm" variant="outline" onClick={onEdit}>
-				{saved ? "Edit" : "Set a goal"}
-			</Button>
-		</div>
-	);
-}
-
 /** The person's own goal: see it, save or edit it, choose where answers use it, and forget it. */
 export function GoalEditor({ state, onSave, onForget, onCancel }: GoalEditorProps) {
 	return (

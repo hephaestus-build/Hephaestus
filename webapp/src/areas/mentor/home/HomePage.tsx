@@ -5,7 +5,9 @@ import { LockKeyhole, Milestone } from "lucide-react";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Section } from "@/components/patterns/page/Section";
+import { Button } from "@/components/ui/button";
 import { rendersContent } from "@/lib/react-node";
+import { hasText } from "@/lib/text";
 
 interface HomePageProps {
 	feedback?: ReactNode;
@@ -47,5 +49,19 @@ export function UpcomingStep({ children }: { children: ReactNode }) {
 			<Milestone className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
 			{children}
 		</p>
+	);
+}
+
+export function GoalSummary({ words, onEdit }: { words?: string; onEdit: () => void }) {
+	const saved = hasText(words);
+	return (
+		<div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
+			<p className={saved ? "wrap-anywhere" : "text-muted-foreground"}>
+				{saved ? words : "You have no goal yet."}
+			</p>
+			<Button size="sm" variant="outline" onClick={onEdit}>
+				{saved ? "Edit" : "Set a goal"}
+			</Button>
+		</div>
 	);
 }

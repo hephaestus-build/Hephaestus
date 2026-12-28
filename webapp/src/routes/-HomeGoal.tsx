@@ -9,10 +9,11 @@ import {
 	listWorkspacesQueryKey,
 	savePersonalGoalMutation,
 } from "@/api/@tanstack/react-query.gen";
+
+import { GoalSummary } from "@/areas/mentor/home/HomePage";
 import {
 	GoalEditor,
 	type GoalEditorState,
-	GoalSummary,
 	type GoalWriteFailure,
 } from "@/areas/work/our-work/GoalEditor";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
