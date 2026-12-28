@@ -172,6 +172,7 @@ function modelStatus(models: NonNullable<WorkspaceOverview["models"]>) {
 	if (models.reviewReady !== undefined) {
 		return models.reviewReady ? "A review model is ready" : "No review model is ready";
 	}
+	return null;
 }
 
 function chatStatus(models: NonNullable<WorkspaceOverview["models"]>) {
@@ -181,6 +182,7 @@ function chatStatus(models: NonNullable<WorkspaceOverview["models"]>) {
 	if (models.chatReady !== undefined) {
 		return models.chatReady ? "A model is ready" : "No model is ready";
 	}
+	return null;
 }
 
 function reviewStatus(reviews: NonNullable<WorkspaceOverview["reviews"]>) {

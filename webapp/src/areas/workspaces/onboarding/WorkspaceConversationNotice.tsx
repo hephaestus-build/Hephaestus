@@ -24,14 +24,13 @@ export interface WorkspaceConversationNoticeProps {
 	isAdmin: boolean;
 }
 
-/** The sentences for one notice, with the `unavailable` choice named by its card title. */
 /**
  * The notice per reason; a reason the member cannot change has no `cta`. `unavailable` is true
  * only about Hephaestus — practice reviews may still be ready — so its sentence names no reviews. Its description is two halves around the
  * saved choice's card title, which the view emphasises so that a title with a comma in it still
  * reads as one noun.
  */
-export const CONVERSATION_NOTICE_COPY = {
+const CONVERSATION_NOTICE_COPY = {
 	"no-ai": {
 		title: "Ask Hephaestus is off for you",
 		description:
@@ -75,6 +74,7 @@ export const CONVERSATION_NOTICE_COPY = {
 	}
 >;
 
+/** The sentences for one notice, with the saved choice named by its card title. */
 function noticeCopy(
 	notice: ConversationNotice,
 	isAdmin: boolean,

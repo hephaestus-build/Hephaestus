@@ -59,6 +59,7 @@ export const Default = meta.story({
 		).toEqual([
 			"Practice",
 			"Results",
+			"Met",
 			"Not met",
 			"Does not apply",
 			"Could not determine",
@@ -68,7 +69,7 @@ export const Default = meta.story({
 		]);
 		// Each head takes at most two lines, centred like its figures, and all heads share one
 		// height, so the row of heads stays level.
-		const heads = within(table).getAllByRole("columnheader").slice(1, 7);
+		const heads = within(table).getAllByRole("columnheader").slice(1, 8);
 		for (const header of heads) {
 			await expect(getComputedStyle(header).textAlign).toBe("center");
 		}
@@ -79,7 +80,7 @@ export const Default = meta.story({
 		const notMetHead = within(table).getByRole("columnheader", { name: "Not met" });
 		const notMetCell = within(canvas.getByRole("row", { name: /Thin controllers/u })).getAllByRole(
 			"cell",
-		)[2];
+		)[3];
 		await expect(
 			Math.abs(
 				middle(notMetHead.getBoundingClientRect()) - middle(notMetCell?.getBoundingClientRect()),
@@ -110,8 +111,9 @@ export const Default = meta.story({
 			within(busiest).queryByRole("button", { name: /^Track/u }),
 		).not.toBeInTheDocument();
 		await expect(within(busiest).queryByRole("link", { name: /^Trace/u })).not.toBeInTheDocument();
-		await expect(cellsOf(busiest).slice(0, 6)).toEqual([
+		await expect(cellsOf(busiest).slice(0, 7)).toEqual([
 			"33",
+			"18 of 33",
 			"9 of 33",
 			"4 of 33",
 			"2 of 33",
@@ -126,13 +128,13 @@ export const Default = meta.story({
 		// A practice that fired twice and led to no feedback still reads as a row, its feedback a
 		// plain 0, with nothing composed to be out of.
 		await expect(
-			cellsOf(canvas.getByRole("row", { name: /Product language/u })).slice(0, 6),
-		).toEqual(["2", "1 of 2", "1 of 2", "0 of 2", "0 of 2", "0"]);
+			cellsOf(canvas.getByRole("row", { name: /Product language/u })).slice(0, 7),
+		).toEqual(["2", "0 of 2", "1 of 2", "1 of 2", "0 of 2", "0 of 2", "0"]);
 		// The last row holds the figures of the tiles above. Feedback delivered counts each piece
 		// once, so where a piece about two practices counts in both rows, the line under the table
 		// says so.
-		await expect(cellsOf(canvas.getByRole("row", { name: /^All practices/u })).slice(0, 6)).toEqual(
-			["78", "27 of 78", "10 of 78", "6 of 78", "3 of 78", "14 of 21"],
+		await expect(cellsOf(canvas.getByRole("row", { name: /^All practices/u })).slice(0, 7)).toEqual(
+			["78", "35 of 78", "27 of 78", "10 of 78", "6 of 78", "3 of 78", "14 of 21"],
 		);
 		await expect(
 			canvas.getByText(/^Feedback delivered adds up to 16 across the practices, but 14 pieces/u),
@@ -469,7 +471,7 @@ export const Withheld = meta.story({
 	play: async ({ canvas }) => {
 		const rows = canvas.getAllByRole("row");
 		const withheld = rows.at(-2);
-		await expect(withheld?.querySelector("td[colspan='6']")).toHaveTextContent("Not shown");
+		await expect(withheld?.querySelector("td[colspan='7']")).toHaveTextContent("Not shown");
 		await expect(rows[1]).toHaveTextContent("Not shown");
 	},
 });
