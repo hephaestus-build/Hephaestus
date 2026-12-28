@@ -3,13 +3,7 @@ import type { SavedCase, StartTrialRequest } from "@/api/types.gen";
 import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
 import { Section } from "@/components/patterns/page/Section";
 import { Button } from "@/components/ui/button";
-import {
-	Field,
-	FieldLabel,
-	FieldGroup,
-	FieldError,
-	FieldDescription,
-} from "@/components/ui/field";
+import { Field, FieldLabel, FieldGroup, FieldError, FieldDescription } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { formatDateTime } from "@/lib/dates";
