@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountSummaryQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.mentor.context.ContextPacket;
-import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamChoicePoints;
 import de.tum.cit.aet.hephaestus.mentor.runtime.BasisEdge;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorRequest;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorTeamAttempts;
@@ -12,9 +11,6 @@ import de.tum.cit.aet.hephaestus.mentor.runtime.ReviewOutcome;
 import de.tum.cit.aet.hephaestus.mentor.runtime.TeamAttemptLease;
 import de.tum.cit.aet.hephaestus.mentor.runtime.TeamReadHold;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
-import de.tum.cit.aet.hephaestus.mentor.spi.TeamDecisionReads;
-import de.tum.cit.aet.hephaestus.mentor.spi.TeamGuidanceReads;
-import de.tum.cit.aet.hephaestus.mentor.spi.TeamGuidanceReads.TeamGuidanceSince;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
@@ -47,11 +43,8 @@ import tools.jackson.databind.ObjectMapper;
 class TeamSealRead {
     private final MentorTeamAttempts attempts;
     private final SealedReviewReads reads;
-    private final TeamDecisionReads decisions;
-    private final TeamGuidanceReads guidance;
     private final FeedbackModeQuery feedbackModes;
     private final StoppedPractices stoppedPractices;
-    private final TeamChoicePoints choices;
     private final AccountSummaryQuery accounts;
     private final AccountIdentityQuery identities;
     private final GitProviderRegistry providers;
@@ -63,19 +56,13 @@ class TeamSealRead {
      * What the call reads, and the members' names that its reply must not use.
      *
      * @param review the sealed review that the call names
-     * @param candidates the problems that leave the team a choice, of which the post may prompt one
      */
     record Packet(
             SealedReviewRef review,
             TeamSealPacket packet,
             ContextPacket.Ready ready,
-            List<TeamChoices.Candidate> candidates,
             TeamSealReply.MemberNames memberNames)
             implements Read {
-        Packet {
-            candidates = List.copyOf(candidates);
-        }
-
         @Override
         public String toString() {
             return "TeamSealRead.Packet[review=" + review.reviewId() + "]";
@@ -121,26 +108,12 @@ class TeamSealRead {
         var previous = reads.previousForTeam(workspace, team.teamId(), reviewId)
                 .filter(earlier -> reviewIds.contains(earlier.reviewId()))
                 .orElse(null);
-        long teamItem = results.getFirst().teamItemId();
-        var read = new Postable(
-                results,
-                previous,
-                decisions.current(workspace, team.teamId(), teamItem),
-                guidance.currentForTeam(workspace, team.teamId()));
+        var read = new Postable(results, previous);
         var postable = postable(
                 read,
                 feedbackModes.effectivePlaces(workspace, read.practiceIds()),
                 stoppedPractices.ofReview(workspace, reviewId));
         if (postable.results().isEmpty()) return new Silent(ReviewOutcome.NOT_ENABLED);
-        var current = postable.decisions();
-        var ended = reads.endedVersions(
-                workspace,
-                teamItem,
-                current.stream().map(TeamDecisionReads.Head::versionId).toList());
-        var itemReviews = reads.teamReviewsOf(workspace, team.teamId(), reviewId);
-        var earlier = choices.earlier(workspace, team.teamId(), itemReviews).stream()
-                .map(point -> new TeamChoices.Earlier(point.practiceId(), point.problemIdentity()))
-                .toList();
         var memberNames = names(members);
         var fit = TeamSealPacket.fit(
                 mapper,
@@ -151,28 +124,19 @@ class TeamSealRead {
                         sealedAt,
                         postable.results(),
                         postable.previous(),
-                        current,
-                        ended,
-                        postable.guidance(),
-                        memberNames),
-                earlier);
-        if (!(fit instanceof TeamSealPacket.Fitted(var called, var ready, var candidates))) {
+                        memberNames));
+        if (!(fit instanceof TeamSealPacket.Fitted(var called, var ready))) {
             return new Silent(ReviewOutcome.TOO_LARGE);
         }
         if (!attempts.recordBasis(lease, edges(called))) return new Lost();
-        return new Packet(review, called, ready, candidates, memberNames);
+        return new Packet(review, called, ready, memberNames);
     }
 
     /** What the read found, before the feedback settings choose what a post may show. */
     record Postable(
-            List<SealedTeamResult> results,
-            @Nullable PreviousTeamReview previous,
-            List<TeamDecisionReads.Head> decisions,
-            List<TeamGuidanceSince> guidance) {
+            List<SealedTeamResult> results, @Nullable PreviousTeamReview previous) {
         Postable {
             results = List.copyOf(results);
-            decisions = List.copyOf(decisions);
-            guidance = List.copyOf(guidance);
         }
 
         List<Long> practiceIds() {
@@ -181,8 +145,6 @@ class TeamSealRead {
             if (previous != null)
                 previous.results()
                         .forEach(row -> ids.add(row.result().candidate().practiceId()));
-            decisions.forEach(decision -> ids.add(decision.practiceId()));
-            guidance.forEach(revision -> ids.add(revision.practiceId()));
             return ids.stream().distinct().toList();
         }
     }
@@ -190,7 +152,7 @@ class TeamSealRead {
     /**
      * Only practices whose feedback may appear in a message that Hephaestus starts. An {@code ON_REQUEST} practice
      * keeps its results with the people who ask, and an {@code OFF} or stopped one shows nothing, so a seal post holds
-     * none of their results, earlier results, decisions or guidance. A practice without places is off.
+     * none of their results, current or earlier. A practice without places is off.
      *
      * @param stopped the practices that an admin stopped after the review was asked for, also when they were resumed
      */
@@ -210,13 +172,7 @@ class TeamSealRead {
                 read.results().stream()
                         .filter(row -> posted.test(row.result().candidate().practiceId()))
                         .toList(),
-                earlier,
-                read.decisions().stream()
-                        .filter(decision -> posted.test(decision.practiceId()))
-                        .toList(),
-                read.guidance().stream()
-                        .filter(revision -> posted.test(revision.practiceId()))
-                        .toList());
+                earlier);
     }
 
     private static List<BasisEdge> edges(TeamSealPacket packet) {

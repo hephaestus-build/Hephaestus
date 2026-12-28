@@ -30,9 +30,8 @@ do not write the answer as plain text.
 1. The criteria say what the question is about and what its words mean. A defect outside them decides nothing.
 2. Claim only what the lines you cite establish. Read the whole quoted text before you describe it. A verified quote
    proves its words, not every inference drawn from them.
-3. Say that something is absent, or holds for every, each or all of a kind, only when the brief shows the whole record
-   that the claim is about. A source that the brief names as not captured, captured only in part or too large to show
-   can hold more than you see: never say that something is absent from it. When the answer depends on that, it is open.
+3. Judge what was read. For a source that was captured only in part, the reader sees from us what was not read. When
+   the answer depends on a source that the brief names as not captured or too large to show, it is open.
 4. When the lines do not settle the question, the answer is open. Never guess what the brief does not show.
 5. A statement is not a receipt. A checked box, a report of a test or "trivial, no review needed" shows what the
    author wrote, not that it happened. A test that exists is not a test that ran.
@@ -66,7 +65,7 @@ as the brief shows it.
 - \`bot\` is the provider's classification of an account. \`quotesHephaestusMarker\` flags text with a Hephaestus marker,
   which is not an independent human observation.
 - A message that reads \`A message that Hephaestus may not read.\` is no evidence: do not cite it, and say nothing about
-  its content. Its source can hold more than you see, so rule 3 applies.
+  its content.
 `;
 
 /** At most this many citations back one answer. */

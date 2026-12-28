@@ -700,8 +700,8 @@ The server withholds a team item while a restriction applies to any submitter of
 The same rule applies when the server cannot identify whose data the item kind can hold.
 The server checks before it accepts a conversation attachment, builds a turn's context, or shows the attachment in the conversation.
 
-The team mentor also checks the sources of sealed review proof and guidance when it reads them.
-One withheld source keeps the whole proof packet or guidance revision out of the read.
+The team mentor also checks the sources of sealed review proof when it reads it.
+One withheld source keeps the whole proof packet out of the read.
 When the restriction ends, the evidence is available again if it still passes the other checks.
 
 If a scan job's claim records `PERSON_ATTRIBUTION_UNKNOWN`, the scan closes with that reason after the job settles.
@@ -738,7 +738,7 @@ A whole read does not prove that the discussion is still current.
 For a GitLab issue or merge request, `discussion_unstored_notes` records what the mirror lacks.
 Some readers of feedback cannot see internal notes. Capture skips them to protect their contents.
 A claim that nobody discussed a topic could then be false.
-Admission can withhold the result as `source_unavailable` with the recorded limitation.
+Admission does not withhold the result. The line beside it says that some messages were not read.
 
 | Stored value | Meaning for capture |
 | --- | --- |
@@ -785,8 +785,7 @@ The diff source is `PARTIAL`, with the limitation `CHANGED_FILE_NOT_CAPTURED`. W
 
 - A practice that declares the diff `COMPLETE` does not run, and records a readiness refusal.
 - A citation into the left out file cannot verify, so a result that rests on one is refused.
-- A Met that speaks for every changed file, or says that something is absent from the change, is refused as `met_on_incomplete_capture`.
-- Does not apply cannot name the diff as consulted.
+- A result that rests on the diff is admitted. A line beside it says that some changed files were not read.
 - `appliesWhen` on the changed paths or the diff text stays undecided.
 
 A binary file is not text at any size, so leaving it out limits nothing.
@@ -915,7 +914,6 @@ In a Slack thread, the **No AI** of one author does not refuse the thread while 
 Capture puts `LeftOutWords.MARKER` in place of their words, and the rest of the source is reviewed.
 The source is then `PARTIAL` with the limitation `WORDS_LEFT_OUT`.
 Readiness and applicability treat a source with no other limitation as complete (`SourceCaptureState.Available.readsAsComplete`).
-Admission does not: [Admit results](#admit-results) has its rules.
 
 When the refusal covers the item itself, such as a Slack channel that has not allowed it, preparation withholds every open practice.
 The reason names no person and says nothing about the work or its evidence.
@@ -1194,93 +1192,29 @@ Listings, metadata, history queries and failed reads of optional paths do not pr
 Session diagnostics retain all observed reads.
 Candidate omissions and failure counts describe only gaps in the sources needed by that result.
 
-A result that names a source as consulted for an absence needs that source captured whole.
-A partial or unknown capture stays usable for what its cited lines show, and otherwise admission withholds the result as `source_unavailable`.
+A result speaks for what the review read.
+Admission does not withhold it because the capture of a source is partial.
+The server says beside the result what the capture left out ([What was not read](./practice-review-glossary.mdx)).
+A practice that a partial capture cannot support declares that source `COMPLETE`, and readiness then refuses a partial capture.
 
 In every item review, a Not met problem on a duty basis says that the work lacks what the criteria ask for.
 Its `criterionQuote` names the words of the criteria that the problem rests on.
 Admission does not compare it with the criteria.
 A practice that asks questions names the question that was not answered yes this way ([Practice script runner](./practice-script-runner.mdx#ask-a-practices-questions)).
 
-Such a problem speaks for each source it cites.
-It also speaks for each of the work's own sources that the capture lists, if the practice reads that source.
-It always speaks for the record, which is part of every item.
-
 Every session can read the diff and the repository tree through Git.
 For other sources, admission refuses a citation or a search if the practice does not declare the source.
-If the record is partial and the practice does not declare it, admission withholds the duty claim.
-A partial capture of the checkout blocks only a result that names the checkout as consulted.
-
-`ItemDescriptor.evidence().itemSources()` names the work's own sources: its record and the parts of the work that a capture can read whole.
-For example, a board includes its supporting files, and a pull request includes its description and diff.
-
-A pull request and a submitted review both include the comments, review threads and general review comments.
-An issue includes its comments.
-The checks are CI output and provide context. GitLab does not record check runs.
-
-A linked issue and the repository around the change provide context.
-A partial capture of context blocks a duty claim only if the problem cites that source or the result names it as consulted.
-
-Each partial source that the duty claim covers needs a search whose boundary names what the capture left out.
-If the capture left out only unread content, a missing or unbounded search gives `absence_unbounded`, which a correction can fix.
-If the capture left out anything else, admission withholds it as `source_unavailable`.
-The recorded message names the source and its limitation codes, and `practice_result_source_gaps_total` counts them ([Results withheld for a capture gap](/admin/metrics#results-withheld-for-a-capture-gap)).
-A problem on another basis says that something in the work is wrong, so it speaks only for its cited lines.
-
-One exception: unread content.
-The codes `IMAGE`, `MEDIA`, `EMBED` and `WIDGET` name content that a capture counts but does not read as text (`UnreadContent`).
-When these are a source's only limitations, the capture holds the whole text of the source.
-A search over that text can then back an absence, if the result names each unread kind as its limit.
-
-The search `boundary` must name each kind.
-The summary, the explanation or a problem must name each kind too, for example "among the text on the board, without its images".
-Otherwise admission withholds the result as `absence_unbounded`, and a correction can add the names.
-Admission checks only that a whole word for each kind is present (`UnreadBoundary`).
-It does not parse what the text says about the kind.
-A Met that speaks for the whole of such a source follows the same rule.
-
-An inapplicability warrant over such a source stays withheld, because the unread content can be the work that it calls absent.
-`DRAWING` is no unread content, because a drawing can be an arrow between two texts.
-`HIDDEN`, `EXCLUDED` and `NOT_CAPTURED` can hide text, so they are not unread content either.
-`NOT_PLACED` counts the notes that lie over a table in no one cell, so a cell without a note can still have one.
-It is not unread content either.
-A FigJam stamp holds no text and no relation, so the board's index keeps no limitation for it.
 
 A search of the checkout is stored with the result ([Workspace ABI § Searches of the checkout](./agent/agent-workspace-abi.mdx#searches-of-the-checkout)).
 No search is necessary for admission.
 
-A Met can say that every, each or all of something holds, that only one thing exists, or that something is absent.
-Such a Met speaks for the whole of what it judges.
-When the capture of a source that it cites or consults names what it left out, or is partial, admission withholds the Met as `met_on_incomplete_capture`.
-A Met that names the unread content of its source as its limit is the exception given above.
-Examples of such limitations are `HIDDEN`, `DRAWING` and `PROTOTYPE` in a design, and `CHANGED_FILE_NOT_CAPTURED` in a diff.
-
-A partial capture or one of unknown completeness counts even when it names no code.
-A cut list of checks is partial without a code, and linked work items are always partial.
-The refusal message names the marker word, quotes its segment, and names the codes, or says that the capture is partial.
-It gives no count, because the capture keeps each code once.
-
-The rule applies to every practice.
-The words of the Met decide, not the practice's criteria. `WholeScopeClaims` holds the markers.
-
-Every word of the Met counts, also in a statement of what the review did not examine.
-A limit of the review belongs in the open question of Could not determine, and the correction can move it there.
-The refusal quotes the segment that holds the marker.
-A segment ends at a comma and before "and", "so", "but", "then", "yet" or "while".
-Emphasis, inline code and a hyphen do not hide a marker. Only `no-op` and `all-in-…` compounds are no markers.
-
-The rule leaves a Met about only the cited elements and any result on a whole capture unchanged.
-It refuses a Not met only when a source that it cites or consults has the limitation `WORDS_LEFT_OUT`.
-"No reply answers the question" can be false in the words that the review did not read.
-
 A left-out message reads `A message that Hephaestus may not read.`
 Admission refuses a citation that quotes any part of it as `quote_unverified`.
-A refusal from the verifier or for a partial capture comes first, and staging records the first refusal.
 
 Before the runner keeps a practice's first result, it sends the result to `POST /internal/llm/check-result`.
 That check runs the same admission and stores nothing.
 It returns each refusal that a correction can answer, including one from the candidate parser.
-These are `citation_element_unresolved`, `quote_unverified`, `basis_citation_out_of_range`, `absence_unbounded` and `met_on_incomplete_capture`.
+These are `citation_element_unresolved`, `quote_unverified` and `basis_citation_out_of_range`.
 A team citation refusal names the elements that the cited range crosses, at most three, with their lines.
 
 A refusal that a correction can answer names every citation, quote or basis of the result that fails for its reason.
@@ -1295,9 +1229,6 @@ If the server granted the correction but neither answer arrived, the grant is sp
 Staging then admits or withholds the original result, as it would without the check.
 
 The session then gets one correction in the same turn, with the refusal codes, their messages and what each asks.
-After a completeness refusal, the session can submit a Met that claims only what the cited elements show.
-That Met leaves out the words that speak for the whole.
-Or the session can submit Could not determine, with an open question that names the left-out kinds as a limit of this review.
 
 The checked result stays the session's result until the session sends another.
 So a session that sends nothing more is staged with the checked result.
@@ -1603,7 +1534,7 @@ Only the membership of the requested review names the people of the result.
 
 A team review still compares with the previous review of the team.
 No later review reads the post of a team review, so it carries no names on.
-An erasure that removes one of those results also clears the post and the team guidance written from it.
+An erasure that removes one of those results also clears the post.
 
 ### Feedback producer at seal
 

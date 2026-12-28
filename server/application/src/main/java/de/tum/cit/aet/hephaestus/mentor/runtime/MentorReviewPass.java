@@ -16,7 +16,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * Takes up each team's sealed reviews and checks its review and question deadlines. The model calls run on
+ * Takes up each team's sealed reviews and checks its review deadlines. The model calls run on
  * {@link MentorReviewRunner}'s schedule, so a slow call never delays intake or timeouts.
  */
 @Component
@@ -64,11 +64,9 @@ public class MentorReviewPass {
                     failed("intake");
                     log.warn("The mentor's review intake failed for one team; the next run tries it again", failed);
                 }
-                // A failed intake must not keep the team's overdue work from ending. A member's question that ran
-                // out of time or claims ends too; it writes nothing in the thread.
+                // A failed intake must not keep the team's overdue work from ending.
                 try {
                     var _ = teamAttempts.control(team, MentorRequest.Kind.REVIEW, EVENTS_PER_TEAM);
-                    var _ = teamAttempts.control(team, MentorRequest.Kind.MESSAGE, EVENTS_PER_TEAM);
                 } catch (TeamReviewEndings.Busy _) {
                     log.debug("A team's review ending found its rows held; the next run tries it again");
                 } catch (RuntimeException failed) {

@@ -24,16 +24,6 @@
 					"alias": ["{{reason}}"],
 					"showLegend": true,
 					"width": 6
-				},
-				{
-					"title": "Results withheld for a capture gap, per day",
-					"description": "By the source that the capture did not hold whole, and what it left out.",
-					"expr": [
-						"sum by (source, gap) (increase(practice_result_source_gaps_total{job=\"hephaestus\"}[1d]))"
-					],
-					"alias": ["{{source}} {{gap}}"],
-					"showLegend": true,
-					"width": 6
 				}
 			]
 		},
@@ -168,22 +158,6 @@
 						"sum by (provider, outcome) (increase(practice_feedback_readback_total{job=\"hephaestus\"}[1d]))"
 					],
 					"alias": ["{{provider}} {{outcome}}"],
-					"showLegend": true,
-					"width": 12
-				}
-			]
-		},
-		{
-			"title": "Do team posts keep their choice?",
-			"panels": [
-				{
-					"title": "Team post choices, per day",
-					"description": "Choices that the check dropped, by reason, and posts where the model offered no choice.",
-					"expr": [
-						"sum by (reason) (increase(mentor_review_team_choice_dropped_total{job=\"hephaestus\"}[1d]))",
-						"sum(increase(mentor_review_team_choice_declined_total{job=\"hephaestus\"}[1d]))"
-					],
-					"alias": ["dropped {{reason}}", "declined"],
 					"showLegend": true,
 					"width": 12
 				}

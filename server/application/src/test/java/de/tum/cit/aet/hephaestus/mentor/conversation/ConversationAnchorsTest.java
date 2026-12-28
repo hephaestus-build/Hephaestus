@@ -196,6 +196,7 @@ class ConversationAnchorsTest extends BaseUnitTest {
                 ResultOutcome.NOT_MET,
                 "Observation summary",
                 "Observation explanation",
+                "Images were not read.",
                 Instant.EPOCH,
                 List.of(new AssessmentPort.Problem(UUID.randomUUID(), Severity.MAJOR, "Problem summary", null, null)));
         var attached = List.of(
@@ -253,6 +254,7 @@ class ConversationAnchorsTest extends BaseUnitTest {
                         "Sentinel element text",
                         "Observation summary",
                         "Observation explanation",
+                        "Images were not read.",
                         "Problem summary");
         assertThat(anchors.situation(WORKSPACE, turn.getId(), ACCOUNT, true, new ArrayList<>())
                         .orElseThrow())
@@ -265,6 +267,7 @@ class ConversationAnchorsTest extends BaseUnitTest {
                         "Sentinel element text",
                         "Observation summary",
                         "Observation explanation",
+                        "Images were not read.",
                         "Problem summary",
                         result.toString());
     }

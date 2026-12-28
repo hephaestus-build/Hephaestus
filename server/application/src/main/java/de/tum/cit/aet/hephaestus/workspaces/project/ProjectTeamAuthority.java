@@ -1,19 +1,13 @@
 package de.tum.cit.aet.hephaestus.workspaces.project;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.workspaces.project.TeamDecisionRepository.DecisionVersion;
 import de.tum.cit.aet.hephaestus.workspaces.project.spi.ProjectTeams;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ProjectTeamRecords;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import java.time.Instant;
-import java.util.Collection;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -23,11 +17,10 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-public class ProjectTeamAuthority implements ProjectTeams, ProjectTeamRecords {
+public class ProjectTeamAuthority implements ProjectTeams {
     private final WorkspaceMemberships workspaceMembers;
     private final ProjectTeamMemberRepository members;
     private final ProjectTeamRepository projectTeams;
-    private final TeamDecisionRepository decisions;
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
@@ -52,12 +45,6 @@ public class ProjectTeamAuthority implements ProjectTeams, ProjectTeamRecords {
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean lockCurrentMember(long workspaceId, UUID teamId, long accountId) {
         return holdMember(workspaceId, teamId, accountId).isPresent();
-    }
-
-    @Override
-    @Transactional(propagation = Propagation.MANDATORY)
-    public Optional<Instant> lockCurrentMemberSince(long workspaceId, UUID teamId, long accountId) {
-        return holdMember(workspaceId, teamId, accountId);
     }
 
     private Optional<Instant> holdMember(long workspaceId, UUID teamId, long accountId) {
@@ -116,23 +103,6 @@ public class ProjectTeamAuthority implements ProjectTeams, ProjectTeamRecords {
     public Set<UUID> currentTeams(long workspaceId, long accountId) {
         if (!isInWorkspace(workspaceId, accountId)) return Set.of();
         return Set.copyOf(members.findStandingTeamIdsOfMember(workspaceId, accountId));
-    }
-
-    @Override
-    public Set<UUID> latestDecisions(long workspaceId, UUID teamId, Collection<UUID> recordIds) {
-        if (recordIds.isEmpty()) return Set.of();
-        var wanted = Set.copyOf(recordIds);
-        var latest = new HashSet<UUID>();
-        for (var current : decisions.findCurrentOfTeam(workspaceId, teamId))
-            if (wanted.contains(current.id())) latest.add(current.id());
-        return latest;
-    }
-
-    @Override
-    public Map<UUID, UUID> decisionVersions(long workspaceId, UUID teamId, Collection<UUID> recordIds) {
-        if (recordIds.isEmpty()) return Map.of();
-        return decisions.findVersions(workspaceId, teamId, recordIds).stream()
-                .collect(Collectors.toMap(DecisionVersion::decisionId, DecisionVersion::versionId));
     }
 
     private boolean isInWorkspace(long workspaceId, long accountId) {

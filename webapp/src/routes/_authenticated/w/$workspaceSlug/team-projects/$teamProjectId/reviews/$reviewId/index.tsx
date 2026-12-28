@@ -8,18 +8,13 @@ import {
 	listTeamReviewResultsInfiniteOptions,
 } from "@/api/@tanstack/react-query.gen";
 import type { ReviewDetail } from "@/api/types.gen";
-import { LazyRecordTeamDecisionForm } from "@/areas/workspaces/team-place/LazyRecordTeamDecisionForm";
-import { ProblemDecisionAction } from "@/areas/workspaces/team-place/ProblemDecisionAction";
-import { ProblemDecisionUnavailable } from "@/areas/workspaces/team-place/ProblemDecisionUnavailable";
 import {
-	type ProjectDiscussionState,
 	ProjectReviewPage,
 	type ProjectObservationsState,
 	type ProjectReviewState,
 	REVIEW_HEADING_ID,
 } from "@/areas/workspaces/team-place/ProjectReviewPage";
 import { capturedElementKey } from "@/areas/workspaces/team-place/team-place-entries";
-import { TeamDecisionList } from "@/areas/workspaces/team-place/TeamDecisionList";
 import { WithdrawTeamVersion } from "@/areas/workspaces/team-place/WithdrawTeamVersion";
 import { PageError } from "@/components/patterns/status/PageError";
 import { pageHead } from "@/lib/page-title";
@@ -28,19 +23,6 @@ import { problemStatusOf } from "@/lib/problem-detail";
 import { loadedPages, nextCursorOf } from "@/runtime/tanstack-query/list-pages";
 import { useEveryPage } from "@/runtime/tanstack-query/use-every-page";
 
-import {
-	type ReviewProblemFacts,
-	teamDecisionListState,
-	teamDecisionRecords,
-	useRecordDecision,
-	useTeamDecisionReads,
-	versionNumbersOf,
-} from "@/routes/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/reviews/-team-decision-reads";
-import {
-	AskTeamQuestion,
-	OwnQuestionAction,
-	useTakeBackTeamQuestion,
-} from "@/routes/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/reviews/-team-questions";
 import {
 	isNotFound,
 	isUuid,
@@ -86,15 +68,13 @@ function ProjectReviewRoute() {
 	useEveryPage({ hasNextPage: shown && hasNextPage, isFetching, isError, fetchNextPage });
 	const comparison = useQuery({ ...compareTeamReviewOptions({ path }), enabled: shown });
 	// The server answers 404 once the reviewed version has ended, so an unavailable review reads no discussion.
-	const {
-		discussion,
-		fetching: discussionFetching,
-		open: discussionOpen,
-	} = useTeamDiscussion(workspaceSlug, reviewId, shown);
+	const { discussion, fetching: discussionFetching } = useTeamDiscussion(
+		workspaceSlug,
+		reviewId,
+		shown,
+	);
 
-	const record = useRecordDecision(workspaceSlug, teamProjectId, reviewId);
 	const withdrawal = useWithdrawVersion(workspaceSlug, teamProjectId, reviewId);
-	const takeBack = useTakeBackTeamQuestion(workspaceSlug, reviewId);
 	const unnamed = detail.data !== undefined && (!ofThisTeam || thread === undefined);
 	// The version ended: the discussion read answers 404 for it too, and the page then shows not found. A refetch keeps
 	// the cached messages, so the read's own state decides: until it settles, both panels stay loading, and
@@ -113,27 +93,10 @@ function ProjectReviewRoute() {
 							),
 						},
 			);
-	const observationsReady = shown && observations.status === "ready";
-	const problemIds =
-		observations.status === "ready"
-			? [
-					...new Set(
-						observations.observations.flatMap(({ problems }) => problems.map(({ id }) => id)),
-					),
-				]
-			: [];
-	const {
-		team,
-		current: currentDecisions,
-		answered,
-		holds,
-		unavailable,
-		reads,
-	} = useTeamDecisionReads(workspaceSlug, teamProjectId, problemIds, observationsReady);
 	const refused =
-		[record, withdrawal].some((request) => request.refused) ||
+		withdrawal.refused ||
 		(history.status === "error" && isNotFound(history.error)) ||
-		[detail, results, team].some((query) => query.isError && isNotFound(query.error)) ||
+		[detail, results].some((query) => query.isError && isNotFound(query.error)) ||
 		// A disabled query keeps its last error, so a review that has become unavailable ignores an old 404.
 		(shown && discussion.status === "error" && isNotFound(discussion.error));
 	const hasObservationAnchors = shown && !refused && observations.status === "ready";
@@ -143,39 +106,6 @@ function ProjectReviewRoute() {
 			document.getElementById(hash)?.scrollIntoView();
 		}
 	}, [hasObservationAnchors, hash]);
-
-	const choiceProblemIds = choiceProblemIdsOf(discussion);
-
-	const problemFacts = new Map<string, ReviewProblemFacts>();
-	if (observations.status === "ready") {
-		for (const { practiceName, problems } of observations.observations) {
-			for (const { id, summary } of problems) {
-				problemFacts.set(id, { practiceName, summary });
-			}
-		}
-	}
-	const decisionsState = teamDecisionListState(
-		{ ...reads, unavailable: unavailable.size > 0 },
-		teamDecisionRecords(
-			currentDecisions,
-			problemFacts,
-			versionNumbersOf([
-				...(history.status === "ready" ? history.reviews : []),
-				...(detail.data === undefined ? [] : [detail.data]),
-			]),
-		),
-	);
-	// A form names the team that reads the record.
-	const teamName = team.data?.name;
-	const openForm = (problemId: string) => {
-		record.setDraft(problemId, {
-			state: currentDecisions.get(problemId)?.state ?? "OPEN",
-			note: "",
-		});
-		if (record.sentFor === problemId && !record.busy) {
-			record.reset();
-		}
-	};
 
 	if (!valid || gate.status === "off" || refused || unnamed) {
 		return <PageError cause="not-found" />;
@@ -204,77 +134,6 @@ function ProjectReviewRoute() {
 	return (
 		<ProjectReviewPage
 			state={state}
-			decisions={
-				observations.status === "ready" ? <TeamDecisionList state={decisionsState} /> : undefined
-			}
-			problemDecision={
-				teamName === undefined
-					? undefined
-					: (problem) => {
-							if (unavailable.has(problem.id)) {
-								return <ProblemDecisionUnavailable />;
-							}
-							// A form replaces the decision that the page shows, so it waits for the problem's own read.
-							if (!answered.has(problem.id)) {
-								return null;
-							}
-							const current = currentDecisions.get(problem.id);
-							const draft = record.draftOf(problem.id);
-							const recording = record.sentFor === problem.id;
-							return (
-								<ProblemDecisionAction
-									hasDecision={current !== undefined}
-									open={draft !== undefined}
-									onOpenChange={(opened) => {
-										if (opened) {
-											openForm(problem.id);
-										} else {
-											record.setDraft(problem.id, undefined);
-											if (recording && !record.busy) {
-												record.reset();
-											}
-										}
-									}}
-								>
-									{draft !== undefined && (
-										<LazyRecordTeamDecisionForm
-											problemSummary={problem.summary}
-											// The answer leaves the team a choice, so the note offers the prompt and the template.
-											prompt={choiceProblemIds.has(problem.id)}
-											teamName={teamName}
-											draft={draft}
-											onDraftChange={(next) => record.setDraft(problem.id, next)}
-											// Whenever the decision that the page shows changes, Record names the new one.
-											replaces={
-												current === undefined
-													? undefined
-													: { id: current.id, decidedAt: current.decidedAt }
-											}
-											pending={record.busy && recording}
-											// One Record runs at a time. A Record names the decision that the page shows, so it waits
-											// for a read that runs again or failed.
-											hold={record.busy && !recording ? "ANOTHER_RECORD" : holds.get(problem.id)}
-											recordError={recording ? record.error : undefined}
-											onRecord={({ state: chosen, note, supersedesId }) =>
-												record.send({
-													problemId: problem.id,
-													state: chosen,
-													note,
-													supersedes: supersedesId,
-												})
-											}
-										/>
-									)}
-								</ProblemDecisionAction>
-							);
-						}
-			}
-			choiceAction={(problemId) => {
-				if (teamName === undefined || !answered.has(problemId)) {
-					return;
-				}
-				return record.draftOf(problemId) ? "resume" : () => openForm(problemId);
-			}}
 			anchorLink={(anchor) => (
 				<Link
 					to="/w/$workspaceSlug/team-projects/$teamProjectId/versions/$versionId"
@@ -287,15 +146,6 @@ function ProjectReviewRoute() {
 			withdraw={
 				<WithdrawReviewedVersion key={reviewId} review={detail.data} withdrawal={withdrawal} />
 			}
-			askQuestion={
-				<AskTeamQuestion
-					key={reviewId}
-					workspaceSlug={workspaceSlug}
-					reviewId={reviewId}
-					open={discussionOpen}
-				/>
-			}
-			memberMessageAction={(message) => <OwnQuestionAction message={message} takeBack={takeBack} />}
 			teamLink={
 				<Link
 					to="/w/$workspaceSlug/team-projects/$teamProjectId"
@@ -311,19 +161,6 @@ function ProjectReviewRoute() {
 			)}
 		/>
 	);
-}
-
-/** The problems that a composed message of Hephaestus offers the team a choice on. */
-function choiceProblemIdsOf(discussion: ProjectDiscussionState): ReadonlySet<string> {
-	const ids = new Set<string>();
-	if (discussion.status === "ready") {
-		for (const entry of discussion.entries) {
-			if (entry.kind === "MENTOR" && entry.message.choicePoint !== undefined) {
-				ids.add(entry.message.choicePoint.problemId);
-			}
-		}
-	}
-	return ids;
 }
 
 function WithdrawReviewedVersion({

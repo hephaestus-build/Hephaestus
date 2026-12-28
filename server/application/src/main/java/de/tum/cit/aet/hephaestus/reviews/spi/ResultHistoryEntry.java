@@ -31,6 +31,7 @@ public record ResultHistoryEntry(
         List<ResultMarkKind> activeMarks,
         List<ProblemHistoryEntry> problems,
         List<String> openQuestions,
+        @Nullable String notRead,
         ItemRef item,
         ReviewOrigin origin,
         @Nullable String explanation,

@@ -303,7 +303,6 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
     private static final DescribedPredicate<JavaClass> PERSON_DATA_STORE_TYPES = resideInAnyPackage(
                     "org.springframework.jdbc..",
                     BASE_PACKAGE + ".mentor.adapter.privacy",
-                    BASE_PACKAGE + ".mentor.advice",
                     BASE_PACKAGE + ".mentor.feedback",
                     BASE_PACKAGE + ".platform.runtime",
                     BASE_PACKAGE + ".reviews.model",

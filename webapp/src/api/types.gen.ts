@@ -464,20 +464,6 @@ export type AroundMilestonePlanMoment = Omit<PlanMoment, "type"> & {
 	type: "AROUND_MILESTONE";
 };
 
-/**
- * A member's question to Hephaestus about a team review. The team reads it under the member's name
- */
-export type AskTeamQuestionRequest = {
-	/**
-	 * A new id for each question. The same id and text again answers with the stored question, so a retried request never asks twice
-	 */
-	requestKey: string;
-	/**
-	 * The member's own words, stored as sent
-	 */
-	text: string;
-};
-
 export type AssignRoleRequest = {
 	accountId: string;
 	role: MembershipWorkspaceRole;
@@ -3598,6 +3584,10 @@ export type HostPrivateCitation = {
  */
 export type HostPrivateObservation = {
 	citations: Array<HostPrivateCitation>;
+	/**
+	 * What the review did not read, as a host shows it. Absent when Hephaestus knows of nothing that it left out, or when the summary is absent.
+	 */
+	notReadText?: string;
 	observationId: string;
 	outcome: HostReviewOutcome;
 	outcomeText: string;
@@ -3697,6 +3687,10 @@ export type HostReview = {
  */
 export type HostReviewObservation = {
 	citations: Array<HostObservationCitation>;
+	/**
+	 * What the review did not read, as a host shows it. Absent when Hephaestus knows of nothing that it left out, or when the summary is absent.
+	 */
+	notReadText?: string;
 	observationId: string;
 	outcome: HostReviewOutcome;
 	outcomeText: string;
@@ -7470,25 +7464,6 @@ export type RecordResearchRemovals = {
 	participantKeys: Array<string>;
 };
 
-/**
- * A member's decision about one problem of the team's work. The note is the member's own words, and the server stores it as sent. The server reads the version and the practice from the problem
- */
-export type RecordTeamDecisionRequest = {
-	/**
-	 * The member's own words. Leave it out for no note
-	 */
-	note?: string;
-	/**
-	 * The problem that the decision is about
-	 */
-	problemId: string;
-	state: TeamDecisionState;
-	/**
-	 * The current decision about this problem, which this one replaces. Leave it out for the first decision about the problem
-	 */
-	supersedes?: string;
-};
-
 export type RecoverPasskeyRequest = {
 	code: string;
 };
@@ -7916,6 +7891,10 @@ export type ResultDetail = {
 	 * The workspace admin's reason for the active incorrect mark. Null when there is no active incorrect mark.
 	 */
 	markedIncorrectReason: string | null;
+	/**
+	 * What Hephaestus did not read of the work and of the other sources that the observation names, as text to show. Null when it knows of nothing that it left out, or when the words are hidden.
+	 */
+	notRead: string | null;
 	origin: ReviewOrigin;
 	outcome: ResultOutcome;
 	practiceName: string;
@@ -8879,6 +8858,10 @@ export type ReviewResult = {
 	id: string;
 	item: ItemRef;
 	markedIncorrectAt: Date | null;
+	/**
+	 * What Hephaestus did not read of the work and of the other sources that the observation names, as text to show. Null when it knows of nothing that it left out, or when the words are hidden.
+	 */
+	notRead: string | null;
 	origin: ReviewOrigin;
 	outcome: ResultOutcome;
 	practiceName: string;
@@ -8928,6 +8911,10 @@ export type ReviewResultDetail = {
 	itemVersion: string | null;
 	markedIncorrectAt: Date | null;
 	marks: Array<ResultMark>;
+	/**
+	 * What Hephaestus did not read of the work and of the other sources that the observation names, as text to show. Null when it knows of nothing that it left out, or when the words are hidden.
+	 */
+	notRead: string | null;
 	origin: ReviewOrigin;
 	outcome: ResultOutcome;
 	practiceName: string;
@@ -10116,31 +10103,10 @@ export type TeamAnchor = {
 };
 
 /**
- * What Hephaestus used for a message, as counts from rows.
+ * The number of distinct observations behind the feedback.
  */
 export type TeamAnswerUse = {
-	decisions: number;
-	messages: number;
 	observations: number;
-};
-
-/**
- * A member as the discussion shows them. A member who left the team keeps their name, and <code>former</code> is true.
- */
-export type TeamAuthor = {
-	accountId?: number;
-	displayName?: string;
-	former: boolean;
-	you: boolean;
-};
-
-/**
- * The one strategy choice that a review leaves the team on one problem. Two or three options.
- */
-export type TeamChoicePoint = {
-	citations: Array<TeamCitation>;
-	options: Array<TeamOption>;
-	problemId: string;
 };
 
 /**
@@ -10153,64 +10119,7 @@ export type TeamCitation = {
 };
 
 /**
- * The current decision of a team project about one problem of its work. A later decision about the problem replaces it and names its id
- */
-export type TeamDecision = {
-	/**
-	 * Who recorded the decision. Null when that person's account is erased
-	 */
-	author?: TeamDecisionAuthor;
-	/**
-	 * The first decision about the problem. Every later decision about it keeps this id
-	 */
-	chainId: string;
-	decidedAt: Date;
-	/**
-	 * This decision. A decision that replaces it names this id
-	 */
-	id: string;
-	/**
-	 * The words of the member who recorded the decision. Null when they wrote none
-	 */
-	note?: string;
-	/**
-	 * The problem that the decision is about. Null when you cannot read it now, for example because its version was withdrawn or ended. The decision itself stays
-	 */
-	problem?: TeamDecisionProblem;
-	state: TeamDecisionState;
-};
-
-/**
- * The member who recorded a team decision
- */
-export type TeamDecisionAuthor = {
-	displayName: string;
-	/**
-	 * Whether that person is no longer a member of the team
-	 */
-	former: boolean;
-	/**
-	 * Whether you recorded it
-	 */
-	you: boolean;
-};
-
-/**
- * The problem that a team decision is about, as you can read it now
- */
-export type TeamDecisionProblem = {
-	problemId: string;
-	summary: string;
-	/**
-	 * The submitted version that the problem was found in
-	 */
-	versionId: string;
-};
-
-export type TeamDecisionState = "OPEN" | "ACTED_ON" | "DISMISSED";
-
-/**
- * The discussion of one team review, as a reader reads it. It names no person but a message's author, and it is read
+ * The discussion of one team review, as a reader reads it. It names no person, and it is read
  * only through the content audience guard (ADR 0167 decision 3).
  */
 export type TeamDiscussion = {
@@ -10233,23 +10142,19 @@ export type TeamElement = {
 };
 
 /**
- * One message of a team review's discussion. <code>member</code> holds a member's message and <code>mentor</code> Hephaestus's,
- * and <code>kind</code> says which one is present. The shape is flat on purpose: the generated web client converts
- * <code>createdAt</code> to a date only outside a union.
+ * Feedback on a team review. The body and citations are absent when the evidence is unavailable.
  */
 export type TeamEntry = {
+	answerUse: TeamAnswerUse;
+	/**
+	 * Only when COMPOSED
+	 */
+	body?: string;
+	citations: Array<TeamCitation>;
 	createdAt: Date;
 	id: string;
-	kind: TeamMessageKind;
-	/**
-	 * Only for the kind MEMBER
-	 */
-	member?: TeamMemberPart;
-	/**
-	 * Only for the kinds REVIEW_FEEDBACK and ANSWER
-	 */
-	mentor?: TeamMentorPart;
 	seq: number;
+	status: TeamMentorMessageStatus;
 };
 
 /**
@@ -10322,44 +10227,7 @@ export type TeamLeftOut = {
 	count: number;
 };
 
-/**
- * A member's message. The message of an erased member, or one that its author took back, is <code>deleted</code>: it has
- * no author and no text, and nothing shows it as anyone's.
- */
-export type TeamMemberPart = {
-	/**
-	 * WAITING while Hephaestus can still answer the question, NOT_ANSWERED when no answer comes. Absent once the answer is in the discussion, for a question without a request, and for a message that is not a question
-	 */
-	answerState?: TeamQuestionAnswerState;
-	author?: TeamAuthor;
-	deleted: boolean;
-	text?: string;
-};
-
 export type TeamMentorMessageStatus = "COMPOSED" | "NOT_COMPOSED" | "STALE";
-
-/**
- * Hephaestus's message. <code>STALE</code> names no cause: something it rests on is gone, or this reader may not read
- * it. It then has no body, citations, choice or revisits, and its list of what it used is empty.
- */
-export type TeamMentorPart = {
-	answerUse: TeamAnswerUse;
-	/**
-	 * Only when COMPOSED
-	 */
-	body?: string;
-	choicePoint?: TeamChoicePoint;
-	citations: Array<TeamCitation>;
-	revisits: Array<TeamRevisit>;
-	status: TeamMentorMessageStatus;
-};
-
-export type TeamMessageKind = "MEMBER" | "REVIEW_FEEDBACK" | "ANSWER";
-
-export type TeamOption = {
-	id: string;
-	text: string;
-};
 
 export type TeamPrivacy = "SECRET" | "VISIBLE";
 
@@ -10525,8 +10393,6 @@ export type TeamProjectWorkEnd = {
 	keepUntil?: Date;
 };
 
-export type TeamQuestionAnswerState = "WAITING" | "NOT_ANSWERED";
-
 /**
  * A team, by name
  */
@@ -10568,23 +10434,6 @@ export type TeamReviewSetup = {
 	 */
 	practiceIds: Array<number>;
 };
-
-/**
- * What a later review says about a decision that the team recorded. The decision itself is read where it lives.
- */
-export type TeamRevisit = {
-	citations: Array<TeamCitation>;
-	conclusion: TeamRevisitConclusion;
-	decisionId: string;
-	decisionRecordId: string;
-	statement: string;
-};
-
-export type TeamRevisitConclusion =
-	| "CHANGE_SHOWN"
-	| "STILL_UNCERTAIN"
-	| "TRADE_OFF"
-	| "FULLY_EVIDENCED";
 
 export type TeamSnapshot = {
 	/**
@@ -10811,6 +10660,10 @@ export type TrialCitation = {
 export type TrialOutcome = {
 	citations: Array<TrialCitation>;
 	explanation: string;
+	/**
+	 * What Hephaestus did not read of the work and of the other sources that the outcome names, as text to show. Absent when it knows of nothing that it left out.
+	 */
+	notRead?: string;
 	outcome: ResultOutcome;
 	problems: Array<TrialProblem>;
 	summary: string;
@@ -30676,99 +30529,6 @@ export type GetTeamDiscussionResponses = {
 export type GetTeamDiscussionResponse =
 	GetTeamDiscussionResponses[keyof GetTeamDiscussionResponses];
 
-export type AskTeamQuestionData = {
-	body: AskTeamQuestionRequest;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		reviewId: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/reviews/{reviewId}/discussion/questions";
-};
-
-export type AskTeamQuestionErrors = {
-	/**
-	 * The text or the request key is not valid
-	 */
-	400: ProblemDetail;
-	/**
-	 * No review whose discussion you may ask in: you are not a current member of its team, team mentoring is off in the workspace, its submitted version has ended, it has no discussion, the request key belongs to another question, or Hephaestus answers no team questions on this server
-	 */
-	404: ProblemDetail;
-	/**
-	 * Hephaestus has not answered your earlier questions to this team's discussions yet
-	 */
-	429: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type AskTeamQuestionError = AskTeamQuestionErrors[keyof AskTeamQuestionErrors];
-
-export type AskTeamQuestionResponses = {
-	/**
-	 * The stored question
-	 */
-	202: TeamEntry;
-};
-
-export type AskTeamQuestionResponse = AskTeamQuestionResponses[keyof AskTeamQuestionResponses];
-
-export type WithdrawTeamQuestionData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		reviewId: string;
-		messageId: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/reviews/{reviewId}/discussion/questions/{messageId}";
-};
-
-export type WithdrawTeamQuestionErrors = {
-	/**
-	 * No question of yours in this discussion: you are not a current member of the review's team, someone else asked it, or it is empty and the journal keeps no record of your withdrawal
-	 */
-	404: ProblemDetail;
-	/**
-	 * The question is empty and its recovery record is pending (journal-pending)
-	 */
-	503: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type WithdrawTeamQuestionError =
-	WithdrawTeamQuestionErrors[keyof WithdrawTeamQuestionErrors];
-
-export type WithdrawTeamQuestionResponses = {
-	/**
-	 * The question is empty. A repeat by its author answers the same while the journal keeps the record of the withdrawal
-	 */
-	204: void;
-};
-
-export type WithdrawTeamQuestionResponse =
-	WithdrawTeamQuestionResponses[keyof WithdrawTeamQuestionResponses];
-
 export type ListTeamReviewResultsData = {
 	body?: never;
 	path: {
@@ -31637,96 +31397,6 @@ export type LeaveTeamProjectResponses = {
 };
 
 export type LeaveTeamProjectResponse = LeaveTeamProjectResponses[keyof LeaveTeamProjectResponses];
-
-export type ListTeamDecisionsData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		teamProjectId: string;
-	};
-	query?: {
-		problemId?: string;
-	};
-	url: "/workspaces/{workspaceSlug}/team-projects/{teamProjectId}/decisions";
-};
-
-export type ListTeamDecisionsErrors = {
-	/**
-	 * No team project, or no problem, that you may read, or team mentoring is off in the workspace
-	 */
-	404: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ListTeamDecisionsError = ListTeamDecisionsErrors[keyof ListTeamDecisionsErrors];
-
-export type ListTeamDecisionsResponses = {
-	/**
-	 * The team's current decisions
-	 */
-	200: Array<TeamDecision>;
-};
-
-export type ListTeamDecisionsResponse =
-	ListTeamDecisionsResponses[keyof ListTeamDecisionsResponses];
-
-export type RecordTeamDecisionData = {
-	body: RecordTeamDecisionRequest;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		teamProjectId: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/team-projects/{teamProjectId}/decisions";
-};
-
-export type RecordTeamDecisionErrors = {
-	/**
-	 * The state or the note is not valid
-	 */
-	400: ProblemDetail;
-	/**
-	 * No team project, problem or decision that you may act on: the team mentor is off, your account is not active, you are not a current member, or the problem or decision is not your team's
-	 */
-	404: ProblemDetail;
-	/**
-	 * The decision about this problem changed since you saw it (problem type changed-since-shown), or another change is in progress. Read the decisions again
-	 */
-	409: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type RecordTeamDecisionError = RecordTeamDecisionErrors[keyof RecordTeamDecisionErrors];
-
-export type RecordTeamDecisionResponses = {
-	/**
-	 * The decision, as the team reads it now
-	 */
-	201: TeamDecision;
-};
-
-export type RecordTeamDecisionResponse =
-	RecordTeamDecisionResponses[keyof RecordTeamDecisionResponses];
 
 export type ListTeamReviewsData = {
 	body?: never;

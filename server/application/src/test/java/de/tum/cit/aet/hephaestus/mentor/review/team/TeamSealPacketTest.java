@@ -10,8 +10,6 @@ import de.tum.cit.aet.hephaestus.mentor.context.ContextPacket;
 import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealPacket.Input;
 import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealPacket.Source;
 import de.tum.cit.aet.hephaestus.mentor.spi.BasisKind;
-import de.tum.cit.aet.hephaestus.mentor.spi.TeamDecisionReads;
-import de.tum.cit.aet.hephaestus.mentor.spi.TeamGuidanceReads;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads.PreviousTeamReview;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads.SealedTeamResult;
@@ -19,7 +17,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -45,7 +42,7 @@ class TeamSealPacketTest {
         var notMet = result(3, ResultOutcome.NOT_MET, "The route has no fallback", v2, sealed);
         var met = result(4, ResultOutcome.MET, "The labels are clear", v2, sealed.plusSeconds(5));
 
-        var packet = TeamSealPacket.of(mapper, input(List.of(notMet, met), null, List.of()));
+        var packet = TeamSealPacket.of(mapper, input(List.of(notMet, met), null));
 
         assertThat(packet.sources())
                 .extracting(Source::kind)
@@ -67,7 +64,7 @@ class TeamSealPacketTest {
         var notMet = result(3, ResultOutcome.NOT_MET, "The route has no fallback", v2, sealed);
         var previous = previous(result(3, ResultOutcome.NOT_MET, "The route is unclear", UUID.randomUUID(), START));
 
-        var packet = TeamSealPacket.of(mapper, input(List.of(notMet), previous, List.of()));
+        var packet = TeamSealPacket.of(mapper, input(List.of(notMet), previous));
         var assembled = ContextPacket.assemble(mapper, packet.items(), 16_000, String::length);
 
         assertThat(assembled).isInstanceOfSatisfying(ContextPacket.Ready.class, ready -> {
@@ -84,7 +81,7 @@ class TeamSealPacketTest {
                 .containsExactly(review.toString());
     }
 
-    /** 0a: the earlier version is a source, so ending it redacts the post as it stales the guidance. */
+    /** Ending the earlier version redacts feedback that rests on it. */
     @Test
     void shouldRestOnThePreviousReviewItsVersionAndItsRows() {
         UUID v1 = UUID.randomUUID();
@@ -92,7 +89,7 @@ class TeamSealPacketTest {
         var previous = new PreviousTeamReview(UUID.randomUUID(), START.plusSeconds(10), List.of(earlier));
 
         var now = current();
-        var packet = TeamSealPacket.of(mapper, input(List.of(now), previous, List.of()));
+        var packet = TeamSealPacket.of(mapper, input(List.of(now), previous));
 
         assertThat(packet.idsOf(BasisKind.REVIEW)).containsExactly(review, previous.reviewId());
         assertThat(packet.idsOf(BasisKind.VERSION)).containsExactly(v2, v1);
@@ -115,10 +112,9 @@ class TeamSealPacketTest {
         UUID v1 = UUID.randomUUID();
         var earlier = result(3, ResultOutcome.NOT_MET, "The route is unclear", v1, START.plusSeconds(30));
         var previous = new PreviousTeamReview(UUID.randomUUID(), START.plusSeconds(10), List.of(earlier));
-        var decision = decision(UUID.randomUUID());
         var now = current();
-        var packet = TeamSealPacket.of(mapper, input(List.of(now), previous, List.of(decision)));
-        var dropped = Set.of(earlier.result().id().toString(), decision.id().toString());
+        var packet = TeamSealPacket.of(mapper, input(List.of(now), previous));
+        var dropped = Set.of(earlier.result().id().toString());
         var ready = new ContextPacket.Ready(
                 "{}",
                 packet.items().stream()
@@ -134,10 +130,8 @@ class TeamSealPacketTest {
         assertThat(read.idsOf(BasisKind.VERSION)).containsExactly(v2);
         assertThat(read.idsOf(BasisKind.PROBLEM))
                 .containsExactly(now.result().problems().getFirst().id());
-        assertThat(read.idsOf(BasisKind.DECISION)).isEmpty();
         assertThat(read.citable()).containsExactly(now.result().id());
-        assertThat(read.usable()).isEmpty();
-        assertThat(read.decisions()).containsExactly(decision);
+        assertThat(read.idsOf(BasisKind.ADVICE)).isEmpty();
     }
 
     /** A later review can reuse an earlier result: the one source stays the current review's. */
@@ -146,7 +140,7 @@ class TeamSealPacketTest {
         var shared = result(3, ResultOutcome.NOT_MET, "The route has no fallback", v2, sealed);
         var previous = new PreviousTeamReview(UUID.randomUUID(), START, List.of(shared));
 
-        var packet = TeamSealPacket.of(mapper, input(List.of(shared), previous, List.of()));
+        var packet = TeamSealPacket.of(mapper, input(List.of(shared), previous));
 
         assertThat(packet.sources())
                 .filteredOn(source -> source.id().equals(shared.result().id()))
@@ -159,104 +153,6 @@ class TeamSealPacketTest {
                 .satisfies(read -> assertThat(read.earlier()).isFalse());
     }
 
-    /** RV3-N1: a decision enters with its practice, problem, state and note, and never with who decided. */
-    @Test
-    void shouldReadCurrentDecisionsAsCommitments() {
-        var decision = new TeamDecisionReads.Head(
-                UUID.randomUUID(),
-                UUID.randomUUID(),
-                3,
-                "route-fallback",
-                UUID.randomUUID(),
-                TeamDecisionReads.State.OPEN,
-                "We will check the route first.",
-                START.minus(Duration.ofDays(30)));
-
-        var packet = TeamSealPacket.of(mapper, input(List.of(current()), null, List.of(decision)));
-
-        assertThat(packet.sources())
-                .filteredOn(source -> source.kind() == BasisKind.DECISION)
-                .singleElement()
-                .extracting(Source::id)
-                .isEqualTo(decision.id());
-        assertThat(packet.items())
-                .filteredOn(item -> item.section() == ContextPacket.Section.COMMITMENTS)
-                .singleElement()
-                .satisfies(item -> assertThat(mapper.readTree(item.text()).propertyNames())
-                        .containsExactlyInAnyOrder("decision", "practice", "problem", "state", "note"));
-    }
-
-    /** TEAM-PROOF A4: a decision on a version that ended stands, but is neither read nor a source. */
-    @Test
-    void shouldKeepADecisionOnAnEndedVersionButNeitherReadNorRestOnIt() {
-        UUID ended = UUID.randomUUID();
-        var onEnded = decision(ended);
-        var standing = decision(UUID.randomUUID());
-
-        var packet = TeamSealPacket.of(
-                mapper,
-                new Input(
-                        WORKSPACE,
-                        TEAM,
-                        review,
-                        sealed,
-                        List.of(current()),
-                        null,
-                        List.of(onEnded, standing),
-                        Set.of(ended),
-                        List.of(),
-                        new TeamSealReply.MemberNames(Set.of(), Set.of())));
-
-        assertThat(packet.decisions()).containsExactly(onEnded, standing);
-        assertThat(packet.usable()).containsExactly(standing);
-        assertThat(packet.idsOf(BasisKind.DECISION)).containsExactly(standing.id());
-        assertThat(packet.items())
-                .noneMatch(item -> item.ref().id().equals(onEnded.id().toString()));
-    }
-
-    /**
-     * V35 (Felix 12-07, no join cutoff): current guidance enters whatever its age, and the post rests on each revision
-     * as an ADVICE source, so a revision that goes or loses its text redacts the post. The read already left out a
-     * revision whose cited version ended.
-     */
-    @Test
-    void shouldReadTheTeamsCurrentGuidanceWhateverItsAgeAsAdviceSources() {
-        var old = new TeamGuidanceReads.TeamGuidanceSince(
-                UUID.randomUUID(),
-                UUID.randomUUID(),
-                3,
-                "Plan each route twice.",
-                Instant.parse("2025-01-01T00:00:00Z"),
-                Instant.parse("2025-01-01T00:00:00Z"));
-
-        var packet = TeamSealPacket.of(
-                mapper,
-                new Input(
-                        WORKSPACE,
-                        TEAM,
-                        review,
-                        sealed,
-                        List.of(current()),
-                        null,
-                        List.of(),
-                        Set.of(),
-                        List.of(old),
-                        new TeamSealReply.MemberNames(Set.of(), Set.of())));
-
-        assertThat(packet.sources())
-                .filteredOn(source -> source.kind() == BasisKind.ADVICE)
-                .extracting(Source::id)
-                .containsExactly(old.revisionId());
-        assertThat(packet.items())
-                .filteredOn(item -> item.ref().id().equals(old.revisionId().toString()))
-                .singleElement()
-                .satisfies(item -> {
-                    assertThat(item.section()).isEqualTo(ContextPacket.Section.COMMITMENTS);
-                    assertThat(item.text()).contains("Plan each route twice.");
-                });
-        assertThat(packet.citable()).doesNotContain(old.revisionId());
-    }
-
     /**
      * Must include (12-08): a review too large for the budget posts what fits. The cause names what was left out, and
      * the post rests on it too, so a redaction of a left-out observation still reaches the post. It is not citable.
@@ -266,7 +162,7 @@ class TeamSealPacketTest {
         var rows = new ArrayList<SealedTeamResult>();
         for (int practice = 1; practice <= 14; practice++) rows.add(TeamPacketFixtures.wordy(practice, v2, sealed));
 
-        var fit = TeamSealPacket.fit(mapper, input(rows, null, List.of()), List.of());
+        var fit = TeamSealPacket.fit(mapper, input(rows, null));
 
         assertThat(fit).isInstanceOfSatisfying(TeamSealPacket.Fitted.class, fitted -> {
             var shown = fitted.packet().citable();
@@ -293,62 +189,6 @@ class TeamSealPacketTest {
         });
     }
 
-    /**
-     * The model can choose only among the problems that the cause names: those that leave a choice and that no earlier
-     * choice point of the item already offered. It cannot see the item's earlier choice points otherwise.
-     */
-    @Test
-    void shouldNameTheChoiceCandidatesInTheCause() {
-        var open = result(3, ResultOutcome.NOT_MET, "The route has no fallback", v2, sealed);
-        var prompted = result(4, ResultOutcome.NOT_MET, "The labels are unclear", v2, sealed);
-        var promptedProblem = prompted.result().problems().getFirst().id();
-        var earlier = List.of(new TeamChoices.Earlier(
-                4, Objects.requireNonNull(prompted.problemIdentities().get(promptedProblem))));
-
-        var fit = TeamSealPacket.fit(mapper, input(List.of(open, prompted), null, List.of()), earlier);
-
-        assertThat(fit).isInstanceOfSatisfying(TeamSealPacket.Fitted.class, fitted -> {
-            var openProblem = open.result().problems().getFirst().id();
-            assertThat(fitted.candidates())
-                    .extracting(TeamChoices.Candidate::problemId)
-                    .containsExactly(openProblem);
-            var cause = mapper.readTree(mapper.readTree(fitted.ready().payload())
-                    .path("CAUSE")
-                    .path(0)
-                    .path("text")
-                    .asString());
-            assertThat(cause.path("choiceProblems").size()).isEqualTo(1);
-            assertThat(cause.path("choiceProblems").path(0).asString()).isEqualTo(openProblem.toString());
-            assertThat(cause.has("notShown")).isFalse();
-        });
-    }
-
-    /** The cause offers a bounded number of problems, so it cannot grow past its section when many leave a choice. */
-    @Test
-    void shouldOfferAtMostTheMostChoiceProblemsInTheCause() {
-        var rows = new ArrayList<SealedTeamResult>();
-        for (int practice = 1; practice <= 2 * TeamSealPacket.MAX_CHOICE_PROBLEMS; practice++) {
-            rows.add(result(practice, ResultOutcome.NOT_MET, "Open " + practice, v2, sealed));
-        }
-
-        var fit = TeamSealPacket.fit(mapper, input(rows, null, List.of()), List.of());
-
-        assertThat(fit).isInstanceOfSatisfying(TeamSealPacket.Fitted.class, fitted -> {
-            assertThat(fitted.candidates())
-                    .hasSize(TeamSealPacket.MAX_CHOICE_PROBLEMS)
-                    .extracting(TeamChoices.Candidate::problemId)
-                    .isSubsetOf(rows.stream()
-                            .map(row -> row.result().problems().getFirst().id())
-                            .toList());
-            var cause = mapper.readTree(mapper.readTree(fitted.ready().payload())
-                    .path("CAUSE")
-                    .path(0)
-                    .path("text")
-                    .asString());
-            assertThat(cause.path("choiceProblems").size()).isEqualTo(TeamSealPacket.MAX_CHOICE_PROBLEMS);
-        });
-    }
-
     /** A summary is cut by code points, so a character outside the basic plane is never split in two. */
     @Test
     void shouldCutALeftOutSummaryWithoutSplittingACharacter() {
@@ -371,7 +211,7 @@ class TeamSealPacketTest {
                 "Wider impact × Use: (empty)");
         var met = citing(result(4, ResultOutcome.MET, "The cost is named", v2, sealed), connector);
 
-        var packet = TeamSealPacket.of(mapper, input(List.of(notMet, met), null, List.of()));
+        var packet = TeamSealPacket.of(mapper, input(List.of(notMet, met), null));
 
         assertThat(quoted(packet, notMet, "/problems/0/places"))
                 .containsExactly("Sticky note: Kiosk staff refill cups", "Wider impact × Use: (empty)");
@@ -385,19 +225,17 @@ class TeamSealPacketTest {
         var row = citing(current(), "Owner: Alice", "Score per lead", "ask alice42", cutToAGrade, "fewer calls");
         var names = new TeamSealReply.MemberNames(Set.of("Alice Smith"), Set.of("alice42"));
 
-        var packet = TeamSealPacket.of(
-                mapper,
-                new Input(WORKSPACE, TEAM, review, sealed, List.of(row), null, List.of(), Set.of(), List.of(), names));
+        var packet = TeamSealPacket.of(mapper, new Input(WORKSPACE, TEAM, review, sealed, List.of(row), null, names));
 
         assertThat(quoted(packet, row, "/problems/0/places")).containsExactly("fewer calls");
     }
 
-    /** The model writes the name; a change of the guidance needs the number, so both stand beside each other. */
+    /** The model writes the name; the number still tells two practices with one name apart. */
     @Test
     void shouldNameThePracticeOfAnObservationBesideItsNumber() {
         var row = named(current(), "Plan a fallback");
 
-        var packet = TeamSealPacket.of(mapper, input(List.of(row), null, List.of()));
+        var packet = TeamSealPacket.of(mapper, input(List.of(row), null));
 
         var observation = observation(packet, row);
         assertThat(observation.path("practice").asLong()).isEqualTo(3);
@@ -409,7 +247,7 @@ class TeamSealPacketTest {
     void shouldLeaveOutAPracticeNameThatTheReplyCheckWouldRefuse() {
         var row = named(current(), "Rank your risks");
 
-        var packet = TeamSealPacket.of(mapper, input(List.of(row), null, List.of()));
+        var packet = TeamSealPacket.of(mapper, input(List.of(row), null));
 
         var observation = observation(packet, row);
         assertThat(observation.path("practice").asLong()).isEqualTo(3);
@@ -424,7 +262,7 @@ class TeamSealPacketTest {
             rows.add(named(TeamPacketFixtures.wordy(practice, v2, sealed), "n".repeat(128)));
         }
 
-        var fit = TeamSealPacket.fit(mapper, input(rows, null, List.of()), List.of());
+        var fit = TeamSealPacket.fit(mapper, input(rows, null));
 
         assertThat(fit).isInstanceOfSatisfying(TeamSealPacket.Fitted.class, fitted -> {
             var cause = mapper.readTree(mapper.readTree(fitted.ready().payload())
@@ -449,7 +287,7 @@ class TeamSealPacketTest {
             rows.add(citing(TeamPacketFixtures.wordy(practice, v2, sealed), quotes));
         }
 
-        var fit = TeamSealPacket.fit(mapper, input(rows, null, List.of()), List.of());
+        var fit = TeamSealPacket.fit(mapper, input(rows, null));
 
         assertThat(fit).isInstanceOfSatisfying(TeamSealPacket.Fitted.class, fitted -> {
             assertThat(fitted.packet().citable()).hasSize(rows.size());
@@ -464,8 +302,7 @@ class TeamSealPacketTest {
     void shouldBeTooLargeWhenNotOneObservationFits() {
         var huge = TeamPacketFixtures.wordy(3, v2, sealed, "e".repeat(20_000));
 
-        assertThat(TeamSealPacket.fit(mapper, input(List.of(huge), null, List.of()), List.of()))
-                .isInstanceOf(TeamSealPacket.TooLarge.class);
+        assertThat(TeamSealPacket.fit(mapper, input(List.of(huge), null))).isInstanceOf(TeamSealPacket.TooLarge.class);
     }
 
     /** Opus 1: a review of real size fits its pinned evidence, counted in tokens, not characters. */
@@ -482,9 +319,6 @@ class TeamSealPacketTest {
                         sealed,
                         List.of(first, second),
                         null,
-                        List.of(),
-                        Set.of(),
-                        List.of(),
                         new TeamSealReply.MemberNames(Set.of(), Set.of())));
 
         assertThat(ContextPacket.assemble(
@@ -520,18 +354,6 @@ class TeamSealPacketTest {
         return mapper.readTree(item.text());
     }
 
-    private static TeamDecisionReads.Head decision(UUID versionId) {
-        return new TeamDecisionReads.Head(
-                UUID.randomUUID(),
-                UUID.randomUUID(),
-                3,
-                "route-fallback",
-                versionId,
-                TeamDecisionReads.State.OPEN,
-                "We will check the route first.",
-                START);
-    }
-
     private SealedTeamResult current() {
         return result(3, ResultOutcome.NOT_MET, "The route has no fallback", v2, sealed);
     }
@@ -540,20 +362,8 @@ class TeamSealPacketTest {
         return new PreviousTeamReview(UUID.randomUUID(), row.recordedAt(), List.of(row));
     }
 
-    private Input input(
-            List<SealedTeamResult> results,
-            @Nullable PreviousTeamReview previous,
-            List<TeamDecisionReads.Head> decisions) {
+    private Input input(List<SealedTeamResult> results, @Nullable PreviousTeamReview previous) {
         return new Input(
-                WORKSPACE,
-                TEAM,
-                review,
-                sealed,
-                results,
-                previous,
-                decisions,
-                Set.of(),
-                List.of(),
-                new TeamSealReply.MemberNames(Set.of(), Set.of()));
+                WORKSPACE, TEAM, review, sealed, results, previous, new TeamSealReply.MemberNames(Set.of(), Set.of()));
     }
 }

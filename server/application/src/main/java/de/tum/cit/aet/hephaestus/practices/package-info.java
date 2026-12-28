@@ -27,7 +27,6 @@
             "workspaces::context",
             "workspaces::events",
             "workspaces::spi",
-            "workspaces::team-redaction",
         })
 @org.jspecify.annotations.NullMarked
 package de.tum.cit.aet.hephaestus.practices;

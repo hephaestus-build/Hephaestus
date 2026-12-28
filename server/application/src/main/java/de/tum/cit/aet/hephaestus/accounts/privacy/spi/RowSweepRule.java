@@ -37,8 +37,8 @@ public enum RowSweepRule {
     ACCOUNT_ABSORB(true),
 
     /**
-     * #5090: expires an account's ready exports when an erasure, an edit, a withdrawal, a delete or a new personal goal
-     * changes one of their sources. The triggers on {@code conversation_entry}, {@code team_message}, {@code feedback},
+     * #5090: expires an account's ready exports when an erasure, an edit, a delete or a new personal goal
+     * changes one of their sources. The triggers on {@code conversation_entry}, {@code feedback},
      * {@code feedback_copy}, {@code feedback_response}, {@code feedback_decision}, {@code personal_goal} and
      * {@code captured_version} call it; it takes the account's export fence shared. Changes {@code account_export}.
      */

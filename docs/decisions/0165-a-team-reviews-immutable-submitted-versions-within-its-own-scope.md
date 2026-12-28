@@ -49,7 +49,7 @@ Practice Review already measures a pinned version of an item and verifies each c
 5. **The server derives every anchor.** An anchor names a version, a snapshot and an element of it. The server derives the element from verified cited text. An observation can cite several anchors. The server verifies each citation on its own. Each citation stays within one element. An anchor resolves only in its own version. Nothing matches elements across versions.
 6. **Missing evidence stays missing.** The version records what the capture left out. A practice that cannot read a required source as it declares is withheld with that reason. It records no observation (ADR 0090 decision 6). A claim that something is absent needs that source captured whole. A criterion can need evidence that no source holds. It then ends as **Could not determine**. No gap ends as **Not met**. A claim about visual qualities needs verified visual evidence. Until such evidence exists, the review says that it cannot verify visual criteria.
 7. **Team observations belong to the team.** They create no person's observation, standing or score (ADR 0162 decision 4, ADR 0125). They reach no practice page and no shared source. They reach no staff view unless this ADR or a later one names it. `Readers` gains a project team kind (ADR 0127).
-8. **Only a team member records a decision** on a problem: open, acted on or dismissed. A new decision supersedes an old one.
+8. **Members ask questions in their own conversations.** A team review shows results only.
 9. **Every store has its reverse.** Withdrawal of a version deletes its content. Deletion and erasure paths ship before the first write.
 10. **A named review setup chooses what Practice Review measures.** It selects existing practices of one item kind. It names required and optional evidence slots, and the team projects that can use it. A review keeps a copy of its setup. A request through a setup reviews only the setup's practices that Hephaestus reviews at that time. A practice that an admin stopped stays in the setup. The compiled definitions and the captured sources decide eligibility. No adapter selects practices, and no model guesses a kind. A rationale never satisfies evidence about the work.
 11. **The seal chooses the presentation once.** Nothing reads it again as a choice. `OBSERVATIONS` shows the sealed observations and their next steps, labeled as observations. No composer runs.
@@ -60,7 +60,7 @@ Practice Review already measures a pinned version of an item and verifies each c
     | --- | --- | --- | --- |
     | Capture | `integration.submission`, and one package for each tool | the typed immutable version, its elements and anchors, normalization, the source authority check | practices, applicability, observations, team policy |
     | Practice Review | `practices`, with runs hosted by `agent` | practice versions, review setups, applicability, execution, sealed observations, coverage, the presentation | tool types, membership |
-    | Project | `project` | teams, membership, team decisions, the receiving-team authority | capture, observations |
+    | Project | `project` | teams, membership, the receiving-team authority | capture, observations |
     | Mentor | `mentor` | composition over sealed observations under the permitted scope, or silence | evidence, observations, membership |
     | Hosts and the web app | | the same authorized read | state of their own |
 
@@ -122,7 +122,7 @@ Or teams need evidence that a text citation cannot carry.
 ## Update — 2026-11-27: the team experience is a Team Mentor
 
 The maintainer decided that January 2027 delivers a Team Mentor.
-A team does not only read observations: the mentor of [ADR 0160](0160-a-sealed-review-hands-off-to-the-mentor.md) words guidance over them, under the team scope of [ADR 0162](0162-a-team-owns-its-growth-record-in-its-workspace.md).
+A team does not only read observations: the mentor of [ADR 0160](0160-a-sealed-review-hands-off-to-the-mentor.md) writes feedback about them, under the team scope of [ADR 0162](0162-a-team-owns-its-growth-record-in-its-workspace.md).
 This update replaces decisions 11 and 12, and the second, fourth and fifth points under What this does not decide.
 Decisions 1 to 10 and 13 stay.
 
@@ -139,27 +139,23 @@ Decisions 1 to 10 and 13 stay.
 - An answer that cites an observation also lists it under **What Hephaestus used**.
 - `TEAM` is a new producer value beside those of ADR 0160 decision 1. A review of a person's work keeps the values of that decision.
 
-**Decision 12: one composition pipeline words team guidance.** The mentor's review handler of ADR 0160 alone orders and words guidance over sealed observations. Its scope is typed: an account, or a team project in a workspace. There is no second composer, and no host owns a review, a chat or state.
+**Decision 12.** The mentor composes team feedback from sealed observations. The owner is a team project in a workspace.
 
 - A `TEAM` seal writes one `REVIEW_SEALED` event under the team's key. Retries, delivery keys and readback follow ADR 0160 and [ADR 0151](0151-each-external-write-has-one-delivery-key-and-is-read-back-never-retried-blindly.md).
 - Practice Review still owns applicability, coverage, observations and the seal. The composer creates no evidence and changes no result.
-- The composer reads the item's sealed rows, its earlier review, the team place and the team's current decisions and guidance. It never reads a personal record.
-- Every post to the team place may draw on the team's discussion and its earlier reviews. The join dates of the members do not limit this (ADR 0167 decision 3). This includes each answer to a member's question.
-- Some history is closed to a current member, such as a withdrawn version. It never appears in an answer, a citation, a rollup or a search. It also never appears in a notification.
-- Every current member reads the current decisions and guidance, whatever their join date.
-- It writes team guidance and the team place only. It writes no work comment, contact or Slack message.
-- Team guidance takes the `TEAM` audience that ADR 0160 reserves. Current members of that team read it (ADR 0162 decision 4). The workspace's staff also read it (ADR 0167 decision 3).
-- Each read checks current team membership or the staff role. Each send and model load checks current team membership. Anyone else gets the same refusal as for a missing record.
+- The composer reads the sealed observations. It uses no earlier team feedback.
+- It writes feedback to the team review. It sends no work comment, contact or Slack message.
+- Only current members can read the feedback. They can read reviews from before they joined.
+- A member cannot read feedback that depends on unavailable work.
 - The reader sees what Hephaestus used ([ADR 0157](0157-the-mentor-core-keeps-what-the-person-saves-and-each-answer-shows-what-it-used.md) decision 8).
 
 ### The team place
 
 - Each team project has one mentoring place in the app, with one thread for each of its reviews.
 - The team threads, messages and their SPI live in the `conversation` module, beside the personal conversation. `TeamThreadSequence` is part of that SPI.
-- `project` keeps membership and `team_decision`. The mentor writes through the port of the `conversation` module.
-- A member asks under their own identity. The question enters the mentor's intake with the team as owner and the member as requester.
-- An answer cites an observation with its anchor and proposes an option. After a new review, it revisits a recorded decision.
-- The mentor can propose a decision. Only a member records one, by an explicit act (decision 8).
+- `project` keeps membership. The mentor writes through the port of the `conversation` module.
+- A member can ask about a review in their own conversation. Their AI choice applies.
+- The upgrade deletes earlier questions, answers, decisions and guidance, and the team feedback that rests on one of them ([#7601](https://github.com/hephaestus-build/Hephaestus/issues/7601)).
 - The place gives no grade or score and assigns no person. It never claims that the group agreed because one person acted.
 - A person can bring authorized team evidence into their personal conversation by reference. The server checks access at each load.
 - Nothing personal moves into the team place.
@@ -168,18 +164,15 @@ These rows now apply in the table of decision 13:
 
 | Context | Module | Owns | Never owns |
 | --- | --- | --- | --- |
-| Conversation | `conversation` | the team threads, messages and their SPI, beside the personal conversation | evidence, observations, membership, team decisions, composition |
-| Project | `project` | teams, membership, `team_decision`, the receiving-team authority | capture, observations, team threads and messages |
+| Conversation | `conversation` | the team threads, messages and their SPI, beside the personal conversation | evidence, observations, membership, composition |
+| Project | `project` | teams, membership, the receiving-team authority | capture, observations, team threads and messages |
 | Mentor | `mentor` | composition over sealed observations under the permitted scope, or silence. It writes through the port of the `conversation` module | evidence, observations, membership, team threads and messages |
 
 ### Withdrawal and erasure
 
-- Withdrawal of a version also hides the guidance and replies that cite it, and marks them stale. No later composition reads them.
-- Erasure of a member empties their messages and removes their name from them. Each empty message keeps its place in the thread.
-- The versions that the member submitted stay with the team, without their name or notes. The mentor's replies and guidance that quote the member's messages are redacted.
-- A message that another member wrote stays, also if it quotes the erased member.
-- A decision that an erased member recorded stays without their name.
-- A member who leaves a team loses access at once. Their messages stay under their name until an erasure empties them. The versions that they submitted stay with the team.
+- Withdrawal of a version also hides the feedback that cites it, and marks it stale. No later composition reads them.
+- The versions that the member submitted stay with the team, without their name or notes.
+- A member who leaves a team loses access at once. The versions that they submitted stay with the team.
 - Each new store ships in three releases: tables and deleters, then erasure registration, then the first writer.
 
 ### Open until the maintainer and the course owner decide
@@ -208,11 +201,10 @@ Not enforced yet. Before the team mentor is enabled, tests must add these checks
 - A canary personal goal and message reach neither the team place nor a team composer request.
 - After a member leaves, their next personal load returns no team evidence.
 - A retried seal gives one team revision.
-- Withdrawal hides the guidance and replies that cite the version.
 - In a workspace without the course rule, a requested team review ends with `TEAM_AI_NOT_PERMITTED` and reaches no model.
 - After an erasure, the team reads the member's submitted versions without the member's name or notes.
 - After a member leaves, the team still reads the versions that the member submitted.
-- Another current member withdraws a version. The version and its feedback are hidden at once, and the cleanup deletes them. The decision stays.
+- Another current member withdraws a version. The version and its feedback are hidden at once, and the cleanup deletes them.
 - No team step writes to Slack.
 
 ## Amendment of 2026-12-07: only current team members read team work
@@ -220,7 +212,7 @@ Not enforced yet. Before the team mentor is enabled, tests must add these checks
 **Status of this amendment:** Accepted (Felix, 2026-12-07, voice). The rest of this ADR stays proposed.
 [ADR 0167](0167-a-project-has-one-reviews-workflow.md), amendment of 2026-12-07, owns the read rule. This amendment applies it to this ADR.
 
-- **Readers.** The current members of a team project read its shared work: its versions, reviews, feedback, decisions, discussion and guidance.
+- **Readers.** The current members of a team project read its shared work: its versions, reviews and feedback.
   Each cited source must still allow the read. The date of a join does not limit the read.
 - **Coaches.** A coach who belongs to the team is a member. A workspace admin who is a member reads as a member.
 - **A workspace admin outside the team reads no team content.** The admin sets up the team and sees the run status of its reviews, with no content.
@@ -298,3 +290,11 @@ The rules for team work do not change.
 - `TeamReviewResultReadersIntegrationTest.shouldCountAPrivateReviewInNoStandingTrendActivityFigureOrResearchExport` covers rule 4.
 - `ReviewModelBindingsAdapterTest` covers the model choice, and that the model choice for team reviews stays the same.
 - `CapturedWorkExpirySweeperIntegrationTest` and `EndedVersionResultSweeperIntegrationTest` cover the end by age.
+
+## Update — 2026-12-27: a partial capture holds back no claim
+
+**Status of this update:** Accepted (coordinator, 2026-12-27).
+
+Decision 6 no longer requires a source captured whole for a claim that something is absent.
+A line beside the observation says what was not read.
+[ADR 0178](0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md#update--2026-12-27-a-partial-capture-holds-back-no-claim) has the decision.

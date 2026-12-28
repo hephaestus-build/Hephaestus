@@ -389,7 +389,6 @@ public class MentorAttempts implements PersonalAttemptLeases {
         @Nullable End refused = authority(rules, request, attempt);
         if (refused != null) return refused;
         boolean read = outcome instanceof Outcome.Answered
-                || outcome instanceof Outcome.TeamAnswered
                 || outcome instanceof Outcome.Reviewed
                 || outcome instanceof Outcome.TeamReviewed;
         if (read && !rules.basisCurrent(request, attempt, outcome))
@@ -487,7 +486,7 @@ public class MentorAttempts implements PersonalAttemptLeases {
 
         static End of(Outcome outcome) {
             return switch (outcome) {
-                case Outcome.Answered _, Outcome.TeamAnswered _ ->
+                case Outcome.Answered _ ->
                     new End(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED, null);
                 // A team's seal post ends its request as any review decision does; its writes are the team commit's.
                 case Outcome.Reviewed _, Outcome.TeamReviewed _ ->

@@ -66,7 +66,6 @@ de.tum.cit.aet.hephaestus.workspaces.resource.ResourceReaders is a part of an en
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository is a repository
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRepository is a repository
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRepository is a repository
-de.tum.cit.aet.hephaestus.mentor.conversation.TeamMessageExportRepository is a repository
 de.tum.cit.aet.hephaestus.reviews.result.ProblemRepository is a repository
 de.tum.cit.aet.hephaestus.reviews.result.ResultRepository is a repository
 de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository is a repository
@@ -213,7 +212,6 @@ de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnContextStore is a 
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnProgress is a Spring bean
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService is a Spring bean
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnWaits is a Spring bean
-de.tum.cit.aet.hephaestus.mentor.conversation.TeamQuestionWithdrawals is a Spring bean
 de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationAdmission is a Spring bean
 de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationReceiptAnswers is a Spring bean
 de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion is a Spring bean

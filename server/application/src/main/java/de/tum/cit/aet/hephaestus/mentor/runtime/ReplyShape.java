@@ -1,13 +1,9 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
-/**
- * Where a team mentor's reply breaks the shape of its tool, and how. It refines a refusal of the whole reply or of one
- * revisit, a dropped choice and a left-out guidance change by one vocabulary. A closed code for the log and the metrics: it names a schema
- * path and a rule, never the reply's text, a key that the model chose or an id.
- */
+/** The schema path and rule of an invalid team reply. The code contains no text or keys from the model. */
 public record ReplyShape(Path path, Rule rule) {
 
-    /** The path and the rule as a log writes them, such as {@code guidance[].text:WRONG_TYPE}. */
+    /** The path and the rule as a log writes them, such as {@code body:WRONG_TYPE}. */
     public String code() {
         return path.dotted() + ":" + rule.name();
     }
@@ -16,10 +12,7 @@ public record ReplyShape(Path path, Rule rule) {
     public enum Part {
         REPLY("reply"),
         BODY("body"),
-        CITATIONS("citations"),
-        CHOICE("choice"),
-        REVISITS("revisits"),
-        GUIDANCE("guidance");
+        CITATIONS("citations");
 
         private final String label;
 
@@ -40,27 +33,7 @@ public record ReplyShape(Path path, Rule rule) {
         /** The reply itself, also when it is no JSON. */
         REPLY("reply", Part.REPLY),
         BODY("body", Part.BODY),
-        CITATIONS("citations", Part.CITATIONS),
-        CHOICE("choice", Part.CHOICE),
-        CHOICE_PROBLEM("choice.problem", Part.CHOICE),
-        CHOICE_OPTIONS("choice.options", Part.CHOICE),
-        CHOICE_OPTION("choice.options[]", Part.CHOICE),
-        CHOICE_CITATIONS("choice.citations", Part.CHOICE),
-        REVISITS("revisits", Part.REVISITS),
-        REVISIT("revisits[]", Part.REVISITS),
-        REVISIT_DECISION("revisits[].decision", Part.REVISITS),
-        REVISIT_CITATIONS("revisits[].citations", Part.REVISITS),
-        REVISIT_CONCLUSION("revisits[].conclusion", Part.REVISITS),
-        REVISIT_STATEMENT("revisits[].statement", Part.REVISITS),
-        REVISIT_PARTS("revisits[].parts", Part.REVISITS),
-        GUIDANCE("guidance", Part.GUIDANCE),
-        GUIDANCE_ENTRY("guidance[]", Part.GUIDANCE),
-        GUIDANCE_PRACTICE("guidance[].practice", Part.GUIDANCE),
-        GUIDANCE_CHANGE("guidance[].change", Part.GUIDANCE),
-        GUIDANCE_TEXT("guidance[].text", Part.GUIDANCE),
-        GUIDANCE_OBSERVATIONS("guidance[].observations", Part.GUIDANCE),
-        GUIDANCE_DECISIONS("guidance[].decisions", Part.GUIDANCE),
-        GUIDANCE_REASON("guidance[].reason", Part.GUIDANCE);
+        CITATIONS("citations", Part.CITATIONS);
 
         private final String dotted;
         private final Part part;
@@ -83,10 +56,7 @@ public record ReplyShape(Path path, Rule rule) {
     public enum Rule {
         /** The reply does not parse as JSON. */
         NOT_JSON,
-        /**
-         * The object holds a key that the schema does not list. Reported before a missing key, except for the key that
-         * names the entry, a revisit's decision or a guidance change's practice, which is checked first.
-         */
+        /** The object holds a key that the schema does not list. Reported before a missing key. */
         UNKNOWN_KEY,
         /** The object lacks a key that the schema requires. */
         MISSING_KEY,
@@ -97,13 +67,7 @@ public record ReplyShape(Path path, Rule rule) {
          * text that is blank or cannot be stored.
          */
         WRONG_FORM,
-        /** A value that must be one of a fixed set is not one that the check knows. */
-        UNKNOWN_VALUE,
-        /** A count or a length is past its limit, or a number is past the long range. */
-        OUT_OF_RANGE,
-        /** A value that must be unique is given twice. */
-        DUPLICATE,
-        /** The value is present where the rest of the object does not allow it: parts on a conclusion that has none. */
-        NOT_ALLOWED
+        /** A count or a length is past its limit. */
+        OUT_OF_RANGE
     }
 }

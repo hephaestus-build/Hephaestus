@@ -85,14 +85,9 @@ public class MentorTeamAttempts {
      * newer version replaced, unless a lease still holds them.
      *
      * <p>Before it leases a review's attempt, it asks the team AI rule ({@link TeamAiReviewCheck}, as the review job's
-     * claim does), also for a question about that review. While the rule refuses, it leases nothing for that review: the
+     * claim does). While the rule refuses, it leases nothing for that review: the
      * request fails as {@code TEAM_AI_NOT_PERMITTED}, and a review's team sees the fixed line. No model call is prepared
-     * for it. That ending takes the thread, the last lock, so the claim returns after it. The request kind can refuse a
-     * lease the same way ({@link MentorRequestKindRules#refusedBeforeLease}): a question whose review no longer reads
-     * fails before any call. Neither read takes a lock, so no version is held before the owner row or a request.
-     *
-     * <p>A review that still runs leaves its attempt queued until a recheck, with no lease and no claim spent. The team
-     * AI rule is asked only once the review has ended, so a rule that is off while the review runs ends nothing yet.
+     * for it. That ending takes the thread, the last lock, so the claim returns after it. The check takes no lock.
      */
     @Transactional
     public List<TeamAttemptLease> claim(ReviewScope.Team team, WorkClass workClass, int limit, Duration lease) {
@@ -126,13 +121,9 @@ public class MentorTeamAttempts {
                 }
                 continue;
             }
-            MentorRequest.@Nullable EndReason refused = !teamAi.permits(workspace, due.getReview())
-                    ? MentorRequest.EndReason.TEAM_AI_NOT_PERMITTED
-                    : rules == null ? null : rules.refusedBeforeLease(request);
-            if (refused != null) {
+            if (!teamAi.permits(workspace, due.getReview())) {
                 // A review's ending took the thread, the last lock, so the claim returns after it.
-                if (refuseBeforeLease(team, request.getKind(), due.getReview(), due.getRequest(), refused)
-                        && request.getKind() == MentorRequest.Kind.REVIEW) return leases;
+                if (refuseBeforeLease(team, due.getReview(), due.getRequest())) return leases;
                 continue;
             }
             if (attempts.lockLiveRequestOrSkip(workspace, id, due.getRequest(), due.getVersion())
@@ -191,45 +182,6 @@ public class MentorTeamAttempts {
     }
 
     /**
-     * Binds the team and takes its owner row, created with the team's first work and waited for. A member's question
-     * opens under it ({@link MentorIntake#openTeamQuestion}), so a repeat of the question waits for the first one and
-     * then finds its request. The caller holds the workspace. This takes neither the copy fence nor a row of the team.
-     */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public boolean holdOwner(ReviewScope.Team team) {
-        owners.ofTeamJob(team.workspaceId(), team.teamId());
-        var _ = teamOwners.upsert(team.workspaceId(), team.teamId());
-        return attempts.lockOwner(team.workspaceId(), team.teamId()).isPresent();
-    }
-
-    /**
-     * Stops the request that answers the asker's question in the team's discussion, so that no attempt writes an answer
-     * to it. A live attempt ends {@code FENCED}; one that a claim or a renewal holds just now is skipped, and its commit
-     * then finds the request stopped and writes nothing. A request that has ended keeps its state.
-     *
-     * <p>Lock order: the team's owner row, then the request, then its live attempts, skipping a held one. It waits for
-     * no model call: a call holds none of these rows while the provider answers, and a send holds them only until the
-     * request body is handed to the connection. The caller holds the workspace and the asker's account.
-     */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void withdraw(ReviewScope.Team team, UUID message, long asker) {
-        long workspace = team.workspaceId();
-        UUID id = team.teamId();
-        owners.ofTeamJob(workspace, id);
-        if (attempts.lockOwner(workspace, id).isEmpty()) return;
-        UUID request = attempts.questionRequest(workspace, id, message.toString(), asker)
-                .orElse(null);
-        if (request == null || attempts.lockRequest(workspace, id, request).isEmpty()) return;
-        var _ = attempts.endLiveOrSkip(workspace, id, request, MentorAttempt.EndReason.FENCED.name());
-        var _ = attempts.settle(
-                workspace,
-                id,
-                request,
-                MentorRequest.State.STOPPED.name(),
-                MentorRequest.EndReason.SOURCE_DELETED.name());
-    }
-
-    /**
      * The control pass over one team's live requests of one kind (R2 § 2.2), with the personal precedence: a request
      * whose deadline passed expires; one whose current attempt ran out of work time, or out of claims after its lease
      * lapsed, fails. Its attempts end first, and the request settles only once none is left. A review request records
@@ -242,7 +194,7 @@ public class MentorTeamAttempts {
      */
     @Transactional
     public int control(ReviewScope.Team team, MentorRequest.Kind kind, int limit) {
-        if (limit <= 0 || !held(team)) return 0;
+        if (kind != MentorRequest.Kind.REVIEW || limit <= 0 || !held(team)) return 0;
         long workspace = team.workspaceId();
         UUID id = team.teamId();
         if (teamOwners.lockOrSkip(workspace, id).isEmpty()) return 0;
@@ -270,11 +222,9 @@ public class MentorTeamAttempts {
                     ? MentorRequest.State.EXPIRED
                     : MentorRequest.State.FAILED;
             settled += attempts.settle(workspace, id, request, state.name(), reason.name());
-            if (kind == MentorRequest.Kind.REVIEW) {
-                endings.withheldWithoutWaiting(team, review, request, reason);
-                // The post took the thread, the last lock: the team's next ending runs in its own transaction.
-                break;
-            }
+            endings.withheldWithoutWaiting(team, review, request, reason);
+            // The post took the thread, the last lock: the team's next ending runs in its own transaction.
+            break;
         }
         return settled;
     }
@@ -361,7 +311,6 @@ public class MentorTeamAttempts {
         if (read.isEmpty() || !(hold(lease, rested) instanceof TeamReadHold.Held)) return false;
         return switch (rules(MentorRequest.Kind.valueOf(answers.getKind()))) {
             case ReviewKindRules kind -> kind.readCurrent(team, review, read);
-            case TeamQuestionRules kind -> kind.readCurrent(team, answers.getRequest(), review, read);
             case null, default -> false;
         };
     }
@@ -437,9 +386,8 @@ public class MentorTeamAttempts {
      * <p>Lock order: the copy fence shared, the workspace row shared, each current member's write fence by account id,
      * the team's owner row, the reviews the outcome rests on by {@code id::text}, the request, the attempt, the team's
      * members and the team, then what the request kind takes, and the thread last. An answered seal post's kind takes,
-     * in this order: the source versions and then the source results shared in id order, the team redaction lock
-     * shared once before any guidance entry row, each entry row as the guidance writer takes it, the team feedback
-     * row, then the thread.
+     * in this order: the team feedback row, the source versions and then the source results shared in id order, then the
+     * thread.
      */
     @Transactional
     public CommitResult commit(TeamAttemptLease lease, Outcome outcome) {
@@ -479,11 +427,7 @@ public class MentorTeamAttempts {
                     ? null
                     : switch (outcome) {
                         case Outcome.Reviewed(ReviewDecision d) -> d;
-                        // The seal writes the team's guidance before it settles, so the request records what
-                        // became of it.
-                        case Outcome.TeamReviewed reviewed
-                        when rules instanceof ReviewKindRules review -> review.writeGuidance(reviewed);
-                        case Outcome.TeamReviewed(ReviewDecision d, var _, var _) -> d;
+                        case Outcome.TeamReviewed(ReviewDecision d, var _) -> d;
                         default -> null;
                     };
             MentorRequest.@Nullable EndReason reason = end.reason();
@@ -529,7 +473,7 @@ public class MentorTeamAttempts {
     }
 
     /**
-     * A team's settled review request records the team feedback withheld and the fixed line; a question records none.
+     * A team's settled review request records the team feedback withheld and the fixed line.
      */
     private void ending(ReviewScope.Team team, MentorRequest request, Enum<?> code) {
         if (request.getKind() == MentorRequest.Kind.REVIEW)
@@ -578,23 +522,8 @@ public class MentorTeamAttempts {
         if (request == null) return Optional.empty();
         return switch (rules(request.getKind())) {
             case ReviewKindRules review -> review.sealedOfTeam(team, lease.requestId());
-            // A question names the review that its thread discusses, and reads that review's seal.
-            case TeamQuestionRules question -> Optional.ofNullable(question.sealed(request));
             case null, default -> Optional.empty();
         };
-    }
-
-    /**
-     * The question that the leased request answers: the asked review, the asker, the thread and the message. Empty for
-     * a review's request. It binds the team and takes no lock.
-     */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public Optional<TeamQuestionRef> questionOf(TeamAttemptLease lease) {
-        var team = lease.team();
-        owners.ofTeamJob(team.workspaceId(), team.teamId());
-        return rules(MentorRequest.Kind.MESSAGE) instanceof TeamQuestionRules question
-                ? question.questionOf(team, lease.requestId())
-                : Optional.empty();
     }
 
     /**
@@ -656,12 +585,10 @@ public class MentorTeamAttempts {
     }
 
     /**
-     * Fails a request for {@code reason} before any attempt of it is leased, and records a review's ending for the team;
-     * a question has none. False when a row is held, so the next pass tries again; the request is then not settled,
-     * though attempts that were not held may already be ended, as the control pass ends them.
+     * Records the refusal before a lease. A held row leaves the request for the next pass.
      */
-    private boolean refuseBeforeLease(
-            ReviewScope.Team team, MentorRequest.Kind kind, UUID review, UUID request, MentorRequest.EndReason reason) {
+    private boolean refuseBeforeLease(ReviewScope.Team team, UUID review, UUID request) {
+        var reason = MentorRequest.EndReason.TEAM_AI_NOT_PERMITTED;
         long workspace = team.workspaceId();
         UUID id = team.teamId();
         if (!reviews.tryHoldKey(workspace, review)
@@ -670,7 +597,7 @@ public class MentorTeamAttempts {
         var ended = MentorAttempts.End.failed(reason).attempt();
         if (attempts.endLiveOrSkip(workspace, id, request, ended.name()) < live) return false;
         var _ = attempts.settle(workspace, id, request, MentorRequest.State.FAILED.name(), reason.name());
-        if (kind == MentorRequest.Kind.REVIEW) endings.withheldWithoutWaiting(team, review, request, reason);
+        endings.withheldWithoutWaiting(team, review, request, reason);
         return true;
     }
 

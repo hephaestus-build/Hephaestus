@@ -178,6 +178,10 @@ export type HostPrivateCitation = {
  */
 export type HostPrivateObservation = {
 	citations: Array<HostPrivateCitation>;
+	/**
+	 * What the review did not read, as a host shows it. Absent when Hephaestus knows of nothing that it left out, or when the summary is absent.
+	 */
+	notReadText?: string;
 	observationId: string;
 	outcome: HostReviewOutcome;
 	outcomeText: string;
@@ -277,6 +281,10 @@ export type HostReview = {
  */
 export type HostReviewObservation = {
 	citations: Array<HostObservationCitation>;
+	/**
+	 * What the review did not read, as a host shows it. Absent when Hephaestus knows of nothing that it left out, or when the summary is absent.
+	 */
+	notReadText?: string;
 	observationId: string;
 	outcome: HostReviewOutcome;
 	outcomeText: string;

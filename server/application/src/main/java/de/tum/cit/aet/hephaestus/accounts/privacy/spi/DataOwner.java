@@ -50,7 +50,6 @@ public interface DataOwner {
         NOTIFICATION_PREFERENCES,
         PASSKEYS,
         CONVERSATION_MESSAGES,
-        TEAM_MESSAGES,
         FEEDBACK_RECEIVED,
         FEEDBACK_RESPONSES,
         PERSONAL_GOAL,

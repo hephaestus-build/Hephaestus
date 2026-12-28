@@ -57,7 +57,6 @@ class TeamMembershipLockIntegrationTest extends BaseIntegrationTest {
     private MembershipService memberships;
 
     private Workspace course;
-    private long practice;
     private long workspace;
     private long student;
     private long classmate;
@@ -68,7 +67,6 @@ class TeamMembershipLockIntegrationTest extends BaseIntegrationTest {
         databaseTestUtils.cleanDatabase();
         var scenario = data.scenario();
         course = scenario.workspace();
-        practice = Objects.requireNonNull(scenario.practice().getId());
         workspace = Objects.requireNonNull(course.getId());
         student = member();
         classmate = member();
@@ -167,20 +165,7 @@ class TeamMembershipLockIntegrationTest extends BaseIntegrationTest {
                 Long.class,
                 workspace,
                 team));
-        UUID version = UUID.randomUUID();
-        // The decision names a version that exists.
-        insertVersion(version, item, 1);
-        List<Runnable> work = List.of(
-                () -> insertDecision(version),
-                () -> jdbc.update(
-                        "INSERT INTO team_message(id, workspace_id, team_id, thread_id, seq, kind, author_account_id,"
-                                + " body, created_at) VALUES (gen_random_uuid(), ?, ?, gen_random_uuid(), 1, 'MEMBER',"
-                                + " ?, 'Hello', now())",
-                        workspace,
-                        team,
-                        student),
-                () -> insertVersion(UUID.randomUUID(), item, 2),
-                () -> locked(team));
+        List<Runnable> work = List.of(() -> insertVersion(UUID.randomUUID(), item, 1), () -> locked(team));
         for (Runnable task : work) assertHoldsNoMemberAtTheTeam(task);
     }
 
@@ -230,20 +215,6 @@ class TeamMembershipLockIntegrationTest extends BaseIntegrationTest {
                 workspace,
                 item,
                 sequence,
-                student);
-    }
-
-    private void insertDecision(UUID version) {
-        UUID decision = UUID.randomUUID();
-        jdbc.update(
-                "INSERT INTO team_decision(id, workspace_id, team_id, version_id, practice_id, problem_identity,"
-                        + " root_id, state, decided_by, decided_at) VALUES (?, ?, ?, ?, ?, 'p', ?, 'OPEN', ?, now())",
-                decision,
-                workspace,
-                team,
-                version,
-                practice,
-                decision,
                 student);
     }
 

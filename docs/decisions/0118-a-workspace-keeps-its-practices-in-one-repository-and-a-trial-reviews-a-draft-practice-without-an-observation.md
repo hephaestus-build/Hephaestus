@@ -366,7 +366,6 @@ This amends decision 7.
 `ReviewEndToEndIntegrationTest` fails when a queued review measures a stopped practice, also after a resume, or when a stop ends a review that already runs.
 `FeedbackGateIntegrationTest` fails when the gate permits waiting feedback of a stopped practice, also after a resume, or when it refuses feedback that has a posted copy after a resume.
 `FeedbackCopyDeliveryIntegrationTest` fails when a send or a retry posts the rest of feedback that was posted in part.
-`TeamQuestionAnswerIntegrationTest` fails when an answer uses the results of a stopped practice, or cannot use them after a resume.
 `PracticeCatalogControllerIntegrationTest` fails when a stop changes the version, digest or feedback mode, or when a member or an admin of another workspace can stop a practice.
 
 ## Update — 2026-12-24: no repository edits practices

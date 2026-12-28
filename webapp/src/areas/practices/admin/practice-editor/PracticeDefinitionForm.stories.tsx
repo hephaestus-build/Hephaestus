@@ -176,7 +176,7 @@ export const CustomScript = meta.story({
 	},
 });
 
-// Complete permits absence claims; an unavailable optional source permits no claim about the work.
+// Complete withholds the review on a partial capture; an unavailable optional source permits no claim about the work.
 export const ReadsCompleteVersusRequired = meta.story({
 	args: editing(
 		practiceValueOf({

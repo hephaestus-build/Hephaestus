@@ -5,7 +5,7 @@
 **Date:** 2026-11-27
 **Authors:** Felix T.J. Dietrich
 
-**Not built yet.** The team growth record goes beyond team decisions. See [#5800](https://github.com/hephaestus-build/Hephaestus/issues/5800) and [#5804](https://github.com/hephaestus-build/Hephaestus/issues/5804) for follow-up on later work.
+**Not built.** The earlier records of team decisions and team guidance are removed ([#7601](https://github.com/hephaestus-build/Hephaestus/issues/7601)).
 
 **Amends:** [ADR 0121](0121-a-composer-on-a-shared-thread-writes-feedback-on-the-work-and-cannot-read-private-data.md) for shared Slack channels.
 
