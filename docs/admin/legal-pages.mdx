@@ -7,6 +7,8 @@ page_type: how-to
 Publish your own pages before you collect data or give people access to your instance.
 Each page has its own Markdown file.
 If the app cannot load a file, it looks for the placeholder for that page.
+For a missing imprint or privacy notice, the app tells the reader that the text is missing.
+For a missing accessibility statement, the app shows the results of the project audit.
 
 | Page | File | What the reader needs |
 | --- | --- | --- |
@@ -81,6 +83,7 @@ Last updated: [YYYY-MM-DD]
 The privacy page can show the controller and privacy contact above the notice.
 Keep the `## Who is responsible?` heading and the backslash after the controller name.
 Put the privacy email address first in that section.
+If you add a separate contact section, the app uses the first email address there instead.
 
 ```md title="privacy.md"
 [Organization] runs Hephaestus at [address] to [purpose].
@@ -271,8 +274,9 @@ Allow time for the change to reach each Pod.
    A proxy can return an HTML page with status `200` for a file that does not exist.
 
 2. Open `/imprint`, `/privacy` and `/accessibility` without signing in.
+   Reload the app if you opened a page before the update. The app keeps the text while it is open.
 3. Check the operator name, dates, links and contact methods on each page.
-4. Check that no page shows a placeholder or an empty field.
+4. Check that each page shows your text, including your own accessibility statement.
 
 ## Undo
 
