@@ -13,6 +13,9 @@ export function stageSecurityReview(
 	readFileSync(path.join(runtime, "review-kind.js"));
 	const modules = path.join(folder, ".runtime");
 	mkdirSync(modules, { recursive: true });
+	for (const mount of [".pi", ".sessions", "out"]) {
+		mkdirSync(path.join(folder, mount), { recursive: true });
+	}
 	cpSync(runtime, modules, { recursive: true });
 	const write = (file: string, value: string) => {
 		mkdirSync(path.dirname(path.join(folder, file)), { recursive: true });

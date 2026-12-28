@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { chmodSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { createServer, type ServerResponse } from "node:http";
 import type { KindRunner } from "../../../main/resources/agent/driver.ts";
 
@@ -284,6 +284,9 @@ try {
 	writeFileSync(`${artifacts}/process.log`, Buffer.concat(output));
 	writeFileSync(`${artifacts}/requests.json`, JSON.stringify(requests));
 	writeFileSync(`${artifacts}/failures.json`, JSON.stringify(failures));
+	for (const directory of [".pi", ".sessions", "out"]) {
+		cpSync(`/workspace/${directory}`, `${artifacts}/${directory}`, { recursive: true });
+	}
 	exportPermissions(artifacts);
 }
 assert.equal(child.exitCode, 0, "The real review runner must finish");
