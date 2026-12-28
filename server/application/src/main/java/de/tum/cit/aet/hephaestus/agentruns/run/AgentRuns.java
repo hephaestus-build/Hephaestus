@@ -96,10 +96,10 @@ public class AgentRuns {
                 capacity.turns(),
                 turns == 0 ? 0L : runs.knownParticipants(workspaceId, start, end),
                 tests.stream()
-                        .filter(row -> row.getDay() == null)
+                        .filter(row -> row.getDay() == null && row.getAmount() > 0)
                         .map(row -> new MentoringActivityDTO.Calibration(
-                                row.getPracticeSlug(),
-                                row.getPracticeName(),
+                                row.getPractices(),
+                                row.getVersions(),
                                 row.getSavedCases(),
                                 row.getComparisons(),
                                 row.getQueued(),
@@ -108,11 +108,19 @@ public class AgentRuns {
                                 row.getPartial(),
                                 row.getFailed(),
                                 row.getCancelled()))
-                        .toList(),
+                        .findFirst()
+                        .orElse(null),
                 tests.stream()
                         .filter(row -> row.getDay() != null)
                         .map(row -> new MentoringActivityDTO.TestDay(
-                                row.getDay(), row.getAmount(), row.getFailed(), row.getPartial()))
+                                row.getDay(),
+                                row.getAmount(),
+                                row.getQueued(),
+                                row.getRunning(),
+                                row.getComplete(),
+                                row.getFailed(),
+                                row.getCancelled(),
+                                row.getPartial()))
                         .toList());
     }
 

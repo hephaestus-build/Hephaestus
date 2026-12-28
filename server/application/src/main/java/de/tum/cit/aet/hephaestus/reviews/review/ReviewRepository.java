@@ -541,7 +541,7 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
              JOIN agent_run r ON r.workspace_id=j.workspace_id AND r.id=j.run_id
              WHERE j.workspace_id=q.workspace_id AND j.review_id=q.id ORDER BY r.created_at DESC LIMIT 1) a ON true
         LEFT JOIN LATERAL (SELECT string_agg(DISTINCT e.model, ', ' ORDER BY e.model) AS models,
-             SUM(e.input_tokens+e.output_tokens) FILTER (WHERE e.call_state='ENDED') AS tokens
+             SUM(e.input_tokens+e.cache_read_tokens+e.cache_write_tokens+e.output_tokens) FILTER (WHERE e.call_state='ENDED') AS tokens
              FROM llm_usage_event e WHERE e.workspace_id=q.workspace_id AND e.review_id=q.id) usage ON true
         WHERE q.workspace_id=:ws AND q.kind='TRIAL' AND q.checks->>'savedTrial'='true'
           AND q.checks->>'comparisonId' IN (
@@ -577,7 +577,7 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
     @Query(value = """
         SELECT j.id AS jobId, a.lease_epoch + CASE WHEN a.state='QUEUED' THEN 1 ELSE 0 END AS attempt,
           string_agg(DISTINCT e.model, ', ' ORDER BY e.model) AS models,
-          SUM(e.input_tokens+e.output_tokens) FILTER (WHERE e.call_state='ENDED') AS tokens
+          SUM(e.input_tokens+e.cache_read_tokens+e.cache_write_tokens+e.output_tokens) FILTER (WHERE e.call_state='ENDED') AS tokens
         FROM review_job j JOIN agent_run a ON a.workspace_id=j.workspace_id AND a.id=j.run_id
         LEFT JOIN llm_usage_event e ON e.workspace_id=a.workspace_id AND e.run_id=a.id
         WHERE j.workspace_id=:ws AND j.id IN :ids GROUP BY j.id,a.lease_epoch,a.state

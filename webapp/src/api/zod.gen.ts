@@ -3526,6 +3526,8 @@ export const zPeriodFundingTotal = z.object({
 });
 
 export const zPeriodModelUsage = z.object({
+	cacheReadTokens: z.int(),
+	cacheWriteTokens: z.int(),
 	confirmedUsd: z.number(),
 	day: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	funding: z.string(),
@@ -3533,6 +3535,7 @@ export const zPeriodModelUsage = z.object({
 	model: z.string().optional(),
 	operation: z.string(),
 	outputTokens: z.int(),
+	reasoningTokens: z.int(),
 	unmeasured: z.int(),
 });
 
@@ -9860,7 +9863,7 @@ export const zWorkspacePasskeyPolicy = z.object({
 });
 
 /**
- * Practice tests requested in the period, including those that have not started. A saved case counts once per practice.
+ * Practice tests requested in the period, including those that have not started. Each saved case counts once. A comparison tests two versions.
  */
 export const zWorkspacePracticeTests = z.object({
 	cancelled: z.int(),
@@ -9868,11 +9871,11 @@ export const zWorkspacePracticeTests = z.object({
 	complete: z.int(),
 	failed: z.int(),
 	partial: z.int(),
-	practiceName: z.string().optional(),
-	practiceSlug: z.string().optional(),
+	practices: z.int(),
 	queued: z.int(),
 	running: z.int(),
 	savedCases: z.int(),
+	versions: z.int(),
 });
 
 export const zWorkspacePropertiesCreationPolicy = z.enum(["ADMIN_ONLY", "SELF_SERVICE"]);
@@ -10160,15 +10163,19 @@ export const zWorkspaceSyncProgress = z.object({
  */
 export const zWorkspaceTestDay = z.object({
 	amount: z.int(),
+	cancelled: z.int(),
+	complete: z.int(),
 	day: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	failed: z.int(),
 	partial: z.int(),
+	queued: z.int(),
+	running: z.int(),
 });
 
 export const zMentoringActivity = z.object({
 	active: z.array(zActiveMentoring),
 	asOf: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	calibration: z.array(zWorkspacePracticeTests),
+	calibration: zWorkspacePracticeTests.optional(),
 	days: z.array(zWorkspaceRunDay),
 	knownParticipants: z.int(),
 	testDays: z.array(zWorkspaceTestDay),

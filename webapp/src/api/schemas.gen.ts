@@ -9942,10 +9942,7 @@ export const MentoringActivitySchema = {
 			format: "date-time",
 		},
 		calibration: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/WorkspacePracticeTests",
-			},
+			$ref: "#/components/schemas/WorkspacePracticeTests",
 		},
 		days: {
 			type: "array",
@@ -9974,7 +9971,7 @@ export const MentoringActivitySchema = {
 			format: "int64",
 		},
 	},
-	required: ["active", "asOf", "calibration", "days", "knownParticipants", "testDays", "turns"],
+	required: ["active", "asOf", "days", "knownParticipants", "testDays", "turns"],
 } as const;
 
 export const MentoringPlanSchema = {
@@ -11913,6 +11910,14 @@ export const PeriodFundingTotalSchema = {
 export const PeriodModelUsageSchema = {
 	type: "object",
 	properties: {
+		cacheReadTokens: {
+			type: "integer",
+			format: "int64",
+		},
+		cacheWriteTokens: {
+			type: "integer",
+			format: "int64",
+		},
 		confirmedUsd: {
 			type: "number",
 			format: "decimal",
@@ -11938,18 +11943,26 @@ export const PeriodModelUsageSchema = {
 			type: "integer",
 			format: "int64",
 		},
+		reasoningTokens: {
+			type: "integer",
+			format: "int64",
+			description: "Reasoning tokens already included in output.",
+		},
 		unmeasured: {
 			type: "integer",
 			format: "int64",
 		},
 	},
 	required: [
+		"cacheReadTokens",
+		"cacheWriteTokens",
 		"confirmedUsd",
 		"day",
 		"funding",
 		"inputTokens",
 		"operation",
 		"outputTokens",
+		"reasoningTokens",
 		"unmeasured",
 	],
 } as const;
@@ -27479,7 +27492,7 @@ export const WorkspacePracticeSplitSchema = {
 export const WorkspacePracticeTestsSchema = {
 	type: "object",
 	description:
-		"Practice tests requested in the period, including those that have not started. A saved case counts once per practice.",
+		"Practice tests requested in the period, including those that have not started. Each saved case counts once. A comparison tests two versions.",
 	properties: {
 		cancelled: {
 			type: "integer",
@@ -27501,11 +27514,9 @@ export const WorkspacePracticeTestsSchema = {
 			type: "integer",
 			format: "int64",
 		},
-		practiceName: {
-			type: "string",
-		},
-		practiceSlug: {
-			type: "string",
+		practices: {
+			type: "integer",
+			format: "int64",
 		},
 		queued: {
 			type: "integer",
@@ -27519,6 +27530,10 @@ export const WorkspacePracticeTestsSchema = {
 			type: "integer",
 			format: "int64",
 		},
+		versions: {
+			type: "integer",
+			format: "int64",
+		},
 	},
 	required: [
 		"cancelled",
@@ -27526,9 +27541,11 @@ export const WorkspacePracticeTestsSchema = {
 		"complete",
 		"failed",
 		"partial",
+		"practices",
 		"queued",
 		"running",
 		"savedCases",
+		"versions",
 	],
 } as const;
 
@@ -27791,6 +27808,14 @@ export const WorkspaceTestDaySchema = {
 			type: "integer",
 			format: "int64",
 		},
+		cancelled: {
+			type: "integer",
+			format: "int64",
+		},
+		complete: {
+			type: "integer",
+			format: "int64",
+		},
 		day: {
 			type: "string",
 			format: "date-time",
@@ -27803,8 +27828,16 @@ export const WorkspaceTestDaySchema = {
 			type: "integer",
 			format: "int64",
 		},
+		queued: {
+			type: "integer",
+			format: "int64",
+		},
+		running: {
+			type: "integer",
+			format: "int64",
+		},
 	},
-	required: ["amount", "day", "failed", "partial"],
+	required: ["amount", "cancelled", "complete", "day", "failed", "partial", "queued", "running"],
 } as const;
 
 export const WorkspaceTileSchema = {

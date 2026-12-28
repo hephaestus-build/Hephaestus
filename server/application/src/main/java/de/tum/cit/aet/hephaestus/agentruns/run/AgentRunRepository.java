@@ -31,6 +31,7 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
     @Query(value = """
         SELECT EXISTS (SELECT 1 FROM agent_run a WHERE a.workspace_id=:ws
           AND a.kind IN ('REVIEW','REVIEW_COMPOSE','TURN','ANSWER','FEEDBACK'))
+          OR EXISTS (SELECT 1 FROM review q WHERE q.workspace_id=:ws AND q.kind='TRIAL')
         """, nativeQuery = true)
     boolean hasOverviewRuns(long ws);
 
@@ -53,7 +54,7 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
         LEFT JOIN account person ON person.id=t.account_id
         LEFT JOIN LATERAL (
           SELECT string_agg(DISTINCT e.model, ', ' ORDER BY e.model) AS models,
-                 SUM(e.input_tokens+e.output_tokens) FILTER (WHERE e.call_state='ENDED') AS tokens,
+                 SUM(e.input_tokens+e.cache_read_tokens+e.cache_write_tokens+e.output_tokens) FILTER (WHERE e.call_state='ENDED') AS tokens,
                  SUM(e.cost_usd) FILTER (WHERE e.call_state='ENDED' AND e.pricing_state<>'UNPRICED') AS cost
           FROM llm_usage_event e WHERE e.workspace_id=a.workspace_id AND e.run_id=a.id
         ) usage ON true
@@ -89,23 +90,25 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
 
     /** Count the tests themselves, including tests without a job, not the attempts that run them. A trial selects one practice. */
     @Query(value = """
-        SELECT p.slug AS "practiceSlug",v.name AS "practiceName",
+        WITH trials AS (
+          SELECT id,workspace_id,created_at,status,saved_case_id,checks->>'comparisonId' AS comparison,
+                 count(*) OVER (PARTITION BY checks->>'comparisonId') AS tests
+            FROM review WHERE workspace_id=:ws AND kind='TRIAL' AND created_at>=:start AND created_at<:end
+        )
+        SELECT count(DISTINCT rp.practice_id) AS practices, count(DISTINCT rp.practice_version_id) AS versions,
                date_trunc('day',q.created_at,'UTC') AS day, count(*) AS amount,
                count(DISTINCT q.saved_case_id) AS "savedCases",
-               count(DISTINCT q.checks->>'comparisonId') AS comparisons,
+               count(DISTINCT q.comparison) FILTER (WHERE q.tests>1) AS comparisons,
                count(*) FILTER (WHERE q.status='QUEUED') AS queued,
                count(*) FILTER (WHERE q.status='RUNNING') AS running,
                count(*) FILTER (WHERE q.status='COMPLETE') AS complete,
                count(*) FILTER (WHERE q.status='PARTIAL') AS partial,
                count(*) FILTER (WHERE q.status='FAILED') AS failed,
                count(*) FILTER (WHERE q.status='CANCELLED') AS cancelled
-          FROM review q
+          FROM trials q
           LEFT JOIN review_practice rp ON rp.workspace_id=q.workspace_id AND rp.review_id=q.id
-          LEFT JOIN practice p ON p.workspace_id=rp.workspace_id AND p.id=rp.practice_id
-          LEFT JOIN practice_version v ON v.workspace_id=p.workspace_id AND v.practice_id=p.id AND v.id=p.current_version_id
-         WHERE q.workspace_id=:ws AND q.kind='TRIAL' AND q.created_at>=:start AND q.created_at<:end
-         GROUP BY GROUPING SETS ((p.slug,v.name), (date_trunc('day',q.created_at,'UTC')))
-         ORDER BY day,count(*) DESC,p.slug
+         GROUP BY GROUPING SETS ((), (date_trunc('day',q.created_at,'UTC')))
+         ORDER BY day
         """, nativeQuery = true)
     List<PracticeTests> practiceTests(long ws, Instant start, Instant end);
 
@@ -115,11 +118,9 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
 
         long getAmount();
 
-        @Nullable
-        String getPracticeSlug();
+        long getPractices();
 
-        @Nullable
-        String getPracticeName();
+        long getVersions();
 
         long getSavedCases();
 

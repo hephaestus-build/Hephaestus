@@ -67,7 +67,10 @@ public class LlmUsageService {
                         row.getConfirmedUsd(),
                         row.getUnmeasured(),
                         row.getInputTokens(),
-                        row.getOutputTokens()))
+                        row.getOutputTokens(),
+                        row.getCacheReadTokens(),
+                        row.getCacheWriteTokens(),
+                        row.getReasoningTokens()))
                 .toList();
         var totals = models.stream()
                 .collect(Collectors.groupingBy(PeriodUsageDTO.Model::funding, TreeMap::new, Collectors.toList()))

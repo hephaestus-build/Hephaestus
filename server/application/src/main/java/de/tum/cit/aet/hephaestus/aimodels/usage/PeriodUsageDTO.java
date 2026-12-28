@@ -33,5 +33,10 @@ public record PeriodUsageDTO(
             @NonNull BigDecimal confirmedUsd,
             @NonNull Long unmeasured,
             @NonNull Long inputTokens,
-            @NonNull Long outputTokens) {}
+            @NonNull Long outputTokens,
+            @NonNull Long cacheReadTokens,
+            @NonNull Long cacheWriteTokens,
+
+            @Schema(description = "Reasoning tokens already included in output.") @NonNull
+            Long reasoningTokens) {}
 }

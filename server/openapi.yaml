@@ -33770,9 +33770,7 @@ components:
           type: string
           format: date-time
         calibration:
-          type: array
-          items:
-            $ref: "#/components/schemas/WorkspacePracticeTests"
+          $ref: "#/components/schemas/WorkspacePracticeTests"
         days:
           type: array
           items:
@@ -33795,7 +33793,6 @@ components:
       required:
       - active
       - asOf
-      - calibration
       - days
       - knownParticipants
       - testDays
@@ -35409,6 +35406,12 @@ components:
     PeriodModelUsage:
       type: object
       properties:
+        cacheReadTokens:
+          type: integer
+          format: int64
+        cacheWriteTokens:
+          type: integer
+          format: int64
         confirmedUsd:
           type: number
           format: decimal
@@ -35427,16 +35430,23 @@ components:
         outputTokens:
           type: integer
           format: int64
+        reasoningTokens:
+          type: integer
+          format: int64
+          description: Reasoning tokens already included in output.
         unmeasured:
           type: integer
           format: int64
       required:
+      - cacheReadTokens
+      - cacheWriteTokens
       - confirmedUsd
       - day
       - funding
       - inputTokens
       - operation
       - outputTokens
+      - reasoningTokens
       - unmeasured
     PeriodUsage:
       type: object
@@ -48256,7 +48266,7 @@ components:
     WorkspacePracticeTests:
       type: object
       description: "Practice tests requested in the period, including those that have\
-        \ not started. A saved case counts once per practice."
+        \ not started. Each saved case counts once. A comparison tests two versions."
       properties:
         cancelled:
           type: integer
@@ -48273,10 +48283,9 @@ components:
         partial:
           type: integer
           format: int64
-        practiceName:
-          type: string
-        practiceSlug:
-          type: string
+        practices:
+          type: integer
+          format: int64
         queued:
           type: integer
           format: int64
@@ -48286,15 +48295,20 @@ components:
         savedCases:
           type: integer
           format: int64
+        versions:
+          type: integer
+          format: int64
       required:
       - cancelled
       - comparisons
       - complete
       - failed
       - partial
+      - practices
       - queued
       - running
       - savedCases
+      - versions
     WorkspacePropertiesCreationPolicy:
       type: string
       enum:
@@ -48523,6 +48537,12 @@ components:
         amount:
           type: integer
           format: int64
+        cancelled:
+          type: integer
+          format: int64
+        complete:
+          type: integer
+          format: int64
         day:
           type: string
           format: date-time
@@ -48532,11 +48552,21 @@ components:
         partial:
           type: integer
           format: int64
+        queued:
+          type: integer
+          format: int64
+        running:
+          type: integer
+          format: int64
       required:
       - amount
+      - cancelled
+      - complete
       - day
       - failed
       - partial
+      - queued
+      - running
     WorkspaceTile:
       type: object
       description: "One figure: the reader's own value, then the middle half of the\

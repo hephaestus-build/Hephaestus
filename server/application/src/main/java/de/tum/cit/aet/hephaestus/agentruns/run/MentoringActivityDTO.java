@@ -22,7 +22,7 @@ public record MentoringActivityDTO(
         @NonNull
         Long knownParticipants,
 
-        @NonNull List<Calibration> calibration,
+        @Nullable Calibration calibration,
         @NonNull List<TestDay> testDays) {
     @NamedInterface(name = "runs", propagate = false)
     @Schema(
@@ -31,17 +31,21 @@ public record MentoringActivityDTO(
     public record TestDay(
             @NonNull Instant day,
             @NonNull Long amount,
+            @NonNull Long queued,
+            @NonNull Long running,
+            @NonNull Long complete,
             @NonNull Long failed,
+            @NonNull Long cancelled,
             @NonNull Long partial) {}
 
     @NamedInterface(name = "runs", propagate = false)
     @Schema(
             name = "WorkspacePracticeTestsDTO",
             description =
-                    "Practice tests requested in the period, including those that have not started. A saved case counts once per practice.")
+                    "Practice tests requested in the period, including those that have not started. Each saved case counts once. A comparison tests two versions.")
     public record Calibration(
-            @Nullable String practiceSlug,
-            @Nullable String practiceName,
+            @NonNull Long practices,
+            @NonNull Long versions,
             @NonNull Long savedCases,
             @NonNull Long comparisons,
             @NonNull Long queued,

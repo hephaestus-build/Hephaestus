@@ -84,7 +84,11 @@ class LlmUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     @WithAdminUser
     void shouldCountOnlyTheWorkspaceAndSelectedUtcDaysWhenReadingModelUsage() {
         var workspace = setupWorkspaceWithAdmin("period-usage");
-        seedEvent(workspace, "PRACTICE_REVIEW", "1.25", PREVIOUS, 3);
+        var measured = seedEvent(workspace, "PRACTICE_REVIEW", "1.25", PREVIOUS, 3);
+        measured.setCacheReadTokens(25);
+        measured.setCacheWriteTokens(15);
+        measured.setReasoningTokens(7);
+        usageRepository.save(measured);
         seedEvent(workspace, "PRACTICE_REVIEW", "2.00", PREVIOUS, 4);
         seedEvent(setupWorkspaceWithAdmin("period-other"), "PRACTICE_REVIEW", "8.00", PREVIOUS, 3);
         webTestClient
@@ -111,6 +115,12 @@ class LlmUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .isEqualTo(100)
                 .jsonPath("$.models[0].outputTokens")
                 .isEqualTo(20)
+                .jsonPath("$.models[0].cacheReadTokens")
+                .isEqualTo(25)
+                .jsonPath("$.models[0].cacheWriteTokens")
+                .isEqualTo(15)
+                .jsonPath("$.models[0].reasoningTokens")
+                .isEqualTo(7)
                 .jsonPath("$.models[0].day")
                 .isEqualTo(PREVIOUS.atDay(3) + "T00:00:00Z")
                 .jsonPath("$.models[0].operation")
@@ -152,7 +162,7 @@ class LlmUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         return workspace;
     }
 
-    private void seedEvent(Workspace workspace, String type, String cost, YearMonth month, int day) {
+    private LlmUsageEvent seedEvent(Workspace workspace, String type, String cost, YearMonth month, int day) {
         LlmUsageEvent event = new LlmUsageEvent();
         event.setId(UUID.randomUUID());
         event.setWorkspaceId(workspace.getId());
@@ -172,7 +182,7 @@ class LlmUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         event.setOccurredAt(
                 month.atDay(day).atStartOfDay(ZoneOffset.UTC).toInstant().plusSeconds(3600));
         event.setStartedAt(event.getOccurredAt());
-        usageRepository.save(event);
+        return usageRepository.save(event);
     }
 
     private void seedByoEvent(Workspace workspace, String type, String cost, YearMonth month, int day) {

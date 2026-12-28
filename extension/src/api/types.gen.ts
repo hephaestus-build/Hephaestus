@@ -5175,7 +5175,7 @@ export type MembershipWorkspaceRole = "OWNER" | "ADMIN" | "MEMBER";
 export type MentoringActivity = {
 	active: Array<ActiveMentoring>;
 	asOf: string;
-	calibration: Array<WorkspacePracticeTests>;
+	calibration?: WorkspacePracticeTests;
 	days: Array<WorkspaceRunDay>;
 	/**
 	 * Distinct known participants in the period. Some historical runs have no recorded participant.
@@ -6221,6 +6221,8 @@ export type PeriodFundingTotal = {
 };
 
 export type PeriodModelUsage = {
+	cacheReadTokens: number;
+	cacheWriteTokens: number;
 	confirmedUsd: number;
 	day: string;
 	funding: string;
@@ -6228,6 +6230,10 @@ export type PeriodModelUsage = {
 	model?: string;
 	operation: string;
 	outputTokens: number;
+	/**
+	 * Reasoning tokens already included in output.
+	 */
+	reasoningTokens: number;
 	unmeasured: number;
 };
 
@@ -13068,7 +13074,7 @@ export type WorkspacePracticeSplit = {
 };
 
 /**
- * Practice tests requested in the period, including those that have not started. A saved case counts once per practice.
+ * Practice tests requested in the period, including those that have not started. Each saved case counts once. A comparison tests two versions.
  */
 export type WorkspacePracticeTests = {
 	cancelled: number;
@@ -13076,11 +13082,11 @@ export type WorkspacePracticeTests = {
 	complete: number;
 	failed: number;
 	partial: number;
-	practiceName?: string;
-	practiceSlug?: string;
+	practices: number;
 	queued: number;
 	running: number;
 	savedCases: number;
+	versions: number;
 };
 
 export type WorkspacePropertiesCreationPolicy = "ADMIN_ONLY" | "SELF_SERVICE";
@@ -13226,9 +13232,13 @@ export type WorkspaceSyncProgress = {
  */
 export type WorkspaceTestDay = {
 	amount: number;
+	cancelled: number;
+	complete: number;
 	day: string;
 	failed: number;
 	partial: number;
+	queued: number;
+	running: number;
 };
 
 /**
