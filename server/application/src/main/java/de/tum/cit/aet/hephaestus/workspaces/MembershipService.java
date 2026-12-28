@@ -108,6 +108,7 @@ public class MembershipService {
                 accountId,
                 new MembershipRequest.Remove(decisions.actor(workspace), decisions.owners(workspaceId)));
         end(workspaceId, accountId, decided, CurrentAccount.idOrNull());
+        memberships.blockCurrentLink(workspaceId, accountId);
     }
 
     /**

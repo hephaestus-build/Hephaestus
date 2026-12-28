@@ -1,0 +1,86 @@
+package de.tum.cit.aet.hephaestus.workspaces;
+
+import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
+import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
+import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditSnapshot;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeContributor;
+import java.security.SecureRandom;
+import java.time.Instant;
+import java.util.Base64;
+import java.util.regex.Pattern;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@RequiredArgsConstructor
+@Transactional
+public class WorkspaceJoinLinks implements WorkspacePurgeContributor {
+    private static final SecureRandom RANDOM = new SecureRandom();
+    private static final Pattern TOKEN = Pattern.compile("[A-Za-z0-9_-]{43}");
+    private final WorkspaceJoinLinkRepository links;
+    private final WorkspaceRepository workspaces;
+    private final MembershipByLink memberships;
+    private final MembershipAudit audit;
+    private final Removals removals;
+
+    public record WorkspaceJoinLinkDTO(boolean available, @Nullable String token, @Nullable Instant expiresAt) {
+        @Override public String toString() { return "WorkspaceJoinLinkDTO[redacted]"; }
+    }
+    public record WorkspaceJoinPreviewDTO(String workspaceSlug, String displayName) {}
+    record Invitation(Instant expiresAt) implements ConfigAuditSnapshot {}
+
+    @Transactional(readOnly = true)
+    public WorkspaceJoinLinkDTO read(long workspaceId) {
+        if (memberships.membersFollowProviderRoster(workspaceId)) return new WorkspaceJoinLinkDTO(false, null, null);
+        return links.current(workspaceId)
+                .map(link -> new WorkspaceJoinLinkDTO(true, link.getToken(), link.getExpiresAt()))
+                .orElseGet(() -> new WorkspaceJoinLinkDTO(true, null, null));
+    }
+
+    public WorkspaceJoinLinkDTO replace(long workspaceId) {
+        lock(workspaceId);
+        if (memberships.membersFollowProviderRoster(workspaceId)) throw refused();
+        byte[] bytes = new byte[32];
+        RANDOM.nextBytes(bytes);
+        String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        links.replace(workspaceId, token);
+        var link = links.current(workspaceId).orElseThrow();
+        audit.record(ConfigAuditEntry.created(ConfigAuditEntityType.WORKSPACE_TOKEN, workspaceId, workspaceId, new Invitation(link.getExpiresAt())));
+        return new WorkspaceJoinLinkDTO(true, token, link.getExpiresAt());
+    }
+
+    public void revoke(long workspaceId) {
+        lock(workspaceId);
+        links.current(workspaceId).ifPresent(link -> audit.record(ConfigAuditEntry.deleted(
+                ConfigAuditEntityType.WORKSPACE_TOKEN, workspaceId, workspaceId, new Invitation(link.getExpiresAt()))));
+        links.revoke(workspaceId);
+    }
+
+    @Override public void deleteWorkspaceData(Long workspaceId) { links.revoke(workspaceId); }
+
+    // The workspace lock serializes removal, link rotation, roster changes and concurrent joins.
+    public WorkspaceJoinPreviewDTO open(String slug, long accountId, @Nullable String token, boolean join) {
+        if (token == null || !TOKEN.matcher(token).matches()) throw refused();
+        long id = workspaces.findActiveIdBySlug(slug).orElseThrow(WorkspaceJoinLinks::refused).id();
+        var workspace = lock(id);
+        if (!slug.equals(workspace.getWorkspaceSlug()) || memberships.membersFollowProviderRoster(id)
+                || !removals.holdForAccount(accountId, Removals.AccountWrite.RECORD)
+                || !links.admits(id, accountId, token)) throw refused();
+        if (join) memberships.join(id, accountId);
+        return new WorkspaceJoinPreviewDTO(slug, workspace.getDisplayName());
+    }
+
+    private Workspace lock(long id) {
+        return workspaces.findConnectableByIdForUpdate(id)
+                .filter(workspace -> !workspace.isPersonal() && WorkspaceAdmission.serves(workspace))
+                .orElseThrow(WorkspaceJoinLinks::refused);
+    }
+
+    private static EntityNotFoundException refused() {
+        return new EntityNotFoundException("This link does not lead to a workspace you can join.");
+    }
+}

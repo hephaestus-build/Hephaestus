@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.workspaces.spi;
 
+import org.jspecify.annotations.Nullable;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import java.util.List;
 
@@ -9,7 +10,7 @@ public interface NewWorkspaces {
     void requireCreationPasskey();
 
     /** Checks the owner again under the copy fence, before the first write. */
-    long createForPerson(String slug, String name, String login, AccountType type, long owner);
+    long createForPerson(String slug, String name, @Nullable String login, @Nullable AccountType type, long owner);
 
     long createDefault(String login, String fallbackSlug, String name, AccountType type, long ownerUserId);
 

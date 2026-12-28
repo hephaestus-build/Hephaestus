@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.workspaces.adapter;
 
+import org.jspecify.annotations.Nullable;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountRoleHold;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountRoleHold.HeldRole;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AdminPasskeyAccess;
@@ -48,7 +49,7 @@ public class NewWorkspacesAdapter implements NewWorkspaces {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public long createForPerson(String slug, String name, String login, AccountType type, long owner) {
+    public long createForPerson(String slug, String name, @Nullable String login, @Nullable AccountType type, long owner) {
         if (!removals.holdForAccount(owner, Removals.AccountWrite.CONTENT)) {
             throw new AccessForbiddenException("This account cannot create a workspace. Sign in again.");
         }

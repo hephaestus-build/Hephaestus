@@ -24,6 +24,12 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
 
 public interface MembershipRepository extends JpaRepository<Membership, Membership.Id> {
+    @Modifying
+    @Query(value = """
+        UPDATE membership m SET blocked_join_link_at = l.created_at FROM workspace_join_link l
+        WHERE m.workspace_id = :workspaceId AND m.account_id = :accountId AND l.workspace_id = m.workspace_id
+        """, nativeQuery = true)
+    void blockCurrentLink(@Param("workspaceId") long workspaceId, @Param("accountId") long accountId);
     /**
      * The native query sees the pending changes of these tables. Hibernate cannot see the tables behind a view of
      * Accounts, and without query spaces it flushes the whole session.
@@ -330,6 +336,36 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
         FROM Membership m WHERE m.workspace.id = :workspaceId AND m.id.accountId = :accountId
         """)
     Optional<PlaceFacts> findPlaceFacts(@Param("workspaceId") long workspaceId, @Param("accountId") long accountId);
+
+    /**
+     * A new membership of an account that joins by its own act through a team project join link. A membership row that
+     * exists stays as it is.
+     */
+    @Modifying
+    @Query(value = """
+        INSERT INTO membership (workspace_id, account_id, role, role_source, hidden, review_selected,
+                                public_activity_seen, joined_at)
+        VALUES (:workspaceId, :accountId, :role, :source, false, false, false, CURRENT_TIMESTAMP)
+        ON CONFLICT (workspace_id, account_id) DO NOTHING
+        """, nativeQuery = true)
+    int insertJoinedByLink(
+            @Param("workspaceId") long workspaceId,
+            @Param("accountId") long accountId,
+            @Param("role") String role,
+            @Param("source") String source);
+
+    /** An ended membership that comes back by the account's own act. A current one stays as it is. */
+    @Modifying
+    @Query(value = """
+        UPDATE membership SET left_at = NULL, role = :role, role_source = :source,
+            joined_at = CASE WHEN never_joined THEN CURRENT_TIMESTAMP ELSE joined_at END
+        WHERE workspace_id = :workspaceId AND account_id = :accountId AND left_at IS NOT NULL
+        """, nativeQuery = true)
+    int rejoinByLink(
+            @Param("workspaceId") long workspaceId,
+            @Param("accountId") long accountId,
+            @Param("role") String role,
+            @Param("source") String source);
 
     /**
      * Does not replace an existing membership or its role under concurrent insertion. The row of a hidden contributor

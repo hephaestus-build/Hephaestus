@@ -19,7 +19,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * Creates a workspace that a person asks for, with its first source. The source is confirmed before the transaction
+ * Creates a workspace that a person asks for, with or without a first source. The source is confirmed before the transaction
  * opens, so no request to a tool holds it open. The workspace, its owner, its connection and its practices then commit
  * together or not at all.
  */
@@ -52,6 +52,16 @@ public class WorkspaceCreationService {
     /** The tools that a new workspace can start with now, and who may create one. */
     WorkspaceProvidersDTO providers() {
         return new WorkspaceProvidersDTO(source.available(), settings.creationPolicy());
+    }
+
+    public long createWithoutSource(CreateWorkspaceWithoutSourceRequestDTO request) {
+        long owner = SecurityUtils.getCurrentAccountId().orElseThrow();
+        return Objects.requireNonNull(transactions.execute(status -> {
+            copies.holdForCapture();
+            return workspaces.createForPerson(
+                    Objects.requireNonNull(request.workspaceSlug()), Objects.requireNonNull(request.displayName()),
+                    null, null, owner);
+        }));
     }
 
     public long create(CreateWorkspaceRequestDTO request) {

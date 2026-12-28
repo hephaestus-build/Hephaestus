@@ -150,7 +150,7 @@ record MembershipRequest(long accountId, @Nullable Place place, Wish wish) {
             case Remove asked -> member == null ? new Refused(Refusal.NO_MEMBERSHIP) : remove(member, asked);
             case Leave asked -> member == null ? new Refused(Refusal.NO_MEMBERSHIP) : leave(member, asked);
             case AppointOwner asked -> appoint(member, asked);
-            case JoinByLink _ -> new Stays();
+            case JoinByLink _ -> join(member, WorkspaceRole.MEMBER, RoleSource.PERSON, new Stays());
             case Create(var role) -> join(member, role, RoleSource.PROVIDER, new Refused(Refusal.ALREADY_A_MEMBER));
             case AdmitFromRoster(var account) -> admit(member, account);
             case NamedByProvider(var listed) -> named(member, listed);

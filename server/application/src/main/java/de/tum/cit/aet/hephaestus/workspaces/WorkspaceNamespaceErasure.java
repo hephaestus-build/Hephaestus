@@ -35,11 +35,12 @@ public class WorkspaceNamespaceErasure {
     public Optional<State> lock(long workspaceId) {
         return workspaces
                 .findByIdForUpdate(workspaceId)
+                .filter(workspace -> workspace.getAccountLogin() != null)
                 .map(workspace -> new State(
                         workspaceId,
                         workspace.getStatus() == Workspace.WorkspaceStatus.PURGED,
                         workspace.getAccountType() == AccountType.USER,
-                        workspace.getAccountLogin(),
+                        java.util.Objects.requireNonNull(workspace.getAccountLogin()),
                         workspace.getWorkspaceSlug(),
                         workspace.getNamespaceErasedAt() != null));
     }
