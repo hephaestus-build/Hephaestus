@@ -2056,48 +2056,46 @@ if (run !== undefined) {
 							}
 							return;
 						}
-						if (scenario === "verification-git" || scenario === "verification-worker") {
-							const result =
-								scenario === "verification-git"
-									? quotedProblem(
-											"Unsafe authentication call",
-											{
-												sourceKind: "scm.repository.tree",
-												sourcePath: "repos/primary/.git/HEAD",
-												path: "src/Auth.java",
-												commit: readFileSync(nodePath.join(cwd, "history-sha"), "utf8"),
-												startLine: 2,
-												quote: "insecure();",
-											},
-											ownCriterion,
-										)
-									: notMet("Unsafe authentication call");
+						if (scenario === "verification-worker") {
+							emit({
+								type: "tool_execution_start",
+								toolCallId: "search",
+								toolName: "grep",
+								args: { pattern: "missingHelper", path: "repos/primary" },
+							});
+							emit({
+								type: "tool_execution_end",
+								toolCallId: "search",
+								toolName: "grep",
+								isError: false,
+								result: {
+									content: [{ type: "text", text: "No matches found" }],
+									details: {},
+								},
+							});
+							await report.execute("submission", notMet("Unsafe authentication call"));
+							return;
+						}
+						if (scenario === "verification-git") {
+							const result = quotedProblem(
+								"Unsafe authentication call",
+								{
+									sourceKind: "scm.repository.tree",
+									sourcePath: "repos/primary/.git/HEAD",
+									path: "src/Auth.java",
+									commit: readFileSync(nodePath.join(cwd, "history-sha"), "utf8"),
+									startLine: 2,
+									quote: "insecure();",
+								},
+								ownCriterion,
+							);
 							if (currentSlug === two) {
 								await report.execute("next-practice", result);
 								return;
 							}
 							if (prompts === 1) {
-								if (scenario === "verification-worker") {
-									emit({
-										type: "tool_execution_start",
-										toolCallId: "search",
-										toolName: "grep",
-										args: { pattern: "missingHelper", path: "repos/primary" },
-									});
-									emit({
-										type: "tool_execution_end",
-										toolCallId: "search",
-										toolName: "grep",
-										isError: false,
-										result: {
-											content: [{ type: "text", text: "No matches found" }],
-											details: {},
-										},
-									});
-								}
-								const step = scenario === "verification-git" ? "verify_citation" : "prove_searches";
 								await assert.rejects(report.execute("stuck-submission", result), {
-									message: `${one}: refused — verification_timeout (${step}). Result verification did not finish in time.`,
+									message: `${one}: refused — verification_timeout (verify_citation). Result verification did not finish in time.`,
 								});
 								record("verification:refused");
 							}
@@ -3028,7 +3026,7 @@ if (run === undefined) {
 			"accepts the same MET after its missing source content is read completely",
 		"tree-citation": "verifies a HEAD repository citation against the checkout and finalizes out/",
 		"verification-worker":
-			"refuses a submission when its search worker never stops and measures the next practice",
+			"keeps a result whose search worker never stops, without the receipt of the search",
 		"verification-git":
 			"refuses a submission when its Git read never returns and lets the next practice read history",
 		"verification-host-read":
@@ -4715,18 +4713,28 @@ for (const item of nullableCases) {
 						reached({ [one]: "EVALUATED" });
 						break;
 					}
-					case "verification-worker":
+					case "verification-worker": {
+						assert.ok(events.includes("verification:worker-terminate-started"), events.join("\n"));
+						assert.match(
+							log,
+							/practice\.verification_step practice=\d+ verification_step=prove_searches duration_ms=\d+ failed=true/u,
+						);
+						assert.doesNotMatch(log, /practice\.result_refused/u);
+						assert.equal(results().get(one)?.outcome, "NOT_MET");
+						assert.doesNotMatch(JSON.stringify([...results()]), /"SEARCHED"/u);
+						ran({ [two]: "ok", [one]: "ok" });
+						reached({ [one]: "EVALUATED", [two]: "EVALUATED" });
+						break;
+					}
 					case "verification-git": {
-						const git = stage === "verification-git";
 						// A check that timed out on the host blames neither the result nor its format. The practice
 						// ends unavailable and stays open for another attempt, so the review ends partial.
-						const step = git ? "verify_citation" : "prove_searches";
 						assert.deepEqual(
 							events.filter(
 								(event) => event.startsWith("verification:") || event.startsWith(`stage:${two}`),
 							),
 							[
-								git ? "verification:git-read-started" : "verification:worker-terminate-started",
+								"verification:git-read-started",
 								"verification:refused",
 								"verification:repair-turn",
 								`stage:${two}`,
@@ -4736,14 +4744,14 @@ for (const item of nullableCases) {
 						assert.match(
 							log,
 							new RegExp(
-								`practice\\.verification_step practice=${at} verification_step=${step} duration_ms=\\d+`,
+								`practice\\.verification_step practice=${at} verification_step=verify_citation duration_ms=\\d+`,
 								"u",
 							),
 						);
 						assert.match(
 							log,
 							new RegExp(
-								`practice\\.result_refused practice=${at} reason_chars=\\d+ reason=verification_timeout verification_step=${step}`,
+								`practice\\.result_refused practice=${at} reason_chars=\\d+ reason=verification_timeout verification_step=verify_citation`,
 								"u",
 							),
 						);

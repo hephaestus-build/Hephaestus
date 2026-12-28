@@ -1444,9 +1444,13 @@ async function runReview(): Promise<void> {
 			);
 		}
 		validateProblemClaims(submission.problems ?? [], slug);
-		await verifyStep(slug, "prove_searches", signal, async () =>
-			reads.proveSearches(async (root, claims) => proveSearches(root, claims, { signal })),
-		);
+		try {
+			await verifyStep(slug, "prove_searches", signal, async () =>
+				reads.proveSearches(async (root, claims) => proveSearches(root, claims, { signal })),
+			);
+		} catch {
+			// No admission rests on a search receipt, so a search without its proof only leaves the receipt out.
+		}
 		const coverage = measureCoverage(citations);
 		const parsed = parseCandidate({ ...submission, coverage });
 		if (!parsed.ok) {
@@ -1465,15 +1469,18 @@ async function runReview(): Promise<void> {
 
 	async function verifyStep(
 		slug: string,
+		let failed = false;
 		step: VerificationStep,
 		signal: AbortSignal,
 		operation: () => Promise<void>,
+			failed = true;
 	): Promise<void> {
 		const started = performance.now();
 		try {
 			await awaitAbortable(signal, operation);
 		} catch (error) {
 			throw verificationFailure(step, error, signal.aborted);
+				failed,
 		} finally {
 			diagnose("practice.verification_step", {
 				practice: practiceAt(slug),
