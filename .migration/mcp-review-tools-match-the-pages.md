@@ -4,6 +4,8 @@
 - **Action:** Tell workspace admins to connect each MCP client that reads or changes practices again, once.
 
 The upgrade ends the access of these clients. The review tools now return the output of a review step, which can quote code, and the earlier consent page said that the client cannot read source code.
+The access that an admin approves now covers the observations of reviews, the feedback shared with people, and the answers that admins can read.
+
 Until an admin connects the client again, Hephaestus refuses its calls. A client that only reads or drafts Mentoring Plans keeps its access.
 
 While servers of the earlier release still run, a client can get access on the earlier consent page.
