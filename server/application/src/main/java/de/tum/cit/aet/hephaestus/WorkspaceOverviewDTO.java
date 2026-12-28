@@ -26,7 +26,13 @@ public record WorkspaceOverviewDTO(
             @NonNull List<ReviewHealthDTO.Code> faults) {}
 
     public record FeedbackState(
-            boolean paused, boolean automatic, boolean onRequest, boolean workCopyEnabled) {}
+            boolean paused,
+            boolean automatic,
+            boolean onRequest,
+            boolean workCopyEnabled,
+            @Nullable Pause pause) {}
+
+    public record Pause(@NonNull Instant at, @Nullable String by) {}
 
     public record ModelState(
             boolean reviewReady,

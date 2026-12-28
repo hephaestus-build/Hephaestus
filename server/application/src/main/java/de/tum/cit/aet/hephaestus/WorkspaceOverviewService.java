@@ -1,5 +1,8 @@
 package de.tum.cit.aet.hephaestus;
 
+import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
+import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditFilter;
+import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditQuery;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.agentruns.usage.LlmBudgetBlockReason;
@@ -44,6 +47,7 @@ class WorkspaceOverviewService {
     private final ReviewPracticeQueries practices;
     private final PracticeReleaseService releases;
     private final FeedbackSending sending;
+    private final ConfigAuditQuery audit;
     private final FeedbackModeRollupService feedbackModes;
     private final ConnectionCatalog connectionCatalog;
     private final WorkspaceNoticesPurgeContributor notices;
@@ -100,11 +104,29 @@ class WorkspaceOverviewService {
 
     private WorkspaceOverviewDTO.FeedbackState feedback(long workspaceId) {
         var modes = feedbackModes.rollup(workspaceId);
+        boolean paused = sending.of(workspaceId).status() == PracticeDeliveryStatus.PAUSED;
         return new WorkspaceOverviewDTO.FeedbackState(
-                sending.of(workspaceId).status() == PracticeDeliveryStatus.PAUSED,
+                paused,
                 modes.automatic() + modes.automaticWorkCopyOff() > 0,
                 modes.onRequest() > 0,
-                modes.automatic() > 0);
+                modes.automatic() > 0,
+                paused ? check("feedback_pause", () -> pause(workspaceId)) : null);
+    }
+
+    private @Nullable WorkspaceOverviewDTO.Pause pause(long workspaceId) {
+        var filter = new ConfigAuditFilter(
+                List.of(ConfigAuditEntityType.PRACTICE_REVIEW_SETTINGS),
+                Long.toString(workspaceId),
+                "deliveryStatus",
+                null,
+                null,
+                null,
+                null);
+        return audit.listForWorkspace(workspaceId, filter, null, 1).content().stream()
+                .findFirst()
+                .map(entry -> new WorkspaceOverviewDTO.Pause(
+                        entry.occurredAt(), entry.actor() == null ? null : entry.actor().displayName()))
+                .orElse(null);
     }
 
     private WorkspaceOverviewDTO.IntegrationState integrations(long workspaceId) {
@@ -141,7 +163,7 @@ class WorkspaceOverviewService {
                 unavailable.contains(ModelPurpose.CONVERSATION));
     }
 
-    private <T> @Nullable T check(String part, Supplier<T> read) {
+    private <T> @Nullable T check(String part, Supplier<@Nullable T> read) {
         try {
             return read.get();
         } catch (AccessDeniedException denied) {
