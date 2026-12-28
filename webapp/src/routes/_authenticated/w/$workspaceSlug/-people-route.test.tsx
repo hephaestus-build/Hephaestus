@@ -3,6 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, describe, expect, it } from "vitest";
 
+import { parseSearch } from "@/lib/router-search";
+
 import type { WorkspacePerson } from "@/api/types.gen";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
@@ -99,9 +101,8 @@ describe("a team", () => {
 		renderRouteAt("/w/acme/teams/21");
 		await screen.findByRole("heading", { name: "Telemetry" });
 		screen.getByText("No team members");
-		expect(screen.getByRole("link", { name: "Team work" }).getAttribute("href")).toContain(
-			"team=21",
-		);
+		const teamWork = screen.getByRole<HTMLAnchorElement>("link", { name: "Team work" });
+		expect(parseSearch(new URL(teamWork.href).search).team).toBe("21");
 		expect(screen.queryByRole("button", { name: "Hide team" })).toBeNull();
 	});
 

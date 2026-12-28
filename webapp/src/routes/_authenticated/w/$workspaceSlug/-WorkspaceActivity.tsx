@@ -92,7 +92,7 @@ export function WorkspaceActivity() {
 						{selectedTeam.hidden
 							? "Hidden from workspace activity"
 							: `Counts ${formatNumber(included.length)} of ${formatNumber(selectedTeam.repositories.length)} repositories`}
-						{labels.length > 0 && ` · Review labels: ${[...new Set(labels)].join(", ")}`}
+						{labels.length > 0 && ` · Labels: ${[...new Set(labels)].join(", ")}`}
 					</p>
 				)
 			}

@@ -28,7 +28,8 @@ import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-ref
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/people_/$personId")({
 	head: pageHead("Person"),
 	validateSearch: activityPeriodSearchSchema,
-	loader: async ({ context, params }) => {
+	loaderDeps: ({ search }) => search,
+	loader: async ({ context, params, deps: search }) => {
 		const { workspaceSlug, personId } = params;
 		if (!personId.startsWith("scm-")) {
 			return;
@@ -38,6 +39,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/people_/$
 			throw redirect({
 				to: "/w/$workspaceSlug/people/$personId",
 				params: { workspaceSlug, personId: person.id },
+				search,
 				replace: true,
 			});
 		}
@@ -104,31 +106,32 @@ function Person() {
 		},
 		onError: reportPersonError,
 	});
-	const adminActions = isAdmin && userId !== undefined && person?.workKind !== "BOT" && (
-		<div className="flex flex-wrap gap-2">
-			<Button
-				variant="outline"
-				pending={automation.isPending}
-				onClick={() =>
-					automation.mutate({
-						path: { workspaceSlug, userId },
-						query: { treatAsAutomation: person?.workKind !== "AUTOMATION" },
-					})
-				}
-			>
-				{person?.workKind === "AUTOMATION" ? "Count as a person" : "Treat as automation"}
-			</Button>
-			{person?.id.startsWith("scm-") === true && person.workKind === "PERSON" && (
-				<HidePersonAction
-					name={person.name}
-					pending={visibility.isPending}
-					onConfirm={() =>
-						visibility.mutate({ path: { workspaceSlug, userId }, query: { hidden: true } })
+	const adminActions =
+		isAdmin && userId !== undefined && person?.workKind !== "BOT" ? (
+			<div className="flex flex-wrap gap-2">
+				<Button
+					variant="outline"
+					pending={automation.isPending}
+					onClick={() =>
+						automation.mutate({
+							path: { workspaceSlug, userId },
+							query: { treatAsAutomation: person?.workKind !== "AUTOMATION" },
+						})
 					}
-				/>
-			)}
-		</div>
-	);
+				>
+					{person?.workKind === "AUTOMATION" ? "Count as a person" : "Treat as automation"}
+				</Button>
+				{person?.id.startsWith("scm-") === true && person.workKind === "PERSON" && (
+					<HidePersonAction
+						name={person.name}
+						pending={visibility.isPending}
+						onConfirm={() =>
+							visibility.mutate({ path: { workspaceSlug, userId }, query: { hidden: true } })
+						}
+					/>
+				)}
+			</div>
+		) : undefined;
 	return (
 		<PersonPage
 			workspaceSlug={workspaceSlug}
