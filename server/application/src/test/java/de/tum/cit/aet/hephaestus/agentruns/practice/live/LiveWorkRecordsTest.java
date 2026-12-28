@@ -82,7 +82,9 @@ class LiveWorkRecordsTest {
     private static JsonNode staged(String kind, ObjectNode work) throws IOException {
         var definition =
                 DefinitionTestFixtures.definition(new ItemKind(kind), "Live practice", "Review the work.", null);
-        return LiveRunnerWorkspace.reviewInput(kind, work, Map.of("live-practice", MAPPER.valueToTree(definition)));
+        var input =
+                LiveRunnerWorkspace.reviewInput(kind, work, Map.of("live-practice", MAPPER.valueToTree(definition)));
+        return MAPPER.readTree(MAPPER.writeValueAsBytes(input));
     }
 
     private static void assertInputs(JsonNode staged, String kind, ObjectNode work) {
