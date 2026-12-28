@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepQuery;
 import de.tum.cit.aet.hephaestus.work.evidence.AutomatedReviewReadinessDecision;
 import de.tum.cit.aet.hephaestus.work.spi.CheckoutUnverifiedException;
 import java.time.Clock;
@@ -27,8 +28,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * Decides whether a new attempt goes on with the copy of the work that an earlier attempt of its job captured. It does so
- * only for all open practices together, so no practice is checked on two copies: when the evidence of one moved on, they
- * all start again on a new copy, and the practices that already ended keep theirs.
+ * for all open practices together. Once the journal or a practice has a kept answer, that copy remains the basis of the
+ * review as long as it is available and permitted.
  */
 @Component
 @ConditionalOnServerRole
@@ -41,6 +42,7 @@ class KeptCopies {
     private final ReviewJobAssignments assignments;
     private final PersonAiChoices choices;
     private final RunModelAdmission models;
+    private final ReviewStepQuery journal;
     private final Clock clock;
 
     record Kept(KeptCopy copy, CapturedInputs inputs) {}
@@ -49,7 +51,7 @@ class KeptCopies {
      * The job's current copy when every practice of {@code open} is checked on it and may still be. The caller has just
      * checked that the job may read the work and that the writers of the item allow the model. This asks for the other
      * writers in the copy, and compares the sources of every practice that the copy was captured for with the provider,
-     * also of one that ended or reused a result: an open practice gets the whole folder, with the sources of all.
+     * also of one that ended a result: an open practice gets the whole folder, with the sources of all.
      *
      * @throws CheckoutUnverifiedException when the provider pauses access to the tool, so nobody can compare them
      */
@@ -77,8 +79,16 @@ class KeptCopies {
                 .collect(Collectors.toSet());
         if (!open.stream().allMatch(assignment -> decided.contains(assignment.practiceSlug()))) return Optional.empty();
         if (choices.anyRefusesAi(kept.writers())) return Optional.empty();
-        for (String practice : decided) if (!current(job, practice)) return Optional.empty();
+        if (!holdsAnswer(job)) {
+            for (String practice : decided) if (!current(job, practice)) return Optional.empty();
+        }
         return Optional.of(new Kept(kept, captured));
+    }
+
+    boolean holdsAnswer(ReviewJob job) {
+        var copy = job.getEvidenceCopyId();
+        return assignments.hasSavedResults(job)
+                || (copy != null && journal.hasKeptAnswer(job.getWorkspaceId(), job.getId(), copy));
     }
 
     /**

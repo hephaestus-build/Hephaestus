@@ -32,7 +32,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQueue;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewScanReuse;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewScanStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
@@ -280,7 +279,6 @@ class ScanReviewIntegrationTest extends BaseIntegrationTest {
         var queue = mock(ReviewQueue.class);
         var driver = new ScanDriver(
                 scans,
-                mock(ReviewScanReuse.class),
                 reviews,
                 mock(ReviewStart.class),
                 mock(ScanService.class),
@@ -303,7 +301,6 @@ class ScanReviewIntegrationTest extends BaseIntegrationTest {
                 true,
                 Set.of(file.practice().practiceId()),
                 2,
-                0,
                 0,
                 1)));
 
@@ -343,7 +340,6 @@ class ScanReviewIntegrationTest extends BaseIntegrationTest {
         var queue = mock(ReviewQueue.class);
         var driver = new ScanDriver(
                 scans,
-                mock(ReviewScanReuse.class),
                 reviews,
                 mock(ReviewStart.class),
                 mock(ScanService.class),
@@ -367,7 +363,6 @@ class ScanReviewIntegrationTest extends BaseIntegrationTest {
                 true,
                 Set.of(file.practice().practiceId()),
                 2,
-                1,
                 0,
                 0)));
 

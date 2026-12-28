@@ -168,6 +168,7 @@ enum TableScope {
                         "review_composition_basis",
                         "review_feedback",
                         "review_item",
+                        "review_person",
                         "review_item_copied_identity",
                         "review_job",
                         "review_occasion",

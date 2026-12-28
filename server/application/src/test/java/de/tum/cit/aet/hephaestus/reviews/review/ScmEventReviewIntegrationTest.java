@@ -1504,7 +1504,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(admitted.getBaseVersion()).isEqualTo("a".repeat(40));
         assertThat(admitted.getOrderedAt()).isEqualTo(occasion.getOccurredAt());
         var member = jdbc.queryForMap(
-                "SELECT state, detail->>'developerId' AS developer FROM review_item"
+                "SELECT state, p.account_id::text AS developer FROM review_item m JOIN review_person p USING(workspace_id,review_id)"
                         + " WHERE workspace_id=? AND review_id=?",
                 workspaceId,
                 admitted.getId());
@@ -1757,7 +1757,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(admitted.getBaseVersion()).isEqualTo("a".repeat(40));
         assertThat(admitted.getOrderedAt()).isEqualTo(occasion.getOccurredAt());
         var member = jdbc.queryForMap(
-                "SELECT state, detail->>'developerId' AS developer FROM review_item"
+                "SELECT state, p.account_id::text AS developer FROM review_item m JOIN review_person p USING(workspace_id,review_id)"
                         + " WHERE workspace_id=? AND review_id=?",
                 workspaceId,
                 admitted.getId());
@@ -1994,7 +1994,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
     }
 
     @Test
-    void shouldHoldALaterOccasionWhileTheEarlierReviewOnlyStagedThePractice() {
+    void shouldHoldALaterOccasionWhileTheEarlierReviewSavedThePractice() {
         var prepared = prepare(
                 IdentityProviderType.GITHUB,
                 false,
@@ -2008,7 +2008,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         var admitted = itemReviews(prepared).stream().map(Review::getId).toList();
         assertThat(admitted).hasSize(1);
         // The earlier review measured the practice and staged its result, but has not sealed it.
-        jdbc.update("UPDATE review_item SET state='STAGED', staged_attempt=0 WHERE review_id=?", admitted.getFirst());
+        jdbc.update("UPDATE review_item SET state='JUDGED' WHERE review_id=?", admitted.getFirst());
         jdbc.update(
                 "UPDATE review SET checks = checks || jsonb_build_object('startedAt', now()) WHERE id=?",
                 admitted.getFirst());
@@ -6115,7 +6115,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         jdbc.update(
                 """
                 INSERT INTO result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,item_path,item_version,
-                    outcome,evidence,coverage,recorded_at)
+                    outcome,evidence,facts,recorded_at)
                 VALUES(?,?,?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),(SELECT path FROM item WHERE id=? AND workspace_id=?),?,'MET','{}'::jsonb,'{}'::jsonb,now())
                 """,
                 UUID.randomUUID(),

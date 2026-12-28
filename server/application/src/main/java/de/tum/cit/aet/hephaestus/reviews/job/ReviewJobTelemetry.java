@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.agentruns.metrics.ReviewStageTelemetry;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.platform.metrics.ReviewRefusalRecorder;
+import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import io.micrometer.core.instrument.Counter;
@@ -15,12 +16,14 @@ import io.micrometer.tracing.Tracer;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.EnumMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.event.TransactionalEventListener;
 
 @Component
 final class ReviewJobTelemetry {
@@ -41,6 +44,27 @@ final class ReviewJobTelemetry {
         Duration.ofHours(2),
         Duration.ofHours(4)
     };
+
+    record StoppedCalls(List<ReviewJobRepository.StoppedCallCount> counts) {}
+
+    void countStoppedAfterCommit(List<ReviewJobRepository.StoppedCallCount> counts) {
+        if (!counts.isEmpty()) TransactionCallbacks.afterCommit(() -> countStopped(new StoppedCalls(counts)));
+    }
+
+    @TransactionalEventListener
+    void countStopped(StoppedCalls stopped) {
+        for (var count : stopped.counts()) {
+            registry.counter(
+                            PracticeMetrics.REVIEW_STEPS_ENDED,
+                            "kind",
+                            count.getKind().toLowerCase(Locale.ROOT),
+                            "status",
+                            "stopped",
+                            "reason",
+                            count.getReason().toLowerCase(Locale.ROOT))
+                    .increment((double) count.getCalls());
+        }
+    }
 
     enum Phase {
         QUEUE("queue"),

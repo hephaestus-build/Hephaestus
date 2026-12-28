@@ -82,7 +82,7 @@ class PracticeAssessmentsTest extends BaseUnitTest {
                 .thenReturn(Map.of(
                         asked,
                         new ReviewAssignmentQuery.Recorded(
-                                status, reason, new ReviewAssignmentQuery.AssignmentCounts(1, 0, 0, 1, 0))));
+                                status, reason, new ReviewAssignmentQuery.AssignmentCounts(1, 0, 1, 0))));
 
         assertThat(port.reviewChecks(1, 2, List.of(pair)))
                 .hasEntrySatisfying(
@@ -109,11 +109,10 @@ class PracticeAssessmentsTest extends BaseUnitTest {
     private static List<Arguments> reviewsThatCannotShowCouldNotCheck() {
         var failure = ReviewStopReason.PREPARATION_FAILED;
         var finished = ReviewStatus.FAILED;
-        var withheld = new AssignmentCounts(1, 0, 0, 1, 0);
+        var withheld = new AssignmentCounts(1, 0, 1, 0);
         return List.of(
-                Arguments.of("one practice was judged", finished, failure, new AssignmentCounts(2, 1, 0, 1, 0)),
-                Arguments.of("one outcome was reused", finished, failure, new AssignmentCounts(2, 0, 1, 1, 0)),
-                Arguments.of("one assignment is pending", finished, failure, new AssignmentCounts(2, 0, 0, 1, 1)),
+                Arguments.of("one practice was judged", finished, failure, new AssignmentCounts(2, 1, 1, 0)),
+                Arguments.of("one assignment is pending", finished, failure, new AssignmentCounts(2, 0, 1, 1)),
                 Arguments.of("the counts are unavailable", finished, failure, null),
                 Arguments.of("the review can still run", ReviewStatus.RUNNING, failure, withheld),
                 Arguments.of(

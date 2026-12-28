@@ -32,6 +32,8 @@ public interface TrialReviews {
     List<TrialPractice> practices(long workspaceId, UUID reviewId);
 
     /** In practice id order, then item id order. */
+    List<Long> people(long workspaceId, UUID reviewId);
+
     List<TrialItem> items(long workspaceId, UUID reviewId);
 
     /** The trials of these versions, also after a trial's report expired. */

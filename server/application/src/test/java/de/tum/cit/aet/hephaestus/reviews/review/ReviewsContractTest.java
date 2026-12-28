@@ -148,15 +148,13 @@ class ReviewsContractTest {
     }
 
     /**
-     * In a closed review that is no trial, each planned pair is reviewed, withheld or not reviewed, and a reused pair
-     * is one of the reviewed ones.
+     * In a closed review that is no trial, each planned pair is reviewed, withheld or not reviewed.
      */
     private static List<String> impossible(String where, JsonNode counts) {
         int accounted = counts.get("reviewed").asInt()
                 + counts.get("withheld").asInt()
                 + counts.get("notReviewed").asInt();
-        boolean possible = counts.get("listed").asInt() == accounted
-                && counts.get("reused").asInt() <= counts.get("reviewed").asInt();
+        boolean possible = counts.get("listed").asInt() == accounted;
         return possible ? List.of() : List.of(where + ": " + counts);
     }
 
@@ -170,14 +168,14 @@ class ReviewsContractTest {
 
     @Test
     void shouldSumCoverageWithinEachLevelAndNeverAcrossLevels() {
-        var files = practice("tests-cover-changes", PracticeLevel.MEMBER, counts(40, 36, 6, 1, 3));
-        var moreFiles = practice("no-secrets-in-code", PracticeLevel.MEMBER, counts(40, 40, 0, 0, 0));
-        var repository = practice("ci-runs-the-tests", PracticeLevel.ITEM, counts(1, 1, 0, 0, 0));
+        var files = practice("tests-cover-changes", PracticeLevel.MEMBER, counts(40, 36, 1, 3));
+        var moreFiles = practice("no-secrets-in-code", PracticeLevel.MEMBER, counts(40, 40, 0, 0));
+        var repository = practice("ci-runs-the-tests", PracticeLevel.ITEM, counts(1, 1, 0, 0));
 
         assertThat(ReviewSummaryQueryService.coverage(List.of(files, repository, moreFiles)))
                 .containsExactly(
-                        new ReviewCoverageDTO(PracticeLevel.ITEM, counts(1, 1, 0, 0, 0)),
-                        new ReviewCoverageDTO(PracticeLevel.MEMBER, counts(80, 76, 6, 1, 3)));
+                        new ReviewCoverageDTO(PracticeLevel.ITEM, counts(1, 1, 0, 0)),
+                        new ReviewCoverageDTO(PracticeLevel.MEMBER, counts(80, 76, 1, 3)));
     }
 
     @Test
@@ -245,9 +243,9 @@ class ReviewsContractTest {
                 practice(
                         "tests-cover-changes",
                         PracticeLevel.MEMBER,
-                        counts(40, partial ? 37 : 40, 6, 0, partial ? 3 : 0),
+                        counts(40, partial ? 37 : 40, 0, partial ? 3 : 0),
                         new ReviewResultCountsDTO(partial ? 30 : 33, 4, 2, 1)),
-                practice("ci-runs-the-tests", PracticeLevel.ITEM, counts(1, 1, 0, 0, 0)));
+                practice("ci-runs-the-tests", PracticeLevel.ITEM, counts(1, 1, 0, 0)));
         var repository =
                 new ItemRefDTO("4711", "scm.repository", null, null, "acme/shop", "acme/shop", null, null, null, null);
         return detail(
@@ -284,7 +282,7 @@ class ReviewsContractTest {
                 ReviewStatus.COMPLETE,
                 ReviewVersionKind.SUBMITTED_VERSION,
                 new SubmittedVersionDTO("SUBMITTED_VERSION", version, number),
-                List.of(practice("flows-name-their-goal", PracticeLevel.ITEM, counts(1, 1, 0, 0, 0))),
+                List.of(practice("flows-name-their-goal", PracticeLevel.ITEM, counts(1, 1, 0, 0))),
                 change,
                 TEAM_SETUP,
                 TEAM_AUDIENCE);
@@ -351,7 +349,7 @@ class ReviewsContractTest {
                 1,
                 ReviewPracticeStage.WITHHELD,
                 ReviewStopReason.TEAM_AI_NOT_PERMITTED.name(),
-                counts(1, 0, 0, 1, 0),
+                counts(1, 0, 1, 0),
                 new ReviewResultCountsDTO(0, 0, 0, 0),
                 PracticeLevel.ITEM));
         var summary = new ReviewSummaryDTO(
@@ -411,7 +409,7 @@ class ReviewsContractTest {
                 ReviewStatus.COMPLETE,
                 ReviewVersionKind.ITEM_REVISION,
                 null,
-                List.of(practice("small-pull-requests", PracticeLevel.ITEM, counts(1, 1, 0, 0, 0), null)),
+                List.of(practice("small-pull-requests", PracticeLevel.ITEM, counts(1, 1, 0, 0), null)),
                 null,
                 null,
                 new ReviewAudienceDTO(ReviewAudience.PERSONAL, null));
@@ -620,7 +618,7 @@ class ReviewsContractTest {
         return new ReviewResultCountsDTO(met, notMet, doesNotApply, couldNotDetermine);
     }
 
-    private static ReviewItemCountsDTO counts(int listed, int reviewed, int reused, int withheld, int notReviewed) {
-        return new ReviewItemCountsDTO(listed, reviewed, reused, withheld, notReviewed);
+    private static ReviewItemCountsDTO counts(int listed, int reviewed, int withheld, int notReviewed) {
+        return new ReviewItemCountsDTO(listed, reviewed, withheld, notReviewed);
     }
 }

@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.agentruns.sandbox.spi.ResourceLimits;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.spi.SandboxSpec;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
+import de.tum.cit.aet.hephaestus.reviews.answers.ReviewInputFiles;
 import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.reviews.handler.DefaultReviewExecutionHandler;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
@@ -23,6 +24,7 @@ import de.tum.cit.aet.hephaestus.reviews.handler.spi.JobPreparationException;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.PreparedJobInputs;
 import de.tum.cit.aet.hephaestus.reviews.practice.PracticePiAdapter;
 import de.tum.cit.aet.hephaestus.reviews.proxy.dto.SealResultsRequestDTO;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.work.evidence.AutomatedReviewReadinessReport;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CheckoutKey;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.EvidenceDirectory;
@@ -79,6 +81,7 @@ public class ReviewAttemptPreparation {
     private final JobEvidenceFiles evidenceFiles;
     private final AgentRunAuthority authority;
     private final RunModelAdmission models;
+    private final ReviewInputFiles reviewInputs;
 
     public ReviewAttemptPreparation(
             ReviewJobRepository jobRepository,
@@ -92,7 +95,8 @@ public class ReviewAttemptPreparation {
             ReviewJobTelemetry jobTelemetry,
             JobEvidenceFiles evidenceFiles,
             AgentRunAuthority authority,
-            RunModelAdmission models) {
+            RunModelAdmission models,
+            ReviewInputFiles reviewInputs) {
         this.jobRepository = jobRepository;
         this.handler = handler;
         this.admission = admission;
@@ -105,6 +109,7 @@ public class ReviewAttemptPreparation {
         this.evidenceFiles = evidenceFiles;
         this.authority = authority;
         this.models = models;
+        this.reviewInputs = reviewInputs;
     }
 
     /** The attempt's job, while {@code fence} still holds it. */
@@ -116,10 +121,10 @@ public class ReviewAttemptPreparation {
 
     /**
      * @param spec null when nothing is left to measure, and the attempt sealed without its sandbox
-     * @param sealedStaged whether that seal admitted a result that an earlier attempt staged, whose feedback is then
+     * @param savedResults whether that seal admitted a result that an earlier attempt saved, whose feedback is then
      *     composed
      */
-    record PreparedSandbox(@Nullable SandboxSpec spec, PreparedJobInputs stagedInputs, boolean sealedStaged) {}
+    record PreparedSandbox(@Nullable SandboxSpec spec, PreparedJobInputs stagedInputs, boolean savedResults) {}
 
     PreparedSandbox prepare(
             UUID jobId,
@@ -132,9 +137,18 @@ public class ReviewAttemptPreparation {
         authority.check(fence, AuthorityBoundary.CONTEXT_READ);
         stage.set(PreparationFailure.Stage.INPUTS);
 
+        var stop = job.getConfigSnapshot().get(ReviewJob.MEASUREMENT_STOP);
+        if (stop != null && stop.isString()) {
+            admission.finishInterrupted(
+                    new ResultAdmissionService.AdmissionIdentity(
+                            jobId, fence.workspaceId(), job.getAttempt(), fence.runId()),
+                    ReviewStopReason.valueOf(stop.asString()));
+            boolean staged = admission.admittedResults(owned(jobId, fence));
+            return new PreparedSandbox(null, new PreparedJobInputs(Map.of(), List.of(), List.of(), null, null), staged);
+        }
         // Keeping a result, staging one and withholding a practice commit at capture, at practice start or at staging.
         // If an earlier attempt ended every practice and then failed or was lost, this one has nothing left to capture.
-        // Staging kept the inputs that a staged result's composition reads.
+        // Staging kept the inputs that a saved result's composition reads.
         if (handler.endedEveryPractice(owned(jobId, fence))) {
             boolean staged = completeWithoutExecution(owned(jobId, fence));
             return new PreparedSandbox(null, new PreparedJobInputs(Map.of(), List.of(), List.of(), null, null), staged);
@@ -220,6 +234,18 @@ public class ReviewAttemptPreparation {
                             published.files(),
                             jobToken,
                             published.promptDigest());
+            if (published == null) {
+                var files = new HashMap<>(agentSpec.inputFiles());
+                files.putAll(
+                        reviewInputs.build(owned(jobId, fence), preparedInputs, workDeadline, sessionLimit, model));
+                agentSpec = new PracticeSandboxSpec(
+                        agentSpec.image(),
+                        agentSpec.command(),
+                        agentSpec.environment(),
+                        Map.copyOf(files),
+                        agentSpec.gatewayToken(),
+                        agentSpec.promptDigest());
+            }
             SandboxSpec sandboxSpec = buildSandboxSpec(
                     jobId,
                     preparedInputs.filesOnDisk(),
@@ -250,7 +276,7 @@ public class ReviewAttemptPreparation {
     /**
      * Input publication is decided before completion; a failure here is an ordinary preparation stop.
      *
-     * @return whether the seal admitted a result that an earlier attempt staged
+     * @return whether the seal admitted a result that an earlier attempt saved
      */
     private boolean completeWithoutExecution(ReviewJob job) {
         try {
@@ -384,6 +410,7 @@ public class ReviewAttemptPreparation {
         stamp.put("endedBefore", baseline);
         stamp.put("programDigest", programDigest(program));
         stamp.set("program", objectMapper.valueToTree(program));
+        reviewInputs.retainMetadata(stamp, program.files());
         if (program.image() != null) stamp.put("image", program.image());
         if (program.promptDigest() != null) stamp.put("promptDigest", program.promptDigest());
         stamp.put("inputsDigest", inputsDigest);

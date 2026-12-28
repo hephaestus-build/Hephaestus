@@ -48,7 +48,6 @@ import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.ComposeRunGateway;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
-import de.tum.cit.aet.hephaestus.agentruns.task.TaskEnvelope;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmAuthMode;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmConnectionRepository;
@@ -104,7 +103,6 @@ import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
@@ -113,8 +111,7 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReadSource;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReads;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.practices.version.WorkflowPin;
-import de.tum.cit.aet.hephaestus.practices.version.WorkflowVersionService;
+import de.tum.cit.aet.hephaestus.reviews.answers.ReviewAnswers;
 import de.tum.cit.aet.hephaestus.reviews.call.ReviewCallFixtures;
 import de.tum.cit.aet.hephaestus.reviews.composer.CompositionStop;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
@@ -124,11 +121,8 @@ import de.tum.cit.aet.hephaestus.reviews.context.ReviewAttemptCustody;
 import de.tum.cit.aet.hephaestus.reviews.handler.AdmissionConflictException;
 import de.tum.cit.aet.hephaestus.reviews.handler.EvidenceSnapshotFixtures;
 import de.tum.cit.aet.hephaestus.reviews.handler.FeedbackProducerSelection;
-import de.tum.cit.aet.hephaestus.reviews.handler.PracticeCatalogInjector;
-import de.tum.cit.aet.hephaestus.reviews.handler.PracticeScriptInputs;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.handler.RetainedFeedbackTestData;
-import de.tum.cit.aet.hephaestus.reviews.handler.WorkflowInputs;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.JobPreparationException;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.PreparedJobInputs;
 import de.tum.cit.aet.hephaestus.reviews.job.CompositionAttemptEnded;
@@ -148,7 +142,6 @@ import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.job.SandboxReviewClaims;
 import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.proxy.dto.AdmissionRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.proxy.dto.AdmittedResultDTO;
 import de.tum.cit.aet.hephaestus.reviews.proxy.dto.SealResultsRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.result.ProblemRepository;
@@ -159,34 +152,28 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamReviewRows;
-import de.tum.cit.aet.hephaestus.reviews.review.admission.RuntimeNonResultDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.admission.SubmittedResultDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.AnsweredProblems;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStagingStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.PublicReviewTimes;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
-import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowInvocation;
-import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepFixtures;
-import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepKind;
 import de.tum.cit.aet.hephaestus.testconfig.AfterCommitCheckpoint;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.ReviewAnswerFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.ReviewAnswerFixtures.PracticeAnswer;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewHistoryStartRows;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
@@ -220,14 +207,12 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import io.micrometer.core.instrument.Counter;
-import io.micrometer.core.instrument.Meter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import java.io.BufferedReader;
@@ -264,14 +249,12 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
-import java.util.stream.Collectors;
 import org.apache.commons.io.FileUtils;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -468,9 +451,6 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     private ApplicationEventPublisher events;
 
     @Autowired
-    private PracticeStagingStore stagingStore;
-
-    @Autowired
     private ReviewRunKind reviewRuns;
 
     @Autowired
@@ -513,17 +493,11 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC, DefinitionTestFixtures.definition(), true)) {
             var identity = review.identity();
             var request = request(review);
-            var candidate = (ObjectNode) request.results().getFirst().candidate();
+            var candidate = (ObjectNode) request.getFirst().result();
             var citation = (ObjectNode)
-                    candidate.path("problems").path(0).path("citations").path(0);
-            String head = "a".repeat(40);
-            citation.put("sourceKind", TREE_SOURCE)
-                    .put("sourcePath", TREE_HEAD)
-                    .put("path", TREE_FILE)
-                    .put("commit", head)
-                    .put("startLine", 2)
-                    .put("endLine", 2);
-            admission.stage(identity, request);
+                    candidate.path("problems").path(0).path("evidence").path(0);
+            citation.put("path", TREE_FILE).put("line", 2);
+            saveAnswers(identity, List.of(request.getFirst().withResult(candidate)));
             assertThat(compositionBases.findByWorkspaceIdAndJobId(review.workspaceId(), identity.jobId()))
                     .hasValueSatisfying(
                             basis -> assertThat(basis.getPayload().path("files").propertyNames())
@@ -555,7 +529,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                             .isInstanceOfSatisfying(CompositionSessions.Session.class, session -> {
                                 assertThat(session.destination()).isEqualTo(FeedbackDestination.ON_WORK);
                                 assertThat(session.input())
-                                        .contains("`" + TREE_FILE + "` at `" + head + "`", "[L2] " + QUOTE)
+                                        .contains("`" + TREE_FILE + "` at `" + "a".repeat(40) + "`", "[L2] " + QUOTE)
                                         .doesNotContain("Uncited checkout text");
                             }));
 
@@ -578,12 +552,12 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * A stage holds the copy fence in its transaction, then its admission policy reads custody through a lease. If an
-     * erasure queued behind that transaction meanwhile, the read runs under the stage's own hold instead of waiting
-     * behind the erasure for good: the stage completes, and the erasure goes next.
+     * A save holds the copy fence in its transaction, then its admission policy reads custody through a lease. If an
+     * erasure queued behind that transaction meanwhile, the read runs under the save's own hold instead of waiting
+     * behind the erasure for good: the save completes, and the erasure goes next.
      */
     @Test
-    void shouldCompleteAStageThatAnErasureQueuedBehind() throws Exception {
+    void shouldCompleteASaveThatAnErasureQueuedBehind() throws Exception {
         String fence = "locktype='advisory' AND classid=2165 AND objid=1 AND objsubid=2"
                 + " AND database=(SELECT oid FROM pg_database WHERE datname=current_database())";
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
@@ -592,7 +566,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             var releaseRow = new CountDownLatch(1);
             var executor = Executors.newVirtualThreadPerTaskExecutor();
             try {
-                // The stage takes the fence, then waits for this job row: an erasure then queues behind its hold.
+                // The save takes the fence, then waits for this job row: an erasure then queues behind its hold.
                 var rowLock = executor.submit(() -> transactions.executeWithoutResult(status -> {
                     jdbc.queryForList("SELECT id FROM review_job WHERE id=? FOR UPDATE", jobId);
                     rowHeld.complete(
@@ -605,8 +579,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     }
                 }));
                 int row = rowHeld.get(15, TimeUnit.SECONDS);
-                var staging = executor.submit(() -> admission.stage(review.identity(), request(review)));
-                int stage = await().atMost(8, TimeUnit.SECONDS)
+                var saving = executor.submit(() -> saveAnswers(review.identity(), request(review)));
+                int save = await().atMost(8, TimeUnit.SECONDS)
                         .until(
                                 () -> jdbc
                                         .queryForList(
@@ -648,13 +622,13 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                                                 + " AND ?=ANY(pg_blocking_pids(pid))",
                                         Integer.class,
                                         erasing,
-                                        stage))
+                                        save))
                                 > 0);
                 releaseRow.countDown();
                 rowLock.get(15, TimeUnit.SECONDS);
                 try {
-                    assertThat(staging.get(15, TimeUnit.SECONDS))
-                            .as("the stage completes; its custody read did not queue behind the erasure")
+                    assertThat(saving.get(15, TimeUnit.SECONDS))
+                            .as("the save completes; its custody read did not queue behind the erasure")
                             .isNotNull();
                     erasure.get(15, TimeUnit.SECONDS);
                 } finally {
@@ -672,76 +646,24 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                             review.reviewId(),
                             review.practiceId(),
                             review.item().itemId()))
-                    .hasValueSatisfying(member -> assertThat(member.getState()).isEqualTo(ReviewItemState.STAGED));
-        }
-    }
-
-    @Test
-    void shouldKeepStagingPrivateAndSealAfterAnInterruptedAttemptWithoutItsFolder() throws Exception {
-        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
-            var request = request(review);
-            var receipt = admission.stage(review.identity(), request);
-            assertThat(admission.stage(review.identity(), request)).isEqualTo(receipt);
-            assertThat(resultIds(review)).isEmpty();
-            assertThat(reviewItems.findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId(
-                            review.workspaceId(),
-                            review.reviewId(),
-                            review.practiceId(),
-                            review.item().itemId()))
-                    .hasValueSatisfying(member -> {
-                        assertThat(member.getState()).isEqualTo(ReviewItemState.STAGED);
-                        assertThat(member.getResultId()).isNull();
-                    });
-            assertThatThrownBy(() -> admission.stage(review.identity(), request(review, "A changed candidate")))
-                    .isInstanceOf(AdmissionConflictException.class);
-            var before = jobs.findById(review.identity().jobId()).orElseThrow();
-            var directory = files.renderingDirectory(before);
-            review.inputs().close();
-            FileUtils.deleteDirectory(directory.toFile());
-            RuntimeJobTestData.reclaim(jdbc, before);
-            var identity = new ResultAdmissionService.AdmissionIdentity(
-                    before.getId(), review.workspaceId(), 1, before.getRunId());
-            assertThatThrownBy(() -> admission.stage(review.identity(), request))
-                    .isInstanceOf(ResultAdmissionService.StaleAttemptException.class);
-            var captured = capturedFiles(review);
-            assertThat(captured).isNotEmpty();
-            transactions.executeWithoutResult(status -> {
-                assertThat(admission.sealIfComplete(identity)).isTrue();
-                assertThat(capturedFiles(review))
-                        .as("the seal ends the captured work in its own transaction")
-                        .isEmpty();
-                status.setRollbackOnly();
-            });
-            assertThat(capturedFiles(review))
-                    .as("a seal that does not commit leaves the captured work as it was")
-                    .isEqualTo(captured);
-            assertThat(admission.sealIfComplete(identity)).isTrue();
-            assertThat(capturedFiles(review)).isEmpty();
-            assertThat(admission.sealIfComplete(identity)).isFalse();
-            var sealed = jobs.findById(before.getId()).orElseThrow();
-            assertThat(resultIds(review)).hasSize(1);
-            assertThat(sealed.getAdmissionAttempt()).isEqualTo(1);
-            assertThat(continuation.retainedInputs(sealed)).anySatisfy((path, bytes) -> {
-                assertThat(path).startsWith("context/staged/");
-                assertThat(new String(bytes, StandardCharsets.UTF_8)).contains(QUOTE);
-            });
+                    .hasValueSatisfying(member -> assertThat(member.getState()).isEqualTo(ReviewItemState.JUDGED));
         }
     }
 
     /**
      * A person who wrote words of the capture refuses AI while the review runs. The next attempt captures without their
-     * words and the review finishes. A practice that was staged before is not run again. Its citations came from the
+     * words and the review finishes. A practice that was saved before is not run again. Its citations came from the
      * earlier capture, so no composition reads them.
      */
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void shouldFinishAReviewOnANewCaptureWhenAWriterRefusesAiWhileItRuns(boolean stagedBefore) {
+    void shouldFinishAReviewOnANewCaptureWhenAWriterRefusesAiWhileItRuns(boolean savedBefore) {
         // The refusal stays in the database, so each case has its own writer.
         var subject = Long.toString(ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE));
         var writer = new PersonCopyIdentity("GITHUB", "https://github.com", subject, null);
         try (var review = claimedReview(FeedbackMode.AUTOMATIC, DefinitionTestFixtures.definition(), List.of(writer))) {
             var sibling = sibling(review, "second-practice", DefinitionTestFixtures.definition());
-            if (stagedBefore) admission.stage(review.identity(), request(review));
+            if (savedBefore) saveAnswers(review.identity(), request(review));
             UUID jobId = review.identity().jobId();
             var model = new ModelTarget(UsageFundingSource.WORKSPACE, 1L, 1L, review.workspaceId());
             var calls = reviewCalls();
@@ -758,7 +680,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             assertThat(assignments.open(job))
                     .extracting(ReviewAssignmentSnapshot::practiceSlug)
                     .containsExactlyInAnyOrderElementsOf(
-                            stagedBefore
+                            savedBefore
                                     ? List.of(sibling.getSlug())
                                     : List.of(review.practiceSlug(), sibling.getSlug()));
             assertThat(context.getBean(ScmCaptureConsent.class).admits(contributor(writer)))
@@ -768,8 +690,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             try (var again = capture(job, review.work(), List.of(), false)) {
                 jobs.saveAndFlush(job);
                 assertThat(calls.refusal(call(identity), model)).isNull();
-                if (!stagedBefore) admission.stage(identity, request(review, identity, review.practiceSlug()));
-                admission.stage(identity, request(review, identity, sibling.getSlug()));
+                if (!savedBefore) saveAnswers(identity, requestForPractice(review, review.practiceSlug()));
+                saveAnswers(identity, requestForPractice(review, sibling.getSlug()));
                 assertThat(again).isNotNull();
             }
 
@@ -779,7 +701,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             assertThat(resultIds(review)).hasSize(2);
             assertThat(sealed.getAdmissionAttempt()).isEqualTo(identity.attempt());
             assertThat(RuntimeJobTestData.spent(jdbc, sealed)).isOne();
-            if (stagedBefore)
+            if (savedBefore)
                 assertThatThrownBy(() -> continuation.retainedInputs(sealed))
                         .isInstanceOfSatisfying(
                                 ReviewCompositionContinuation.InputsUnavailableException.class,
@@ -916,17 +838,9 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     }
 
     /** The first result of {@link #request(ClaimedReview)} for another practice, as this attempt sends it. */
-    private AdmissionRequestDTO request(
-            ClaimedReview review, ResultAdmissionService.AdmissionIdentity identity, String practiceSlug) {
-        var sent = request(review).results().getFirst();
-        return new AdmissionRequestDTO(
-                3,
-                review.reviewId(),
-                identity.jobId(),
-                identity.attempt(),
-                List.of(new SubmittedResultDTO(
-                        practiceSlug, sent.itemId(), sent.itemVersion(), sent.candidate(), sent.readReceipts(), null)),
-                List.of());
+    private List<PracticeAnswer> requestForPractice(ClaimedReview review, String practiceSlug) {
+        var sent = request(review).getFirst();
+        return ReviewAnswerFixtures.answers(List.of(sent.forPractice(practiceSlug)), List.of());
     }
 
     private ScmCaptureConsent.Contributor contributor(PersonCopyIdentity person) {
@@ -955,7 +869,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     @ValueSource(booleans = {false, true})
     void shouldBuildTheFolderThatASealReadsAfterItsTransactionRollsBack(boolean interrupted) throws Exception {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
-            admission.stage(review.identity(), request(review));
+            saveAnswers(review.identity(), request(review));
             var job = jobs.findById(review.identity().jobId()).orElseThrow();
             Path folder = reads.verificationDirectory(job).source();
             // This server lost the attempt's folder, and the seal keeps the composition inputs from that folder.
@@ -994,7 +908,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     1,
                     review.developerId()));
             admissions.assigned(review.pending(), sibling);
-            admission.stage(review.identity(), request(review));
+            saveAnswers(review.identity(), request(review));
             var job = jobs.findById(review.identity().jobId()).orElseThrow();
             ((ObjectNode) Objects.requireNonNull(job.getCapture()))
                     .withObject("readiness")
@@ -1023,8 +937,12 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     .orElseThrow();
             assertThat(member.getState()).isEqualTo(ReviewItemState.JUDGED);
             assertThat(member.getReason()).isNull();
-            assertThat(results.findById(Objects.requireNonNull(member.getResultId()))
-                            .orElseThrow()
+            assertThat(results.ofAssignment(
+                                    member.getWorkspaceId(),
+                                    member.getReviewId(),
+                                    member.getPracticeId(),
+                                    member.getItemId())
+                            .getFirst()
                             .getOutcome())
                     .isEqualTo(ResultOutcome.DOES_NOT_APPLY);
             assertThat(resultIds(review)).hasSize(2);
@@ -1046,7 +964,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     1,
                     review.developerId()));
             admissions.assigned(review.pending(), sibling);
-            admission.stage(review.identity(), request(review));
+            saveAnswers(review.identity(), request(review));
 
             admission.finishInterrupted(review.identity(), stop);
             RuntimeJobTestData.updateJobs(
@@ -1093,35 +1011,18 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             var identity = review.identity();
             assertThat(jobs.findById(identity.jobId()).orElseThrow().getStatus())
                     .isEqualTo(ReviewJobStatus.RUNNING);
-            var sent = request(review).results().getFirst();
+            var sent = request(review).getFirst();
 
             // The runner stages each practice as it ends, while its attempt still runs: here a script that failed
             // to load, then a sibling with a result.
-            admission.stage(
+            saveAnswers(
                     identity,
-                    new AdmissionRequestDTO(
-                            3,
-                            review.reviewId(),
-                            identity.jobId(),
-                            identity.attempt(),
+                    ReviewAnswerFixtures.answers(
                             List.of(),
-                            List.of(new RuntimeNonResultDTO(
+                            List.of(ReviewAnswerFixtures.failure(
                                     review.practiceSlug(), ReviewStopReason.EXECUTION_FAILED))));
-            admission.stage(
-                    identity,
-                    new AdmissionRequestDTO(
-                            3,
-                            review.reviewId(),
-                            identity.jobId(),
-                            identity.attempt(),
-                            List.of(new SubmittedResultDTO(
-                                    sibling.getSlug(),
-                                    sent.itemId(),
-                                    sent.itemVersion(),
-                                    sent.candidate(),
-                                    sent.readReceipts(),
-                                    null)),
-                            List.of()));
+            saveAnswers(
+                    identity, ReviewAnswerFixtures.answers(List.of(sent.forPractice(sibling.getSlug())), List.of()));
             var sealed = compositionAdmissions.admit(
                     identity,
                     new SealResultsRequestDTO(3, review.reviewId(), identity.jobId(), identity.attempt()),
@@ -1137,351 +1038,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                             review.workspaceId(),
                             review.reviewId(),
                             review.practiceId()))
-                    .isEqualTo("WITHHELD/EXECUTION_FAILED");
+                    .isEqualTo("WITHHELD/WORKFLOW_FAILED");
             assertThat(resultIds(review)).hasSize(1);
-        }
-    }
-
-    /**
-     * Each answer of a workflow package stands alone. An answer names the agent step that checked its practice: no step
-     * of another practice, no read, and no step at all for a practice without a package.
-     */
-    @Test
-    void shouldSealTheAnswersOfAPackageWithTheStepsThatGaveThem(
-            @Autowired WorkflowVersionService packages, @Autowired PracticeWorkflows workflows) {
-        var owner = PostgreSQLTestContainer.ownerJdbc();
-        var definition = DefinitionTestFixtures.definition();
-        try (var earlier = claimedReview(FeedbackMode.AUTOMATIC)) {
-            var first = earlier.pending().scenario().practice();
-            var second = beside(earlier, "second-answer");
-            var third = beside(earlier, "no-answer");
-            long workflow = packages.save(
-                    earlier.workspaceId(),
-                    "hand-off",
-                    Map.of("workflow.json", workflowManifest(earlier.item().kind()), "workflow.ts", "export {};\n"),
-                    null);
-            long explains = Objects.requireNonNull(
-                    versions.appendWithWorkflow(first, definition, new WorkflowPin(workflow, "explains"), null)
-                            .getId());
-            long verify = Objects.requireNonNull(
-                    versions.appendWithWorkflow(second, definition, new WorkflowPin(workflow, "verify"), null)
-                            .getId());
-            var pinned = workflows.pinned(earlier.workspaceId(), Set.of(explains, verify));
-
-            try (var review = claim(earlier.work(), List.of(), false)) {
-                admissions.assigned(review.pending(), second);
-                admissions.assigned(review.pending(), third);
-                var identity = review.identity();
-                var run = checkedTogether(owner, review, workflow, first, second);
-                useCurrentCopy(owner, identity.jobId());
-                var ofFirst = Objects.requireNonNull(pinned.get(explains));
-                var ofSecond = Objects.requireNonNull(pinned.get(verify));
-                var checkedFirst = ReviewStepFixtures.succeeded(
-                        owner, identity.jobId(), run, ReviewStepKind.AGENT, "check-practice", ofFirst);
-                var checkedSecond = ReviewStepFixtures.succeeded(
-                        owner, identity.jobId(), run, ReviewStepKind.AGENT, "check-practice", ofSecond);
-                var read = ReviewStepFixtures.succeeded(
-                        owner, identity.jobId(), run, ReviewStepKind.READ, "read-record", ofFirst);
-
-                for (var refused : List.of(
-                        answer(review, first.getSlug(), checkedFirst.replace("check-practice", "missing")),
-                        answer(review, first.getSlug(), checkedSecond),
-                        answer(review, first.getSlug(), read),
-                        answer(review, third.getSlug(), checkedFirst)))
-                    assertThatThrownBy(() -> admission.stage(identity, refused))
-                            .isInstanceOf(AdmissionConflictException.class);
-                admission.stage(identity, answer(review, second.getSlug(), checkedSecond));
-                admission.stage(
-                        identity,
-                        new AdmissionRequestDTO(
-                                3,
-                                review.reviewId(),
-                                identity.jobId(),
-                                identity.attempt(),
-                                List.of(),
-                                List.of(new RuntimeNonResultDTO(third.getSlug(), ReviewStopReason.EXECUTION_FAILED))));
-                admission.stage(identity, answer(review, first.getSlug(), checkedFirst));
-                assertThat(resultIds(review)).as("before the seal").isEmpty();
-
-                var sealed = compositionAdmissions.admit(
-                        identity,
-                        new SealResultsRequestDTO(3, review.reviewId(), identity.jobId(), identity.attempt()),
-                        () -> {});
-
-                assertThat(sealed.admitted()).hasSize(2);
-                assertThat(jdbc.queryForList(
-                                "SELECT concat_ws('|', state, reason, detail->>'stepPath') FROM review_item"
-                                        + " WHERE workspace_id=? AND review_id=? ORDER BY practice_id",
-                                String.class,
-                                review.workspaceId(),
-                                review.reviewId()))
-                        .containsExactly(
-                                "JUDGED|" + checkedFirst, "JUDGED|" + checkedSecond, "WITHHELD|EXECUTION_FAILED");
-            }
-        }
-    }
-
-    /** Stores the one run of the package that checks both practices, as the plan of a review does. */
-    private WorkflowInvocation checkedTogether(
-            JdbcTemplate owner, ClaimedReview review, long workflow, Practice first, Practice second) {
-        var run = new WorkflowInvocation(workflow, List.of(first.getId(), second.getId()));
-        owner.update(
-                "UPDATE review SET checks=jsonb_set(checks,'{invocations}',CAST(? AS jsonb)) WHERE id=?",
-                mapper.writeValueAsString(List.of(run)),
-                review.reviewId());
-        return run;
-    }
-
-    private Practice beside(ClaimedReview review, String slug) {
-        return versions.create(new PracticeVersionService.NewPractice(
-                review.workspaceId(),
-                slug,
-                review.item().kind(),
-                DefinitionTestFixtures.definition(),
-                null,
-                1,
-                review.developerId()));
-    }
-
-    /**
-     * The whole path of a review with a workflow package, with the runner's real process: the server stages the package,
-     * the program reads the record once and starts one agent step for each practice, and both answers are sealed
-     * together. Only the capture and the model's sessions are the test's.
-     */
-    @Test
-    void shouldReviewTwoPracticesWithOnePackageFromItsProgramToTheSeal(
-            @Autowired WorkflowVersionService packages, @TempDir Path workspace) throws Exception {
-        var owner = PostgreSQLTestContainer.ownerJdbc();
-        var definition = DefinitionTestFixtures.definition();
-        try (var earlier = claimedReview(FeedbackMode.AUTOMATIC)) {
-            var first = earlier.pending().scenario().practice();
-            var second = beside(earlier, "says-how-to-verify");
-            long workflow = packages.save(
-                    earlier.workspaceId(),
-                    "hand-off",
-                    Map.of("workflow.json", workflowManifest(earlier.item().kind()), "workflow.ts", """
-                            import { defineWorkflow } from "@hephaestus/practice-scripts";
-
-                            export default defineWorkflow(async (ctx) => {
-                              const record = await ctx.read(
-                                "read-record",
-                                async (from) => (await from.evidence.record("pull-request.md")).text,
-                              );
-                              await ctx.each(ctx.assignments, async (assignment) => {
-                                const context = [{ label: "Record", value: record }];
-                                await ctx.review("check-practice", assignment, { context });
-                              });
-                            });
-                            """),
-                    null);
-            versions.appendWithWorkflow(first, definition, new WorkflowPin(workflow, "explains"), null);
-            versions.appendWithWorkflow(second, definition, new WorkflowPin(workflow, "verify"), null);
-
-            try (var review = claim(earlier.work(), List.of(), false)) {
-                admissions.assigned(review.pending(), second);
-                admissions.onCloudModel(review.pending());
-                var identity = review.identity();
-                checkedTogether(owner, review, workflow, first, second);
-                // Both practices read the same sources of the one capture.
-                owner.update("""
-                        UPDATE review_practice p SET capture_decision=f.capture_decision FROM review_practice f
-                        WHERE p.review_id=? AND p.practice_id=? AND f.review_id=p.review_id AND f.practice_id=?
-                        """, review.reviewId(), second.getId(), first.getId());
-                useCurrentCopy(owner, identity.jobId());
-
-                runPackage(
-                        review,
-                        workspace,
-                        Map.of(
-                                first.getSlug(), session("The export handler drops the failure cause"),
-                                second.getSlug(), session("The export handler hides why it failed")));
-                var steps = owner.queryForList(
-                        "SELECT kind, status, path FROM review_step WHERE job_id=? ORDER BY started_at, path",
-                        identity.jobId());
-                assertThat(steps)
-                        .extracting(step -> step.get("kind") + "/" + step.get("status"))
-                        .containsExactly("WORKFLOW/SUCCEEDED", "READ/SUCCEEDED", "AGENT/SUCCEEDED", "AGENT/SUCCEEDED");
-                assertThat(jdbc.queryForList(
-                                "SELECT concat_ws('/', i.state, i.reason, r.summary, i.detail->>'stepPath')"
-                                        + " FROM review_item i JOIN result r ON r.review_id=i.review_id"
-                                        + " AND r.practice_id=i.practice_id AND r.workspace_id=i.workspace_id"
-                                        + " WHERE i.workspace_id=? AND i.review_id=? ORDER BY i.practice_id",
-                                String.class,
-                                review.workspaceId(),
-                                review.reviewId()))
-                        .containsExactly(
-                                "JUDGED/The export handler drops the failure cause/"
-                                        + steps.get(2).get("path"),
-                                "JUDGED/The export handler hides why it failed/"
-                                        + steps.get(3).get("path"));
-            }
-        }
-    }
-
-    private void runPackage(ClaimedReview review, Path workspace, Map<String, ?> sessions) throws Exception {
-        var identity = review.identity();
-        var snapshots = context.getBean(ReviewSnapshotQuery.class);
-        var catalog = context.getBean(PracticeCatalogInjector.class);
-        var inputs = context.getBean(PracticeScriptInputs.class);
-        var workflows = context.getBean(WorkflowInputs.class);
-        for (var file : review.inputs().filesOnDisk().entrySet())
-            stageInto(workspace, file.getKey(), Files.readAllBytes(file.getValue()));
-        var stored = snapshots.find(review.workspaceId(), review.reviewId()).orElseThrow();
-        var assigned = assignments.load(jobs.findById(identity.jobId()).orElseThrow());
-        var staged = new TreeMap<String, byte[]>();
-        catalog.inject(staged, assigned, Map.of());
-        for (var assignment : assigned)
-            staged.putAll(inputs.stage(stored, assignment, mapper.createObjectNode(), Instant.now()));
-        workflows.stage(staged, identity.jobId(), stored, assigned);
-        staged.put(
-                SandboxLayout.TASK_ENVELOPE_FILENAME,
-                mapper.writeValueAsBytes(TaskEnvelope.practiceReview(
-                        review.reviewId(), identity.jobId(), identity.attempt(), review.workspaceId())));
-        for (var file : staged.entrySet()) stageInto(workspace, file.getKey(), file.getValue());
-
-        try (var server = new ReviewRunnerServer(context, identity)) {
-            var ended = server.run(workspace, sessions);
-            assertThat(ended.exitCode())
-                    .as(() -> "exit of the runner: " + ended.errors())
-                    .isZero();
-        }
-    }
-
-    /** What the model's session of one practice reads and submits: {@code SessionScript} of the runner's test host. */
-    private Map<String, Object> session(String summary) {
-        return Map.of("reads", RECORD, "submits", List.of(mapper.readTree("""
-                {"outcome":"NOT_MET","summary":"%1$s",
-                 "explanation":"The pull request says its new export handler returns without the failure cause.",
-                 "citations":[],
-                 "problems":[{"severity":"MAJOR","summary":"%1$s",
-                   "explanation":"The new handler catches the export failure and returns without it.",
-                   "citations":[{"sourceKind":"scm.pull-request.core","sourcePath":"%2$s","path":"%2$s",
-                     "startLine":3,"endLine":3,"quote":"%3$s"}],
-                   "basis":{"type":"duty","criterionQuote":"Explain the change and its purpose.","event":0,
-                     "explanation":"The pull request must explain its change."},
-                   "nextStep":"Rethrow the failure with its cause."}],
-                 "evidence":{}}
-                """.formatted(summary, RECORD, QUOTE))));
-    }
-
-    private String workflowManifest(ItemKind kind) {
-        var practice = Map.of("itemKind", kind.value(), "modelPurposes", List.of("review-agent"));
-        return mapper.writeValueAsString(Map.of(
-                "format",
-                "hephaestus.workflow/1",
-                "name",
-                "Hand-off",
-                "runsTogether",
-                true,
-                "steps",
-                List.of(
-                        Map.of("name", "read-record", "kind", "READ", "label", "Reading the pull request"),
-                        Map.of("name", "check-practice", "kind", "AGENT", "label", "Checking the practice")),
-                "practices",
-                Map.of("explains", practice, "verify", practice)));
-    }
-
-    private static void stageInto(Path workspace, String path, byte[] content) throws IOException {
-        var file = workspace.resolve(path);
-        Files.createDirectories(file.getParent());
-        Files.write(file, content);
-    }
-
-    /** Names the copy that the capture recorded as the job's current one. */
-    private static void useCurrentCopy(JdbcTemplate owner, UUID jobId) {
-        owner.update("""
-                UPDATE review_job j SET evidence_copy_id=(SELECT c.id FROM person_evidence_copy c
-                  WHERE c.job_id=j.id AND c.workspace_id=j.workspace_id AND c.state='READY') WHERE j.id=?
-                """, jobId);
-    }
-
-    /** The first result of {@link #request(ClaimedReview)} for this practice, as a step of a package gave it. */
-    private AdmissionRequestDTO answer(ClaimedReview review, String practiceSlug, String stepPath) {
-        var identity = review.identity();
-        var sent = request(review).results().getFirst();
-        return new AdmissionRequestDTO(
-                3,
-                review.reviewId(),
-                identity.jobId(),
-                identity.attempt(),
-                List.of(new SubmittedResultDTO(
-                        practiceSlug,
-                        sent.itemId(),
-                        sent.itemVersion(),
-                        sent.candidate(),
-                        sent.readReceipts(),
-                        stepPath)),
-                List.of());
-    }
-
-    @Test
-    void shouldSealTheValidPracticeWhenItsSiblingEvidenceExpired() {
-        double recordedBefore = recorded();
-        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
-            var scenario = review.pending().scenario();
-            var sibling = versions.create(new PracticeVersionService.NewPractice(
-                    scenario.workspace().getId(),
-                    "retained-sibling",
-                    scenario.item().getKind(),
-                    DefinitionTestFixtures.definition(),
-                    null,
-                    1,
-                    review.developerId()));
-            admissions.assigned(review.pending(), sibling);
-            var original = request(review);
-            var sent = original.results().getFirst();
-            admission.stage(review.identity(), original);
-            var firstBasis = compositionBases
-                    .findByWorkspaceIdAndJobId(
-                            review.workspaceId(), review.identity().jobId())
-                    .orElseThrow();
-            assertThat(firstBasis.getAdmissionDigest()).isNull();
-            assertThatThrownBy(() -> continuation.retainedInputs(
-                            jobs.findById(review.identity().jobId()).orElseThrow()))
-                    .isInstanceOf(ReviewCompositionContinuation.InputsUnavailableException.class);
-            admission.stage(
-                    review.identity(),
-                    new AdmissionRequestDTO(
-                            3,
-                            review.reviewId(),
-                            review.identity().jobId(),
-                            0,
-                            List.of(new SubmittedResultDTO(
-                                    sibling.getSlug(),
-                                    sent.itemId(),
-                                    sent.itemVersion(),
-                                    sent.candidate(),
-                                    sent.readReceipts(),
-                                    null)),
-                            List.of()));
-            assertThat(compositionBases
-                            .findByWorkspaceIdAndJobId(
-                                    review.workspaceId(), review.identity().jobId())
-                            .orElseThrow()
-                            .getBasisDigest())
-                    .isEqualTo(firstBasis.getBasisDigest());
-            jdbc.update(
-                    "UPDATE review_item SET staged_payload=jsonb_set(staged_payload,'{evidence,expiresAt}',to_jsonb(CAST(? AS text)))"
-                            + " WHERE workspace_id=? AND review_id=? AND practice_id=?",
-                    Instant.now().minusSeconds(1).toString(),
-                    review.workspaceId(),
-                    review.reviewId(),
-                    review.practiceId());
-            var sealed = compositionAdmissions.admit(
-                    review.identity(),
-                    new SealResultsRequestDTO(
-                            3, review.reviewId(), review.identity().jobId(), 0),
-                    () -> {});
-            assertThat(sealed.admitted())
-                    .singleElement()
-                    .satisfies(value -> assertThat(value.practiceSlug()).isEqualTo(sibling.getSlug()));
-            assertThat(sealed.withheld())
-                    .singleElement()
-                    .satisfies(value -> assertThat(value.reason()).isEqualTo("COPY_AUTHORITY_UNAVAILABLE"));
-            assertThat(resultIds(review)).hasSize(1);
-            assertThat(recorded())
-                    .as("the sealed result counts once its review commits")
-                    .isEqualTo(recordedBefore + 1);
         }
     }
 
@@ -2102,28 +1660,11 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 WHERE own.workspace_id=added.workspace_id AND own.review_id=added.review_id AND own.practice_id=?
                 AND added.workspace_id=? AND added.review_id=? AND added.practice_id=?
                 """, review.practiceId(), review.workspaceId(), review.reviewId(), practice.getId());
-        var author =
-                request(review, "The export loses the failure cause").results().getFirst();
-        var other = request(review, "The recovery plan lacks a retry check")
-                .results()
-                .getFirst();
+        var author = request(review, "The export loses the failure cause").getFirst();
+        var other = request(review, "The recovery plan lacks a retry check").getFirst();
         var response = admitStaged(
                 review.identity(),
-                new AdmissionRequestDTO(
-                        3,
-                        review.reviewId(),
-                        review.identity().jobId(),
-                        review.identity().attempt(),
-                        List.of(
-                                author,
-                                new SubmittedResultDTO(
-                                        practice.getSlug(),
-                                        other.itemId(),
-                                        other.itemVersion(),
-                                        other.candidate(),
-                                        other.readReceipts(),
-                                        null)),
-                        List.of()));
+                ReviewAnswerFixtures.answers(List.of(author, other.forPractice(practice.getSlug())), List.of()));
         assertThat(response.admitted())
                 .as("Expected both practices to be admitted. Withheld practices: %s", response.withheld())
                 .hasSize(2);
@@ -2204,7 +1745,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         List<UUID> jobs = jdbc
                 .queryForList(
                         "SELECT DISTINCT m.job_id FROM review_item m WHERE m.workspace_id = ? AND m.job_id IS NOT NULL"
-                                + " AND (m.review_id = ? OR m.result_id IN (SELECT b.result_id FROM text_source b"
+                                + " AND (m.review_id = ? OR (m.workspace_id,m.review_id,m.practice_id,m.item_id) IN (SELECT r.workspace_id,r.review_id,r.practice_id,r.item_id FROM text_source b JOIN result r ON (r.workspace_id,r.id)=(b.workspace_id,b.result_id)"
                                 + " WHERE b.workspace_id = ? AND b.feedback_id = ?))",
                         UUID.class,
                         workspaceId,
@@ -2341,14 +1882,14 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    /** An author who may have a mentor, and a staged review that no seal pinned yet, as a producer-aware server writes. */
+    /** An author who may have a mentor, and a review with saved results and no feedback producer yet, as a producer-aware server writes. */
     private void unpinnedAndStaged(ClaimedReview review) {
         mayHaveMentor(review);
         jdbc.update(
                 "UPDATE review SET feedback_producer=NULL WHERE workspace_id=? AND id=?",
                 review.workspaceId(),
                 review.reviewId());
-        admission.stage(review.identity(), request(review));
+        saveAnswers(review.identity(), request(review));
     }
 
     private void seal(ClaimedReview review) {
@@ -2399,108 +1940,6 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         }));
     }
 
-    @Test
-    void shouldWithholdARevokedCopyAndNeverRestoreItsCompositionInputs() {
-        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
-            admission.stage(review.identity(), request(review));
-            var retained = stagingStore
-                    .staged(
-                            review.workspaceId(),
-                            review.reviewId(),
-                            review.identity().jobId())
-                    .getFirst();
-            jdbc.update(
-                    "UPDATE person_evidence_copy SET state='ERASED',payload='{}'::jsonb WHERE workspace_id=? AND id=?",
-                    review.workspaceId(),
-                    UUID.fromString(retained.evidence().path("copyId").asString()));
-            assertThat(admission.sealIfComplete(review.identity())).isTrue();
-            assertThat(resultIds(review)).isEmpty();
-            assertThat(stagingStore.staged(
-                            review.workspaceId(),
-                            review.reviewId(),
-                            review.identity().jobId()))
-                    .singleElement()
-                    .satisfies(value -> {
-                        assertThat(value.candidate()).isNull();
-                        assertThat(value.reason()).isEqualTo("COPY_AUTHORITY_UNAVAILABLE");
-                        assertThat(value.evidence().isEmpty()).isTrue();
-                    });
-            assertThat(compositionBases.findByWorkspaceIdAndJobId(
-                            review.workspaceId(), review.identity().jobId()))
-                    .isEmpty();
-        }
-    }
-
-    @Test
-    void shouldClearStagingWithItsCancellationCauseAtTerminalSettlement() {
-        try (var review = claimedReview(FeedbackMode.AUTOMATIC);
-                var logs = new LogCapture("de.tum.cit.aet.hephaestus.reviews.review.ReviewOutcomeMeters")) {
-            Map<Meter.Id, Double> endedBefore = meters.find(PracticeMetrics.REVIEW_ENDED).counters().stream()
-                    .collect(Collectors.toMap(Counter::getId, Counter::count));
-            double withheldBefore = count(
-                    PracticeMetrics.REVIEW_ITEMS_ENDED, "kind", "item", "state", "withheld", "reason", "cancelled");
-            admission.stage(review.identity(), request(review));
-            RuntimeJobTestData.updateJobs(
-                    jdbc,
-                    "UPDATE review_job SET status='CANCELLED',started_at=NULL,completed_at=now(),cancellation_reason='CANCELLED_BY_REQUESTER' WHERE id=?",
-                    review.identity().jobId());
-            await().untilAsserted(() -> {
-                ScheduledLocks.free(jdbc, ReviewJobCompletionService.class, "tick");
-                completion.tick();
-                assertThat(reviewItems.findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId(
-                                review.workspaceId(),
-                                review.reviewId(),
-                                review.practiceId(),
-                                review.item().itemId()))
-                        .hasValueSatisfying(value -> {
-                            assertThat(value.getState()).isEqualTo(ReviewItemState.WITHHELD);
-                            assertThat(value.getReason()).isEqualTo("CANCELLED");
-                            assertThat(value.getStagedAttempt()).isNull();
-                        });
-            });
-            assertThat(jdbc.queryForObject(
-                            "SELECT staged_payload IS NULL FROM review_item WHERE workspace_id=? AND review_id=? AND practice_id=? AND item_id=?",
-                            Boolean.class,
-                            review.workspaceId(),
-                            review.reviewId(),
-                            review.practiceId(),
-                            review.item().itemId()))
-                    .isTrue();
-            assertThat(resultIds(review)).isEmpty();
-            var ended = jdbc.queryForMap(
-                    "SELECT lower(status) AS status,lower(stop_reason) AS reason FROM review WHERE workspace_id=? AND id=?",
-                    review.workspaceId(),
-                    review.reviewId());
-            // The counter is global: another review's composition may end while this test runs (its release resumes a
-            // waiting repair after commit). The log below proves that this review ends once.
-            assertThat(meters.find(PracticeMetrics.REVIEW_ENDED).counters().stream()
-                            .filter(counter -> String.valueOf(ended.get("status"))
-                                            .equals(counter.getId().getTag("status"))
-                                    && String.valueOf(ended.get("reason"))
-                                            .equals(counter.getId().getTag("reason")))
-                            .map(counter -> counter.count() - endedBefore.getOrDefault(counter.getId(), 0.0))
-                            .filter(delta -> delta != 0.0))
-                    .as("the review ends with its own status and stop reason")
-                    .containsExactly(1.0);
-            assertThat(logs.events("practice_review.ended"))
-                    .filteredOn(fields -> review.reviewId().toString().equals(fields.get("review.id")))
-                    .singleElement()
-                    .satisfies(fields -> {
-                        assertThat(fields).containsEntry("review.status", String.valueOf(ended.get("status")));
-                        assertThat(fields).containsEntry("review.reason", String.valueOf(ended.get("reason")));
-                    });
-            assertThat(count(
-                            PracticeMetrics.REVIEW_ITEMS_ENDED,
-                            "kind",
-                            "item",
-                            "state",
-                            "withheld",
-                            "reason",
-                            "cancelled"))
-                    .isEqualTo(withheldBefore + 1);
-        }
-    }
-
     private long firstDeliveries() {
         return meters.find(FeedbackMetrics.REVIEW_FIRST_DELIVERY).timers().stream()
                 .mapToLong(Timer::count)
@@ -2516,74 +1955,6 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     private double count(String name, String... tags) {
         var counter = meters.find(name).tags(tags).counter();
         return counter == null ? 0 : counter.count();
-    }
-
-    @Test
-    void shouldDiscardExpiredCitationsWhileRunningAndKeepItsRefusalForTheSeal() {
-        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
-            admission.stage(review.identity(), request(review));
-            jdbc.update(
-                    "UPDATE review_item SET staged_payload=jsonb_set(staged_payload,'{evidence,expiresAt}',to_jsonb(CAST(? AS text)))"
-                            + " WHERE workspace_id=? AND review_id=? AND practice_id=? AND item_id=?",
-                    Instant.now().minusSeconds(1).toString(),
-                    review.workspaceId(),
-                    review.reviewId(),
-                    review.practiceId(),
-                    review.item().itemId());
-            stagingStore.discardUnusable(Instant.now(), 1000);
-            assertThat(stagingStore.staged(
-                            review.workspaceId(),
-                            review.reviewId(),
-                            review.identity().jobId()))
-                    .singleElement()
-                    .satisfies(value -> {
-                        assertThat(value.candidate()).isNull();
-                        assertThat(value.evidence().isEmpty()).isTrue();
-                        assertThat(value.reason()).isEqualTo("COPY_AUTHORITY_UNAVAILABLE");
-                    });
-            var sealed = compositionAdmissions.admit(
-                    review.identity(),
-                    new SealResultsRequestDTO(
-                            3, review.reviewId(), review.identity().jobId(), 0),
-                    () -> {});
-            assertThat(sealed.admitted()).isEmpty();
-            assertThat(sealed.withheld())
-                    .singleElement()
-                    .satisfies(value -> assertThat(value.reason()).isEqualTo("COPY_AUTHORITY_UNAVAILABLE"));
-        }
-    }
-
-    /** The job keeps its captured work while it waits, and that does not keep a finished practice's own citations. */
-    @Test
-    void shouldKeepTheRefusalOfExpiredCitationsWhenTheirJobWaitedForItsNextAttempt() {
-        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
-            admission.stage(review.identity(), request(review));
-            UUID jobId = review.identity().jobId();
-            RuntimeJobTestData.updateJobs(jdbc, "UPDATE review_job SET status='QUEUED' WHERE id=?", jobId);
-            jdbc.update(
-                    "UPDATE review_item SET staged_payload=jsonb_set(staged_payload,'{evidence,expiresAt}',to_jsonb(CAST(? AS text)))"
-                            + " WHERE workspace_id=? AND review_id=? AND practice_id=? AND item_id=?",
-                    Instant.now().minusSeconds(1).toString(),
-                    review.workspaceId(),
-                    review.reviewId(),
-                    review.practiceId(),
-                    review.item().itemId());
-            RuntimeJobTestData.updateJobs(jdbc, "UPDATE review_job SET status='RUNNING' WHERE id=?", jobId);
-            var next = jobs.findById(jobId).orElseThrow();
-            assertThat(next.getAttempt()).isEqualTo(1);
-
-            assertThat(admission.sealIfComplete(new ResultAdmissionService.AdmissionIdentity(
-                            jobId, review.workspaceId(), next.getAttempt(), next.getRunId())))
-                    .isTrue();
-
-            assertThat(resultIds(review)).isEmpty();
-            assertThat(stagingStore.staged(review.workspaceId(), review.reviewId(), jobId))
-                    .singleElement()
-                    .satisfies(value -> {
-                        assertThat(value.candidate()).isNull();
-                        assertThat(value.reason()).isEqualTo("COPY_AUTHORITY_UNAVAILABLE");
-                    });
-        }
     }
 
     /** The recorded files of the review's job, by path and digest. */
@@ -2611,15 +1982,15 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldBoundTheFinalStagedHandoffAndKeepItsMeasuredUsage() {
+    void shouldBoundTheFinalHandoffOfSavedResultsAndKeepItsMeasuredUsage() {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
-            admission.stage(review.identity(), request(review));
+            saveAnswers(review.identity(), request(review));
             var job = jobs.findById(review.identity().jobId()).orElseThrow();
             job.setExecutionStartedAt(Instant.now());
             jobs.saveAndFlush(job);
             measuredCall(job, 1, 0, 0, 0);
             int limit = agentRuns.capacity().reviewRetries();
-            // Every retry is lost: losing the attempt after them leaves only the handoff that seals what it staged.
+            // Every retry is lost: losing the attempt after them leaves only the handoff that seals what it saved.
             for (int lost = 0; lost < limit; lost++) {
                 reapLost(job);
                 claimAgain(job);
@@ -2657,7 +2028,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRecheckTheDevelopersChoiceBetweenStagingAndSealing() {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
-            admission.stage(review.identity(), request(review));
+            saveAnswers(review.identity(), request(review));
             jdbc.update("UPDATE account SET ai_choice='NO_AI',ai_choice_at=now() WHERE id=?", review.developerId());
             assertThat(admission.sealIfComplete(review.identity())).isTrue();
             assertThat(resultIds(review)).isEmpty();
@@ -2674,9 +2045,9 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldEndAStagedObservationWhenTheWorkMovesBeforeTheSeal() {
+    void shouldEndASavedObservationWhenTheWorkMovesBeforeTheSeal() {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
-            admission.stage(review.identity(), request(review));
+            saveAnswers(review.identity(), request(review));
             var pull = pullRequests.findById(review.pullRequestId()).orElseThrow();
             pull.setHeadRefOid("d".repeat(40));
             pullRequests.saveAndFlush(pull);
@@ -2694,7 +2065,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldNotRecreateAnErasedMembershipDuringTheSeal() {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
-            admission.stage(review.identity(), request(review));
+            saveAnswers(review.identity(), request(review));
             jdbc.update(
                     "DELETE FROM review_item WHERE workspace_id=? AND review_id=? AND practice_id=? AND item_id=?",
                     review.workspaceId(),
@@ -2718,20 +2089,18 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             var job = jobs.findById(review.identity().jobId()).orElseThrow();
             RuntimeJobTestData.leaseUntil(jdbc, job, Instant.now().minusSeconds(1));
-            assertThatThrownBy(() -> admission.stage(review.identity(), request(review)))
+            assertThatThrownBy(() -> saveAnswers(review.identity(), request(review)))
                     .isInstanceOf(ResultAdmissionService.StaleAttemptException.class);
             assertThatThrownBy(() -> admission.sealIfComplete(review.identity()))
                     .isInstanceOf(ResultAdmissionService.StaleAttemptException.class);
             assertThat(resultIds(review)).isEmpty();
-            assertThat(stagingStore.staged(review.workspaceId(), review.reviewId(), job.getId()))
-                    .isEmpty();
         }
     }
 
     @Test
     void shouldKeepCompletedStagingAndExactMeasuredSpendWhenTheWorkerIsLost() {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
-            admission.stage(review.identity(), request(review));
+            saveAnswers(review.identity(), request(review));
             var job = jobs.findById(review.identity().jobId()).orElseThrow();
             job.setExecutionStartedAt(Instant.now());
             jobs.saveAndFlush(job);
@@ -2740,9 +2109,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             var retry = jobs.findById(job.getId()).orElseThrow();
             assertThat(retry.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
             assertThat(RuntimeJobTestData.nextAttempt(jdbc, retry)).isEqualTo(1);
-            assertThat(stagingStore.staged(review.workspaceId(), review.reviewId(), job.getId()))
-                    .singleElement()
-                    .satisfies(staged -> assertThat(staged.attempt()).isZero());
+            assertThat(resultIds(review)).hasSize(1);
             assertThat(jdbc.queryForMap(
                             "SELECT call_state,input_tokens,output_tokens,cache_read_tokens,cache_write_tokens"
                                     + " FROM llm_usage_event WHERE workspace_id=? AND source_id=? AND source_attempt=0",
@@ -2758,9 +2125,9 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * A server process that holds an attempt with a staged practice, killed with no chance to clean up. While it renews
+     * A server process that holds an attempt with a saved practice, killed with no chance to clean up. While it renews
      * its lease, the server's lease check leaves the attempt alone; once it is dead, the lease runs out and the same
-     * check gives the review a new attempt, with the staged practice kept. The in-process test above calls the
+     * check gives the review a new attempt, with the saved practice kept. The in-process test above calls the
      * recovery itself; this one leaves it to the production sweep, on a lease that really expires.
      *
      * <p>The killed server leases for {@link #KILLED_SERVER_LEASE} instead of the production five minutes, so the lease ends
@@ -2768,7 +2135,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
      */
     @Test
     @Timeout(value = 8, unit = TimeUnit.MINUTES)
-    void shouldKeepStagedPracticesAndReclaimTheLeaseWhenTheServerProcessIsKilled() throws Exception {
+    void shouldKeepSavedPracticesAndReclaimTheLeaseWhenTheServerProcessIsKilled() throws Exception {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             UUID jobId = review.identity().jobId();
             Path request = Files.createTempFile("lost-server-request", ".json");
@@ -2809,7 +2176,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                         // The server was killed.
                     }
                 });
-                awaitLine(lines, LostServer.STAGED, Duration.ofMinutes(3));
+                awaitLine(lines, LostServer.SAVED, Duration.ofMinutes(3));
                 awaitLine(lines, LostServer.RENEWED, Duration.ofSeconds(30));
                 Instant renewedOnce = leasedUntil(jobId);
                 await("the server process renews its lease with the heartbeat's statement")
@@ -2842,10 +2209,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             assertThat(RuntimeJobTestData.runState(jdbc, orphan))
                     .as("nothing in the killed process released its lease")
                     .isEqualTo("LEASED");
-            assertThat(stagingStore.staged(review.workspaceId(), review.reviewId(), jobId))
-                    .as("the practice the lost server staged before it died")
-                    .singleElement()
-                    .satisfies(staged -> assertThat(staged.attempt()).isZero());
+            assertThat(resultIds(review)).hasSize(1);
 
             Instant deadline = Instant.now().plus(KILLED_SERVER_LEASE).plusSeconds(30);
             while (jobs.findById(jobId).orElseThrow().getStatus() == ReviewJobStatus.RUNNING
@@ -2858,11 +2222,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             assertThat(retry.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
             assertThat(RuntimeJobTestData.nextAttempt(jdbc, retry)).isEqualTo(1);
             assertThat(RuntimeJobTestData.runState(jdbc, retry)).isEqualTo("QUEUED");
-            assertThat(stagingStore.staged(review.workspaceId(), review.reviewId(), jobId))
-                    .as("the next attempt starts with the practice already staged")
-                    .singleElement()
-                    .satisfies(staged -> assertThat(staged.attempt()).isZero());
-            assertThat(resultIds(review)).isEmpty();
+            assertThat(resultIds(review)).hasSize(1);
         }
     }
 
@@ -2909,13 +2269,13 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * A server process with agent jobs on, on the test's database, without a cluster. It stages one practice for the
+     * A server process with agent jobs on, on the test's database, without a cluster. It saves one practice for the
      * claimed attempt through its admission service, then renews the attempt's lease with the heartbeat's statement until
      * it is killed. It does not run the review: no sandbox starts. The test profile keeps its schedules and startup sync
      * off, so the test's own server does all the recovery.
      */
     public static final class LostServer {
-        static final String STAGED = "LOST-SERVER STAGED";
+        static final String SAVED = "LOST-SERVER SAVED";
         static final String RENEWED = "LOST-SERVER RENEWED";
         static final String FAILED = "LOST-SERVER FAILED";
 
@@ -2932,7 +2292,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                         var conversion = new ApplicationConversionService();
                         application.getEnvironment().setConversionService(conversion);
                         application.getBeanFactory().setConversionService(conversion);
-                        // The child stages one result and renews its lease. It never serves a request.
+                        // The child saves one result and renews its lease. It never serves a request.
                         application.addBeanFactoryPostProcessor(new LazyInitializationBeanFactoryPostProcessor());
                     })
                     .withInitializer(new ConfigDataApplicationContextInitializer())
@@ -2965,14 +2325,13 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                                 return;
                             }
                             var identity = new ResultAdmissionService.AdmissionIdentity(jobId, workspaceId, 0, runId);
-                            application
-                                    .getBean(ResultAdmissionService.class)
-                                    .stage(
-                                            identity,
-                                            application
-                                                    .getBean(JsonMapper.class)
-                                                    .readValue(request, AdmissionRequestDTO.class));
-                            System.out.println(STAGED);
+                            ReviewAnswerFixtures.save(
+                                    application.getBean(ReviewAnswers.class),
+                                    identity,
+                                    Arrays.asList(application
+                                            .getBean(JsonMapper.class)
+                                            .readValue(request, PracticeAnswer[].class)));
+                            System.out.println(SAVED);
                             var transactions =
                                     new TransactionTemplate(application.getBean(PlatformTransactionManager.class));
                             var runs = application.getBean(AgentRuns.class);
@@ -3014,7 +2373,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                                     3, review.reviewId(), review.identity().jobId(), 0),
                             () -> {}))
                     .isInstanceOf(AdmissionConflictException.class);
-            assertThatThrownBy(() -> admission.stage(
+            assertThatThrownBy(() -> saveAnswers(
                             new ResultAdmissionService.AdmissionIdentity(
                                     review.identity().jobId(),
                                     review.workspaceId() + 1000000,
@@ -3022,11 +2381,6 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                                     review.identity().runId()),
                             request(review)))
                     .isInstanceOf(ResultAdmissionService.StaleAttemptException.class);
-            assertThat(stagingStore.staged(
-                            review.workspaceId() + 1000000,
-                            review.reviewId(),
-                            review.identity().jobId()))
-                    .isEmpty();
             assertThat(resultIds(review)).isEmpty();
         }
     }
@@ -3034,7 +2388,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldWriteOneResultSetWhenTwoSealRequestsRace() throws Exception {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
-            admission.stage(review.identity(), request(review));
+            saveAnswers(review.identity(), request(review));
             var request = new SealResultsRequestDTO(
                     3, review.reviewId(), review.identity().jobId(), 0);
             try (var workers = Executors.newFixedThreadPool(2)) {
@@ -3061,33 +2415,14 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldRefuseAdmissionWithoutWritingAResultWhenTheRequestNamesAnotherAttempt() {
+    void shouldRefuseAnAnswerSentWithAnotherAttemptIdentity() {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
-            var request = request(review);
-            var otherReview = new AdmissionRequestDTO(
-                    3, UUID.randomUUID(), review.identity().jobId(), 0, request.results(), List.of());
-            var otherJob =
-                    new AdmissionRequestDTO(3, review.reviewId(), UUID.randomUUID(), 0, request.results(), List.of());
-            var otherAttempt = new AdmissionRequestDTO(
-                    3, review.reviewId(), review.identity().jobId(), 1, request.results(), List.of());
-
-            for (var mismatched : List.of(otherReview, otherJob, otherAttempt))
-                assertThatThrownBy(() -> admitStaged(review.identity(), mismatched))
-                        .isInstanceOf(ResultAdmissionService.StaleAttemptException.class);
-
+            var identity = review.identity();
+            var stale = new ResultAdmissionService.AdmissionIdentity(
+                    identity.jobId(), identity.workspaceId(), identity.attempt() + 1, identity.runId());
+            assertThatThrownBy(() -> saveAnswers(stale, request(review)))
+                    .isInstanceOf(ResultAdmissionService.StaleAttemptException.class);
             assertThat(resultIds(review)).isEmpty();
-            assertThat(reviewItems.findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId(
-                            review.workspaceId(),
-                            review.reviewId(),
-                            review.practiceId(),
-                            review.item().itemId()))
-                    .hasValueSatisfying(member -> {
-                        assertThat(member.getState()).isEqualTo(ReviewItemState.LISTED);
-                        assertThat(member.getResultId()).isNull();
-                    });
-            var job = jobs.findById(review.identity().jobId()).orElseThrow();
-            assertThat(job.getAdmissionDigest()).isNull();
-            assertThat(job.getAdmissionAttempt()).isNull();
         }
     }
 
@@ -3123,7 +2458,6 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                             review.item().itemId()))
                     .hasValueSatisfying(member -> {
                         assertThat(member.getState()).isEqualTo(ReviewItemState.JUDGED);
-                        assertThat(member.getResultId()).isEqualTo(resultId);
                     });
         }
     }
@@ -3171,37 +2505,19 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     void shouldWithholdAQuoteThatTheCaptureDoesNotHoldAndComposeOnlyTheValidSibling() {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             var sibling = sibling(review, "quoted-sibling", DefinitionTestFixtures.definition());
-            var valid = request(review).results().getFirst();
-            var misquoted = valid.candidate().deepCopy();
-            ((ObjectNode) misquoted.path("problems").path(0).path("citations").path(0))
+            var valid = request(review).getFirst();
+            var misquoted = valid.result().deepCopy();
+            ((ObjectNode) misquoted.path("problems").path(0).path("evidence").path(0))
                     .put("quote", "The handler ignores every failed export.");
-            var request = new AdmissionRequestDTO(
-                    3,
-                    review.reviewId(),
-                    review.identity().jobId(),
-                    review.identity().attempt(),
-                    List.of(
-                            new SubmittedResultDTO(
-                                    valid.practiceSlug(),
-                                    valid.itemId(),
-                                    valid.itemVersion(),
-                                    misquoted,
-                                    valid.readReceipts(),
-                                    null),
-                            new SubmittedResultDTO(
-                                    sibling.getSlug(),
-                                    valid.itemId(),
-                                    valid.itemVersion(),
-                                    valid.candidate(),
-                                    valid.readReceipts(),
-                                    null)),
-                    List.of());
+            var request = ReviewAnswerFixtures.answers(
+                    List.of(valid.withResult(misquoted), valid.forPractice(sibling.getSlug())), List.of());
 
-            var response = admitStaged(review.identity(), request);
+            saveAnswers(review.identity(), List.of(request.getFirst()));
+            var response = admitStaged(review.identity(), List.of(request.get(1)));
 
             assertThat(response.withheld()).singleElement().satisfies(withheld -> {
                 assertThat(withheld.practiceSlug()).isEqualTo(review.practiceSlug());
-                assertThat(withheld.reason()).isEqualTo("quote_unverified");
+                assertThat(withheld.reason()).isEqualTo("WORKFLOW_FAILED");
             });
             assertThat(reviewItems.findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId(
                             review.workspaceId(),
@@ -3210,8 +2526,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                             review.item().itemId()))
                     .hasValueSatisfying(member -> {
                         assertThat(member.getState()).isEqualTo(ReviewItemState.WITHHELD);
-                        assertThat(member.getReason()).isEqualTo("quote_unverified");
-                        assertThat(member.getResultId()).isNull();
+                        assertThat(member.getReason()).isEqualTo("WORKFLOW_FAILED");
                     });
             var admitted = results.findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(
                     review.workspaceId(), review.reviewId());
@@ -3262,23 +2577,13 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                       '[{"reference":"org/docs#7","reason":"NO_ACCESS"}]'::jsonb) WHERE workspace_id=? AND id=?
                     """, review.workspaceId(), job.getId());
             var original = request(review);
-            var sent = original.results().getFirst();
-            if (!unreadIssue) admission.stage(review.identity(), original);
-            var expected = unreadIssue ? "LINKED_WORK_NOT_ACCESSIBLE" : "undeclared_source_cited";
-            var request = new AdmissionRequestDTO(
-                    3,
-                    review.reviewId(),
-                    job.getId(),
-                    0,
-                    List.of(new SubmittedResultDTO(
-                            sibling.getSlug(),
-                            sent.itemId(),
-                            sent.itemVersion(),
-                            sent.candidate(),
-                            sent.readReceipts(),
-                            null)),
+            var sent = original.getFirst();
+            if (!unreadIssue) saveAnswers(review.identity(), original);
+            var expected = unreadIssue ? "LINKED_WORK_NOT_ACCESSIBLE" : "WORKFLOW_FAILED";
+            var request = ReviewAnswerFixtures.answers(
+                    List.of(sent.forPractice(sibling.getSlug())),
                     unreadIssue
-                            ? List.of(new RuntimeNonResultDTO(
+                            ? List.of(ReviewAnswerFixtures.failure(
                                     review.practiceSlug(), ReviewStopReason.LINKED_WORK_NOT_ACCESSIBLE))
                             : List.of());
 
@@ -3299,7 +2604,6 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     .hasValueSatisfying(row -> {
                         assertThat(row.getState()).isEqualTo(ReviewItemState.WITHHELD);
                         assertThat(row.getReason()).isEqualTo(expected);
-                        assertThat(row.getResultId()).isNull();
                     });
             var result = results.findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(
                     review.workspaceId(), review.reviewId());
@@ -3476,7 +2780,6 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                             review.item().itemId()))
                     .hasValueSatisfying(member -> {
                         assertThat(member.getState()).isEqualTo(ReviewItemState.JUDGED);
-                        assertThat(member.getResultId()).isEqualTo(result.getId());
                     });
             var job = jobs.findById(review.identity().jobId()).orElseThrow();
             assertThat(job.getAdmissionAttempt()).isZero();
@@ -4106,7 +3409,6 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                             context.getBean(JobEvidenceFiles.class),
                             context.getBean(AttemptCopyReceipts.class),
                             context.getBean(ObjectMapper.class),
-                            context.getBean(ReviewAssignmentStore.class),
                             context.getBean(FeedbackRepair.class),
                             capacity,
                             agentRuns,
@@ -4620,28 +3922,13 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     void shouldPublishAWholeResultCitationWhenOneProblemWasAnsweredBeforeComposition() {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             var request = request(review);
-            var submitted = request.results().getFirst();
-            var candidate = ((ObjectNode) submitted.candidate()).deepCopy();
+            var submitted = request.getFirst();
+            var candidate = ((ObjectNode) submitted.result()).deepCopy();
             var problems = candidate.withArray("problems");
-            problems.add(((ObjectNode) problems.get(0))
-                    .deepCopy()
-                    .put("key", "separate-error")
-                    .put("summary", "A separate failure handling problem"));
+            problems.add(((ObjectNode) problems.get(0)).deepCopy().put("what", "A separate failure handling problem"));
             var response = admitStaged(
                     review.identity(),
-                    new AdmissionRequestDTO(
-                            3,
-                            request.reviewId(),
-                            request.jobId(),
-                            request.attempt(),
-                            List.of(new SubmittedResultDTO(
-                                    submitted.practiceSlug(),
-                                    submitted.itemId(),
-                                    submitted.itemVersion(),
-                                    candidate,
-                                    submitted.readReceipts(),
-                                    null)),
-                            List.of()));
+                    ReviewAnswerFixtures.answers(List.of(submitted.withResult(candidate)), List.of()));
             var result = response.admitted().getFirst();
             UUID answered = result.problems().getFirst().id();
             UUID unanswered = result.problems().get(1).id();
@@ -4727,22 +4014,9 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                         "UPDATE practice SET feedback_mode = 'AUTOMATIC' WHERE workspace_id = ? AND id = ?",
                         review.workspaceId(),
                         other.getId());
-                var submitted = request.results().getFirst();
-                request = new AdmissionRequestDTO(
-                        3,
-                        request.reviewId(),
-                        request.jobId(),
-                        request.attempt(),
-                        List.of(
-                                submitted,
-                                new SubmittedResultDTO(
-                                        other.getSlug(),
-                                        submitted.itemId(),
-                                        submitted.itemVersion(),
-                                        submitted.candidate(),
-                                        submitted.readReceipts(),
-                                        null)),
-                        List.of());
+                var submitted = request.getFirst();
+                request = ReviewAnswerFixtures.answers(
+                        List.of(submitted, submitted.forPractice(other.getSlug())), List.of());
             }
             var admitted = admitStaged(review.identity(), request).admitted();
             var first = admitted.getFirst();
@@ -6429,20 +5703,12 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     }
 
     private AdmissionResponseDTO admitStaged(
-            ResultAdmissionService.AdmissionIdentity identity, AdmissionRequestDTO request) {
-        for (var result : request.results())
-            admission.stage(
-                    identity,
-                    new AdmissionRequestDTO(
-                            3, request.reviewId(), request.jobId(), request.attempt(), List.of(result), List.of()));
-        for (var nonResult : request.nonResults())
-            admission.stage(
-                    identity,
-                    new AdmissionRequestDTO(
-                            3, request.reviewId(), request.jobId(), request.attempt(), List.of(), List.of(nonResult)));
+            ResultAdmissionService.AdmissionIdentity identity, List<PracticeAnswer> request) {
+        saveAnswers(identity, request);
+        var job = jobs.findById(identity.jobId()).orElseThrow();
         return compositionAdmissions.admit(
                 identity,
-                new SealResultsRequestDTO(3, request.reviewId(), request.jobId(), request.attempt()),
+                SealResultsRequestDTO.ofServer(job.getReviewId(), identity.jobId(), identity.attempt()),
                 () -> {});
     }
 
@@ -6465,11 +5731,11 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         return sibling;
     }
 
-    private AdmissionRequestDTO request(ClaimedReview review) {
+    private List<PracticeAnswer> request(ClaimedReview review) {
         return request(review, "The export handler drops the failure cause");
     }
 
-    private AdmissionRequestDTO request(ClaimedReview review, String summary) {
+    private List<PracticeAnswer> request(ClaimedReview review, String summary) {
         var candidate = mapper.readTree("""
             {"outcome":"NOT_MET","summary":"%s",
              "explanation":"The pull request says its new export handler returns without the failure cause, so an operator cannot trace a failed export.",
@@ -6483,18 +5749,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
              "evidence":{},
              "coverage":{"source":"host","reads":1,"truncatedReads":0,"failedReads":0,"receipts":[],"complete":true}}
             """.formatted(summary, RECORD, RECORD, QUOTE));
-        return new AdmissionRequestDTO(
-                3,
-                review.reviewId(),
-                review.identity().jobId(),
-                review.identity().attempt(),
-                List.of(new SubmittedResultDTO(
-                        review.practiceSlug(),
-                        Long.toString(review.item().itemId()),
-                        review.itemVersion(),
-                        candidate,
-                        List.of(),
-                        null)),
+        return ReviewAnswerFixtures.answers(
+                List.of(ReviewAnswerFixtures.result(review.practiceSlug(), candidate, review.developerId())),
                 List.of());
     }
 
@@ -6563,5 +5819,12 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         public void close() {
             inputs.close();
         }
+    }
+
+    @Autowired
+    private ReviewAnswers workflowAnswers;
+
+    private void saveAnswers(ResultAdmissionService.AdmissionIdentity identity, List<PracticeAnswer> answers) {
+        ReviewAnswerFixtures.save(workflowAnswers, identity, answers);
     }
 }

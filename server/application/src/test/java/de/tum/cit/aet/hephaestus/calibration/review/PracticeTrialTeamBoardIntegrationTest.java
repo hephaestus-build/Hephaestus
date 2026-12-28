@@ -54,7 +54,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.TeamReaders;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamReviewQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.report.TrialReport;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
-import de.tum.cit.aet.hephaestus.reviews.spi.HostCoverage;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidence;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
@@ -63,8 +62,9 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.reviews.spi.StoppedPractices;
+import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepFixtures;
-import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepStatus;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.AdmittedReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -230,9 +230,8 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
         var comparison = compared(comparing(saved), UUID.randomUUID());
         var trial = completed(read(firstReview(comparison)));
         owner.update("""
-            UPDATE review_item SET detail=jsonb_build_object('developerId', CAST(? AS bigint))
-            WHERE workspace_id=? AND review_id=?
-            """, student, workspace(), trial);
+            INSERT INTO review_person(workspace_id,review_id,account_id,role) VALUES(?, ?, ?, 'AUTHOR') ON CONFLICT DO NOTHING
+            """, workspace(), trial, student);
         var identity = new PersonIdentity(888999, "named-person", null);
         var captured = saved.caseRef();
         assertThatThrownBy(() -> owner.update(
@@ -902,7 +901,7 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
                         trial,
                         course.practice().getId(),
                         Long.parseLong(read(trial).itemId())));
-        var step = ReviewStepFixtures.store(workspace(), job, "read", ReviewStepStatus.SUCCEEDED, null);
+        var step = ReviewStepFixtures.store(workspace(), job, "read", ReviewStepView.State.SUCCEEDED, null);
         long other = admin();
         join(team, other);
         var calls = new TrialToolCalls(tools, mapper);
@@ -916,7 +915,7 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
     }
 
     private void assertStepAccess(TrialToolCalls calls, UUID trial, UUID step, long account, boolean allowed) {
-        String list = "/workspaces/" + course.workspace().getWorkspaceSlug() + "/practices/reviews/" + trial + "/steps";
+        String list = "/workspaces/" + course.workspace().getWorkspaceSlug() + "/practices/reviews/" + trial + "/calls";
         for (String path : List.of(list, list + "/" + step)) {
             var response = http.get()
                     .uri(path)
@@ -936,7 +935,7 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
             Map<String, Object> one = Map.of("reviewId", trial.toString(), "stepId", step.toString());
             if (allowed) {
                 assertThat(calls.call("list_review_steps", all)
-                                .path("steps")
+                                .path("calls")
                                 .path(0)
                                 .path("id")
                                 .asString())
@@ -2227,7 +2226,7 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
                 "The board quotes the counter but no step after it.",
                 new ResultEvidence(List.of(citation), null, null, List.of()),
                 null,
-                new HostCoverage(true, null, 1, 0, 0, List.of()),
+                WorkflowFacts.empty(),
                 List.of());
         jdbc.update("UPDATE review_item SET state = 'TRIED' WHERE review_id = ?", trial.id());
         jdbc.update(

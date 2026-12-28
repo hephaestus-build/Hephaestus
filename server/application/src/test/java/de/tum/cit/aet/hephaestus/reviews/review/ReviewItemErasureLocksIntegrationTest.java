@@ -7,18 +7,14 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.mentor.adapter.privacy.PracticesPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
-import java.time.Instant;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -71,38 +67,6 @@ class ReviewItemErasureLocksIntegrationTest extends BaseIntegrationTest {
                         .isNotDone());
 
         assertThat(erasure.get(20, TimeUnit.SECONDS)).isEqualTo(2);
-    }
-
-    /** Each review with a deleted item, also one that only reuses a result, is locked in ID order. */
-    @Test
-    void shouldLockAReviewThatReusesAnErasedResultBeforeTheLaterReviewOfTheErasure() throws Exception {
-        var result = data.result(scenario, ResultOutcome.MET, Instant.now());
-        assertThat(jdbc.update(
-                        "UPDATE review_item SET state='REUSED', result_id=? WHERE review_id=? AND practice_id=?",
-                        result.getId(),
-                        review.getId(),
-                        result.getPracticeId()))
-                .isOne();
-        var inOrder = Stream.of(result.getReviewId(), review.getId())
-                .sorted(Comparator.comparing(UUID::toString))
-                .toList();
-        var unselected = HeldTransaction.holdIn(
-                transactions,
-                jdbc,
-                () -> jdbc.queryForList("SELECT id FROM review WHERE id=? FOR UPDATE", inOrder.getFirst()));
-
-        var erasure = erase(itemsOf(inOrder.getLast()));
-        unselected.commitAfter(
-                erasure,
-                () -> assertThat(jdbc.queryForList(
-                                "SELECT id FROM review WHERE id=? FOR UPDATE SKIP LOCKED", inOrder.getLast()))
-                        .as("the erasure waits for the first review and does not hold the second yet")
-                        .hasSize(1));
-
-        assertThat(erasure.get(20, TimeUnit.SECONDS)).isGreaterThanOrEqualTo(2);
-        assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM review_item WHERE result_id=?", Integer.class, result.getId()))
-                .isZero();
     }
 
     private PersonDataSelection itemsOf(UUID id) {

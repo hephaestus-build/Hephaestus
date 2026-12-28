@@ -70,7 +70,7 @@ public class EvidenceCaptures {
     private final AgentRuns runs;
     private final TransactionTemplate takeovers;
     private static final ThreadLocal<ActiveCapture> ACTIVE = new ThreadLocal<>();
-    /** Who an attempt staged from an earlier attempt's retained inputs copies: that receipt's people, carried over. */
+    /** Who an attempt saved from an earlier attempt's retained inputs copies: that receipt's people, carried over. */
     private static final String INHERITED_IDENTITIES = "inheritedIdentities";
 
     private static final String INHERITED_WRITERS = "inheritedWriters";
@@ -544,23 +544,22 @@ public class EvidenceCaptures {
 
     /**
      * Adds the writers of earlier attempts' copies to the receipt of the capture that a seal reads its results under. A
-     * sealed review can hold practices that earlier attempts staged, with quotes from their own captures, and every later
+     * sealed review can hold practices that earlier attempts saved, with quotes from their own captures, and every later
      * call asks this one receipt, which {@link EvidenceReceipts#writers} reads. The caller holds copy admission.
      */
-    public void adoptWriters(UUID jobId, long workspaceId, int sealedAttempt, Collection<UUID> stagedCopies) {
-        if (stagedCopies.isEmpty()) return;
+    public void adoptWriters(UUID jobId, long workspaceId, int sealedAttempt) {
         jdbc.update("""
                 UPDATE person_evidence_copy sealed SET payload=jsonb_set(payload,'{writers}',(
                     SELECT COALESCE(jsonb_agg(DISTINCT person),'[]'::jsonb)
                     FROM person_evidence_copy c,
                       jsonb_array_elements(COALESCE(c.payload->'writers',c.payload->'identities','[]'::jsonb)) person
                     WHERE c.job_id=sealed.job_id AND c.workspace_id=sealed.workspace_id
-                      AND (c.id=sealed.id OR c.id=ANY(?))))
+                      AND c.state='READY' AND CAST(c.payload->>'attempt' AS integer)<=?))
                 WHERE job_id=? AND workspace_id=? AND state='READY' AND CAST(payload->>'attempt' AS integer)=(
                     SELECT max(CAST(latest.payload->>'attempt' AS integer)) FROM person_evidence_copy latest
                     WHERE latest.job_id=sealed.job_id AND latest.workspace_id=sealed.workspace_id
                       AND latest.state='READY' AND CAST(latest.payload->>'attempt' AS integer) <= ?)
-                """, new SqlArrayValue("uuid", stagedCopies.toArray()), jobId, workspaceId, sealedAttempt);
+                """, sealedAttempt, jobId, workspaceId, sealedAttempt);
     }
 
     private ActiveCapture requireCapture(ReviewJob job) {

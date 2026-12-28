@@ -2,15 +2,14 @@ package de.tum.cit.aet.hephaestus.reviews.scan;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVersionFacts;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
+import de.tum.cit.aet.hephaestus.practices.contract.ReviewablePractices;
+import de.tum.cit.aet.hephaestus.practices.contract.VersionContent;
+import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultProofMapper;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
-import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ProblemComparison;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ScanEvidencePolicy;
@@ -53,7 +52,7 @@ public class ScanExportService {
     private final ScanReportService reports;
     private final ScanEvidencePolicy eligibility;
     private final ProblemComparison comparison;
-    private final ReviewPracticeQueries practices;
+    private final ReviewablePractices practices;
     private final ResultProofMapper proof;
     private final ReviewItemRepository members;
     private final ReviewPracticeRepository assignments;
@@ -96,7 +95,7 @@ public class ScanExportService {
         var versionIds = filePractices.stream()
                 .map(p -> Long.parseLong(p.practiceVersionId()))
                 .collect(Collectors.toSet());
-        var exportVersions = new HashMap<>(practices.versions(workspaceId, versionIds));
+        var exportVersions = new HashMap<>(practices.contents(workspaceId, versionIds));
         var exported = new ArrayList<ScanExportProblem>();
         ScanReportCursor after = null;
         while (true) {
@@ -135,23 +134,15 @@ public class ScanExportService {
                     .filter(Objects::nonNull)
                     .filter(v -> !exportVersions.containsKey(v))
                     .collect(Collectors.toSet());
-            if (!missingVersions.isEmpty()) exportVersions.putAll(practices.versions(workspaceId, missingVersions));
-            var memberRows = members.findByWorkspaceIdAndReviewIdAndItemIdIn(
+            if (!missingVersions.isEmpty()) exportVersions.putAll(practices.contents(workspaceId, missingVersions));
+            var currentRows = results.findByWorkspaceIdAndReviewIdAndItemIdIn(
                     workspaceId,
                     id,
                     page.stream().map(p -> p.key().itemId()).distinct().toList());
-            var currentRows = results.findByWorkspaceIdAndIdIn(
-                    workspaceId,
-                    memberRows.stream()
-                            .map(ReviewItem::getResultId)
-                            .filter(Objects::nonNull)
-                            .distinct()
-                            .toList());
             var currentAllowed = eligibility.permitted(review, currentRows);
             var currentUnmarked = eligibility.unmarked(review, currentRows);
-            var currentByKey = memberRows.stream()
-                    .filter(m -> m.getResultId() != null)
-                    .collect(Collectors.toMap(m -> new Key(m.getPracticeId(), m.getItemId()), ReviewItem::getResultId));
+            var currentByKey = currentRows.stream()
+                    .collect(Collectors.toMap(m -> new Key(m.getPracticeId(), m.getItemId()), Result::getId));
             for (var row : page) {
                 if (!unmarked.contains(row.result().getId())) continue;
                 if (row.dto().baselineState() == ProblemBaselineState.ABSENT) {
@@ -170,9 +161,8 @@ public class ScanExportService {
                         .findFirst()
                         .orElseThrow()
                         .getKey();
-                var version = Objects.requireNonNull(PracticeVersionFacts.pinned(
-                        exportVersions, result.getPracticeId(), result.getPracticeVersionId()));
-                var definition = json.convertValue(version.definition(), PracticeDefinition.class);
+                var version = Objects.requireNonNull(
+                        VersionContent.pinned(exportVersions, result.getPracticeId(), result.getPracticeVersionId()));
                 var p = candidate.problems().stream()
                         .filter(child -> child.id().equals(row.dto().problem().id()))
                         .findFirst()
@@ -185,8 +175,8 @@ public class ScanExportService {
                         Objects.requireNonNull(result.getItemVersion()),
                         candidate.candidate().practiceVersionId(),
                         row.dto().practiceSlug(),
-                        definition.name(),
-                        definition.criteria(),
+                        version.name(),
+                        version.criteria(),
                         version.reviewDigest(),
                         p.severity().name(),
                         p.summary(),
@@ -220,13 +210,8 @@ public class ScanExportService {
                 + frozen.redactedProofPairs();
         var selectors = filePractices.stream()
                 .map(p -> {
-                    var pinned = json.convertValue(
-                            Objects.requireNonNull(PracticeVersionFacts.pinned(
-                                            exportVersions,
-                                            Long.parseLong(p.practiceId()),
-                                            Long.parseLong(p.practiceVersionId())))
-                                    .definition(),
-                            PracticeDefinition.class);
+                    var pinned = Objects.requireNonNull(VersionContent.pinned(
+                            exportVersions, Long.parseLong(p.practiceId()), Long.parseLong(p.practiceVersionId())));
                     var selected = new TreeMap<String, Object>();
                     selected.put("practiceId", p.practiceId());
                     selected.put("reviewDigest", p.reviewDigest());
@@ -236,7 +221,6 @@ public class ScanExportService {
                 .toList();
         var exportCounts = new TreeMap<String, Long>();
         exportCounts.put("reviewed", (long) counts.reviewed());
-        exportCounts.put("reused", (long) counts.reused());
         exportCounts.put("withheld", (long) counts.withheld());
         exportCounts.put("notReviewed", (long) counts.notReviewed());
         var exclusions = reports.exclusions(review);

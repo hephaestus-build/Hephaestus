@@ -108,7 +108,7 @@ public class TeamCitationVerifier implements CitationVerifier {
         if (crossed.isEmpty()) return unresolved;
         var listed = crossed.stream()
                 .limit(3)
-                .map(element -> "[" + element.elementId() + "] lines " + element.firstLine() + "-" + element.lastLine())
+                .map(element -> "[" + element.label() + "] lines " + element.firstLine() + "-" + element.lastLine())
                 .collect(Collectors.joining(", "));
         String more = crossed.size() > 3 ? " and " + (crossed.size() - 3) + " more" : "";
         return unresolved + ": they cross " + listed + more;

@@ -32,6 +32,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -43,6 +44,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 
 @Component
 @ConditionalOnAgentRuntime
@@ -290,11 +292,12 @@ public class ReviewJobClaimService {
         }
 
         // Team work comes before every other refusal but erasure: no member's choice, budget or model may answer for a
-        // review that no model may read. A refused job is cancelled, also with staged results, because an attempt that
+        // review that no model may read. A refused job is cancelled, also with saved results, because an attempt that
         // only withholds still prepares its sandbox for an open practice. Only a composition, which reads no work, is
         // claimed to withhold.
         if (may == null) {
-            if (!reviewRuns.retriesExhausted(job, assignments.hasStaged(job))) return ClaimOutcome.TEAM_CHECK_FAILED;
+            if (!reviewRuns.retriesExhausted(job, assignments.hasSavedResults(job)))
+                return ClaimOutcome.TEAM_CHECK_FAILED;
             job.fail(Instant.now());
             job.setErrorMessage(
                     RunnerEnd.retriesExhausted(job, runs.requireFacts(job.run()).spentAttempts()));
@@ -344,8 +347,8 @@ public class ReviewJobClaimService {
         if (sourceHold != null)
             return sourceHold == AgentRunHold.SOURCE_PAUSED ? ClaimOutcome.SOURCE_PAUSED : ClaimOutcome.SOURCE_HELD;
 
-        boolean retained = assignments.hasStaged(job);
-        // Past the retry limit, the run still offers a lost attempt a few times, so that a review with staged results
+        boolean retained = assignments.hasSavedResults(job);
+        // Past the retry limit, the run still offers a lost attempt a few times, so that a review with saved results
         // can withhold what it has open. Anything else past the limit ends here.
         if (reviewRuns.retriesExhausted(job, retained)) {
             job.fail(Instant.now());
@@ -353,9 +356,11 @@ public class ReviewJobClaimService {
                 // Its results stay. Settlement closes the review as partial: nothing confirms each destination.
                 job.dropReport(RefusalOutcome.COMPOSITION_UNCONFIRMED);
                 TransactionCallbacks.afterCommit(() -> jobTelemetry.compositionUnconfirmed(job, fence));
-            } else
+            } else {
+                stopMeasurement(job, ReviewStopReason.TIMED_OUT);
                 job.setErrorMessage(RunnerEnd.retriesExhausted(
                         job, runs.requireFacts(job.run()).spentAttempts()));
+            }
             jobRepository.save(job);
             return new TerminalClaim(job, ReviewJobStatus.FAILED);
         }
@@ -366,8 +371,11 @@ public class ReviewJobClaimService {
                 && ReviewJob.feedbackConfig(job.getConfigSnapshot()) == null)
             return claimToWithhold(job, fence, assigned, CompositionStop.NO_MODEL);
 
-        // Past the retry limit, a composition and a review with staged results withhold what is open, without a model.
-        if (runs.requireFacts(job.run()).spentAttempts() > maxRetries && (composing || retained))
+        // Past the retry limit, a composition and a review with saved results withhold what is open, without a model.
+        int spent = composing
+                ? ReviewRunKind.spentOnComposition(runs, job)
+                : runs.requireFacts(job.run()).spentAttempts();
+        if (spent > maxRetries && (composing || retained))
             return claimToWithhold(job, fence, assigned, CompositionStop.RETRIES_EXHAUSTED);
 
         boolean programsOnly = !composing && ReviewJob.withoutModel(job.getConfigSnapshot());
@@ -379,6 +387,16 @@ public class ReviewJobClaimService {
         if (blockReason != LlmBudgetBlockReason.NONE) {
             if (composing || assignments.readyToSeal(job, assigned))
                 return claimToWithhold(job, fence, assigned, CompositionStop.BUDGET);
+            var since = Objects.requireNonNullElse(job.getAdmittedAt(), job.getSubmittedAt());
+            if (blockReason != LlmBudgetBlockReason.NOT_CHOSEN
+                    && !Instant.now().isBefore(since.plus(runs.capacity().modelOutageWindow()))) {
+                if (retained) return claimToWithhold(job, fence, assigned, CompositionStop.DEADLINE);
+                job.fail(Instant.now());
+                stopMeasurement(job, ReviewStopReason.TIMED_OUT);
+                job.setErrorMessage("The review's waiting window ended.");
+                jobRepository.save(job);
+                return new TerminalClaim(job, ReviewJobStatus.FAILED);
+            }
             return holdOrCancelOverBudget(job, blockReason, budgetRoute);
         }
 
@@ -421,6 +439,17 @@ public class ReviewJobClaimService {
             job.setCallPoolId(null);
             if (!programsOnly) config = models.withSessionLimit(config, 0);
         }
+        if (!composing) {
+            var frozen = (ObjectNode) config.deepCopy();
+            var planningBudget = job.getConfigSnapshot().get(ReviewJob.PLANNING_BUDGET);
+            if (planningBudget != null) frozen.set(ReviewJob.PLANNING_BUDGET, planningBudget);
+            else if (model != null) {
+                var tokens = budgets.planningTokens(job.getWorkspaceId(), model.json());
+                if (tokens == null) frozen.putNull(ReviewJob.PLANNING_BUDGET);
+                else frozen.put(ReviewJob.PLANNING_BUDGET, tokens.longValue());
+            } else frozen.putNull(ReviewJob.PLANNING_BUDGET);
+            config = frozen;
+        }
         job.start(Instant.now());
         job.setConfigSnapshot(config);
         jobRepository.save(job);
@@ -428,7 +457,7 @@ public class ReviewJobClaimService {
         return new ClaimResult(job, fence, model, itemKind);
     }
 
-    /** Whether the review may start, without a lock; null when the team AI rule could not be read. */
+    /* Whether the review may start, without a lock; null when the team AI rule could not be read. */
     private ReviewPermission.@Nullable Decision mayStart(ReviewJob job) {
         try {
             return permission.askBeforeClaim(job.run());
@@ -448,7 +477,7 @@ public class ReviewJobClaimService {
         return new TerminalClaim(job, ReviewJobStatus.CANCELLED);
     }
 
-    /**
+    /*
      * The review was cancelled or has ended, and its cancellation has not reached this job, for example after a
      * restart. Left queued, the job would come first in every poll and never run.
      */
@@ -461,7 +490,7 @@ public class ReviewJobClaimService {
         return new TerminalClaim(job, ReviewJobStatus.CANCELLED);
     }
 
-    /** Claims an attempt that makes no model call: it withholds what its review still has open, with this cause. */
+    /* Claims an attempt that makes no model call: it withholds what its review still has open, with this cause. */
     private ClaimAttempt claimToWithhold(
             ReviewJob job, AgentRunFence fence, List<ReviewAssignmentSnapshot> assigned, CompositionStop cause) {
         String itemKind = assigned.getFirst().item().kind().value();
@@ -475,8 +504,21 @@ public class ReviewJobClaimService {
         if (!programsOnly && !ResultAdmissionService.isContinuation(job))
             job.setConfigSnapshot(models.withSessionLimit(
                     job.getConfigSnapshot(), assignments.nothingOpen(job, assigned) ? 0 : assigned.size()));
+        if (!ResultAdmissionService.isAdmitted(job))
+            stopMeasurement(
+                    job,
+                    switch (cause) {
+                        case BUDGET, DEADLINE, RETRIES_EXHAUSTED -> ReviewStopReason.TIMED_OUT;
+                        case MODEL_UNAVAILABLE, NO_MODEL -> ReviewStopReason.MODEL_UNAVAILABLE;
+                        default -> ReviewStopReason.EXECUTION_FAILED;
+                    });
         jobRepository.save(job);
         return new ClaimResult(job, fence, programsOnly ? null : models.read(job.getConfigSnapshot()), itemKind, cause);
+    }
+
+    private static void stopMeasurement(ReviewJob job, ReviewStopReason reason) {
+        var config = (ObjectNode) job.getConfigSnapshot().deepCopy();
+        job.setConfigSnapshot(config.put(ReviewJob.MEASUREMENT_STOP, reason.name()));
     }
 
     // Readmission refuses a changed tier slot, an unavailable model and one that no longer resolves to the frozen model
@@ -525,7 +567,7 @@ public class ReviewJobClaimService {
         return ClaimOutcome.BUDGET_HELD;
     }
 
-    /** A budget that nobody chose names who chooses it: an instance admin for shared models, else a workspace admin. */
+    /* A budget that nobody chose names who chooses it: an instance admin for shared models, else a workspace admin. */
     private static String cancelledOverBudget(LlmBudgetBlockReason blockReason, @Nullable ModelRoute route) {
         String age = BUDGET_HOLD_MAX_JOB_AGE.toDays() + " days old.";
         if (blockReason == LlmBudgetBlockReason.NOT_CHOSEN)
@@ -544,7 +586,7 @@ public class ReviewJobClaimService {
         };
     }
 
-    /** Cancels a job that the AI choice of a person of the review does not allow. */
+    /* Cancels a job that the AI choice of a person of the review does not allow. */
     private TerminalClaim refuseMemberAi(ReviewJob job) {
         job.cancel(
                 ReviewJobCancellationReason.MEMBER_AI_DECLINED,
@@ -575,7 +617,7 @@ public class ReviewJobClaimService {
         return new TerminalClaim(job, ReviewJobStatus.CANCELLED);
     }
 
-    /**
+    /*
      * Only the member who asked reads a private review, and only while they are a member: nobody would read this one.
      */
     private TerminalClaim cancelLeft(ReviewJob job) {
@@ -588,7 +630,7 @@ public class ReviewJobClaimService {
         return new TerminalClaim(job, ReviewJobStatus.CANCELLED);
     }
 
-    /** Nothing was erased: the release cannot tell whom a source of the job names, so no model may read it. */
+    /* Nothing was erased: the release cannot tell whom a source of the job names, so no model may read it. */
     private TerminalClaim cancelUnattributed(ReviewJob job) {
         job.cancel(
                 ReviewJobCancellationReason.PERSON_ATTRIBUTION_UNKNOWN,

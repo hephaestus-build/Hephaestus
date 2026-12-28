@@ -37,6 +37,8 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceCaptures;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceReceipts;
+import de.tum.cit.aet.hephaestus.reviews.answers.ReviewAnswers;
+import de.tum.cit.aet.hephaestus.reviews.answers.ReviewInputFiles;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptInputs;
 import de.tum.cit.aet.hephaestus.reviews.context.CapturedCopies;
@@ -47,13 +49,13 @@ import de.tum.cit.aet.hephaestus.reviews.handler.DefaultReviewExecutionHandler;
 import de.tum.cit.aet.hephaestus.reviews.handler.EvidenceSnapshotFixtures;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.practice.PracticePiAdapter;
-import de.tum.cit.aet.hephaestus.reviews.proxy.dto.AdmissionRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
-import de.tum.cit.aet.hephaestus.reviews.review.admission.RuntimeNonResultDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.ReviewAnswerFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.ReviewAnswerFixtures.PracticeAnswer;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -225,16 +227,11 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
                     reused);
             var identity = new ResultAdmissionService.AdmissionIdentity(
                     next.getId(), next.getWorkspaceId(), next.getAttempt(), next.getRunId());
-            var receipt = admission.stage(
+            saveAnswers(
                     identity,
-                    new AdmissionRequestDTO(
-                            SandboxLayout.PRACTICE_CONTRACT_VERSION,
-                            next.getReviewId(),
-                            next.getId(),
-                            next.getAttempt(),
+                    ReviewAnswerFixtures.answers(
                             List.of(),
-                            List.of(new RuntimeNonResultDTO(slug, ReviewStopReason.LINKED_WORK_NOT_ACCESSIBLE))));
-            assertThat(receipt.practiceSlug()).isEqualTo(slug);
+                            List.of(ReviewAnswerFixtures.failure(slug, ReviewStopReason.LINKED_WORK_NOT_ACCESSIBLE))));
         }
     }
 
@@ -360,7 +357,7 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
         jobs.saveAndFlush(job);
         var fence = RuntimeJobTestData.fence(jdbc, job);
         var admission = mock(ResultAdmissionService.class);
-        when(admission.hasStaged(any())).thenReturn(true);
+        when(admission.hasSavedResults(any())).thenReturn(true);
         when(admission.endedPractices(any())).thenReturn(3);
         var replacement =
                 replacement(mock(DefaultReviewExecutionHandler.class), admission, new AgentResult(false, Map.of()));
@@ -578,7 +575,8 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
                 telemetry,
                 files,
                 context.getBean(AgentRunAuthority.class),
-                context.getBean(RunModelAdmission.class));
+                context.getBean(RunModelAdmission.class),
+                mock(ReviewInputFiles.class));
     }
 
     private ReviewSandboxRuns replacement(
@@ -652,5 +650,12 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
                 null,
                 null,
                 600);
+    }
+
+    @Autowired
+    private ReviewAnswers workflowAnswers;
+
+    private void saveAnswers(ResultAdmissionService.AdmissionIdentity identity, List<PracticeAnswer> answers) {
+        ReviewAnswerFixtures.save(workflowAnswers, identity, answers);
     }
 }

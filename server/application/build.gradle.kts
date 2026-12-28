@@ -153,10 +153,43 @@ val compileAgentRuntime by
         )
     }
 
+val workflowTypes = layout.buildDirectory.dir("generated/workflow-types")
+val workflowToolkit = rootProject.file("../docker/agents/practice-scripts")
+val compileWorkflowTypes by
+    tasks.registering(Exec::class) {
+        inputs.files(
+            fileTree(workflowToolkit) {
+                include(
+                    "lib/**/*.ts",
+                    "kits/**/*.ts",
+                    "host/**/*.ts",
+                    "child.ts",
+                    "tsconfig.build.json",
+                )
+            }
+        )
+        inputs.files(rootProject.file("../package.json"), rootProject.file("../pnpm-lock.yaml"))
+        outputs.dir(workflowTypes)
+        commandLine(
+            "node",
+            rootProject.file("../node_modules/typescript/bin/tsc").absolutePath,
+            "--project",
+            workflowToolkit.resolve("tsconfig.build.json").absolutePath,
+            "--declaration",
+            "--emitDeclarationOnly",
+            "--outDir",
+            workflowTypes.get().asFile.absolutePath,
+        )
+    }
+
 // agent/work/ holds the toolkit link for editors and tests; the practice runtime creates the real
 // one.
 tasks.processResources {
-    dependsOn(compileAgentRuntime)
+    dependsOn(compileAgentRuntime, compileWorkflowTypes)
+    from(workflowTypes) {
+        include("lib/**/*.d.ts", "kits/**/*.d.ts")
+        into("workflows/types")
+    }
     from(agentJavaScript) {
         include("*.js")
         into("agent")

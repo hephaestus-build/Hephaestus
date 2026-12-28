@@ -25,7 +25,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
+import de.tum.cit.aet.hephaestus.practices.contract.ReviewablePractices;
 import de.tum.cit.aet.hephaestus.reviews.model.Problem;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
@@ -34,6 +34,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemCopiedIdentityReposito
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemCustody;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
@@ -93,6 +94,8 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
     final ReviewItemCustody custodies =
             Mockito.spy(new ReviewItemCustody(mock(ReviewItemCopiedIdentityRepository.class), json));
 
+    final ReviewablePractices practices = mock(ReviewablePractices.class);
+
     final ResultSourceAuthorization authorization = new ResultSourceAuthorization(
             items,
             assignments,
@@ -105,11 +108,7 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
             accounts,
             problems,
             itemRows,
-            new ResultWorkRefusals(
-                    List.of(source),
-                    mock(SourceSuppressions.class),
-                    mock(ReviewPracticeQueries.class),
-                    JsonMapper.builder().build()));
+            new ResultWorkRefusals(List.of(source), mock(SourceSuppressions.class), practices));
 
     @BeforeEach
     void custodyFromDetail() {
@@ -219,6 +218,22 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
 
         assertThat(authorization.authorized(result.facts(), receipt(List.of(copy)), purpose))
                 .isEqualTo(maker.permitted());
+    }
+
+    @Test
+    void shouldRefuseAResultFromAnUnreadablePracticeVersionWhenItsMakerRefuses() {
+        var copy = quotedPerson(7).withMadeChange(true);
+        var pinned = resultBuilder(result).practiceVersionId(42L).build();
+        var facts = withSourceKinds(pinned.facts(), List.of());
+        when(practices.contents(1, Set.of(42L))).thenReturn(Map.of());
+        account(7, Account.Status.ACTIVE, AiChoice.NO_AI);
+
+        assertThat(authorization.authorized(facts, receipt(List.of(copy)), purpose))
+                .isFalse();
+
+        account(7, Account.Status.ACTIVE, AiChoice.CLOUD);
+        assertThat(authorization.authorized(facts, receipt(List.of(copy)), purpose))
+                .isTrue();
     }
 
     /** Each reason for which nobody can tell whether a result read the change, and one result that tells it. */
@@ -445,7 +460,11 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
         when(source.permits(item, read)).thenReturn(true);
         when(assignments.findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId(1, job, history.getPracticeId(), 2))
                 .thenReturn(Optional.of(ReviewItem.builder()
-                        .resultId(history.getId())
+                        .state(ReviewItemState.JUDGED)
+                        .workspaceId(1)
+                        .reviewId(history.getReviewId())
+                        .practiceId(history.getPracticeId())
+                        .itemId(history.getItemId())
                         .jobId(job)
                         .build()));
         when(custody.find(1, List.of(job))).thenReturn(receipt(List.of(copy)));
@@ -603,7 +622,11 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
                 .isFalse();
         when(assignments.findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId(1, job, history.getPracticeId(), 2))
                 .thenReturn(Optional.of(ReviewItem.builder()
-                        .resultId(history.getId())
+                        .state(ReviewItemState.JUDGED)
+                        .workspaceId(1)
+                        .reviewId(history.getReviewId())
+                        .practiceId(history.getPracticeId())
+                        .itemId(history.getItemId())
                         .jobId(job)
                         .build()));
         when(custody.find(1, List.of(job))).thenReturn(receipt(List.of()));
@@ -655,7 +678,11 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
         when(source.permits(item, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW)).thenReturn(true);
         when(assignments.findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId(1, job, history.getPracticeId(), 2))
                 .thenReturn(Optional.of(ReviewItem.builder()
-                        .resultId(history.getId())
+                        .state(ReviewItemState.JUDGED)
+                        .workspaceId(1)
+                        .reviewId(history.getReviewId())
+                        .practiceId(history.getPracticeId())
+                        .itemId(history.getItemId())
                         .jobId(job)
                         .build()));
         when(custody.find(1, List.of(job))).thenReturn(receipt(List.of()));
@@ -680,7 +707,11 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
         when(source.permits(item, purpose)).thenReturn(true);
         when(assignments.findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId(1, job, history.getPracticeId(), 2))
                 .thenReturn(Optional.of(ReviewItem.builder()
-                        .resultId(history.getId())
+                        .state(ReviewItemState.JUDGED)
+                        .workspaceId(1)
+                        .reviewId(history.getReviewId())
+                        .practiceId(history.getPracticeId())
+                        .itemId(history.getItemId())
                         .jobId(job)
                         .build()));
         when(custody.find(1, List.of(job)))
@@ -710,7 +741,11 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
         when(source.permits(item, purpose)).thenReturn(true);
         when(assignments.findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId(1, job, history.getPracticeId(), 2))
                 .thenReturn(Optional.of(ReviewItem.builder()
-                        .resultId(history.getId())
+                        .state(ReviewItemState.JUDGED)
+                        .workspaceId(1)
+                        .reviewId(history.getReviewId())
+                        .practiceId(history.getPracticeId())
+                        .itemId(history.getItemId())
                         .jobId(job)
                         .build()));
         var copy = new PersonCopyIdentity("GITHUB", "https://github.com", "native-7", null);
@@ -755,7 +790,11 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
         when(source.permits(item, purpose)).thenReturn(true);
         when(assignments.findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId(1, job, history.getPracticeId(), 2))
                 .thenReturn(Optional.of(ReviewItem.builder()
-                        .resultId(history.getId())
+                        .state(ReviewItemState.JUDGED)
+                        .workspaceId(1)
+                        .reviewId(history.getReviewId())
+                        .practiceId(history.getPracticeId())
+                        .itemId(history.getItemId())
                         .jobId(job)
                         .build()));
         when(custody.find(1, List.of(job))).thenReturn(receipt(List.of()));
@@ -772,81 +811,6 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
             assertThat(authorization.permitsHistory(1, history.getId(), purpose))
                     .isFalse();
         }
-    }
-
-    @Test
-    void shouldRefuseConflictingRetainedCustodyInsteadOfTreatingItAsAbsent() {
-        var history =
-                resultBuilder(result).evidenceVersion((short) 0).reviewId(job).build();
-        when(results.findByIdAndWorkspaceId(history.getId(), 1)).thenReturn(Optional.of(history));
-        when(source.permits(item, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW)).thenReturn(true);
-        var first = json.createObjectNode().set("custody", json.valueToTree(receipt(List.of())));
-        var second = json.createObjectNode()
-                .set("custody", json.valueToTree(new HistoryCustody(false, false, List.of(), List.of(), List.of(job))));
-        when(assignments.findByWorkspaceIdAndResultIdOrderByReviewIdAscPracticeIdAscItemIdAsc(1, history.getId()))
-                .thenReturn(List.of(
-                        ReviewItem.builder()
-                                .reviewId(UUID.randomUUID())
-                                .detail(first)
-                                .build(),
-                        ReviewItem.builder()
-                                .reviewId(UUID.randomUUID())
-                                .detail(second)
-                                .build()));
-        assertThat(authorization.permitsHistory(1, history.getId(), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
-                .isFalse();
-    }
-
-    /** A server of the previous release that reuses a result copies its people without the marks. */
-    @Test
-    void shouldReadTwoRecordsOfAResultAsOneOnlyWhenTheyNameTheSamePeople() {
-        var maker = quotedPerson(7);
-        var commenter = quotedPerson(9);
-        account(7, Account.Status.ACTIVE, AiChoice.CLOUD);
-        account(9, Account.Status.ACTIVE, AiChoice.CLOUD);
-        var marked = receipt(List.of(maker.named().withMadeChange(true), commenter.withMadeChange(false)));
-        var unmarked = receipt(List.of(maker, commenter));
-
-        for (var records : List.of(List.of(marked, unmarked), List.of(unmarked, marked))) {
-            retained(records);
-            var custody = authorization.custody(result.facts());
-            assertThat(custody).isEqualTo(receipt(List.of(maker.withMadeChange(true), commenter)));
-            assertThat(custody.tellsWhoMadeTheChange()).isFalse();
-            assertThat(authorization.authorized(result.facts(), custody, purpose))
-                    .isTrue();
-        }
-
-        retained(List.of(marked, receipt(List.of(maker))));
-        assertThat(authorization.custody(result.facts()).refused()).isTrue();
-    }
-
-    /** The marks of one record are enough for a read, so it does not ask for an erased author of the change. */
-    @Test
-    void shouldKnowWhoMadeTheChangeWhenOnlyOneOfTwoRecordsMarksItsOnePerson() {
-        var maker = quotedPerson(7);
-        account(7, Account.Status.ACTIVE, AiChoice.CLOUD);
-        Mockito.lenient().when(source.partlyErased(any())).thenReturn(Set.of(item));
-        var marked = receipt(List.of(maker.withMadeChange(true)));
-        var unmarked = receipt(List.of(maker));
-
-        for (var records : List.of(List.of(marked, unmarked), List.of(unmarked, marked))) {
-            retained(records);
-            var custody = authorization.custody(result.facts());
-            assertThat(custody).isEqualTo(marked);
-            assertThat(custody.tellsWhoMadeTheChange()).isTrue();
-            assertThat(authorization.authorized(result.facts(), custody, purpose))
-                    .isTrue();
-        }
-    }
-
-    private void retained(List<HistoryCustody> records) {
-        when(assignments.findByWorkspaceIdAndResultIdOrderByReviewIdAscPracticeIdAscItemIdAsc(1, result.getId()))
-                .thenReturn(records.stream()
-                        .map(each -> ReviewItem.builder()
-                                .reviewId(UUID.randomUUID())
-                                .detail(json.createObjectNode().set("custody", json.valueToTree(each)))
-                                .build())
-                        .toList());
     }
 
     /**
@@ -903,7 +867,11 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
                 .reviewId(job)
                 .practiceId(current.getPracticeId())
                 .itemId(2)
-                .resultId(current.getId())
+                .state(ReviewItemState.JUDGED)
+                .workspaceId(1)
+                .reviewId(current.getReviewId())
+                .practiceId(current.getPracticeId())
+                .itemId(current.getItemId())
                 .jobId(job)
                 .build();
         // A single check reads its own producer; a read of many reads its reviews' assignments together.
@@ -1095,13 +1063,11 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
                     });
             // Custody is retained on each row's assignment, in whichever workspace the row is read.
             Mockito.lenient()
-                    .when(assignments.findByWorkspaceIdAndResultIdOrderByReviewIdAscPracticeIdAscItemIdAsc(
-                            anyLong(), any(UUID.class)))
-                    .thenAnswer(call -> Optional.ofNullable(retained.get(call.<UUID>getArgument(1))).stream()
-                            .toList());
+                    .when(assignments.findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId(
+                            anyLong(), any(UUID.class), anyLong(), anyLong()))
+                    .thenAnswer(call -> Optional.ofNullable(retained.get(call.<UUID>getArgument(1))));
             Mockito.lenient()
-                    .when(assignments.findByWorkspaceIdAndResultIdInOrderByReviewIdAscPracticeIdAscItemIdAsc(
-                            anyLong(), any()))
+                    .when(assignments.findByWorkspaceIdAndReviewIdIn(anyLong(), any()))
                     .thenAnswer(call -> call.<Collection<UUID>>getArgument(1).stream()
                             .map(retained::get)
                             .filter(Objects::nonNull)
@@ -1137,13 +1103,13 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
                     .itemId(itemId)
                     .build();
             retained.put(
-                    row.getId(),
+                    row.getReviewId(),
                     ReviewItem.builder()
                             .workspaceId(1)
                             .reviewId(row.getReviewId())
                             .practiceId(row.getPracticeId())
                             .itemId(itemId)
-                            .resultId(row.getId())
+                            .state(ReviewItemState.JUDGED)
                             .detail(json.createObjectNode().set("custody", json.valueToTree(custody)))
                             .build());
             return row;

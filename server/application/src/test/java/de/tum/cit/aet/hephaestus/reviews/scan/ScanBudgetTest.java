@@ -83,7 +83,6 @@ class ScanBudgetTest extends BaseUnitTest {
                 Set.of(selected.id().practiceId()),
                 2,
                 0,
-                0,
                 0);
     }
 
@@ -94,7 +93,7 @@ class ScanBudgetTest extends BaseUnitTest {
                         assignment.id().reviewId(), 41, assignment.id().itemId()),
                 assignment.item(),
                 assignment.version(),
-                null,
+                List.of(),
                 "program",
                 new PinnedPractice(
                         41,

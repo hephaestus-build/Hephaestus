@@ -146,6 +146,7 @@ public class ReviewJobCompletionService {
                 || job.getStatus() == ReviewJobStatus.RUNNING
                 || (job.getProcessingStatus() != ProcessingStatus.NONE
                         && job.getProcessingStatus() != ProcessingStatus.PENDING)) return;
+        telemetry.countStoppedAfterCommit(jobs.closeCalls(workspaceId, jobId));
         // Settlement reads no item, so a review whose item was removed ends too.
         var kind = assignments.kindAndOrigin(job).kind();
         if (failOnly) {
@@ -205,6 +206,19 @@ public class ReviewJobCompletionService {
                                                                         SandboxLayout.EXIT_WORKSPACE_UNPREPARED)
                                                         ? ReviewStopReason.PREPARATION_FAILED
                                                         : ReviewStopReason.EXECUTION_FAILED;
+        var prepared = job.getCapture();
+        if (job.getStatus() == ReviewJobStatus.FAILED
+                && prepared != null
+                && "WORKSPACE"
+                        .equals(prepared.path("preparationFailure")
+                                .path("stage")
+                                .asString(""))) ended = ReviewStopReason.PREPARATION_FAILED;
+        if (job.getStatus() == ReviewJobStatus.FAILED
+                && ReviewStopReason.TIMED_OUT
+                        .name()
+                        .equals(job.getConfigSnapshot()
+                                .path(ReviewJob.MEASUREMENT_STOP)
+                                .asString(""))) ended = ReviewStopReason.TIMED_OUT;
         var reason = teamRefused ? ReviewStopReason.TEAM_AI_NOT_PERMITTED : ended;
         // A refusal before measuring has its own reason: too little evidence, or more than a sandbox holds. The review
         // and each practice that the job leaves open take it, so the next edge selects that practice again.
@@ -212,7 +226,7 @@ public class ReviewJobCompletionService {
                 ? ReviewStopReason.READINESS_REFUSED
                 : outcome == RefusalOutcome.WORKSPACE_REFUSED ? ReviewStopReason.EVIDENCE_TOO_LARGE : null;
         // A preparation that no attempt could pass gives its open practices the reason that its capture code names, as
-        // when an earlier attempt's staged work is sealed (ReviewAttemptResults.keptStaged). A carried one leaves them
+        // when an earlier attempt's saved work is sealed (ReviewAttemptResults.keptResults). A carried one leaves them
         // owed.
         var carried = reason == ReviewStopReason.PREPARATION_FAILED
                 ? PreparationFailure.carriedReason(job.getCapture())
@@ -225,7 +239,7 @@ public class ReviewJobCompletionService {
                         || job.getStartedAt() != null
                         || reason == ReviewStopReason.NO_SANDBOX_ROOM
                         || reason == ReviewStopReason.TEAM_AI_NOT_PERMITTED
-                        || assignments.hasStaged(job)))
+                        || assignments.hasSavedResults(job)))
             for (var assignment : job.getInput().assignments())
                 members.fail(
                         job.getWorkspaceId(),
@@ -324,12 +338,8 @@ public class ReviewJobCompletionService {
             outputs.clearSettled(job.getWorkspaceId(), List.of(job.getReviewId()));
     }
 
-    /** Whether the job keeps a result for its review: one that its seal wrote, or one that capture reused. */
     private boolean keptResults(ReviewJob job) {
-        var capture = job.getCapture();
-        return (capture != null && !capture.path("admission").path("resultIds").isEmpty())
-                || !members.reusedPractices(job.getWorkspaceId(), job.getReviewId(), job.getId())
-                        .isEmpty();
+        return assignments.hasSavedResults(job);
     }
 
     /**

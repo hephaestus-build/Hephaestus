@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.practices.version;
 
 import de.tum.cit.aet.hephaestus.practices.files.ShippedPractices;
 import java.sql.SQLException;
+import java.util.Map;
 import liquibase.change.custom.CustomTaskChange;
 import liquibase.database.Database;
 import liquibase.database.jvm.JdbcConnection;
@@ -69,15 +70,29 @@ public final class ShippedWorkflowsChange implements CustomTaskChange, CustomPre
         if (!(database.getConnection() instanceof JdbcConnection connection))
             throw new CustomChangeException("Shipped workflows require a JDBC database");
         var json = JsonMapper.builder().build();
+        // A pending conversion uses the files of the release that runs it, including TypeScript-only packages.
+        try (var statement = connection.getUnderlyingConnection().createStatement()) {
+            statement.execute("""
+                    ALTER TABLE public.workflow_version DROP CONSTRAINT ck_workflow_version_files,
+                        ADD CONSTRAINT ck_workflow_version_files CHECK (jsonb_typeof(files) = 'object'
+                            AND jsonb_exists(files, 'workflow.ts') AND octet_length(files::text) <= 1589248)
+                    """);
+        } catch (SQLException exception) {
+            throw new CustomChangeException("The shipped workflow files could not be prepared", exception);
+        }
         try (var insert = connection
                 .getUnderlyingConnection()
                 .prepareStatement(
                         "INSERT INTO public.shipped_workflow (slug, digest, files) VALUES (?, ?, ?::jsonb)")) {
-            for (var shipped : ShippedPractices.workflows().entrySet()) {
-                insert.setString(1, shipped.getKey());
-                insert.setString(
-                        2, new FolderWorkflow(shipped.getKey(), shipped.getKey(), shipped.getValue()).digest());
-                insert.setString(3, json.writeValueAsString(shipped.getValue()));
+            var packages = ShippedPractices.workflows();
+            for (var folder : ShippedPractices.folders().keySet()) {
+                String slug = folder.substring(folder.indexOf('/') + 1);
+                // The conversion stops a practice that has no package here. A practice that now uses the default
+                // workflow gets a package with an old manifest, and the change that removes those packages follows.
+                var files = packages.getOrDefault(slug, Map.of("workflow.ts", "", "workflow.json", "{}"));
+                insert.setString(1, slug);
+                insert.setString(2, new FolderWorkflow(slug, slug, files).digest());
+                insert.setString(3, json.writeValueAsString(files));
                 insert.addBatch();
             }
             insert.executeBatch();

@@ -85,6 +85,7 @@ import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.reviews.answers.ReviewInputFiles;
 import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.reviews.handler.AdmittedResultFixtures;
 import de.tum.cit.aet.hephaestus.reviews.handler.DefaultReviewExecutionHandler;
@@ -856,12 +857,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         withPrivateRecoverySibling(jobId);
         long one = reviewedPerson(jobId);
         long other = member();
-        jdbc.update(
-                "UPDATE review_item SET detail = jsonb_build_object('developerId', ?::bigint)"
-                        + " WHERE review_id = ? AND practice_id <> ?",
-                other,
-                jobRepository.findById(jobId).orElseThrow().getReviewId(),
-                practice.getId());
+        freezeAuthor(jobRepository.findById(jobId).orElseThrow(), other);
         AgentRunFence fence =
                 RuntimeJobTestData.fence(jdbc, jobRepository.findById(jobId).orElseThrow());
         assertThatCode(() -> authority.require(fence, AuthorityBoundary.CONTEXT_READ))
@@ -953,12 +949,16 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
     /** Makes the job's review one of the work of a new member. */
     private long reviewedPerson(UUID jobId) {
         long account = member();
-        jdbc.update(
-                "UPDATE review_item SET detail = coalesce(detail, '{}') || jsonb_build_object('developerId', ?::bigint)"
-                        + " WHERE review_id = ?",
-                account,
-                jobRepository.findById(jobId).orElseThrow().getReviewId());
+        freezeAuthor(jobRepository.findById(jobId).orElseThrow(), account);
         return account;
+    }
+
+    private void freezeAuthor(ReviewJob job, long account) {
+        jdbc.update(
+                "INSERT INTO review_person(workspace_id,review_id,account_id,role) VALUES(?,?,?,'AUTHOR') ON CONFLICT DO NOTHING",
+                job.getWorkspaceId(),
+                job.getReviewId(),
+                account);
     }
 
     private long member() {
@@ -1328,7 +1328,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                     .explanation("The captured event loses its failure context.")
                     .evidence(evidence)
                     .evidenceVersion((short) 1)
-                    .coverage(
+                    .facts(
                             objectMapper.readTree(
                                     "{\"source\":\"host\",\"complete\":true,\"reads\":1,\"truncatedReads\":0,\"failedReads\":0,\"receipts\":[]}"))
                     .recordedAt(Instant.now())
@@ -1348,13 +1348,12 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                             .put("head", 0)
                             .put("explanation", "The captured change introduces the gap."))
                     .build());
+            freezeAuthor(job, accountId);
             jdbc.update(
-                    "UPDATE review_item SET state='JUDGED',result_id=?,job_id=?,"
-                            + " detail=jsonb_build_object('developerId',?,'admissionAttempt',0)"
+                    "UPDATE review_item SET state='JUDGED',job_id=?,"
+                            + " detail=jsonb_build_object('admissionAttempt',0)"
                             + " WHERE workspace_id=? AND review_id=? AND practice_id=? AND item_id=?",
-                    row.getId(),
                     job.getId(),
-                    accountId,
                     job.getWorkspaceId(),
                     job.getReviewId(),
                     about.getId(),
@@ -1657,7 +1656,8 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                         telemetry,
                         context.getBean(JobEvidenceFiles.class),
                         context.getBean(AgentRunAuthority.class),
-                        context.getBean(RunModelAdmission.class)),
+                        context.getBean(RunModelAdmission.class),
+                        mock(ReviewInputFiles.class)),
                 terminal,
                 reviewRuns,
                 context.getBean(ProviderOutages.class),
@@ -1729,26 +1729,25 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void shouldEndTheLostReviewOfAnotherEngineAtItsNextClaimAndKeepSealedResults(boolean sealed) throws Exception {
+    void shouldEndTheLostMeasurementOfAnotherEngine(boolean lastTry) throws Exception {
         UUID id = runningJobOwnedBy("dead", Instant.now(), 0);
         var job = jobRepository.findById(id).orElseThrow();
         jdbc.update("UPDATE review SET status='RUNNING' WHERE id=?", job.getReviewId());
-        var result = sealed ? admitWithResult(id) : null;
-        if (sealed) jdbc.update("UPDATE review SET sealed_at=now() WHERE id=?", job.getReviewId());
-        spentBeforeItWasLost(id, 2);
+        int limit = agentRuns.capacity().reviewRetries();
+        spentBeforeItWasLost(id, lastTry ? limit : Math.max(0, limit - 1));
         markForSwitch();
         assertThat(engineOf(id)).isEqualTo("before-steps");
         expireLeasesOf("dead");
         reaper.reap();
-        fastForwardAvailableAt(id);
-        offerToDifferentEngine(id);
+        if (!lastTry) {
+            fastForwardAvailableAt(id);
+            offerToDifferentEngine(id);
+        }
         assertEngineStop(id);
         settle();
         assertThat(usageCalls(id))
                 .as("each call of the lost attempt counts once")
                 .containsExactly("SETTLED:UNVERIFIABLE", "SETTLED:UNVERIFIABLE");
-        if (result != null)
-            assertThat(practiceResultRepository.findById(result.getId())).isPresent();
         assertThat(jdbc.queryForObject(
                         "SELECT EXISTS (SELECT 1 FROM feedback WHERE workspace_id=? AND review_id=?)",
                         Boolean.class,
@@ -2249,11 +2248,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                     objectMapper.writeValueAsString(new ReviewMethod(1, digest, slots)),
                     workspace.getId(),
                     job.getReviewId());
-            jdbc.update(
-                    "UPDATE review_item SET detail=jsonb_build_object('developerId',?) WHERE workspace_id=? AND review_id=?",
-                    developer.getId(),
-                    workspace.getId(),
-                    job.getReviewId());
+            freezeAuthor(job, developer.getId());
         });
     }
 
@@ -2297,16 +2292,15 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                     .summary("Stored result")
                     .explanation("The recorded quote supports it.")
                     .evidence(AdmittedResultFixtures.evidence("scm.pull-request.core"))
-                    .coverage(
+                    .facts(
                             objectMapper.readTree(
                                     "{\"source\":\"host\",\"complete\":true,\"reads\":1,\"truncatedReads\":0,\"failedReads\":0,\"receipts\":[]}"))
                     .recordedAt(Instant.now())
                     .build();
             practiceResultRepository.saveAndFlush(row);
             jdbc.update(
-                    "UPDATE review_item SET state='JUDGED',result_id=?,job_id=? WHERE workspace_id=? AND review_id=?"
+                    "UPDATE review_item SET state='JUDGED',job_id=? WHERE workspace_id=? AND review_id=?"
                             + " AND practice_id=? AND item_id=?",
-                    row.getId(),
                     job.getId(),
                     job.getWorkspaceId(),
                     job.getReviewId(),
@@ -2473,7 +2467,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                 objectMapper.writeValueAsString(new ReviewMethod(1, digest, slots)));
         jdbc.update(
                 "INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_kind,item_path,item_version,detail) VALUES"
-                        + " (?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),(SELECT path FROM item WHERE id=? AND workspace_id=?),?,'{\"developerId\":null}')",
+                        + " (?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),(SELECT path FROM item WHERE id=? AND workspace_id=?),?,NULL)",
                 job.getReviewId(),
                 workspace.getId(),
                 practice.getId(),

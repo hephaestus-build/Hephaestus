@@ -114,7 +114,6 @@ public class PrivateReviewRequestService {
                 .requestKey(SetupReviewRequest.privateKey(version.versionId(), practiceVersions, retries))
                 .requestDigest(CanonicalDigest.sha256Hex(item.itemId() + ":" + accountId + ":" + practiceVersions))
                 .practiceIds(chosen.stream().map(PracticeFacts::id).toList())
-                .reuse(false)
                 .audience(ReviewAudience.PERSONAL)
                 .build();
     }

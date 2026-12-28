@@ -54,19 +54,16 @@ public class UnattributedResults {
 
     /** Those whose review items do not all tell who made the change, or that have none. */
     private List<UUID> withoutMakers(long workspaceId, List<UUID> ids) {
-        var members =
-                assignments.findByWorkspaceIdAndResultIdInOrderByReviewIdAscPracticeIdAscItemIdAsc(workspaceId, ids);
+        var rows = results.ordered(workspaceId, ids);
+        var members = assignments.findByWorkspaceIdAndReviewIdIn(
+                workspaceId, rows.stream().map(r -> r.getReviewId()).distinct().toList());
         var custody = custodies.custodies(workspaceId, members);
-        Map<UUID, List<ReviewItem>> byResult =
-                members.stream().collect(Collectors.groupingBy(m -> Objects.requireNonNull(m.getResultId())));
-        return ids.stream()
-                .filter(id -> {
-                    var retained = byResult.getOrDefault(id, List.of());
-                    return retained.isEmpty()
-                            || retained.stream()
-                                    .map(m -> custody.get(ReviewItemCustody.id(m)))
-                                    .anyMatch(each -> each == null || !each.tellsWhoMadeTheChange());
+        return rows.stream()
+                .filter(r -> {
+                    var retained = custody.get(new ReviewItem.Id(r.getReviewId(), r.getPracticeId(), r.getItemId()));
+                    return retained == null || !retained.tellsWhoMadeTheChange();
                 })
+                .map(r -> r.getId())
                 .toList();
     }
 

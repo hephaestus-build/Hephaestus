@@ -2,8 +2,4 @@
 "hephaestus": minor
 ---
 
-Workspace admins can read the steps that the program of a review stored: which steps ran, their state and reason, and what a step gave back.
-A step that checks a practice names that practice.
-An admin membership of the workspace is necessary.
-The steps of a personal review stay private.
-An MCP client reads the steps with the new tools `list_review_steps` and `get_review_step`, and never what a step gave back.
+Workspace admins can inspect the calls of a review. The journal shows what each workflow or agent did and explains why a call stopped. Access to the captured work controls who can open the call's contents. Calls in someone else's personal review stay private.

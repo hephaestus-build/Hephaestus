@@ -368,7 +368,7 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
                                     ? "Cover the failure" + " case."
                                     : "The tests cover the" + " failure" + " case.")
                     .explanation("The recorded test coverage" + " supports this result.")
-                    .coverage(JsonNodeFactory.instance
+                    .facts(JsonNodeFactory.instance
                             .objectNode()
                             .put("source", "host")
                             .put("complete", true)

@@ -318,7 +318,7 @@ public record TeamSealPacket(List<Item> items, List<Source> sources, List<ReadRe
         }
 
         /**
-         * A row read twice, such as a result that a later review reuses or the version of several results, is one
+         * A row read twice, such as the version of several results, is one
          * source: the first read keeps it, so the current review's reading wins over an earlier review's.
          */
         boolean source(BasisKind kind, UUID id, Instant at, UUID readWith) {

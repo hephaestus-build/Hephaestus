@@ -102,7 +102,6 @@ erDiagram
         TEXT explanation
         JSONB evidence
         JSONB example
-        JSONB coverage
         SMALLINT evidence_version "NOT NULL"
         TIMESTAMPTZ recorded_at "NOT NULL"
         TIMESTAMPTZ ended_at
@@ -112,6 +111,7 @@ erDiagram
         VARCHAR(64) item_kind "NOT NULL"
         TEXT item_path
         UUID evidence_copy_id
+        JSONB facts
     }
 
     ResultMark {
@@ -232,13 +232,10 @@ erDiagram
         BIGINT item_id PK,FK,UK
         TEXT item_version
         VARCHAR(16) state "NOT NULL"
-        UUID result_id FK
         UUID job_id FK
         TIMESTAMPTZ attempted_at
         VARCHAR(128) reason
         JSONB detail
-        INTEGER staged_attempt
-        JSONB staged_payload
         VARCHAR(64) item_kind "NOT NULL"
         TEXT item_path
         UUID evidence_copy_id
@@ -353,24 +350,26 @@ erDiagram
     }
 
     ReviewStep {
-        UUID id PK
+        UUID id PK,UK
         BIGINT workspace_id FK,UK "NOT NULL"
         UUID job_id FK,UK "NOT NULL"
-        VARCHAR(512) path UK "NOT NULL"
         VARCHAR(16) kind "NOT NULL"
-        UUID evidence_copy_id "NOT NULL"
+        UUID evidence_copy_id FK,UK "NOT NULL"
         INTEGER job_attempt "NOT NULL"
         UUID run_id "NOT NULL"
         INTEGER lease_epoch "NOT NULL"
-        VARCHAR(64) workflow_digest "NOT NULL"
-        VARCHAR(64) input_digest "NOT NULL"
-        INTEGER lost_calls "NOT NULL"
         VARCHAR(16) status "NOT NULL"
         VARCHAR(32) reason
-        TIMESTAMPTZ started_at "NOT NULL"
+        TIMESTAMPTZ started_at
         TIMESTAMPTZ ended_at
         JSONB content
         INTEGER content_bytes "NOT NULL"
+        VARCHAR(64) call_key UK "NOT NULL"
+        UUID parent_id FK
+        VARCHAR(128) phase
+        VARCHAR(6) model
+        VARCHAR(6) effort
+        TIMESTAMPTZ asked_at "NOT NULL"
     }
 
     TeamResult {
@@ -440,7 +439,6 @@ erDiagram
     Item ||--o{ ReviewItem : reviewed
     ReviewJob ||--o{ ReviewItem : reviewed
     ReviewPractice ||--o{ ReviewItem : reviewed
-    Result ||--o{ ReviewItem : reviewed
     Workspace ||--o{ ReviewItem : reviewed
     ReviewItem ||--o{ ReviewItemCopiedIdentity : reviewed
     Review ||--o{ ReviewJob : reviewed
@@ -453,6 +451,7 @@ erDiagram
     Account ||--o{ ReviewSchedule : reviewed
     Workspace ||--o{ ReviewSchedule : reviewed
     ReviewJob ||--o{ ReviewStep : reviewed
+    ReviewStep ||--o{ ReviewStep : reviewed
 
     %% Many-to-Many relationships
     ReviewBatch }o--o{ ReviewBatchTarget : reviewed

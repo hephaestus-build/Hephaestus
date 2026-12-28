@@ -55,6 +55,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -206,11 +207,11 @@ class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
      * it, as the review binds the run it hands an assignment to.
      */
     private ReviewAssignmentId retainedReview(@Nullable UUID boundJob) {
-        return retainedReview(boundJob, json.createObjectNode().put("developerId", developerId));
+        return retainedReview(boundJob, developerId);
     }
 
-    /** As {@link #retainedReview(UUID)}, with the row's attribution detail as it was retained. */
-    private ReviewAssignmentId retainedReview(@Nullable UUID boundJob, JsonNode detail) {
+    /** As {@link #retainedReview(UUID)}, with a frozen author, or no author. */
+    private ReviewAssignmentId retainedReview(@Nullable UUID boundJob, @Nullable Long person) {
         var now = Instant.now();
         var review = reviews.saveAndFlush(Review.builder()
                 .id(UUID.randomUUID())
@@ -247,8 +248,8 @@ class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
                 .itemPath(scenario.item().getPath())
                 .itemVersion(review.getItemVersion())
                 .jobId(boundJob)
-                .detail(detail)
                 .build());
+        data.freeze(review, person, scenario.practice());
         return new ReviewAssignmentId(
                 review.getId(), scenario.practice().getId(), scenario.item().getId());
     }
@@ -306,11 +307,15 @@ class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
 
     /** Another practice of the workspace, so that one review can hold one member per practice. */
     private Practice practice() {
+        return practice(AboutRole.AUTHOR);
+    }
+
+    private Practice practice(AboutRole role) {
         return versions.create(new PracticeVersionService.NewPractice(
                 scenario.workspace().getId(),
                 "retained-" + UUID.randomUUID().toString().substring(0, 8),
                 scenario.item().getKind(),
-                DefinitionTestFixtures.definition(),
+                DefinitionTestFixtures.withAbout(DefinitionTestFixtures.definition(), role),
                 null,
                 0,
                 developerId));
@@ -346,13 +351,20 @@ class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
                 .reason(reason)
                 .jobId(job)
                 .attemptedAt(Instant.now())
-                .detail(json.createObjectNode().put("developerId", about))
                 .build());
+        data.freeze(
+                workspace(),
+                reviewId,
+                about,
+                AboutRole.valueOf(practice.getCurrentVersion()
+                        .getDefinition()
+                        .path("about")
+                        .asString()));
         if (state == ReviewItemState.JUDGED) {
             var result = UUID.randomUUID();
             jdbc.sql("""
                 INSERT INTO result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,item_path,item_version,person_account_id,
-                    outcome,evidence,coverage,recorded_at)
+                    outcome,evidence,facts,recorded_at)
                 VALUES(:id,:ws,:review,:practice,:version,:item,(SELECT kind FROM item WHERE id=:item AND workspace_id=:ws),(SELECT path FROM item WHERE id=:item AND workspace_id=:ws),:itemVersion,:developer,'MET','{}'::jsonb,'{}'::jsonb,now())
                 """)
                     .param("id", result)
@@ -364,7 +376,7 @@ class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
                     .param("itemVersion", "retained-work-version")
                     .param("developer", about)
                     .update();
-            member.judge(result);
+            member.judge();
             items.saveAndFlush(member);
         }
         return new ReviewAssignmentId(
@@ -372,7 +384,7 @@ class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
     }
 
     /** The members of one review about the developer on the reviewed item, as the run's row states them. */
-    private record Counts(long total, long judged, long reused, long withheld, long pending) {}
+    private record Counts(long total, long judged, long withheld, long pending) {}
 
     /**
      * The run reads alike in the overview and in its reviewed item's own resource: its own state, beside how its review
@@ -399,12 +411,11 @@ class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
             else assertThat(row.path("reviewStopReason").asString()).isEqualTo(stopReason);
             var recorded = row.path("assignmentCounts");
             assertThat(recorded.propertyNames())
-                    .containsExactlyInAnyOrder("scope", "total", "judged", "reused", "withheld", "pending");
+                    .containsExactlyInAnyOrder("scope", "total", "judged", "withheld", "pending");
             assertThat(recorded.path("scope").asString()).isEqualTo("REVIEWED_ITEM");
             assertThat(new Counts(
                             recorded.path("total").asLong(),
                             recorded.path("judged").asLong(),
-                            recorded.path("reused").asLong(),
                             recorded.path("withheld").asLong(),
                             recorded.path("pending").asLong()))
                     .isEqualTo(counts);
@@ -433,7 +444,7 @@ class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
             for (int run = 0; run < 3; run++) {
                 var own = retainedReview(null);
                 retainedRun(UUID.randomUUID(), own.reviewId(), List.of(own));
-                var theirs = retainedReview(null, json.createObjectNode().put("developerId", colleague));
+                var theirs = retainedReview(null, colleague);
                 retainedRun(UUID.randomUUID(), theirs.reviewId(), List.of(theirs));
                 var teams = retainedReview(null);
                 retainedRun(UUID.randomUUID(), teams.reviewId(), List.of(teams));
@@ -603,7 +614,7 @@ class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
                     assertThat(retained.id()).isEqualTo(assignment);
                     assertThat(retained.item().itemId())
                             .isEqualTo(scenario.item().getId());
-                    assertThat(retained.developerId()).isEqualTo(developerId);
+                    assertThat(retained.people()).containsExactly(developerId);
                 });
         var overview = attempts.overview(workspace(), developerId);
         assertThat(overview.path("attempts"))
@@ -646,7 +657,7 @@ class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
 
         assertThat(assignments.retained(workspace(), bound.reviewId(), boundJob, List.of()))
                 .singleElement()
-                .satisfies(retained -> assertThat(retained.developerId()).isEqualTo(developerId));
+                .satisfies(retained -> assertThat(retained.people()).containsExactly(developerId));
         assertThat(assignments.retained(workspace(), unbound.reviewId(), unboundJob, List.of()))
                 .as("nothing binds the review's rows to this run, so its attribution is unknown")
                 .isEmpty();
@@ -683,19 +694,19 @@ class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldAttributeABoundRunOnlyWhenItsBoundRowSaysWhoseWorkItWas() {
-        var readableJob = UUID.randomUUID();
-        var readable = retainedReview(readableJob);
-        var unreadableJob = UUID.randomUUID();
-        var unreadable = retainedReview(unreadableJob, json.createObjectNode());
+    void shouldReadABoundRunWithOrWithoutAFrozenAuthor() {
+        var withAuthorJob = UUID.randomUUID();
+        var withAuthor = retainedReview(withAuthorJob);
+        var withoutAuthorJob = UUID.randomUUID();
+        var withoutAuthor = retainedReview(withoutAuthorJob, null);
 
-        assertThat(assignments.retained(workspace(), readable.reviewId(), readableJob, List.of()))
+        assertThat(assignments.retained(workspace(), withAuthor.reviewId(), withAuthorJob, List.of()))
                 .singleElement()
-                .satisfies(retained -> assertThat(retained.developerId()).isEqualTo(developerId));
-        assertThat(assignments.retained(workspace(), unreadable.reviewId(), unreadableJob, List.of()))
-                .as("a bound row without a developer leaves its run unattributed rather than half read")
-                .isEmpty();
-        assertThat(assignments.retained(workspace(), unreadable.reviewId(), readableJob, List.of()))
+                .satisfies(retained -> assertThat(retained.people()).containsExactly(developerId));
+        assertThat(assignments.retained(workspace(), withoutAuthor.reviewId(), withoutAuthorJob, List.of()))
+                .singleElement()
+                .satisfies(retained -> assertThat(retained.people()).isEmpty());
+        assertThat(assignments.retained(workspace(), withoutAuthor.reviewId(), withAuthorJob, List.of()))
                 .as("another review's binding does not attribute this review")
                 .isEmpty();
     }
@@ -719,14 +730,20 @@ class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
         var unsupported = member(
                 reviewId, practice(), null, ReviewItemState.WITHHELD, "item_capability_unsupported", developerId);
         // Attributed to a colleague: the developer's counts must leave it out.
-        member(reviewId, practice(), null, ReviewItemState.WITHHELD, "source_contract_unsupported", colleagueId);
+        member(
+                reviewId,
+                practice(AboutRole.ASSIGNEE),
+                null,
+                ReviewItemState.WITHHELD,
+                "source_contract_unsupported",
+                colleagueId);
 
         assertThat(assignments.retained(workspace(), reviewId, jobId, requested))
                 .as("the run's own selection misses the member withheld before it ran")
                 .extracting(ReviewAssignmentQuery.Retained::id)
                 .containsExactlyInAnyOrderElementsOf(requested)
                 .doesNotContain(unsupported);
-        assertReadAsRecorded(jobId, "PARTIAL", "EXECUTION_INCOMPLETE", new Counts(4, 2, 0, 2, 0));
+        assertReadAsRecorded(jobId, "PARTIAL", "EXECUTION_INCOMPLETE", new Counts(4, 2, 2, 0));
     }
 
     @Test
@@ -744,7 +761,7 @@ class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
         member(reviewId, judged, jobId, ReviewItemState.JUDGED, null, developerId);
         member(reviewId, alsoJudged, jobId, ReviewItemState.JUDGED, null, developerId);
 
-        assertReadAsRecorded(jobId, "COMPLETE", null, new Counts(2, 2, 0, 0, 0));
+        assertReadAsRecorded(jobId, "COMPLETE", null, new Counts(2, 2, 0, 0));
     }
 
     /** Another file of the scan's repository. */
@@ -771,7 +788,6 @@ class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
                 .itemKind(workItem.getKind().value())
                 .itemPath(workItem.getPath())
                 .itemVersion(ScanReportTestData.version())
-                .detail(json.createObjectNode().putNull("developerId"))
                 .build());
     }
 

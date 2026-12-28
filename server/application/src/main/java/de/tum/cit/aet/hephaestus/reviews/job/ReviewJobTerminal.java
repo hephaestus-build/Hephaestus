@@ -75,15 +75,26 @@ public class ReviewJobTerminal {
     public int refuse(UUID jobId, AgentRunFence fence, RefusalOutcome outcome, @Nullable JsonNode details) {
         int updated = jobs.transitionToRefused(
                 jobId, fence.runId(), ReviewRunKind.attempt(fence.epoch()), Instant.now(), outcome, details);
-        if (updated > 0) endRun(runs, fence, ReviewJobStatus.FAILED);
+        if (updated > 0) {
+            endRun(runs, fence, ReviewJobStatus.FAILED);
+            closeCalls(fence.workspaceId(), jobId);
+        }
         return updated;
     }
 
     private int end(UUID jobId, AgentRunFence fence, ReviewJobStatus status, Instant at, @Nullable String error) {
         int updated = jobs.transitionStatusOwnedBy(
                 jobId, status, at, error, fence.runId(), ReviewRunKind.attempt(fence.epoch()));
-        if (updated > 0) endRun(runs, fence, status);
+        if (updated > 0) {
+            endRun(runs, fence, status);
+            closeCalls(fence.workspaceId(), jobId);
+        }
         return updated;
+    }
+
+    private void closeCalls(long workspaceId, UUID jobId) {
+        var counts = jobs.closeCalls(workspaceId, jobId);
+        if (!counts.isEmpty()) events.publishEvent(new ReviewJobTelemetry.StoppedCalls(counts));
     }
 
     /** The terminal job and run agree, or their transaction rolls back together. */

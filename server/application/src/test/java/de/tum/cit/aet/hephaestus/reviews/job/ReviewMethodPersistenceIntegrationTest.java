@@ -251,7 +251,7 @@ class ReviewMethodPersistenceIntegrationTest extends BaseIntegrationTest {
             jdbc.update("""
                 INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_kind,item_version,detail)
                 VALUES('00000000-0000-0000-0000-000000978011',978001,978014,978006,'scm.pull_request','native-v1',
-                       jsonb_build_object('developerId',978003))
+                       NULL)
                 """);
         });
     }
@@ -261,9 +261,8 @@ class ReviewMethodPersistenceIntegrationTest extends BaseIntegrationTest {
         new ResourceDatabasePopulator(new ClassPathResource("db/practice-native/result-parent.sql"))
                 .execute(Objects.requireNonNull(jdbc.getDataSource()));
         jdbc.update("""
-            UPDATE review_item SET detail=jsonb_build_object('developerId',978003)
-            WHERE workspace_id=978001 AND review_id='00000000-0000-0000-0000-000000978011'
-              AND practice_id=978004 AND item_id=978006
+            INSERT INTO review_person(workspace_id,review_id,account_id,role)
+            VALUES(978001,'00000000-0000-0000-0000-000000978011',978003,'AUTHOR')
             """);
         var workspace = workspaces.findById(978001L).orElseThrow();
         var slug = "method-" + UUID.randomUUID();

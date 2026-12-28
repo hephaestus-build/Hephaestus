@@ -1,5 +1,5 @@
-import { spawn, spawnSync } from "node:child_process";
-import { createWriteStream, existsSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { createWriteStream } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -11,10 +11,11 @@ import {
 	discoverCapabilities,
 	present,
 	fetchGatewayInput,
+	GatewayInputRefusedError,
 	recordProgramFailure,
 } from "./gateway-capabilities.ts";
 import { upload } from "./gateway-run.ts";
-import { takeCredential, toolEnvironment } from "./pi-agent-sandbox.ts";
+import { takeCredential } from "./pi-agent-sandbox.ts";
 import { parseProxyClaim } from "./pi-provider.ts";
 
 /**
@@ -66,7 +67,7 @@ export async function downloadWorkspace(
 			if (!response.ok || !response.body) {
 				retryable = response.status === 425 || response.status >= 500;
 				await response.body?.cancel();
-				throw new Error(`Workspace download refused: ${response.status}`);
+				throw new GatewayInputRefusedError(response.status);
 			}
 			const length = response.headers.get("content-length");
 			const expected = length !== null && /^[0-9]+$/u.test(length) ? Number(length) : Number.NaN;
@@ -171,27 +172,6 @@ export async function extract(
 	await extracted.promise;
 }
 
-/** Staged for a review; a host has none. */
-const CHANGE_VIEW = "/workspace/pi-change-view.js";
-
-/** Runs before the loop or the tools start: see pi-change-view.ts. A failure here is a failure to capture. */
-function deriveChangeView(): void {
-	if (!existsSync(CHANGE_VIEW)) {
-		return;
-	}
-	const view = spawnSync("node", [CHANGE_VIEW], {
-		cwd: "/workspace",
-		env: toolEnvironment(process.env),
-		stdio: "inherit",
-	});
-	if (view.status === null) {
-		throw new Error(`The change view stopped: ${String(view.error ?? view.signal)}`);
-	}
-	if (view.status !== 0) {
-		throw new WorkspaceUnpreparedError(`The change view failed: ${String(view.status)}`);
-	}
-}
-
 /** The run's claim, its gateway and its deadline: without them nothing can report a failure, so the attempt retries. */
 function runInputs() {
 	const claim = parseProxyClaim(process.env.LLM_PROXY_CLAIM);
@@ -219,12 +199,13 @@ export async function reportUnprepared(
 	token: string,
 	claim: Readonly<Record<string, string>>,
 	uploadDeadline: number,
+	signal?: AbortSignal,
 ): Promise<void> {
 	const directory = await mkdtemp(path.join(tmpdir(), "gateway-unprepared-"));
 	try {
 		const archive = path.join(directory, "result.tar");
 		await writeFile(archive, EMPTY_ARCHIVE);
-		await upload(new URL(`${endpoint}/result`), token, archive, uploadDeadline, undefined, {
+		await upload(new URL(`${endpoint}/result`), token, archive, uploadDeadline, signal, {
 			...claim,
 			"x-sandbox-exit-code": String(EXIT_WORKSPACE_UNPREPARED),
 			"x-sandbox-timed-out": "false",
@@ -275,7 +256,6 @@ async function prepare(
 	} finally {
 		await rm(directory, { recursive: true, force: true });
 	}
-	deriveChangeView();
 }
 
 if (import.meta.main) {

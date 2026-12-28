@@ -11,8 +11,11 @@ export function parseDiff(diffContent: string): Map<string, DiffFile> {
 
 	const fileDiffs = diffContent.split(/^diff --git /mu).filter(Boolean);
 
+	let heading = 1;
 	for (const fileDiff of fileDiffs) {
 		const lines = fileDiff.split("\n");
+		const start = heading;
+		heading += lines.length - 1;
 
 		const filePath = /a\/.+?\s+b\/(?<path>.+)/u.exec(lines[0] ?? "")?.groups?.path;
 		if (filePath === undefined) {
@@ -74,7 +77,30 @@ export function parseDiff(diffContent: string): Map<string, DiffFile> {
 		}
 
 		const normalizedPath = filePath.replace(/^\.\//u, "");
-		files.set(normalizedPath, { path: normalizedPath, addedLines, removedLines, hunks });
+		let kind: DiffFile["kind"] = "MODIFIED";
+		if (lines.some((line) => line.startsWith("new file mode "))) {
+			kind = "ADDED";
+		}
+		if (lines.some((line) => line.startsWith("deleted file mode "))) {
+			kind = "REMOVED";
+		}
+		if (lines.some((line) => line.startsWith("rename from "))) {
+			kind = "RENAMED";
+		}
+		const generated =
+			/(?:^|\/)(?:pnpm-lock.yaml|package-lock.json|yarn.lock|bun.lockb?|Cargo.lock|go.sum)$|\.min\.(?:js|css)$/u.test(
+				normalizedPath,
+			);
+		files.set(normalizedPath, {
+			path: normalizedPath,
+			addedLines,
+			removedLines,
+			hunks,
+			kind,
+			generated,
+			heading: start,
+			header: `diff --git ${lines[0] ?? ""}`,
+		});
 	}
 
 	return files;

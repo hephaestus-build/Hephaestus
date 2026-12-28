@@ -28,7 +28,6 @@ import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.report.TrialReport;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
-import de.tum.cit.aet.hephaestus.reviews.spi.HostCoverage;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidence;
@@ -41,8 +40,9 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepFixtures;
-import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepStatus;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -282,7 +282,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             Map.entry(
                     W + "/my-reviews", "Item and review references, status and time only. No observation or feedback."),
             Map.entry(
-                    W + "/my-reviews/{reviewId}/steps",
+                    W + "/my-reviews/{reviewId}/calls",
                     "The names, states and times of the steps of the person's own review, without contents"
                             + " (ReviewStepsReadIntegrationTest)."),
             Map.entry(
@@ -415,8 +415,8 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                             W + "/practices/reviews/results",
                             W + "/practices/reviews/results/{resultId}",
                             W + "/practices/reviews/problems/{problemId}",
-                            W + "/practices/reviews/{reviewId}/steps",
-                            W + "/practices/reviews/{reviewId}/steps/{stepId}",
+                            W + "/practices/reviews/{reviewId}/calls",
+                            W + "/practices/reviews/{reviewId}/calls/{stepId}",
                             W + "/practice-trials/{trialId}",
                             W + "/practice-trials/comparisons/{comparisonId}"));
 
@@ -1676,7 +1676,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                 TEAM,
                 new ResultEvidence(List.of(), null, null, List.of()),
                 null,
-                new HostCoverage(true, null, 1, 0, 0, List.of()),
+                WorkflowFacts.empty(),
                 List.of());
         jdbc.update("UPDATE review_item SET state = 'TRIED' WHERE review_id = ?", review);
         replica(
@@ -1741,8 +1741,8 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                         basis.getWorkspaceId(),
                         data.job(basis),
                         path,
-                        ReviewStepStatus.SUCCEEDED,
-                        "{\"key\":\"%s\",\"output\":\"%s\"}".formatted(marker, marker))
+                        ReviewStepView.State.SUCCEEDED,
+                        "{\"label\":\"%s\",\"answer\":\"%s\"}".formatted(marker, marker))
                 .toString();
     }
 
@@ -1860,8 +1860,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                 Timestamp.from(at),
                 Timestamp.from(at.plusSeconds(60)),
                 review);
-        assertThat(jdbc.update(
-                        "UPDATE review_item SET result_id = ?, state = 'JUDGED' WHERE review_id = ?", result, review))
+        assertThat(jdbc.update("UPDATE review_item SET state = 'JUDGED' WHERE review_id = ?", review))
                 .isOne();
         return review;
     }

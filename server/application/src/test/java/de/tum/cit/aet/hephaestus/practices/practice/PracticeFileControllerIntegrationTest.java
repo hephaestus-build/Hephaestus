@@ -75,7 +75,7 @@ class PracticeFileControllerIntegrationTest extends AbstractWorkspaceIntegration
                 null,
                 0,
                 null));
-        var files = DefinitionTestFixtures.workflowFiles("Read once.", "scm.pull_request");
+        var files = DefinitionTestFixtures.workflowFiles("Read once.");
         long workflow = packages.save(Objects.requireNonNull(workspace.getId()), "hand-off", files, null);
         versions.appendWithWorkflow(
                 practice, DefinitionTestFixtures.definition(), new WorkflowPin(workflow, "names-issue"), null);
@@ -85,12 +85,12 @@ class PracticeFileControllerIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(check(workspace.getWorkspaceSlug(), folder).problems()).isEmpty();
 
         folder.computeIfPresent(
-                "workflow/workflow.json", (path, text) -> text.replace("scm.pull_request\"", "scm.issue\""));
+                "workflow/workflow.ts", (path, text) -> text.replace("export const meta", "const meta"));
         assertThat(check(workspace.getWorkspaceSlug(), folder).problems())
                 .singleElement()
                 .satisfies(problem -> {
-                    assertThat(problem.file()).isEqualTo("workflow/workflow.json");
-                    assertThat(problem.message()).contains("another item kind");
+                    assertThat(problem.file()).isEqualTo("workflow/workflow.ts");
+                    assertThat(problem.message()).contains("Export a meta object");
                 });
     }
 

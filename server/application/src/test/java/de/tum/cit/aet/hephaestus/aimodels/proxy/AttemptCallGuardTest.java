@@ -378,7 +378,6 @@ class AttemptCallGuardTest extends BaseUnitTest {
                         scan.origin(),
                         scan.rolloutRevision(),
                         scan.practices(),
-                        scan.invocations(),
                         scan.eventId(),
                         scan.evidenceExpiresAt())));
     }

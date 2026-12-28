@@ -130,7 +130,7 @@ class EndedVersionResultSweeperTest extends BaseUnitTest {
 
         sweeper().sweepNow();
 
-        verify(reviews, never()).lockReviewAndReusers(anyLong(), any());
+        verify(reviews, never()).lockReview(anyLong(), any());
         assertThat(runs("success")).isOne();
     }
 
@@ -146,7 +146,7 @@ class EndedVersionResultSweeperTest extends BaseUnitTest {
 
         var order = inOrder(context, reviews, eraser);
         order.verify(context).exclude(List.of(WORKSPACE));
-        order.verify(reviews).lockReviewAndReusers(WORKSPACE, review);
+        order.verify(reviews).lockReview(WORKSPACE, review);
         order.verify(eraser).erase(WORKSPACE, List.of(ended.result()), ResultErasureCause.WITHDRAWAL);
     }
 
@@ -185,7 +185,7 @@ class EndedVersionResultSweeperTest extends BaseUnitTest {
         UUID review = row.getReviewId();
         var ref = new SubmittedVersions.Ref(
                 row.getItemId(), UUID.fromString(Objects.requireNonNull(row.getItemVersion())));
-        when(reviews.lockReviewAndReusers(WORKSPACE, review)).thenReturn(List.of(review));
+        when(reviews.lockReview(WORKSPACE, review)).thenReturn(List.of(review));
         when(reviews.resultIds(WORKSPACE, review)).thenReturn(List.of(result));
         return new Ended(row, ref, result);
     }

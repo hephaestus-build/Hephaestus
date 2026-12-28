@@ -292,7 +292,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
 
     /**
      * #5527 row 1: a queued team job that no team AI rule permits is cancelled before every refusal but erasure, also
-     * with staged results, a member who declined and spent retries. Nothing is bound and no sandbox starts.
+     * with saved results, a member who declined and spent retries. Nothing is bound and no sandbox starts.
      */
     @Test
     void shouldCancelATeamJobThatNoTeamAiRulePermitsBeforeEveryOtherRefusal() {
@@ -886,30 +886,31 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         assertThat(execution.totalTime(TimeUnit.SECONDS)).isEqualTo(10);
     }
 
-    @Test
-    void shouldRequeueAnAttemptThatNoModelCallAnsweredWithoutSpendingARetry() {
+    @ParameterizedTest
+    @ValueSource(longs = {60, 3600})
+    void shouldWaitWithoutSpendingARetryWhenTheProviderReturns502(long unavailableForSeconds) {
         var job = queued(binding(DataHandlingTier.IN_HOUSE));
         var fence = claimLeased(job).orElseThrow().fence();
+        jdbc.update(
+                "UPDATE review_job SET admitted_at=clock_timestamp() - make_interval(secs => ?) WHERE id=?",
+                unavailableForSeconds,
+                job.getId());
         var metrics = new SimpleMeterRegistry();
-        var unanswered = results(metrics, new ModelCallFailure("upstream_stalled", null));
+        var unanswered = results(metrics, new ModelCallFailure("upstream_status", 502));
 
-        assertThat(measure(unanswered, job, fence, SandboxLayout.EXIT_PROVIDER_UNREACHABLE))
-                .isNull();
+        assertThat(transactions.<Boolean>execute(_ -> unanswered.waitForAvailability(
+                        jobs.findById(job.getId()).orElseThrow(), fence, "PROVIDER_UNAVAILABLE")))
+                .isTrue();
 
         var waiting = jobs.findById(job.getId()).orElseThrow();
         assertThat(waiting.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
-        assertThat(RuntimeJobTestData.spent(jdbc, waiting))
-                .as("an outage spends no retry")
-                .isZero();
+        assertThat(waiting.getAdmissionDigest()).isNull();
+        assertThat(RuntimeJobTestData.spent(jdbc, waiting)).isZero();
         assertThat(jdbc.queryForObject(
-                        "SELECT available_at > clock_timestamp() + interval '10 seconds' FROM agent_run WHERE id=?",
+                        "SELECT available_at > clock_timestamp() FROM agent_run WHERE id=?",
                         Boolean.class,
                         job.getRunId()))
-                .as("the next attempt waits the backoff of its number")
                 .isTrue();
-        assertThat(metrics.counter(AgentMetrics.AGENT_JOB_INFRA_RETRY_REQUEUED, "cause", "provider_unreachable")
-                        .count())
-                .isEqualTo(1);
     }
 
     @Test
@@ -979,11 +980,11 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldKeepStagedPracticesThroughAnOutageAndWithholdTheRestPastItsWindow() {
+    void shouldKeepSavedPracticesThroughAnOutageAndWithholdTheRestPastItsWindow() {
         var job = queued(binding(DataHandlingTier.IN_HOUSE));
         var fence = claimLeased(job).orElseThrow().fence();
         var admission = mock(ResultAdmissionService.class);
-        when(admission.hasStaged(any())).thenReturn(true);
+        when(admission.hasSavedResults(any())).thenReturn(true);
         when(admission.sealIfComplete(any())).thenReturn(false);
         var stalled = new ModelCallFailure("upstream_stalled", null);
 
@@ -1263,12 +1264,12 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         "STORED_RECORD_INVALID, PREPARATION_FAILED",
         "WORKSPACE_BUDGET, EVIDENCE_TOO_LARGE"
     })
-    void shouldSealStagedWorkWithACarriedReasonWhenTheAttemptStopsBeforeItMeasures(
+    void shouldSealSavedWorkWithACarriedReasonWhenTheAttemptStopsBeforeItMeasures(
             String cause, ReviewStopReason expected) {
         var job = queued(binding(DataHandlingTier.IN_HOUSE));
         var fence = claimLeased(job).orElseThrow().fence();
         var admission = mock(ResultAdmissionService.class);
-        when(admission.hasStaged(any())).thenReturn(true);
+        when(admission.hasSavedResults(any())).thenReturn(true);
         RuntimeException failure = switch (cause) {
             case "VERSION_UNAVAILABLE" -> new ItemCaptureException(ItemCaptureCode.VERSION_UNAVAILABLE, "moved");
             case "SOURCE_TOO_LARGE" -> new ItemCaptureException(ItemCaptureCode.SOURCE_TOO_LARGE, "too large");
@@ -1297,7 +1298,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldSealNothingWhenAnAttemptThatStagedNothingStopsBeforeItMeasures() {
+    void shouldSealNothingWhenAnAttemptThatSavedNothingStopsBeforeItMeasures() {
         var job = queued(binding(DataHandlingTier.IN_HOUSE));
         var fence = claimLeased(job).orElseThrow().fence();
         var admission = mock(ResultAdmissionService.class);
@@ -1329,7 +1330,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         jdbc.update("UPDATE agent_run SET attempt=? WHERE id=?", spent, job.getRunId());
         var fence = claimLeased(job).orElseThrow().fence();
         var admission = mock(ResultAdmissionService.class);
-        when(admission.hasStaged(any())).thenReturn(true);
+        when(admission.hasSavedResults(any())).thenReturn(true);
         when(admission.sealIfComplete(any())).thenReturn(false);
         // The attempt ended no practice that an earlier attempt left open: it moved nothing on.
         when(admission.endedPractices(any())).thenReturn(0);
@@ -1681,13 +1682,13 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 reviewRuns);
     }
 
-    /** The claim; a job of it has staged results when {@code staged} says so. */
+    /** The claim; a job of it has saved results when {@code staged} says so. */
     private ReviewJobClaimService teamClaims(boolean staged) {
         var budgets = mock(RunModelBudgets.class);
         when(budgets.verdict(anyLong(), any())).thenReturn(LlmBudgetBlockReason.NONE);
         var assignments = mock(ReviewJobAssignments.class);
         when(assignments.load(any())).thenReturn(List.of(RuntimeReviewTestData.assignment(null, null)));
-        when(assignments.hasStaged(any())).thenReturn(staged);
+        when(assignments.hasSavedResults(any())).thenReturn(staged);
         return new ReviewJobClaimService(
                 jobs,
                 policy,
@@ -2142,6 +2143,11 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 "SELECT review_model_digest(CAST(? AS jsonb))", String.class, mapper.writeValueAsString(slots)));
         var method = mapper.writeValueAsString(new ReviewMethod(1, digest, slots));
         long item = job.getInput().itemId();
+        jdbc.update(
+                "INSERT INTO review_person(workspace_id,review_id,account_id,role) VALUES (?,?,?,'AUTHOR')",
+                job.getWorkspaceId(),
+                job.getReviewId(),
+                accounts.saveAndFlush(new Account("Author")).getId());
         var frozen = LongStream.rangeClosed(1, 32)
                 .mapToObj(index -> {
                     var practice = versions.create(new PracticeVersionService.NewPractice(
@@ -2156,8 +2162,8 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                             method);
                     jdbc.update(
                             """
-                            INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_kind,item_path,item_version,job_id,detail)
-                            SELECT ?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),(SELECT path FROM item WHERE id=? AND workspace_id=?),item_version,?,'{"developerId":1}'::jsonb
+                            INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_kind,item_path,item_version,job_id)
+                            SELECT ?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),(SELECT path FROM item WHERE id=? AND workspace_id=?),item_version,?
                             FROM review WHERE workspace_id=? AND id=?
                             """,
                             job.getReviewId(),
@@ -2875,11 +2881,11 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldHoldPartlyStagedWorkWhileItsBudgetCanBeRaised() {
+    void shouldHoldPartlySavedWorkWhileItsBudgetCanBeRaised() {
         var job = queued(binding(DataHandlingTier.IN_HOUSE));
         var budgets = blockedBudgets(LlmBudgetBlockReason.EXHAUSTED);
         var snapshots = mock(ReviewJobAssignments.class);
-        when(snapshots.hasStaged(any())).thenReturn(true);
+        when(snapshots.hasSavedResults(any())).thenReturn(true);
         var metrics = new SimpleMeterRegistry();
         var pools = mock(LlmCallPools.class);
         var modelAdmission = mock(RunModelAdmission.class);
@@ -2981,13 +2987,13 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldClaimTheLastStagedHandoffOnlyToWithholdWithoutAdmittingAnyModelCall() {
+    void shouldClaimTheLastSavedHandoffOnlyToWithholdWithoutAdmittingAnyModelCall() {
         var job = queued(binding(DataHandlingTier.IN_HOUSE));
         // Every retry is spent: only the handoff that seals what is staged is left.
         jdbc.update("UPDATE agent_run SET attempt=? WHERE id=?", runs().reviewRetries() + 1, job.getRunId());
         var budgets = mock(RunModelBudgets.class);
         var snapshots = mock(ReviewJobAssignments.class);
-        when(snapshots.hasStaged(any())).thenReturn(true);
+        when(snapshots.hasSavedResults(any())).thenReturn(true);
         when(snapshots.load(any())).thenReturn(List.of(RuntimeReviewTestData.assignment(null, null)));
         var metrics = new SimpleMeterRegistry();
         var pools = mock(LlmCallPools.class);
@@ -3082,6 +3088,32 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 .get()
                 .extracting(ReviewJob::getStatus, ReviewJob::getCancellationReason)
                 .containsExactly(ReviewJobStatus.CANCELLED, ReviewJobCancellationReason.MODEL_UNAVAILABLE);
+        assertThat(jobs.findById(job.getId()).orElseThrow().getEvidenceCopyId()).isNull();
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM person_evidence_copy WHERE workspace_id=? AND job_id=?",
+                        Long.class,
+                        job.getWorkspaceId(),
+                        job.getId()))
+                .isZero();
+    }
+
+    @Test
+    void shouldSpendNoCaptureWhenNoAttemptIsLeft() {
+        var job = queued(binding(DataHandlingTier.IN_HOUSE));
+        jdbc.update("UPDATE agent_run SET attempt=? WHERE id=?", runs().reviewRetries() + 1, job.getRunId());
+
+        assertThat(claimLeased(job)).isEmpty();
+
+        var stopped = jobs.findById(job.getId()).orElseThrow();
+        assertThat(stopped.getStatus()).isEqualTo(ReviewJobStatus.FAILED);
+        assertThat(stopped.getEvidenceCopyId()).isNull();
+        assertThat(stopped.getExecutionStartedAt()).isNull();
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM person_evidence_copy WHERE workspace_id=? AND job_id=?",
+                        Long.class,
+                        job.getWorkspaceId(),
+                        job.getId()))
+                .isZero();
     }
 
     /** The workspace has a ready review model, but the AI choice of a person of the job keeps every one from it. */
@@ -3166,9 +3198,9 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         assertThat(claimed.withholdOnly()).isEqualTo(CompositionStop.NO_AI);
     }
 
-    /** As a job with staged results ends for No AI, so that its state does not tell which choice it was. */
+    /** As a job with saved results ends for No AI, so that its state does not tell which choice it was. */
     @Test
-    void shouldCancelAJobWithStagedResultsWhoseAiChoiceKeepsEveryReadyModelFromIt() {
+    void shouldCancelAJobWithSavedResultsWhoseAiChoiceKeepsEveryReadyModelFromIt() {
         var job = queued(binding(DataHandlingTier.IN_HOUSE));
         doReturn(Optional.empty()).when(policy).route(any(ReviewJob.class), any());
         doReturn(true).when(policy).choiceExcludesEveryReadyModel(any(ReviewJob.class), any());

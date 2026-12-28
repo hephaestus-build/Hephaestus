@@ -61,8 +61,6 @@ public class Review {
     public static final String COMMENT_ANSWER = "commentAnswer";
 
     /** The runs of workflow packages in a review, or absent if none of its practices names a package. */
-    public static final String INVOCATIONS = "invocations";
-
     @RawObservationAccess.Metadata
     @Id
     @Column(name = "id", nullable = false)

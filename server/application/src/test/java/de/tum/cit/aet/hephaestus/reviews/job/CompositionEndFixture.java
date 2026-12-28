@@ -29,7 +29,6 @@ import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewProperties;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewEngines;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewFeedbackRepairs;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewProducerPin;
@@ -87,7 +86,6 @@ public final class CompositionEndFixture {
                 mock(JobEvidenceFiles.class),
                 receipts,
                 mapper,
-                mock(ReviewAssignmentStore.class),
                 repairs,
                 capacity,
                 runs,

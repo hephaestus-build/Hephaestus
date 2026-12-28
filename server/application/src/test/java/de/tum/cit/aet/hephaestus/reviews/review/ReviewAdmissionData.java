@@ -16,13 +16,10 @@ import de.tum.cit.aet.hephaestus.reviews.review.report.ProblemComparison;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationProof;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerificationStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
-import de.tum.cit.aet.hephaestus.reviews.spi.HostCoverage;
 import de.tum.cit.aet.hephaestus.reviews.spi.InapplicabilityWarrant;
 import de.tum.cit.aet.hephaestus.reviews.spi.IntroducedBasis;
 import de.tum.cit.aet.hephaestus.reviews.spi.OpenQuestion;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReadReceipt;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReadReceiptStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidence;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
@@ -34,6 +31,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewPracticeStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
+import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
@@ -212,8 +210,7 @@ public class ReviewAdmissionData {
                 .param("input", json.writeValueAsString(input))
                 .update();
         var detail = json.createObjectNode();
-        if (developerId == null) detail.putNull("developerId");
-        else detail.put("developerId", developerId);
+        resultData.freeze(review, developerId, scenario.practice());
         items.saveAndFlush(ReviewItem.builder()
                 .workspaceId(scenario.workspace().getId())
                 .reviewId(review.getId())
@@ -333,8 +330,7 @@ public class ReviewAdmissionData {
                 .param("job", pending.jobId())
                 .update();
         var detail = json.createObjectNode();
-        if (pending.developerId() == null) detail.putNull("developerId");
-        else detail.put("developerId", pending.developerId());
+        resultData.freeze(pending.review(), pending.developerId(), practice);
         items.saveAndFlush(ReviewItem.builder()
                 .workspaceId(scenario.workspace().getId())
                 .reviewId(pending.review().getId())
@@ -433,23 +429,7 @@ public class ReviewAdmissionData {
                                         null))
                                 : List.of()),
                 null,
-                new HostCoverage(
-                        true,
-                        List.of(),
-                        1,
-                        0,
-                        0,
-                        List.of(new ReadReceipt(
-                                source,
-                                "inputs/sources/scm/diff.patch",
-                                "src/Main.java",
-                                pending.review().getItemVersion(),
-                                ReadReceiptStatus.COMPLETE,
-                                digest,
-                                1,
-                                1,
-                                null,
-                                null))),
+                WorkflowFacts.empty(),
                 outcome == ResultOutcome.NOT_MET ? List.of(problem) : List.of());
     }
 }

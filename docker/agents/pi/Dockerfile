@@ -20,7 +20,8 @@ RUN pnpm install --frozen-lockfile --ignore-scripts
 COPY pi/tsconfig.build.json ./
 # The entrypoint of a sandbox from a SandboxTemplate: its driver, the run kinds that it drives, and the review kind's
 # programs.
-COPY --from=agent-runtime driver.ts driver-kinds.ts driver-isolation.ts sandbox-paths.ts review-measure.ts \
+COPY --from=agent-runtime driver.ts driver-kinds.ts driver-isolation.ts sandbox-paths.ts review-kind.ts review-server.ts review-agent.ts \
+    review-tools.ts pi-model-failure.ts pi-model-call.ts pi-tool-validation.ts \
     gateway-capabilities.ts gateway-init.ts gateway-run.ts \
     review-composer.ts review-composer-gateway.ts review-composer-model.ts draft-report.ts ./
 COPY --from=agent-runtime turn.ts conversation-host-protocol.ts context-folder.ts pi-agent-sandbox.ts pi-session.ts pi-diagnostics.ts \
@@ -30,7 +31,10 @@ RUN pnpm exec tsc -p tsconfig.build.json
 COPY practice-scripts/package.json practice-scripts/child.ts practice-scripts/build.ts practice-scripts/tsconfig.build.json /opt/practice-scripts/
 COPY practice-scripts/lib/ /opt/practice-scripts/lib/
 COPY practice-scripts/kits/ /opt/practice-scripts/kits/
+COPY practice-scripts/host/ /opt/practice-scripts/host/
 RUN pnpm exec node /opt/practice-scripts/build.ts /opt/pi-sdk/node_modules/typescript/bin/tsc
+# The host uses the compiler API to check the author's files before a trial.
+RUN cp -LR /opt/pi-sdk/node_modules/typescript /opt/workflow-typescript
 
 # Debian 13: its fd (>= 8.7) takes the `--no-require-git` Pi's find tool passes outside a repository.
 FROM node:${NODE_VERSION}-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS os-packages
@@ -62,20 +66,14 @@ RUN ln -sf /opt/pi-sdk/node_modules /tmp/abi-check/node_modules && \
     rm -rf /tmp/abi-check
 
 COPY --from=dependencies /opt/practice-scripts/node_modules /opt/practice-scripts/node_modules
+COPY --from=gateway /opt/workflow-typescript /opt/practice-scripts/node_modules/typescript
 COPY --from=gateway /opt/practice-scripts/dist/ /opt/practice-scripts/
 
-# The runner imports the practice script host through a link the runtime creates before Node starts
-# (`PracticeRunnerProfile.setupCommands`): `/workspace/work/practice-scripts/lib` → `/opt/practice-scripts/lib`.
-# Resolving it here, as /workspace/.run-pi.js does, proves the toolkit and its own dependencies load beside the
-# Pi SDK, and that a program's process starts under the permissions the host gives it.
-COPY practice-scripts/host-check.ts /tmp/host-check/practice-scripts/host-check.js
-RUN mkdir -p /tmp/host-check/practice-scripts/practices && \
-    printf '{"type":"module"}\n' > /tmp/host-check/package.json && \
-    ln -s /opt/pi-sdk/node_modules /tmp/host-check/node_modules && \
-    ln -sfn /opt/practice-scripts/lib /tmp/host-check/practice-scripts/lib && \
-    ln -sfn /opt/practice-scripts/kits /tmp/host-check/practice-scripts/kits && \
-    node --no-experimental-strip-types /tmp/host-check/practice-scripts/host-check.js && \
-    rm -rf /tmp/host-check
+# The driver and the workflow host use the same contract instance.
+RUN mkdir -p /opt/pi-sdk/work/practice-scripts && \
+    ln -s /opt/practice-scripts/host /opt/pi-sdk/work/practice-scripts/host && \
+    ln -s /opt/practice-scripts/node_modules/zod /opt/pi-sdk/node_modules/zod && \
+    node --input-type=module -e 'import pkg from "/opt/practice-scripts/package.json" with { type: "json" }; const host = await import("/opt/practice-scripts/host/review.js"); if (pkg.name !== "@hephaestus/workflow" || typeof host.runReview !== "function") process.exit(1)'
 
 RUN git config --system core.hooksPath /nonexistent && \
     git config --system core.fsmonitor false && \

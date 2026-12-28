@@ -195,14 +195,12 @@ public class ReviewFileCoverageService {
         var stopReason = stop == null ? null : stop.name();
         var stored = ReviewWithholdings.shownToStaff(review.getAudience(), row.getReason());
         var reason = switch (status) {
-            case JUDGED, REUSED -> null;
+            case JUDGED -> null;
             case WITHHELD -> stored;
             case LISTED, NOT_REVIEWED -> stored != null ? stored : stopReason;
         };
         var result = row.getResultId();
-        boolean shownResult = (status == ReviewPairStatus.JUDGED || status == ReviewPairStatus.REUSED)
-                && result != null
-                && readable.contains(result);
+        boolean shownResult = (status == ReviewPairStatus.JUDGED) && result != null && readable.contains(result);
         return new ReviewPairDTO(slug, status, reason, shownResult ? result : null);
     }
 

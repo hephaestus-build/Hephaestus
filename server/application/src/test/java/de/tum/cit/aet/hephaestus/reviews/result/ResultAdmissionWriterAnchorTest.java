@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationProof;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerificationStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
-import de.tum.cit.aet.hephaestus.reviews.spi.HostCoverage;
 import de.tum.cit.aet.hephaestus.reviews.spi.OpenQuestion;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
@@ -15,6 +14,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultExample;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.reviews.spi.StateBasis;
+import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.ElementAnchor;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
@@ -112,7 +112,7 @@ class ResultAdmissionWriterAnchorTest extends BaseUnitTest {
                 "The board supports this result.",
                 evidence,
                 example,
-                new HostCoverage(true, null, 1, 0, 0, List.of()),
+                WorkflowFacts.empty(),
                 problems);
     }
 }

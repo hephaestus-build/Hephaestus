@@ -36,6 +36,14 @@ A rolling upgrade keeps a ready server, and a stopped upgrade stops every server
 During a stopped upgrade, no server receives provider deliveries.
 [Reception during a restart](./runtime-roles#reception-during-a-restart) says how each provider delivers them again.
 
+### Reviews that wait during an upgrade
+
+The first upgrade that adds the review engine build marks every queued or running review.
+Each marked review ends at its next claim, including a review that had never started.
+
+On later engine changes, the server ends a review at its next claim if an earlier engine started it.
+A review that has never started can run on the new engine.
+
 ## Switch practice reviews to workflows
 
 Use a [stopped upgrade](#stopped-schema-upgrades). Never run both engines together.
@@ -45,8 +53,8 @@ The migration changes the practices of all workspaces:
 
 | Current version of the practice | Result |
 | --- | --- |
-| The script of the catalog, unchanged since the last accepted update, and this release ships a workflow for the practice | A new version with the workflow that this release ships for the practice. Its other text stays the same. Earlier observations stay comparable. |
-| Another script, or a practice for which this release ships no workflow | The practice stops. Its text and its observations stay. |
+| The script of the catalog, unchanged since the last accepted update | A new version without the script. It uses the workflow that this release ships for the practice, or the default workflow. Its other text stays the same. |
+| Another script | The practice stops. Its text and its observations stay. |
 | No script | No change. |
 
 If an instance admin wrote another script for a practice in the catalog, only copies with the shipped script get the workflow.
@@ -68,13 +76,15 @@ Do not change the stored text.
 After the maintainers supply a repair, rehearse again on a fresh copy.
 
 Let queued and running reviews finish if you need their results.
-The update deletes the stored script runs of earlier reviews, with their timings, errors and call counts. Each practice keeps its status and reason.
+
+The update deletes the stored script runs and the stored calls of earlier reviews, with their timings, errors and call counts. A practice that only repeated the results of an earlier review now says so. The results stay with the earlier review.
+The update also removes each workflow that has a `workflow.json` file. Its practice then uses the default workflow. If you want to write such a workflow again, export the practice before the switch.
 
 ### During the switch
 
 1. Close access and pause review starts, configuration changes and feedback delivery across all replicas.
-2. Stop the old writers. Check outstanding model charges and delivery receipts before you take the final backup.
-3. Run the migration. Keep access closed. If the check stops it, [keep the current release](#before-the-switch). The migration marks open reviews. Each one ends with `ENGINE_CHANGED` when the new release next picks it up.
+2. Stop the server in every role. A server of the previous release cannot write reviews after the migration. Check outstanding model charges and delivery receipts before you take the final backup.
+3. Run the migration. Keep access closed. If the check stops it, [keep the current release](#before-the-switch). The migration ends each open review with `ENGINE_CHANGED`. A result that such a review already saved stays.
 
 ### Decide whether to restore
 

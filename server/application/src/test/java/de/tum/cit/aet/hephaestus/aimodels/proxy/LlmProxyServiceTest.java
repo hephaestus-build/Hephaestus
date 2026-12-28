@@ -229,22 +229,17 @@ class LlmProxyServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldTakeOneStepAndItsPractice() {
+    void shouldTakeOnlyTheStepForAReviewWorkflowCall() {
         var headers = new HttpHeaders();
         assertThat(ProxyCallLedger.namedSession(headers)).isNull();
-        headers.set(ProxyCallLedger.PRACTICE_HEADER, "1");
         headers.set(ProxyCallLedger.STEP_HEADER, "1-1-1-1-1");
         assertThatThrownBy(() -> ProxyCallLedger.namedSession(headers)).isInstanceOf(ResponseStatusException.class);
         var step = UUID.randomUUID();
         headers.set(ProxyCallLedger.STEP_HEADER, step.toString());
-        assertThat(ProxyCallLedger.namedSession(headers)).isEqualTo(new PracticeSession(step, 1));
-        headers.remove(ProxyCallLedger.PRACTICE_HEADER);
-        assertThatThrownBy(() -> ProxyCallLedger.namedSession(headers)).isInstanceOf(ResponseStatusException.class);
-        for (String invalid : List.of("", "0", "-1", "1,2", "99999999999999999999")) {
-            headers.set(ProxyCallLedger.PRACTICE_HEADER, invalid);
-            assertThatThrownBy(() -> ProxyCallLedger.namedSession(headers)).isInstanceOf(ResponseStatusException.class);
-        }
+        assertThat(ProxyCallLedger.namedSession(headers)).isEqualTo(new PracticeSession(step, null));
         headers.set(ProxyCallLedger.PRACTICE_HEADER, "1");
+        assertThatThrownBy(() -> ProxyCallLedger.namedSession(headers)).isInstanceOf(ResponseStatusException.class);
+        headers.remove(ProxyCallLedger.PRACTICE_HEADER);
         headers.add(ProxyCallLedger.STEP_HEADER, UUID.randomUUID().toString());
         assertThatThrownBy(() -> ProxyCallLedger.namedSession(headers)).isInstanceOf(ResponseStatusException.class);
     }

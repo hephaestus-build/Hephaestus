@@ -8,7 +8,6 @@ describe("scan entry vocabulary", () => {
 	it("words each report item status for a reader, not as the wire constant", () => {
 		expect(SCAN_ENTRY_STATUSES.map((status) => SCAN_ENTRY_DEFS[status].label)).toStrictEqual([
 			"Reviewed",
-			"Reused",
 			"Withheld",
 			"Waiting",
 			"Not reviewed",

@@ -74,7 +74,18 @@ class ReviewAssignmentQueryServiceRetainedTest extends BaseUnitTest {
             memberships,
             sourceAccess);
 
+    private record Holder(long getPracticeId, long getAccountId) implements ReviewItemRepository.Holder {
+        @Override
+        public UUID getReviewId() {
+            return REVIEW;
+        }
+    }
+
     private void itemReview() {
+        when(items.holders(eq(WORKSPACE), anyCollection()))
+                .thenReturn(LongStream.rangeClosed(1, 37)
+                        .<ReviewItemRepository.Holder>mapToObj(p -> new Holder(p, DEVELOPER))
+                        .toList());
         when(reviews.findByWorkspaceIdAndIdIn(eq(WORKSPACE), anyCollection()))
                 .thenReturn(List.of(Review.builder()
                         .id(REVIEW)
@@ -93,7 +104,7 @@ class ReviewAssignmentQueryServiceRetainedTest extends BaseUnitTest {
     }
 
     private ReviewItem row(long practiceId) {
-        return row(practiceId, json.createObjectNode().put("developerId", DEVELOPER));
+        return row(practiceId, null);
     }
 
     private static ReviewItem row(long practiceId, @Nullable JsonNode detail) {
@@ -128,7 +139,7 @@ class ReviewAssignmentQueryServiceRetainedTest extends BaseUnitTest {
                 .extracting(ReviewAssignmentQuery.Retained::id)
                 .containsExactlyElementsOf(keys(37));
         assertThat(retained).allSatisfy(entry -> {
-            assertThat(entry.developerId()).isEqualTo(DEVELOPER);
+            assertThat(entry.people()).containsExactly(DEVELOPER);
             assertThat(entry.item()).isEqualTo(REF);
         });
         verify(reviews, times(1)).findByWorkspaceIdAndIdIn(eq(WORKSPACE), anyCollection());
@@ -144,11 +155,11 @@ class ReviewAssignmentQueryServiceRetainedTest extends BaseUnitTest {
         itemReview();
         var rows = new ArrayList<ReviewItem>();
         LongStream.rangeClosed(1, 37).forEach(practice -> rows.add(row(practice)));
-        rows.set(20, row(21, json.createObjectNode().put("developerId", "5")));
+        rows.get(20).setItemId(ITEM + 1);
         keyedRows(rows, rows.subList(0, 36));
 
         assertThat(service.retained(WORKSPACE, REVIEW, JOB, keys(37)))
-                .as("a developer that is not a number makes the whole run unattributed, not a partial answer")
+                .as("a missing item makes the whole run unattributed, not a partial answer")
                 .isEmpty();
         assertThat(service.retained(WORKSPACE, REVIEW, JOB, keys(37)))
                 .as("a recorded key without its row makes the whole run unattributed")
@@ -169,15 +180,16 @@ class ReviewAssignmentQueryServiceRetainedTest extends BaseUnitTest {
     void shouldAttributeABoundRunWithoutRecordedKeysOnlyWhenEveryBoundRowIsReadable() {
         itemReview();
         var unreadable = row(2, null);
+        unreadable.setItemId(ITEM + 1);
         when(items.findByWorkspaceIdAndJobIdIn(WORKSPACE, List.of(JOB)))
                 .thenReturn(List.of(row(1)))
                 .thenReturn(List.of(row(1), unreadable));
 
         assertThat(service.retained(WORKSPACE, REVIEW, JOB, List.of()))
-                .extracting(ReviewAssignmentQuery.Retained::developerId)
-                .containsExactly(DEVELOPER);
+                .extracting(ReviewAssignmentQuery.Retained::people)
+                .containsExactly(List.of(DEVELOPER));
         assertThat(service.retained(WORKSPACE, REVIEW, JOB, List.of()))
-                .as("one bound row without attribution makes the run unattributed")
+                .as("one bound row without an item makes the run unattributed")
                 .isEmpty();
         verify(items, never()).findByWorkspaceIdAndReviewedItems(anyLong(), any(), any());
     }
@@ -247,7 +259,7 @@ class ReviewAssignmentQueryServiceRetainedTest extends BaseUnitTest {
 
     private static ReviewItem recorded(ReviewItem row, ReviewItemState state) {
         switch (state) {
-            case JUDGED -> row.judge(UUID.randomUUID());
+            case JUDGED -> row.judge();
             case WITHHELD -> row.withhold("EXECUTION_FAILED");
             default -> throw new IllegalArgumentException("Record a judged or withheld membership");
         }
@@ -256,16 +268,16 @@ class ReviewAssignmentQueryServiceRetainedTest extends BaseUnitTest {
 
     @Test
     void shouldCountOnlyTheDevelopersRowsOfAPairAskedTwiceInOneReadOfEach() {
+        when(items.holders(eq(WORKSPACE), anyCollection()))
+                .thenReturn(List.of(new Holder(1, DEVELOPER), new Holder(2, DEVELOPER), new Holder(4, DEVELOPER + 1)));
         var pair = new ReviewAssignmentQuery.ReviewedItem(REVIEW, ITEM);
         when(reviews.findByWorkspaceIdAndIdIn(WORKSPACE, Set.of(REVIEW))).thenReturn(List.of(partialReview()));
         when(items.findByWorkspaceIdAndReviewedItems(WORKSPACE, new UUID[] {REVIEW}, new Long[] {ITEM}))
                 .thenReturn(List.of(
                         recorded(row(1), ReviewItemState.JUDGED),
                         recorded(row(2), ReviewItemState.WITHHELD),
-                        recorded(row(3, json.createObjectNode().putNull("developerId")), ReviewItemState.WITHHELD),
-                        recorded(
-                                row(4, json.createObjectNode().put("developerId", DEVELOPER + 1)),
-                                ReviewItemState.WITHHELD)));
+                        recorded(row(3), ReviewItemState.WITHHELD),
+                        recorded(row(4), ReviewItemState.WITHHELD)));
 
         assertThat(service.recorded(WORKSPACE, DEVELOPER, List.of(pair, pair)))
                 .as("a row naming nobody or a colleague is not the developer's")
@@ -274,7 +286,7 @@ class ReviewAssignmentQueryServiceRetainedTest extends BaseUnitTest {
                         new ReviewAssignmentQuery.Recorded(
                                 ReviewStatus.PARTIAL,
                                 ReviewStopReason.EXECUTION_INCOMPLETE,
-                                new ReviewAssignmentQuery.AssignmentCounts(2, 1, 0, 1, 0))));
+                                new ReviewAssignmentQuery.AssignmentCounts(2, 1, 1, 0))));
         verify(reviews, times(1)).findByWorkspaceIdAndIdIn(anyLong(), any());
         verify(items, times(1)).findByWorkspaceIdAndReviewedItems(anyLong(), any(), any());
     }
@@ -286,9 +298,8 @@ class ReviewAssignmentQueryServiceRetainedTest extends BaseUnitTest {
         var otherWorkspace = new ReviewAssignmentQuery.ReviewedItem(UUID.randomUUID(), ITEM);
         when(reviews.findByWorkspaceIdAndIdIn(eq(WORKSPACE), any())).thenReturn(List.of(partialReview()));
         when(items.findByWorkspaceIdAndReviewedItems(eq(WORKSPACE), any(), any()))
-                .thenReturn(List.of(
-                        recorded(row(1), ReviewItemState.JUDGED),
-                        recorded(row(2, json.createObjectNode()), ReviewItemState.WITHHELD)));
+                .thenReturn(
+                        List.of(recorded(row(1), ReviewItemState.JUDGED), recorded(row(2), ReviewItemState.WITHHELD)));
 
         assertThat(service.recorded(WORKSPACE, DEVELOPER, List.of(pair, otherItem, otherWorkspace)))
                 .as("the review's end is known while its counts are not; no state is given for an item the review"
@@ -304,11 +315,11 @@ class ReviewAssignmentQueryServiceRetainedTest extends BaseUnitTest {
     void shouldReadStatusOnlyWhenTheWorkIsReadableAndTheReviewNamesTheDeveloper(
             long ownerId, boolean workReadable, boolean visible) {
         var pair = new ReviewAssignmentQuery.ReviewedItem(REVIEW, ITEM);
+        when(items.holders(eq(WORKSPACE), anyCollection())).thenReturn(List.of(new Holder(1, ownerId)));
         when(memberships.isActiveVisibleMember(WORKSPACE, DEVELOPER)).thenReturn(true);
         when(reviews.findByWorkspaceIdAndIdIn(WORKSPACE, Set.of(REVIEW))).thenReturn(List.of(partialReview()));
         when(items.findByWorkspaceIdAndReviewedItems(WORKSPACE, new UUID[] {REVIEW}, new Long[] {ITEM}))
-                .thenReturn(List.of(
-                        recorded(row(1, json.createObjectNode().put("developerId", ownerId)), ReviewItemState.JUDGED)));
+                .thenReturn(List.of(recorded(row(1), ReviewItemState.JUDGED)));
         lenient()
                 .when(sourceAccess.permitsItem(WORKSPACE, ITEM, SourceUsePurpose.CONVERSATIONAL_MENTORING))
                 .thenReturn(workReadable);

@@ -19,7 +19,7 @@ import org.springframework.modulith.NamedInterface;
  * another alias renames it. The correlated {@code NOT EXISTS} reads one review by its key;
  * {@code review_id NOT IN (SELECT ...)} would scan every review, which has no index on its audience.
  *
- * <p>Where two reviews meet (reuse, the previous result, history, the baseline), the rule is the team boundary instead,
+ * <p>Where two reviews meet (the previous result, history, the baseline), the rule is the team boundary instead,
  * written inline: {@code a.audience_team_id IS NOT DISTINCT FROM b.audience_team_id}.
  */
 @NamedInterface(name = "review", propagate = false)

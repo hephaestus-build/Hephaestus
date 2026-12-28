@@ -46,6 +46,7 @@ import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFix
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.reviews.answers.ReviewAnswers;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.reviews.handler.EvidenceSnapshotFixtures;
@@ -53,17 +54,17 @@ import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.PreparedJobInputs;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
-import de.tum.cit.aet.hephaestus.reviews.proxy.dto.AdmissionRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.proxy.dto.SealResultsRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
-import de.tum.cit.aet.hephaestus.reviews.review.admission.SubmittedResultDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.ReviewAnswerFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.ReviewAnswerFixtures.PracticeAnswer;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
@@ -491,21 +492,13 @@ class ReviewResultErasureIntegrationTest extends BaseIntegrationTest {
                 .isOne();
         var primary = request(review, notMetCandidate(SUMMARY));
         stage(review, primary);
-        var main = primary.results().getFirst();
         stage(
                 review,
-                new AdmissionRequestDTO(
-                        3,
-                        review.reviewId(),
-                        review.identity().jobId(),
-                        review.identity().attempt(),
-                        List.of(new SubmittedResultDTO(
+                ReviewAnswerFixtures.answers(
+                        List.of(ReviewAnswerFixtures.result(
                                 sibling.getSlug(),
-                                main.itemId(),
-                                main.itemVersion(),
                                 notMetCandidate("Cover the failure branch in the test."),
-                                List.of(),
-                                null)),
+                                review.developerId())),
                         List.of()));
         var admitted = seal(review);
         assertThat(admitted.admitted()).hasSize(2);
@@ -597,7 +590,7 @@ class ReviewResultErasureIntegrationTest extends BaseIntegrationTest {
                     if (change.equals("erase")) erase(person, Erasure.BY_AN_ADMINISTRATOR);
                     else if (change.equals("empty")) {
                         assertThat(jdbc.update("""
-                            UPDATE result SET summary='Erased text',explanation=NULL,example=NULL,coverage=NULL,
+                            UPDATE result SET summary='Erased text',explanation=NULL,example=NULL,facts=NULL,
                                 evidence=CASE WHEN source_kinds IS NULL THEN CAST('{"citations":[{}]}' AS jsonb) END
                             WHERE id=?
                             """, result)).isOne();
@@ -1115,19 +1108,9 @@ class ReviewResultErasureIntegrationTest extends BaseIntegrationTest {
         return capture;
     }
 
-    private AdmissionRequestDTO request(ClaimedReview review, JsonNode candidate) {
-        return new AdmissionRequestDTO(
-                3,
-                review.reviewId(),
-                review.identity().jobId(),
-                review.identity().attempt(),
-                List.of(new SubmittedResultDTO(
-                        review.practiceSlug(),
-                        Long.toString(review.item().itemId()),
-                        review.itemVersion(),
-                        candidate,
-                        List.of(),
-                        null)),
+    private List<PracticeAnswer> request(ClaimedReview review, JsonNode candidate) {
+        return ReviewAnswerFixtures.answers(
+                List.of(ReviewAnswerFixtures.result(review.practiceSlug(), candidate, review.developerId())),
                 List.of());
     }
 
@@ -1148,8 +1131,8 @@ class ReviewResultErasureIntegrationTest extends BaseIntegrationTest {
             """.formatted(summary, RECORD, RECORD, QUOTE));
     }
 
-    private void stage(ClaimedReview review, AdmissionRequestDTO request) {
-        admission.stage(review.identity(), request);
+    private void stage(ClaimedReview review, List<PracticeAnswer> request) {
+        saveAnswers(review.identity(), request);
     }
 
     private AdmissionResponseDTO seal(ClaimedReview review) {
@@ -1184,5 +1167,12 @@ class ReviewResultErasureIntegrationTest extends BaseIntegrationTest {
 
     private void silence(boolean engaged) {
         SilentModeRows.set(jdbc, engaged);
+    }
+
+    @Autowired
+    private ReviewAnswers workflowAnswers;
+
+    private void saveAnswers(ResultAdmissionService.AdmissionIdentity identity, List<PracticeAnswer> answers) {
+        ReviewAnswerFixtures.save(workflowAnswers, identity, answers);
     }
 }

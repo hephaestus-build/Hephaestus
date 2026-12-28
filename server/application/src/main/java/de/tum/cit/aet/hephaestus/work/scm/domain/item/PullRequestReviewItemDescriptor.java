@@ -72,6 +72,11 @@ public class PullRequestReviewItemDescriptor implements ItemDescriptor {
     }
 
     @Override
+    public boolean requiresAuthoredEvidence() {
+        return true;
+    }
+
+    @Override
     public ReviewCapabilities reviewCapabilities() {
         return new ReviewCapabilities(
                 List.of(new ReviewLimitation(

@@ -170,16 +170,13 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID>, Rev
             CASE WHEN
         """ + PrivateReviews.REVIEW_V + """
                  THEN v.requested_by_id
-                 WHEN v.kind IN ('ITEM','TRIAL') THEN CAST(m.detail ->> 'developerId' AS bigint) END AS "accountId",
+                 WHEN v.kind IN ('ITEM','TRIAL') THEN person.account_id END AS "accountId",
             (v.checks ->> 'startedAt') IS NOT NULL AS "started",
             COALESCE(""" + PrivateReviews.REVIEW_V + """
                 , FALSE) AS "privateReview"
         FROM review_job j
         JOIN review v ON v.id = j.review_id AND v.workspace_id = j.workspace_id
-        LEFT JOIN review_item m ON m.review_id = v.id AND m.workspace_id = v.workspace_id
-            AND EXISTS (SELECT 1 FROM jsonb_array_elements(j.input -> 'assignments') a
-                        WHERE CAST(a ->> 'practiceId' AS bigint) = m.practice_id
-                          AND CAST(a ->> 'itemId' AS bigint) = m.item_id)
+        LEFT JOIN LATERAL public.review_people(v.workspace_id,v.id) person ON true
         WHERE j.run_id = :runId AND j.workspace_id = :workspaceId
             AND NOT (""" + PrivateReviews.REVIEW_V + """
                      AND v.requested_by_id IS NULL)
@@ -631,6 +628,19 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID>, Rev
     @Query("SELECT j FROM ReviewJob j WHERE j.id = :id")
     Optional<ReviewJob> lockById(@Param("id") UUID id);
 
+    interface StoppedCallCount {
+        String getKind();
+
+        String getReason();
+
+        long getCalls();
+    }
+
+    @Query(
+            value = "SELECT kind, reason, calls FROM public.close_review_steps(:workspaceId, :jobId)",
+            nativeQuery = true)
+    List<StoppedCallCount> closeCalls(@Param("workspaceId") long workspaceId, @Param("jobId") UUID jobId);
+
     /** @return rows updated (0 or 1); 0 means a concurrent transition won. */
     @WorkspaceAgnostic("ID-based status transition; job ID from workspace-scoped context")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
@@ -800,7 +810,7 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID>, Rev
     int queueOnRun(@Param("id") UUID id, @Param("workspaceId") long workspaceId, @Param("runId") UUID runId);
 
     /**
-     * Hands the running attempt back to the queue, keeping what it admitted and staged; its run is requeued in the same
+     * Hands the running attempt back to the queue, keeping what it saved; its run is requeued in the same
      * transaction. The next attempt gets its own number when its claim takes the next epoch.
      *
      * @return rows updated (0 or 1)
@@ -813,7 +823,7 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID>, Rev
 
     /**
      * Hands the running attempt's admitted job on to the run that composes it: the job waits on that run, keeping what
-     * it admitted and staged. The caller ended the attempt's run and queued the next in the same transaction.
+     * it saved. The caller ended the attempt's run and queued the next in the same transaction.
      *
      * @return rows updated (0 or 1)
      */

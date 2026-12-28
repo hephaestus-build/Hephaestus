@@ -112,7 +112,8 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
     }
 
     private static ReviewAssignmentQuery.Retained about(@Nullable Long developer) {
-        return new ReviewAssignmentQuery.Retained(ASSIGNMENT, RuntimeReviewTestData.ITEM, developer);
+        return new ReviewAssignmentQuery.Retained(
+                ASSIGNMENT, RuntimeReviewTestData.ITEM, developer == null ? List.of() : List.of(developer));
     }
 
     @ParameterizedTest
@@ -187,7 +188,7 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
         var ref = new ItemRef(1, ASSIGNMENT.itemId(), new ItemKind("scm.pull_request"), 42L, null, null);
         var run = RuntimeReviewTestData.job();
         ReviewJobFixtures.withStatus(run, ReviewJobStatus.FAILED);
-        attributed(run, List.of(new ReviewAssignmentQuery.Retained(ASSIGNMENT, ref, 5L)));
+        attributed(run, List.of(new ReviewAssignmentQuery.Retained(ASSIGNMENT, ref, List.of(5L))));
         listed(run);
         when(source.kinds()).thenReturn(Set.of(ref.kind()));
         when(source.permits(ref, SourceUsePurpose.CONVERSATIONAL_MENTORING)).thenReturn(true);
@@ -198,7 +199,7 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
                         new ReviewAssignmentQuery.Recorded(
                                 ReviewStatus.FAILED,
                                 ReviewStopReason.PREPARATION_FAILED,
-                                new ReviewAssignmentQuery.AssignmentCounts(1, 0, 0, 1, 0))));
+                                new ReviewAssignmentQuery.AssignmentCounts(1, 0, 1, 0))));
         var reader = new ReviewAttemptsContentSource(
                 jobs, assignments, assessments, List.of(source), labels, items, documents, new JsonMapper());
         var detail = reader.read(
@@ -229,7 +230,7 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
                         new ReviewAssignmentQuery.Recorded(
                                 ReviewStatus.PARTIAL,
                                 ReviewStopReason.READINESS_REFUSED,
-                                new ReviewAssignmentQuery.AssignmentCounts(2, 1, 0, 1, 0))));
+                                new ReviewAssignmentQuery.AssignmentCounts(2, 1, 1, 0))));
 
         var row = attempts().overview(1, 5).path("attempts").path(0);
         assertThat(row.path("assignmentCounts").path("judged").asInt()).isEqualTo(1);
@@ -350,7 +351,7 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
     void shouldNameTheReviewedWorkAndThePullRequestOfAReview() {
         var review = new ItemRef(1, ASSIGNMENT.itemId(), new ItemKind("scm.pull_request_review"), 43L, 9L, null);
         var run = RuntimeReviewTestData.job();
-        attributed(run, List.of(new ReviewAssignmentQuery.Retained(ASSIGNMENT, review, 5L)));
+        attributed(run, List.of(new ReviewAssignmentQuery.Retained(ASSIGNMENT, review, List.of(5L))));
         listed(run);
         when(labels.modelLabels(eq(1L), any())).thenReturn(Map.of());
         when(items.findAll(1L, List.of(ASSIGNMENT.itemId()))).thenReturn(Map.of(ASSIGNMENT.itemId(), review));
@@ -384,7 +385,7 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
     void shouldGiveTheTitleOfAReviewedDocumentAndNameItOnlyWhileItIsLive(boolean live) {
         var document = new ItemRef(1, ASSIGNMENT.itemId(), new ItemKind("docs.document"), 69L, null, null);
         var run = RuntimeReviewTestData.job();
-        attributed(run, List.of(new ReviewAssignmentQuery.Retained(ASSIGNMENT, document, 5L)));
+        attributed(run, List.of(new ReviewAssignmentQuery.Retained(ASSIGNMENT, document, List.of(5L))));
         listed(run);
         var label = new ItemLabel(
                 ASSIGNMENT.itemId(), "Guide", "Guide", "document", null, "Notes", null, IntegrationKind.OUTLINE);

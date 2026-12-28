@@ -187,16 +187,9 @@ class ProxyCallLedger {
                 try {
                     var bill = bill(attempt, session);
                     var open = runCall(billed, attempt, runId, bound, bill);
-                    if (bill.limit() != null) {
-                        switch (recorder.practiceRoom(open, bill.limit())) {
-                            case CHANGED -> throw new StepRefused();
-                            case SPENT -> {
-                                if (!bound.equals(Bound.NOT_SENT))
-                                    throw new BudgetHeld(ProxyRefusal.PRACTICE_BUDGET, null);
-                            }
-                            case FITS -> {}
-                        }
-                    }
+                    if (bill.limit() != null
+                            && !recorder.agentHasRoom(open, bill.limit())
+                            && !bound.equals(Bound.NOT_SENT)) throw new BudgetHeld(ProxyRefusal.AGENT_LIMIT, null);
                     return write(routing, bound, open);
                 } catch (StepRefused refused) {
                     // Commit the failure before reporting it. Otherwise a previous outage can decide the retry.
@@ -381,11 +374,13 @@ class ProxyCallLedger {
         if (headers.getOrEmpty(STEP_HEADER).size() > 1
                 || headers.getOrEmpty(PRACTICE_HEADER).size() > 1
                 || (step != null && !STEP_ID.matcher(step).matches())) throw invalidSession();
-        if (named == null || !PRACTICE_ID.matcher(named).matches()) {
-            if (step != null) throw invalidSession();
-            return null;
+        if (step != null) {
+            if (named != null) throw invalidSession();
+            return new PracticeSession(UUID.fromString(step), null);
         }
-        return new PracticeSession(step == null ? null : UUID.fromString(step), Long.parseLong(named));
+        return named == null || !PRACTICE_ID.matcher(named).matches()
+                ? null
+                : new PracticeSession(null, Long.parseLong(named));
     }
 
     private static ResponseStatusException invalidSession() {

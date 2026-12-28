@@ -157,7 +157,7 @@ A server that stops between the commit and the count loses that count.
 | --- | --- | --- | --- |
 | `practice_review_ended_total` | Counter | `kind`, `status`, `reason` | Reviews that ended |
 | `practice_review_items_ended_total` | Counter | `kind`, `state`, `reason` | The items of the reviews that ended, by their last state |
-| `practice_review_steps_ended_total` | Counter | `kind`, `status`, `reason` | Steps of review programs that ended, once for each attempt that ran them |
+| `practice_review_steps_ended_total` | Counter | `kind`, `status`, `reason` | Workflow and agent calls that ended or began again |
 | `practice_review_occasion_failures_total` | Counter | None | Pending events that the server could not check |
 | `practice_review_wake_age_seconds` | Gauge | None | The time that the oldest due check of an event or its source has waited. `0` when none is due or the agent is off |
 
@@ -170,7 +170,7 @@ The review ends `cancelled`, or `partial` if it keeps a result.
 It is the expected end of every team review in such a workspace, and it is not a fault.
 A team review that delivered its feedback before an admin turned the team mentor off keeps its status.
 
-The `state` of an item is `judged`, `reused`, `withheld`, `listed` or `staged`.
+The `state` of an item is `judged`, `withheld` or `listed`.
 An item that is still `listed` when its review ends is an item that no attempt reached.
 The `reason` of a withheld item is its recorded reason in lowercase, for example `execution_failed` or `quote_unverified`.
 A reason that is not a constant name counts as `other`.
@@ -181,16 +181,19 @@ The server registers each status and stop reason of `practice_review_ended_total
 Thus, `increase()` also counts the first end after a start.
 An item series starts with its first count, so `increase()` does not count the first items of a new state and reason after a start.
 
-### Steps of a review
+### Calls of a review [#steps-of-a-review]
 
-`practice_review_steps_ended_total` counts a [review step](../contributor/practice-review-glossary.mdx) when its end commits. If a later attempt runs the step again, that run counts again.
+`practice_review_steps_ended_total` counts a [review call](../contributor/practice-review-glossary.mdx#runtime-terms) when its end commits or a later attempt opens it again.
+The `kind` is `workflow` or `agent`.
 
-- `kind` is `workflow`, `read`, `agent` or `code`.
-- `status` is `succeeded`, `failed` or `interrupted`. An interrupted step lost its attempt while it ran, and counts when a later attempt starts it again.
-- `reason` is the reason of a failed step, for example `timed_out` or `model_failed`. A step fails with `call_unknown` when it lost two attempts, and each of them had a model call without a measurement. After the first one, it counts as interrupted. Other steps have `none`.
+| Status | When the counter increases | Reason |
+| --- | --- | --- |
+| `succeeded` | A call saves its answer. | `none` |
+| `failed` | A call saves a failure. | `not_captured`, `not_read`, `no_access`, `model_failed`, `time`, `budget`, `limit`, or `workflow_failed` |
+| `interrupted` | A later attempt opens a call that the previous attempt left open. | `none` |
+| `stopped` | An ended job closes a call that an attempt left open. Each closed row counts once. | `provider_away`, `time`, or `interrupted` |
 
-The server registers all series at zero when it starts.
-A step that still runs when its review ends is not counted.
+A running call starts no counter. A read of a saved answer also leaves the counter unchanged.
 
 ## Feedback readback metric
 
@@ -568,11 +571,10 @@ For `team_version_expiry`, `incomplete` means that a version is still past its e
 The run spent its time budget, or another transaction held the version.
 
 For `team_result_cleanup`, `incomplete` means that the run could not remove some content of team work.
-That content is results, staged candidates or job output.
+That content is results or job output.
 A review job is unfinished, or a feedback copy waits for its cleanup receipt.
 A review can also name no known version, or the run spent its time budget.
-A capture can also reuse a result while the run deletes it.
-`privacy_job_affected_total` counts the deleted results and feedback, the cleared job outputs and the reduced staged rows.
+`privacy_job_affected_total` counts the deleted results and feedback and the cleared job outputs.
 
 For `conversation_retention` and `conversation_copy_retention`, `incomplete` means instead that the erasure of one person's entries failed.
 For `conversation_copy_retention`, it can also mean that the tool results of one workspace could not be read.

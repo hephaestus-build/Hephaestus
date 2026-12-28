@@ -20,7 +20,6 @@ import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationEventPublisher;
-import tools.jackson.databind.json.JsonMapper;
 
 /** A team's item is never recorded as a person's review: only a team audience reviews it (ADR 0167 decision 1). */
 class ReviewRecorderTeamItemTest extends BaseUnitTest {
@@ -29,7 +28,6 @@ class ReviewRecorderTeamItemTest extends BaseUnitTest {
             reviews,
             mock(ReviewPracticeRepository.class),
             mock(ReviewItemRepository.class),
-            JsonMapper.builder().build(),
             Clock.systemUTC(),
             mock(ReviewClosure.class),
             mock(ApplicationEventPublisher.class),

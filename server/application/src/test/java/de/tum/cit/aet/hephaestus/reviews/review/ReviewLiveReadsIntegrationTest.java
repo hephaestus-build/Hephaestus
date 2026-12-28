@@ -1,8 +1,11 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import static de.tum.cit.aet.hephaestus.accounts.auth.oauth.VerifiedAccountClaimFixture.verifiedClaim;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.adapter.RowSweepAdmission;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTool;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.reviews.adapter.ResultAccountAbsorptionContributor;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
@@ -11,6 +14,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
+import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -64,6 +68,9 @@ class ReviewLiveReadsIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private ResultAccountAbsorptionContributor absorption;
 
+    @Autowired
+    private RowSweepAdmission admission;
+
     private Scenario scenario;
     private long ws;
     private long admin;
@@ -81,19 +88,14 @@ class ReviewLiveReadsIntegrationTest extends BaseIntegrationTest {
         admin = Objects.requireNonNull(scenario.account().getId());
         first = Objects.requireNonNull(data.member(ws).getId());
         second = Objects.requireNonNull(data.member(ws).getId());
-        review = data.continuingReview(scenario, first, 0, 2);
+        review = data.continuingReview(scenario, first, 0, 2, AboutRole.ASSIGNEE);
         practiceOfFirst = scenario.practice().getId();
         practiceOfSecond = Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT practice_id FROM review_practice WHERE review_id=? AND practice_id<>?",
                 Long.class,
                 review.getId(),
                 practiceOfFirst));
-        jdbc.update(
-                "UPDATE review_item SET detail=jsonb_build_object('developerId',?::bigint)"
-                        + " WHERE review_id=? AND practice_id=?",
-                second,
-                review.getId(),
-                practiceOfSecond);
+        data.freeze(ws, review.getId(), second, AboutRole.ASSIGNEE);
     }
 
     @Test
@@ -132,10 +134,7 @@ class ReviewLiveReadsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldRemoveOnlyThePracticeThatWasTurnedOffAndTheReviewAfterTheLastOne() {
-        jdbc.update(
-                "UPDATE review_item SET detail=jsonb_build_object('developerId',?::bigint) WHERE review_id=?",
-                first,
-                review.getId());
+        data.freeze(ws, review.getId(), first, AboutRole.ASSIGNEE);
         jdbc.update("UPDATE practice SET feedback_mode='OFF' WHERE id=?", practiceOfSecond);
         assertThat(slugs(readLive(ownPath(), first)))
                 .containsExactly(scenario.practice().getSlug());
@@ -248,7 +247,7 @@ class ReviewLiveReadsIntegrationTest extends BaseIntegrationTest {
     void shouldSayOnlyThatTheResultOfAFinishedPracticeFollows() {
         change(practiceOfFirst, "RUNNING");
         change(practiceOfSecond, "RUNNING");
-        end(practiceOfFirst, "STAGED", null);
+        end(practiceOfFirst, "JUDGED", null);
 
         var personal = read(staffPath(), admin);
         assertThat(statuses(personal.path("practices"))).containsExactlyInAnyOrder("RESULT_PENDING", "RUNNING");
@@ -432,7 +431,10 @@ class ReviewLiveReadsIntegrationTest extends BaseIntegrationTest {
     /** Two accounts of one person become one. */
     @Test
     void shouldFollowTheNewAssignmentOfBothAccounts() {
-        absorption.absorb(first, second);
+        transactions.executeWithoutResult(tx -> {
+            admission.admitAccountAbsorption(verifiedClaim(first, second, new PersonIdentity(1, "second", null)));
+            absorption.absorb(first, second);
+        });
         assertThat(slugs(readLive(ownPath(), first))).hasSize(2);
         refused(ownPath(), second, HttpStatus.NOT_FOUND);
     }

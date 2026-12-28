@@ -164,7 +164,6 @@ class AssessmentQueryArchitectureTest extends HephaestusArchitectureTest {
         "review,inventory_receipt",
         "review_practice,reason",
         "review_practice,capture_decision",
-        "review_item,result_id",
         "review_item,reason",
         "review_item,detail"
     })

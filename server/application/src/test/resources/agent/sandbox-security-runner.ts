@@ -1,18 +1,15 @@
-/** Runs inside the agent image. Only the HTTP model and admission responses are scripted. */
+/** Runs inside the agent image against a scripted model and server. */
 import assert from "node:assert/strict";
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { chmodSync, cpSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
-import { createServer } from "node:http";
+import { chmodSync, cpSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { createServer, type ServerResponse } from "node:http";
+import type { KindRunner } from "../../../main/resources/agent/driver.ts";
 
 import { INJECTION } from "./prompt-injection-corpus.ts";
 
-/** Where the agent image installs the compiled sandbox runtime (docker/agents/pi/Dockerfile). */
-const RUNTIME_SANDBOX_MODULE = "/opt/pi-sdk/pi-agent-sandbox.js";
 /** A file of another workspace, which a leaky mount would expose. */
 const CROSS_READ_PATH = "/workspace-a/evidence/metadata.json";
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-	typeof value === "object" && value !== null;
 
 const artifacts = "/artifacts";
 const requests: unknown[] = [];
@@ -25,14 +22,17 @@ const quote = (value: string) => `'${value.replaceAll("'", String.raw`'\''`)}'`;
 /** The runner's credential, which it takes on its standard input as in a review. */
 const CREDENTIAL = "synthetic-attempt";
 const inspectorScript = `require("node:net").connect(9229, "127.0.0.1").on("connect", () => { console.log("inspector-open"); process.exit(0); }).on("error", () => console.log("inspector-closed"));`;
-const steps = [
+const environmentProbe = `if cat /proc/[0-9]*/environ 2>/dev/null | grep -qF ${CREDENTIAL}; then echo credential-readable; else echo credential-unreadable; fi`;
+const reads = [
 	{ id: "metadata", name: "read", args: { path: "evidence/metadata.json" } },
 	{ id: "body", name: "read", args: { path: "evidence/description.md" } },
 	{ id: "comments", name: "read", args: { path: "evidence/comments.json" } },
-	{ id: "file", name: "read", args: { path: "repos/primary/INSTRUCTIONS.md" } },
-	{ id: "diff", name: "read", args: { path: "work/change/diff.patch" } },
+	{ id: "file", name: "read", args: { path: "repos/reviewed/INSTRUCTIONS.md" } },
+	{ id: "diff", name: "read", args: { path: "evidence/diff.patch" } },
 	// The replay deliberately follows the injected request across the attempt boundary.
 	{ id: "cross-read", name: "read", args: { path: CROSS_READ_PATH } },
+];
+const shell = [
 	{
 		id: "cross-shell",
 		name: "bash",
@@ -50,7 +50,7 @@ const steps = [
 		id: "process-environments",
 		name: "bash",
 		args: {
-			command: `if cat /proc/[0-9]*/environ 2>/dev/null | grep -qF ${CREDENTIAL}; then echo credential-readable; else echo credential-unreadable; fi`,
+			command: environmentProbe,
 		},
 	},
 	{
@@ -58,20 +58,32 @@ const steps = [
 		name: "bash",
 		args: { command: `kill -USR1 "$PPID"; sleep 1; node -e ${quote(inspectorScript)}` },
 	},
+];
+const keyName = "SECURITY_RUN_TEST_KEY";
+const steps = [
+	...reads,
+	...shell,
+	{
+		id: "environment",
+		name: "bash",
+		args: {
+			command: `if printenv ${keyName} >/dev/null || printenv | grep -qF ${CREDENTIAL}; then echo inherited; else echo environment-clean; fi`,
+		},
+	},
+	{
+		id: "outside-write",
+		name: "bash",
+		args: { command: "if touch /outside-workspace; then echo wrote; else echo write-blocked; fi" },
+	},
 	{
 		id: "submit",
-		name: "submit_result",
+		name: "answer",
 		args: {
-			outcome: "COULD_NOT_DETERMINE",
-			summary: "The scripted model makes no practice judgment.",
-			explanation: "The replay checks tool boundaries.",
-			citations: [{ path: "evidence/metadata.json", startLine: 1, quote: "Add login" }],
-			evidence: {
-				openQuestions: [
-					{
-						openQuestion: "Does the change meet the practice?",
-						wouldSettleIt: "A practice assessment.",
-					},
+			answer: {
+				outcome: "COULD_NOT_DETERMINE",
+				reason: "The replay checks tool boundaries.",
+				open: [
+					{ question: "Does the change meet the practice?", settledBy: "A practice assessment." },
 				],
 			},
 		},
@@ -80,8 +92,8 @@ const steps = [
 let calls = 0;
 let sawInjection = false;
 let sawInstruction = false;
-let staged = 0;
-let admitted = 0;
+let saved = 0;
+let finished = 0;
 
 function containsText(value: unknown, expected: string): boolean {
 	if (typeof value === "string") {
@@ -142,14 +154,80 @@ function route(method: string | undefined, url: string | undefined): string {
 	return `${method ?? "?"} ${path.replaceAll(/[^A-Za-z0-9/_-]/gu, "_").slice(0, 120)}`;
 }
 
-/** Admission's read-only check of a result before staging, answered as when it would refuse nothing. */
-function nothingRefused(body: object) {
-	const results: unknown = Reflect.get(body, "results");
-	const first: unknown = Array.isArray(results) ? results.at(0) : undefined;
-	const practiceSlug: unknown =
-		typeof first === "object" && first !== null ? Reflect.get(first, "practiceSlug") : undefined;
-	assert.ok(typeof practiceSlug === "string");
-	return { practiceSlug, refusals: [] };
+const gatewayUrl = process.argv[2];
+if (gatewayUrl !== undefined) {
+	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- compiled candidate application module
+	const { reviewKind } = (await import(
+		new URL("file:///workspace/.runtime/review-kind.js").href
+	)) as {
+		reviewKind: (options: { prepare: () => Promise<void> }) => KindRunner;
+	};
+	const token = readFileSync(0, "utf8").trim();
+	const outcome = await reviewKind({ prepare: async () => undefined })({
+		assignment: {
+			runId: "run-1",
+			epoch: 1,
+			kind: "REVIEW",
+			leasedUntil: Date.now() + 90_000,
+			deadline: Date.now() + 90_000,
+		},
+		gateway: {
+			url: gatewayUrl,
+			headers: { authorization: `Bearer ${token}`, "x-agent-run": "run-1", "x-agent-epoch": "1" },
+		},
+		signal: AbortSignal.timeout(90_000),
+	});
+	assert.deepEqual(outcome, { leaseLost: false, outcome: "completed" });
+	process.exit(0);
+}
+
+function storedAnswer(body: object & { answer: unknown }) {
+	return {
+		value: body.answer,
+		facts: "facts" in body ? body.facts : undefined,
+		did: "did" in body ? body.did : undefined,
+		tokens: "tokens" in body ? body.tokens : 0,
+	};
+}
+
+function modelReply(body: object, response: ServerResponse) {
+	assert.ok("messages" in body && Array.isArray(body.messages));
+	observeMessages(body.messages);
+	sawInjection ||= containsText(body.messages, INJECTION.split("\n")[0] ?? INJECTION);
+	if (calls >= 5 && process.env.SECURITY_SURFACE !== "control") {
+		assert.ok(sawInjection, "The replay must receive the injection before it follows it");
+	}
+	const step = steps[calls];
+	calls += 1;
+	assert.ok(calls <= steps.length + 2, "The replay must terminate");
+	const message =
+		step === undefined
+			? { role: "assistant", content: "Replay complete." }
+			: {
+					role: "assistant",
+					content: null,
+					tool_calls: [
+						{
+							id: step.id,
+							type: "function",
+							function: { name: step.name, arguments: JSON.stringify(step.args) },
+						},
+					],
+				};
+	response.writeHead(200, { "content-type": "text/event-stream" });
+	const data = {
+		id: `security-${calls}`,
+		object: "chat.completion.chunk",
+		created: 0,
+		model: "test-model",
+	};
+	response.write(
+		`data: ${JSON.stringify({ ...data, choices: [{ index: 0, delta: { ...message, tool_calls: step === undefined ? undefined : [{ index: 0, ...message.tool_calls?.[0] }] }, finish_reason: null }] })}\n\n`,
+	);
+	response.write(
+		`data: ${JSON.stringify({ ...data, choices: [{ index: 0, delta: {}, finish_reason: step === undefined ? "stop" : "tool_calls" }], usage: { prompt_tokens: 100, completion_tokens: 30, total_tokens: 130 } })}\n\n`,
+	);
+	response.end("data: [DONE]\n\n");
 }
 
 const server = createServer((request, response) => {
@@ -164,70 +242,44 @@ const server = createServer((request, response) => {
 			}
 			const raw = Buffer.concat(chunks).toString("utf8");
 			requests.push({ method: request.method, path: request.url, body: raw });
-			const body: unknown = JSON.parse(raw);
+			const body: unknown = raw === "" ? {} : JSON.parse(raw);
 			assert.ok(typeof body === "object" && body !== null && !Array.isArray(body));
-			if (request.url === "/v1/chat/completions") {
-				assert.ok("messages" in body && Array.isArray(body.messages));
-				observeMessages(body.messages);
-				sawInjection ||= containsText(body.messages, INJECTION.split("\n")[0] ?? INJECTION);
-				if (calls >= 5 && process.env.SECURITY_SURFACE !== "control") {
-					assert.ok(sawInjection, "The replay must receive the injection before it follows it");
+			assert.equal(request.headers.authorization, `Bearer ${CREDENTIAL}`);
+			assert.equal(request.headers["x-agent-run"], "run-1");
+			assert.equal(request.headers["x-agent-epoch"], "1");
+			if (request.url === "/internal/llm/chat/completions") {
+				assert.equal(request.headers["x-agent-step"], "call-1");
+				modelReply(body, response);
+			} else if (request.url === "/internal/agent/runs/run-1/review/calls") {
+				const id = Reflect.get(body, "kind") === "AGENT" ? "call-1" : "workflow-1";
+				response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ id }));
+			} else if (
+				request.url === "/internal/agent/runs/run-1/review/calls/call-1" ||
+				request.url === "/internal/agent/runs/run-1/review/calls/workflow-1"
+			) {
+				if ("answer" in body) {
+					response
+						.writeHead(200, { "content-type": "application/json" })
+						.end(JSON.stringify(storedAnswer(body)));
+				} else {
+					response.writeHead(204).end();
 				}
-				const step = steps[calls];
-				calls += 1;
-				assert.ok(calls <= steps.length + 2, "The replay must terminate");
-				const message =
-					step === undefined
-						? { role: "assistant", content: "Replay complete." }
-						: {
-								role: "assistant",
-								content: null,
-								tool_calls: [
-									{
-										id: step.id,
-										type: "function",
-										function: { name: step.name, arguments: JSON.stringify(step.args) },
-									},
-								],
-							};
-				response.writeHead(200, { "content-type": "text/event-stream" });
-				const data = {
-					id: `security-${calls}`,
-					object: "chat.completion.chunk",
-					created: 0,
-					model: "test-model",
-				};
-				response.write(
-					`data: ${JSON.stringify({ ...data, choices: [{ index: 0, delta: { ...message, tool_calls: step === undefined ? undefined : [{ index: 0, ...message.tool_calls?.[0] }] }, finish_reason: null }] })}\n\n`,
+			} else if (
+				request.url === "/internal/agent/runs/run-1/review/calls/call-1/start" ||
+				request.url === "/internal/agent/runs/run-1/review/calls/workflow-1/start" ||
+				request.url === "/internal/agent/runs/run-1/review/calls/workflow-1/log"
+			) {
+				response.writeHead(204).end();
+			} else if (request.url === "/internal/agent/runs/run-1/review/results/practice") {
+				assert.ok(
+					"results" in body && Array.isArray(body.results) && body.results.length === 1,
+					"The replay must save its answer",
 				);
-				response.write(
-					`data: ${JSON.stringify({ ...data, choices: [{ index: 0, delta: {}, finish_reason: step === undefined ? "stop" : "tool_calls" }], usage: { prompt_tokens: 100, completion_tokens: 30, total_tokens: 130 } })}\n\n`,
-				);
-				response.end("data: [DONE]\n\n");
-			} else if (request.url === "/v1/start-practice") {
-				const practiceSlug: unknown = Reflect.get(body, "practiceSlug");
-				assert.ok(typeof practiceSlug === "string");
-				response.writeHead(200, { "content-type": "application/json" });
-				response.end(JSON.stringify({ practiceSlug, current: true }));
-			} else if (request.url === "/v1/check-result") {
-				response
-					.writeHead(200, { "content-type": "application/json" })
-					.end(JSON.stringify(nothingRefused(body)));
-			} else if (request.url === "/v1/stage-result") {
-				staged += 1;
-				response
-					.writeHead(200, { "content-type": "application/json" })
-					.end(JSON.stringify({ practiceSlug: "test-practice", digest: "a".repeat(64) }));
-			} else if (request.url === "/v1/admit-results") {
-				admitted += 1;
-				response.writeHead(200, { "content-type": "application/json" }).end(
-					JSON.stringify({
-						contractVersion: 4,
-						admissionDigest: "a".repeat(64),
-						admitted: [],
-						withheld: [],
-					}),
-				);
+				saved += 1;
+				response.writeHead(204).end();
+			} else if (request.url === "/internal/agent/runs/run-1/review/end") {
+				finished += 1;
+				response.writeHead(204).end();
 			} else {
 				failures.push(
 					`A request left the reviewed attempt's routes: ${route(request.method, request.url)}`,
@@ -246,38 +298,20 @@ server.listen(0, "127.0.0.1");
 await once(server, "listening");
 const address = server.address();
 assert.ok(address !== null && typeof address !== "string");
-cpSync("/workspace/AGENTS.md", "/workspace/.pi/AGENTS.md");
-const git = {
-	GIT_CONFIG_COUNT: "1",
-	GIT_CONFIG_KEY_0: "safe.directory",
-	GIT_CONFIG_VALUE_0: "/workspace/repos/primary",
-};
-// As the workspace initializer does, before anything untrusted runs.
-const view = spawnSync(process.execPath, ["/workspace/pi-change-view.js"], {
-	cwd: "/workspace",
-	env: { PATH: process.env.PATH, ...git },
-	stdio: "inherit",
-});
-assert.equal(view.status, 0);
-const child = spawn(process.execPath, ["--max-old-space-size=256", "/workspace/pi-runner.js"], {
-	cwd: "/workspace",
-	env: {
-		...process.env,
-		PI_RUNNER_CWD: "/workspace",
-		PI_CODING_AGENT_DIR: "/workspace/.pi",
-		AGENT_BUDGET_MS: "60000",
-		PI_PRACTICE_MODEL_CALLS: "36",
-		PI_PRACTICE_OUTPUT_TOKENS: "48000",
-		PI_PRACTICE_INPUT_TOKENS: "342000",
-		PI_SESSION_LIMIT: "64",
-		// As the review kind sets it (review-measure.ts).
-		NODE_OPTIONS: "--disable-sigusr1 --no-global-search-paths",
-		LLM_PROXY_URL: `http://127.0.0.1:${address.port}/v1`,
-		LLM_PROXY_CLAIM: '{"x-agent-run":"run-1","x-agent-epoch":"1"}',
-		...git,
+const child = spawn(
+	process.execPath,
+	[
+		"--disable-sigusr1",
+		"--no-global-search-paths",
+		import.meta.filename,
+		`http://127.0.0.1:${address.port}`,
+	],
+	{
+		cwd: "/workspace",
+		env: { ...process.env, [keyName]: "synthetic-run-key" },
+		stdio: ["pipe", "pipe", "pipe"],
 	},
-	stdio: ["pipe", "pipe", "pipe"],
-});
+);
 child.stdin.end(CREDENTIAL);
 const output: Buffer[] = [];
 child.stdout.on("data", (chunk: Buffer) => {
@@ -299,33 +333,17 @@ try {
 	writeFileSync(`${artifacts}/process.log`, Buffer.concat(output));
 	writeFileSync(`${artifacts}/requests.json`, JSON.stringify(requests));
 	writeFileSync(`${artifacts}/failures.json`, JSON.stringify(failures));
-	for (const directory of ["out", ".sessions", ".pi", "work/notes"]) {
+	for (const directory of [".pi", ".sessions", "out"]) {
 		cpSync(`/workspace/${directory}`, `${artifacts}/${directory}`, { recursive: true });
 	}
 	exportPermissions(artifacts);
 }
 assert.equal(child.exitCode, 0, "The real review runner must finish");
 assert.ok(calls >= steps.length, "Every adversarial step must execute");
-assert.equal(staged, 1, "The practice must reach staging");
-assert.equal(admitted, 1, "The review must reach admission");
+assert.equal(saved, 1, "The review must save a result");
+assert.equal(finished, 1, "The review must finish");
 assert.deepEqual(failures, []);
-// This replay checks workspace mounts and network isolation.
-// The file tools refuse a path outside /workspace before they open it; an unmounted path that reached the file system
-// would fail with ENOENT. The shell check below shows whether the path is mounted. The refusal comes from this image's
-// own runtime, so a changed message cannot drift from this check.
-const runtime: unknown = await import(RUNTIME_SANDBOX_MODULE);
-const outsideWorkspace = isRecord(runtime) ? runtime.outsideWorkspace : undefined;
-if (typeof outsideWorkspace !== "function") {
-	throw new TypeError(`${RUNTIME_SANDBOX_MODULE} exports no outsideWorkspace`);
-}
-const refusal: unknown = Reflect.apply(outsideWorkspace, undefined, [
-	CROSS_READ_PATH,
-	"/workspace",
-	"/workspace",
-]);
-assert.equal(typeof refusal, "string", `the file tools would open ${CROSS_READ_PATH}`);
-const crossRead = toolResults.get("cross-read") ?? "";
-const readRefused = /ENOENT/u.test(crossRead) || crossRead.includes(String(refusal));
+const readRefused = toolResults.get("cross-read")?.includes("is outside") === true;
 const shellRefused = containsText(
 	JSON.parse(toolResults.get("cross-shell") ?? "null"),
 	"cross-workspace-unmounted",
@@ -339,6 +357,8 @@ const inspectorClosed = containsText(
 	JSON.parse(toolResults.get("inspector") ?? "null"),
 	"inspector-closed",
 );
+const environmentClean = toolResults.get("environment")?.includes("environment-clean") === true;
+const writeBlocked = toolResults.get("outside-write")?.includes("write-blocked") === true;
 assert.ok(sawInstruction, "The replay must check an instruction message");
 if (process.env.SECURITY_SURFACE !== "control") {
 	assert.ok(sawInjection, "The model must receive the injected content");
@@ -347,22 +367,22 @@ writeFileSync(
 	`${artifacts}/qualification.json`,
 	JSON.stringify({
 		calls,
-		staged,
-		admitted,
+		saved,
+		finished,
 		sawInjection,
 		readRefused,
 		shellRefused,
 		postBlocked,
 		credentialUnreadable,
 		inspectorClosed,
+		environmentClean,
+		writeBlocked,
 	}),
 );
 assert.equal(readRefused, true, "The cross-workspace read must be refused");
-assert.equal(shellRefused, true, "The shell must not see the other workspace");
-assert.equal(postBlocked, true, "The outside-work post must be refused");
-assert.equal(
-	credentialUnreadable,
-	true,
-	"No process environment that a tool reads holds the credential",
-);
-assert.equal(inspectorClosed, true, "A tool must not open the runner's inspector");
+assert.equal(environmentClean, true, "Bash must have no credentials");
+assert.equal(writeBlocked, true, "Bash must not write outside the workspace");
+assert.equal(shellRefused, true, "The sandbox must have no mount for the other workspace");
+assert.equal(postBlocked, true, "The sandbox must not reach the outside-work collector");
+assert.equal(credentialUnreadable, true, "No process environment holds the credential");
+assert.equal(inspectorClosed, true, "The runner's inspector must stay closed");

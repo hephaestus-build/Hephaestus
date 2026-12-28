@@ -44,6 +44,14 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnComple
 import de.tum.cit.aet.hephaestus.mentor.gateway.CompositionController;
 import de.tum.cit.aet.hephaestus.platform.errors.GlobalControllerAdvice;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
+import de.tum.cit.aet.hephaestus.reviews.answers.ReviewAnswers;
+import de.tum.cit.aet.hephaestus.reviews.answers.ReviewAnswersController;
+import de.tum.cit.aet.hephaestus.reviews.context.ReviewAttemptCustody;
+import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
+import de.tum.cit.aet.hephaestus.reviews.job.AttemptCaptureFailures;
+import de.tum.cit.aet.hephaestus.reviews.job.AttemptServerErrors;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewSandboxController;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewSandboxRuns;
 import de.tum.cit.aet.hephaestus.reviews.job.SandboxGatewaySessions;
@@ -151,6 +159,8 @@ class SandboxTokenOutOfTurnIntegrationTest extends BaseIntegrationTest {
     private final CompositionClosing compositionClosing = mock(CompositionClosing.class);
     private final ComposerTranscript composerTranscript = mock(ComposerTranscript.class);
     private final ReviewSandboxRuns reviewRuns = mock(ReviewSandboxRuns.class);
+    private final ReviewAnswers reviewAnswers = mock(ReviewAnswers.class);
+    private final ResultAdmissionService reviewAdmission = mock(ResultAdmissionService.class);
     private final Object reviewSteps = ReviewStepFixtures.steps();
     private final ConversationTurnContexts turnContexts = mock(ConversationTurnContexts.class);
     private final ConversationTurnCompletion turnCompletion = mock(ConversationTurnCompletion.class);
@@ -198,6 +208,17 @@ class SandboxTokenOutOfTurnIntegrationTest extends BaseIntegrationTest {
             factory.registerSingleton(
                     "reviewSandboxController", new ReviewSandboxController(reviewRuns, runs, authority));
             factory.registerSingleton("reviewStepController", ReviewStepFixtures.controller(reviewSteps));
+            factory.registerSingleton(
+                    "reviewAnswersController",
+                    new ReviewAnswersController(
+                            reviewAnswers,
+                            reviewAdmission,
+                            authority,
+                            mock(AttemptCaptureFailures.class),
+                            mock(AttemptServerErrors.class),
+                            mock(ReviewRunKind.class),
+                            mock(ReviewAttemptCustody.class),
+                            mock(ReviewPermission.class)));
             factory.registerSingleton(
                     "conversationTurnController",
                     new ConversationTurnController(turnContexts, turnCompletion, turns, usage));
@@ -360,6 +381,7 @@ class SandboxTokenOutOfTurnIntegrationTest extends BaseIntegrationTest {
     }
 
     private static final UUID STEP = UUID.randomUUID();
+    private static final String PRACTICE = "require-a-check";
 
     /** Every run endpoint of the gateway: the method, the route below the run and its content type. */
     private static final List<String[]> RUN_ROUTES = List.of(
@@ -373,8 +395,14 @@ class SandboxTokenOutOfTurnIntegrationTest extends BaseIntegrationTest {
             new String[] {"GET", "runtime", "application/json"},
             new String[] {"GET", "runtime/workspace", "application/json"},
             new String[] {"POST", "runtime/result", "application/x-tar"},
-            new String[] {"POST", "steps/begin", "application/json"},
-            new String[] {"POST", "steps/" + STEP + "/finish", "application/json"},
+            new String[] {"POST", "review/calls", "application/json"},
+            new String[] {"PUT", "review/calls/" + STEP + "/start", "application/json"},
+            new String[] {"PUT", "review/calls/" + STEP, "application/json"},
+            new String[] {"PUT", "review/calls/" + STEP + "/log", "application/json"},
+            new String[] {"POST", "review/evidence", "application/json"},
+            new String[] {"POST", "review/results/check", "application/json"},
+            new String[] {"PUT", "review/results/" + PRACTICE, "application/json"},
+            new String[] {"POST", "review/end", "application/json"},
             new String[] {"POST", "turn/link-result", "application/json"},
             new String[] {"POST", "turn/link-problem", "application/json"},
             new String[] {"POST", "turn/show-feedback", "application/json"},
@@ -415,6 +443,8 @@ class SandboxTokenOutOfTurnIntegrationTest extends BaseIntegrationTest {
                 composerTranscript,
                 reviewRuns,
                 reviewSteps,
+                reviewAdmission,
+                reviewAnswers,
                 turnContexts,
                 turnCompletion,
                 turns,
@@ -462,7 +492,9 @@ class SandboxTokenOutOfTurnIntegrationTest extends BaseIntegrationTest {
 
         assertThat(RUN_ROUTES.stream()
                         .map(route -> route[0] + " "
-                                + route[1].replace("tools/read", "tools/{name}").replace(STEP.toString(), "{stepId}")))
+                                + route[1].replace("tools/read", "tools/{name}")
+                                        .replace(STEP.toString(), "{id}")
+                                        .replace(PRACTICE, "{practice}")))
                 .containsExactlyInAnyOrderElementsOf(mapped);
     }
 

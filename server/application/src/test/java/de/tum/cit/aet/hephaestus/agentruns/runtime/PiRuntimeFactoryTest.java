@@ -55,25 +55,14 @@ class PiRuntimeFactoryTest extends BaseUnitTest {
         void loadsClasspathResources() {
             var inputs = factory.build(spec("azure-openai-responses", "gpt-5.4-mini"))
                     .inputFiles();
-            assertThat(inputs.get(SandboxLayout.ORCHESTRATOR_PATH)).isNotNull();
-            assertThat(inputs.get(SandboxLayout.ORCHESTRATOR_PATH)).isNotEmpty();
             assertThat(inputs.get(SandboxLayout.RUNNER_SCRIPT_FILENAME)).isNotEmpty();
             assertThat(new String(inputs.get(SandboxLayout.NODE_PACKAGE_JSON_FILENAME), StandardCharsets.UTF_8))
                     .isEqualTo("{\"type\":\"module\"}\n");
         }
 
         @Test
-        @DisplayName("stages the runner's relative-import sidecars beside the runner")
-        void stagesRunnerSidecars() {
-            var inputs = factory.build(spec("openai-completions", "m")).inputFiles();
-            // The runner imports each relatively; unstaged, the sandbox exits 1 with ERR_MODULE_NOT_FOUND.
-            for (String sidecar : PRACTICE.sidecarScripts()) {
-                assertThat(inputs).containsKey(sidecar);
-                assertThat(inputs.get(sidecar)).isNotEmpty();
-            }
-            assertThat(PRACTICE.sidecarScripts())
-                    .contains("pi-result-normalize.js", "pi-runner-usage.js", "pi-provider.js")
-                    .doesNotContain("pi-observation-normalize.ts", "pi-practice-scripts.ts", "pi-practice-scripts.sh");
+        void reviewLoadsItsModulesFromTheImage() {
+            assertThat(PRACTICE.sidecarScripts()).isEmpty();
         }
 
         @Test
@@ -87,12 +76,8 @@ class PiRuntimeFactoryTest extends BaseUnitTest {
 
         @Test
         void promptDigest_matchesScaffoldingBytes() {
-            // The digest is exactly the root digest over orchestrator + runner + sidecars + prompt
-            // resources — recomputable from the plan's own input files, so a replay can verify it.
-            // Insertion order mirrors PiRuntimeFactory: sidecars, then prompts.
             var plan = factory.build(spec("openai-completions", "m"));
             var scaffolding = new LinkedHashMap<String, byte[]>();
-            scaffolding.put(SandboxLayout.ORCHESTRATOR_PATH, plan.inputFiles().get(SandboxLayout.ORCHESTRATOR_PATH));
             scaffolding.put(
                     SandboxLayout.RUNNER_SCRIPT_FILENAME, plan.inputFiles().get(SandboxLayout.RUNNER_SCRIPT_FILENAME));
             for (String sidecar : PRACTICE.sidecarScripts()) {
@@ -285,29 +270,6 @@ class PiRuntimeFactoryTest extends BaseUnitTest {
                             "/workspace/.pi",
                             "/workspace/" + SandboxLayout.SESSIONS_DIR,
                             "/tmp/home/.local/tmp");
-        }
-
-        @Test
-        void shouldRunTheProfileSetupAfterTheWritableDirectoriesAndBeforeNodeWhenTheProfileHasSetup() {
-            var plan = factory.build(spec("openai-completions", "gpt-x"));
-            assertThat(plan.command()).hasSize(3);
-            assertThat(plan.command().get(0)).isEqualTo("sh");
-            String body = plan.command().get(2);
-            int writable = body.indexOf("mkdir -p " + String.join(" ", PiRunnerProfile.WRITABLE_DIRECTORIES));
-            int link = body.indexOf("ln -sfn /opt/practice-scripts/lib /workspace/work/practice-scripts/lib && ");
-            int node = body.indexOf("node ");
-
-            assertThat(writable).isZero();
-            assertThat(body.indexOf("mkdir -p /workspace/work/practice-scripts/ && "))
-                    .isGreaterThan(writable)
-                    .isLessThan(link);
-            assertThat(link).isLessThan(node);
-            int kits = body.indexOf("ln -sfn " + SandboxLayout.PRACTICE_SCRIPT_KITS_TARGET + " "
-                    + SandboxLayout.WORKSPACE_ROOT + "/" + SandboxLayout.PRACTICE_SCRIPT_KITS_LINK);
-            assertThat(kits).isGreaterThan(link).isLessThan(node);
-            assertThat(node)
-                    .isLessThan(
-                            body.indexOf(SandboxLayout.WORKSPACE_ROOT + "/" + SandboxLayout.RUNNER_SCRIPT_FILENAME));
         }
 
         @Test

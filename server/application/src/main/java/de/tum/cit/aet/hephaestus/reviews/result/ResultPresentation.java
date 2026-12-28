@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.result;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.security.CredentialForm;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.OwnFeedbackRefDTO;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.ReviewBoundFeedbackDTO;
 import de.tum.cit.aet.hephaestus.reviews.model.EvidenceSources;
@@ -20,8 +21,8 @@ import de.tum.cit.aet.hephaestus.reviews.review.TeamContent;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ResultMarkDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.ClaimBasis;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultCoverage;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.HashMap;
@@ -186,7 +187,7 @@ public class ResultPresentation {
                 permitted ? notRead(r.getWorkspaceId(), List.of(r)).get(r.getId()) : null,
                 problems(r).stream().map(p -> problem(p, permitted)).toList(),
                 example(r, permitted),
-                coverage(r, permitted),
+                facts(r, permitted),
                 r.getEndedAt(),
                 r.getEndReason(),
                 ownFeedback(r.getWorkspaceId(), List.of(r.facts())).getOrDefault(r.getId(), List.of()));
@@ -220,8 +221,10 @@ public class ResultPresentation {
                 : null;
     }
 
-    public @Nullable ResultCoverage coverage(Result r, boolean permitted) {
-        return permitted ? ResultCoverage.projected(json, r.getCoverage()) : null;
+    public @Nullable WorkflowFacts facts(Result r, boolean permitted) {
+        return permitted && r.getFacts() != null
+                ? json.convertValue(CredentialForm.withoutValues(r.getFacts()), WorkflowFacts.class)
+                : null;
     }
 
     public ResultMarkDTO mark(long ws, ResultMark m) {

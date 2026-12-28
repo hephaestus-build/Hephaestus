@@ -20,7 +20,6 @@ import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityBoundary;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -148,14 +147,19 @@ public class AttemptCopyReceipts {
         return choices.anyRefusesAi(receipts.writers(jobId, workspaceId, attempt));
     }
 
+    /** Checks the writers while a journal write holds the copy. */
+    public boolean writerRefusesAiHeld(UUID jobId, long workspaceId, int attempt) {
+        return choices.anyRefusesAiHeld(receipts.writers(jobId, workspaceId, attempt));
+    }
+
     /** The same for the captures that the job sealed its results from. */
     public boolean writerRefusesAi(ReviewJob sealed) {
         return writerRefusesAi(sealed.getId(), sealed.getWorkspaceId(), ResultAdmissionService.citationAttempt(sealed));
     }
 
     /** See {@link EvidenceCaptures#adoptWriters}. */
-    public void adoptWriters(ResultAdmissionService.AdmissionIdentity identity, Collection<UUID> stagedCopies) {
-        captures.adoptWriters(identity.jobId(), identity.workspaceId(), identity.attempt(), stagedCopies);
+    public void adoptWriters(ResultAdmissionService.AdmissionIdentity identity) {
+        captures.adoptWriters(identity.jobId(), identity.workspaceId(), identity.attempt());
     }
 
     /** See {@link EvidenceReceipts#vouchesForOriginalCopy}. */

@@ -257,7 +257,7 @@ Without a labels file, the report gives only the raise decisions, main's accepta
 
 The feedback eval gate has two parts.
 Its deterministic checks gate each pull request that touches what the composer reads or what the gate measures.
-That is a prompt, the writing guide, the practice catalog or its scripts, the practice-script corpus, the composer, or the gate itself.
+That is a prompt, the writing guide, the practice catalog or its workflows, the composer, or the gate itself.
 [Path filters](./ci-cd.mdx#path-filters) list the paths.
 Its model runs measure how the composer behaves, and they never block a merge.
 `scripts/feedback-eval/gate.json` holds the panel, the prompt-safety subset and the floors.
@@ -288,12 +288,9 @@ The IDs stay stable: G1 and G4 pinned case and prompt digests and were removed.
 | G2 | The composition set or the claim corpus does not parse. Or the panel or the safety subset names a case that the composition set does not hold. |
 | G3 | A quote check does not match, or an absence check finds its text and the claim label is not `false`. |
 | G5 | An automated practice has no Applicability section in its criteria. An Applies when gate or a scan section does not replace it. |
-| G6 | A bundled workflow package gives other leads than its snapshot in `docker/agents/practice-scripts/corpus/snapshots/`. |
 | G7 | The panel's cases times the calls for each case permit more model calls than the panel's ceiling. |
 
-G6 runs `docker/agents/practice-scripts/corpus.test.ts`. Each bundled package runs over the authored corpus, without a model.
-A package is deterministic, and its leads are the product's output, so its snapshot is a legitimate golden.
-To change what a script sends on purpose, run that test with `--test-update-snapshots` and commit the new snapshot.
+[Workflow decision tests](./write-a-workflow.mdx#test-workflow-decisions) check the practice workflow code separately.
 
 ### Prompt-safety subset
 

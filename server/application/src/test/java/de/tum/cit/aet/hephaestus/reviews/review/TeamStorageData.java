@@ -349,8 +349,7 @@ public class TeamStorageData {
         jdbc.sql("""
                 INSERT INTO review_item SELECT (jsonb_populate_record(NULL::review_item, to_jsonb(m)
                   || jsonb_build_object('review_id', CAST(:review AS text), 'item_id', CAST(:item AS bigint),
-                    'state', 'LISTED', 'result_id', NULL, 'job_id', NULL, 'staged_payload', NULL,
-                    'staged_attempt', NULL))).*
+                    'state', 'LISTED', 'job_id', NULL))).*
                 FROM review_item m WHERE m.review_id = :base AND m.workspace_id = :ws
                 """)
                 .param("review", review.toString())

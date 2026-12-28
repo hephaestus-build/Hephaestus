@@ -37,7 +37,6 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 @Service
@@ -97,6 +96,7 @@ public class ReviewAssignmentQueryService implements ReviewAssignmentQuery {
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
         if (versionIds.isEmpty()) return Map.of();
+        var people = holders(workspaceId, List.of(reviewId));
         var byVersion = practices.versions(workspaceId, versionIds);
         Map<Long, ReviewAssignmentSnapshot> result = new HashMap<>();
         for (var member : items.findByWorkspaceIdAndReviewIdAndItemIdAndPracticeIdIn(
@@ -106,7 +106,14 @@ public class ReviewAssignmentQueryService implements ReviewAssignmentQuery {
             if (pin == null) continue;
             var version = PracticeVersionFacts.pinned(byVersion, practiceId, pin.getPracticeVersionId());
             if (version == null) continue;
-            snapshot(new ReviewAssignmentId(reviewId, practiceId, itemId), parent, pin, member, version, item)
+            snapshot(
+                            new ReviewAssignmentId(reviewId, practiceId, itemId),
+                            parent,
+                            pin,
+                            member,
+                            version,
+                            item,
+                            people.getOrDefault(new Key(reviewId, practiceId), List.of()))
                     .ifPresent(value -> result.put(practiceId, value));
         }
         return Map.copyOf(result);
@@ -118,7 +125,8 @@ public class ReviewAssignmentQueryService implements ReviewAssignmentQuery {
             ReviewPractice pinned,
             ReviewItem member,
             PracticeVersionFacts version,
-            ItemRef ref) {
+            ItemRef ref,
+            List<Long> people) {
         var method = pinned.getMethod();
         String itemVersion = member.getItemVersion();
         if (method == null || itemVersion == null) return Optional.empty();
@@ -126,15 +134,7 @@ public class ReviewAssignmentQueryService implements ReviewAssignmentQuery {
         if (!raw.has("about")) return Optional.empty();
         var definition = PracticeDefinition.readable(json, raw);
         if (definition == null) return Optional.empty();
-        var detail = member.getDetail();
-        if (parent.getKind().checksOneItem() && (detail == null || !detail.has("developerId"))) return Optional.empty();
-        Long developer = parent.getKind() == ReviewKind.SCAN
-                        || detail == null
-                        || detail.path("developerId").isNull()
-                ? null
-                : detail.path("developerId").longValue();
-        if (parent.getKind().checksOneItem() && definition.about() != null && developer == null)
-            return Optional.empty();
+        if (parent.getKind().checksOneItem() && definition.about() != null && people.isEmpty()) return Optional.empty();
         return Optional.of(new ReviewAssignmentSnapshot(
                 id,
                 ref,
@@ -142,7 +142,7 @@ public class ReviewAssignmentQueryService implements ReviewAssignmentQuery {
                 new ItemVersion(
                         itemVersion,
                         pinned.getLevel() == PracticeLevel.MEMBER ? parent.getItemVersion() : parent.getBaseVersion()),
-                developer,
+                people,
                 version.practiceSlug(),
                 new PinnedPractice(
                         id.practiceId(), version.id(), definition, version.reviewDigest(), method, pinned.getLevel())));
@@ -210,8 +210,8 @@ public class ReviewAssignmentQueryService implements ReviewAssignmentQuery {
                         .distinct()
                         .toList());
         Map<UUID, List<Retained>> retained = new HashMap<>();
+        var people = holders(workspaceId, reviewById.keySet());
         for (var run : known) {
-            var review = Objects.requireNonNull(reviewById.get(run.reviewId()));
             var reviewRows = rowsByReview.getOrDefault(run.reviewId(), List.of());
             List<ReviewItem> rows;
             if (run.ids().isEmpty()) {
@@ -228,8 +228,7 @@ public class ReviewAssignmentQueryService implements ReviewAssignmentQuery {
                         .toList();
                 if (rows.size() != wanted.size()) continue;
             }
-            attributed(run.reviewId(), review.getKind() == ReviewKind.SCAN, rows, refs)
-                    .ifPresent(list -> retained.put(run.jobId(), list));
+            attributed(run.reviewId(), people, rows, refs).ifPresent(list -> retained.put(run.jobId(), list));
         }
         return retained;
     }
@@ -239,19 +238,15 @@ public class ReviewAssignmentQueryService implements ReviewAssignmentQuery {
 
     /** The run's rows as retained assignments, or empty when a row's item or attribution cannot be read. */
     private Optional<List<Retained>> attributed(
-            UUID reviewId, boolean scan, List<ReviewItem> rows, Map<Long, ItemRef> refs) {
+            UUID reviewId, Map<Key, List<Long>> people, List<ReviewItem> rows, Map<Long, ItemRef> refs) {
         var retained = new ArrayList<Retained>();
         for (var row : rows) {
             var ref = refs.get(row.getItemId());
             if (ref == null) return Optional.empty();
-            Long developer = null;
-            if (!scan) {
-                var named = attribution(row.getDetail());
-                if (named.isEmpty()) return Optional.empty();
-                developer = named.orElseThrow().developerId();
-            }
             retained.add(new Retained(
-                    new ReviewAssignmentId(reviewId, row.getPracticeId(), row.getItemId()), ref, developer));
+                    new ReviewAssignmentId(reviewId, row.getPracticeId(), row.getItemId()),
+                    ref,
+                    people.getOrDefault(new Key(reviewId, row.getPracticeId()), List.of())));
         }
         return Optional.of(List.copyOf(retained));
     }
@@ -288,15 +283,20 @@ public class ReviewAssignmentQueryService implements ReviewAssignmentQuery {
                         asked.stream().map(ReviewedItem::itemId).toArray(Long[]::new))
                 .stream()
                 .collect(Collectors.groupingBy(row -> new ReviewedItem(row.getReviewId(), row.getItemId())));
+        var people = holders(workspaceId, parents.keySet());
         var recorded = new HashMap<ReviewedItem, Recorded>();
         var permitted = new HashMap<Long, Boolean>();
         for (var key : asked) {
             var review = parents.get(key.reviewId());
             var members = rows.get(key);
             if (review == null || members == null) continue;
+            var own = members.stream()
+                    .filter(row -> people.getOrDefault(new Key(key.reviewId(), row.getPracticeId()), List.of())
+                            .contains(developerId))
+                    .toList();
             if (requireReadableOwner
                     && (review.getKind() != ReviewKind.ITEM
-                            || members.stream().noneMatch(row -> about(row, developerId))
+                            || own.isEmpty()
                             || !permitted.computeIfAbsent(
                                     key.itemId(),
                                     id -> sourceAccess.permitsItem(
@@ -306,50 +306,34 @@ public class ReviewAssignmentQueryService implements ReviewAssignmentQuery {
                     new Recorded(
                             review.getStatus(),
                             review.getStopReason(),
-                            review.getKind() == ReviewKind.ITEM ? counts(members, developerId) : null));
+                            review.getKind() == ReviewKind.ITEM ? counts(own) : null));
         }
         return Map.copyOf(recorded);
     }
 
-    private static boolean about(ReviewItem row, long developerId) {
-        return attribution(row.getDetail())
-                .filter(named -> Long.valueOf(developerId).equals(named.developerId()))
-                .isPresent();
+    private record Key(UUID review, long practice) {}
+
+    private Map<Key, List<Long>> holders(long workspaceId, Collection<UUID> ids) {
+        if (ids.isEmpty()) return Map.of();
+        return items.holders(workspaceId, ids).stream()
+                .collect(Collectors.groupingBy(
+                        h -> new Key(h.getReviewId(), h.getPracticeId()),
+                        Collectors.mapping(ReviewItemRepository.Holder::getAccountId, Collectors.toList())));
     }
 
-    /**
-     * The developer's rows among one reviewed item's rows, by state. A row naming nobody or another developer is not
-     * theirs. One row that cannot say whose work it was could be theirs, so then nothing is counted, as when none is.
-     */
-    private static @Nullable AssignmentCounts counts(List<ReviewItem> rows, long developerId) {
+    private static @Nullable AssignmentCounts counts(List<ReviewItem> rows) {
         long judged = 0;
-        long reused = 0;
         long withheld = 0;
         long pending = 0;
         for (var row : rows) {
-            var named = attribution(row.getDetail());
-            if (named.isEmpty()) return null;
-            if (!Long.valueOf(developerId).equals(named.orElseThrow().developerId())) continue;
             switch (row.getState()) {
                 case JUDGED -> judged++;
-                case REUSED -> reused++;
                 case WITHHELD -> withheld++;
-                case LISTED, STAGED -> pending++;
+                case LISTED -> pending++;
                 case TRIED -> {}
             }
         }
-        long total = judged + reused + withheld + pending;
-        return total == 0 ? null : new AssignmentCounts(total, judged, reused, withheld, pending);
+        long total = judged + withheld + pending;
+        return total == 0 ? null : new AssignmentCounts(total, judged, withheld, pending);
     }
-
-    /** Whose work an ITEM review's row names; {@code developerId} is null for nobody. Empty when it cannot say. */
-    private static Optional<Attribution> attribution(@Nullable JsonNode detail) {
-        if (detail == null || !detail.has("developerId")) return Optional.empty();
-        var named = detail.path("developerId");
-        if (named.isNull()) return Optional.of(new Attribution(null));
-        if (!named.isIntegralNumber() || !named.canConvertToLong()) return Optional.empty();
-        return Optional.of(new Attribution(named.longValue()));
-    }
-
-    private record Attribution(@Nullable Long developerId) {}
 }

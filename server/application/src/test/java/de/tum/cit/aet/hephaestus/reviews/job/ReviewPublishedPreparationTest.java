@@ -30,6 +30,7 @@ import de.tum.cit.aet.hephaestus.aimodels.config.RunModelPortFixtures;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceCaptures;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceReceipts;
+import de.tum.cit.aet.hephaestus.reviews.answers.ReviewInputFiles;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptInputs;
 import de.tum.cit.aet.hephaestus.reviews.context.CopyContents;
 import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
@@ -263,7 +264,8 @@ class ReviewPublishedPreparationTest extends BaseUnitTest {
                 mock(ReviewJobTelemetry.class, Answers.RETURNS_DEEP_STUBS),
                 files,
                 mock(AgentRunAuthority.class),
-                RunModelPortFixtures.frozenModels(mapper));
+                RunModelPortFixtures.frozenModels(mapper),
+                mock(ReviewInputFiles.class));
     }
 
     private ReviewAttemptPreparation.PreparedSandbox prepare(JobEvidenceFiles files) {
@@ -299,7 +301,7 @@ class ReviewPublishedPreparationTest extends BaseUnitTest {
         var prepared = prepare(first);
 
         assertThat(prepared.spec()).isNull();
-        assertThat(prepared.sealedStaged()).isTrue();
+        assertThat(prepared.savedResults()).isTrue();
         assertThat(captures).hasValue(0);
         assertThat(tokenDeadlines).isEmpty();
     }

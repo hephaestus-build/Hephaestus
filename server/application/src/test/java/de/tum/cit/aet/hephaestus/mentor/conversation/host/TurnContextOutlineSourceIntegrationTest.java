@@ -393,7 +393,7 @@ class TurnContextOutlineSourceIntegrationTest extends AbstractWorkspaceIntegrati
         reviews.result(work, conversation.getAccountId(), "The guide names each step.");
         // The review names whose work it read, so the attempts list it for this person.
         jdbc.update(
-                "UPDATE review_item SET detail = jsonb_build_object('developerId', ?::bigint) WHERE review_id = ?",
+                "INSERT INTO review_person(workspace_id,review_id,account_id,role) SELECT workspace_id,id,?,'AUTHOR' FROM review WHERE id=? ON CONFLICT DO NOTHING",
                 conversation.getAccountId(),
                 work.review().getId());
     }

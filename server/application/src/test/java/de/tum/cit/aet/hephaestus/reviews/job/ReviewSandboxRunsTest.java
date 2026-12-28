@@ -8,7 +8,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
@@ -496,7 +496,7 @@ class ReviewSandboxRunsTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldLockTheParentReviewBeforeItRecordsAProgramCrashOnTheJob() {
+    void shouldRecordAMaskedWorkflowFailureUnderTheParentLockAndSpendAnAttempt() {
         var jobs = mock(ReviewJobRepository.class);
         var receipts = mock(AttemptCopyReceipts.class);
         var reviewRuns = mock(ReviewRunKind.class);
@@ -513,6 +513,9 @@ class ReviewSandboxRunsTest extends BaseUnitTest {
         when(runs.requireFacts(fence.run())).thenReturn(RuntimeJobTestData.facts(job, 0));
         when(reviewRuns.requeue(eq(jobId), eq(fence), eq(AgentRuns.Charge.SPEND), any(), isNull()))
                 .thenReturn(true);
+        when(jobs.recordDiagnosis(
+                        eq(jobId), eq(7L), eq(0), eq(fence.runId()), eq(RunnerEnd.PROGRAM_FAILURE_KEY), anyString()))
+                .thenReturn(1);
         var runtime = new ReviewSandboxRuns(
                 mock(ReviewJobClaimService.class),
                 new ReviewAttemptCustody(runs),
@@ -533,7 +536,8 @@ class ReviewSandboxRunsTest extends BaseUnitTest {
                 AgentRunKind.REVIEW,
                 0);
 
-        assertThat(runtime.end(run, SandboxRunKind.Outcome.HANDED_ON, "init:TypeError"))
+        var credential = "ghp_7" + "Z".repeat(35);
+        assertThat(runtime.end(run, SandboxRunKind.Outcome.HANDED_ON, "WORKFLOW_FAILED", "Call denied: " + credential))
                 .isTrue();
 
         // Every writer of a review and its job takes the copy fence, the parent, then the job; another order deadlocks.
@@ -547,7 +551,9 @@ class ReviewSandboxRunsTest extends BaseUnitTest {
                         anyInt(),
                         eq(fence.runId()),
                         eq(RunnerEnd.PROGRAM_FAILURE_KEY),
-                        contains("init:TypeError"));
+                        argThat(diagnosis -> diagnosis.contains("WORKFLOW_FAILED")
+                                && diagnosis.contains("Call denied")
+                                && !diagnosis.contains(credential)));
         order.verify(reviewRuns).requeue(eq(jobId), eq(fence), eq(AgentRuns.Charge.SPEND), any(), isNull());
     }
 

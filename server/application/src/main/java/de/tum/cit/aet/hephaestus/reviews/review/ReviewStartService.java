@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.workspaces.settings.WorkspaceReviewScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import java.time.Clock;
 import java.time.Instant;
@@ -67,7 +66,7 @@ public class ReviewStartService implements ReviewStart {
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean compose(long workspaceId, UUID reviewId) {
         var review = reviews.lockByIdAndWorkspaceId(reviewId, workspaceId).orElseThrow();
-        if (!review.getStatus().isTerminal()) return startLocked(review);
+        if (!review.getStatus().isTerminal()) return !review.isCancelRequested() && review.start(clock.instant());
         return (review.getStatus() == ReviewStatus.COMPLETE || review.getStatus() == ReviewStatus.PARTIAL)
                 && !review.isCancelRequested()
                 && repairs.pending(workspaceId, reviewId);
@@ -127,11 +126,10 @@ public class ReviewStartService implements ReviewStart {
                         .filter(member -> member.getState() == ReviewItemState.LISTED)
                         .toList();
         if (listed.isEmpty()) return null;
-        // Out of scope: admission would withhold each listed practice for the same reason after the run. A review with
-        // one practice still in scope runs.
+        // All people in the shared prompt must still be in scope.
         var scope = coverage.scope(workspace);
         if (!coverage.admitsWork(workspaceId, scope, review.getItemId())
-                || listed.stream().allMatch(member -> namesPersonOutside(member, scope)))
+                || memberships.people(workspaceId, reviewId).stream().anyMatch(account -> !scope.admitsPerson(account)))
             return end(
                     review,
                     listed,
@@ -200,13 +198,6 @@ public class ReviewStartService implements ReviewStart {
         closure.withholdListed(review, listed, reason, message, at);
         closure.close(review, status, stop, at);
         return stop;
-    }
-
-    private static boolean namesPersonOutside(ReviewItem member, WorkspaceReviewScope scope) {
-        var detail = member.getDetail();
-        if (detail == null) return false;
-        var developer = detail.path("developerId");
-        return developer.isIntegralNumber() && !scope.admitsPerson(developer.longValue());
     }
 
     @Override

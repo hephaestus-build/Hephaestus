@@ -15,7 +15,7 @@ import org.jspecify.annotations.Nullable;
  * that the newer push leaves out. A claim writes {@code REPLACED} for each practice of a queued event review that a
  * newer review takes over whole, and {@code OUTSIDE_REVIEW_SCOPE} when the review scope no longer covers any of them. An
  * attempt that ended writes {@code NOT_RUN} for each practice it never measured.
- * Staging and admission write {@code ROLE_UNAVAILABLE} when the developer is no longer eligible,
+ * Admission writes {@code ROLE_UNAVAILABLE} when the developer is no longer eligible,
  * {@code WORKSPACE_INACTIVE} when the workspace is not active, and {@code OUTSIDE_REVIEW_SCOPE} when the review scope no
  * longer covers the work or the developer. Only history holds {@code STALE_ROLLOUT_REVISION}: a review setting changed
  * while the review waited or ran, whether or not it was about the review. A team review that no team AI rule lets a model read writes
@@ -31,8 +31,8 @@ import org.jspecify.annotations.Nullable;
  */
 public final class ReviewWithholdings {
 
+    public static final String EARLIER_RESULT = "EARLIER_RESULT";
     public static final String ROLE_UNAVAILABLE = "ROLE_UNAVAILABLE";
-    public static final String ROLE_AMBIGUOUS = "ROLE_AMBIGUOUS";
     public static final String BOT_AUTHOR = "BOT_AUTHOR";
     public static final String BOT_REVIEWER = "BOT_REVIEWER";
     public static final String OUTSIDE_REVIEW_SCOPE = "OUTSIDE_REVIEW_SCOPE";
@@ -103,8 +103,7 @@ public final class ReviewWithholdings {
      */
     public static ReviewStopReason unmeasured(ReviewStopReason stop) {
         return switch (stop) {
-            case DEADLINE, TIMED_OUT, EXECUTION_INCOMPLETE, AUTHORITY_CHANGED, PRACTICES_DISABLED ->
-                ReviewStopReason.NOT_RUN;
+            case DEADLINE, EXECUTION_INCOMPLETE, AUTHORITY_CHANGED, PRACTICES_DISABLED -> ReviewStopReason.NOT_RUN;
             default -> stop;
         };
     }
@@ -117,7 +116,6 @@ public final class ReviewWithholdings {
                     CARRIED.stream().filter(reason -> !reason.equals(ReviewStopReason.NOT_RUN.name())),
                     Stream.of(
                             ROLE_UNAVAILABLE,
-                            ROLE_AMBIGUOUS,
                             BOT_AUTHOR,
                             BOT_REVIEWER,
                             OUTSIDE_REVIEW_SCOPE,

@@ -385,13 +385,12 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(receipts.writers(job.getId(), job.getWorkspaceId(), 0)).containsExactly(writer("42"));
     }
 
-    /** A seal takes over practices that earlier attempts staged, so its receipt names the writers of those captures too. */
+    /** Earlier attempts can have saved results, so the receipt of the last capture names their writers too. */
     @Test
-    void shouldAdoptTheWritersOfTheCapturesThatASealTakesOver() {
+    void shouldAdoptTheWritersOfEachEarlierCaptureWhenAReviewEnds() {
         var job = job("adopted-writers");
         int sealing = job.getAttempt() + 2;
-        UUID unmarked = receipt(
-                job, "READY", Map.of("attempt", job.getAttempt(), "identities", List.of(writer("41"), writer("42"))));
+        receipt(job, "READY", Map.of("attempt", job.getAttempt(), "identities", List.of(writer("41"), writer("42"))));
         receipt(
                 job,
                 "READY",
@@ -402,7 +401,7 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
                         List.of(writer("49")),
                         "writers",
                         List.of(writer("49"))));
-        UUID sealed = receipt(
+        receipt(
                 job,
                 "READY",
                 Map.of(
@@ -416,10 +415,10 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
 
         // The attempt that seals never finished its own capture, so later calls read the receipt before it.
         receipt(job, "CAPTURING", Map.of("attempt", sealing + 1, "identities", List.of()));
-        evidence.captures().adoptWriters(job.getId(), job.getWorkspaceId(), sealing + 1, List.of(sealed, unmarked));
+        evidence.captures().adoptWriters(job.getId(), job.getWorkspaceId(), sealing + 1);
 
         assertThat(evidence.receipts().writers(job.getId(), job.getWorkspaceId(), sealing + 1))
-                .containsExactlyInAnyOrder(writer("41"), writer("42"), writer("43"));
+                .containsExactlyInAnyOrder(writer("41"), writer("42"), writer("43"), writer("49"));
         assertThat(evidence.receipts().writers(job.getId(), job.getWorkspaceId(), sealing - 1))
                 .containsExactly(writer("49"));
     }

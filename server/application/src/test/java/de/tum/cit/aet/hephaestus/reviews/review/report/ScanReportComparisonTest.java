@@ -4,16 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.reviews.spi.Comparison;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
-import de.tum.cit.aet.hephaestus.reviews.spi.HostCoverage;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReadReceipt;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReadReceiptStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultCoverage;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidence;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.reviews.spi.StateBasis;
+import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.ElementAnchor;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
@@ -126,7 +123,7 @@ class ScanReportComparisonTest extends BaseUnitTest {
         assertThat(ProblemComparison.normalize(" \tcall(  x ); \r\n\r\n")).isEqualTo("call(  x );\n\n");
     }
 
-    ResultCandidate candidate(String version, ResultOutcome outcome, ResultCoverage coverage) {
+    ResultCandidate candidate(String version, ResultOutcome outcome, WorkflowFacts coverage) {
         return new ResultCandidate(
                 1,
                 1,
@@ -144,23 +141,7 @@ class ScanReportComparisonTest extends BaseUnitTest {
 
     @Test
     void absenceNeedsAChangedVersionAndCompleteNewProof() {
-        var host = new HostCoverage(
-                true,
-                List.of(),
-                1,
-                0,
-                0,
-                List.of(new ReadReceipt(
-                        new SourceKind("scm.repository.tree"),
-                        "inputs/tree",
-                        "src/File.java",
-                        "new",
-                        ReadReceiptStatus.COMPLETE,
-                        "a".repeat(64),
-                        1,
-                        1,
-                        null,
-                        null)));
+        var host = WorkflowFacts.empty();
         var old = candidate("old", ResultOutcome.NOT_MET, host);
         var current = candidate("new", ResultOutcome.MET, host);
         assertThat(ProblemComparison.provesAbsence(old, current, true, true, false, true))

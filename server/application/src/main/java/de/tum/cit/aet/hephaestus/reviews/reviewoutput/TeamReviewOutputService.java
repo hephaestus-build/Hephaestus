@@ -41,7 +41,7 @@ import org.springframework.web.server.ResponseStatusException;
 /**
  * The observations and the comparison of a team review, as the content audience guard admits a reader to them (ADR
  * 0167 decision 3; REVIEWS-CONTRACT W1, W5 and W6). Each read asks the guard for the review. A reader who may read a
- * review reads each of its observations: reuse never crosses a team boundary.
+ * review reads each of its observations: the team boundary applies to the whole review.
  */
 @Service
 @ConditionalOnServerRole

@@ -145,7 +145,7 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
         close(firstReview, FIRST);
         close(secondReview, SECOND);
         // Admission recorded version 1's observation on its pair, and the problem of version 2 against version 1's.
-        pair(firstReview, first, "JUDGED");
+        pair(firstReview);
         jdbc.update("""
                 INSERT INTO problem_lineage(id, workspace_id, result_id, prior_result_id, problem_id, prior_problem_id,
                   comparison, recorded_at)
@@ -156,7 +156,7 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldListTheObservationsOfAReviewToACurrentMemberOnly() {
-        pair(secondReview, second, "JUDGED");
+        pair(secondReview);
 
         assertThat(ids(results(a, secondReview).expectStatus().isOk())).containsExactly(second.toString());
         assertThat(notFound(results(c, secondReview)))
@@ -168,7 +168,7 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
     void shouldShowAStoredObservationOnlyAfterTheTeamReviewEnds() {
         var observation = teams.openResult(scenario, team, item, v2.toString());
         var review = reviewOf(observation);
-        pair(review, observation, "JUDGED");
+        pair(review);
 
         var page = memberResults(review);
         assertThat(page.path("content").isArray()).isTrue();
@@ -181,7 +181,7 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldShowOnlyPracticesThatGiveFeedbackOnMemberRoutes() {
-        pair(secondReview, second, "JUDGED");
+        pair(secondReview);
         long staff = account(WorkspaceRole.ADMIN);
         join(staff, JOINED);
         var path = "/reviews/" + secondReview;
@@ -275,7 +275,7 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
         UUID result = teams.resultWithProblemCitations(scenario, team, item, version, SECOND, problemCitations);
         UUID review = reviewOf(result);
         close(review, SECOND);
-        pair(review, result, "JUDGED");
+        pair(review);
         completeCustody(review, result, true);
         var fixture = new AnchoredObservation(
                 result,
@@ -290,22 +290,22 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * A later review that reuses an observation stays readable after the version that the observation cites ends. An
+     * An observation stays readable after the version that it cites ends. An
      * expiry date passes without a write, so until the hourly job ends the version its element rows are still stored.
      * The anchors then keep their version's number and name no label.
      */
     @Test
-    void shouldNameNoLabelButTheVersionNumberOnceAReusedObservationsVersionIsPastItsExpiryDate() {
-        var reused = reusedBySecondReview();
-        UUID cited = reused.anchors().getFirst().versionId();
+    void shouldNameNoLabelButTheVersionNumberOnceAnObservationsVersionIsPastItsExpiryDate() {
+        var fixture = anchoredObservation(true);
+        UUID cited = fixture.anchors().getFirst().versionId();
         assertThat(jdbc.update(
                         "UPDATE team_item_version SET expires_at = now() - interval '1 minute' WHERE id = ?", cited))
                 .isOne();
 
-        assertThat(memberBody(secondReview)).contains("\"label\":null").doesNotContain(LABEL);
-        assertThat(memberResult(reused).path("anchors"))
+        assertThat(memberBody(fixture.reviewId())).contains("\"label\":null").doesNotContain(LABEL);
+        assertThat(memberResult(fixture).path("anchors"))
                 .as("the same anchors, with their version's number and no label")
-                .isEqualTo(wire(reused, null));
+                .isEqualTo(wire(fixture, null));
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM team_element e JOIN team_snapshot s ON s.id = e.snapshot_id"
                                 + " WHERE s.version_id = ? AND e.label = ?",
@@ -317,23 +317,25 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * A withdrawal deletes the version's snapshots. The reused observation keeps each cited place as an anchor with its
+     * A withdrawal deletes the version's snapshots. The observation keeps each cited place as an anchor with its
      * version's number, and with no snapshot and no label, so the reader sees that it is no longer available.
      */
     @Test
-    void shouldKeepEachCitedPlaceWithoutSnapshotOrLabelOnceAReusedObservationsVersionIsWithdrawn() {
-        var reused = reusedBySecondReview();
-        UUID cited = reused.anchors().getFirst().versionId();
+    void shouldKeepEachCitedPlaceWithoutSnapshotOrLabelOnceAnObservationsVersionIsWithdrawn() {
+        var fixture = anchoredObservation(true);
+        UUID cited = fixture.anchors().getFirst().versionId();
         assertThat(jdbc.update("UPDATE team_item_version SET state = 'WITHDRAWN', title = NULL WHERE id = ?", cited))
                 .isOne();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM team_snapshot WHERE version_id = ?", Long.class, cited))
                 .as("the withdrawal deleted the snapshots")
                 .isZero();
 
-        assertThat(memberBody(secondReview)).contains("\"snapshotId\":null").doesNotContain(LABEL);
-        assertThat(memberResult(reused).path("anchors")).isEqualTo(wire(gone(reused), null));
-        assertThat(portObservation(reused).anchors())
-                .containsExactlyElementsOf(gone(reused).anchors());
+        assertThat(memberBody(fixture.reviewId()))
+                .contains("\"snapshotId\":null")
+                .doesNotContain(LABEL);
+        assertThat(memberResult(fixture).path("anchors")).isEqualTo(wire(gone(fixture), null));
+        assertThat(portObservation(fixture).anchors())
+                .containsExactlyElementsOf(gone(fixture).anchors());
     }
 
     /** An anchor needs its version's number: one that names a version that the workspace does not store is dropped. */
@@ -344,29 +346,17 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
         UUID result = teams.resultWithEvidence(scenario, team, item, unknown, SECOND, evidence);
         UUID review = reviewOf(result);
         close(review, SECOND);
-        pair(review, result, "JUDGED");
+        pair(review);
         completeCustody(review, result, true);
-        pair(secondReview, result, "REUSED");
-        completeCustody(secondReview, result, true);
 
-        var row = memberResult(new AnchoredObservation(result, secondReview, List.of(), 0));
+        var row = memberResult(new AnchoredObservation(result, review, List.of(), 0));
         assertThat(row.path("summary").asString())
                 .as("the sources may be used, so only the number drops the anchor")
                 .isEqualTo("Recorded result");
         assertThat(row.path("anchors")).isEqualTo(json.createArrayNode());
     }
 
-    /** An anchored observation that the second review reuses, as the member route first reads it. */
-    private AnchoredObservation reusedBySecondReview() {
-        var fixture = anchoredObservation(true);
-        pair(secondReview, fixture.resultId(), "REUSED");
-        completeCustody(secondReview, fixture.resultId(), true);
-        var reused =
-                new AnchoredObservation(fixture.resultId(), secondReview, fixture.anchors(), fixture.versionNumber());
-        assertThat(memberResult(reused).path("anchors")).isEqualTo(wire(reused, LABEL));
-        return reused;
-    }
-
+    /** A review as the member route first reads it. */
     private String memberBody(UUID review) {
         return Objects.requireNonNull(results(a, review)
                 .expectStatus()
@@ -407,7 +397,7 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
     /** The port that a host reads through (H1d), with the route's guard and answers. */
     @Test
     void shouldReadTheSameGuardedPageThroughThePortAndAnswerAnUnreadableReviewAsUnknown() {
-        pair(secondReview, second, "JUDGED");
+        pair(secondReview);
 
         var page = observations.read(id(), secondReview, a, null, 3).orElseThrow();
         assertThat(page.reviewId()).isEqualTo(secondReview);
@@ -439,7 +429,7 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldShowObservationsAndComparisonsToWorkspaceAdministratorsOnlyAsTeamMembers() {
-        pair(secondReview, second, "JUDGED");
+        pair(secondReview);
 
         for (var role : List.of(WorkspaceRole.OWNER, WorkspaceRole.ADMIN)) {
             long staff = account(role);
@@ -466,7 +456,7 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
                 teams.resultWithProblem(scenario, "TEAM", team, "SUBMITTED_VERSION", item, v2.toString(), a, SECOND);
         UUID review = reviewOf(observed);
         close(review, SECOND);
-        pair(review, observed, "JUDGED");
+        pair(review);
         feedback(observed, "DELIVERED", null);
         feedback(observed, "REJECTED", null);
         feedback(observed, "WITHHELD", "COMPOSER_WITHHELD");
@@ -481,14 +471,6 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
         assertThat(counts.path("delivered").asInt()).isOne();
         assertThat(counts.path("rejected").asInt()).isZero();
         assertThat(counts.path("withheld").asInt()).isZero();
-    }
-
-    @Test
-    void shouldListAReusedObservationWithTheReviewThatReusedIt() {
-        // The later review reuses version 1's observation for its pair instead of recording its own.
-        pair(secondReview, first, "REUSED");
-
-        assertThat(ids(results(a, secondReview).expectStatus().isOk())).containsExactly(first.toString());
     }
 
     private enum ReviewRead {
@@ -512,7 +494,7 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest
     @EnumSource(ReviewRead.class)
     void shouldLeaveReviewRowsUnchangedWhenReading(ReviewRead route) {
-        pair(secondReview, second, "JUDGED");
+        pair(secondReview);
         long staff = account(WorkspaceRole.ADMIN);
         join(staff, JOINED);
         for (long reader : List.of(a, staff)) {
@@ -558,7 +540,7 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
             value = ReviewRead.class,
             names = {"TEAM_RESULTS", "TEAM_COMPARE", "TEAM_HISTORY", "TEAM_DETAIL", "TEAM_COVERAGE"})
     void shouldAnswerAsUnknownWhileTeamMentoringIsOffAndReadTheSameOnceItIsBackOn(ReviewRead route) {
-        pair(secondReview, second, "JUDGED");
+        pair(secondReview);
         var path = memberPath(route, team, secondReview);
         var shown = okBody(path);
         var before = reviewReadState();
@@ -622,7 +604,7 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldAnswerGoneOnceTheReviewedVersionEnded() {
-        pair(secondReview, second, "JUDGED");
+        pair(secondReview);
         jdbc.update("UPDATE team_item_version SET state = 'WITHDRAWN', title = NULL WHERE id = ?", v2);
 
         var body = results(a, secondReview)
@@ -636,7 +618,7 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldCompareAReviewWithItsBaselineProblemByProblem() {
-        pair(secondReview, second, "JUDGED");
+        pair(secondReview);
         var comparison = compare(a, secondReview);
 
         assertThat(comparison.path("reviewId").asString()).isEqualTo(secondReview.toString());
@@ -656,7 +638,7 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
     /** Releases before the comparison across methods linked no results of two methods: nothing says how they compare. */
     @Test
     void shouldReadNotComparableWhenNoRowLinksStoredResultsOfTwoMethods() {
-        pair(secondReview, second, "JUDGED");
+        pair(secondReview);
         otherModel(secondReview);
         jdbc.update("DELETE FROM problem_lineage WHERE result_id = ?", second);
 
@@ -668,7 +650,7 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldCompareReviewsOfTwoMethodsWhenARowLinksTheirResults() {
-        pair(secondReview, second, "JUDGED");
+        pair(secondReview);
         otherModel(secondReview);
 
         var comparison = compare(a, secondReview);
@@ -689,7 +671,7 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldDistinguishProofOfRemovalAfterAMethodChange() {
-        pair(secondReview, second, "JUDGED");
+        pair(secondReview);
         jdbc.update("UPDATE problem_lineage SET comparison = 'ABSENT', problem_id = NULL WHERE result_id = ?", second);
         assertThat(compare(a, secondReview)
                         .path("problems")
@@ -708,7 +690,7 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldDistinguishProofOfRemovalAfterAChangedQuestion(@Autowired PracticeVersionService versions) {
-        pair(secondReview, second, "JUDGED");
+        pair(secondReview);
         var practice = scenario.practice();
         var original = practice.getCurrentVersion();
         var changed = versions.append(
@@ -755,7 +737,7 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldAnswerAnOutsiderAsUnknown() {
-        pair(secondReview, second, "JUDGED");
+        pair(secondReview);
         assertThat(notFound(compareRequest(c, secondReview)))
                 .as("C is no member of the team")
                 .isEqualTo(notFound(compareRequest(c, UUID.randomUUID())));
@@ -780,7 +762,7 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldReadNotComparableOnceTheReviewedVersionEnded() {
-        pair(secondReview, second, "JUDGED");
+        pair(secondReview);
         jdbc.update("UPDATE team_item_version SET state = 'WITHDRAWN', title = NULL WHERE id = ?", v2);
 
         assertNotComparable(compare(a, secondReview));
@@ -789,7 +771,7 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
     /** A member of both workspaces asks in the other one, with this workspace's ids. */
     @Test
     void shouldAnswerAReviewOfAnotherWorkspaceAsUnknown() {
-        pair(secondReview, second, "JUDGED");
+        pair(secondReview);
         var other = data.scenario().workspace();
         teams.teamMentoring(other, true);
         memberships.createMembership(other, a, WorkspaceRole.MEMBER);
@@ -801,7 +783,7 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldRefuseACursorThatNamesNoTimeOfTheObservations() {
-        pair(secondReview, second, "JUDGED");
+        pair(secondReview);
         var cursor = Base64.getUrlEncoder()
                 .withoutPadding()
                 .encodeToString(("+999999999-01-01T00:00:00Z|" + UUID.randomUUID()).getBytes(StandardCharsets.UTF_8));
@@ -822,7 +804,7 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
     /** The W6 test (REVIEWS-CONTRACT § Withdrawal): the state comes from the version, never from missing rows. */
     @Test
     void shouldReadNotComparableOnceTheBaselineVersionEndedAlsoAfterTheJobDeletedItsResults() {
-        pair(secondReview, second, "JUDGED");
+        pair(secondReview);
         assertThat(compare(a, secondReview).path("comparison").asString()).isEqualTo("COMPARABLE");
         jdbc.update("UPDATE team_item_version SET state = 'WITHDRAWN', title = NULL WHERE id = ?", v1);
         assertNotComparable(compare(a, firstReview));
@@ -859,7 +841,7 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
         UUID result = teams.resultWithEvidence(scenario, team, item, version, SECOND, evidence);
         UUID review = reviewOf(result);
         close(review, SECOND);
-        pair(review, result, "JUDGED");
+        pair(review);
         completeCustody(review, result, completeCustody);
         return new AnchoredObservation(
                 result,
@@ -1064,10 +1046,9 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
                 a);
     }
 
-    /** The observation that the review's one pair holds, as admission or reuse records it. */
-    private void pair(UUID review, UUID result, String state) {
-        assertThat(jdbc.update(
-                        "UPDATE review_item SET result_id = ?, state = ? WHERE review_id = ?", result, state, review))
+    /** The observation that the review's one pair holds, as admission records it. */
+    private void pair(UUID review) {
+        assertThat(jdbc.update("UPDATE review_item SET state = 'JUDGED' WHERE review_id = ?", review))
                 .isOne();
     }
 

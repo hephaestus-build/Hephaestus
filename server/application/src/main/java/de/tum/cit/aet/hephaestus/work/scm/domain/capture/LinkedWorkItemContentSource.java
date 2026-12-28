@@ -55,7 +55,7 @@ import tools.jackson.databind.node.ObjectNode;
 public class LinkedWorkItemContentSource {
 
     /** Number references cannot prove that all linked work was found, so this source always states it. */
-    public static final String NOT_PROVEN_COMPLETE = "LINKED_WORK_NOT_PROVEN_COMPLETE";
+    public static final String NOT_PROVEN_COMPLETE = SourceCaptureState.Available.LINKED_WORK_NOT_PROVEN_COMPLETE;
 
     public static final SourceKind KIND = new SourceKind("scm.linked-work-items");
 
@@ -139,11 +139,11 @@ public class LinkedWorkItemContentSource {
 
             // The provider's closing candidates before what the text mentions: a link made in the
             // provider's UI matches no `#N`.
-            Map<Integer, Issue> closing = new LinkedHashMap<>();
+            Map<IssueKey, Issue> closing = new LinkedHashMap<>();
             if (pullRequest != null) {
                 List<Issue> closingIssues = pullRequestRepository.findClosingIssuesById(pullRequest.getId());
                 for (Issue issue : closingIssues) {
-                    closing.put(issue.getNumber(), issue);
+                    closing.put(key(issue), issue);
                 }
             }
             // An event review reads references from the words its occasion retained. The linked issues themselves are
@@ -154,11 +154,12 @@ public class LinkedWorkItemContentSource {
             if (occasion != null
                     && !Objects.equals(
                             occasion.linkedContextVersion(),
-                            currentClosingMaterialVersion(m.head(), title, body, List.copyOf(closing.values()))
+                            currentClosingMaterialVersion(
+                                            repositoryId, m.head(), title, body, List.copyOf(closing.values()))
                                     .map(ItemVersion::value)
                                     .orElse(null)))
                 return CaptureContribution.unavailable(selectedKinds, SourceAbsenceReason.REVIEW_VERSION_UNAVAILABLE);
-            Set<Integer> numbers = new LinkedHashSet<>(closing.keySet());
+            Set<Integer> numbers = new LinkedHashSet<>();
             var references = new IssueReferences(capture);
             collect(NUMBER_REF, title, numbers);
             String visibleBody = body == null
@@ -183,37 +184,38 @@ public class LinkedWorkItemContentSource {
             ArrayNode items = objectMapper.createArrayNode();
             List<Integer> unresolved = new ArrayList<>();
             Map<String, byte[]> files = new LinkedHashMap<>();
-            List<Issue> linked = new ArrayList<>();
+            Map<IssueKey, Issue> linked = new LinkedHashMap<>(closing);
             for (int number : numbers) {
-                Optional<Issue> resolved = closing.containsKey(number)
-                        ? Optional.of(closing.get(number))
-                        : issueRepository.findByRepositoryIdAndNumber(repositoryId, number);
+                var key = new IssueKey(repositoryId, number);
+                if (linked.containsKey(key)) continue;
+                var resolved = issueRepository.findByRepositoryIdAndNumber(repositoryId, number);
                 if (resolved.isEmpty()) {
                     // Found, and pointing at an issue this repository does not mirror: another
                     // repository or an external tracker.
                     unresolved.add(number);
                     continue;
                 }
-                linked.add(resolved.get());
+                linked.put(key, resolved.get());
             }
-            var contributor = consent.contributorsFor(linked.stream()
+            var contributor = consent.contributorsFor(linked.values().stream()
                     .map(Issue::getAuthor)
                     .filter(Objects::nonNull)
                     .toList());
             boolean wordsLeftOut = false;
-            for (Issue issue : linked) {
+            for (var entry : linked.entrySet()) {
+                var issue = entry.getValue();
                 if (CapturedReferences.recording()) {
                     CapturedReferences.include(Kind.LINKED_ISSUE, issue.getId());
                     CapturedReferences.repository(issue.requireRepository().getId());
                 }
-                int number = issue.getNumber();
                 // A linked issue's author is no subject of this review: their refusal leaves out its text only.
                 boolean leftOut = issue.getAuthor() != null && !consent.admits(contributor.apply(issue.getAuthor()));
                 wordsLeftOut |= leftOut;
-                items.add(toItem(issue, closing.containsKey(number) ? "closesOnMerge" : "mentions", leftOut));
-                files.put(
-                        ITEMS_PREFIX + number + ".md",
-                        leftOut ? LeftOutWords.MARKER.getBytes(StandardCharsets.UTF_8) : asText(issue));
+                String path = path(entry.getKey(), repositoryId);
+                var item = toItem(issue, closing.containsKey(entry.getKey()) ? "closesOnMerge" : "mentions", leftOut);
+                item.put("path", path);
+                items.add(item);
+                files.put(path, leftOut ? LeftOutWords.MARKER.getBytes(StandardCharsets.UTF_8) : asText(issue));
             }
 
             ObjectNode root = objectMapper.createObjectNode();
@@ -267,12 +269,20 @@ public class LinkedWorkItemContentSource {
     public static Optional<ItemVersion> currentClosingMaterialVersion(
             PullRequest pullRequest, List<Issue> closingIssues) {
         return currentClosingMaterialVersion(
-                pullRequest.getHeadRefOid(), pullRequest.getTitle(), pullRequest.getBody(), closingIssues);
+                pullRequest.requireRepository().getId(),
+                pullRequest.getHeadRefOid(),
+                pullRequest.getTitle(),
+                pullRequest.getBody(),
+                closingIssues);
     }
 
     /** The same context from a pull request's stored head, title and description, without its entity. */
     public static Optional<ItemVersion> currentClosingMaterialVersion(
-            @Nullable String head, @Nullable String title, @Nullable String body, List<Issue> closingIssues) {
+            long repositoryId,
+            @Nullable String head,
+            @Nullable String title,
+            @Nullable String body,
+            List<Issue> closingIssues) {
         if (closingIssues.isEmpty() || closingIssues.stream().anyMatch(issue -> issue.getDeletedAt() != null)) {
             return Optional.empty();
         }
@@ -280,11 +290,29 @@ public class LinkedWorkItemContentSource {
         parts.add(head);
         parts.add(title);
         parts.add(body);
-        closingIssues.stream().sorted(Comparator.comparingInt(Issue::getNumber)).forEach(issue -> {
-            parts.add(String.valueOf(issue.getNumber()));
-            parts.add(text(issue));
-        });
+        closingIssues.stream()
+                .sorted(Comparator.comparingLong((Issue issue) -> key(issue).repositoryId())
+                        .thenComparingInt(Issue::getNumber))
+                .forEach(issue -> {
+                    long linkedRepository = key(issue).repositoryId();
+                    parts.add(
+                            linkedRepository == repositoryId
+                                    ? Integer.toString(issue.getNumber())
+                                    : linkedRepository + "#" + issue.getNumber());
+                    parts.add(text(issue));
+                });
         return Optional.of(ScmVersion.ofContentDigest(parts.toArray(String[]::new)));
+    }
+
+    private record IssueKey(long repositoryId, int number) {}
+
+    private static IssueKey key(Issue issue) {
+        return new IssueKey(issue.requireRepository().getId(), issue.getNumber());
+    }
+
+    private static String path(IssueKey issue, long repositoryId) {
+        String prefix = issue.repositoryId() == repositoryId ? "" : issue.repositoryId() + "-";
+        return ITEMS_PREFIX + prefix + issue.number() + ".md";
     }
 
     public static byte[] asText(Issue issue) {
@@ -292,7 +320,7 @@ public class LinkedWorkItemContentSource {
     }
 
     public static Optional<Boolean> capturedClosingMaterialMatches(
-            List<SourceCapture> sources, List<Issue> closingIssues) {
+            List<SourceCapture> sources, long repositoryId, List<Issue> closingIssues) {
         var capture = sources.stream()
                 .filter(source -> KIND.equals(source.kind()) && source.state() instanceof SourceCaptureState.Available)
                 .findFirst()
@@ -301,7 +329,7 @@ public class LinkedWorkItemContentSource {
                 || closingIssues.isEmpty()
                 || closingIssues.stream().anyMatch(issue -> issue.getDeletedAt() != null)) return Optional.empty();
         for (Issue issue : closingIssues) {
-            String path = ITEMS_PREFIX + issue.getNumber() + ".md";
+            String path = path(key(issue), repositoryId);
             var file = capture.files().stream()
                     .filter(candidate -> path.equals(candidate.path()))
                     .findFirst()

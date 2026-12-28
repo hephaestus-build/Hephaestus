@@ -25,7 +25,6 @@ import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasis;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasisRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -60,7 +59,6 @@ class ReviewCompositionContinuationTest extends BaseUnitTest {
                 files,
                 receipts,
                 new JsonMapper(),
-                mock(ReviewAssignmentStore.class),
                 mock(FeedbackRepair.class),
                 mock(AgentCapacityProperties.class),
                 mock(AgentRuns.class),
@@ -101,7 +99,6 @@ class ReviewCompositionContinuationTest extends BaseUnitTest {
                 files,
                 receipts,
                 new JsonMapper(),
-                mock(ReviewAssignmentStore.class),
                 mock(FeedbackRepair.class),
                 mock(AgentCapacityProperties.class),
                 mock(AgentRuns.class),
@@ -142,7 +139,6 @@ class ReviewCompositionContinuationTest extends BaseUnitTest {
                 mock(JobEvidenceFiles.class),
                 receipts,
                 new JsonMapper(),
-                mock(ReviewAssignmentStore.class),
                 mock(FeedbackRepair.class),
                 mock(AgentCapacityProperties.class),
                 mock(AgentRuns.class),
@@ -184,7 +180,6 @@ class ReviewCompositionContinuationTest extends BaseUnitTest {
                 mock(JobEvidenceFiles.class),
                 receipts,
                 new JsonMapper(),
-                mock(ReviewAssignmentStore.class),
                 mock(FeedbackRepair.class),
                 mock(AgentCapacityProperties.class),
                 mock(AgentRuns.class),
@@ -223,7 +218,6 @@ class ReviewCompositionContinuationTest extends BaseUnitTest {
                 mock(JobEvidenceFiles.class),
                 receipts,
                 new JsonMapper(),
-                mock(ReviewAssignmentStore.class),
                 mock(FeedbackRepair.class),
                 mock(AgentCapacityProperties.class),
                 mock(AgentRuns.class),
@@ -278,7 +272,6 @@ class ReviewCompositionContinuationTest extends BaseUnitTest {
                 mock(JobEvidenceFiles.class),
                 receipts,
                 mapper,
-                mock(ReviewAssignmentStore.class),
                 mock(FeedbackRepair.class),
                 mock(AgentCapacityProperties.class),
                 mock(AgentRuns.class),
