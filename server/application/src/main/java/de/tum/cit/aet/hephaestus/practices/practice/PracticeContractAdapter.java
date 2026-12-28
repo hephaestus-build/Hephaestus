@@ -54,7 +54,7 @@ class PracticeContractAdapter implements Practices, PracticeVersions {
     public Map<Long, VersionFacts> versions(long workspaceId, Set<Long> versionIds) {
         if (versionIds.isEmpty()) return Map.of();
         return inOrder(
-                versions.findWithCurrentMeaning(workspaceId, versionIds),
+                practices.versionsWithDraftsAndCurrentMeaning(workspaceId, versionIds),
                 row -> facts(row.practice(), row.version(), row.currentMeaningKey()),
                 VersionFacts::id);
     }
