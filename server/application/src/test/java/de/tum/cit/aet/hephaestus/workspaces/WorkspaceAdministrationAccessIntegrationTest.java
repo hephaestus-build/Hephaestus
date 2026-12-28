@@ -11,6 +11,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpMethod;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 @WithMentorUser
@@ -18,6 +19,9 @@ class WorkspaceAdministrationAccessIntegrationTest extends AbstractWorkspaceInte
 
     @Autowired
     private WebTestClient client;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     private Workspace memberWorkspace;
     private Workspace adminWorkspace;
@@ -98,7 +102,7 @@ class WorkspaceAdministrationAccessIntegrationTest extends AbstractWorkspaceInte
                 .exchange().expectStatus().isOk().expectBody()
                 .jsonPath("$.content.length()").isEqualTo(1);
 
-        Long id = fixtureJdbc.queryForObject(
+        Long id = jdbc.queryForObject(
                 "SELECT id FROM config_audit_event WHERE workspace_id = ? AND entity_type = 'WORKSPACE_NAME'",
                 Long.class,
                 adminWorkspace.getId());
