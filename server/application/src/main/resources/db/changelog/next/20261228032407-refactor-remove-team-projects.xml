@@ -818,28 +818,9 @@ CREATE FUNCTION public.for_a_board(document jsonb) RETURNS jsonb LANGUAGE sql IM
             '{definition,reads,sources}',
             jsonb_path_query_array(d, '$.definition.reads.sources[*] ? (@.source != "team.work.supporting")'))
         ELSE d END
-    FROM (SELECT regexp_replace(
-        replace(replace(replace(replace(document::text,
-            'team.work.elements', 'design.work.elements'), 'team.board', 'design.board'),
-            '@hephaestus/practice-scripts/team', '@hephaestus/practice-scripts/board'), 'kits/team', 'kits/board'),
-        'import([[:space:]]*\{[[:space:]]*)team([[:space:]]*\})', 'import\1board as team\2', 'g')::jsonb AS d) renamed
+    FROM (SELECT replace(replace(document::text, 'team.work.elements', 'design.work.elements'),
+        'team.board', 'design.board')::jsonb AS d) renamed
 $$;
--- Keep each workflow version and its references. The digest covers the new file bytes in path order.
-ALTER TABLE public.workflow_version DISABLE TRIGGER workflow_version_immutable;
-WITH renamed AS (
-    SELECT id, public.for_a_board(files) AS files FROM public.workflow_version
-    WHERE files::text LIKE '%team.board%' OR files::text LIKE '%team.work.elements%'
-       OR files::text LIKE '%@hephaestus/practice-scripts/team%' OR files::text LIKE '%kits/team%'
-), measured AS (
-    SELECT id, files, encode(sha256(convert_to((
-        SELECT string_agg(octet_length(key)::text || ':' || key || octet_length(value)::text || ':' || value,
-            '' ORDER BY key COLLATE "C")
-        FROM jsonb_each_text(files)
-    ), 'UTF8')), 'hex') AS digest
-    FROM renamed
-)
-UPDATE public.workflow_version w SET files = m.files, digest = m.digest FROM measured m WHERE w.id = m.id;
-ALTER TABLE public.workflow_version ENABLE TRIGGER workflow_version_immutable;
 ALTER TABLE public.practice DISABLE TRIGGER practice_identity_immutable;
 ALTER TABLE public.practice_version DISABLE TRIGGER practice_version_immutable;
 UPDATE public.practice_version v SET definition = public.for_a_board(v.definition)

@@ -1065,7 +1065,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         var path = other.repository().getNameWithOwner();
         jdbc.update("UPDATE issue SET body=? WHERE id=?", "Closes " + path + "#12", pullRef.sourceId());
         var kind = LinkedWorkItemContentSource.KIND;
-        var request = new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(kind), "3.2.0", 3);
+        var request = new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(kind), "3.3.0", 3);
         var capture = sources.capture(sources.pin(pullRef, null), request);
         assertThat(capture.stateFor(kind, Instant.EPOCH))
                 .isInstanceOfSatisfying(

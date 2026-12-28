@@ -209,23 +209,21 @@ BEGIN
             'content_sha256', repeat('b', 64), 'normalizer_id', 'figma', 'normalizer_version', 1, 'extent', 'WHOLE_PAGE'));
     END LOOP;
     IF teams AND to_regclass('public.calibration_capture') IS NOT NULL THEN
-        PERFORM pg_temp.put('workflow_version', base || jsonb_build_object('id', 979801, 'workflow_key', 'board-check',
-            'version', 1, 'digest', repeat('a',64), 'files',
-            jsonb_build_object('workflow.json', '{"format":"hephaestus.workflow/1","name":"Board check","runsTogether":false,"steps":[{"name":"read","kind":"READ","label":"Read the board"},{"name":"check","kind":"AGENT","label":"Check the practice"}],"practices":{"board-check":{"itemKind":"team.board","modelPurposes":["review-agent"]}}}',
-                'workflow.ts', $workflow$import { defineWorkflow } from "@hephaestus/practice-scripts";
-import { team } from "@hephaestus/practice-scripts/team";
-export default defineWorkflow(async (ctx) => {
-    await ctx.each(ctx.assignments, async (assignment) => {
-        await ctx.read("read", assignment, async (from) => (await team(from).elements()).length);
-        await ctx.review("check", assignment);
-    });
-});$workflow$)));
-        UPDATE public.practice_version SET workflow_version_id = 979801, workflow_practice_key = 'board-check'
-            WHERE id = 979801;
+        UPDATE public.practice_version SET definition = jsonb_set(definition, '{script}', to_jsonb(
+            'import { team } from "@hephaestus/practice-scripts/team"; export default team;'::text)) WHERE id = 979801;
         PERFORM pg_temp.put('practice_version', base || jsonb_build_object(
             'id', 979811, 'practice_id', 979801, 'number', 2, 'meaning_key', 979811,
-            'definition', format(board, 'Board draft', 'team.work.elements', '')::jsonb,
-            'workflow_version_id', 979801, 'workflow_practice_key', 'board-check'));
+            'definition', format(board, 'Board draft', 'team.work.elements', '')::jsonb));
+        UPDATE public.practice_version SET definition = jsonb_set(definition, '{script}', to_jsonb(
+            'export default {};'::text)) WHERE id = 979802;
+        UPDATE public.practice p SET catalog_slug = CASE p.id WHEN 979801 THEN 'old-board-check'
+            ELSE 'states-how-to-verify-the-change' END,
+            catalog_base = jsonb_build_object('kind', p.kind, 'definition',
+                CASE p.id WHEN 979801 THEN jsonb_set(v.definition, '{script}', 'null') ELSE v.definition END)
+            FROM public.practice_version v WHERE p.id IN (979801, 979802) AND v.id = p.current_version_id;
+        INSERT INTO public.catalog_entry (entry_type, slug, kind, definition, base)
+            SELECT 'PRACTICE', catalog_slug, kind, catalog_base - 'kind', catalog_base
+            FROM public.practice WHERE id IN (979801, 979802);
         PERFORM pg_temp.put('item', base || '{"id":979807,"kind":"scm.issue","source_id":7}');
         FOR seeded IN SELECT * FROM (VALUES
             (701, 979801, 'team.board', pg_temp.key(6)::text, 'Upload note'),

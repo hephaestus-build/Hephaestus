@@ -34,7 +34,8 @@ class TeamProjectsRemovalMigrationTest {
     @ValueSource(strings = {"baseline", "before"})
     void shouldDeleteWhatTheTeamsStoredAndKeepEverythingElse(String release) throws Exception {
         var owner = PostgreSQLTestContainer.createDatabase("team_projects_" + release);
-        if (release.equals("before")) PracticeMigrationFixture.upgradeBefore(owner, "prod", CHANGELOG);
+        if (release.equals("before"))
+            PracticeMigrationFixture.upgradeBefore(owner, "prod", "-feat-convert-practice-scripts.xml");
         else
             update(owner, liquibase -> liquibase.update("1.0.0-baseline", new Contexts("prod"), new LabelExpression()));
         PracticeMigrationFixture.execute(owner, script("seed"));
@@ -52,17 +53,37 @@ class TeamProjectsRemovalMigrationTest {
         // The baseline has no such record and no captured board.
         if (release.equals("baseline")) return;
         assertThat(PracticeMigrationFixture.column(owner, """
-                SELECT concat_ws(' ', p.kind, v.number, v.definition #>> '{reads,contract}',
-                    v.definition #>> '{reads,sources,0,source}', w.digest)
+                SELECT concat_ws(' ', p.kind, p.state, v.number, v.definition #>> '{reads,contract}',
+                    v.definition #>> '{reads,sources,0,source}')
                 FROM practice p JOIN practice_version v ON v.practice_id = p.id AND v.workspace_id = p.workspace_id
-                JOIN workflow_version w ON w.id = v.workflow_version_id AND w.workspace_id = v.workspace_id
                 WHERE p.workspace_id = 979800 AND p.id = 979801 ORDER BY v.number
                 """))
                 .containsExactly(
-                        "design.board 1 3.3.0 design.work.elements cc4cd92882cbfcd2cb46e6073133b3d92b079ac39ec811cc46a140d4a6d72593",
-                        "design.board 2 3.3.0 design.work.elements cc4cd92882cbfcd2cb46e6073133b3d92b079ac39ec811cc46a140d4a6d72593");
+                        "design.board STOPPED 1 3.3.0 design.work.elements",
+                        "design.board STOPPED 2 3.3.0 design.work.elements");
         assertThat(PracticeMigrationFixture.column(owner, """
-                SELECT id FROM workflow_version WHERE workspace_id = 979800 AND files::text LIKE '%team.board%'
+                SELECT v.definition->>'script' FROM practice p JOIN practice_version v ON v.id = p.current_version_id
+                WHERE p.id = 979801 AND p.state = 'STOPPED' AND v.workflow_version_id IS NULL
+                """))
+                .containsExactly("import { team } from \"@hephaestus/practice-scripts/team\"; export default team;");
+        assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT w.workflow_key FROM practice p JOIN practice_version v ON v.id = p.current_version_id
+                JOIN workflow_version w ON w.id = v.workflow_version_id AND w.workspace_id = v.workspace_id
+                JOIN catalog_entry e ON e.slug = p.catalog_slug AND e.entry_type = 'PRACTICE'
+                WHERE p.id = 979802 AND p.state = 'ACTIVE' AND v.definition->>'script' IS NULL
+                    AND w.files = p.catalog_base#>'{workflow,files}'
+                    AND w.files = e.definition#>'{workflow,files}' AND w.files = e.base#>'{workflow,files}'
+                """)).containsExactly("states-how-to-verify-the-change");
+        assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT row_name FROM (
+                    SELECT 'workflow_version ' || id AS row_name, files::text AS content FROM workflow_version
+                    UNION ALL SELECT 'practice_version ' || v.id, CASE WHEN p.state = 'STOPPED'
+                        THEN (v.definition - 'script')::text ELSE v.definition::text END
+                    FROM practice_version v JOIN practice p ON p.id = v.practice_id AND p.workspace_id = v.workspace_id
+                    UNION ALL SELECT 'catalog_base ' || id, catalog_base::text FROM practice
+                    UNION ALL SELECT 'catalog_entry ' || slug, concat_ws(' ', kind, definition, base) FROM catalog_entry
+                ) stored WHERE content ~ 'team[.]board|team[.]work[.]elements|kits/team|practice-scripts/team'
+                ORDER BY row_name
                 """)).isEmpty();
         assertThat(PracticeMigrationFixture.column(owner, """
                 SELECT concat_ws(' ', c.note, f.path)
