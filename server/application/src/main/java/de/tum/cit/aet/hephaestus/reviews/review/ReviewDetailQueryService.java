@@ -30,6 +30,7 @@ public class ReviewDetailQueryService {
     private final ReviewLiveQueryService live;
     private final ReviewSummaryQueryService summaries;
     private final ReviewRuntimeQuery runtime;
+    private final ReviewReferences references;
     private final ReviewIssueNotes issues;
 
     public ReviewDetailDTO detailForRequester(long ws, UUID id, long accountId) {
@@ -74,6 +75,7 @@ public class ReviewDetailQueryService {
                 s.completedAt(),
                 s.sealedAt(),
                 s.startedBy(),
+                references.requester(review),
                 s.batchId(),
                 s.orderedAt(),
                 s.stopReason(),

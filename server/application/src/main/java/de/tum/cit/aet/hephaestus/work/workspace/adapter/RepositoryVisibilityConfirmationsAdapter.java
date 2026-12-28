@@ -22,17 +22,6 @@ class RepositoryVisibilityConfirmationsAdapter implements RepositoryVisibilityCo
     private final OwnerScope owners;
     private final PublicRepositoryVisibility visibility;
 
-    /**
-     * The monitor is found by the repository's provider-stable id, so a rename on the provider keeps its confirmation. A
-     * workspace has one active SCM connection, so the id names one repository; the monitor records no provider of its own.
-     */
-    @Override
-    public boolean confirmedPublic(long workspaceId, long nativeId) {
-        return monitors.findOneByWorkspaceIdAndNativeId(workspaceId, nativeId)
-                .map(monitor -> monitors.confirmedPublic(workspaceId, monitor.getId(), visibility.maxAgeSeconds()))
-                .orElse(false);
-    }
-
     @Override
     public List<AvailableMonitor> availableMonitors(long workspaceId) {
         return monitors.findAvailable(workspaceId, visibility.maxAgeSeconds()).stream()

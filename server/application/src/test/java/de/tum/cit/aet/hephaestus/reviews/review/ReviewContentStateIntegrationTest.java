@@ -124,19 +124,32 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldNotLetAnAdministratorCancelABoardReview() {
-        var active = data.activeReview(scm, developer, ReviewStatus.QUEUED, Instant.now(), developer);
-        rows.asBoardReview(active.getId());
+    void shouldNameThePersonWhoAskedForABoardReview() {
+        var review = data.activeReview(scm, developer, ReviewStatus.QUEUED, Instant.now(), developer);
+        rows.asBoardReview(review.getId());
 
-        cancel(active.getId()).expectStatus().isNotFound().expectBody(Void.class);
+        var detail = body("/practices/reviews/" + review.getId());
 
-        assertThat(jdbc.sql("SELECT cancel_requested FROM review WHERE id = :id")
-                        .param("id", active.getId())
-                        .query(Boolean.class)
-                        .single())
-                .isFalse();
-        var twin = data.activeReview(scm, developer, ReviewStatus.QUEUED, Instant.now(), developer);
-        cancel(twin.getId()).expectStatus().is2xxSuccessful().expectBody(Void.class);
+        assertHidden(detail);
+        assertThat(detail.path("requestedBy").path("id").asString()).isEqualTo(String.valueOf(developer));
+    }
+
+    @Test
+    void shouldLetAnAdministratorCancelABoardReview() {
+        var hidden = data.activeReview(scm, developer, ReviewStatus.QUEUED, Instant.now(), developer);
+        rows.asBoardReview(hidden.getId());
+
+        cancel(hidden.getId())
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.id")
+                .isEqualTo(hidden.getId().toString())
+                .jsonPath("$.status")
+                .isEqualTo("CANCELLED")
+                .jsonPath("$.contentState")
+                .isEqualTo("HIDDEN");
+        cancel(UUID.randomUUID()).expectStatus().isNotFound().expectBody(Void.class);
     }
 
     /** A hidden review's job takes no place in the queue's head (ADR 0125 decision 14). */

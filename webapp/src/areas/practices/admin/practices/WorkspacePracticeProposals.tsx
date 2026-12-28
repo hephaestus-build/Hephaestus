@@ -51,7 +51,7 @@ export interface WorkspacePracticeProposalsProps {
 	definitionOptions?: PracticeDefinitionOptions;
 	selected?: PracticeProposal;
 	versions: Readonly<Record<string, Pick<PracticeVersion, "definition" | "number"> | undefined>>;
-	/** Your own trial that gave an answer. Without one, another admin ran the trial. */
+	/** The latest trial that gave an answer. Absent when the reader cannot read its repository. */
 	result?: TrialState;
 	workflow: PanelState<WorkflowSetup>;
 	/** A proposal is being dismissed. */
@@ -89,13 +89,13 @@ function publication(draft: boolean, older: boolean) {
 
 export function TrialResult({
 	result,
-	title = "Your latest trial",
+	title = "Latest trial",
 }: {
 	result?: TrialState;
 	title?: string;
 }) {
 	if (!result) {
-		return <p>Trial complete. Another admin ran it, so you cannot see the outcome.</p>;
+		return <p>Trial complete. You need access to the repository to see the outcome.</p>;
 	}
 	if (result.status === "loading") {
 		return <Skeleton className="h-5 w-48" />;
@@ -130,7 +130,7 @@ export function TrialResult({
 	);
 }
 
-/** Compare a saved practice with the active version. A trial result belongs to the admin who ran it. */
+/** Compare a saved practice with the active version. */
 export function WorkspacePracticeProposals({
 	definitionOptions,
 	state,

@@ -25,8 +25,8 @@ public record ReviewFeedbackDetailDTO(
 
         @Schema(
                 requiredMode = Schema.RequiredMode.REQUIRED,
-                description = "The developer of feedback on the work, which names them as the work does. Null for"
-                        + " feedback on a practice page or in a conversation (ADR 0125)")
+                description = "The developer whom the feedback is for. Null for feedback in a conversation, and for a"
+                        + " developer who is no longer a member")
         @Nullable
         ReviewPersonDTO person,
 
