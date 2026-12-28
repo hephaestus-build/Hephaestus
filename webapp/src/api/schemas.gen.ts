@@ -19236,23 +19236,28 @@ export const ReviewFlowSchema = {
 				$ref: "#/components/schemas/ReviewFlowStage",
 			},
 		},
-		timeouts: {
-			type: "integer",
-			format: "int64",
-		},
 		verdict: {
 			$ref: "#/components/schemas/ReviewPaceVerdict",
 		},
 	},
-	required: ["active", "holds", "pace", "stages", "timeouts", "verdict"],
+	required: ["active", "holds", "pace", "stages", "verdict"],
 } as const;
 
 export const ReviewFlowHoldSchema = {
 	type: "object",
+	description:
+		"Changes still on hold, grouped by the hour they occurred. The six counts follow the pace timeline.",
 	properties: {
 		amount: {
 			type: "integer",
 			format: "int64",
+		},
+		hourly: {
+			type: "array",
+			items: {
+				type: "integer",
+				format: "int64",
+			},
 		},
 		oldest: {
 			type: "string",
@@ -19261,12 +19266,8 @@ export const ReviewFlowHoldSchema = {
 		reason: {
 			type: "string",
 		},
-		recent: {
-			type: "integer",
-			format: "int64",
-		},
 	},
-	required: ["amount", "oldest", "reason", "recent"],
+	required: ["amount", "hourly", "oldest", "reason"],
 } as const;
 
 export const ReviewFlowHourSchema = {
@@ -19298,8 +19299,12 @@ export const ReviewFlowHourSchema = {
 			type: "string",
 			format: "date-time",
 		},
+		timeouts: {
+			type: "integer",
+			format: "int64",
+		},
 	},
-	required: ["arrived", "failed", "finished", "open", "other", "start"],
+	required: ["arrived", "failed", "finished", "open", "other", "start", "timeouts"],
 } as const;
 
 export const ReviewFlowRunSchema = {

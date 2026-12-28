@@ -5720,11 +5720,14 @@ export const zFeedbackAfterReview = z.object({
 
 export const zReviewFeedbackSort = z.enum(["NEWEST", "OLDEST"]);
 
+/**
+ * Changes still on hold, grouped by the hour they occurred. The six counts follow the pace timeline.
+ */
 export const zReviewFlowHold = z.object({
 	amount: z.int(),
+	hourly: z.array(z.int()),
 	oldest: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	reason: z.string(),
-	recent: z.int(),
 });
 
 /**
@@ -5737,6 +5740,7 @@ export const zReviewFlowHour = z.object({
 	open: z.int(),
 	other: z.int(),
 	start: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	timeouts: z.int(),
 });
 
 /**
@@ -10052,7 +10056,6 @@ export const zReviewFlow = z.object({
 	holds: z.array(zReviewFlowHold),
 	pace: z.array(zReviewFlowHour),
 	stages: z.array(zReviewFlowStage),
-	timeouts: z.int(),
 	verdict: zReviewPaceVerdict,
 });
 

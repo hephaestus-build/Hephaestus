@@ -47,10 +47,12 @@ public interface ReviewFlowQueries {
     @Query(value = """
         SELECT CASE WHEN reason IN ('MODEL_UNAVAILABLE','REVIEW_MODEL_UNBOUND') THEN 'MODEL'
                     WHEN reason='BUDGET_EXHAUSTED' THEN 'BUDGET' ELSE 'PAUSED' END AS cause,
-               count(*) AS amount,min(occurred_at) AS oldest,count(*) FILTER(WHERE occurred_at>:start) AS recent
+               count(*) AS amount,min(occurred_at) AS oldest,
+               CASE WHEN occurred_at<=:start THEN -1
+                    ELSE CAST(ceil(extract(epoch FROM (occurred_at-CAST(:start AS timestamptz)))/3600)-1 AS int) END AS slot
         FROM review_occasion WHERE workspace_id=:ws AND event_id IS NOT NULL AND state='WAITING'
           AND reason IN ('MODEL_UNAVAILABLE','REVIEW_MODEL_UNBOUND','BUDGET_EXHAUSTED','PRACTICES_DISABLED','WORKSPACE_INACTIVE')
-        GROUP BY 1 ORDER BY amount DESC, cause
+        GROUP BY 1,4
         """, nativeQuery = true)
     List<Hold> changeHolds(long ws, Instant start);
 
@@ -61,7 +63,7 @@ public interface ReviewFlowQueries {
 
         Instant getOldest();
 
-        long getRecent();
+        int getSlot();
     }
 
     @Query(value = """

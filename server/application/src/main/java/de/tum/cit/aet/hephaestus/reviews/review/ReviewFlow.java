@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQueueJob;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -19,31 +20,32 @@ import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
 record ReviewFlow(
-        List<Hour> pace,
-        List<ReviewFlowDTO.Stage> stages,
-        List<ReviewFlowDTO.Hold> holds,
-        List<Running> preview,
-        long timeouts) {
+        List<Hour> pace, List<ReviewFlowDTO.Stage> stages, List<ReviewFlowDTO.Hold> holds, List<Running> preview) {
     static ReviewFlow read(ReviewRepository repo, long ws, String teams, UUID[] ids, Instant now) {
         Instant start = now.minusSeconds(21600);
         var traffic = repo.traffic(ws, teams, start, now);
         var hours = new ArrayList<Hour>();
         long open = traffic.getLast().getPending();
-        long timeouts = 0;
         for (int i = 5; i >= 0; i--) {
             var point = traffic.get(i);
-            if (i >= 4) timeouts += point.getTimeouts();
             hours.addFirst(new Hour(
                     start.plusSeconds(i * 3600L),
                     point.getArrived(),
                     point.getFinished(),
                     point.getFailed(),
                     point.getRemoved(),
-                    open));
+                    open,
+                    point.getTimeouts()));
             open += point.getFinished() + point.getFailed() + point.getRemoved() - point.getArrived();
         }
         var holds = repo.changeHolds(ws, start).stream()
-                .map(h -> new ReviewFlowDTO.Hold(h.getCause(), h.getAmount(), h.getOldest(), h.getRecent()))
+                .collect(Collectors.groupingBy(ReviewFlowQueries.Hold::getCause))
+                .entrySet()
+                .stream()
+                .map(entry -> summarize(entry.getKey(), entry.getValue()))
+                .sorted(Comparator.comparing(ReviewFlowDTO.Hold::amount)
+                        .reversed()
+                        .thenComparing(ReviewFlowDTO.Hold::reason))
                 .toList();
         var running = repo.activeSteps(ws, ids);
         var ranges = ids.length == 0
@@ -73,7 +75,21 @@ record ReviewFlow(
                 }))
                 .limit(5)
                 .toList();
-        return new ReviewFlow(hours, stages, holds, preview, timeouts);
+        return new ReviewFlow(hours, stages, holds, preview);
+    }
+
+    private static ReviewFlowDTO.Hold summarize(String reason, List<ReviewFlowQueries.Hold> buckets) {
+        var hourly = new ArrayList<>(Collections.nCopies(6, 0L));
+        long count = 0;
+        var oldest = buckets.getFirst().getOldest();
+        for (var bucket : buckets) {
+            count += bucket.getAmount();
+            if (bucket.getOldest().isBefore(oldest)) oldest = bucket.getOldest();
+            if (bucket.getSlot() >= 0 && bucket.getSlot() < hourly.size()) {
+                hourly.set(bucket.getSlot(), bucket.getAmount());
+            }
+        }
+        return new ReviewFlowDTO.Hold(reason, count, oldest, hourly);
     }
 
     List<ReviewQueueJob> jobs() {
@@ -100,6 +116,7 @@ record ReviewFlow(
         Hour last = pace.getLast();
         Hour prior = pace.get(4);
         long finished = prior.finished() + last.finished();
+        long timeouts = prior.timeouts() + last.timeouts();
         long net = finished - prior.arrived() - last.arrived();
         Instant growing = null;
         for (int i = 5; i >= 0; i--) {
@@ -114,15 +131,14 @@ record ReviewFlow(
         if (!holds.isEmpty() || held > 0) verdict = Verdict.BLOCKED;
         else if (waiting > 0 && finished == 0 && oldest != null && !oldest.isAfter(now.minusSeconds(7200)))
             verdict = Verdict.STALLED;
-        else if (timeouts >= 3 || (waiting > 0 && growing != null && !growing.isAfter(prior.start())))
-            verdict = Verdict.FALLING_BEHIND;
+        else if (waiting > 0 && growing != null && !growing.isAfter(prior.start())) verdict = Verdict.FALLING_BEHIND;
         else if (waiting > 0 && draining) {
             verdict = Verdict.RECOVERING;
-            if (clean && finished >= 10 && last.open() > 0 && last.open() <= net * 6)
+            if (clean && timeouts < 3 && finished >= 10 && last.open() > 0 && last.open() <= net * 6)
                 estimate = Math.round(last.open() * 7200.0 / net);
         } else if (waiting == 0 && last.open() == 0 && preview.isEmpty()) verdict = Verdict.IDLE;
         else if (finished > 0 && clean && net >= 0) verdict = Verdict.KEEPING_UP;
         else verdict = Verdict.ACTIVE;
-        return new ReviewFlowDTO(verdict, pace, stages, holds, active, timeouts, growing, estimate);
+        return new ReviewFlowDTO(verdict, pace, stages, holds, active, growing, estimate);
     }
 }

@@ -41324,9 +41324,6 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ReviewFlowStage"
-        timeouts:
-          type: integer
-          format: int64
         verdict:
           $ref: "#/components/schemas/ReviewPaceVerdict"
       required:
@@ -41334,27 +41331,30 @@ components:
       - holds
       - pace
       - stages
-      - timeouts
       - verdict
     ReviewFlowHold:
       type: object
+      description: "Changes still on hold, grouped by the hour they occurred. The\
+        \ six counts follow the pace timeline."
       properties:
         amount:
           type: integer
           format: int64
+        hourly:
+          type: array
+          items:
+            type: integer
+            format: int64
         oldest:
           type: string
           format: date-time
         reason:
           type: string
-        recent:
-          type: integer
-          format: int64
       required:
       - amount
+      - hourly
       - oldest
       - reason
-      - recent
     ReviewFlowHour:
       type: object
       description: One hour. Open counts reviews at the end of the hour. Finished
@@ -41378,6 +41378,9 @@ components:
         start:
           type: string
           format: date-time
+        timeouts:
+          type: integer
+          format: int64
       required:
       - arrived
       - failed
@@ -41385,6 +41388,7 @@ components:
       - open
       - other
       - start
+      - timeouts
     ReviewFlowRun:
       type: object
       properties:

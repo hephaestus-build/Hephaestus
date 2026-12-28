@@ -9069,15 +9069,17 @@ export type ReviewFlow = {
 	holds: Array<ReviewFlowHold>;
 	pace: Array<ReviewFlowHour>;
 	stages: Array<ReviewFlowStage>;
-	timeouts: number;
 	verdict: ReviewPaceVerdict;
 };
 
+/**
+ * Changes still on hold, grouped by the hour they occurred. The six counts follow the pace timeline.
+ */
 export type ReviewFlowHold = {
 	amount: number;
+	hourly: Array<number>;
 	oldest: string;
 	reason: string;
-	recent: number;
 };
 
 /**
@@ -9090,6 +9092,7 @@ export type ReviewFlowHour = {
 	open: number;
 	other: number;
 	start: string;
+	timeouts: number;
 };
 
 export type ReviewFlowRun = {

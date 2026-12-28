@@ -23,9 +23,10 @@ class ReviewFlowTest extends BaseUnitTest {
                         finished,
                         0L,
                         removed,
-                        waiting + (6 - i) * (finished + removed - arrived)))
+                        waiting + (6 - i) * (finished + removed - arrived),
+                        i == 6 ? timeouts : 0L))
                 .toList();
-        return new ReviewFlow(pace, List.of(), List.of(), List.of(), timeouts)
+        return new ReviewFlow(pace, List.of(), List.of(), List.of())
                 .describe(NOW, NOW.minusSeconds(7200), waiting, 0, Map.of());
     }
 
@@ -44,6 +45,8 @@ class ReviewFlowTest extends BaseUnitTest {
     void suppressesAnEstimateForCancellationsFewSamplesOrRepeatedTimeouts() {
         assertThat(snapshot(2, 12, 1, 40, 0).drainSeconds()).isNull();
         assertThat(snapshot(1, 3, 0, 20, 0).drainSeconds()).isNull();
-        assertThat(snapshot(2, 12, 0, 40, 4).drainSeconds()).isNull();
+        var recovering = snapshot(2, 12, 0, 40, 4);
+        assertThat(recovering.verdict()).isEqualTo(Verdict.RECOVERING);
+        assertThat(recovering.drainSeconds()).isNull();
     }
 }
