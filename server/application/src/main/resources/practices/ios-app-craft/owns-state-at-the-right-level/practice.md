@@ -44,7 +44,7 @@ guidance:
   goingWell: Each piece of state lives at the level that owns it
   visualAlt: "Cart per view: ListView and BadgeView each create their own Cart(), so the views drift apart. Cart passed down: CartView creates Cart() once and passes the cart to both child views, so the views agree."
 ---
-Review the selected code at its pinned commit. On an ITEM review, use the captured change to prove which occurrences it introduces or materially changes. In a SCAN, read every relevant occurrence in the assigned file and use state basis. Context files support this judgment; they are not additional assigned files. Script leads are starting points, never conclusions. A sampled lead list does not narrow the standard. MET requires complete relevant reads and, in a scan, a complete read receipt for the assigned file. Do not claim to have compiled or executed code.
+Review the selected code at its pinned commit. On an ITEM review, use the captured change to prove which occurrences it introduces or materially changes. In a scan, read the whole assigned file and assess every relevant occurrence. Use context files to check the assigned file. Do not claim to have compiled or executed code.
 
 ## On a change
 Judge only the occurrences introduced or materially changed by this change. Prove introduced, worsened, or an event duty from captured evidence before returning a problem.
@@ -63,12 +63,11 @@ Judge the state declarations the selected code adds to SwiftUI views against fou
 This is a gate for a review of a change. The Applies when gate already records DOES_NOT_APPLY when the change touches no Swift source file. Past that gate, the practice applies when the change adds or changes a state declaration in a SwiftUI view, or a connection that passes state between views: a binding, or a model that a view creates, observes or injects. Record DOES_NOT_APPLY, name the fact, and stop when the added Swift lines add or change no such declaration or connection. Record COULD_NOT_DETERMINE only when the diff and the checkout cannot tell whether a model is shared or owned by this view alone. Name the type and the fact that would settle it. In a scan, the In a scan section decides.
 
 ## In a scan
-Judge every SwiftUI state declaration and state connection in this file against the same four standards. Read parent and model definitions when needed. A file with no applicable declaration or connection does not apply. Use state basis and a witness in this assigned file at the pinned commit. Read the full file and relevant permitted context. If a required read fails, withhold the result.
+Judge every SwiftUI state declaration and state connection in this file against the same four standards. Read parent and model definitions when needed. A file with no applicable declaration or connection does not apply. Cite the assigned file at the pinned commit. Read the full file and relevant permitted context. If a required read fails, withhold the result.
 
 ## Sources
-1. The diff (`work/change/diff.patch`) with `[L<n>]` markers: the added declarations and the wiring that hands state between views (`init` arguments, `.environment(…)`, `$` bindings). It establishes what was declared where. It never establishes what unchanged views hold.
-2. The checkout (`<repositoryRoot>`): whether a model type is `@Observable`, whether a parent already owns an instance a child recreates, and whether a stored value is derivable from other declared state. Read it to place a declaration; it never adds a declaration the diff does not show.
-3. The leads from the practice script below these criteria: the declarations it found inside view types, as leads, never conclusions.
+1. The diff with markers: the added declarations and the wiring that hands state between views (`init` arguments, `.environment(…)`, `$` bindings). It establishes what was declared where. It never establishes what unchanged views hold.
+2. The checkout: whether a model type is `@Observable`, whether a parent already owns an instance a child recreates, and whether a stored value is derivable from other declared state. Read it to place a declaration; it never adds a declaration the diff does not show.
 If the diff is truncated where a view's declarations are edited, report a collection gap and record no result.
 
 ## Judge
@@ -82,7 +81,7 @@ One result per practice per review, on each distinct proved problem.
 NOT_MET only; never above MAJOR on this alone — non-blocking. MINOR, the usual band: a derived value stored, or a mutable `var` that should be `@State` in a leaf view. MAJOR: a shared model recreated in a child (state that silently resets or diverges), or a copied value edited where the parent's value was meant to change. Identical evidence yields identical severity.
 
 ## Grounding
-Quote the `[L<n>]` declaration and, for a shared-model lapse, the parent's declaration of the same model. Never claim a model is shared without a second view that holds it; never claim a value is derivable without naming the state it derives from.
+Quote the declaration and, for a shared-model lapse, the parent's declaration of the same model. Never claim a model is shared without a second view that holds it; never claim a value is derivable without naming the state it derives from.
 
 ## Defer
 I/O inside views belongs to `keeps-views-free-of-networking-and-persistence`; concurrency belongs to `uses-structured-concurrency-safely`. Here only: is the state declared where it is owned?

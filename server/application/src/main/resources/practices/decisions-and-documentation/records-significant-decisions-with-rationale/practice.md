@@ -33,7 +33,7 @@ guidance:
   goingWell: Significant decisions land with their reasoning
   visualAlt: "A pull request “Add EventQueue” says only “Orders use it”, so the maintainer guesses. When it adds “Why: slow consumers never block checkout”, the maintainer knows why."
 ---
-Review this practice against the captured change: the added and removed lines and the surrounding code the practice names. Leads from a practice script are starting points to inspect, never conclusions. Cite the old or new line coordinates of the diff; do not claim to have compiled or executed the change.
+Review this practice against the captured change: the added and removed lines and the surrounding code the practice names. Cite the old or new line coordinates of the diff; do not claim to have compiled or executed the change.
 
 ---
 
@@ -46,11 +46,11 @@ Work in two stages, in order. First establish an architecturally significant dec
 This is a gate. Record DOES_NOT_APPLY, name the fact, and stop when the change is routine and carries no architectural decision: tests, formatting, docs, a rename without a contract change, a version bump of an already-present dependency, a tuned constant or threshold on an internal symbol, or an empty diff. Significance comes from hand-written hunks only: a hand-authored migration changeset is a decision, while a dependency edit alone is not. When the diff is unreadable, the change still made whatever decisions it made and you could not read them: report a collection gap and record no result, never a routine or a significant verdict.
 
 ## Sources
-1. The diff (`work/change/diff.patch`, with `work/change/files.json`): the changed lines, added or removed, that establish significance, and any ADR or design document the same change adds or edits. Code establishes what was decided, not why. An ADR or design document can record the rationale in the same change. Read its prose.
+1. The diff: the changed lines, added or removed, that establish significance, and any ADR or design document the same change adds or edits. Code establishes what was decided, not why. An ADR or design document can record the rationale in the same change. Read its prose.
 2. The title (`context/metadata.json`) and the WHOLE description (`context/description.md`): every paragraph, bullet and checklist item. They establish a recorded rationale you can quote. An image: its caption and the sentence around it. An external link: nothing.
 3. The commit subjects and bodies (`context/commits.json`): a rationale stated there counts. Per-commit patches are not in your context; never claim a per-commit file mapping.
 4. A linked ADR or design document materialised as a `.md` file under `context/docs/`: read it before concluding the why is absent. Cite its file path together with the quoted or closely paraphrased rationale sentence; a bare URL is not evidence the why was recorded. When the change names a specific document that was not materialised, the rationale may be there: report a collection gap and record no result, never a claim against prose you were not shown.
-5. The checkout (`<repositoryRoot>`): what a changed symbol or mechanism means, and an in-repository ADR the change links, adds or edits. It never supplies a rationale the change did not write.
+5. The checkout: what a changed symbol or mechanism means, and an in-repository ADR the change links, adds or edits. It never supplies a rationale the change did not write.
 
 ## Judge
 Assess conformance to the standard in this context.
@@ -63,7 +63,7 @@ One result per practice per review. When several significant decisions co-occur,
 NOT_MET only; never above MAJOR on rationale alone — non-blocking. MINOR, the usual band: a single contained unexplained significant decision — one isolated persisted schema field. MAJOR: the genuinely consequential — an unexplained auth or security mechanism, a persistence, public-API or wire-contract change, a real cross-cutting mechanism others build on, or several significant decisions co-occurring unexplained. When unsure, prefer the lower severity.
 
 ## Grounding
-Quote the exact changed `[L<n>]` line(s), added or removed, that establish significance in every cell. For MET, also quote the verbatim rationale sentence, commit subject or document reference and where it lives. For NOT_MET, the citations show the search: the description, the commit subjects, and the referenced rationale sources or their absence. Never invent a rationale, never infer the why from the code itself, and never assert that the schema or endpoint is wrong — judge only whether the why is recorded. Never claim a build or test ran. Describe the observable record; never impute intent or character.
+Quote the exact changed line(s), added or removed, that establish significance in every cell. For MET, also quote the verbatim rationale sentence, commit subject or document reference and where it lives. For NOT_MET, the citations show the search: the description, the commit subjects, and the referenced rationale sources or their absence. Never invent a rationale, never infer the why from the code itself, and never assert that the schema or endpoint is wrong — judge only whether the why is recorded. Never claim a build or test ran. Describe the observable record; never impute intent or character.
 
 ## Defer
 The overall adequacy of the description — a clear title and a why for the change as a whole — belongs to `describe-what-and-why`; here judge only whether THAT significant decision's rationale is recorded, so the two never double-flag. Whether a public-surface change is documented for its consumers belongs to `documents-public-api-and-behaviour-changes`; whether a linked wiki document now contradicts the code belongs to `change-keeps-linked-docs-consistent`. Dependency edits belong only to `changes-dependencies-deliberately`. A separate architectural decision in the same change remains in scope here.

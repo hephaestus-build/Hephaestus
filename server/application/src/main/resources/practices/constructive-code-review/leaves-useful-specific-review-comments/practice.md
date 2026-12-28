@@ -51,7 +51,7 @@ This is a gate. The practice judges reviewer activity, not the changed code: "a 
 1. The inline review comments (`context/comments.json`): each comment's author, body and path:line anchor. The review decisions (`context/review_threads.json`) add the body a reviewer wrote with an approval or a request for changes. They establish the diff-anchored comments and their positions.
 2. The conversation notes (`context/general_comments.json`): each note's author and body. A conversation note has no position; it establishes only author and body.
 3. The pull request metadata (`context/metadata.json`): the pull request author, which separates reviewer comments from author notes.
-4. The annotated diff (`work/change/diff.patch`): the hunk a comment anchors to. Read it to confirm the comment points at something real. It never establishes whether the comment's claim is correct; assess the comment, not the code.
+4. The annotated diff: the hunk a comment anchors to. Read it to confirm the comment points at something real. It never establishes whether the comment's claim is correct; assess the comment, not the code.
 If the captured record shows a review happened but the comment bodies were not materialized for you, reviewer craft exists that you could not read: report a collection gap and record no result.
 
 ## Judge

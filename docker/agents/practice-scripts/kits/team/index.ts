@@ -1,19 +1,11 @@
-import {
-	captureFailure,
-	readRecordJson,
-	type ReadingContext,
-} from "../../lib/core/practice-script.ts";
-import {
-	boardKindSchema,
-	boardRecordSchema,
-	stagedBoardSchema,
-	type StagedBoard,
-} from "./records.ts";
+import { captureFailure, readRecordJson, type RecordReader } from "../../lib/core/record.ts";
+import type { WithEvidence } from "../../lib/work.ts";
+import { stagedBoardSchema, type StagedBoard } from "./records.ts";
 
 /** The record that the server stages beside the snapshot's text, for scripts only: a citation names the text. */
 const BOARD = "board.json";
 
-export type BoardElement = StagedBoard["elements"][number];
+export type BoardElement = WithEvidence<StagedBoard["elements"][number]>;
 export type BoardSection = Extract<BoardElement, { kind: "section" }>;
 export type BoardTable = Extract<BoardElement, { kind: "table" }>;
 export type BoardCell = Extract<BoardElement, { kind: "cell" }>;
@@ -63,7 +55,7 @@ export interface BoardConnection {
 	readonly to: BoardEnd;
 }
 
-interface Board {
+export interface Board {
 	text: string;
 	elements: readonly BoardElement[];
 	tree: readonly BoardTreeNode[];
@@ -95,7 +87,7 @@ interface TableParts {
 const position = (row: number, column: number) => `${row}/${column}`;
 
 const invalid = (reason: string) =>
-	captureFailure("unavailable", `the board of this version is not valid: ${reason}`);
+	captureFailure(`the board of this version is not valid: ${reason}`);
 
 /** A cell at its position in its table. Each check reads the declared size, and nothing loops over it. */
 function place(cell: BoardCell, table: TableParts | undefined): PlacedCell {
@@ -123,13 +115,13 @@ function place(cell: BoardCell, table: TableParts | undefined): PlacedCell {
  * The board, with every relation checked against the ids the document gave. No relation is read from a text, so a
  * note that reads like a cell label or a header changes no record.
  */
-function assemble(staged: StagedBoard): Board {
+function assemble(staged: StagedBoard, elements: BoardElement[]): Board {
 	const byId = new Map<string, BoardElement>();
 	const nodes = new Map<string, TreeNode>();
 	const roots: TreeNode[] = [];
 	const tableParts = new Map<string, TableParts>();
 	const cellsById = new Map<string, PlacedCell>();
-	for (const element of staged.elements) {
+	for (const element of elements) {
 		if (byId.has(element.id)) {
 			throw invalid(`element ${element.id} is there twice`);
 		}
@@ -168,7 +160,7 @@ function assemble(staged: StagedBoard): Board {
 		}
 		return { end: "element", element };
 	};
-	for (const element of staged.elements) {
+	for (const element of elements) {
 		if (element.kind === "connector") {
 			connections.push({
 				connector: element,
@@ -211,7 +203,7 @@ function assemble(staged: StagedBoard): Board {
 	}
 	return deepFreeze({
 		text: staged.text,
-		elements: staged.elements,
+		elements,
 		tree: roots,
 		tables,
 		connections,
@@ -237,10 +229,13 @@ function deepFreeze<T>(value: T, seen = new Set<unknown>()): T {
 	return Object.freeze(value);
 }
 
-async function readBoard(evidence: Pick<ReadingContext["evidence"], "record">): Promise<Board> {
+export async function readBoard(
+	evidence: RecordReader,
+	pathOf: (name: string) => string = (name) => name,
+): Promise<Board> {
 	const json = await readRecordJson(evidence, BOARD);
 	if (json === null) {
-		throw captureFailure("unavailable", "the board of this version was not captured");
+		throw captureFailure("the board of this version was not captured");
 	}
 	const parsed = stagedBoardSchema.safeParse(json);
 	if (!parsed.success) {
@@ -249,58 +244,23 @@ async function readBoard(evidence: Pick<ReadingContext["evidence"], "record">): 
 	// The board holds the text's elements, so a script that reads it reads the source: the text's read says so.
 	const text = await evidence.record(parsed.data.text);
 	if (text.status === "ABSENT") {
-		throw captureFailure("unavailable", "the text of this version's board was not captured");
+		throw captureFailure("the text of this version's board was not captured");
 	}
-	const lines = text.text.split("\n").length;
-	const outside = parsed.data.elements.find((element) => element.lastLine > lines);
+	const lines = text.text.split("\n");
+	const outside = parsed.data.elements.find((element) => element.lastLine > lines.length);
 	if (outside !== undefined) {
 		throw invalid(`element ${outside.id} ends after the text`);
 	}
-	return assemble(parsed.data);
-}
-
-/**
- * The board view of a submitted or captured version, as typed records. Another kind stops the script with an error: a
- * script states what it can review. A citation names the lines of an element in the snapshot's text, never the
- * records.
- */
-export function team<C extends Pick<ReadingContext, "kind" | "item" | "evidence">>(ctx: C) {
-	const kind = boardKindSchema.safeParse(ctx.kind);
-	if (!kind.success) {
-		throw new Error("the script uses the wrong domain kit");
-	}
-	const item = boardRecordSchema.safeParse(ctx.item);
-	if (!item.success) {
-		const at = item.error.issues[0]?.path.join(".") ?? "";
-		throw captureFailure("unavailable", `the record of this ${kind.data} is not valid at ${at}`);
-	}
-	let board: Promise<Board> | undefined;
-	const read = async () => (board ??= readBoard(ctx.evidence));
-	const field = async <K extends keyof Board>(key: K): Promise<Board[K]> => {
-		const loaded = await read();
-		return loaded[key];
-	};
-	return {
-		...ctx,
-		kind: kind.data,
-		item: item.data,
-		/** Every element, in board order. */
-		elements: async (): Promise<readonly BoardElement[]> => field("elements"),
-		/** The elements that no other element holds, each with what it holds. */
-		tree: async (): Promise<readonly BoardTreeNode[]> => field("tree"),
-		/** The table with this id by row and column, or null when the board holds no such table. */
-		table: async (id: string): Promise<BoardTableView | null> => {
-			const tables = await field("tables");
-			return tables.get(id) ?? null;
-		},
-		/** Every connector with its two ends. */
-		connectors: async (): Promise<readonly BoardConnection[]> => field("connections"),
-		/** What the capture left out of the board, by code: a script that finds nothing does not know it is absent. */
-		limitations: async (): Promise<StagedBoard["limitations"]> => field("limitations"),
-		/** A citation of the element's lines in the snapshot's text. */
-		cite: async (element: Pick<BoardElement, "firstLine" | "lastLine">) => {
-			const text = await field("text");
-			return ctx.evidence.citeRecord(text, element.firstLine, element.lastLine);
-		},
-	};
+	return assemble(
+		parsed.data,
+		parsed.data.elements.map((element) => ({
+			...element,
+			mine: false,
+			evidence: {
+				path: pathOf(parsed.data.text),
+				line: element.firstLine,
+				quote: lines.slice(element.firstLine - 1, element.lastLine).join("\n"),
+			},
+		})),
+	);
 }

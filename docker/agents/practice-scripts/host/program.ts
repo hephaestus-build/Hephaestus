@@ -1,0 +1,225 @@
+/* oxlint-disable import/no-relative-parent-imports -- The compiled toolkit keeps the same relative module layout. */
+import { addAbortListener } from "node:events";
+
+import {
+	MAX_IPC_MESSAGE_BYTES,
+	MAX_LOG_CHARS,
+	messageValue,
+	workflowMessageSchema,
+	type Request,
+	type WorkflowJob,
+} from "../lib/core/ipc.ts";
+import {
+	CLOSE_FAILURE,
+	MAX_IN_FLIGHT,
+	forkedProgram,
+	logOutput,
+	programFlags,
+	readableRoots,
+	stopProgram,
+	type ProcessClose,
+} from "../lib/core/script-run.ts";
+import { errorWith, workflowFailure } from "../lib/core/workflow-failure.ts";
+import type { Json, Meta } from "../lib/workflow.ts";
+import { AttemptEndedError, AwayError } from "./contract.ts";
+
+export const endsAttempt = (error: unknown) =>
+	error instanceof AttemptEndedError || error instanceof AwayError;
+
+export interface ProgramRequest {
+	id: number;
+	request: Request;
+	at?: string;
+	meta: Meta;
+	check: (answer: Json) => Promise<string | undefined>;
+	signal: AbortSignal;
+}
+
+interface ProgramActions {
+	signal: AbortSignal;
+	spent: () => number;
+	mark: (path: string) => void;
+	log: (line: string) => void;
+	request: (request: ProgramRequest) => Promise<unknown>;
+	stop: (error: AttemptEndedError | AwayError) => void;
+}
+
+export async function runProgram(job: WorkflowJob, actions: ProgramActions): Promise<Json> {
+	actions.signal.throwIfAborted();
+	const process = forkedProgram({ execArgv: programFlags(readableRoots([])), timeoutMs: 0 });
+	const closed = Promise.withResolvers<ProcessClose>();
+	const done = Promise.withResolvers<Json>();
+	const local = new AbortController();
+	const signal = AbortSignal.any([actions.signal, local.signal]);
+	const checks = new Map<number, (value: string | undefined) => void>();
+	const active = new Set<number>();
+	const pending = new Set<Promise<void>>();
+	let checkId = 0;
+	let meta: Meta | undefined;
+	let ended = false;
+	const at = `${job.file}:1:1`;
+	const fail = (error: unknown) => {
+		if (endsAttempt(error)) {
+			actions.stop(error);
+		}
+		done.reject(error);
+	};
+	const bad = (message: string) => fail(errorWith({ reason: "WORKFLOW_FAILED", message, at }));
+	logOutput(process, job.file, (line) => {
+		if (!signal.aborted) {
+			actions.log(line.slice(0, MAX_LOG_CHARS));
+		}
+	});
+	process.onClose((event) => {
+		closed.resolve({ signal: event });
+		if (!ended) {
+			bad(`The workflow exited without returning a result${event === null ? "" : ` (${event})`}.`);
+		}
+	});
+	process.onError(fail);
+
+	async function ask(id: number, request: Request, place: string | undefined, declared: Meta) {
+		active.add(id);
+		try {
+			const value = await actions.request({
+				id,
+				request,
+				at: place,
+				meta: declared,
+				signal,
+				check: async (answer) => {
+					signal.throwIfAborted();
+					checkId += 1;
+					const check = checkId;
+					const reply = Promise.withResolvers<string | undefined>();
+					checks.set(check, reply.resolve);
+					process.send({ kind: "check", id: check, request: id, value: answer });
+					return reply.promise;
+				},
+			});
+			signal.throwIfAborted();
+			if (Buffer.byteLength(JSON.stringify(value ?? null)) > MAX_IPC_MESSAGE_BYTES) {
+				throw errorWith({
+					reason: "LIMIT",
+					message: "The host response exceeds the workflow message limit.",
+				});
+			}
+			process.send({ kind: "reply", id, value, spent: actions.spent() });
+		} catch (error) {
+			if (endsAttempt(error)) {
+				fail(error);
+			} else if (!signal.aborted) {
+				process.send({ kind: "rejected", id, failure: workflowFailure(error, place) });
+			}
+		} finally {
+			active.delete(id);
+		}
+	}
+
+	process.onMessage((raw) => {
+		if (signal.aborted || ended) {
+			return;
+		}
+		try {
+			const parsed = messageValue(raw);
+			if ("error" in parsed) {
+				bad(parsed.error);
+				return;
+			}
+			const decoded = workflowMessageSchema.safeParse(parsed.value);
+			if (!decoded.success) {
+				bad(`Invalid workflow message: ${decoded.error.issues[0]?.message ?? "unknown message"}.`);
+				return;
+			}
+			const message = decoded.data;
+			switch (message.kind) {
+				case "started": {
+					if (meta !== undefined) {
+						bad("The workflow started twice.");
+						return;
+					}
+					meta = message.meta;
+					break;
+				}
+				case "phase": {
+					if (meta?.phases.some(({ title }) => title === message.title) !== true) {
+						bad(`The phase ${message.title} is absent from meta.`);
+						return;
+					}
+					break;
+				}
+				case "request": {
+					if (meta === undefined || active.has(message.id) || active.size >= MAX_IN_FLIGHT) {
+						bad("The workflow sent too many requests or sent one before it started.");
+						return;
+					}
+					const task = ask(message.id, message.request, message.at, meta);
+					pending.add(task);
+					void (async () => {
+						try {
+							await task;
+						} catch (error) {
+							fail(error);
+						} finally {
+							pending.delete(task);
+						}
+					})();
+					break;
+				}
+				case "check": {
+					checks.get(message.id)?.(message.reason);
+					checks.delete(message.id);
+					break;
+				}
+				case "mark": {
+					actions.mark(message.path);
+					break;
+				}
+				case "log": {
+					actions.log(message.text);
+					break;
+				}
+				case "result": {
+					if (active.size > 0) {
+						bad("The workflow returned before its requests ended.");
+						return;
+					}
+					ended = true;
+					done.resolve(message.value);
+					break;
+				}
+				case "failed": {
+					ended = true;
+					fail(errorWith(message.failure));
+					break;
+				}
+			}
+		} catch (error) {
+			fail(error);
+		}
+	});
+	const abort = addAbortListener(signal, () => fail(signal.reason));
+	try {
+		process.send({ kind: "workflow", job });
+	} catch (error) {
+		fail(error);
+	}
+	const [outcome] = await Promise.allSettled([done.promise] as const);
+	abort[Symbol.dispose]();
+	local.abort();
+	for (const resolve of checks.values()) {
+		resolve("The workflow ended.");
+	}
+	const [status] = await Promise.all([
+		stopProgram(process, closed.promise),
+		Promise.allSettled(pending),
+	]);
+	actions.signal.throwIfAborted();
+	if (status === null) {
+		throw new AwayError("SERVER_UNAVAILABLE", CLOSE_FAILURE);
+	}
+	if (outcome.status === "rejected") {
+		throw outcome.reason;
+	}
+	return outcome.value;
+}

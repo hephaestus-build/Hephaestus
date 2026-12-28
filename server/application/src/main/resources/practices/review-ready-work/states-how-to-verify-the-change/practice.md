@@ -13,7 +13,7 @@ reads:
   contract: 3.0.0
   sources:
     - source: scm.general-review-comments
-      need: OPTIONAL
+      need: COMPLETE
     - source: scm.linked-work-items
       need: OPTIONAL
     - source: scm.pull-request.core
@@ -21,9 +21,9 @@ reads:
     - source: scm.pull-request.diff
       need: COMPLETE
     - source: scm.repository.tree
-      need: OPTIONAL
+      need: COMPLETE
     - source: scm.review-threads
-      need: OPTIONAL
+      need: COMPLETE
     - source: scm.pull-request.checks
       need: OPTIONAL
 reviewedBy:
@@ -47,14 +47,14 @@ Judge ONE check, for the main material effect in the patch: the one the title, d
 
 ## Applicability
 This is a gate. When the change is one of these kinds and nothing else, record DOES_NOT_APPLY, name the kind, and stop: these have no runtime result to check. The kinds: an empty diff; whitespace, formatting or unchanged file moves; planning prose; a conceptual diagram and its explanatory README; README prose that explains architecture or tool usage without an operational procedure; scaffolding — a template "Hello World" view nothing references, a control still holding Xcode's placeholder tokens, the deletion of template files the project does not reference. Scaffolding beside a material effect is never the main effect. Judge the patch, not the title; a documentation change that adds setup or run instructions IS material. Material effects: behaviour, appearance, navigation, persistence, configuration or project settings (build manifests, dependencies, ignore patterns, editor settings that run commands), tests, build scripts, and operational documentation (setup, run, deploy).
-If the author adopted an issue in `otherRepositories` and you need it to check the entry, action or expected result, answer `NO_ACCESS`.
+If you need to read an issue you cannot access to check the entry, action or expected result, the source is missing.
 
 ## Sources
 Read all of these before judging; an element found anywhere here counts as author-supplied.
 1. The title and the WHOLE description (`context/description.md`): every section, checklist and step list, not only a "Testing" heading. A captured image that can be inspected may communicate a visual expected result; its caption or surrounding text can independently state one. An image reference or heading alone does not establish what the image shows. If the image is the only candidate evidence and required acquisition failed, report a collection gap; if it was acquired but cannot be interpreted, state the unresolved question.
 2. A linked issue the author adopted (`context/linked_work_items/<n>.md`): named with a closing keyword (Closes, Resolves, Fixes #N) in the author's own prose, the title or branch was created from it, or the description says the change implements it. Its acceptance criteria are expected results; its steps and title are the author's instructions. A "#N" inside a template's example or comment, a number without "#", or an issue only found by number search is NOT adopted.
-3. The patch (`work/change/diff.patch`): an authored preview, story, runnable sample or executable test is an ENTRY for the view or items it exercises. A preview is live: rendering it and using the view's own controls (a toggle, a field) is an ACTION; it does not establish navigation from other screens, callbacks or persistence.
-4. The repository's documented setup (README, CONTRIBUTING, a documented generate/build/run route in `<repositoryRoot>`): prerequisites and generic run/build steps; do not demand them repeated. For a project-configuration change (a renamed target, a build manifest, package additions) that route IS the check, and a project that generates and builds with the new configuration is its expected result.
+3. The patch: an authored preview, story, runnable sample or executable test is an ENTRY for the view or items it exercises. A preview is live: rendering it and using the view's own controls (a toggle, a field) is an ACTION; it does not establish navigation from other screens, callbacks or persistence.
+4. The repository's documented setup (README, CONTRIBUTING, a documented generate/build/run route in the captured checkout): prerequisites and generic run/build steps; do not demand them repeated. For a project-configuration change (a renamed target, a build manifest, package additions) that route IS the check, and a project that generates and builds with the new configuration is its expected result.
 5. The author's own words in the discussion (`context/general_comments.json`, `context/review_threads.json`) where they state a check or a prerequisite. A reviewer's report of testing is NOT the author's instructions.
 The implementation can confirm reachability or contradict an instruction; it never supplies instructions by itself: a view's own literal text is not a stated expected result.
 
@@ -71,7 +71,7 @@ One result per practice per review; keep the same check in the summary, the evid
 NOT_MET only; almost always MINOR: a bounded addition or correction fixes it — one missing element, one misleading detail, one undocumented prerequisite. MAJOR: a significant effect is unverifiable as communicated, or the instruction sends the reviewer to a materially wrong check. CRITICAL only for a communicated procedure that demonstrably risks production data loss or live-credential disclosure; never hypothetical.
 
 ## Grounding
-Cite the exact lines that supply each element: description or issue lines, the diff lines of a preview or test, the screenshot reference, README lines. For a claim based on absence, evidence.search records the boundary you searched and the citations show the diff lines of the effect that needs the check. Never claim a build, test or app run was executed. Judge the instructions, not correctness: a clear check that would expose a defect is still a useful check.
+Cite the exact lines that supply each element: description or issue lines, the diff lines of a preview or test, the screenshot reference, README lines. For a claim based on absence, state which sources you checked. Cite the diff lines for the effect that needs the check. Never claim a build, test or app run was executed. Judge the instructions, not correctness: a clear check that would expose a defect is still a useful check.
 
 ## Defer
 Whether the description explains what and why (`describe-what-and-why`), whether tests exist (`ships-tests-with-the-change`), and whether the code is correct belong to other practices. Here only: can a reviewer verify the material effect from what the author communicated?
