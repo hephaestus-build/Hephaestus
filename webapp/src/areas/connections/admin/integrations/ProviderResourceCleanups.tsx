@@ -139,7 +139,7 @@ export function ProviderResourceCleanups({
 				) : (
 					<>
 						{cleanups.length === 0 && state.status === "ready" && (
-							<p className="text-sm text-muted-foreground">Nothing waits for cleanup.</p>
+							<p className="text-sm text-muted-foreground">No resources are waiting for cleanup.</p>
 						)}
 						{cleanups.map((cleanup) => {
 							const words = wordsOf(cleanup);

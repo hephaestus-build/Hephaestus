@@ -248,7 +248,7 @@ export function WorkspaceSyncJobsTable({
 				<EmptyState
 					icon={<HistoryIcon />}
 					title="No syncs yet"
-					description="Initial syncs, reconciliations and manual triggers appear here as they run."
+					description="You’ll see the first sync here, along with automatic checks for changes and any syncs you start."
 				/>
 			</div>
 		);

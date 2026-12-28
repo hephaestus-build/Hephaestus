@@ -274,7 +274,17 @@ export const ErrorState = meta.story({
 		await expect(args.state.status === "error" && args.state.onRetry).toHaveBeenCalledOnce();
 	},
 });
-export const Empty = meta.story({ args: { jobs: [] } });
+export const Empty = meta.story({
+	args: { jobs: [] },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("No syncs yet")).toBeVisible();
+		await expect(
+			canvas.getByText(
+				"You’ll see the first sync here, along with automatic checks for changes and any syncs you start.",
+			),
+		).toBeVisible();
+	},
+});
 
 /** A failed refresh keeps the jobs last read, with their warnings, under the failure. */
 export const RefreshFailed = meta.story({

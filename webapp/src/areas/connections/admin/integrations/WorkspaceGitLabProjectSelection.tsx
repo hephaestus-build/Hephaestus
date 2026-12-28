@@ -114,8 +114,8 @@ export function WorkspaceGitLabProjectSelection({
 						<FieldContent className="min-w-0">
 							<FieldLabel htmlFor={`${id}-all`}>All projects in the group</FieldLabel>
 							<FieldDescription>
-								Projects that Hephaestus later finds in the group are added. Projects you stopped
-								stay stopped.
+								Hephaestus automatically adds projects it finds later in this group. Projects you
+								stopped stay stopped.
 							</FieldDescription>
 						</FieldContent>
 					</Field>

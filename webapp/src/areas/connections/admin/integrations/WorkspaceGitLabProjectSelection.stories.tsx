@@ -29,7 +29,11 @@ export const AllProjects = meta.story({
 			canvas.getByRole("radio", { name: "Only the projects listed below" }),
 		).not.toBeChecked();
 		canvas.getByText(/members come from those projects and the subgroups that contain them/iu);
-		canvas.getByText(/Projects you stopped stay stopped/u);
+		await expect(
+			canvas.getByText(
+				"Hephaestus automatically adds projects it finds later in this group. Projects you stopped stay stopped.",
+			),
+		).toBeVisible();
 	},
 });
 

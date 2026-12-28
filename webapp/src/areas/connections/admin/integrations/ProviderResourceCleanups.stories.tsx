@@ -32,7 +32,7 @@ const cleanup = {
 
 export const Empty = meta.story({
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Nothing waits for cleanup.")).toBeVisible();
+		await expect(canvas.getByText("No resources are waiting for cleanup.")).toBeVisible();
 	},
 });
 export const Loading = meta.story({

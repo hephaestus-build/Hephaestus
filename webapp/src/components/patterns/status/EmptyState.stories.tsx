@@ -18,7 +18,8 @@ const meta = preview.meta({
 		icon: <HistoryIcon aria-hidden />,
 		title: "No syncs yet",
 		headingLevel: 2,
-		description: "Initial syncs, reconciliations and manual triggers appear here as they run.",
+		description:
+			"You’ll see the first sync here, along with automatic checks for changes and any syncs you start.",
 	},
 });
 
