@@ -338,15 +338,6 @@ class ReviewAnswersTest extends BaseUnitTest {
                 null,
                 null);
 
-        assertThat(answers.assess(
-                                files,
-                                assignment,
-                                ReviewKind.ITEM,
-                                finding("doc.txt", null, "Run the command.", null, null),
-                                read)
-                        .notRead())
-                .as("A finding after an unsuccessful read cannot claim that a test was missing in its wording.")
-                .isTrue();
         var measured = answers.assess(
                 files,
                 assignment,
@@ -424,6 +415,15 @@ class ReviewAnswersTest extends BaseUnitTest {
                                 read)
                         .refused())
                 .contains("did not read all of docs.document.core");
+        assertThat(answers.assess(
+                                files,
+                                assignment,
+                                ReviewKind.ITEM,
+                                finding("doc.txt", null, "Run the command.", null, null),
+                                read)
+                        .notRead())
+                .as("A finding after an unsuccessful read cannot claim that a test was missing in its wording.")
+                .isTrue();
         var measured = answers.assess(
                 files,
                 assignment,
