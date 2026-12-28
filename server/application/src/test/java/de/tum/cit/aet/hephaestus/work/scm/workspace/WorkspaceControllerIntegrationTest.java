@@ -472,7 +472,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
 
         RepositoryToMonitor repository = new RepositoryToMonitor();
         repository.setNativeId(12345L);
-        repository.setNameWithOwner("acme/demo-repo");
+        repository.setNameWithOwner("acme/unsynced-repo");
         repository.setWorkspaceId(workspaceAlpha.getId());
         repositoryToMonitorRepository.save(repository);
 
@@ -487,7 +487,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .returnResult()
                 .getResponseBody();
         assertThat(alphaRepositories).isNotNull();
-        assertThat(alphaRepositories).containsExactly("acme/demo-repo");
+        assertThat(alphaRepositories).containsExactly("acme/unsynced-repo");
         User member = persistUser("repository-list-member");
         ensureMembership(workspaceAlpha, member, Membership.WorkspaceRole.MEMBER);
         webTestClient
@@ -518,7 +518,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .uri(
                         "/workspaces/{workspaceSlug}/repositories?nameWithOwner={nameWithOwner}",
                         workspaceBeta.getWorkspaceSlug(),
-                        "acme/demo-repo")
+                        "acme/unsynced-repo")
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()
@@ -530,7 +530,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .uri(
                         "/workspaces/{workspaceSlug}/repositories?nameWithOwner={nameWithOwner}",
                         workspaceAlpha.getWorkspaceSlug(),
-                        "acme/demo-repo")
+                        "acme/unsynced-repo")
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()

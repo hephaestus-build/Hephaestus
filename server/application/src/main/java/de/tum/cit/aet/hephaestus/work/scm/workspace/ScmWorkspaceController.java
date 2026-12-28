@@ -49,6 +49,7 @@ import org.springframework.web.server.ResponseStatusException;
 @Validated
 public class ScmWorkspaceController {
     private final WorkspaceRepositoryMonitorService workspaceRepositoryMonitorService;
+    private final WorkspaceRepositoryListing repositoryListing;
     private final PublicApiUrls publicApiUrls;
     private final WorkspaceTeamLabelService workspaceTeamLabelService;
     private final GitLabRepositorySelectionService gitLabRepositorySelectionService;
@@ -64,10 +65,7 @@ public class ScmWorkspaceController {
             description = "Repository list",
             content = @Content(array = @ArraySchema(schema = @Schema(implementation = String.class))))
     public ResponseEntity<List<String>> getRepositoriesToMonitor(WorkspaceContext workspaceContext) {
-        var repositories = workspaceRepositoryMonitorService.getMonitoredRepositories(workspaceContext).stream()
-                .sorted()
-                .toList();
-        return ResponseEntity.ok(repositories);
+        return ResponseEntity.ok(repositoryListing.names(workspaceContext.id()));
     }
 
     @RateLimited(RateLimit.PROVIDER_CALL)
