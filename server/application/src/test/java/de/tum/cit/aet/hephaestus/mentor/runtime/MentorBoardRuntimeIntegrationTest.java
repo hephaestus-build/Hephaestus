@@ -7,6 +7,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
@@ -86,6 +89,15 @@ class MentorBoardRuntimeIntegrationTest extends BaseIntegrationTest {
     private WorkspaceRepository workspaces;
 
     @Autowired
+    private AccountRepository accounts;
+
+    @Autowired
+    private IdentityRepository identities;
+
+    @Autowired
+    private IdentityProviderRepository providers;
+
+    @Autowired
     private MentorBoardAttemptRepository attemptRows;
 
     @Autowired
@@ -141,6 +153,8 @@ class MentorBoardRuntimeIntegrationTest extends BaseIntegrationTest {
 
     /** The item of each board, which its reviews share. */
     private final Map<Long, Long> items = new HashMap<>();
+
+    private final Map<Long, Long> requesters = new HashMap<>();
 
     @BeforeEach
     void setUp() {
@@ -900,8 +914,8 @@ class MentorBoardRuntimeIntegrationTest extends BaseIntegrationTest {
         owner.update(
                 """
                 INSERT INTO review(id, workspace_id, item_id,item_kind, kind, item_version, origin, ordered_at, version_kind,
-                    audience, feedback_producer)
-                VALUES (?, ?, ?,(SELECT kind FROM item WHERE id=? AND workspace_id=?), 'ITEM', 'test:1', 'REQUEST', now(), ?, ?, ?)
+                    audience, feedback_producer, requested_by_id)
+                VALUES (?, ?, ?,(SELECT kind FROM item WHERE id=? AND workspace_id=?), 'ITEM', 'test:1', 'REQUEST', now(), ?, ?, ?, ?)
                 """,
                 review,
                 in,
@@ -910,7 +924,8 @@ class MentorBoardRuntimeIntegrationTest extends BaseIntegrationTest {
                 in,
                 of == null ? "ITEM_REVISION" : "SUBMITTED_VERSION",
                 of == null ? "PERSONAL" : "BOARD",
-                of == null ? null : "BOARD");
+                of == null ? null : "BOARD",
+                of == null ? null : requesters.get(in));
         return review;
     }
 
@@ -924,9 +939,9 @@ class MentorBoardRuntimeIntegrationTest extends BaseIntegrationTest {
     }
 
     private long workspace() {
-        return Objects.requireNonNull(workspaces
-                .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("mentor-board-" + UUID.randomUUID()))
-                .getId());
+        var member = MentorReviewFixture.member(owner, workspaces, accounts, identities, providers);
+        requesters.put(member.workspace(), member.account());
+        return member.workspace();
     }
 
     private Map<String, @Nullable Object> row(String table, UUID id) {
