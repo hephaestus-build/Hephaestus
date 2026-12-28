@@ -56,7 +56,7 @@ public class MentoringPlanPersonDataCatalog implements PersonDataCatalog.MentorS
                         "mentoring_plan_seen",
                         "t.account_id=:account",
                         "plan_id,version,workspace_id",
-                        "account_id,plan_id,version,workspace_id",
+                        "account_id,plan_id,workspace_id",
                         "",
                         389));
     }

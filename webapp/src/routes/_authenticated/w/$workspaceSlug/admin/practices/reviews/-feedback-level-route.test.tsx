@@ -17,15 +17,7 @@ import {
 } from "@/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-reviews-server";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/test/router-harness";
 
-beforeAll(
-	async () =>
-		loadRouteCode(
-			"/w/acme/admin/practices/reviews",
-			"/w/acme/admin/practices/reviews",
-			"/w/acme/admin/practices/reviews/overview",
-		),
-	ROUTE_RENDER_WAIT.timeout,
-);
+beforeAll(async () => loadRouteCode("/w/acme/admin/practices/reviews"), ROUTE_RENDER_WAIT.timeout);
 
 const FEEDBACK_ID = awaitingApprovalFeedbackDetail.id;
 

@@ -1,3 +1,4 @@
+import { BrainCircuit } from "lucide-react";
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
@@ -69,4 +70,26 @@ export const WithSetup = attention.story({
 			/>
 		</PageLayout>
 	),
+});
+
+export const LinkedStatus = attention.story({
+	render: () => (
+		<OverviewStatus
+			rows={[
+				{
+					id: "models",
+					label: "AI models",
+					value: "GPT-4o mini · $41 of $100 this month",
+					icon: BrainCircuit,
+					link: <a href="#models" />,
+				},
+			]}
+		/>
+	),
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("link", { name: /AI models.*GPT-4o mini/u })).toHaveAttribute(
+			"href",
+			"#models",
+		);
+	},
 });

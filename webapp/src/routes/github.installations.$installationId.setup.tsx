@@ -38,7 +38,7 @@ function GitHubInstallationSetupRoute() {
 		onSuccess: (result) => {
 			if (result.outcome === "READY" && result.workspaceSlug !== undefined) {
 				void navigate({
-					to: "/w/$workspaceSlug",
+					to: "/w/$workspaceSlug/overview",
 					params: { workspaceSlug: result.workspaceSlug },
 					replace: true,
 				});

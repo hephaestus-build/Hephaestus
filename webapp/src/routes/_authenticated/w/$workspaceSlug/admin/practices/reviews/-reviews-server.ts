@@ -295,6 +295,12 @@ export function reviewHandlers({
 				workspaceListItem("other", { id: 2, practicesEnabled: true }),
 			]),
 		),
+		http.get("*/workspaces/:workspaceSlug", ({ params }) =>
+			HttpResponse.json(
+				workspaceListItem(String(params.workspaceSlug), { practicesEnabled: true }),
+			),
+		),
+		http.get("*/workspaces/:workspaceSlug/model-assignments", () => HttpResponse.json([])),
 		// One fixed range whatever `from` asked for: the overview's counts are the server's
 		// arithmetic, and a story reads them rather than proving them.
 		http.get("*/workspaces/:workspaceSlug/practices/reviews/overview", () =>

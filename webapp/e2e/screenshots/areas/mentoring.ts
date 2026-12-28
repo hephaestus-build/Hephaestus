@@ -16,8 +16,7 @@ import { TIMELINES } from "@/areas/mentor/admin/plans/fixtures";
 import { failedFeedbackDetail } from "@/areas/reviews/admin/practice-reviews/fixtures";
 import type { Wire } from "@/lib/dates";
 
-// oxlint-disable-next-line import/no-relative-parent-imports -- Screenshot areas share the fixture in their parent directory.
-import { daysAgo, NOW, story, WORKSPACE } from "../story";
+import { daysAgo, NOW, story, WORKSPACE } from "#screenshot-story";
 import { ownPlanFor, plan as ownPlan } from "./home";
 
 const planId = ownPlan.id;

@@ -156,22 +156,10 @@ export const reviewsSearchSchema = z
 		...scope,
 		status: enumValues(statusValues(REVIEW_STATUS_DEFS)),
 		kind: z.enum(["ITEM", "SCAN"]).optional().catch(undefined),
-		// Set by a figure of the queue card; the list shows it as a pill to remove.
 		queueState: z.enum(QUEUE_STATES).optional().catch(undefined),
-	})
-	.transform(canonicalDateRange);
-
-/** The overview applies none of the scope, but keeps it for the next tab. */
-export const overviewSearchSchema = z
-	.object({
-		...scope,
-		// The Practices table's own filters, apart from the scope the overview does not apply.
 		practicesGroup: multiValue,
 		showTurnedOff: z.literal(true).optional().catch(undefined),
-		// The default, "Needs attention first", is left out of the URL.
 		practicesSort: z.literal("BUSIEST").optional().catch(undefined),
-		// Kept as the list before had it; a link to a list carries only a time order (`carriedScope`).
-		order: z.enum(RESULT_SORTS).optional().catch(undefined),
 	})
 	.transform(canonicalDateRange);
 

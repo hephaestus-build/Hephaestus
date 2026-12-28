@@ -10,11 +10,11 @@ public final class FeedbackResponses {
         return new FeedbackResponseDTO(
                 response.getResolution(),
                 response.getUsefulness(),
-                response.getComment() == null ? response.getRatingNote() : response.getComment(),
+                response.getComment() == null ? response.ratingNote() : response.getComment(),
                 response.getCreatedAt(),
                 response.getAnswerId(),
                 response.getAnsweredAt(),
                 response.getRatedAt(),
-                response.getRatingNote());
+                response.ratingNote());
     }
 }

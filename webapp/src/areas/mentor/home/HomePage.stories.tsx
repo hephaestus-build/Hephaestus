@@ -77,6 +77,8 @@ function Cards({ rows, many }: { rows: HomeFeedback[]; many: boolean }) {
 									practiceName: row.feedback.practice,
 									practiceSlug: row.feedback.practiceSlug,
 									headline: row.feedback.headline,
+									preparedAt,
+									timestamp: preparedAt,
 									state: "open",
 									reviewedWork: (row.feedback.id === "verification" ? [219, 223] : [214, 226]).map(
 										(number) => ({
@@ -192,8 +194,8 @@ export const ThreeWorkspaces = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByRole("heading", { name: "Home" })).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "I fixed this" })).toBeVisible();
-		await userEvent.click(canvas.getByRole("button", { name: /New behavior arrives/u }));
-		await expect(canvas.getByRole("button", { name: /New behavior arrives/u })).toHaveAttribute(
+		await userEvent.click(canvas.getByRole("button", { name: /^New behavior arrives/u }));
+		await expect(canvas.getByRole("button", { name: /^New behavior arrives/u })).toHaveAttribute(
 			"aria-expanded",
 			"true",
 		);
@@ -243,7 +245,7 @@ export const NothingNew = meta.story({
 		quiet: true,
 		feedback: (
 			<p className="text-sm">
-				Nothing new. Last review: <InlineLink href="#review">#48, 1 December</InlineLink>
+				Nothing new. Last review: <InlineLink href="#review">#223, 20 October</InlineLink>
 			</p>
 		),
 	},
@@ -258,9 +260,13 @@ export const Teacher = meta.story({
 			</p>
 		),
 		steps: (
-			<p className="text-sm">
-				You are the person to ask in 2 plans. <InlineLink href="#plans">All plans</InlineLink>
-			</p>
+			<div className="space-y-2 text-sm">
+				<div className="rounded-lg border p-3">
+					<InlineLink href="#release">First release</InlineLink>
+					<p className="text-muted-foreground">You are the person to ask.</p>
+				</div>
+				<InlineLink href="#plans">All plans</InlineLink>
+			</div>
 		),
 	},
 });

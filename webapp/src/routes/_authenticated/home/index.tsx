@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { lazy, Suspense, useRef, useState } from "react";
 import { z } from "zod";
@@ -9,7 +9,7 @@ import {
 	listMyHomeFeedbackOptions,
 	listMyHomePlansOptions,
 } from "@/api/@tanstack/react-query.gen";
-import type { HomeFeedback, HomePlan } from "@/api/types.gen";
+import type { HomeFeedback, HomePlan, ProfileReviewRef } from "@/api/types.gen";
 import { HomePage } from "@/areas/mentor/home/HomePage";
 import { dateText, milestonesOf } from "@/areas/mentor/plans/own-plan";
 import { useGetStartedHidden } from "@/areas/workspaces/hooks/use-get-started-hidden";
@@ -65,15 +65,22 @@ function HomeRoute() {
 	const planRows = plans.isError ? NO_PLANS : (plans.data?.plans ?? NO_PLANS);
 	const { five, hasMoreNew } = useHomePreview(feedbackRows, selected, feedbackRead.isSuccess);
 	const current = closed ? undefined : (selected ?? five[0]?.feedback.id);
-	const next = planRows.find((row) => row.state === "RUNNING" && row.nextMilestone !== undefined);
+	const next = planRows.find(
+		(row) => row.state === "RUNNING" && row.plan.inAudience && row.nextMilestone !== undefined,
+	);
 	const step =
 		next && milestonesOf(next.plan).find(({ milestone }) => milestone === next.nextMilestone);
 	const failures = unavailableNames(
 		feedbackRead.isSuccess ? feedbackRead.data.unavailable : [],
 		plans.isSuccess ? plans.data.unavailable : [],
 	);
-	const firstDay = feedbackRead.isSuccess && failures.length === 0 && feedbackRows.length === 0;
-	const quiet = feedbackRead.isSuccess && failures.length === 0 && five.length === 0 && !firstDay;
+	const nothingToAnswer = feedbackRead.isSuccess && failures.length === 0 && five.length === 0;
+	const { last, pending } = useLatestReview(
+		active.map(({ workspaceSlug }) => workspaceSlug),
+		nothingToAnswer,
+	);
+	const firstDay = nothingToAnswer && !pending && feedbackRows.length === 0 && last === undefined;
+	const quiet = nothingToAnswer && !pending && !firstDay;
 	const select = (id: string | undefined) => {
 		setClosed(id === undefined);
 		void navigate({
@@ -152,11 +159,7 @@ function HomeRoute() {
 								onDiscuss={discuss}
 							/>
 						)}
-						{quiet && (
-							<QuietDay
-								workspaceSlug={active.length === 1 ? active[0]?.workspaceSlug : undefined}
-							/>
-						)}
+						{quiet && <QuietDay last={last} />}
 						{firstDay && (
 							<p className="text-sm text-muted-foreground">
 								Nothing for you yet. Hephaestus writes here when a review of your work has something
@@ -246,16 +249,35 @@ function useHomePreview(
 	return { five, hasMoreNew: ordered.filter(({ feedback }) => feedback.isNew).length > 5 };
 }
 
-function QuietDay({ workspaceSlug }: { workspaceSlug?: string }) {
-	const overview = useQuery({
-		...getOwnPracticeProfileOverviewOptions({ path: { workspaceSlug: workspaceSlug ?? "" } }),
-		enabled: workspaceSlug !== undefined,
+interface ReviewedAt {
+	review: ProfileReviewRef;
+	workspaceSlug: string;
+}
+
+function useLatestReview(workspaces: readonly string[], enabled: boolean) {
+	const queries = useQueries({
+		queries: workspaces.map((workspaceSlug) => ({
+			...getOwnPracticeProfileOverviewOptions({ path: { workspaceSlug } }),
+			enabled,
+			retry: false,
+		})),
 	});
-	const last = overview.isSuccess ? overview.data.latestReview : undefined;
+	let last: ReviewedAt | undefined;
+	for (const [index, query] of queries.entries()) {
+		const review = query.isSuccess ? query.data.latestReview : null;
+		const workspaceSlug = workspaces[index];
+		if (review && workspaceSlug !== undefined && (!last || review.at > last.review.at)) {
+			last = { review, workspaceSlug };
+		}
+	}
+	return { last, pending: enabled && queries.some((query) => query.isPending) };
+}
+
+function QuietDay({ last }: { last?: ReviewedAt }) {
 	return (
 		<p className="text-sm">
 			Nothing new.
-			{last && workspaceSlug !== undefined && (
+			{last && (
 				<>
 					{" "}
 					Last review:{" "}
@@ -263,12 +285,12 @@ function QuietDay({ workspaceSlug }: { workspaceSlug?: string }) {
 						render={
 							<Link
 								to="/w/$workspaceSlug/practices"
-								params={{ workspaceSlug }}
-								search={{ view: "yours", ...detailSearch(reviewLevel(last.reviewId)) }}
+								params={{ workspaceSlug: last.workspaceSlug }}
+								search={{ view: "yours", ...detailSearch(reviewLevel(last.review.reviewId)) }}
 							/>
 						}
 					>
-						{formatShortDay(last.at)}
+						{formatShortDay(last.review.at)}
 					</InlineLink>
 				</>
 			)}

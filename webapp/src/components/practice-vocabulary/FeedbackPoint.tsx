@@ -33,7 +33,7 @@ export function FeedbackPoint({
 				</div>
 			)}
 			{point.next !== null && (
-				<div className="flex items-start gap-2 rounded-md bg-muted/50 p-3 text-base font-medium">
+				<div className="flex items-start gap-2 rounded-md bg-muted/50 p-3 text-lg font-semibold">
 					<ArrowRight className="mt-1 size-4 shrink-0" aria-hidden />
 					<div className={UNTRUSTED_MARKDOWN_PROSE}>
 						<UntrustedMarkdown>{point.next}</UntrustedMarkdown>

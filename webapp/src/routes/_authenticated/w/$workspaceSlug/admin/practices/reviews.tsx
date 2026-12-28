@@ -1,8 +1,8 @@
 import {
 	createFileRoute,
 	Outlet,
+	retainSearchParams,
 	stripSearchParams,
-	useMatchRoute,
 	useSearch,
 } from "@tanstack/react-router";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
@@ -32,10 +32,12 @@ import { PracticeReviewDrawer } from "./reviews/-PracticeReviewDrawer";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/practices/reviews")({
 	validateSearch: practiceReviewsSearchSchema,
-	// The range is the overview's, not the lists': a list has its own dates,
-	// so the range is not carried to the tabs, and its default stays out of every address.
+	// The activity period survives changing tabs. The lists still have their own date filters.
 	search: {
-		middlewares: [stripSearchParams<PracticeReviewsSearch>(PRACTICE_REVIEWS_SEARCH_DEFAULTS)],
+		middlewares: [
+			stripSearchParams<PracticeReviewsSearch>(PRACTICE_REVIEWS_SEARCH_DEFAULTS),
+			retainSearchParams(["range"]),
+		],
 	},
 	head: practiceReviewsHead(PAGE_LABELS["practice-reviews"]),
 	component: ReviewsLayoutRoute,
@@ -54,10 +56,6 @@ function ReviewsLayoutRoute() {
 	const scope = useSearch({ strict: false, select: parseScopeSearch });
 	const counts = useReviewTabCounts(workspaceSlug, scope);
 	const setSearch = useSearchState();
-	const matchRoute = useMatchRoute();
-	const onOverview =
-		matchRoute({ to: "/w/$workspaceSlug/admin/practices/reviews", params: { workspaceSlug } }) !==
-		false;
 	const openOverTrace = (record: RecordRef) => {
 		const [trace, over] = stack;
 		if (trace?.kind !== "trace") {
@@ -95,7 +93,6 @@ function ReviewsLayoutRoute() {
 									replace: true,
 								});
 							}}
-							note={onOverview ? "Not applied on the overview" : undefined}
 						/>
 					)
 				}

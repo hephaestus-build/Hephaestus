@@ -20,6 +20,12 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Transactional(readOnly = true)
 public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
+    @Query(
+            value = "SELECT count(*) FROM feedback f WHERE f.workspace_id=:workspaceId "
+                    + "AND f.delivered_at>=:since AND f.delivered_at<:until AND " + FeedbackAudience.READABLE,
+            nativeQuery = true)
+    long countSent(long workspaceId, Instant since, Instant until, String readableTeams, String endedReviews);
+
     /** The developer's open Not met results of the practice, of the no-setup lineage: each piece of work once. */
     @Query("""
         SELECT r FROM Result r

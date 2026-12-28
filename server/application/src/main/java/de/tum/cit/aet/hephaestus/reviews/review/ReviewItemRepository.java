@@ -80,6 +80,11 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
             nativeQuery = true)
     List<OwnItem> ownItems(long workspaceId, long account, Long[] enabled, Instant before, UUID beforeId, int limit);
 
+    @Query(
+            value = "SELECT EXISTS(SELECT 1 " + OWN_PRACTICES + " AND q.status IN ('COMPLETE', 'PARTIAL'))",
+            nativeQuery = true)
+    boolean hasFinishedOwnReview(long workspaceId, long account);
+
     interface OwnItem {
         UUID getReviewId();
 

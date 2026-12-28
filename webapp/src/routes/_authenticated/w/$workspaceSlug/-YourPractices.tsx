@@ -242,6 +242,16 @@ export function YourPractices() {
 					showWorkspace={false}
 					selected={search.feedbackCard}
 					onSelect={(feedbackCard) => setView({ feedbackCard })}
+					onOpenObservation={(observation) =>
+						setView({
+							practiceTab: "results",
+							observation,
+							observationQuery: undefined,
+							observationOutcome: undefined,
+							observationSince: undefined,
+							observationWork: undefined,
+						})
+					}
 				/>
 			),
 		observations: practiceObservationsTab({

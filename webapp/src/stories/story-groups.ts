@@ -40,7 +40,7 @@ export const productAreas = [
 		id: "reviews",
 		name: "Reviews",
 		task: "Inspect evidence, review results and problems.",
-		example: "admin-practice-reviews-PracticeReviewOverviewPage",
+		example: "admin-practice-reviews-ReviewQueueNow",
 		link: "Review overview",
 	},
 	{

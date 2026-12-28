@@ -1,7 +1,7 @@
 /**
  * The one invented story that the screenshots tell: the same people, work and feedback on every page.
  * An area that needs more answers than `workspace.ts` gives adds them in `areas/<area>.ts`, from these
- * facts. Its handlers go before the ones of `workspace.ts`, because the first match answers.
+ * facts, which it imports as `#screenshot-story`. Its handlers go before the ones of `workspace.ts`, because the first match answers.
  */
 import type { ItemRef } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";

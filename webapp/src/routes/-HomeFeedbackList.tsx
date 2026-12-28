@@ -55,6 +55,7 @@ interface HomeFeedbackListProps {
 	selected: string | undefined;
 	onSelect: (id: string | undefined) => void;
 	onDiscuss?: (row: HomeFeedback, label: string) => void;
+	onOpenObservation?: (observationId: string) => void;
 }
 
 export function HomeFeedbackList({
@@ -63,6 +64,7 @@ export function HomeFeedbackList({
 	selected,
 	onSelect,
 	onDiscuss,
+	onOpenObservation,
 }: HomeFeedbackListProps) {
 	const queryClient = useQueryClient();
 	const mark = useMutation(markOwnFeedbackSeenMutation()).mutateAsync;
@@ -82,17 +84,18 @@ export function HomeFeedbackList({
 		}
 		void Promise.allSettled(
 			[...batches].flatMap(([workspaceSlug, ids]) => {
-				const writes: Promise<unknown>[] = [];
+				const writes: Promise<string[]>[] = [];
 				for (let start = 0; start < ids.length; start += 25) {
-					writes.push(
-						mark({ path: { workspaceSlug }, body: { ids: ids.slice(start, start + 25) } }),
-					);
+					const batch = ids.slice(start, start + 25);
+					writes.push(mark({ path: { workspaceSlug }, body: { ids: batch } }).then(() => batch));
 				}
 				return writes;
 			}),
 		).then((results) => {
-			const confirmed = new Set([...batches.values()].flat());
-			if (results.every((result) => result.status === "fulfilled")) {
+			const confirmed = new Set(
+				results.flatMap((result) => (result.status === "fulfilled" ? result.value : [])),
+			);
+			if (confirmed.size > 0) {
 				void queryClient.invalidateQueries({ queryKey: getMyHomeActivityQueryKey() });
 				queryClient.setQueryData<FeedbackRead>(
 					listMyHomeFeedbackQueryKey(),
@@ -120,6 +123,7 @@ export function HomeFeedbackList({
 					open={selected === row.feedback.id}
 					onOpen={() => onSelect(selected === row.feedback.id ? undefined : row.feedback.id)}
 					onDiscuss={onDiscuss}
+					onOpenObservation={onOpenObservation}
 				/>
 			))}
 		</div>
@@ -132,12 +136,14 @@ function FeedbackCardWithActions({
 	open,
 	onOpen,
 	onDiscuss,
+	onOpenObservation,
 }: {
 	row: HomeFeedback;
 	showWorkspace: boolean;
 	open: boolean;
 	onOpen: () => void;
 	onDiscuss: HomeFeedbackListProps["onDiscuss"];
+	onOpenObservation: HomeFeedbackListProps["onOpenObservation"];
 }) {
 	const queryClient = useQueryClient();
 	const workspaceSlug = row.workspace.slug;
@@ -201,6 +207,7 @@ function FeedbackCardWithActions({
 		}
 	};
 	const { writable, canDisagree } = responseAccess(card);
+	const copyTarget = words?.kind === "COPY_ONLY" ? words.disagreeWith : null;
 
 	return (
 		<PracticeFeedbackCard
@@ -239,7 +246,24 @@ function FeedbackCardWithActions({
 					/>
 				)
 			}
+			onRemoveComments={
+				copyTarget === null
+					? undefined
+					: () => {
+							const target = { workspaceSlug, feedbackId: copyTarget };
+							void removeFromCopy(async () => {
+								await answer.mutateAsync({ path: target, body: { resolution: "DISAGREE" } });
+								await removal.mutateAsync({ path: target });
+								await detail.refetch();
+							});
+						}
+			}
 			{...details}
+			onOpenObservation={
+				onOpenObservation === undefined
+					? details.onOpenObservation
+					: ({ observationId }) => onOpenObservation(observationId)
+			}
 			onResolve={
 				writable
 					? (resolution) => {
@@ -284,6 +308,15 @@ function FeedbackCardWithActions({
 			onCancelResponse={() => setDraft(undefined)}
 		/>
 	);
+}
+
+async function removeFromCopy(remove: () => Promise<unknown>) {
+	try {
+		await remove();
+		toast.success("Removal requested.");
+	} catch (error) {
+		toast.error(problemDetailOf(error, "We could not request removal. Try again."));
+	}
 }
 
 function responseAccess(card: PracticePageFeedback | undefined) {
