@@ -81,6 +81,10 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
         var stored = Objects.requireNonNull(journal.end(fence(), first.id(), finish));
         assertThat(stored.did()).isEqualTo(did);
         assertThat(journal.end(fence(), first.id(), finish)).isEqualTo(stored);
+        assertThatThrownBy(() -> end(first.id(), "one"))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        failure -> assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT));
 
         var old = fence();
         RuntimeJobTestData.reclaim(jdbc, job());
