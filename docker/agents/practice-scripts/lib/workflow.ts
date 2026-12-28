@@ -83,7 +83,8 @@ export interface Agent {
 
 /**
  * Waits for all, then throws the first error. Only this and `pipeline` have agents side by side: a second call while one
- * of the same branch is open throws. So a review that starts again takes the same way.
+ * of the same branch is open throws. Results and the first error come in the order of the items, not of the finish. Return
+ * values and join them afterwards: a list outside the branch makes their order a matter of luck.
  */
 export type Parallel = <T>(thunks: readonly (() => Promise<T>)[]) => Promise<T[]>;
 
@@ -123,8 +124,11 @@ export type DecideEach = <T extends Json, S extends z.ZodType>(
 	options: AgentOptions & { schema: S },
 ) => Promise<{ item: T; verdict: z.output<S> }[]>;
 
-/** Splits items so that each group fits one prompt as `data`. */
-export type Batches = <T extends Json>(items: readonly T[]) => T[][];
+/** Splits items so that each group fits, as `data`, the request that is really sent. */
+export type Batches = <T extends Json>(
+	items: readonly T[],
+	beside: { prompt: string; schema?: z.ZodType; work?: Part | readonly Part[] },
+) => T[][];
 
 /** Tokens to plan with. The numbers do not depend on which agent was faster. */
 export interface Budget {

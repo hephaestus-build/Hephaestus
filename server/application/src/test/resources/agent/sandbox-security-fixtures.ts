@@ -51,6 +51,11 @@ export function stageSecurityReview(
 			"scm.pull-request.diff",
 			"diff --git a/src/Auth.java b/src/Auth.java\n+insecure();\n",
 		],
+		[
+			"evidence/checks.json",
+			"scm.pull-request.checks",
+			JSON.stringify([{ name: "Undeclared check" }]),
+		],
 	];
 	for (const [file, , value] of files) {
 		if (file === undefined || value === undefined) {
@@ -63,7 +68,7 @@ export function stageSecurityReview(
 	const practiceWorkflow = `
 		import { agent, result } from "@hephaestus/workflow";
 		export const meta = { name: "Qualification", phases: [] };
-		export default ({ practice }) => agent(practice.criteria, { schema: result });
+		export default ({ practice }) => agent("Check the added authentication calls.", { schema: result });
 	`;
 	write(
 		"INDEX.json",
@@ -82,6 +87,7 @@ export function stageSecurityReview(
 			name: "Add login",
 			item: { title: "Add login" },
 			scope: "ITEM",
+			trial: false,
 			practices: [
 				{
 					key: "practice",
@@ -90,9 +96,14 @@ export function stageSecurityReview(
 					criteria: "Check added authentication calls.",
 					limits: [],
 					about: null,
+					text: "Check added authentication calls.",
+					person: null,
 					workflow: "default",
 					models: ["strong"],
-					sources: sources.map((kind) => ({ kind, required: false })),
+					budget: null,
+					sources: sources
+						.filter((kind) => kind !== "scm.pull-request.checks")
+						.map((kind) => ({ kind, required: false })),
 				},
 			],
 			review: { digest: "a".repeat(64), files: { "workflow.ts": rootWorkflow } },
@@ -101,6 +112,10 @@ export function stageSecurityReview(
 			},
 			deadline: Date.now() + 10 * 60_000,
 			budget: null,
+			models: {
+				strong: { id: "test-model", contextTokens: 32_768, efforts: ["medium"] },
+				quick: null,
+			},
 			limits: {
 				agentsAtOnce: 1,
 				calls: 10,
