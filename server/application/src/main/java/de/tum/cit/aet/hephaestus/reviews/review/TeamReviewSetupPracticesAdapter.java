@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeLocks;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
+import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
@@ -30,7 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 class TeamReviewSetupPracticesAdapter implements TeamReviewSetupPractices {
 
     private final ReviewPracticeQueries practices;
-    private final PracticeVersions present;
+    private final Practices present;
     private final PracticeLocks locks;
     private final ItemDescriptorRegistry descriptors;
     private final ReviewGate gate;
