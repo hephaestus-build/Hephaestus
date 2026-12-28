@@ -93,6 +93,10 @@ public class ProviderOutages {
         return usage.latestOutage(claim.workspaceId(), claim.runId(), claim.epoch());
     }
 
+    boolean hasFailedCall(AgentRunFence claim) {
+        return usage.latestFailure(claim.workspaceId(), claim.runId(), claim.epoch()) != null;
+    }
+
     /** The retry backoff of the attempt's number: no retry is spent, so the spent count would not grow it. */
     private static Duration backoff(AgentRunFence claim) {
         return AgentRuns.backoff(ReviewRunKind.attempt(claim.epoch()) + 1);

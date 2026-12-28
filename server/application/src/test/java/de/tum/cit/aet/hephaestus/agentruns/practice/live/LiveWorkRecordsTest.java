@@ -84,8 +84,11 @@ class LiveWorkRecordsTest {
     private static void assertInputs(JsonNode staged, String kind, ObjectNode work) {
         assertThat(staged.path("kind").asString()).isEqualTo(kind);
         assertThat(staged.path("item")).isEqualTo(MAPPER.readTree(MAPPER.writeValueAsBytes(work)));
+        assertThat(staged.path("budget").isNull()).isTrue();
+        assertThat(staged.path("people").isArray()).isTrue();
+        assertThat(staged.path("practices").path(0).path("people").isArray()).isTrue();
         assertThat(staged.path("scope").asString()).isEqualTo("ITEM");
-        assertThat(staged.path("practices").path(0).path("slug").asString()).isEqualTo("live-practice");
+        assertThat(staged.path("practices").path(0).path("key").asString()).isEqualTo("live-practice");
         assertThat(staged.path("practices").path(0).path("workflow").asString()).isEqualTo("default");
     }
 }

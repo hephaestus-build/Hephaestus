@@ -2,18 +2,15 @@ package de.tum.cit.aet.hephaestus.reviews.job;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
-import de.tum.cit.aet.hephaestus.agentruns.runtime.AgentResult;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService.AdmissionIdentity;
 import de.tum.cit.aet.hephaestus.reviews.job.AttemptServerErrors.Request;
-import de.tum.cit.aet.hephaestus.reviews.runtime.PiResultParser;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import java.util.Map;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -45,13 +42,11 @@ class AttemptServerErrorsIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private PracticeModelTestFixtures modelFixtures;
 
-    @Autowired
-    private RunModelUsage modelUsage;
-
     @Test
     void shouldKeepTheServersOwnErrorOnTheRunningAttemptOnly() {
         ReviewJob job = runningJob();
-        var errors = new AttemptServerErrors(jobs, mapper, transactions);
+        var metrics = new SimpleMeterRegistry();
+        var errors = new AttemptServerErrors(jobs, mapper, transactions, metrics);
         var identity = new AdmissionIdentity(
                 job.getId(), job.getWorkspaceId(), job.getAttempt(), Objects.requireNonNull(job.getRunId()));
 
@@ -67,33 +62,12 @@ class AttemptServerErrorsIntegrationTest extends BaseIntegrationTest {
 
         errors.record(identity, Request.SAVE, new DataAccessResourceFailureException("connection to db-host lost"));
 
+        assertThat(metrics.get("agent.job.server.error").counter().count()).isEqualTo(2);
         ReviewJob stored = jobs.findById(job.getId()).orElseThrow();
         assertThat(AttemptServerErrors.describe(stored.getCapture(), stored.getAttempt()))
                 .isEqualTo("The server answered the review's results with its own error when it saved a result: a"
                         + " database operation failed.");
         assertThat(capture(job)).as("never the exception's message").doesNotContain("db-host");
-    }
-
-    @Test
-    void shouldSayThatNothingRanOnlyWhileTheLedgerHoldsNoCallOfTheAttempt() {
-        ReviewJob job = runningJob();
-        var noPractice = new AgentResult(false, Map.of(PiResultParser.PRACTICES_EVALUATED, 0));
-
-        assertThat(ReviewAttemptOutputs.factsOf(job, noPractice, modelUsage).nothingRan())
-                .isTrue();
-
-        // A call that the proxy opened and the sandbox never reported still counts.
-        jdbc.update("""
-                INSERT INTO llm_usage_event (id, workspace_id, run_id, lease_epoch, call_state, job_type,
-                    source_type, source_id, source_attempt, review_id, model_kind, pricing_state, funding_source,
-                    cost_usd, started_at, occurred_at)
-                SELECT gen_random_uuid(), j.workspace_id, j.run_id, r.lease_epoch, 'OPEN', 'PRACTICE_REVIEW',
-                    'REVIEW_JOB', j.id, r.lease_epoch - 1, j.review_id, 'CHAT', 'PRICED', 'INSTANCE', 0, now(), now()
-                FROM review_job j JOIN agent_run r ON r.id = j.run_id WHERE j.id = ?
-                """, job.getId());
-
-        assertThat(ReviewAttemptOutputs.factsOf(job, noPractice, modelUsage).nothingRan())
-                .isFalse();
     }
 
     @Test
@@ -107,19 +81,19 @@ class AttemptServerErrorsIntegrationTest extends BaseIntegrationTest {
                 job.getWorkspaceId(),
                 job.getAttempt() + 1,
                 run,
-                RunnerEnd.PROGRAM_FAILURE_KEY,
-                "{\"failure\":\"init:Error\"}"));
+                RunnerEnd.WORKFLOW_FAILURE_KEY,
+                "{\"failure\":\"WORKFLOW_FAILED\"}"));
         assertThat(other).as("another attempt writes nothing").isZero();
         Integer own = write.execute(status -> jobs.recordDiagnosis(
                 job.getId(),
                 job.getWorkspaceId(),
                 job.getAttempt(),
                 run,
-                RunnerEnd.PROGRAM_FAILURE_KEY,
-                "{\"spent\":0,\"failure\":\"init:TypeError\"}"));
+                RunnerEnd.WORKFLOW_FAILURE_KEY,
+                "{\"spent\":0,\"failure\":\"WORKFLOW_FAILED\"}"));
         assertThat(own).isOne();
 
-        assertThat(capture(job)).contains("init:TypeError");
+        assertThat(capture(job)).contains("WORKFLOW_FAILED");
     }
 
     private ReviewJob runningJob() {

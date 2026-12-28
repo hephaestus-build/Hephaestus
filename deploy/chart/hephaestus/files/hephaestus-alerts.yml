@@ -769,7 +769,7 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: The server answered a review's results with its own error, so the review ended without them
+          summary: The server failed to save a practice or end a review
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # A busy answer now and then is normal. The floor of 20 answers keeps one busy call of a quiet server out.
       - alert: HephaestusReviewAnswersBusy
@@ -847,13 +847,6 @@ groups:
           severity: warning
         annotations:
           summary: Review attempts kept failing before their sandbox started, so they run again
-          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      - alert: HephaestusReviewZeroEvaluated
-        expr: (max(max_over_time(agent_review_last_zero_evaluated_timestamp_seconds{job="hephaestus"}[1h])) > 0) > time() - 3600
-        labels:
-          severity: warning
-        annotations:
-          summary: A review attempt had eligible practices and evaluated none in the last hour
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # A stage that never ends has no sample: the attempt's deadline ends it, and HephaestusAgentJobsFailing reports that.
       - alert: HephaestusReviewStageSlow

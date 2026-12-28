@@ -7,6 +7,7 @@ import path from "node:path";
 import { test, type TestContext } from "node:test";
 
 import type { RunContext } from "../../../main/resources/agent/driver.ts";
+import { WorkspaceUnpreparedError } from "../../../main/resources/agent/gateway-init.ts";
 import { reviewKind } from "../../../main/resources/agent/review-kind.ts";
 import { reviewServer } from "../../../main/resources/agent/review-server.ts";
 import { AwayError } from "../../../main/resources/agent/work/practice-scripts/host/contract.ts";
@@ -32,7 +33,7 @@ function context(url: string): RunContext {
 	};
 }
 
-async function folder(t: TestContext) {
+async function folder(t: TestContext, deadline = Date.now() + 30_000) {
 	const root = await mkdtemp(path.join(tmpdir(), "review-kind-"));
 	t.after(async () => rm(root, { force: true, recursive: true }));
 	await writeFile(
@@ -51,7 +52,7 @@ async function folder(t: TestContext) {
 				digest: "a".repeat(64),
 				files: { "workflow.ts": "export default () => undefined;" },
 			},
-			deadline: Date.now() + 30_000,
+			deadline,
 			models: { strong: { id: "fixture", contextTokens: 32_768, efforts: [] }, quick: null },
 			limits: {
 				agentsAtOnce: 4,
@@ -71,6 +72,31 @@ async function folder(t: TestContext) {
 	);
 	return root;
 }
+
+void test("an expired work deadline ends the review while the lease is still valid", async (t) => {
+	const kind = reviewKind({
+		prepare: async () => undefined,
+		folder: await folder(t, Date.now() - 1),
+	});
+	assert.deepEqual(await kind(context("http://unused")), {
+		leaseLost: false,
+		outcome: "handed_on",
+		cause: "DEADLINE",
+	});
+});
+
+void test("an unreadable captured workspace is a preparation failure", async () => {
+	const kind = reviewKind({
+		prepare: async () => {
+			throw new WorkspaceUnpreparedError();
+		},
+	});
+	assert.deepEqual(await kind(context("http://unused")), {
+		leaseLost: false,
+		outcome: "handed_on",
+		cause: "NOT_CAPTURED",
+	});
+});
 
 void test("the host reads the capture and finalizes an empty review once", async (t) => {
 	const root = await folder(t);

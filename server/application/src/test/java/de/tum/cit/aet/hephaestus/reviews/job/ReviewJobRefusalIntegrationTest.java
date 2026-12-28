@@ -45,7 +45,8 @@ class ReviewJobRefusalIntegrationTest extends BaseIntegrationTest {
 
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.RUNNING);
         job.setConfigSnapshot(mapper.createObjectNode());
-        job.keepReport(mapper.createObjectNode().put("rawOutput", "{}"), MeasuredStatus.FAILED, "An earlier error.");
+        ReviewJobFixtures.storedReport(
+                job, mapper.createObjectNode().put("rawOutput", "{}"), MeasuredStatus.FAILED, "An earlier error.");
         var id = jobs.saveAndFlush(RuntimeJobTestData.persistParent(jdbc, job)).getId();
         var outcome = RefusalOutcome.WORKSPACE_REFUSED;
         var details = mapper.createObjectNode().put("reasonCode", "WORKSPACE_BUDGET_EXCEEDED");

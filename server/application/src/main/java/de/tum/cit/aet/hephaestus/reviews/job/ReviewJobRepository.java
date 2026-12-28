@@ -1019,7 +1019,7 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID>, Rev
 
     /**
      * Keeps a diagnosis on a running attempt's capture, under {@code key}: a review program's crash in its sandbox
-     * ({@link RunnerEnd#PROGRAM_FAILURE_KEY}), which the error of a job whose retries run out names, or the server's own
+     * ({@link RunnerEnd#WORKFLOW_FAILURE_KEY}), which the error of a job whose retries run out names, or the server's own
      * error while it answered the attempt's results ({@link AttemptServerErrors#SERVER_ERROR_KEY}), which the attempt's
      * terminal error names.
      */

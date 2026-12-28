@@ -38,10 +38,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelBudgets;
-import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
-import de.tum.cit.aet.hephaestus.agentruns.runtime.AgentResult;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.SandboxTestLimits;
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.spi.SandboxResult;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.agentruns.usage.LlmBudgetBlockReason;
@@ -181,12 +178,6 @@ import tools.jackson.databind.ObjectMapper;
 /** Verifies orphan recovery, retry fencing, and claim eligibility against PostgreSQL. */
 @DisplayName("Orphan recovery over PostgreSQL Integration")
 class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
-
-    @Autowired
-    private RunModelUsage modelUsage;
-
-    private static final SandboxResult TIMED_OUT =
-            new SandboxResult(124, Map.of(), "stopped", true, Duration.ofMinutes(15));
 
     @Autowired
     private ReviewJobCompletionService completion;
@@ -923,10 +914,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         long colleague = member();
         keepOriginalInputs(jobId, 0, "READY", "COMPLETE", Instant.now().plus(Duration.ofHours(1)));
         ReviewJob measured = jobRepository.findById(jobId).orElseThrow();
-        assertThat(results()
-                        .measured(
-                                jobId, measured, RuntimeJobTestData.fence(jdbc, measured), 0, TIMED_OUT, Instant.now()))
-                .isNull();
+        completeAnswers(measured);
         ReviewJob composing = jobRepository.findById(jobId).orElseThrow();
         String subject = requireNonNull(jdbc.queryForObject(
                 "SELECT concurrency_key FROM agent_run WHERE id=?", String.class, composing.getRunId()));
@@ -1408,26 +1396,15 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         UUID jobId = runningJobOwnedBy("live-owner", Instant.now(), attempt);
         keepOriginalInputs(jobId, attempt, "READY", "COMPLETE", Instant.now().plus(Duration.ofHours(1)));
         spentBeforeItWasLost(jobId, 2);
-        jdbc.update(
-                "UPDATE review_job SET outcome = 'WORKSPACE_REFUSED', measured_status = 'FAILED',"
-                        + " measured_error = 'An earlier error.' WHERE id = ?",
-                jobId);
         ReviewJob running = jobRepository.findById(jobId).orElseThrow();
 
-        assertThat(results()
-                        .measured(jobId, running, RuntimeJobTestData.fence(jdbc, running), 0, TIMED_OUT, Instant.now()))
-                .isEqualTo(ReviewJobStatus.TIMED_OUT);
-
+        assertThat(transactionTemplate.<Boolean>execute(
+                        status -> results().deadline(running, RuntimeJobTestData.fence(jdbc, running))))
+                .isTrue();
         ReviewJob ended = jobRepository.findById(jobId).orElseThrow();
-        assertThat(ended.getOutput()).as("the attempt's own report").isNotNull();
-        assertThat(ended.getOutcome())
-                .as("an earlier outcome goes with the output")
-                .isNull();
-        assertThat(ended.getMeasuredStatus()).isNull();
-        assertThat(ended.getMeasuredError()).isNull();
         assertThat(ended.getStatus()).isEqualTo(ReviewJobStatus.TIMED_OUT);
         assertThat(ended.getAttempt()).isEqualTo(attempt);
-        assertThat(ended.getErrorMessage()).isEqualTo("The container timed out.");
+        assertThat(ended.getErrorMessage()).isEqualTo("The review reached its deadline.");
         assertThat(compositionBasisRepository.findByWorkspaceIdAndJobId(workspace.getId(), jobId))
                 .isEmpty();
         assertThat(usageCalls(jobId))
@@ -1441,7 +1418,6 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         admitWithResult(jobId);
         keepOriginalInputs(jobId, 0, "READY", "COMPLETE", Instant.now().plus(Duration.ofHours(1)));
         ReviewJob running = jobRepository.findById(jobId).orElseThrow();
-        ReviewAttemptResults results = results();
         var locked = new CountDownLatch(1);
         var pool = Executors.newFixedThreadPool(2);
         try {
@@ -1463,8 +1439,8 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
             }));
             var handoff = pool.submit(() -> {
                 assertThat(locked.await(30, TimeUnit.SECONDS)).isTrue();
-                return results.measured(
-                        jobId, running, RuntimeJobTestData.fence(jdbc, running), 0, TIMED_OUT, Instant.now());
+                completeAnswers(running);
+                return null;
             });
             holder.get(30, TimeUnit.SECONDS);
             assertThat(handoff.get(30, TimeUnit.SECONDS)).isNull();
@@ -1480,9 +1456,8 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
 
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"public review not accepted", "expired inputs", "retry limit reached"})
-    @DisplayName("a timed-out run of an admitted review hands it on, and its composition run ends it timed out")
     @ExtendWith(OutputCaptureExtension.class)
-    void shouldEndAnAdmittedTimedOutReviewTimedOutWhenItsCompositionEnds(String why, CapturedOutput output) {
+    void shouldCompleteAnAdmittedReviewWhenItsCompositionEnds(String why, CapturedOutput output) {
         int attempt = why.equals("retry limit reached") ? 5 : 0;
         UUID jobId = runningJobOwnedBy("live-owner", Instant.now(), attempt);
         admitWithResult(jobId);
@@ -1498,10 +1473,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         spentBeforeItWasLost(jobId, 2);
         ReviewJob running = jobRepository.findById(jobId).orElseThrow();
 
-        // The measuring attempt keeps what it measured and hands the review on to the run that composes it.
-        assertThat(results()
-                        .measured(jobId, running, RuntimeJobTestData.fence(jdbc, running), 0, TIMED_OUT, Instant.now()))
-                .isNull();
+        completeAnswers(running);
         ReviewJob waiting = jobRepository.findById(jobId).orElseThrow();
         assertThat(waiting.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
         assertThat(jdbc.queryForObject("SELECT kind FROM agent_run WHERE id=?", String.class, waiting.getRunId()))
@@ -1523,9 +1495,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         assertThat(completed).isTrue();
 
         ReviewJob ended = jobRepository.findById(jobId).orElseThrow();
-        assertThat(ended.getStatus()).isEqualTo(ReviewJobStatus.TIMED_OUT);
-        assertThat(ended.getErrorMessage()).isEqualTo("The container timed out.");
-        // A timed-out composition is never resumed, so the release after its commit removes the inputs it kept (#5491).
+        assertThat(ended.getStatus()).isEqualTo(ReviewJobStatus.COMPLETED);
         await().atMost(Duration.ofSeconds(30))
                 .untilAsserted(
                         () -> assertThat(compositionBasisRepository.findByWorkspaceIdAndJobId(workspace.getId(), jobId))
@@ -1547,9 +1517,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         acceptPublicReview(jobId);
         keepOriginalInputs(jobId, 0, "READY", "COMPLETE", Instant.now().plus(Duration.ofHours(1)));
         ReviewJob running = jobRepository.findById(jobId).orElseThrow();
-        assertThat(results()
-                        .measured(jobId, running, RuntimeJobTestData.fence(jdbc, running), 0, TIMED_OUT, Instant.now()))
-                .isNull();
+        completeAnswers(running);
         UUID composeRun = jobRepository.findById(jobId).orElseThrow().getRunId();
         String subject = Objects.requireNonNull(
                 jdbc.queryForObject("SELECT concurrency_key FROM agent_run WHERE id=?", String.class, composeRun));
@@ -1631,19 +1599,21 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                 reviewRuns);
     }
 
-    /**
-     * The steps after a review sandbox's result over this database, with the real recovery, continuation, usage and
-     * script-run owners. The sandbox reported a hard timeout without any runner output.
-     */
+    private void completeAnswers(ReviewJob job) {
+        var fence = RuntimeJobTestData.fence(jdbc, job);
+        transactionTemplate.executeWithoutResult(status -> {
+            reviewRuns.lock(fence.run());
+            reviewRuns.completeAnswers(jobRepository.findById(job.getId()).orElseThrow(), fence);
+        });
+    }
+
     private ReviewAttemptResults results() {
         var agent = mock(PracticePiAdapter.class);
-        when(agent.parseResult(TIMED_OUT)).thenReturn(new AgentResult(false, Map.of()));
         var telemetry = new ReviewJobTelemetry(meterRegistry, Tracer.NOOP);
         var terminal = new ReviewJobTerminal(jobRepository, agentRuns, continuation, context);
         return new ReviewAttemptResults(
                 jobRepository,
                 mock(ResultAdmissionService.class),
-                agent,
                 new ReviewAttemptPreparation(
                         jobRepository,
                         mock(DefaultReviewExecutionHandler.class),
@@ -1661,14 +1631,6 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                 terminal,
                 reviewRuns,
                 context.getBean(ProviderOutages.class),
-                new ReviewAttemptOutputs(
-                        jobRepository,
-                        terminal,
-                        reviewRuns,
-                        transactionTemplate,
-                        objectMapper,
-                        meterRegistry,
-                        modelUsage),
                 transactionTemplate,
                 objectMapper,
                 meterRegistry,
@@ -1689,8 +1651,8 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         claimAgainAfterLoss(jobId);
         var callsBefore = usageCalls(jobId);
 
-        assertThat(results().measured(jobId, running, stranger, 0, TIMED_OUT, Instant.now()))
-                .isNull();
+        assertThat(transactionTemplate.<Boolean>execute(status -> results().deadline(running, stranger)))
+                .isFalse();
 
         ReviewJob kept = jobRepository.findById(jobId).orElseThrow();
         assertThat(kept.getStatus()).isEqualTo(ReviewJobStatus.RUNNING);

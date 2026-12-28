@@ -9,11 +9,7 @@ import java.util.Objects;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 
-/**
- * Pins the literals that the TypeScript runtime repeats from {@link SandboxLayout}. The staged runners and the image's
- * gateway wrapper cannot import Java constants, so a value changed on one side only would pass every other test and
- * break each review at run time.
- */
+/** The TypeScript runner must use the paths that the server stages. */
 class SandboxLayoutSyncTest extends BaseUnitTest {
 
     @Test
@@ -23,25 +19,6 @@ class SandboxLayoutSyncTest extends BaseUnitTest {
         assertThat(runner).contains("\"" + SandboxLayout.MANIFEST_PATH + "\"");
         assertThat(constant(runner, "repository"))
                 .isEqualTo("\"" + SandboxLayout.REPO_MOUNT_RELATIVE.replaceFirst("/$", "") + "\"");
-    }
-
-    @Test
-    void shouldExitTheGatewayWrapperWithTheCodesAndGraceTheServerReads() throws IOException {
-        String gateway = resource("agent/gateway-run.js");
-
-        assertThat(constant(gateway, "EXIT_UPLOAD_FAILED"))
-                .isEqualTo(Integer.toString(SandboxLayout.EXIT_UPLOAD_FAILED));
-        assertThat(constant(gateway, "EXIT_WORK_TIMEOUT")).isEqualTo(Integer.toString(SandboxLayout.EXIT_WORK_TIMEOUT));
-        assertThat(constant(gateway, "UPLOAD_GRACE_MS"))
-                .isEqualTo(SandboxLayout.RESULT_UPLOAD_GRACE.toMinutes() + " * 60_000");
-    }
-
-    @Test
-    void shouldExitTheWorkspaceInitializerWithTheCodeTheServerReads() throws IOException {
-        String expected = Integer.toString(SandboxLayout.EXIT_WORKSPACE_UNPREPARED);
-
-        assertThat(constant(resource("agent/gateway-init.js"), "EXIT_WORKSPACE_UNPREPARED"))
-                .isEqualTo(expected);
     }
 
     /** The initializer of a {@code const} declaration, as written. */

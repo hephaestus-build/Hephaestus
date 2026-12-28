@@ -22,10 +22,10 @@ COPY pi/tsconfig.build.json ./
 # programs.
 COPY --from=agent-runtime driver.ts driver-kinds.ts driver-isolation.ts sandbox-paths.ts review-kind.ts review-server.ts review-agent.ts \
     review-tools.ts pi-model-failure.ts pi-model-call.ts pi-tool-validation.ts \
-    gateway-capabilities.ts gateway-init.ts gateway-run.ts \
+    gateway-capabilities.ts gateway-init.ts \
     review-composer.ts review-composer-gateway.ts review-composer-model.ts draft-report.ts ./
-COPY --from=agent-runtime turn.ts conversation-host-protocol.ts context-folder.ts pi-agent-sandbox.ts pi-session.ts pi-diagnostics.ts \
-    pi-diagnostics.json pi-error-text.ts pi-provider.ts pi-text.ts gateway-connection.ts ./
+COPY --from=agent-runtime turn.ts conversation-host-protocol.ts context-folder.ts pi-agent-sandbox.ts pi-session.ts \
+    pi-error-text.ts pi-provider.ts pi-text.ts gateway-connection.ts ./
 RUN pnpm exec tsc -p tsconfig.build.json
 
 COPY practice-scripts/package.json practice-scripts/child.ts practice-scripts/build.ts practice-scripts/tsconfig.build.json /opt/practice-scripts/
@@ -85,7 +85,21 @@ ENV HOME=/home/agent
 ENV XDG_CONFIG_HOME=/home/agent/.local/config
 ENV PI_OFFLINE=1
 ENV GIT_PAGER=cat
-ENV GIT_TERMINAL_PROMPT=0
+# A captured repository must not start programs through its Git configuration.
+ENV GIT_TERMINAL_PROMPT=0 \
+    GIT_ATTR_NOSYSTEM=1 \
+    GIT_CONFIG_COUNT=11 \
+    GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0="/nonexistent" \
+    GIT_CONFIG_KEY_1=core.fsmonitor GIT_CONFIG_VALUE_1="false" \
+    GIT_CONFIG_KEY_2=core.sshCommand GIT_CONFIG_VALUE_2="" \
+    GIT_CONFIG_KEY_3=core.askPass GIT_CONFIG_VALUE_3="" \
+    GIT_CONFIG_KEY_4=core.editor GIT_CONFIG_VALUE_4="" \
+    GIT_CONFIG_KEY_5=core.pager GIT_CONFIG_VALUE_5="cat" \
+    GIT_CONFIG_KEY_6=core.gitProxy GIT_CONFIG_VALUE_6="" \
+    GIT_CONFIG_KEY_7=sequence.editor GIT_CONFIG_VALUE_7="" \
+    GIT_CONFIG_KEY_8=credential.helper GIT_CONFIG_VALUE_8="" \
+    GIT_CONFIG_KEY_9=diff.external GIT_CONFIG_VALUE_9="" \
+    GIT_CONFIG_KEY_10=protocol.ext.allow GIT_CONFIG_VALUE_10="never"
 ENV GIT_OPTIONAL_LOCKS=0
 ENV LANG=C.UTF-8
 

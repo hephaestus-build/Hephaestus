@@ -3,8 +3,6 @@ package de.tum.cit.aet.hephaestus.reviews.context;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
-import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -40,6 +38,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.StringWriter;
 import java.lang.ref.Reference;
 import java.nio.ByteBuffer;
@@ -55,7 +54,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -68,14 +66,10 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 import java.util.function.Supplier;
-import org.apache.commons.io.FileUtils;
 import org.eclipse.jgit.api.Git;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
-import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Answers;
 import org.mockito.Mockito;
@@ -83,7 +77,6 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.dao.TransientDataAccessResourceException;
 import org.springframework.scheduling.config.ScheduledTask;
 import org.springframework.scheduling.config.ScheduledTaskHolder;
-import tools.jackson.databind.json.JsonMapper;
 
 class JobEvidenceFilesTest extends BaseUnitTest {
     private static final UUID LEASE = UUID.fromString("fafb277e-9c90-58ff-9167-1f1b3b0dce88");
@@ -942,43 +935,6 @@ class JobEvidenceFilesTest extends BaseUnitTest {
                 .isEmptyDirectory();
     }
 
-    private static final String IMAGE = "agent@sha256:pinned";
-
-    /**
-     * A manifest as a sandbox could forge it: names, paths, arguments and error text in every field, unknown keys,
-     * unowned enums, and numbers that are fractional, negative or past any bound.
-     */
-    private static final String FORGED_MANIFEST = """
-        {"schemaVersion":1,"budgetBytes":1,"model":"Jane Roe","sessions":[
-          {"file":"people/jane-roe.jsonl","bytes":120,"redacted":"Jane Roe","partialLineDropped":false,
-           "omitted":"Jane Roe","error":"Jane Roe <jane@example.com>",
-           "summary":{"phase":"practice","practiceVersionId":"9007199254740993","practiceSlug":"jane-roe","entries":6,
-             "assistantCalls":1e30,"toolErrors":-1,"compactions":1.5,
-             "usage":{"input":100,"output":"Jane Roe","cacheRead":9007199254740993,"cacheWrite":5,"note":"Jane Roe"},
-             "stopReasons":{"toolUse":1,"Jane Roe":2},
-             "toolCalls":{"read":2,"upsert_problem":3,"remove_problem":1,"read_problem":2,"jane_roe_tool":1,"other":1},
-             "modelFailures":{"HTTP_ERROR":1,"RESPONSE_FAILED":2,"Jane Roe":3,"UNKNOWN":-1},
-             "lastModelFailureAt":1760000000000,
-             "finalModelFailure":{"kind":"HTTP_ERROR","source":"ADAPTER","phase":"Jane Roe","status":503,"at":1.5,
-               "error":"Jane Roe <jane@example.com>"},
-             "unattributedModelFailures":2,
-             "modelCallTiming":{"timedCalls":2,"elapsedMs":1200,"responseMs":-5,"failedElapsedMs":"Jane Roe",
-               "note":"Jane Roe"},
-             "arguments":{"path":"/workspace/inputs/people/7/person.json"}}},
-          {"summary":{"phase":"Jane Roe","finalModelFailure":{"kind":"ABORTED","source":"Jane Roe","phase":"request",
-            "status":503},"modelCallTiming":"Jane Roe"}},
-          {"summary":{"finalModelFailure":{"kind":"Jane Roe","status":503}}},
-          {"summary":{"finalModelFailure":{"kind":"FINISH_REASON_ERROR","phase":"response_body","at":1760000000000,
-            "status":503,"error":"Jane Roe"}}}
-        ]}
-        """;
-
-    /** An upload as the gateway runner sends it: the result, a native session copy and its manifest. */
-    private static final Map<String, byte[]> TRACED_UPLOAD = Map.of(
-            "result.json", "{\"results\":[]}".getBytes(StandardCharsets.UTF_8),
-            "traces/0001.jsonl", "{\"type\":\"session\",\"cwd\":\"Jane Roe\"}\n".getBytes(StandardCharsets.UTF_8),
-            "traces/manifest.json", FORGED_MANIFEST.getBytes(StandardCharsets.UTF_8));
-
     private static Path traceOf(FabricLayout layout, ReviewJob job, int attempt) {
         return layout.jobsRoot()
                 .resolve("1")
@@ -996,236 +952,11 @@ class JobEvidenceFilesTest extends BaseUnitTest {
         return job;
     }
 
-    /** The lease a running attempt holds once its capture published the folder. */
-    private static EvidenceFolderLease runtimeLease(FabricLayout layout, ReviewJob job) {
-        var lease =
-                EvidenceFolderLease.tryAcquire(layout.root(), 1L, job.getId()).orElseThrow();
-        lease.shareWithRemovals();
-        return lease;
-    }
-
-    @ParameterizedTest
-    @EnumSource(EvidenceReceipts.TraceCustody.class)
-    void shouldKeepTheNativeTranscriptOnlyWhenTheReceiptIndexesEveryCopiedDependency(
-            EvidenceReceipts.TraceCustody custody) throws Exception {
-        var layout = new FabricLayout(root.toString());
-        var copies = receipts();
-        var job = launched();
-        when(copies.traceCustody(job.getId(), 1L, 0)).thenReturn(custody);
-        job.setConfigSnapshot(new JsonMapper().readTree("""
-            {"schemaVersion":8,"model":{"upstreamModelId":"Qwen/Qwen3.8-27B"},
-             "upstreamModelId":"legacy-root-model"}
-            """));
-        var files = new JobEvidenceFiles(
-                layout, jobs, clock, personCopies(), copies, captures(), mock(AttemptInputs.class));
-        var upload = files.bind(job.getId(), 0, IMAGE);
-        // Cancelled while it ran: the upload that still arrived is the attempt's.
-        ReviewJobFixtures.withStatus(job, ReviewJobStatus.CANCELLED);
-
-        var lease = runtimeLease(layout, job);
-        try (lease) {
-            upload.accept(TRACED_UPLOAD);
-        }
-
-        Path trace = traceOf(layout, job, 0);
-        switch (custody) {
-            case INDEXED -> {
-                assertThat(trace.resolve("0001.jsonl")).hasContent("{\"type\":\"session\",\"cwd\":\"Jane Roe\"}\n");
-                var record = new JsonMapper().readTree(Files.readString(trace.resolve("record.json")));
-                assertThat(record.path("retention").asString()).isEqualTo("NATIVE_TRANSCRIPT");
-                assertThat(record.path("model").asString()).isEqualTo("Qwen/Qwen3.8-27B");
-                assertThat(record.has("contentUnavailable")).isFalse();
-                assertThat(record.path("attempt").asInt()).isZero();
-                assertThat(record.path("image").asString()).isEqualTo(IMAGE);
-                assertThat(Instant.parse(record.path("expiresAt").asString()))
-                        .isEqualTo(clock.instant().plus(Duration.ofHours(24)));
-            }
-            case UNINDEXED_DEPENDENCY -> {
-                try (var kept = Files.list(trace)) {
-                    assertThat(kept.map(path -> path.getFileName().toString()))
-                            .as("neither a session's words nor the sandbox's own manifest")
-                            .containsExactly("record.json");
-                }
-                String text = Files.readString(trace.resolve("record.json"));
-                // The job id is random hex, so it can itself contain a forged number such as 1e30.
-                String outsideJobId = text.replace(job.getId().toString(), "");
-                for (String forged : List.of("Jane", "jane", "/workspace", "people/", "1e30", "note", "arguments")) {
-                    assertThat(outsideJobId).doesNotContain(forged);
-                }
-                var record = new JsonMapper().readTree(text);
-                assertThat(record.path("retention").asString()).isEqualTo("METADATA_ONLY");
-                assertThat(record.path("model").asString()).isEqualTo("Qwen/Qwen3.8-27B");
-                assertThat(text).doesNotContain("legacy-root-model");
-                assertThat(record.path("contentUnavailable").asString()).isEqualTo("OWNERSHIP_INCOMPLETE");
-                assertThat(record.path("sessions"))
-                        .as("rebuilt from owned enums, flags, bounded integers and version identifiers only")
-                        .isEqualTo(new JsonMapper().readTree("""
-                            [{"copied":true,"bytes":120,"partialLineDropped":false,
-                              "summary":{"phase":"practice","practiceVersionId":"9007199254740993","entries":6,
-                                "usage":{"input":100,"cacheWrite":5},
-                                "stopReasons":{"toolUse":1},
-                                "toolCalls":{"read":2,"upsert_problem":3,"remove_problem":1,"read_problem":2,"other":1},
-                                "modelFailures":{"HTTP_ERROR":1,"RESPONSE_FAILED":2},
-                                "lastModelFailureAt":1760000000000,
-                                "finalModelFailure":{"kind":"HTTP_ERROR","source":"ADAPTER","status":503},
-                                "unattributedModelFailures":2,
-                                "modelCallTiming":{"timedCalls":2,"elapsedMs":1200}}},
-                             {"copied":false,"summary":{"usage":{},"stopReasons":{},"toolCalls":{},
-                                "modelFailures":{},"finalModelFailure":{"kind":"ABORTED","phase":"request"}}},
-                             {"copied":false,"summary":{"usage":{},"stopReasons":{},"toolCalls":{},
-                                "modelFailures":{}}},
-                             {"copied":false,"summary":{"usage":{},"stopReasons":{},"toolCalls":{},"modelFailures":{},
-                               "finalModelFailure":{"kind":"FINISH_REASON_ERROR","phase":"response_body","at":1760000000000}}}]
-                            """));
-            }
-            case NOT_HELD ->
-                assertThat(trace.getParent())
-                        .as("an erased or requested receipt gets nothing, not even a record")
-                        .doesNotExist();
-        }
-        assertThat(job.getStatus()).isEqualTo(ReviewJobStatus.CANCELLED);
-    }
-
-    @ParameterizedTest
-    @ValueSource(
-            strings = {
-                "{}",
-                "{\"practiceRevisionId\":12}",
-                "{\"practiceVersionId\":null}",
-                "{\"practiceVersionId\":12}",
-                "{\"practiceVersionId\":\"0\"}",
-                "{\"practiceVersionId\":\"01\"}",
-                "{\"practiceVersionId\":\"-1\"}",
-                "{\"practiceVersionId\":\"+1\"}",
-                "{\"practiceVersionId\":\"1.5\"}",
-                "{\"practiceVersionId\":\"1e3\"}",
-                "{\"practiceVersionId\":\" 12\"}",
-                "{\"practiceVersionId\":\"12\\n\"}",
-                "{\"practiceVersionId\":\"9223372036854775808\"}",
-                "{\"practiceVersionId\":\"100000000000000000000\"}",
-                "{\"practiceVersionId\":\"Jane Roe\"}"
-            })
-    void shouldNotKeepAnInvalidOrLegacyVersionAsCurrentTraceMetadata(String summary) throws Exception {
-        var record = metadataTrace("{\"sessions\":[{\"summary\":" + summary + "}]}", null);
-        var kept = new JsonMapper().readTree(record).path("sessions").path(0).path("summary");
-        assertThat(kept.has("practiceVersionId")).isFalse();
-        assertThat(kept.has("practiceRevisionId")).isFalse();
-        assertThat(record).doesNotContain("Jane", "jane", "people/", "/workspace");
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"1", "9007199254740993", "9223372036854775807"})
-    void shouldPreserveTheExactCurrentVersionStringInTraceMetadata(String version) throws Exception {
-        var record = metadataTrace("{\"sessions\":[{\"summary\":{\"practiceVersionId\":\"" + version + "\"}}]}", null);
-        var kept = new JsonMapper().readTree(record).path("sessions").path(0).path("summary");
-        assertThat(kept.path("practiceVersionId").isString()).isTrue();
-        assertThat(kept.path("practiceVersionId").asString()).isEqualTo(version);
-    }
-
-    @ParameterizedTest
-    @NullSource
-    @ValueSource(strings = {"{}", "{\"model\":null}", "{\"model\":{}}", "{\"upstreamModelId\":\"legacy-root-model\"}"})
-    void shouldLeaveTheTraceModelUnknownWithoutTheSelectedNestedModel(@Nullable String snapshot) throws Exception {
-        var record = metadataTrace(FORGED_MANIFEST, snapshot);
-        assertThat(new JsonMapper().readTree(record).path("model").isNull()).isTrue();
-        assertThat(record).doesNotContain("legacy-root-model", "Jane", "jane");
-    }
-
-    private String metadataTrace(String manifest, @Nullable String snapshot) throws Exception {
-        var layout = new FabricLayout(root.toString());
-        var copies = receipts();
-        var job = launched();
-        when(copies.traceCustody(job.getId(), 1L, 0)).thenReturn(EvidenceReceipts.TraceCustody.UNINDEXED_DEPENDENCY);
-        if (snapshot != null) job.setConfigSnapshot(new JsonMapper().readTree(snapshot));
-        var files = new JobEvidenceFiles(
-                layout, jobs, clock, personCopies(), copies, captures(), mock(AttemptInputs.class));
-        var upload = files.bind(job.getId(), 0, IMAGE);
-        var traced = new HashMap<>(TRACED_UPLOAD);
-        traced.put("traces/manifest.json", manifest.getBytes(StandardCharsets.UTF_8));
-        var lease = runtimeLease(layout, job);
-        try (lease) {
-            upload.accept(traced);
-        }
-        Path trace = traceOf(layout, job, 0);
-        assertThat(trace.resolve("0001.jsonl")).doesNotExist();
-        return Files.readString(trace.resolve("record.json"));
-    }
-
-    @Test
-    void shouldEnforceTranscriptByteAndMemberLimitsEvenWhenTheSandboxClaimsOtherwise() throws Exception {
-        var layout = new FabricLayout(root.toString());
-        var copies = receipts();
-        var job = launched();
-        when(copies.traceCustody(job.getId(), 1L, 0)).thenReturn(EvidenceReceipts.TraceCustody.INDEXED);
-        var files = new JobEvidenceFiles(
-                layout, jobs, clock, personCopies(), copies, captures(), mock(AttemptInputs.class));
-        var upload = files.bind(job.getId(), 0, IMAGE);
-        var forged = new HashMap<>(TRACED_UPLOAD);
-        forged.put("traces/0001.jsonl", new byte[2 * 1024 * 1024 + 1]);
-        var lease = runtimeLease(layout, job);
-        try (lease) {
-            upload.accept(forged);
-        }
-        Path trace = traceOf(layout, job, 0);
-        assertThat(trace.resolve("0001.jsonl")).doesNotExist();
-        var record = new JsonMapper().readTree(Files.readString(trace.resolve("record.json")));
-        assertThat(record.path("retention").asString()).isEqualTo("METADATA_ONLY");
-        assertThat(record.path("contentUnavailable").asString()).isEqualTo("TRACE_OUTPUT_INVALID");
-    }
-
-    @Test
-    void shouldNotAttributeADelayedUploadOfAnEarlierAttemptToItsSuccessor() throws Exception {
-        var layout = new FabricLayout(root.toString());
-        var copies = receipts();
-        var job = launched();
-        when(copies.traceCustody(eq(job.getId()), eq(1L), anyInt())).thenReturn(EvidenceReceipts.TraceCustody.INDEXED);
-        var files = new JobEvidenceFiles(
-                layout, jobs, clock, personCopies(), copies, captures(), mock(AttemptInputs.class));
-        var earlier = files.bind(job.getId(), 0, IMAGE);
-        // Requeued: the job waits under the earlier attempt's number, and no attempt owns it.
-        ReviewJobFixtures.withStatus(job, ReviewJobStatus.QUEUED);
-        earlier.accept(TRACED_UPLOAD);
-        assertThat(layout.jobsRoot()).doesNotExist();
-        // Then the successor attempt runs on this worker and holds the job's lease.
-        RuntimeJobTestData.attempt(job, 1);
-        ReviewJobFixtures.withStatus(job, ReviewJobStatus.RUNNING);
-        var successor = files.bind(job.getId(), 1, IMAGE);
-        var notLaunched = files.bind(job.getId(), 5, IMAGE);
-
-        var lease = runtimeLease(layout, job);
-        try (lease) {
-            earlier.accept(TRACED_UPLOAD);
-            notLaunched.accept(TRACED_UPLOAD);
-            assertThat(layout.jobsRoot())
-                    .as("the late upload lands in neither attempt's folder")
-                    .doesNotExist();
-
-            successor.accept(TRACED_UPLOAD);
-        }
-        assertThat(traceOf(layout, job, 1).resolve("0001.jsonl")).exists();
-        assertThat(traceOf(layout, job, 0)).doesNotExist();
-    }
-
-    @Test
-    void shouldKeepATranscriptOnAColdReplicaAndNeverFailTheUpload() throws Exception {
-        var layout = new FabricLayout(root.toString());
-        var copies = receipts();
-        var job = launched();
-        when(copies.traceCustody(job.getId(), 1L, 0)).thenReturn(EvidenceReceipts.TraceCustody.INDEXED);
-        var files = new JobEvidenceFiles(
-                layout, jobs, clock, personCopies(), copies, captures(), mock(AttemptInputs.class));
-        var upload = files.bind(job.getId(), 0, IMAGE);
-
-        upload.accept(TRACED_UPLOAD);
-        assertThat(traceOf(layout, job, 0).resolve("0001.jsonl")).exists();
-        FileUtils.deleteDirectory(traceOf(layout, job, 0).toFile());
-
-        when(copies.traceCustody(job.getId(), 1L, 0)).thenThrow(new IllegalStateException("receipts unavailable"));
-        var lease = runtimeLease(layout, job);
-        try (lease) {
-            upload.accept(TRACED_UPLOAD);
-        }
-        assertThat(traceOf(layout, job, 0)).doesNotExist();
+    private static Path storedTrace(FabricLayout layout, ReviewJob job, Instant deadline) throws IOException {
+        var trace = Files.createDirectories(traceOf(layout, job, 0));
+        Files.writeString(trace.resolve("record.json"), "{\"expiresAt\":\"" + deadline + "\"}");
+        Files.writeString(trace.resolve("0001.jsonl"), "{}");
+        return trace;
     }
 
     @Test
@@ -1233,15 +964,8 @@ class JobEvidenceFilesTest extends BaseUnitTest {
         var layout = new FabricLayout(root.toString());
         var copies = receipts();
         var job = launched();
-        when(copies.traceCustody(job.getId(), 1L, 0)).thenReturn(EvidenceReceipts.TraceCustody.INDEXED);
-        var lease = runtimeLease(layout, job);
-        try (lease) {
-            new JobEvidenceFiles(layout, jobs, clock, personCopies(), copies, captures(), mock(AttemptInputs.class))
-                    .bind(job.getId(), 0, IMAGE)
-                    .accept(TRACED_UPLOAD);
-        }
+        Path trace = storedTrace(layout, job, clock.instant().plus(Duration.ofHours(24)));
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.COMPLETED);
-        Path trace = traceOf(layout, job, 0);
 
         new JobEvidenceFiles(
                         layout,
@@ -1272,19 +996,8 @@ class JobEvidenceFilesTest extends BaseUnitTest {
         var copies = receipts();
         var job = launched();
         var deadline = clock.instant().plus(Duration.ofHours(1));
-        job.setCapture(new JsonMapper().createObjectNode().put(JobEvidenceFiles.COPIES_EXPIRE_AT, deadline.toString()));
-        when(copies.traceCustody(job.getId(), 1L, 0)).thenReturn(EvidenceReceipts.TraceCustody.INDEXED);
-        var lease = runtimeLease(layout, job);
-        try (lease) {
-            new JobEvidenceFiles(layout, jobs, clock, personCopies(), copies, captures(), mock(AttemptInputs.class))
-                    .bind(job.getId(), 0, IMAGE)
-                    .accept(TRACED_UPLOAD);
-        }
+        Path trace = storedTrace(layout, job, deadline);
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.COMPLETED);
-        Path trace = traceOf(layout, job, 0);
-        var record = new JsonMapper().readTree(Files.readString(trace.resolve("record.json")));
-        assertThat(record.path("retention").asString()).isEqualTo("NATIVE_TRANSCRIPT");
-        assertThat(Instant.parse(record.path("expiresAt").asString())).isEqualTo(deadline);
 
         new JobEvidenceFiles(
                         layout,
@@ -1306,31 +1019,6 @@ class JobEvidenceFilesTest extends BaseUnitTest {
                         mock(AttemptInputs.class))
                 .cleanEndedAttempts();
         assertThat(trace).doesNotExist();
-    }
-
-    @ParameterizedTest
-    // Both timestamps are relative to this class's fixed clock; the malformed value must not grant a fresh day.
-    @ValueSource(strings = {"2026-09-11T11:59:59Z", "2026-09-11T12:00:00Z", "not-a-date"})
-    void shouldKeepNoRawTranscriptWithAnExpiredOrUnreadableOccasionDeadline(String deadline) throws Exception {
-        var layout = new FabricLayout(root.toString());
-        var copies = receipts();
-        var job = launched();
-        job.setCapture(new JsonMapper().createObjectNode().put(JobEvidenceFiles.COPIES_EXPIRE_AT, deadline));
-        when(copies.traceCustody(job.getId(), 1L, 0)).thenReturn(EvidenceReceipts.TraceCustody.INDEXED);
-        var lease = runtimeLease(layout, job);
-        try (lease) {
-            new JobEvidenceFiles(layout, jobs, clock, personCopies(), copies, captures(), mock(AttemptInputs.class))
-                    .bind(job.getId(), 0, IMAGE)
-                    .accept(TRACED_UPLOAD);
-        }
-        Path trace = traceOf(layout, job, 0);
-        assertThat(trace.resolve("0001.jsonl")).doesNotExist();
-        assertThat(trace.resolve("manifest.json")).doesNotExist();
-        var text = Files.readString(trace.resolve("record.json"));
-        var record = new JsonMapper().readTree(text);
-        assertThat(record.path("retention").asString()).isEqualTo("METADATA_ONLY");
-        assertThat(record.path("contentUnavailable").asString()).isEqualTo("OCCASION_EVIDENCE_UNAVAILABLE");
-        assertThat(text).doesNotContain("Jane", "jane", "/workspace", "people/");
     }
 
     private static ReviewJob job() {

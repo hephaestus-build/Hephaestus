@@ -92,15 +92,15 @@ class KeptCopies {
     }
 
     /**
-     * The end of the last upload of an attempt whose work starts now. The recorded files go when the copy expires, also
+     * The last gateway request of an attempt whose work starts now. The recorded files go when the copy expires, also
      * while an attempt runs, and another server then cannot build the attempt's folder. The work starts only after the
-     * preparation, which has no limit of its own, so after a long one the upload can end later than this.
+     * preparation, which has no limit of its own, so after a long one the request can end later than this.
      */
     private Instant lastUse(ReviewJob job) {
         return clock.instant()
                 .plusSeconds(ReviewAttemptPreparation.timeoutSeconds(
                         ReviewAttemptPreparation.measurementModel(job.getConfigSnapshot(), models)))
-                .plus(SandboxLayout.RESULT_UPLOAD_GRACE);
+                .plus(SandboxLayout.GATEWAY_GRACE);
     }
 
     private boolean current(ReviewJob job, String practiceSlug) {

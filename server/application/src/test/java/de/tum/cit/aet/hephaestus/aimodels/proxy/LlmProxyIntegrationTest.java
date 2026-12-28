@@ -34,7 +34,6 @@ import de.tum.cit.aet.hephaestus.agentruns.run.call.AttemptCallBilling.StepRefus
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
-import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SandboxOwnerFixtures;
 import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
@@ -1170,17 +1169,13 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isNull();
     }
 
-    @ParameterizedTest
-    @CsvSource({"GET,''", "GET,/workspace", "GET,/frames", "POST,/result"})
-    void shouldAuthorizeRuntimeRoutesOnlyForThePersistedWorkerAndAttempt(String method, String suffix)
-            throws Exception {
+    @Test
+    void shouldRejectTheModelCredentialWhenTheLeaseExpiresOrMoves() throws Exception {
         ReviewJob job = runningJob(true);
         String token = tokenFor(job);
-        String path = "/internal/llm/runtime/" + job.getId() + suffix;
+        String method = "POST";
+        String path = "/internal/llm/chat/completions";
         assertThat(authenticate(method, path, token).status()).isEqualTo(200);
-        assertThat(authenticate(method, "/internal/llm/runtime/" + UUID.randomUUID() + suffix, token)
-                        .status())
-                .isEqualTo(401);
 
         RuntimeJobTestData.leaseUntil(jdbc, job, Instant.now().minusSeconds(1));
         assertThat(authenticate(method, path, token).status()).isEqualTo(409);
@@ -1193,9 +1188,9 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @ValueSource(
             strings = {
                 "/internal/llm/chat/completions",
-                "/internal/llm/practice-script/decision/decisions",
-                "/internal/llm/admit-results",
-                "/internal/llm/stage-result"
+                "/internal/llm/responses",
+                "/internal/llm/v1/messages",
+                "/internal/llm/admit-results"
             })
     void shouldAuthenticateTheJobsOneTokenWhenItCallsAnyModelRouteOrAdmission(String path) throws Exception {
         ReviewJob job = reviewJob("https://models.example.com/v1");
@@ -1989,7 +1984,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         .toSeconds(),
                 fence.workspaceId(),
                 job.getId());
-        SandboxReviewClaims.endWithoutResult(beans, job.getId(), fence, SandboxLayout.EXIT_PROVIDER_UNREACHABLE);
+        SandboxReviewClaims.providerUnavailable(beans, job.getId(), fence);
         var waiting = jobRepository.findById(job.getId()).orElseThrow();
         assertThat(waiting.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
         assertThat(RuntimeJobTestData.spent(jdbc, waiting)).isOne();
@@ -2183,7 +2178,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 assertThat(call.unreported()).isZero();
             });
 
-            SandboxReviewClaims.endWithoutResult(beans, job.getId(), fence, SandboxLayout.EXIT_PROVIDER_UNREACHABLE);
+            SandboxReviewClaims.providerUnavailable(beans, job.getId(), fence);
 
             var waiting = jobRepository.findById(job.getId()).orElseThrow();
             assertThat(waiting.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);

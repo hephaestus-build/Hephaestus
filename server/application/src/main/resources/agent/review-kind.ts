@@ -114,11 +114,16 @@ export function reviewKind({
 	runHost?: RunReview;
 } = {}): KindRunner {
 	return async (run) => {
+		let deadline: number | undefined;
 		try {
 			await prepare(run);
 			const input: ReviewInput = reviewInputSchema.parse(
 				JSON.parse(await readFile(path.join(folder, "review.json"), "utf8")),
 			);
+			deadline = input.deadline;
+			if (deadline <= Date.now()) {
+				throw new AttemptEndedError();
+			}
 			const signal = AbortSignal.any([
 				run.signal,
 				AbortSignal.timeout(Math.min(2_147_483_647, Math.max(0, input.deadline - Date.now()))),
@@ -141,6 +146,9 @@ export function reviewKind({
 			});
 			return { leaseLost: false, outcome: "completed" };
 		} catch (error) {
+			if (!run.signal.aborted && deadline !== undefined && Date.now() >= deadline) {
+				return { leaseLost: false, outcome: "handed_on", cause: "DEADLINE" };
+			}
 			return reviewOutcome(error, run);
 		}
 	};

@@ -22,12 +22,10 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeReads;
 import de.tum.cit.aet.hephaestus.reviews.handler.EvidenceSnapshotFixtures;
 import de.tum.cit.aet.hephaestus.reviews.practice.PracticePiAdapter;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewProperties;
-import de.tum.cit.aet.hephaestus.reviews.runtime.PiResultParser;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -93,7 +91,6 @@ final class LiveRunnerWorkspace {
     static PracticePiAdapter adapter() {
         return new PracticePiAdapter(
                 new PiRuntimeFactory(MAPPER),
-                new PiResultParser(MAPPER, new SimpleMeterRegistry()),
                 new ReviewSandboxDefaults(image(), 1),
                 // The shipped defaults: a live run must get the budget that a review gets.
                 new Binder(List.of()).bindOrCreate("hephaestus.practice-review", PracticeReviewProperties.class));
@@ -310,6 +307,8 @@ final class LiveRunnerWorkspace {
                 .put("trial", false)
                 .put("deadline", Instant.now().plusSeconds(TIMEOUT_SECONDS).toEpochMilli());
         input.set("item", record);
+        input.putArray("people");
+        input.putNull("budget");
         var practices = input.putArray("practices");
         definitions.forEach((slug, value) -> {
             var definition = MAPPER.treeToValue(value, PracticeDefinition.class);
@@ -318,9 +317,8 @@ final class LiveRunnerWorkspace {
                     .put("key", slug)
                     .put("name", definition.name())
                     .put("text", definition.name() + "\n\n" + definition.criteria())
-                    .put("workflow", "default")
-                    .putNull("budget")
-                    .putNull("person");
+                    .put("workflow", "default");
+            practice.putArray("people");
             var sources = practice.putArray("sources");
             definition
                     .reads()
@@ -374,14 +372,13 @@ final class LiveRunnerWorkspace {
         environment.put("LLM_PROXY_TOKEN", jobToken);
         Files.writeString(workspace.resolve("measure.mjs"), """
                 import { reviewKind } from "/opt/pi-sdk/review-kind.js";
-                import { runReview } from "/opt/pi-sdk/work/practice-scripts/host/review.js";
                 const url = process.env.LLM_PROXY_URL;
                 const runId = process.env.LIVE_REVIEW_RUN ?? "live-review";
-                const run = reviewKind(runReview, async () => {}, "/workspace", "/tmp/live-review-agent");
+                const run = reviewKind({prepare: async () => {}, agentDir: "/tmp/live-review-agent"});
                 const result = await run({
                     assignment: { runId, epoch: 1, kind: "REVIEW", deadline: null, leasedUntil: Date.now() + 3_600_000 },
                     gateway: { url, headers: { authorization: `Bearer ${process.env.LLM_PROXY_TOKEN}`,
-                        "X-Agent-Run": runId, "X-Agent-Epoch": "1" } },
+                        "x-agent-run": runId, "x-agent-epoch": "1" } },
                     signal: AbortSignal.timeout(600_000)
                 });
                 if (result.leaseLost || result.outcome !== "completed") {

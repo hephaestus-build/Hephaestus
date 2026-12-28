@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewayConnector;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.call.CallSource;
-import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxOutputArchive;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.platform.web.PayloadSizeFilter;
@@ -110,17 +109,11 @@ class LlmProxySecurityConfig {
                 paths.matcher(HttpMethod.POST, "/internal/llm/v1/messages"));
         RequestMatcher modelCalls =
                 new OrRequestMatcher(models, paths.matcher(HttpMethod.POST, "/internal/llm/admit-results"));
-        RequestMatcher runtimeReads = new OrRequestMatcher(
-                paths.matcher(HttpMethod.GET, "/internal/llm/runtime/{id}"),
-                paths.matcher(HttpMethod.GET, "/internal/llm/runtime/{id}/workspace"));
-        RequestMatcher resultUpload = paths.matcher(HttpMethod.POST, "/internal/llm/runtime/{id}/result");
-        RequestMatcher bodies = modelCalls;
-        RequestMatcher capabilities = new OrRequestMatcher(modelCalls, runtimeReads, resultUpload);
         var limit = new AuthRateLimitProperties.Limit(gatewayLimits.requestsPerMinute(), Duration.ofMinutes(1));
         var sourceLimit =
                 new AuthRateLimitProperties.Limit(gatewayLimits.sourceRequestsPerMinute(), Duration.ofMinutes(1));
 
-        http.securityMatcher(new AndRequestMatcher(onGatewayConnector(gateway), capabilities))
+        http.securityMatcher(new AndRequestMatcher(onGatewayConnector(gateway), modelCalls))
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .exceptionHandling(errors -> errors.authenticationEntryPoint(
@@ -129,11 +122,7 @@ class LlmProxySecurityConfig {
                             accounting.gatewayRefused(SandboxGatewayRefusal.FORBIDDEN);
                             response.setStatus(HttpStatus.FORBIDDEN.value());
                         }))
-                .authorizeHttpRequests(auth -> auth.requestMatchers(runtimeReads)
-                        .access(AuthorizationManagers.allOf(
-                                hasScope(AttemptTokenIssuer.LLM_PROXY_SCOPE),
-                                caller(identity -> identity.job() != null)))
-                        .requestMatchers(models)
+                .authorizeHttpRequests(auth -> auth.requestMatchers(models)
                         .access(AuthorizationManagers.allOf(
                                 hasScope(AttemptTokenIssuer.LLM_PROXY_SCOPE),
                                 caller(identity -> identity.job() != null || identity.turn() != null)))
@@ -154,15 +143,7 @@ class LlmProxySecurityConfig {
                         new SandboxGatewaySourceLimitFilter(sourceLimit, objectMapper, accounting),
                         JobTokenAuthenticationFilter.class)
                 .addFilterBefore(
-                        bounded(gatewayLimits.maxRequestBytes(), bodies, bodyBudget, objectMapper, accounting),
-                        JobTokenAuthenticationFilter.class)
-                .addFilterBefore(
-                        bounded(
-                                SandboxOutputArchive.MAX_OUTPUT_BYTES,
-                                resultUpload,
-                                bodyBudget,
-                                objectMapper,
-                                accounting),
+                        bounded(gatewayLimits.maxRequestBytes(), modelCalls, bodyBudget, objectMapper, accounting),
                         JobTokenAuthenticationFilter.class)
                 .addFilterAfter(
                         new SandboxGatewayRateLimitFilter(
@@ -192,7 +173,6 @@ class LlmProxySecurityConfig {
         var paths = PathPatternRequestMatcher.withDefaults();
         RequestMatcher reviewBodies = new OrRequestMatcher(
                 paths.matcher(HttpMethod.POST, "/internal/agent/runs/{runId}/review/evidence"),
-                paths.matcher(HttpMethod.POST, "/internal/agent/runs/{runId}/review/results/check"),
                 paths.matcher(HttpMethod.PUT, "/internal/agent/runs/{runId}/review/results/{practice}"));
         RequestMatcher turnPartial = PathPatternRequestMatcher.withDefaults()
                 .matcher(HttpMethod.POST, "/internal/agent/runs/{runId}/turn/partial");

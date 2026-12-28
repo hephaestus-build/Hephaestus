@@ -80,7 +80,10 @@ public class ReviewAnswersController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void end(SandboxRun run) {
         checked(run, Request.ADMIT, identity -> {
-            answers.end(identity, () -> requireAuthority(run), job -> runs.completeAnswers(job, run.fence()));
+            answers.end(identity, () -> requireAuthority(run), job -> {
+                runs.recordExecution(job);
+                runs.completeAnswers(job, run.fence());
+            });
             custody.release(identity);
             return null;
         });

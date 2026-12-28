@@ -303,7 +303,7 @@ class ReviewJobTerminalStorageIntegrationTest extends BaseIntegrationTest {
                         held.getWorkspaceId(),
                         held.getAttempt(),
                         held.getRunId(),
-                        RunnerEnd.PROGRAM_FAILURE_KEY,
+                        RunnerEnd.WORKFLOW_FAILURE_KEY,
                         "{}");
             }
         };

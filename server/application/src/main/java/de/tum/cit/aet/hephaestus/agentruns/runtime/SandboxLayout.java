@@ -147,60 +147,8 @@ public final class SandboxLayout {
     /** Workspace-relative directory for Pi SDK session JSONL files. */
     public static final String SESSIONS_DIR = ".sessions";
 
-    /**
-     * Exit code emitted by the Pi runner when it cannot use {@code task.json}: the file is missing or unreadable, its
-     * {@code schemaVersion} is not the image's, or a task field is invalid.
-     */
-    public static final int EXIT_ENVELOPE_MISMATCH = 42;
-
-    /** The result was not acknowledged before the upload deadline. */
-    public static final int EXIT_UPLOAD_FAILED = 43;
-
-    /**
-     * The workspace initializer's exit for a workspace that another attempt could not prepare either: an archive past
-     * its budget or without a valid length, one that tar refuses, or a change view that fails. It reported this as the attempt's
-     * result, so the server records the failure and spends no retry on it.
-     */
-    public static final int EXIT_WORKSPACE_UNPREPARED = 44;
-
-    /** The child was stopped at the work deadline; upload still had its own window. */
-    public static final int EXIT_WORK_TIMEOUT = 124;
-
-    /** The exit of a process that SIGKILL ended: 128 plus the signal's number, as every container runtime reports it. */
-    public static final int EXIT_KILLED = 137;
-
-    public static final Duration RESULT_UPLOAD_GRACE = Duration.ofMinutes(10);
-
-    /**
-     * The sandbox gateway stayed unreachable until the attempt's work ended, or repeatedly disconnected a model
-     * response. Every gateway call waits out a refused connection first ({@code agent/gateway-connection.ts}), so a
-     * server restart ends here only when it outlasts the work. The server retries the review without treating this
-     * infrastructure failure as a finding about the reviewed work. {@code docs/contributor/agent-runs.mdx} has the table
-     * of every exit.
-     */
-    public static final int EXIT_SERVER_UNREACHABLE = 75;
-
-    /**
-     * Exit code emitted by the Pi runner when it reached no practice and every model call it made went
-     * unanswered. Nothing about the reviewed work was measured, so there is nothing to record and
-     * nothing a second attempt would repeat — the work is requeued, like an unreachable server. The runner also emits it
-     * when the gateway refused a step and no practice has a result, also after answered calls.
-     */
-    public static final int EXIT_PROVIDER_UNREACHABLE = 76;
-
-    /**
-     * Exit code emitted by the Pi runner when this server answered staging or admission with its own error. That is a
-     * defect in the server, not an outage: another attempt would meet it again, so the attempt ends with what it
-     * staged and spends no retry.
-     */
-    public static final int EXIT_SERVER_ERROR = 77;
-
-    /**
-     * Exit code emitted by the Pi runner when the review staged what it could and left at least one practice without a
-     * result. It is a designed end, not a failure: the server decides from what is staged whether another attempt
-     * continues the review.
-     */
-    public static final int EXIT_PARTIAL_REVIEW = 78;
+    /** Time for the last gateway calls after the model deadline. */
+    public static final Duration GATEWAY_GRACE = Duration.ofMinutes(10);
 
     /** OCI label declaring the agent image runtime contract. */
     public static final String RUNTIME_CONTRACT_LABEL = "hephaestus.agent.runtime-contract";

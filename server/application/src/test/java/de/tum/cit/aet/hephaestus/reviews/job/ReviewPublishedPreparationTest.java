@@ -101,7 +101,6 @@ class ReviewPublishedPreparationTest extends BaseUnitTest {
     private final AttemptTokenIssuer issuer = mock(AttemptTokenIssuer.class);
     private final AttemptInputs inputs = mock(AttemptInputs.class);
     private final AtomicInteger captures = new AtomicInteger();
-    private final AtomicInteger ended = new AtomicInteger(2);
     private final Map<String, byte[]> frozen = new LinkedHashMap<>();
     private final List<Instant> tokenDeadlines = new ArrayList<>();
     private final AtomicReference<PracticeSandboxSpec> program = new AtomicReference<>(program("original"));
@@ -165,7 +164,6 @@ class ReviewPublishedPreparationTest extends BaseUnitTest {
                     tokenDeadlines.add(invocation.getArgument(4));
                     return "attempt-token";
                 });
-        when(admission.endedPractices(job)).thenAnswer(_ -> ended.get());
         when(handler.prepareInputs(job)).thenAnswer(_ -> capture());
         doAnswer(invocation -> {
                     Map<String, Path> paths = invocation.getArgument(3);
@@ -320,13 +318,12 @@ class ReviewPublishedPreparationTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldRestoreARealCheckoutAndKeepTheOriginalDeadlineAndProgressBaseline() throws Exception {
+    void shouldRestoreARealCheckoutAndKeepTheOriginalDeadline() throws Exception {
         var initial = prepare(first);
         var original = initial.stagedInputs();
         try (original) {
             JsonNode published = Objects.requireNonNull(job.getCapture()).deepCopy();
             Instant started = Objects.requireNonNull(job.getExecutionStartedAt());
-            ended.set(3);
             var next = prepare(files("second"));
             try (var restored = next.stagedInputs()) {
                 assertThat(Files.readString(
@@ -343,7 +340,6 @@ class ReviewPublishedPreparationTest extends BaseUnitTest {
                         .isEqualTo(
                                 started.plusSeconds(snapshot().timeoutSeconds()).truncatedTo(ChronoUnit.SECONDS));
                 assertThat(tokenDeadlines).containsExactly(spec.workDeadline(), spec.workDeadline());
-                assertThat(ReviewAttemptPreparation.endedBefore(job)).isEqualTo(2);
                 assertThat(captures).hasValue(1);
             }
         }
@@ -385,13 +381,11 @@ class ReviewPublishedPreparationTest extends BaseUnitTest {
         var original = initial.stagedInputs();
         try (original) {
             var published = Objects.requireNonNull(job.getCapture()).deepCopy();
-            ended.set(3);
             var next = prepare(files("second"));
             try (var restored = next.stagedInputs()) {
                 preparation(files("second"))
                         .persistPreparedEvidence(job.getId(), fence, job.getWorkspaceId(), job.getAttempt(), restored);
                 assertThat(job.getCapture()).isEqualTo(published);
-                assertThat(ReviewAttemptPreparation.endedBefore(job)).isEqualTo(2);
             }
         }
     }

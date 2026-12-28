@@ -141,7 +141,6 @@ class ReviewFootprintStagingLiveTest {
                 workspace.resolveSibling(workspace.getFileName() + ".spec.json"),
                 MAPPER.writerWithDefaultPrettyPrinter()
                         .writeValueAsBytes(Map.of(
-                                "command", spec.command(),
                                 "environment", spec.environment(),
                                 "practices", List.copyOf(definitions.keySet()))));
         assertThat(definitions).isNotEmpty();

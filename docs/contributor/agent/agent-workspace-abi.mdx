@@ -25,10 +25,10 @@ See the [source contract](../item-source-contract.mdx#capture-state).
 
 ## Workspace transfer
 
-The driver requests the archive from the run's `GET …/runtime` route.
+The driver gets the workspace limit from `GET …/runtime` and the archive from `GET …/runtime/workspace`.
 It sends the sandbox credential and the run claim.
 Before it loads the new capture, the driver empties the workspace.
-The initializer checks the archive against the workspace limits before it extracts the files.
+The driver checks the archive against the workspace limits before it extracts the files.
 
 ## Practice inputs [#runs-of-workflow-packages]
 

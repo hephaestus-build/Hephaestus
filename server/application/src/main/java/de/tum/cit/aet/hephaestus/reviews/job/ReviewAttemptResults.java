@@ -5,19 +5,15 @@ import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
-import de.tum.cit.aet.hephaestus.agentruns.run.model.ProviderOutage;
-import de.tum.cit.aet.hephaestus.agentruns.runtime.AgentResult;
-import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.spi.SandboxInfrastructureException;
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.spi.SandboxResult;
 import de.tum.cit.aet.hephaestus.platform.metrics.ReviewRefusalRecorder;
+import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.platform.web.ProblemResponse;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.JobPreparationException;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.ReviewSourceNotReadyException;
-import de.tum.cit.aet.hephaestus.reviews.practice.PracticePiAdapter;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
@@ -49,7 +45,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * What a review attempt's measurement comes to, once its sandbox sent its result: the attempt ends with its outcome,
+ * What a review attempt's measurement comes to, when the attempt stops: the attempt ends with its outcome,
  * is handed on to the run that composes its admitted results, or goes back to the queue for another attempt. Each
  * write is fenced on the attempt's run, so a claim that lost its run writes nothing.
  */
@@ -62,47 +58,37 @@ public class ReviewAttemptResults {
 
     private final ReviewJobRepository jobRepository;
     private final ResultAdmissionService admission;
-    private final PracticePiAdapter practiceAgent;
     private final ReviewAttemptPreparation preparation;
     private final ReviewJobTerminal terminal;
     private final ReviewRunKind reviewRuns;
     private final ProviderOutages outages;
-    private final ReviewAttemptOutputs outputs;
     private final TransactionTemplate transactionTemplate;
     private final ObjectMapper objectMapper;
     private final MeterRegistry meterRegistry;
     private final ReviewJobTelemetry jobTelemetry;
     private final Map<RequeueCause, Counter> infraRetryRequeued = new EnumMap<>(RequeueCause.class);
-    private final Counter serverErrors;
 
     public ReviewAttemptResults(
             ReviewJobRepository jobRepository,
             ResultAdmissionService admission,
-            PracticePiAdapter practiceAgent,
             ReviewAttemptPreparation preparation,
             ReviewJobTerminal terminal,
             ReviewRunKind reviewRuns,
             ProviderOutages outages,
-            ReviewAttemptOutputs outputs,
             TransactionTemplate transactionTemplate,
             ObjectMapper objectMapper,
             MeterRegistry meterRegistry,
             ReviewJobTelemetry jobTelemetry) {
         this.jobRepository = jobRepository;
         this.admission = admission;
-        this.practiceAgent = practiceAgent;
         this.preparation = preparation;
         this.terminal = terminal;
         this.reviewRuns = reviewRuns;
         this.outages = outages;
-        this.outputs = outputs;
         this.transactionTemplate = transactionTemplate;
         this.objectMapper = objectMapper;
         this.meterRegistry = meterRegistry;
         this.jobTelemetry = jobTelemetry;
-        serverErrors = Counter.builder(AgentMetrics.AGENT_JOB_SERVER_ERROR)
-                .description("Attempts that ended because this server answered their results with its own error")
-                .register(meterRegistry);
         for (RequeueCause cause : RequeueCause.values())
             infraRetryRequeued.put(cause, infraRetryCounter(meterRegistry, cause.tag()));
     }
@@ -116,124 +102,38 @@ public class ReviewAttemptResults {
                 .register(meterRegistry);
     }
 
-    @Nullable
-    ReviewJobStatus measured(
-            UUID jobId, ReviewJob job, AgentRunFence fence, int endedBefore, SandboxResult result, Instant receivedAt) {
-        ReviewJob retained;
-        try {
-            retained = preparation.owned(jobId, fence);
-        } catch (ResultAdmissionService.StaleAttemptException lost) {
-            return null;
-        }
-        Instant startedAt = retained.getExecutionStartedAt();
-        if (startedAt != null && !receivedAt.isBefore(startedAt)) {
-            jobTelemetry.record(ReviewJobTelemetry.Phase.EXECUTION, Duration.between(startedAt, receivedAt));
-        }
-        AgentResult agentResult = practiceAgent.parseResult(result);
-        // A server error is a defect here, not an outage, and another attempt would meet it again. The attempt keeps
-        // what it saved and ends the rest, with no retry.
-        boolean serverError = result.exitCode() == SandboxLayout.EXIT_SERVER_ERROR;
-        if (serverError) {
-            serverErrors.increment();
-            log.error("The server refused a review's results with its own error, so the attempt ends: jobId={}", jobId);
-        }
-        // The sandbox could not prepare the workspace for a cause that every attempt meets: a capture failure. The
-        // attempt keeps what it saved and ends the rest as a preparation failure, with no retry.
-        boolean unprepared = result.exitCode() == SandboxLayout.EXIT_WORKSPACE_UNPREPARED;
-        // The provider answered none of the run's calls, and the proxy's record of them shows an outage, not an
-        // answered
-        // error. The outage is not the review's: it keeps what it saved and spends no retry until its outage window
-        // ends, and then makes no claim about the work.
-        ProviderOutage outage = result.exitCode() == SandboxLayout.EXIT_PROVIDER_UNREACHABLE
-                ? transactionTemplate.execute(status -> outages.outageOf(fence))
-                : null;
-        boolean providerUnreachable = outage != null;
-        if (!ResultAdmissionService.isAdmitted(retained)
-                && admission.hasSavedResults(retained)
-                && !admission.sealIfComplete(new ResultAdmissionService.AdmissionIdentity(
-                        retained.getId(), retained.getWorkspaceId(), retained.getAttempt(), retained.getRunId()))) {
-            if (outage != null) {
-                if (awaitProvider(retained, fence, outage)) return null;
-            } else if (!serverError && !unprepared) {
-                // A slow provider can take many attempts. Each one that moved the review on keeps the retries for
-                // the attempts that move nothing.
-                if (admission.endedPractices(retained) > endedBefore && continueProgressed(retained, fence))
-                    return null;
-                if (requeueForAnotherAttempt(retained, fence, RequeueCause.SANDBOX)) return null;
-            }
-            admission.finishInterrupted(
-                    new ResultAdmissionService.AdmissionIdentity(
-                            retained.getId(), retained.getWorkspaceId(), retained.getAttempt(), retained.getRunId()),
-                    serverError
-                            ? ReviewStopReason.EXECUTION_FAILED
-                            : unprepared
-                                    ? ReviewStopReason.PREPARATION_FAILED
-                                    : providerUnreachable
-                                            ? ReviewStopReason.PROVIDER_UNAVAILABLE
-                                            : result.timedOut()
-                                                    ? ReviewStopReason.DEADLINE
-                                                    : ReviewStopReason.EXECUTION_INCOMPLETE);
-        }
-
-        if (outage != null) {
-            ReviewJob unanswered;
-            try {
-                unanswered = preparation.owned(jobId, fence);
-            } catch (ResultAdmissionService.StaleAttemptException lost) {
-                return null;
-            }
-            if (!ResultAdmissionService.isAdmitted(unanswered)) {
-                if (!awaitProvider(unanswered, fence, outage)) endProviderUnavailable(unanswered, fence);
-                return null;
-            }
-        } else {
-            // The server was unreachable, the provider answered every call with an error, or our own capacity lease
-            // ended. A bounded retry keeps saved practices and makes no claim about the reviewed work. Past the cap,
-            // the attempt ends here.
-            RequeueCause unreachable = unreachableReason(result.exitCode());
-            if (unreachable != null && requeueForAnotherAttempt(job, fence, unreachable)) {
-                log.warn(
-                        "Requeuing job {} ({}): nothing it measured can be delivered from here (attempt {})",
-                        jobId,
-                        unreachable.tag(),
-                        job.getAttempt() + 1);
-                return null;
-            }
-        }
-        // The sandbox has ended. A review that admitted results keeps what this attempt measured and is handed on to
-        // the run that composes its feedback in the review's sandbox.
-        ReviewJob measured;
-        try {
-            measured = preparation.owned(jobId, fence);
-        } catch (ResultAdmissionService.StaleAttemptException lost) {
-            return null;
-        }
-        if (ResultAdmissionService.isAdmitted(measured) && reviewRuns.composes(measured)) {
-            boolean handedOn =
-                    outputs.handOnToCompose(jobId, fence, new ReviewAttemptOutputs.Measured(agentResult, result));
-            if (unprepared) workspaceUnprepared(job, handedOn ? "RESULTS_KEPT" : "OWNERSHIP_LOST");
-            return null;
-        }
-
-        ReviewJobStatus terminalStatus = outputs.persistTerminalState(jobId, fence, agentResult, result);
-        if (terminalStatus != null) forgetCompositionInputs(job);
-        if (unprepared) workspaceUnprepared(job, terminalStatus == null ? "OWNERSHIP_LOST" : terminalStatus.name());
-        return terminalStatus;
+    boolean finishIncomplete(ReviewJob job, AgentRunFence fence) {
+        return finishSaved(job, fence, ReviewStopReason.EXECUTION_INCOMPLETE);
     }
 
-    /** The sandbox could not prepare the workspace for a cause that every attempt meets, as {@code result} ended it. */
-    private void workspaceUnprepared(ReviewJob job, String result) {
-        jobTelemetry.preparationFailed(
-                job,
-                PreparationFailure.of(
-                        PreparationFailure.Stage.WORKSPACE,
-                        new JobPreparationException(
-                                JobPreparationException.Reason.WORKSPACE_RENDERING_FAILED,
-                                "The sandbox could not prepare the attempt's workspace")),
-                result);
+    boolean deadline(ReviewJob job, AgentRunFence fence) {
+        // Each continuation must have finished another practice. A deadline without progress ends the review.
+        if (reviewRuns.progressed(job))
+            return reviewRuns.requeue(job.getId(), fence, AgentRuns.Charge.FREE, Duration.ZERO, null);
+        if (finishSaved(job, fence, ReviewStopReason.DEADLINE)) return true;
+        boolean ended = terminal.transition(
+                        job.getId(),
+                        fence,
+                        ReviewJobStatus.TIMED_OUT,
+                        Instant.now(),
+                        "The review reached its deadline.")
+                != 0;
+        if (ended) TransactionCallbacks.afterCommit(() -> terminal.forgetCompositionInputs(job));
+        return ended;
+    }
+
+    private boolean finishSaved(ReviewJob job, AgentRunFence fence, ReviewStopReason reason) {
+        if (!admission.hasSavedResults(job)) return false;
+        admission.finishInterrupted(
+                new ResultAdmissionService.AdmissionIdentity(
+                        job.getId(), job.getWorkspaceId(), job.getAttempt(), job.getRunId()),
+                reason);
+        reviewRuns.completeAnswers(preparation.owned(job.getId(), fence), fence);
+        return true;
     }
 
     boolean invalidCapture(ReviewJob job, AgentRunFence fence) {
+        if (finishSaved(job, fence, ReviewStopReason.PREPARATION_FAILED)) return true;
         var failure = PreparationFailure.of(
                 PreparationFailure.Stage.WORKSPACE,
                 new JobPreparationException(
@@ -259,21 +159,28 @@ public class ReviewAttemptResults {
     }
 
     boolean waitForAvailability(ReviewJob job, AgentRunFence fence, String cause) {
+        if (cause.equals("SERVER_UNAVAILABLE")) {
+            var error = AttemptServerErrors.describe(job.getCapture(), job.getAttempt());
+            if (error != null) {
+                if (finishSaved(job, fence, ReviewStopReason.EXECUTION_FAILED)) return true;
+                return terminal.transition(job.getId(), fence, ReviewJobStatus.FAILED, Instant.now(), error) != 0;
+            }
+        }
+        var outage = cause.equals("PROVIDER_UNAVAILABLE") ? outages.outageOf(fence) : null;
+        if (outage != null) {
+            if (outages.awaitMeasurement(job, fence, outage)) return true;
+            if (finishSaved(job, fence, ReviewStopReason.PROVIDER_UNAVAILABLE)) return true;
+            return terminal.refuse(job.getId(), fence, RefusalOutcome.PROVIDER_UNAVAILABLE, null) != 0;
+        }
+        if (cause.equals("PROVIDER_UNAVAILABLE") && outages.hasFailedCall(fence)) {
+            return reviewRuns.requeue(job.getId(), fence, AgentRuns.Charge.SPEND, Duration.ZERO, null);
+        }
         if (outages.withinWindow(job)) {
-            var outage = cause.equals("PROVIDER_UNAVAILABLE") ? outages.outageOf(fence) : null;
-            if (outage != null) return outages.awaitMeasurement(job, fence, outage);
             var hold = cause.equals("BUDGET") ? AgentRunHold.BUDGET : null;
             return reviewRuns.requeue(
                     job.getId(), fence, AgentRuns.Charge.FREE, AgentRuns.backoff(job.getAttempt() + 1), hold);
         }
-        if (admission.hasSavedResults(job)) {
-            admission.finishInterrupted(
-                    new ResultAdmissionService.AdmissionIdentity(
-                            job.getId(), job.getWorkspaceId(), job.getAttempt(), job.getRunId()),
-                    ReviewStopReason.TIMED_OUT);
-            reviewRuns.completeAnswers(preparation.owned(job.getId(), fence), fence);
-            return true;
-        }
+        if (finishSaved(job, fence, ReviewStopReason.TIMED_OUT)) return true;
         return terminal.transition(
                         job.getId(),
                         fence,
@@ -285,7 +192,7 @@ public class ReviewAttemptResults {
 
     /**
      * Hands on an attempt that measured nothing, whose seal took results that an earlier attempt saved, to the run
-     * that composes their feedback, as {@link #measured} does for an admitted attempt. The caller asks only after such
+     * that composes their feedback, as for an admitted attempt. The caller asks only after such
      * a seal: an attempt whose seal admitted only its own results, such as Does not apply, completes directly.
      *
      * @return false when the seal admitted no result, or the attempt no longer holds its job
@@ -299,7 +206,10 @@ public class ReviewAttemptResults {
         }
         return admission.admittedResults(sealed)
                 && reviewRuns.composes(sealed)
-                && outputs.handOnToCompose(jobId, fence, null);
+                && Boolean.TRUE.equals(transactionTemplate.execute(status -> {
+                    reviewRuns.lock(fence.run());
+                    return reviewRuns.continueToCompose(jobId, fence).isPresent();
+                }));
     }
 
     /**
@@ -317,30 +227,6 @@ public class ReviewAttemptResults {
                         jobRepository.saveAndFlush(completed);
                     });
             });
-    }
-
-    /** Its feedback is decided: no attempt reads the retained inputs again. The retention sweep removes what this leaves. */
-    private void forgetCompositionInputs(ReviewJob job) {
-        terminal.forgetCompositionInputs(job);
-    }
-
-    private static @Nullable RequeueCause unreachableReason(int exitCode) {
-        if (exitCode == SandboxLayout.EXIT_SERVER_UNREACHABLE) return RequeueCause.SERVER_UNREACHABLE;
-        if (exitCode == SandboxLayout.EXIT_PROVIDER_UNREACHABLE) return RequeueCause.PROVIDER_UNREACHABLE;
-        return null;
-    }
-
-    /** @return false past the review's outage window; true when the attempt was requeued or lost its job */
-    private boolean awaitProvider(ReviewJob job, AgentRunFence fence, ProviderOutage outage) {
-        return Boolean.TRUE.equals(transactionTemplate.execute(status -> outages.awaitMeasurement(job, fence, outage)));
-    }
-
-    /** Ends an attempt whose provider stayed unavailable past the outage window. Settlement reads its outcome. */
-    private void endProviderUnavailable(ReviewJob job, AgentRunFence fence) {
-        Integer ended = transactionTemplate.execute(
-                status -> terminal.refuse(job.getId(), fence, RefusalOutcome.PROVIDER_UNAVAILABLE, null));
-        if (ended != null && ended > 0)
-            log.warn("The model provider stayed unavailable past the review's outage window: jobId={}", job.getId());
     }
 
     /**
@@ -539,26 +425,11 @@ public class ReviewAttemptResults {
         /** Before the sandbox started: the reviewed source, its inputs or the database. */
         PREPARATION,
         /** The sandbox could not start, initialize or finish, or a file or network operation failed in it. */
-        SANDBOX,
-        /** The sandbox could not reach the server's gateway. */
-        SERVER_UNREACHABLE,
-        /**
-         * No model call of the run got an answer. A retry is spent when the last recorded failure is no outage: an error
-         * that the provider answered, or the end of our own capacity lease.
-         */
-        PROVIDER_UNREACHABLE;
+        SANDBOX;
 
         String tag() {
             return name().toLowerCase(Locale.ROOT);
         }
-    }
-
-    /** Hands an unfinished attempt that moved the review on to the next attempt, without spending a retry. */
-    private boolean continueProgressed(ReviewJob job, AgentRunFence fence) {
-        if (ResultAdmissionService.isAdmitted(job)) return false;
-        Boolean updated = transactionTemplate.execute(
-                status -> reviewRuns.requeue(job.getId(), fence, AgentRuns.Charge.FREE, Duration.ZERO, null));
-        return Boolean.TRUE.equals(updated);
     }
 
     // The requeue of the run settles the attempt's open calls in the same transaction.

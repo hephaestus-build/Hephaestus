@@ -340,11 +340,13 @@ class ProxyStandInLifecycleTest {
     }
 
     @Test
-    void shouldCheckAResultAndRefuseAnUnknownRouteWithoutSpendingAModelRequest() throws Exception {
+    void shouldStartACallAndRefuseAnUnknownRouteWithoutSpendingAModelRequest() throws Exception {
         try (Harness harness = new Harness(Reply.FINITE_JSON, "1")) {
-            var check = harness.post("/internal/agent/runs/live-review/review/results/check", "{}")
+            var started = harness.post("/internal/agent/runs/live-review/review/calls", "{}")
                     .get(3, TimeUnit.SECONDS);
-            assertThat(check.statusCode()).isEqualTo(204);
+            assertThat(started.statusCode()).isEqualTo(200);
+            assertThat(new String(harness.readBody(started), StandardCharsets.UTF_8))
+                    .contains("\"id\"");
 
             var unknown = harness.post("/next-gateway-route", "{}").get(3, TimeUnit.SECONDS);
             assertThat(unknown.statusCode()).isEqualTo(404);

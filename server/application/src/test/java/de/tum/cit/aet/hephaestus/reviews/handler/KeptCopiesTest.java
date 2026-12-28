@@ -52,7 +52,7 @@ class KeptCopiesTest extends BaseUnitTest {
     private static final Instant NOW = Instant.parse("2026-10-14T10:00:00Z");
     private static final int WORK_SECONDS = 600;
     private static final UUID COPY_ID = UUID.randomUUID();
-    private static final Instant LAST_USE = NOW.plusSeconds(WORK_SECONDS).plus(SandboxLayout.RESULT_UPLOAD_GRACE);
+    private static final Instant LAST_USE = NOW.plusSeconds(WORK_SECONDS).plus(SandboxLayout.GATEWAY_GRACE);
     private static final PersonCopyIdentity WRITER =
             new PersonCopyIdentity("GITLAB", "https://gitlab.example", "42", null);
 
@@ -97,7 +97,7 @@ class KeptCopiesTest extends BaseUnitTest {
         verify(assignments, never()).syncSources(any(), anyString());
     }
 
-    /** The recorded files go at the expiry, and until its last upload the attempt can need them on another server. */
+    /** The recorded files go at the expiry, and until its last gateway request the attempt can need them on another server. */
     @Test
     void shouldCaptureAgainWhenTheCopyExpiresBeforeTheAttemptMustHaveReturnedItsResult() {
         copy(LAST_USE.minusSeconds(1), Set.of(open.practice().practiceId()));

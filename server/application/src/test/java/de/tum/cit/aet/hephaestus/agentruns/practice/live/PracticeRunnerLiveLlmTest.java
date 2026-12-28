@@ -284,14 +284,23 @@ class PracticeRunnerLiveLlmTest {
                             exchange,
                             MAPPER.createObjectNode()
                                     .put("id", UUID.randomUUID().toString()));
-                else empty(exchange);
+                else if (exchange.getRequestURI().getPath().matches(".*/calls/[^/]+")) {
+                    var end = MAPPER.readTree(exchange.getRequestBody());
+                    if (end.has("answer")) {
+                        var stored = MAPPER.createObjectNode()
+                                .put("tokens", end.path("tokens").asInt(0));
+                        stored.set("value", end.get("answer"));
+                        if (end.has("facts")) stored.set("facts", end.get("facts"));
+                        if (end.has("did")) stored.set("did", end.get("did"));
+                        respond(exchange, stored);
+                    } else empty(exchange);
+                } else empty(exchange);
             });
             server.createContext(
                     REVIEW + "/evidence",
                     exchange -> respond(
                             exchange,
                             evidence(MAPPER.readTree(exchange.getRequestBody()).path("values"))));
-            server.createContext(REVIEW + "/results/check", ProxyStandIn::empty);
             server.createContext(REVIEW + "/results/", exchange -> {
                 var route = exchange.getRequestURI().getPath();
                 saved.put(route.substring(route.lastIndexOf('/') + 1), MAPPER.readTree(exchange.getRequestBody()));

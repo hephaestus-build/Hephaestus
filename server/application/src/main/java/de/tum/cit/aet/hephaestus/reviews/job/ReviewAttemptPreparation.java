@@ -195,7 +195,7 @@ public class ReviewAttemptPreparation {
             Instant started = owned(jobId, fence).getExecutionStartedAt();
             if (started == null) started = jobRepository.databaseClock();
             Instant workDeadline = workDeadline(started, model);
-            Instant tokenExpiry = workDeadline.plus(SandboxLayout.RESULT_UPLOAD_GRACE);
+            Instant tokenExpiry = workDeadline.plus(SandboxLayout.GATEWAY_GRACE);
             String jobToken = attemptTokenIssuer.issueForReview(
                     jobId, job.getWorkspaceId(), fence.epoch(), fence.runId(), workDeadline, tokenExpiry);
             stage.set(PreparationFailure.Stage.SPEC);
@@ -261,9 +261,7 @@ public class ReviewAttemptPreparation {
                     agentSpec.image(),
                     agentSpec.command(),
                     agentSpec.environment());
-            if (published != null) {
-                endedBefore(job);
-            } else {
+            if (published == null) {
                 persistProvenanceDigests(jobId, fence, job.getAttempt(), preparedInputs, program, started);
             }
             return new PreparedSandbox(sandboxSpec, preparedInputs, false);
@@ -333,17 +331,6 @@ public class ReviewAttemptPreparation {
         }
     }
 
-    /** The baseline belongs to the execution's frozen checkpoint, even after that execution made progress. */
-    static int endedBefore(ReviewJob job) {
-        JsonNode capture = job.getCapture();
-        if (capture != null
-                && capture.path("attempt").asInt(-1) == job.getAttempt()
-                && job.getRunId().toString().equals(capture.path("runId").asString(null))
-                && capture.path("endedBefore").asInt(-1) >= 0)
-            return capture.path("endedBefore").asInt();
-        throw new FreshEpochRequired();
-    }
-
     void persistPreparedEvidence(
             UUID jobId, AgentRunFence fence, long workspaceId, int attempt, PreparedJobInputs preparedInputs) {
         if (workspaceId != fence.workspaceId())
@@ -404,10 +391,8 @@ public class ReviewAttemptPreparation {
         keepAbsent(stamp, current.getCapture());
         if (inputs.unreadIssues() != null && !inputs.unreadIssues().isEmpty())
             stamp.set("unreadIssues", objectMapper.valueToTree(inputs.unreadIssues()));
-        int baseline = admission.endedPractices(current);
         stamp.put("attempt", attempt);
         stamp.put("runId", fence.runId().toString());
-        stamp.put("endedBefore", baseline);
         stamp.put("programDigest", programDigest(program));
         stamp.set("program", objectMapper.valueToTree(program));
         reviewInputs.retainMetadata(stamp, program.files());
