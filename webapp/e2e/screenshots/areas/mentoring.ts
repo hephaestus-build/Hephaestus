@@ -775,11 +775,13 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 			}
 			const url = new URL(request.url);
 			const failed = url.searchParams.get("failed") === "true";
+			const reason = url.searchParams.get("reason");
 			const from = url.searchParams.get("postedFrom") ?? "";
 			const to = url.searchParams.get("postedTo") ?? "9999";
 			const comments = publicComments.filter(
 				(row) =>
 					(!failed || row.state === "FAILED" || row.state === "UNCONFIRMED") &&
+					(reason === null || reason === `GITHUB/${row.state}`) &&
 					((from === "" && to === "9999") ||
 						(row.postedAt !== undefined &&
 							row.postedAt.slice(0, 10) >= from &&

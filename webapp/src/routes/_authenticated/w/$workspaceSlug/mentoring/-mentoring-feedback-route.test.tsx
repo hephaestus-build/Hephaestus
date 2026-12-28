@@ -41,7 +41,7 @@ function serveFeedback() {
 			{
 				count: 2,
 				description: "Comment delivery failed",
-				reason: "DELIVERY_FAILED",
+				reason: "GITHUB/FAILED",
 				oldestFailure: "2026-10-10T00:00:00Z",
 			},
 		],
@@ -168,62 +168,66 @@ it("replaces a saved legacy default and saves the workspace's copy choice with i
 	]);
 });
 
-it("opens failed comments from a delivery link", async () => {
+it("opens the comments for a delivery problem and can clear that filter", async () => {
 	const commentRequests = serveFeedback();
-	renderRouteAt(`${page}?failed=true#comments-on-the-work`);
+	const user = userEvent.setup();
+	renderRouteAt(page);
 
-	await screen.findByRole("radio", { name: "Failed (2)", checked: true }, ROUTE_RENDER_WAIT);
+	await user.click(await screen.findByRole("link", { name: "2 to check" }, ROUTE_RENDER_WAIT));
+	await screen.findByRole("radio", { name: "To check (2)", checked: true }, ROUTE_RENDER_WAIT);
 	await waitFor(() =>
-		expect(commentRequests.map((url) => url.searchParams.get("failed"))).toContain("true"),
+		expect(commentRequests.at(-1)?.searchParams.get("reason")).toBe("GITHUB/FAILED"),
 	);
+	await user.click(screen.getByRole("button", { name: "Clear reason" }));
+	await waitFor(() => {
+		expect(commentRequests.at(-1)?.searchParams.get("failed")).toBe("true");
+		expect(commentRequests.at(-1)?.searchParams.has("reason")).toBe(false);
+	});
 });
 
 it.each([
 	["19", ["#mentoring-fault-slack-credential_refused"]],
 	["20", []],
-])(
-	"shows the connection in Open delivery failures when it opened on the %s Oct",
-	async (day, marks) => {
-		serveFeedback();
-		server.use(
-			http.get(`${api}/overview`, () =>
-				HttpResponse.json({
-					checkedAt: "2026-10-20T14:00:00Z",
-					integrations: {
-						connected: ["SLACK"],
-						faults: [
-							{
-								tool: "SLACK",
-								cause: "CREDENTIAL_REFUSED",
-								action: "RECONNECT",
-								openedAt: `2026-10-${day}T09:30:00Z`,
-							},
-						],
-					},
-				}),
-			),
-		);
-		renderRouteAt(page);
+])("shows the connection in Delivery problems when it opened on the %s Oct", async (day, marks) => {
+	serveFeedback();
+	server.use(
+		http.get(`${api}/overview`, () =>
+			HttpResponse.json({
+				checkedAt: "2026-10-20T14:00:00Z",
+				integrations: {
+					connected: ["SLACK"],
+					faults: [
+						{
+							tool: "SLACK",
+							cause: "CREDENTIAL_REFUSED",
+							action: "RECONNECT",
+							openedAt: `2026-10-${day}T09:30:00Z`,
+						},
+					],
+				},
+			}),
+		),
+	);
+	renderRouteAt(page);
 
-		const failures = await screen.findByRole(
-			"region",
-			{ name: "Open delivery failures" },
-			ROUTE_RENDER_WAIT,
-		);
-		const repair = await within(failures).findByRole("link", { name: "Open Slack connection" });
-		expect(repair.getAttribute("href")).toBe("/w/acme/admin/integrations/slack");
-		const activity = await screen.findByRole(
-			"table",
-			{ name: "Daily reviews, results and posted comments" },
-			ROUTE_RENDER_WAIT,
-		);
-		expect(
-			within(activity)
-				.queryAllByRole("link", { name: "Slack refused access" })
-				.map((link) => link.getAttribute("href")),
-		).toStrictEqual(marks);
-	},
-);
+	const failures = await screen.findByRole(
+		"region",
+		{ name: "Delivery problems" },
+		ROUTE_RENDER_WAIT,
+	);
+	const repair = await within(failures).findByRole("link", { name: "Open Slack connection" });
+	expect(repair.getAttribute("href")).toBe("/w/acme/admin/integrations/slack");
+	const activity = await screen.findByRole(
+		"table",
+		{ name: "Daily reviews, results and posted comments" },
+		ROUTE_RENDER_WAIT,
+	);
+	expect(
+		within(activity)
+			.queryAllByRole("link", { name: "Slack refused access" })
+			.map((link) => link.getAttribute("href")),
+	).toStrictEqual(marks);
+});
 
 it("opens the posted comments for the day selected in the activity table", async () => {
 	const commentRequests = serveFeedback();
@@ -290,7 +294,7 @@ it("marks only Feedback as current among the tabs of Mentoring", async () => {
 
 it.each([
 	["design.board", "In the Figma plugin", true],
-	["docs.document", "Review results only", false],
+	["docs.document", /Document reviews send no feedback to authors/u, false],
 ])(
 	"shows the feedback options the connected work kind %s supports",
 	async (kind, notice, sendsPrivate) => {

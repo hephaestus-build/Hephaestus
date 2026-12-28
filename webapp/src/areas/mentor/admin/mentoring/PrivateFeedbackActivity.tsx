@@ -34,9 +34,9 @@ export function PrivateFeedbackActivity({ current }: { current: MentoringFeedbac
 	const withheld = stages.length < current.stages.length;
 	return (
 		<Section
-			title="Private feedback delivery · Last complete week"
+			title={`Private feedback delivery · ${period} UTC`}
 			id="private-delivery"
-			description={`${period} (UTC). Feedback prepared that week for practice pages and conversations.`}
+			description="Feedback prepared for practice pages and conversations."
 		>
 			{stages.length > 0 && (
 				<p className="text-sm">

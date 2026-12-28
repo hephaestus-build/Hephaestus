@@ -116,7 +116,7 @@ export const RefusedConnection = meta.story({
 	globals: { theme: "dark" },
 	play: async ({ canvas, args, userEvent }) => {
 		await expect(canvas.getByRole("link", { name: "Open integrations" })).toBeVisible();
-		await userEvent.click(canvas.getByRole("radio", { name: "Failed (1)" }));
+		await userEvent.click(canvas.getByRole("radio", { name: "To check (1)" }));
 		await expect(args.onChooseFailed).toHaveBeenLastCalledWith(true);
 	},
 });

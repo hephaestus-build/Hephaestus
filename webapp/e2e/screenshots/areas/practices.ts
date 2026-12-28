@@ -696,6 +696,7 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 	};
 	return [
 		...seminarHandlers(admin, instanceAdmin),
+		http.get(`${ws}/practices`, () => (admin ? HttpResponse.json(all()) : forbidden())),
 		http.get(`${ws}/practice-pages/admin`, () => (admin ? HttpResponse.json(all()) : forbidden())),
 		http.get(`${ws}/practice-pages/:practiceId/admin`, ({ params }) => {
 			const practice = all().find(({ id }) => id === params.practiceId);

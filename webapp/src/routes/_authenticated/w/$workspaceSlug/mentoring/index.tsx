@@ -33,6 +33,7 @@ import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { toUtcDayParam } from "@/lib/date-range-search";
 import { itemKindIcon, itemKindLabel, ITEM_KIND } from "@/lib/item-kinds";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { formatNumber } from "@/lib/numbers";
 import { workspaceAdminHead } from "@/lib/page-title";
 import { panelState } from "@/lib/panel-state";
 import { connectionNoticeTitle } from "@/lib/provider/connection-notice-title";
@@ -55,6 +56,12 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/mentoring
 		feedbackSearchSchema,
 		practiceReviewsSearchSchema.extend({
 			failed: z.literal(true).optional().catch(undefined),
+			commentReason: z
+				.string()
+				.max(80)
+				.regex(/^[A-Z_]+\/(?:FAILED|UNCONFIRMED|REMOVAL_FAILED)$/u)
+				.optional()
+				.catch(undefined),
 			commentFrom: z.iso.date().optional().catch(undefined),
 			commentTo: z.iso.date().optional().catch(undefined),
 		}),
@@ -66,7 +73,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/mentoring
 function FeedbackRoute() {
 	const { workspaceSlug } = Route.useParams();
 	const search = Route.useSearch();
-	const { failed, commentFrom, commentTo } = search;
+	const { failed, commentReason, commentFrom, commentTo } = search;
 	const { administrationWorkspaceSlug } = useWorkspaceAccess();
 	const readDelivery = administrationWorkspaceSlug === undefined;
 	const setSearch = useSearchState();
@@ -91,6 +98,7 @@ function FeedbackRoute() {
 		path,
 		query: {
 			failed: failed === true,
+			reason: commentReason,
 			postedFrom: commentFrom === undefined ? undefined : new Date(commentFrom),
 			postedTo: commentTo === undefined ? undefined : new Date(commentTo),
 			size: 25,
@@ -100,7 +108,11 @@ function FeedbackRoute() {
 			for (const [name, value] of Object.entries(query)) {
 				if (value instanceof Date) {
 					params.set(name, toUtcDayParam(value));
-				} else if (typeof value === "number" || typeof value === "boolean") {
+				} else if (
+					typeof value === "number" ||
+					typeof value === "boolean" ||
+					typeof value === "string"
+				) {
 					params.set(name, String(value));
 				}
 			}
@@ -214,6 +226,7 @@ function FeedbackRoute() {
 				}))}
 				exceptions={practiceLinks}
 				workLimits={<WorkDestinations kinds={kinds} />}
+				reviewOnly={kinds.length > 0 && kinds.every(({ kind }) => kind === ITEM_KIND.document)}
 				publicDelivery={showPublicDelivery}
 				workCopyAvailable={canPost}
 				commentSource={commentSource || "this work"}
@@ -251,6 +264,15 @@ function FeedbackRoute() {
 				}
 				commentFrom={commentFrom}
 				commentTo={commentTo}
+				commentReason={
+					commentReason === undefined
+						? undefined
+						: (summary.data?.openFailures.find(({ reason }) => reason === commentReason)
+								?.description ?? "Delivery problem")
+				}
+				onClearCommentReason={() => {
+					void setSearch((previous) => ({ ...previous, commentReason: undefined }));
+				}}
 				onClearCommentDates={() => {
 					void setSearch((previous) => ({
 						...previous,
@@ -271,29 +293,39 @@ function FeedbackRoute() {
 				summary={panelState(summary, (data) => ({ status: "ready" as const, summary: data }))}
 				connectionFailures={openConnectionFailures(workspaceSlug, faults)}
 				comments={pagedListState(comments, (row) => row.id, paused)}
-				failedOnly={failed === true}
+				failedOnly={failed === true || commentReason !== undefined}
 				onChooseFailed={(show) => {
 					void setSearch((previous) => ({
 						...previous,
 						failed: show ? true : undefined,
+						commentReason: undefined,
 						commentFrom: undefined,
 						commentTo: undefined,
 					}));
 				}}
+				commentsFor={(reason, count) => (
+					<InlineLink
+						render={
+							<Link
+								to="/w/$workspaceSlug/mentoring"
+								params={path}
+								search={(previous) => ({
+									...previous,
+									failed: true,
+									commentReason: reason,
+									commentFrom: undefined,
+									commentTo: undefined,
+								})}
+								hash="comments-on-the-work"
+							/>
+						}
+					>
+						{formatNumber(count)} to check
+					</InlineLink>
+				)}
 				repairFor={(reason) => {
-					if (reason.endsWith("/UNCONFIRMED")) {
-						return (
-							<span className="text-sm text-muted-foreground">
-								Check delivery from the comment details.
-							</span>
-						);
-					}
-					if (reason.endsWith("/REMOVAL_FAILED")) {
-						return (
-							<span className="text-sm text-muted-foreground">
-								Retry removal from the comment details.
-							</span>
-						);
+					if (!reason.endsWith("/FAILED")) {
+						return null;
 					}
 					return (
 						<InlineLink

@@ -23,7 +23,10 @@ import type {
 	PracticeProposal,
 	PracticeStanding,
 	PracticeStandingResult,
+	ProfileReview,
+	ProfileReviewDetail,
 	ReviewedPractice,
+	ReviewRef,
 	Workspace,
 	WorkspaceMembership,
 	WorkspaceOnboarding,
@@ -215,6 +218,16 @@ const reviewedPractices: Wire<ReviewedPractice>[] = groups.flatMap((group) =>
 	})),
 );
 
+const latestReview: Wire<ReviewRef> = {
+	id: "review-223",
+	item: metrics,
+	createdAt: daysAgo(1),
+	completedAt: daysAgo(1),
+	status: "COMPLETE",
+	kind: "ITEM",
+	origin: "EVENT",
+};
+
 const overview: Wire<PracticeProfileOverview> = {
 	activeReview: null,
 	finishedWithoutObservations: null,
@@ -236,15 +249,56 @@ const overview: Wire<PracticeProfileOverview> = {
 	],
 	latestReview: {
 		feedbackAfterReview: null,
-		at: daysAgo(1),
-		item: metrics,
-		reviewId: "review-223",
-		status: "COMPLETE",
+		at: latestReview.createdAt,
+		item: latestReview.item,
+		reviewId: latestReview.id,
+		status: latestReview.status,
 		progress: null,
 	},
 	reviewedItems: [retries, paging, metrics, cache],
 	window: { since: daysAgo(28), until: NOW.toISOString() },
 };
+
+const latestResults = groups.flatMap(({ practices }) =>
+	practices.flatMap(({ name, slug, results }) =>
+		results
+			.filter(({ item }) => item.id === latestReview.item.id)
+			.map((result) => ({
+				id: result.resultId,
+				item: result.item,
+				reviewId: latestReview.id,
+				practiceSlug: slug,
+				practiceName: name,
+				outcome: result.outcome,
+				recordedAt: latestReview.createdAt,
+				currentness: "CURRENT" as const,
+				origin: result.origin,
+				problems: [],
+				summary: result.title,
+			})),
+	),
+);
+const latestReviewDetail: Wire<ProfileReviewDetail> = {
+	review: latestReview,
+	results: latestResults,
+	feedback: [],
+	practiceOutcomes: {
+		met: latestResults.filter(({ outcome }) => outcome === "MET").length,
+		notMet: latestResults.filter(({ outcome }) => outcome === "NOT_MET").length,
+		doesNotApply: 0,
+		couldNotDetermine: 0,
+	},
+	trace: { review: latestReview, item: latestReview.item, results: latestResults, events: [] },
+};
+const profileReviews: Wire<ProfileReview>[] = [
+	{
+		review: latestReview,
+		results: latestResults,
+		feedback: [],
+		positionOnWork: 1,
+		totalOnWork: 1,
+	},
+];
 
 interface Evidence {
 	item: Wire<ItemRef>;
@@ -641,6 +695,18 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 	http.get(`${ws}/practices/standings`, () => HttpResponse.json(practiceStandings)),
 	http.get(`${ws}/practice-groups/standings`, () => HttpResponse.json(groupStandings)),
 	http.get(`${ws}/practice-profile/overview`, () => HttpResponse.json(overview)),
+	http.get(`${ws}/practice-profile/reviews`, () =>
+		HttpResponse.json({
+			content: profileReviews,
+			page: 0,
+			size: 25,
+			totalElements: 1,
+			totalPages: 1,
+		}),
+	),
+	http.get(`${ws}/practice-profile/reviews/${latestReview.id}`, () =>
+		HttpResponse.json(latestReviewDetail),
+	),
 	http.get(`${ws}/practices/feedback/practice-page`, () => HttpResponse.json(practiceFeedback)),
 	// Every conversation read names the scope it answered in.
 	http.get(`${ws}/conversation`, () =>

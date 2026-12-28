@@ -53,6 +53,7 @@ interface MentoringFeedbackPageProps {
 	defaults: PanelState<WorkspaceDefaultProps>;
 	exceptions?: ReactNode;
 	workLimits?: ReactNode;
+	reviewOnly?: boolean;
 	publicDelivery?: boolean;
 	privateDelivery?: boolean;
 	workCopyAvailable?: boolean;
@@ -62,7 +63,9 @@ interface MentoringFeedbackPageProps {
 	activity?: ReactNode;
 	commentFrom?: string;
 	commentTo?: string;
+	commentReason?: string;
 	onClearCommentDates?: () => void;
+	onClearCommentReason?: () => void;
 	pending: boolean;
 	onSetSending: (status: FeedbackSettings["deliveryStatus"]) => void;
 	summary: PanelState<{ summary: MentoringDeliverySummary }>;
@@ -71,6 +74,7 @@ interface MentoringFeedbackPageProps {
 	deliveryAvailable?: boolean;
 	failedOnly: boolean;
 	onChooseFailed: (failedOnly: boolean) => void;
+	commentsFor?: (reason: string, count: number) => ReactNode;
 	repairFor: (reason: string) => ReactNode;
 	rowActions: (row: MentoringComment) => ReactNode;
 	rowTitle: (row: MentoringComment) => ReactNode;
@@ -84,6 +88,7 @@ export function MentoringFeedbackPage({
 	defaults,
 	exceptions,
 	workLimits,
+	reviewOnly,
 	publicDelivery = true,
 	privateDelivery = true,
 	workCopyAvailable = publicDelivery,
@@ -93,7 +98,9 @@ export function MentoringFeedbackPage({
 	activity,
 	commentFrom,
 	commentTo,
+	commentReason,
 	onClearCommentDates,
+	onClearCommentReason,
 	pending,
 	onSetSending,
 	summary,
@@ -102,6 +109,7 @@ export function MentoringFeedbackPage({
 	deliveryAvailable = true,
 	failedOnly,
 	onChooseFailed,
+	commentsFor,
 	repairFor,
 	rowActions,
 	rowTitle,
@@ -125,11 +133,21 @@ export function MentoringFeedbackPage({
 					workLimits={workLimits}
 				/>
 			) : (
-				<Section title="Feedback in this workspace">{workLimits}</Section>
+				<Section title="Feedback in this workspace">
+					{reviewOnly ? (
+						<p className="text-sm">
+							Document reviews send no feedback to authors. Admins can read the results in Reviews
+							and choose which practices run on documents in Practices.
+						</p>
+					) : (
+						workLimits
+					)}
+				</Section>
 			)}
 			{deliveryAvailable && (publicDelivery || connectionFailures.length > 0) && (
 				<OpenDeliveryFailures
 					summary={summary}
+					commentsFor={commentsFor}
 					repairFor={repairFor}
 					connectionFailures={connectionFailures}
 				/>
@@ -169,7 +187,7 @@ export function MentoringFeedbackPage({
 							>
 								<SegmentedControlItem value="ALL">All comments</SegmentedControlItem>
 								<SegmentedControlItem value="FAILED">
-									Failed{failureCount === undefined ? "" : ` (${formatNumber(failureCount)})`}
+									To check{failureCount === undefined ? "" : ` (${formatNumber(failureCount)})`}
 								</SegmentedControlItem>
 							</SegmentedControl>
 							{comments.status === "loading" && (
@@ -195,6 +213,14 @@ export function MentoringFeedbackPage({
 									</Button>
 								</p>
 							)}
+							{commentReason !== undefined && (
+								<p className="flex flex-wrap items-center gap-2 text-sm">
+									{commentReason}
+									<Button type="button" variant="ghost" size="sm" onClick={onClearCommentReason}>
+										Clear reason
+									</Button>
+								</p>
+							)}
 							{comments.status === "ready" && (
 								<>
 									{comments.refreshFailure && (
@@ -209,7 +235,7 @@ export function MentoringFeedbackPage({
 											icon={<MessageSquareIcon />}
 											title={
 												failedOnly
-													? `No failed comments on ${commentSource}`
+													? `No comments to check on ${commentSource}`
 													: `No comments on ${commentSource} yet`
 											}
 										/>
@@ -316,16 +342,20 @@ function WorkspaceSending({
 
 function OpenDeliveryFailures({
 	summary,
+	commentsFor,
 	repairFor,
 	connectionFailures = NO_CONNECTION_FAILURES,
-}: Pick<MentoringFeedbackPageProps, "summary" | "repairFor" | "connectionFailures">) {
+}: Pick<
+	MentoringFeedbackPageProps,
+	"summary" | "commentsFor" | "repairFor" | "connectionFailures"
+>) {
 	const failures = summary.status === "ready" ? summary.summary.openFailures : [];
 	const hasFailures = failures.length > 0 || connectionFailures.length > 0;
 	if (!hasFailures && summary.status !== "error") {
 		return null;
 	}
 	return (
-		<Section title="Open delivery failures" id="open-delivery-failures">
+		<Section title="Delivery problems" id="open-delivery-failures">
 			{summary.status === "error" && (
 				<QueryErrorAlert title="We could not load delivery counts" {...summary} />
 			)}
@@ -336,7 +366,9 @@ function OpenDeliveryFailures({
 							<ItemContent>
 								<ItemTitle>{cause.description}</ItemTitle>
 								<ItemDescription>
-									{formatNumber(cause.count)} to check · Oldest{" "}
+									{commentsFor?.(cause.reason, cause.count) ??
+										`${formatNumber(cause.count)} to check`}
+									{" · Oldest "}
 									<RelativeTime value={cause.oldestFailure} />
 								</ItemDescription>
 							</ItemContent>
