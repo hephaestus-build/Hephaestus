@@ -23,7 +23,10 @@ const GOAL = "*/user/personal-goal";
 const FIELD = "What do you want to get better at?";
 const WORDS = "Write review comments that say why a change matters.";
 
-beforeAll(async () => loadRouteCode("/home"), ROUTE_RENDER_WAIT.timeout);
+beforeAll(
+	async () => loadRouteCode("/home", "/home/plans", "/home/feedback"),
+	ROUTE_RENDER_WAIT.timeout,
+);
 beforeEach(() => {
 	server.use(
 		http.get("*/workspaces", () =>
@@ -52,6 +55,33 @@ it("shows the private goal alongside one empty workspace state", async () => {
 	await screen.findByText(WORDS, undefined, ROUTE_RENDER_WAIT);
 	expect(screen.getAllByRole("heading", { name: "No workspace" })).toHaveLength(1);
 	expect(getGoal).toHaveBeenCalledOnce();
+});
+
+it.each([
+	["plans", "A workspace admin can publish a plan for you or your workspace."],
+	["feedback", "No feedback matches this view"],
+])("retries unavailable %s by workspace before showing an empty list", async (list, empty) => {
+	const path = `*/user/home/${list}`;
+	const unavailable = [{ slug: "garden", name: "Garden planner" }];
+	server.use(
+		http.get(
+			path,
+			() => HttpResponse.json({ scopes: [], page: { content: [] }, plans: [], unavailable }),
+			{ once: true },
+		),
+	);
+	renderRouteAt(`/home/${list}`);
+	const retry = await screen.findByRole(
+		"button",
+		{ name: `Retry loading ${list} for Garden planner` },
+		ROUTE_RENDER_WAIT,
+	);
+	expect(screen.queryByText(empty)).toBeNull();
+	if (list === "feedback") {
+		expect(screen.queryByText("All 0")).toBeNull();
+	}
+	await userEvent.click(retry);
+	await screen.findByText(empty, undefined, ROUTE_RENDER_WAIT);
 });
 
 it("does not describe unreadable review history as a first day", async () => {

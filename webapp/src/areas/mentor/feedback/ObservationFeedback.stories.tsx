@@ -49,9 +49,10 @@ export const Delivered = meta.story({
 			await expect(piece.getByText(/^Delivered /u)).toBeVisible();
 		}
 		await expect(work?.getByText("On the work")).toBeVisible();
-		await expect(
-			work?.getByRole("link", { name: /Read the comment on the work/u }),
-		).toHaveAttribute("href", COMMENT_URL);
+		await expect(work?.getByRole("link", { name: /Read the original comment/u })).toHaveAttribute(
+			"href",
+			COMMENT_URL,
+		);
 		await expect(
 			page?.getByRole("link", { name: "Read it on this practice’s Feedback tab" }),
 		).toHaveAttribute("href", `#feedback-${onPage.id}`);
@@ -115,9 +116,10 @@ export const PartlyDelivered = meta.story({
 			canvas.getByText("Part of this feedback appeared on the work. The rest is not confirmed."),
 		).toBeVisible();
 		await expect(canvas.getByText(/^First appeared /u)).toBeVisible();
-		await expect(
-			canvas.getByRole("link", { name: /Read the comment on the work/u }),
-		).toHaveAttribute("href", COMMENT_URL);
+		await expect(canvas.getByRole("link", { name: /Read the original comment/u })).toHaveAttribute(
+			"href",
+			COMMENT_URL,
+		);
 	},
 });
 

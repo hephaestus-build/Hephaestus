@@ -54,7 +54,6 @@ import {
 } from "@/areas/reviews/practice-profile/practice-profile-search";
 import { PracticeGroupDetailLevel } from "@/areas/reviews/practice-profile/PracticeGroupDetailLevel";
 import {
-	PRACTICE_PROFILE_INTRO,
 	PRACTICE_PROFILE_TITLE,
 	PracticeProfilePageHeader,
 } from "@/areas/reviews/practice-profile/PracticeProfilePageHeader";
@@ -380,7 +379,7 @@ export function YourPractices() {
 		<>
 			<PageLayout>
 				{page.status === "error" ? (
-					<PageHeader title={PRACTICE_PROFILE_TITLE} description={PRACTICE_PROFILE_INTRO} />
+					<PageHeader title={PRACTICE_PROFILE_TITLE} />
 				) : (
 					<PracticeProfilePageHeader
 						latestReview={composed.latestReview}

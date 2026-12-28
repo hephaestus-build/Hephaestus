@@ -41,7 +41,7 @@ function AllPlans() {
 			{query.isPending && <Skeleton className="h-28 w-full" />}
 			{query.isError && (
 				<QueryErrorAlert
-					title="We could not load your plans"
+					title="Couldn’t load your plans"
 					error={query.error}
 					pending={query.isFetching}
 					onRetry={() => {
@@ -52,20 +52,21 @@ function AllPlans() {
 			{query.isSuccess &&
 				query.data.unavailable.map(({ slug, name }) => (
 					<p key={slug} className="text-sm">
-						We could not read {name}.{" "}
+						Couldn’t load plans for {name}.{" "}
 						<Button
 							variant="link"
+							aria-label={`Retry loading plans for ${name}`}
 							onClick={() => {
 								void query.refetch();
 							}}
 						>
-							Try again
+							Retry
 						</Button>
 					</p>
 				))}
-			{query.isSuccess && plans.length === 0 && (
+			{query.isSuccess && query.data.unavailable.length === 0 && plans.length === 0 && (
 				<p className="text-sm text-muted-foreground">
-					Your plans appear here after they are published.
+					A workspace admin can publish a plan for you or your workspace.
 				</p>
 			)}
 			{SECTIONS.map(([state, title]) => {
@@ -90,7 +91,7 @@ function AllPlans() {
 												<span className="text-muted-foreground">{row.workspace.name}</span>
 												{row.plan.homeNew && <Badge>New</Badge>}
 												{!row.plan.inAudience && row.plan.youAreContact && (
-													<Badge variant="outline">Person to ask</Badge>
+													<Badge variant="outline">Plan contact</Badge>
 												)}
 											</div>
 											{goal !== undefined && <p>{goal}</p>}
@@ -106,12 +107,12 @@ function AllPlans() {
 											)}
 											{state === "FINISHED" && leftOut > 0 && (
 												<p className="text-muted-foreground">
-													{count(done, "step", "steps")} marked done · {leftOut} left out
+													{count(done, "step", "steps")} marked done · {leftOut} skipped
 												</p>
 											)}
 											{row.plan.contactName !== undefined && !row.plan.youAreContact && (
 												<p className="text-muted-foreground">
-													Person to ask · {row.plan.contactName}
+													Plan contact · {row.plan.contactName}
 												</p>
 											)}
 										</li>

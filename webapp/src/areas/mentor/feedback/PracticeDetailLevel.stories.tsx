@@ -590,7 +590,7 @@ export const RequestedReviewClean = meta.story({
 		await expectSettledVisible(await screen.findByRole("tabpanel", { name: /^Observations/u }));
 		await expect(screen.getAllByText("Needs attention")).not.toHaveLength(0);
 		await expect(
-			screen.getByText(/A requested review is evidence only and does not change your standing\./u),
+			screen.getByText(/Requested reviews provide evidence but don’t change your standing\./u),
 		).toBeVisible();
 	},
 });
@@ -693,7 +693,7 @@ export const TimeframeHidesEveryCard = meta.story({
 		const tabpanel = await screen.findByRole("tabpanel", { name: /^Feedback/u });
 		await expectSettledVisible(tabpanel);
 		const panel = within(tabpanel);
-		await expect(panel.getByText("No feedback in this timeframe")).toBeVisible();
+		await expect(panel.getByText("No feedback in this period")).toBeVisible();
 		await expect(panel.queryByText("No feedback yet")).toBeNull();
 		await expect(panel.queryAllByRole("article")).toHaveLength(0);
 		await userEvent.click(panel.getByRole("button", { name: "Show all time" }));
@@ -958,7 +958,7 @@ export const LoadFailed = meta.story({
 	args: { state: { status: "error", error: null, pending: false, onRetry: fn() } },
 	play: async ({ args }) => {
 		await expectSettledVisible(
-			await screen.findByText(`We could not load your standing for ${focusedChanges.name}`),
+			await screen.findByText(`Couldn’t load your practice standing for ${focusedChanges.name}`),
 		);
 		await userEvent.click(screen.getByRole("button", { name: "Retry" }));
 		if (args.state.status !== "error") {

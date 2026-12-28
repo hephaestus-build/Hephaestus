@@ -339,7 +339,9 @@ export const WithdrawnByYou = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("You took the copy off the work.")).toBeVisible();
-		await expect(canvas.getByText(/Your practice page keeps this feedback\.$/u)).toBeVisible();
+		await expect(
+			canvas.getByText(/You can still read this feedback on your practice page\.$/u),
+		).toBeVisible();
 	},
 });
 
@@ -375,7 +377,7 @@ export const DeadlinePassed = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText(/It was ready, and its words are kept\./u)).toBeVisible();
+		await expect(canvas.getByText(/Hephaestus saved the prepared text\./u)).toBeVisible();
 		await expect(await canvas.findByText(/One case is missing/u)).toBeVisible();
 	},
 });
@@ -432,7 +434,7 @@ export const LoadFailed = meta.story({
 		state: { status: "error", error: new Error("Network down"), onRetry: fn(), pending: false },
 	},
 	play: async ({ args, canvas, userEvent }) => {
-		await expect(canvas.getByText(/^We could not load the copy on the work/u)).toBeVisible();
+		await expect(canvas.getByText(/^Couldn’t load the copy on the work/u)).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: /Try again|Retry/u }));
 		if (args.state.status === "error") {
 			await expect(args.state.onRetry).toHaveBeenCalledOnce();

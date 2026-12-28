@@ -19,7 +19,7 @@ describe("requestedReviewNote", () => {
 	it("says that a requested review does not move the standing when the newest one found no problem", () => {
 		expect(
 			requestedReviewNote(developing, [review("REQUEST", "MET"), review("EVENT", "NOT_MET")]),
-		).toBe("A requested review is evidence only and does not change your standing.");
+		).toBe("Requested reviews provide evidence but don’t change your standing.");
 	});
 
 	it.each<[string, Practice, ReturnType<typeof review>[]]>([

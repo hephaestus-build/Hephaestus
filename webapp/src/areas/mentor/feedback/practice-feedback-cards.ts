@@ -42,7 +42,7 @@ export function newestFirst<T extends { timestamp: Date }>(cards: T[]): T[] {
 /** The line under an open card's next step, with the wire's own count. */
 const cleanCondition = (needed: number): FeedbackTextSegment[] => [
 	text(
-		`Resolves on its own once ${count(needed, "piece", "pieces")} of work in a row ${needed === 1 ? "comes" : "come"} back clean`,
+		`This card resolves automatically after ${count(needed, "piece", "pieces")} of work in a row ${needed === 1 ? "shows" : "show"} no repeat of the problem.`,
 	),
 ];
 
@@ -70,11 +70,10 @@ function closureOf(feedback: PracticePageFeedback):
 				condition:
 					feedback.cleanWork.length > 0
 						? [
-								text(`Resolved by the work on ${day} · `),
+								text(`Resolved on ${day} · No repeat in `),
 								...refs(feedback.cleanWork.map((clean) => clean.item)),
-								text(" came back clean"),
 							]
-						: [text(`Resolved by the work on ${day}`)],
+						: [text(`Resolved on ${day} based on later work`)],
 			};
 		}
 		case "DEVELOPER": {
@@ -85,7 +84,9 @@ function closureOf(feedback: PracticePageFeedback):
 			return {
 				at,
 				state: "marked",
-				condition: [text(`Marked as ${answer} on ${day}. Your next work confirms it.`)],
+				condition: [
+					text(`Marked as ${answer} on ${day}. Later reviews check whether the problem recurs.`),
+				],
 			};
 		}
 		case "PRACTICE_CHANGED": {

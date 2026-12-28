@@ -34,7 +34,7 @@ export const Default = meta.story({
 	play: async ({ args, userEvent }) => {
 		const form = await dialog();
 		await userEvent.type(form.getByRole("textbox", { name: "Days later than the plan" }), "3");
-		await expect(form.getByText(/Yours will be 25 January 2027\./u)).toBeVisible();
+		await expect(form.getByText(/Your date will be 25 January 2027\./u)).toBeVisible();
 		await userEvent.click(form.getByRole("button", { name: "Move milestone" }));
 		await expect(args.onSave).toHaveBeenCalledWith(3);
 	},

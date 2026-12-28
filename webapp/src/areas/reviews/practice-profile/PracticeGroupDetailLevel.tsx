@@ -80,7 +80,7 @@ export interface PracticeGroupDetailLevelProps {
 const NO_PRACTICES_YET = {
 	icon: <ClipboardCheckIcon />,
 	title: "No reviewed practices yet",
-	description: "Practices in this group appear here once reviews of your work check them.",
+	description: "A practice appears here after Hephaestus checks it in a review of your work.",
 };
 
 const practiceCountLabel = (n: number) =>
@@ -283,8 +283,8 @@ export function PracticeGroupDetailLevel({
 				{...state}
 				title={
 					group
-						? `We could not load your standing for ${group.name}`
-						: "We could not load this practice group"
+						? `Couldn’t load your standing for ${group.name}`
+						: "Couldn’t load this practice group"
 				}
 			/>
 		);
@@ -294,7 +294,7 @@ export function PracticeGroupDetailLevel({
 			<EmptyState
 				icon={<ClipboardCheckIcon />}
 				title="No reviewed practices"
-				description="Nothing in it is reviewed in this workspace, so there is nothing to show yet."
+				description="This workspace doesn’t review any practices in this group."
 			/>
 		);
 	} else if (group) {
@@ -303,11 +303,8 @@ export function PracticeGroupDetailLevel({
 				size="lg"
 				title="Practices in this group"
 				info={
-					<InfoTip
-						label="About this list"
-						lead="Each practice of this group, with your standing and trend."
-					>
-						<p>Open one for the work behind it.</p>
+					<InfoTip label="About this list" lead="See your standing and trend for each practice.">
+						<p>Open a practice to see examples from your work.</p>
 					</InfoTip>
 				}
 			>

@@ -103,7 +103,7 @@ export const LoadFailed = meta.story({
 	args: { state: { status: "error", pending: false, error: { status: 503 }, onRetry: fn() } },
 	play: async ({ args }) => {
 		await expectSettledVisible(
-			await screen.findByText("We could not load your standing for Packaging work for review"),
+			await screen.findByText("Couldn’t load your standing for Packaging work for review"),
 		);
 		await userEvent.click(screen.getByRole("button", { name: "Retry" }));
 		if (args.state.status !== "error") {

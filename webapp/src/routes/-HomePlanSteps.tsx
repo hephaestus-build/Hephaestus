@@ -52,7 +52,7 @@ function ContactPlan({ row, showWorkspace }: { row: HomePlan; showWorkspace: boo
 		<li className="space-y-2 p-4 text-sm">
 			<PlanStepLink
 				row={row}
-				label={`${row.plan.plan.name ?? "Open plan"}${audience} · You are the person to ask${showWorkspace ? ` · ${row.workspace.name}` : ""}`}
+				label={`${row.plan.plan.name ?? "Open plan"}${audience} · You are the plan contact${showWorkspace ? ` · ${row.workspace.name}` : ""}`}
 			/>
 			<ContactDetails names={isWorkspaceAdmin ? (people ?? []) : []} dates={dates} />
 		</li>
@@ -158,7 +158,7 @@ export function HomePlanSteps({
 									{row.plan.homeNew && <Badge className="ms-2">New</Badge>}
 								</p>
 								{row.plan.contactName !== undefined && (
-									<p className="text-muted-foreground">Person to ask: {row.plan.contactName}</p>
+									<p className="text-muted-foreground">Plan contact · {row.plan.contactName}</p>
 								)}
 							</div>
 							{step && (

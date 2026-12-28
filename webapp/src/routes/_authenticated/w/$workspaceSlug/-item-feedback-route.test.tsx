@@ -434,7 +434,7 @@ describe("the page a comment on the work links to", () => {
 		renderRouteAt(
 			"/home/feedback?view=all&work=1902&response=HELPFUL&destination=ON_WORK&period=90&responded=30",
 		);
-		await screen.findByText("No feedback matches this view.", undefined, ROUTE_RENDER_WAIT);
+		await screen.findByText("No feedback matches this view", undefined, ROUTE_RENDER_WAIT);
 		const first = Object.fromEntries(latest);
 		expect(first.view).toBe("ALL");
 		expect(first.work).toBe("1902");
@@ -443,7 +443,7 @@ describe("the page a comment on the work links to", () => {
 		const prepared = Date.parse(String(first.preparedSince));
 		const responded = Date.parse(String(first.respondedSince));
 		expect(responded - prepared).toBe(60 * 86_400_000);
-		await userEvent.click(screen.getByRole("button", { name: "Reset filters" }));
+		await userEvent.click(screen.getByRole("button", { name: "Clear filters" }));
 		await waitFor(() =>
 			expect(Object.fromEntries(latest)).toStrictEqual({ size: "25", view: "ALL" }),
 		);

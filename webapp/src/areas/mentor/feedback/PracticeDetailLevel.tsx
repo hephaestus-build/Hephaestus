@@ -212,8 +212,8 @@ export function PracticeDetailLevel({
 				{...state}
 				title={
 					practice
-						? `We could not load your standing for ${practice.name}`
-						: "We could not load this practice"
+						? `Couldn’t load your practice standing for ${practice.name}`
+						: "Couldn’t load this practice"
 				}
 			/>
 		);
@@ -448,10 +448,10 @@ export function NoFeedbackShown({ onShowAllTime }: { onShowAllTime?: () => void 
 		<EmptyState
 			variant="plain"
 			icon={<MessageSquareTextIcon />}
-			title={onShowAllTime ? "No feedback in this timeframe" : "No feedback yet"}
+			title={onShowAllTime ? "No feedback in this period" : "No feedback yet"}
 			description={
 				onShowAllTime
-					? "Choose a longer timeframe to see earlier feedback."
+					? "Choose a longer period to see earlier feedback."
 					: `${CARD_GUIDANCE} Open an observation to find links to comments.`
 			}
 			action={

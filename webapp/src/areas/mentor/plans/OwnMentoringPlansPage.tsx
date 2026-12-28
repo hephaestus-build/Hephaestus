@@ -111,7 +111,7 @@ export function OwnMentoringPlansPage({
 								<ItemTitle>
 									<InlineLink render={linkToPlan(id)}>{plan.name ?? PLAN_WITHOUT_NAME}</InlineLink>
 								</ItemTitle>
-								{youAreContact && !inAudience && <ItemDescription>Person to ask</ItemDescription>}
+								{youAreContact && !inAudience && <ItemDescription>Plan contact</ItemDescription>}
 							</ItemContent>
 						</Item>
 					))}
@@ -136,14 +136,14 @@ export function OwnMentoringPlansPage({
 				headingId={headingId}
 			/>
 			{state.status === "loading" && (
-				<div role="region" aria-label="Loading your plans" aria-busy="true" className="space-y-3">
+				<div role="region" aria-label="Loading your plans…" aria-busy="true" className="space-y-3">
 					<Skeleton className="h-8 w-64 max-w-full" />
 					<Skeleton className="h-48 w-full" />
 				</div>
 			)}
 			{state.status === "error" && (
 				<QueryErrorAlert
-					title="We could not load your plans"
+					title="Couldn’t load your plans"
 					error={state.error}
 					pending={state.pending}
 					onRetry={state.onRetry}
@@ -192,9 +192,11 @@ export function OwnMentoringPlanSections({
 			))}
 			<ConfirmDialog
 				subject={leaving}
-				title={({ plan }) => `Take your name off “${plan.name ?? PLAN_WITHOUT_NAME}”?`}
-				description="Your name disappears from the plan. You lose access unless the plan also applies to you. Only a workspace admin can add you back."
-				confirmLabel="Take my name off"
+				title={({ plan }) =>
+					`Remove yourself as the contact for “${plan.name ?? PLAN_WITHOUT_NAME}”?`
+				}
+				description="Your name will no longer appear as the contact. You’ll lose access unless the plan also applies to you. Only a workspace admin can add you back."
+				confirmLabel="Remove myself"
 				onConfirm={({ id }) => onLeaveContact(id)}
 				onClose={() => setLeaving(null)}
 			/>
@@ -263,14 +265,14 @@ function PlanSection({
 				<>
 					<p className="text-sm wrap-anywhere">
 						{next === undefined ? (
-							"No open milestones."
+							"No open milestones"
 						) : (
 							<>
 								Next: <strong className="font-medium">{next.name}</strong>, {dateText(next.date)}
 							</>
 						)}
 					</p>
-					<ol aria-label={`Milestones of ${name}`} className="divide-y rounded-lg border">
+					<ol aria-label={`Milestones for ${name}`} className="divide-y rounded-lg border">
 						{milestones.map((milestone) => (
 							<MilestoneRow
 								key={milestone.milestone}
@@ -311,17 +313,17 @@ function PlanContact({
 		return (
 			<div className="flex flex-wrap items-center gap-x-4 gap-y-2">
 				<p className="max-w-2xl text-sm">
-					Everyone who can open this plan sees your name as the person to ask.
+					Everyone with access to this plan can see your name as the contact.
 				</p>
 				<Button
 					ref={leaveRef}
 					variant="outline"
 					size="sm"
 					pending={pending}
-					data-agent-confirm="Takes your name off this plan after you confirm."
+					data-agent-confirm="Removes you as the plan contact after you confirm."
 					onClick={onLeave}
 				>
-					{pending ? "Taking your name off…" : "Take my name off"}
+					{pending ? "Removing…" : "Remove myself"}
 				</Button>
 			</div>
 		);
@@ -410,13 +412,13 @@ function MilestoneRow({
 					? changeButton(
 							"Done",
 							{ status: "DONE", daysLater },
-							`Marks ${name} as done, for you alone.`,
+							`Marks ${name} as done for you only.`,
 							{ variant: "outline" },
 						)
 					: changeButton(
-							status === "DONE" ? "Undo" : "Bring back",
+							status === "DONE" ? "Undo" : "Reopen",
 							{ status: "OPEN", daysLater },
-							`Opens ${name} again, for you alone.`,
+							`Reopens ${name} for you only.`,
 							{ variant: "outline" },
 						)}
 				{open && (
@@ -435,13 +437,13 @@ function MilestoneRow({
 							changeButton(
 								"Use the plan’s date",
 								{ status, daysLater: 0 },
-								`Moves ${name} back to the date of the plan, for you alone.`,
+								`Resets your date for ${name} to the plan date.`,
 								{ variant: "ghost", ref: planDateRef },
 							)}
 						{changeButton(
-							"Leave out",
+							"Skip",
 							{ status: "LEFT_OUT", daysLater },
-							`Leaves ${name} out, for you alone.`,
+							`Skips ${name} for you only.`,
 							{ variant: "ghost", ref: leaveOutRef },
 						)}
 					</>

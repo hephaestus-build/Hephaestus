@@ -18,10 +18,10 @@ export const OWN_MILESTONE_STATUS_DEFS = {
 		description: "You marked this milestone as done.",
 	},
 	LEFT_OUT: {
-		label: "Left out",
+		label: "Skipped",
 		icon: CircleSlashIcon,
 		badgeVariant: "secondary",
-		description: "You left this milestone out for yourself.",
+		description: "You skipped this milestone.",
 	},
 } satisfies StatusDefs<OwnMilestone["status"]>;
 

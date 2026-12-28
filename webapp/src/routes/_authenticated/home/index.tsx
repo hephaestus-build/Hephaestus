@@ -111,7 +111,7 @@ function HomeRoute() {
 			failure={
 				list.isError ? (
 					<QueryErrorAlert
-						title="We could not load your workspaces"
+						title="Couldn’t load your workspaces"
 						error={list.error}
 						{...readRetry(list)}
 					/>
@@ -220,13 +220,13 @@ function WorkspaceHomeRoute({
 						<>
 							{firstDay && (
 								<p className="text-sm">
-									No feedback yet. Feedback from reviews of your work appears here.
+									No feedback yet. When a review of your work includes feedback, you’ll see it here.
 								</p>
 							)}
 							{feedbackRead.isPending && <Skeleton className="h-28 w-full" />}
 							{feedbackRead.isError && (
 								<QueryErrorAlert
-									title="We could not load your feedback"
+									title="Couldn’t load your feedback"
 									error={feedbackRead.error}
 									pending={feedbackRead.isFetching}
 									onRetry={() => {
@@ -340,7 +340,7 @@ function WorkspaceHomeRoute({
 							{plans.isPending && <Skeleton className="h-16 w-full" />}
 							{plans.isError && (
 								<QueryErrorAlert
-									title="We could not load your plans"
+									title="Couldn’t load your plans"
 									error={plans.error}
 									pending={plans.isFetching}
 									onRetry={() => {
@@ -585,7 +585,7 @@ function PracticeComparison({
 	if (results.isError) {
 		return (
 			<QueryErrorAlert
-				title="We could not load your practice history"
+				title="Couldn’t load your practice history"
 				error={results.error}
 				{...readRetry(results)}
 			/>
@@ -665,7 +665,7 @@ function StandingLink({
 	if (standings.isError) {
 		return (
 			<QueryErrorAlert
-				title={`We could not load your practices in ${displayName}`}
+				title={`Couldn’t load your practices in ${displayName}`}
 				error={standings.error}
 				{...readRetry(standings)}
 			/>
@@ -727,7 +727,7 @@ function LatestPractice({
 	if (latest.isError) {
 		return (
 			<QueryErrorAlert
-				title="We could not load your latest result"
+				title="Couldn’t load your latest result"
 				error={latest.error}
 				{...readRetry(latest)}
 			/>
@@ -751,7 +751,7 @@ function ResultEvidence({ workspaceSlug, row }: { workspaceSlug: string; row: Ho
 	if (detail.isError) {
 		return (
 			<QueryErrorAlert
-				title="We could not load the evidence"
+				title="Couldn’t load the evidence"
 				error={detail.error}
 				{...readRetry(detail)}
 			/>
@@ -804,7 +804,7 @@ function ContactReviews({
 	if (results.isError) {
 		return (
 			<QueryErrorAlert
-				title="We could not load recent review results"
+				title="Couldn’t load recent review results"
 				error={results.error}
 				{...readRetry(results)}
 			/>

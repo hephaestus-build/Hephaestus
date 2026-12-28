@@ -18,7 +18,9 @@ const PACKAGING_GROUP = {
 } as const;
 
 const CLEAN_CONDITION = [
-	text("Resolves on its own once three pieces of work in a row come back clean"),
+	text(
+		"This card resolves automatically after three pieces of work in a row show no repeat of the problem.",
+	),
 ];
 
 const SCOPE_ONE_CONCERN = {
@@ -186,13 +188,12 @@ const RESOLVED_FEEDBACK_CARDS: PracticeFeedbackCardEntry[] = [
 		],
 		nextStep: "Before the file list, write one paragraph on the problem and the decision you took.",
 		condition: [
-			text("Resolved by the work on 9 September · "),
+			text("Resolved on 9 September · No repeat in "),
 			work(pullRequest(20)),
 			text(", "),
 			work(pullRequest(21)),
 			text(" and "),
 			work(pullRequest(22)),
-			text(" came back clean"),
 		],
 		cleanNeeded: 3,
 		state: "resolved",
@@ -220,13 +221,12 @@ const RESOLVED_FEEDBACK_CARDS: PracticeFeedbackCardEntry[] = [
 		nextStep:
 			"Name the line, say what is wrong with it and what you would do instead, so the author can act on the comment without asking back.",
 		condition: [
-			text("Resolved by the work on 2 September · "),
+			text("Resolved on 2 September · No repeat in "),
 			work(pullRequest(1)),
 			text(", "),
 			work(pullRequest(4)),
 			text(" and "),
 			work(pullRequest(23)),
-			text(" came back clean"),
 		],
 		cleanNeeded: 3,
 		state: "resolved",
@@ -260,7 +260,9 @@ const RESOLVED_FEEDBACK_CARDS: PracticeFeedbackCardEntry[] = [
 		],
 		nextStep:
 			"When something blocks you for more than an hour, post it in the channel the work lives in, with what you have tried and what you need.",
-		condition: [text("Marked as addressed on 27 August. Your next work confirms it.")],
+		condition: [
+			text("Marked as addressed on 27 August. Later reviews check whether the problem recurs."),
+		],
 		cleanNeeded: 3,
 		state: "marked",
 		timestamp: inStoryYear("08-27T16:05"),

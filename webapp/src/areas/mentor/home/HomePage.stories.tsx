@@ -113,7 +113,7 @@ function Steps() {
 					{done ? "Done" : dateText(story.plan.due)} ·{" "}
 					<InlineLink href="#plan">{story.plan.name}</InlineLink> · {orbit.name}
 				</p>
-				<p className="text-muted-foreground">Person to ask: {story.people.theo.name}</p>
+				<p className="text-muted-foreground">Plan contact · {story.people.theo.name}</p>
 			</div>
 			<Button variant="outline" size="sm" onClick={() => setDone(!done)}>
 				{done ? "Undo" : "Mark done"}
@@ -284,7 +284,9 @@ export const FirstDay = meta.story({
 	args: {
 		progress: undefined,
 		feedback: (
-			<p className="text-sm">No feedback yet. Feedback from reviews of your work appears here.</p>
+			<p className="text-sm">
+				No feedback yet. When a review of your work includes feedback, you’ll see it here.
+			</p>
 		),
 		ask: undefined,
 		firstSteps,
@@ -293,7 +295,9 @@ export const FirstDay = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByText("No feedback yet. Feedback from reviews of your work appears here."),
+			canvas.getByText(
+				"No feedback yet. When a review of your work includes feedback, you’ll see it here.",
+			),
 		).toBeVisible();
 		await expect(canvas.getByText("What do you want to get better at?")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Set a goal" })).toBeVisible();
@@ -367,7 +371,7 @@ export const Teacher = meta.story({
 				<div className="rounded-lg border p-4">
 					<InlineLink href="#release" tone="action">
 						{story.plan.name} · {count(orbitPlanAudience.length, "person", "people")} · You are the
-						person to ask <ArrowRight className="size-3.5" aria-hidden />
+						plan contact <ArrowRight className="size-3.5" aria-hidden />
 					</InlineLink>
 					<ContactDetails
 						names={orbitPlanAudience.map((person) => person.name)}

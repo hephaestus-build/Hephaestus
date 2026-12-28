@@ -63,7 +63,7 @@ export const LoadFailed = meta.story({
 	},
 	play: async ({ userEvent }) => {
 		const panel = within(await settledDrawerPanel());
-		panel.getByText("We could not load your practice groups");
+		panel.getByText("Couldn’t load your practice groups");
 		await userEvent.click(panel.getByRole("button", { name: "Retry" }));
 		await expect(retryGroups).toHaveBeenCalledTimes(1);
 	},

@@ -1,6 +1,5 @@
 import type { GroupRef, PracticeStanding, ProfileReviewRef } from "@/api/types.gen";
 import {
-	PRACTICE_PROFILE_INTRO,
 	PRACTICE_PROFILE_TITLE,
 	PracticeProfilePageHeader,
 } from "@/areas/reviews/practice-profile/PracticeProfilePageHeader";
@@ -41,9 +40,7 @@ export function practiceProfilePageParts({
 				loading={loading}
 			/>
 		),
-		failedHeader: (
-			<PageHeader title={PRACTICE_PROFILE_TITLE} description={PRACTICE_PROFILE_INTRO} />
-		),
+		failedHeader: <PageHeader title={PRACTICE_PROFILE_TITLE} />,
 		firstRun:
 			firstRun !== undefined &&
 			firstRunApplies(firstRun.readiness, reviewed, firstRun.activeReview) ? (

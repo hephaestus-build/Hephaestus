@@ -100,6 +100,7 @@ function AllFeedback() {
 		group.cards.push(row);
 		groups.set(key, group);
 	}
+	const complete = result.isSuccess && unavailable.length === 0;
 	const update = (next: Partial<typeof search>) => {
 		const changesScope = "workspace" in next || "practice" in next;
 		void navigate({
@@ -145,13 +146,13 @@ function AllFeedback() {
 					onValueChange={(value) => update({ view: value ?? undefined })}
 				>
 					<SegmentedControlItem value="open">
-						Open {result.isSuccess ? totals.open : undefined}
+						Open {complete ? totals.open : undefined}
 					</SegmentedControlItem>
 					<SegmentedControlItem value="closed">
-						Resolved and closed {result.isSuccess ? totals.closed : undefined}
+						Resolved and closed {complete ? totals.closed : undefined}
 					</SegmentedControlItem>
 					<SegmentedControlItem value="all">
-						All {result.isSuccess ? totals.total : undefined}
+						All {complete ? totals.total : undefined}
 					</SegmentedControlItem>
 				</SegmentedControl>
 				{available.size > 1 && (
@@ -242,12 +243,12 @@ function AllFeedback() {
 							})
 						}
 					>
-						Reset filters
+						Clear filters
 					</Button>
 				)}
 			</div>
 			<div className="flex flex-wrap items-center justify-between gap-2">
-				<p className="text-sm text-muted-foreground">Newest feedback first by date prepared</p>
+				<p className="text-sm text-muted-foreground">Newest first by date prepared</p>
 				<SegmentedControl
 					aria-label="Group feedback"
 					value={groupBy ?? "date"}
@@ -262,7 +263,7 @@ function AllFeedback() {
 			{result.isPending && <Skeleton className="h-28 w-full" />}
 			{result.isError && (
 				<QueryErrorAlert
-					title="We could not load your feedback"
+					title="Couldn’t load your feedback"
 					error={result.error}
 					pending={result.isFetching}
 					onRetry={() => {
@@ -273,31 +274,32 @@ function AllFeedback() {
 			{result.isSuccess &&
 				unavailable.map(({ slug, name }) => (
 					<p key={slug} className="text-sm">
-						We could not read {name}.{" "}
+						Couldn’t load feedback for {name}.{" "}
 						<Button
 							variant="link"
+							aria-label={`Retry loading feedback for ${name}`}
 							onClick={() => {
 								void result.refetch();
 							}}
 						>
-							Try again
+							Retry
 						</Button>
 					</p>
 				))}
-			{result.isSuccess && selected !== undefined && direct === undefined && (
+			{complete && selected !== undefined && direct === undefined && (
 				<p className="text-sm text-muted-foreground">This feedback is no longer listed here.</p>
 			)}
 			{selectedOutsideView && (
 				<Section
 					size="label"
 					title="Selected feedback"
-					description="This card is outside the loaded results."
+					description="This card is outside the current list."
 				>
 					{renderCards([selectedOutsideView])}
 				</Section>
 			)}
-			{result.isSuccess && shown.length === 0 && (
-				<p className="text-sm text-muted-foreground">No feedback matches this view.</p>
+			{complete && shown.length === 0 && (
+				<p className="text-sm text-muted-foreground">No feedback matches this view</p>
 			)}
 			{result.isSuccess &&
 				[...groups].map(([key, { heading, cards }]) => (

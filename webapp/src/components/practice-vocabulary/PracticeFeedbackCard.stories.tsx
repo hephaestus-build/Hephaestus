@@ -193,13 +193,16 @@ export const New = meta.story({
 		// The meter's sentence is its description and its tooltip, no longer a line under the row.
 		const meter = canvas.getByRole("meter", { name: "Clean work in a row" });
 		await expect(meter).toHaveAccessibleDescription(
-			"Resolves on its own once three pieces of work in a row come back clean",
+			"This card resolves automatically after three pieces of work in a row show no repeat of the problem.",
 		);
 		await expect(meter).toHaveAttribute("aria-valuetext", "None met yet · 3 in a row resolve it");
 		await expect(
-			canvas.queryByText("Resolves on its own once three pieces of work in a row come back clean", {
-				ignore: ".sr-only, .sr-only *, [hidden], [hidden] *",
-			}),
+			canvas.queryByText(
+				"This card resolves automatically after three pieces of work in a row show no repeat of the problem.",
+				{
+					ignore: ".sr-only, .sr-only *, [hidden], [hidden] *",
+				},
+			),
 		).toBeNull();
 		// The rule waits behind the (i) beside the zone's title, with the card's own number.
 		await expect(
@@ -229,9 +232,12 @@ export const New = meta.story({
 		// A keyboard reaches the meter, and focusing it opens the sentence as its tooltip.
 		await userEvent.keyboard("{Shift}");
 		meter.focus();
-		const tooltip = await screen.findByText(/Resolves on its own once three pieces/u, {
-			selector: "[data-slot=tooltip-content], [data-slot=tooltip-content] *",
-		});
+		const tooltip = await screen.findByText(
+			/This card resolves automatically after three pieces/u,
+			{
+				selector: "[data-slot=tooltip-content], [data-slot=tooltip-content] *",
+			},
+		);
 		await waitFor(async () =>
 			expect(tooltip.closest("[data-slot=tooltip-content]")).toHaveAttribute("data-open"),
 		);
@@ -538,13 +544,12 @@ export const Resolved = meta.story({
 			state: "resolved",
 			cleanWork: threeClean,
 			condition: [
-				text("Resolved by the work on 9 September · "),
+				text("Resolved on 9 September · No repeat in "),
 				work(pullRequest(20)),
 				text(", "),
 				work(pullRequest(21)),
 				text(" and "),
 				work(pullRequest(22)),
-				text(" came back clean"),
 			],
 		},
 		usefulness: "HELPFUL",
@@ -560,15 +565,15 @@ export const Resolved = meta.story({
 		await expect(canvas.getByText("Resolved 9 September")).toBeVisible();
 		// Each reference carries its own "(opens in a new tab)", so the words are matched around
 		// them.
-		await expect(canvas.getByText(/came back clean$/u)).toHaveTextContent(
-			/^Resolved by the work on 9 September · #20.*, #21.* and #22.* came back clean$/u,
+		await expect(canvas.getByText(/^Resolved on 9 September · No repeat in/u)).toHaveTextContent(
+			/^Resolved on 9 September · No repeat in #20.*, #21.* and #22.*$/u,
 		);
 		await expect(canvas.getByRole("button", { name: "Helpful" })).toHaveAttribute(
 			"aria-pressed",
 			"true",
 		);
 		// The closing sentence stands under the zone's title, in place of the rule.
-		await expect(canvas.queryByText(/^Resolves when/u)).toBeNull();
+		await expect(canvas.queryByText(/^This card resolves automatically/u)).toBeNull();
 		// The work's resolution is not the reader's to take back, so there is no answer to give.
 		await expect(canvas.queryByRole("button", { name: "I fixed this" })).toBeNull();
 	},
@@ -590,7 +595,9 @@ export const MarkedByYou = meta.story({
 			...card,
 			state: "marked",
 			cleanWork: twoClean,
-			condition: [text("Marked as addressed on 9 September. Your next work confirms it.")],
+			condition: [
+				text("Marked as addressed on 9 September. Later reviews check whether the problem recurs."),
+			],
 			timestamp: inStoryYear("09-09T16:05"),
 		},
 		resolution: "ADDRESSED",
@@ -600,7 +607,9 @@ export const MarkedByYou = meta.story({
 		await expect(canvas.queryByText("Resolved")).toBeNull();
 		await expect(canvas.getByText("Marked 9 September")).toBeVisible();
 		await expect(
-			canvas.getByText("Marked as addressed on 9 September. Your next work confirms it."),
+			canvas.getByText(
+				"Marked as addressed on 9 September. Later reviews check whether the problem recurs.",
+			),
 		).toBeVisible();
 		await expect(canvas.getByText("2 met in a row · 1 more resolves it")).toBeVisible();
 		// The reader can no longer act on it, so the next step leaves the accent for the neutral
