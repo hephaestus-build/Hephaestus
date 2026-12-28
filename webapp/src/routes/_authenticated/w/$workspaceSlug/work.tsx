@@ -10,12 +10,15 @@ import {
 	type WorkSearch,
 	workSearchSchema,
 } from "@/areas/work/activity/activity-search";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { TabView } from "@/components/patterns/page/TabView";
 import { workspaceIdentity } from "@/lib/account-name";
 import type { PageView } from "@/lib/commands/navigation-entry";
 import { resolvePageView } from "@/lib/commands/page-view";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { pageTitle } from "@/lib/page-title";
+import { hasScmActivity } from "@/lib/provider/provider-terms";
 import { carriedSearchParams } from "@/lib/search-params";
 
 import { workspaceMembershipQueryOptions } from "@/runtime/auth/guard";
@@ -55,7 +58,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/work")({
 		middlewares: carriedSearchParams<WorkSearch>(PERIOD_SEARCH_KEYS, WORK_SEARCH_DEFAULTS),
 	},
 	beforeLoad: async ({ context, params, search, location }) => {
-		if (search.view !== undefined) {
+		if (search.view !== undefined || !hasScmActivity(context.workspace?.providerType)) {
 			return;
 		}
 		const view = await resolvePageView({
@@ -86,8 +89,10 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/work")({
 	},
 	loaderDeps: ({ search }) => ({ view: search.view ?? "yours" }),
 	// The page before it stays until the code of the tab is there.
-	loader: async ({ deps }) => {
-		await loadTab(deps.view);
+	loader: async ({ context, deps }) => {
+		if (hasScmActivity(context.workspace?.providerType)) {
+			await loadTab(deps.view);
+		}
 	},
 	head: ({ match }) => ({
 		meta: [
@@ -102,5 +107,17 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/work")({
 
 function Work() {
 	const { view = "yours" } = Route.useSearch();
+	const { workspace } = Route.useRouteContext();
+	if (!hasScmActivity(workspace?.providerType)) {
+		return (
+			<PageLayout>
+				<PageHeader title="Work" />
+				<p className="text-sm text-muted-foreground">
+					Work history is available for changes, reviews, comments, and issues from a connected code
+					host.
+				</p>
+			</PageLayout>
+		);
+	}
 	return <TabView key={view} tab={workTabs[view]} />;
 }

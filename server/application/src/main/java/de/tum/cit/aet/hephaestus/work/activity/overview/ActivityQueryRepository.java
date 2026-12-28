@@ -103,7 +103,7 @@ public interface ActivityQueryRepository extends Repository<ActivityEvent, UUID>
             WHERE
             """;
 
-    String WORK_EVENT = "SELECT e.occurredAt AS occurredAt, e.eventType AS eventType, e.actorId AS actorId "
+    String WORK_EVENT = "SELECT e.id AS id, e.occurredAt AS occurredAt, e.eventType AS eventType, e.actorId AS actorId "
             + ACTIVITY_SOURCE + COUNTED;
     String EVENT_ORDER = " AND (" + WORK_ID + ") = :workId ORDER BY e.occurredAt, e.id";
 
@@ -124,6 +124,8 @@ public interface ActivityQueryRepository extends Repository<ActivityEvent, UUID>
             Pageable page);
 
     interface WorkEvent {
+        UUID getId();
+
         Instant getOccurredAt();
 
         ActivityEventType getEventType();

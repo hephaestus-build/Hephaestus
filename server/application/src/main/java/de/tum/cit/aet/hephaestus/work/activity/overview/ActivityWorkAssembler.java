@@ -84,6 +84,7 @@ class ActivityWorkAssembler {
                     var user = users.get(event.getActorId());
                     if (user == null) return Stream.empty();
                     return Stream.of(new ActivityWorkEventsDTO.Event(
+                            event.getId(),
                             event.getOccurredAt(),
                             ActivityKind.of(event.getEventType()).orElseThrow(),
                             Objects.requireNonNull(UserInfoDTO.fromUser(user))));

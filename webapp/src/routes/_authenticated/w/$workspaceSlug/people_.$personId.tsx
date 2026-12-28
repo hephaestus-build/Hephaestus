@@ -54,7 +54,7 @@ import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { pageHead } from "@/lib/page-title";
 import { panelState } from "@/lib/panel-state";
 import { problemStatusOf, problemDetailOf } from "@/lib/problem-detail";
-import { toScmProviderType } from "@/lib/provider/provider-terms";
+import { hasScmActivity, toScmProviderType } from "@/lib/provider/provider-terms";
 import { multiValue } from "@/lib/search-params";
 import { toast } from "@/lib/toast";
 import { useAuth } from "@/runtime/auth/AuthContext";
@@ -106,9 +106,8 @@ function Person() {
 	const period = periodFromSearch(search);
 	const { chromeWorkspace, administrationWorkspace, isAdmin, role } = useWorkspaceAccess();
 	const { getUserId } = useAuth();
-	const providerType = toScmProviderType(
-		(chromeWorkspace ?? administrationWorkspace)?.providerType,
-	);
+	const provider = (chromeWorkspace ?? administrationWorkspace)?.providerType;
+	const providerType = toScmProviderType(provider);
 	const person = profile.isError ? undefined : profile.data;
 	const userId = person?.workAuthorId ?? undefined;
 	const category = search.category === "all" ? undefined : ACTIVITY_CATEGORY_DEFS[search.category];
@@ -121,7 +120,7 @@ function Person() {
 		userId,
 		team: search.team,
 		repo: search.repo,
-		enabled: userId !== undefined && role !== undefined,
+		enabled: hasScmActivity(provider) && userId !== undefined && role !== undefined,
 	};
 	const scopeLabel = usePersonWorkScopeLabel(
 		workspaceSlug,

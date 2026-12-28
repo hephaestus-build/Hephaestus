@@ -1,8 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link, useLocation } from "@tanstack/react-router";
+import type { ReactElement } from "react";
 
 import { getWorkspaceTeamOptions } from "@/api/@tanstack/react-query.gen";
 import type { ActivityTeam } from "@/api/types.gen";
+import { selectedActivityWeek } from "@/areas/work/activity/activity-buckets";
+import { ACTIVITY_CATEGORY_DEFS } from "@/areas/work/activity/activity-kind-defs";
 import { periodFromSearch, periodSearch } from "@/areas/work/activity/activity-period";
 import {
 	parseActivityStack,
@@ -11,20 +14,31 @@ import {
 	type WorkSearch,
 	WORKSPACE_ACTIVITY_LEVEL_KINDS,
 } from "@/areas/work/activity/activity-search";
+import {
+	ActivityWeeklySummary,
+	type ActivityWeekPicker,
+} from "@/areas/work/activity/ActivityWeeklySummary";
+import { ActivityWorkLog } from "@/areas/work/activity/ActivityWorkLog";
 import { teamPaths } from "@/areas/work/activity/team-paths";
 import { workLogTitle } from "@/areas/work/activity/work-log-markdown";
+import { WorkEventSequence } from "@/areas/work/activity/WorkEventSequence";
 import { WorkspaceActivityPage } from "@/areas/work/activity/WorkspaceActivityPage";
 import {
 	useActivityFacets,
 	useActivityPeople,
 	useActivityWork,
 	useWorkspaceSyncing,
+	type ActivityScope,
 } from "@/areas/work/hooks/use-activity";
+import { useWorkspaceSummary } from "@/areas/work/hooks/use-workspace-summary";
 import { PeopleLink } from "@/components/patterns/details/PeopleLink";
+import { utcBucketLabel } from "@/components/patterns/metrics/time-buckets";
+import { Section } from "@/components/patterns/page/Section";
+import { Button } from "@/components/ui/button";
 import { InlineLink } from "@/components/ui/inline-link";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { formatNumber } from "@/lib/numbers";
-import { toScmProviderType } from "@/lib/provider/provider-terms";
+import { type ProviderType, toScmProviderType } from "@/lib/provider/provider-terms";
 import { nonEmpty, useSearchState } from "@/lib/search-params";
 
 const Route = getRouteApi("/_authenticated/w/$workspaceSlug/work");
@@ -64,6 +78,10 @@ export function WorkspaceActivity() {
 	const timeline = useActivityWork({
 		...scope,
 		workspace: true,
+		kinds:
+			!peopleEnabled && search.activityCategory
+				? ACTIVITY_CATEGORY_DEFS[search.activityCategory].kinds
+				: undefined,
 		copy: {
 			title: workspaceWorkTitle(selected, facets.data?.teams, search.team, workspace?.displayName),
 			providerType,
@@ -73,16 +91,30 @@ export function WorkspaceActivity() {
 	const setView = (view: Partial<WorkSearch>) => {
 		void setSearch((previous) => ({ ...previous, ...view }), { state: true, replace: true });
 	};
+	const personLink = (person: { id: number }) => (
+		<Link
+			to="/w/$workspaceSlug/people/$personId"
+			params={{ workspaceSlug, personId: `scm-${person.id}` }}
+			search={{
+				...periodSearch(period),
+				category:
+					search.activityCategory ?? (oldLevel?.kind === "activity" ? oldLevel.category : "all"),
+				team: search.team,
+				repo: search.repo,
+				returnTo,
+			}}
+		/>
+	);
 
 	return (
 		<WorkspaceActivityPage
 			headingId="workspace-activity-heading"
 			syncing={syncing}
 			view={search.list}
-			onViewChange={(list) => setView({ list })}
+			onViewChange={(list) => setView({ list, activityCategory: undefined })}
 			providerType={providerType}
 			period={period}
-			onPeriodChange={(next) => setView(periodSearch(next))}
+			onPeriodChange={(next) => setView({ ...periodSearch(next), week: undefined })}
 			team={selected === undefined ? search.team : String(selected.id)}
 			onTeamChange={(team) => setView({ team })}
 			teamSummary={
@@ -111,41 +143,126 @@ export function WorkspaceActivity() {
 			order={peopleOrder(search.sort, search.dir)}
 			onOrderChange={({ sort, desc }) => setView({ sort, dir: peopleDir(sort, desc) })}
 			people={people}
-			personLink={(person) => (
-				<Link
-					to="/w/$workspaceSlug/people/$personId"
-					params={{ workspaceSlug, personId: `scm-${person.id}` }}
-					search={{
-						...periodSearch(period),
-						category: oldLevel?.kind === "activity" ? oldLevel.category : "all",
-						team: search.team,
-						repo: search.repo,
-						returnTo,
-					}}
-				/>
-			)}
+			personLink={personLink}
 			automationLink={(person) => (
 				<PeopleLink
 					subject={{ kind: "person", name: person.name, avatarUrl: person.avatarUrl }}
-					render={
-						<Link
-							to="/w/$workspaceSlug/people/$personId"
-							params={{ workspaceSlug, personId: `scm-${person.id}` }}
-							search={{
-								...periodSearch(period),
-								category: oldLevel?.kind === "activity" ? oldLevel.category : "all",
-								team: search.team,
-								repo: search.repo,
-								returnTo,
-							}}
-						/>
-					}
+					render={personLink(person)}
 				/>
 			)}
 			facets={facets.data}
 			facetsError={facets.error}
 			timeline={timeline}
+			weeklySummary={
+				peopleEnabled &&
+				(facets.data?.repositories.length ?? 0) > 0 && (
+					<WorkspaceWeeklyWork
+						scope={scope}
+						providerType={providerType}
+						search={search}
+						week={{ day: search.week, onChange: (day) => setView({ week: day }) }}
+						personLink={personLink}
+					/>
+				)
+			}
+			scopedTimelineNotice={
+				search.activityCategory && (
+					<div className="mb-4 flex flex-wrap items-center gap-3 text-sm">
+						<span>{ACTIVITY_CATEGORY_DEFS[search.activityCategory].label(providerType)}</span>
+						<Button
+							size="sm"
+							variant="outline"
+							onClick={() => setView({ activityCategory: undefined })}
+						>
+							All work
+						</Button>
+					</div>
+				)
+			}
+			workEvents={(item) => (
+				<WorkEventSequence
+					item={item}
+					scope={scope}
+					providerType={providerType}
+					personLink={personLink}
+				/>
+			)}
 		/>
+	);
+}
+
+function WorkspaceWeeklyWork({
+	scope,
+	providerType,
+	search,
+	week,
+	personLink,
+}: {
+	scope: ActivityScope;
+	providerType: ProviderType;
+	search: WorkSearch;
+	week: ActivityWeekPicker;
+	personLink: (person: { id: number }) => ReactElement;
+}) {
+	const summary = useWorkspaceSummary(scope, true);
+	const selection = selectedActivityWeek(summary, week.day);
+	const log = useActivityWork(
+		{
+			...scope,
+			workspace: true,
+			copy: { title: "Work", providerType, people: true },
+			enabled: selection !== undefined,
+		},
+		selection?.span,
+	);
+	if (
+		summary.status === "ready" &&
+		Object.values(summary.overview.tally).every((count) => count === 0)
+	) {
+		return null;
+	}
+	return (
+		<>
+			<Section size="lg" title="Work by week">
+				<ActivityWeeklySummary
+					state={summary}
+					week={week}
+					providerType={providerType}
+					categoryLink={(activityCategory, label) => (
+						<InlineLink
+							className="inline-flex w-fit items-center gap-2 font-medium"
+							render={
+								<Link
+									params={{ workspaceSlug: scope.workspaceSlug }}
+									to="/w/$workspaceSlug/work"
+									search={{ ...search, list: "timeline", activityCategory, week: undefined }}
+								/>
+							}
+						>
+							{label}
+						</InlineLink>
+					)}
+				/>
+			</Section>
+			{selection && (
+				<Section
+					size="lg"
+					title={`Work for ${utcBucketLabel(selection.start, "WEEK", selection.span)}`}
+					actions={
+						<Button size="sm" variant="outline" onClick={() => week.onChange(undefined)}>
+							Clear week
+						</Button>
+					}
+				>
+					<ActivityWorkLog
+						state={log}
+						providerType={providerType}
+						personLink={personLink}
+						subject={{ people: "several" }}
+					/>
+				</Section>
+			)}
+		</>
 	);
 }
 

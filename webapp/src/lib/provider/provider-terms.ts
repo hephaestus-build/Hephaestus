@@ -45,6 +45,11 @@ const TERMS = {
 
 export type ProviderTerm = keyof ProviderTerminology;
 
+/** An activity source backed by the repository ledger. */
+export function hasScmActivity(provider: string | null | undefined): provider is ProviderType {
+	return provider === "GITHUB" || provider === "GITLAB";
+}
+
 /** Returns the terminology map for the given provider. */
 export function getProviderTerms(provider: ProviderType): ProviderTerminology {
 	return TERMS[provider];

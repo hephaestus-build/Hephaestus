@@ -161,6 +161,7 @@ export type PublicActivitySearch = z.infer<typeof publicActivitySearchSchema>;
 
 /** The Workspace tab of Work adds a team, by its slug: `?team=core&repo=acme/api&sort=reviews`. */
 const workspaceActivityFilterSchema = peopleSearchSchema.extend({
+	activityCategory: z.enum(ACTIVITY_CATEGORIES).optional().catch(undefined),
 	// "view" names the tab of Work, so this one is the list on its Workspace tab.
 	list: z.enum(["people", "timeline"]).default("people").catch("people"),
 	// Members have the weeks in a person's level, not as a column.

@@ -23,7 +23,11 @@ import {
 } from "./ActivityPeopleTable";
 import { ActivityPeriodPicker } from "./ActivityPeriodPicker";
 import { ActivityTeamPicker } from "./ActivityTeamPicker";
-import { ActivityWorkLog, type ActivityWorkLogState } from "./ActivityWorkLog";
+import {
+	ActivityWorkLog,
+	type ActivityWorkLogItem,
+	type ActivityWorkLogState,
+} from "./ActivityWorkLog";
 import { CopyWorkAction } from "./CopyWorkAction";
 import { LatestActivity } from "./LatestActivity";
 
@@ -57,6 +61,9 @@ export interface WorkspaceActivityPageProps {
 	facetsError?: ReadRetry & { error: unknown };
 	/** The work of everyone in scope. Its newest rows open the overview. */
 	timeline: ActivityWorkLogState;
+	weeklySummary?: ReactNode;
+	scopedTimelineNotice?: ReactNode;
+	workEvents?: (item: ActivityWorkLogItem) => ReactNode;
 }
 
 /**
@@ -85,6 +92,9 @@ export function WorkspaceActivityPage({
 	facets,
 	facetsError,
 	timeline,
+	weeklySummary,
+	scopedTimelineNotice,
+	workEvents,
 }: WorkspaceActivityPageProps) {
 	const ready = people.status === "ready" ? people.people : undefined;
 	const stale = people.status === "ready" && people.stale;
@@ -141,6 +151,7 @@ export function WorkspaceActivityPage({
 				</TabsList>
 				<TabsContent value="people" keepMounted>
 					<div className="space-y-8">
+						{view === "people" && weeklySummary}
 						{/* The panel stays mounted for its search; its rows would repeat the timeline's. */}
 						{view === "people" && (
 							<LatestActivity
@@ -153,14 +164,22 @@ export function WorkspaceActivityPage({
 							<Section
 								size="lg"
 								title="Who worked together?"
-								description="People with recorded activity on the same pull request or issue. Each date is the latest activity on that item in this range."
+								description="Open a piece of work to see its recorded events. A merge or close counts for the author."
 							>
-								<ActivityWorkLog
-									state={{ ...timeline, items: shared }}
-									providerType={providerType}
-									subject={{ people: "several" }}
-									personLink={personLink}
-								/>
+								{workEvents ? (
+									<ul className="space-y-2">
+										{shared.map((item) => (
+											<li key={item.id}>{workEvents(item)}</li>
+										))}
+									</ul>
+								) : (
+									<ActivityWorkLog
+										state={{ ...timeline, items: shared }}
+										providerType={providerType}
+										subject={{ people: "several" }}
+										personLink={personLink}
+									/>
+								)}
 							</Section>
 						)}
 						<Section
@@ -197,6 +216,7 @@ export function WorkspaceActivityPage({
 					</div>
 				</TabsContent>
 				<TabsContent value="timeline">
+					{scopedTimelineNotice}
 					<Section
 						size="lg"
 						title="Timeline"

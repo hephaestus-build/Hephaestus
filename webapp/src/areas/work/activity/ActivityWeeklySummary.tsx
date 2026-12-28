@@ -58,7 +58,7 @@ export function ActivityWeeklySummary({
 	showContributions?: boolean;
 	categoryLink?: (category: (typeof ACTIVITY_CATEGORIES)[number], label: ReactNode) => ReactNode;
 }) {
-	if (state.status !== "ready" || state.stale || state.overview.weeks.length === 0) {
+	if (state.status !== "ready" || state.stale) {
 		return <ActivityTiles state={state} providerType={providerType} />;
 	}
 	const series: WeeklySeries[] = ACTIVITY_CATEGORIES.flatMap((category) => {
@@ -114,7 +114,7 @@ export function ActivityWeeklySummary({
 						)}
 					</>
 				),
-				counts: weekRows(state.overview.weeks, def.headline.count),
+				counts: weeklyCounts(state.overview.weeks, def.headline.count),
 				fill: ACTIVITY_TONES[def.tone].fill,
 			},
 		];
@@ -137,11 +137,21 @@ export function ActivityWeeklySummary({
 					state.previous.tally.contributions,
 					state.previous.name,
 				),
-			counts: weekRows(state.overview.weeks, (tally) => tally.contributions),
+			counts: weeklyCounts(state.overview.weeks, (tally) => tally.contributions),
 			fill: ACTIVITY_TONES.accent.fill,
 		});
 	}
 	return <WeeklyWorkSeries series={series} span={state.span} week={week} />;
+}
+
+function weeklyCounts(
+	weeks: Parameters<typeof weekRows>[0],
+	count: Parameters<typeof weekRows>[1],
+) {
+	return weekRows(weeks, count).map((row, index) => ({
+		...row,
+		count: row.count === 0 && weeks[index]?.incomplete === true ? null : row.count,
+	}));
 }
 
 export function WeeklyWorkSeries({

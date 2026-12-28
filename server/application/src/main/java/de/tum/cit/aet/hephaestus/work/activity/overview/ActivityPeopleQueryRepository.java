@@ -532,7 +532,7 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
             count(DISTINCT reviewed_id) AS reviewed,
             count(DISTINCT target_id) FILTER (WHERE event_type = 'ISSUE_CREATED') AS issues,
             count(DISTINCT (event_type, target_id)) FILTER (WHERE event_type IN ('COMMENT_CREATED', 'REVIEW_COMMENT_CREATED')) AS comments,
-            """ + TYPE_COUNTS + """
+        """ + TYPE_COUNTS + """
             grouping(week) AS total
         FROM normalized
         GROUP BY GROUPING SETS ((), (week))
