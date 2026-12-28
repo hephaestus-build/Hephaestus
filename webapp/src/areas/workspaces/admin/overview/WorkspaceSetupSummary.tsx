@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { PanelState } from "@/lib/panel-state";
+import { DETAIL_ROUTE } from "@/lib/provider/integration-routes";
 
 import {
 	type WorkspaceSetupFacts,
@@ -41,11 +42,9 @@ function rowLink(
 	switch (id) {
 		case "repositories": {
 			const to =
-				sourceControl === "GITLAB"
-					? "/w/$workspaceSlug/integrations/gitlab"
-					: sourceControl === "GITHUB"
-						? "/w/$workspaceSlug/integrations/github"
-						: "/w/$workspaceSlug/integrations";
+				sourceControl === undefined
+					? "/w/$workspaceSlug/integrations"
+					: DETAIL_ROUTE[sourceControl];
 			return <Link to={to} params={params} />;
 		}
 		case "practiceReviews": {

@@ -91,7 +91,11 @@ export function WorkspaceCapabilitiesSettings({
 							<InlineLink
 								tone="prose"
 								render={
-									<Link to="/w/$workspaceSlug/workspace-activity" params={{ workspaceSlug }} />
+									<Link
+										to="/w/$workspaceSlug/work"
+										params={{ workspaceSlug }}
+										search={{ view: "workspace" }}
+									/>
 								}
 							>
 								Workspace activity

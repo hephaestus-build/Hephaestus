@@ -51,7 +51,7 @@ export function WorkspaceLlmUsagePage({
 								{...props}
 								to="/w/$workspaceSlug/models/usage"
 								params={{ workspaceSlug }}
-								search={(previous) => ({ ...previous, month: nextMonth })}
+								search={(search) => ({ ...search, month: nextMonth })}
 								resetScroll={false}
 							/>
 						)}

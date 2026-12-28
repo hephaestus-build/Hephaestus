@@ -138,9 +138,9 @@ it("keeps the latest closed notice visible when the catalog fails", async () => 
 		),
 	);
 	renderRouteAtWithRouter("/w/intro-course/integrations#connection-notices");
-	expect(
-		await screen.findByText("Slack refused access", undefined, ROUTE_RENDER_WAIT),
-	).not.toBeNull();
+	await expect(
+		screen.findByText("Slack refused access", undefined, ROUTE_RENDER_WAIT),
+	).resolves.not.toBeNull();
 	expect(screen.getByText(/Opened.*Closed/u)).not.toBeNull();
 });
 

@@ -50,5 +50,5 @@ it("keeps a known connection fault when another read fails", async () => {
 	expect(link.closest("a")?.getAttribute("href")).toBe("/w/acme/integrations/github");
 	expect(screen.getByText("Feedback outside Hephaestus is stopped.")).not.toBeNull();
 	expect(screen.queryByText("Nothing needs an admin")).toBeNull();
-	expect(await screen.findByRole("heading", { name: "Setup summary" })).not.toBeNull();
+	await expect(screen.findByRole("heading", { name: "Setup summary" })).resolves.not.toBeNull();
 });

@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import type { ReactNode } from "react";
 
 import type { ConnectionProblemTypeSchema } from "@/api/schemas.gen";
 import type { WorkspaceNotice } from "@/api/types.gen";
@@ -34,6 +35,35 @@ interface WorkspaceNoticesProps {
 }
 
 export function WorkspaceNotices({ workspaceSlug, state }: WorkspaceNoticesProps) {
+	let content: ReactNode;
+	if (state.status === "loading") {
+		content = <Skeleton className="h-16 w-full" />;
+	} else if (state.status === "error") {
+		content = (
+			<QueryErrorAlert
+				title="We could not load connection notices"
+				error={state.error}
+				pending={state.pending}
+				onRetry={state.onRetry}
+				retrySubject="connection notices"
+			/>
+		);
+	} else if (state.notices.length === 0) {
+		content = <p className="text-sm text-muted-foreground">No connection notices yet.</p>;
+	} else {
+		content = (
+			<ItemGroup variant="outline" render={<ul />} aria-labelledby="connection-notices-title">
+				{state.notices.map((notice) => (
+					<NoticeRow
+						key={`${notice.tool}-${notice.cause}`}
+						notice={notice}
+						workspaceSlug={workspaceSlug}
+					/>
+				))}
+			</ItemGroup>
+		);
+	}
+
 	return (
 		<Section
 			id="connection-notices"
@@ -41,29 +71,7 @@ export function WorkspaceNotices({ workspaceSlug, state }: WorkspaceNoticesProps
 			description="The latest notice for each tool and cause."
 			aria-busy={state.status === "loading" || undefined}
 		>
-			{state.status === "loading" ? (
-				<Skeleton className="h-16 w-full" />
-			) : state.status === "error" ? (
-				<QueryErrorAlert
-					title="We could not load connection notices"
-					error={state.error}
-					pending={state.pending}
-					onRetry={state.onRetry}
-					retrySubject="connection notices"
-				/>
-			) : state.notices.length === 0 ? (
-				<p className="text-sm text-muted-foreground">No connection notices yet.</p>
-			) : (
-				<ItemGroup variant="outline" render={<ul />} aria-labelledby="connection-notices-title">
-					{state.notices.map((notice) => (
-						<NoticeRow
-							key={`${notice.tool}-${notice.cause}`}
-							notice={notice}
-							workspaceSlug={workspaceSlug}
-						/>
-					))}
-				</ItemGroup>
-			)}
+			{content}
 		</Section>
 	);
 }

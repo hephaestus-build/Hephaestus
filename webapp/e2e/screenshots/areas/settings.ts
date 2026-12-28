@@ -158,7 +158,7 @@ const channelResources: Wire<SyncResourceState>[] = channels.map((channel, index
 	id: index + 1,
 	externalId: channel.slackChannelId,
 	type: "CHANNEL",
-	name: `#${channel.channelName}`,
+	name: `#${channel.channelName ?? channel.slackChannelId}`,
 	state: "ACTIVE",
 	freshness: "STALE",
 	lastSyncedAt: daysAgo(1),
@@ -362,7 +362,7 @@ const modelAssignments = modelNames.map(
 function usage(month: string): WorkspaceLlmUsageReport {
 	const reviewDays = new Map<string, { cents: number; events: number }>();
 	for (const { completedAt, costCents } of orbitCourse.reviews) {
-		if (!completedAt?.startsWith(month) || costCents <= 0) {
+		if (completedAt === null || !completedAt.startsWith(month) || costCents <= 0) {
 			continue;
 		}
 		const day = completedAt.slice(0, 10);

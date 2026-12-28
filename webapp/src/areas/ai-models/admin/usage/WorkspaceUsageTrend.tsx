@@ -116,7 +116,7 @@ export function WorkspaceUsageTrend({
 					</>
 				)}
 			</p>
-			{comparable && previous !== undefined && (
+			{comparable && (
 				<p className="text-sm text-muted-foreground">
 					{current
 						? `${formatCostUsd(confirmedThrough(report, purse, comparisonDay))} this month through day ${comparisonDay}, compared with ${formatCostUsd(confirmedThrough(previous, purse, comparisonDay))} through the same day in ${formatMonthLabel(previous.month)}.`
@@ -142,7 +142,11 @@ export function WorkspaceUsageTrend({
 						domain={[0, Math.max(1, cap ?? 0, projection?.projectedMonthEndUsd ?? 0, spendUsd)]}
 					/>
 					<ChartTooltip
-						content={<ChartTooltipContent labelFormatter={(day) => `Day ${day} (UTC)`} />}
+						content={
+							<ChartTooltipContent
+								labelFormatter={(day) => (typeof day === "number" ? `Day ${day} (UTC)` : undefined)}
+							/>
+						}
 					/>
 					{cap !== undefined && (
 						<ReferenceLine y={cap} stroke="var(--color-warning)" strokeDasharray="3 3" />

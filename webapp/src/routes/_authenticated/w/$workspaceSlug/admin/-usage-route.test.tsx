@@ -145,25 +145,21 @@ function mockReport(report: Wire<WorkspaceLlmUsageReport>, requestedMonths: stri
 describe("workspace AI usage route, the report", () => {
 	it("shows the preceding calendar month beside a closed month with spend", async () => {
 		mockUsageRoute();
+		const reports = new Map([
+			["2026-07", usageReport("2026-07")],
+			["2026-06", withMonthTotals(usageReport("2026-06"), { instanceTotalCostUsd: 10.36 })],
+		]);
 		server.use(
 			http.get("*/workspaces/:workspaceSlug/llm/usage", ({ request }) => {
-				const month = new URL(request.url).searchParams.get("month");
-				if (month === "2026-07") {
-					return HttpResponse.json(usageReport(month));
-				}
-				if (month === "2026-06") {
-					return HttpResponse.json(
-						withMonthTotals(usageReport(month), { instanceTotalCostUsd: 10.36 }),
-					);
-				}
-				return HttpResponse.json(null, { status: 404 });
+				const month = new URL(request.url).searchParams.get("month") ?? "";
+				return HttpResponse.json(reports.get(month));
 			}),
 		);
 		renderRouteAt("/w/acme/models/usage?month=2026-07");
 
-		expect(
-			await screen.findByText("$10.36 confirmed in June 2026.", undefined, ROUTE_RENDER_WAIT),
-		).not.toBeNull();
+		await expect(
+			screen.findByText("$10.36 confirmed in June 2026.", undefined, ROUTE_RENDER_WAIT),
+		).resolves.not.toBeNull();
 		expect(screen.getByRole("table", { name: "AI spend by day" })).not.toBeNull();
 	});
 
