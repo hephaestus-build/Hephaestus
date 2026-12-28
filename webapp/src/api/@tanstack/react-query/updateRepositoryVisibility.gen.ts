@@ -9,6 +9,9 @@ import type {
 	UpdateRepositoryVisibilityError,
 } from "../../types.gen.js";
 
+/**
+ * Show or hide a repository in this team's activity
+ */
 export const updateRepositoryVisibilityMutation = (
 	options?: Partial<Options<UpdateRepositoryVisibilityData>>,
 ): UseMutationOptions<

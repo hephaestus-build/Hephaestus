@@ -24173,6 +24173,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
+      summary: Show or hide a repository in this team's activity
       tags:
       - Teams
   /workspaces/{workspaceSlug}/users:
