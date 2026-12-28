@@ -354,9 +354,11 @@ public class ReviewJobClaimService {
                 // Its results stay. Settlement closes the review as partial: nothing confirms each destination.
                 job.dropReport(RefusalOutcome.COMPOSITION_UNCONFIRMED);
                 TransactionCallbacks.afterCommit(() -> jobTelemetry.compositionUnconfirmed(job, fence));
-            } else
+            } else {
+                stopMeasurement(job, ReviewStopReason.TIMED_OUT);
                 job.setErrorMessage(RunnerEnd.retriesExhausted(
                         job, runs.requireFacts(job.run()).spentAttempts()));
+            }
             jobRepository.save(job);
             return new TerminalClaim(job, ReviewJobStatus.FAILED);
         }
@@ -490,8 +492,21 @@ public class ReviewJobClaimService {
         if (!programsOnly && !ResultAdmissionService.isContinuation(job))
             job.setConfigSnapshot(models.withSessionLimit(
                     job.getConfigSnapshot(), assignments.nothingOpen(job, assigned) ? 0 : assigned.size()));
+        if (!ResultAdmissionService.isAdmitted(job))
+            stopMeasurement(
+                    job,
+                    switch (cause) {
+                        case BUDGET, DEADLINE, RETRIES_EXHAUSTED -> ReviewStopReason.TIMED_OUT;
+                        case MODEL_UNAVAILABLE, NO_MODEL -> ReviewStopReason.MODEL_UNAVAILABLE;
+                        default -> ReviewStopReason.EXECUTION_FAILED;
+                    });
         jobRepository.save(job);
         return new ClaimResult(job, fence, programsOnly ? null : models.read(job.getConfigSnapshot()), itemKind, cause);
+    }
+
+    private static void stopMeasurement(ReviewJob job, ReviewStopReason reason) {
+        var config = (ObjectNode) job.getConfigSnapshot().deepCopy();
+        job.setConfigSnapshot(config.put(ReviewJob.MEASUREMENT_STOP, reason.name()));
     }
 
     // Readmission refuses a changed tier slot, an unavailable model and one that no longer resolves to the frozen model

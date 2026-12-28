@@ -152,7 +152,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamReviewRows;
-import de.tum.cit.aet.hephaestus.reviews.review.admission.JobDeliveryException;
 import de.tum.cit.aet.hephaestus.reviews.spi.AnsweredProblems;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
@@ -674,8 +673,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                         assertThat(member.getState()).isEqualTo(ReviewItemState.STAGED);
                         assertThat(member.getResultId()).isNull();
                     });
-            assertThatThrownBy(() -> saveAnswers(review.identity(), request(review, "A changed candidate")))
-                    .isInstanceOf(JobDeliveryException.class);
+            saveAnswers(review.identity(), request(review, "A changed candidate"));
             var before = jobs.findById(review.identity().jobId()).orElseThrow();
             var directory = files.renderingDirectory(before);
             review.inputs().close();
@@ -2814,11 +2812,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             var request = ReviewAnswerFixtures.answers(
                     List.of(valid.withResult(misquoted), valid.forPractice(sibling.getSlug())), List.of());
 
-            assertThatThrownBy(() -> saveAnswers(review.identity(), List.of(request.getFirst())))
-                    .isInstanceOf(JobDeliveryException.class);
-            saveAnswers(
-                    review.identity(),
-                    List.of(ReviewAnswerFixtures.failure(review.practiceSlug(), ReviewStopReason.WORKFLOW_FAILED)));
+            saveAnswers(review.identity(), List.of(request.getFirst()));
             var response = admitStaged(review.identity(), List.of(request.get(1)));
 
             assertThat(response.withheld()).singleElement().satisfies(withheld -> {
@@ -2886,13 +2880,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     """, review.workspaceId(), job.getId());
             var original = request(review);
             var sent = original.getFirst();
-            if (!unreadIssue) {
-                assertThatThrownBy(() -> saveAnswers(review.identity(), original))
-                        .isInstanceOf(JobDeliveryException.class);
-                saveAnswers(
-                        review.identity(),
-                        List.of(ReviewAnswerFixtures.failure(review.practiceSlug(), ReviewStopReason.WORKFLOW_FAILED)));
-            }
+            if (!unreadIssue) saveAnswers(review.identity(), original);
             var expected = unreadIssue ? "LINKED_WORK_NOT_ACCESSIBLE" : "WORKFLOW_FAILED";
             var request = ReviewAnswerFixtures.answers(
                     List.of(sent.forPractice(sibling.getSlug())),

@@ -173,6 +173,7 @@ public class ReviewJob {
     private JsonNode configSnapshot;
 
     public static final String PLANNING_BUDGET = "planningBudgetTokens";
+    static final String MEASUREMENT_STOP = "measurementStop";
 
     public static JsonNode programConfig(@Nullable JsonNode feedback) {
         var config = JsonNodeFactory.instance

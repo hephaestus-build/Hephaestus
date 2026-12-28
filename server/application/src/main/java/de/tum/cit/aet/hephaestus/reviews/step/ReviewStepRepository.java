@@ -148,8 +148,8 @@ interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
               AND c.state='READY' AND s.kind='AGENT' AND s.status='SUCCEEDED' AND jsonb_exists(s.content,'answer')
         )
         """)
-    boolean hasKeptAnswer(@Param("workspaceId") long workspaceId, @Param("jobId") UUID jobId,
-            @Param("copyId") UUID copyId);
+    boolean hasKeptAnswer(
+            @Param("workspaceId") long workspaceId, @Param("jobId") UUID jobId, @Param("copyId") UUID copyId);
 
     @Modifying
     @NativeQuery("""

@@ -80,6 +80,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepQuery;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -432,7 +433,13 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
     private KeptCopies keptCopies(ReviewJobAssignments sources) {
         when(sources.startCurrentness(any(), any())).thenReturn(PracticeStartCheck.current());
         return new KeptCopies(
-                receipts, inputs, sources, aiChoices, RuntimeReviewTestData.models(600), Clock.systemUTC());
+                receipts,
+                inputs,
+                sources,
+                aiChoices,
+                RuntimeReviewTestData.models(600),
+                mock(ReviewStepQuery.class),
+                Clock.systemUTC());
     }
 
     /** Gives the job a second practice of the same kind. */

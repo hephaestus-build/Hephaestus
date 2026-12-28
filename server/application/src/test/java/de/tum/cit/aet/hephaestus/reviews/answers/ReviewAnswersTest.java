@@ -126,6 +126,19 @@ class ReviewAnswersTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldMatchFoldedTextAndKeepTheCapturedCoordinates() throws IOException {
+        var assignment = document(DOC);
+        register(DOC, "doc.txt", "doc.txt", "Heading\n“That works” — Jane&apos;s check.\n");
+        var answers = captured(assignment.item().kind(), List.of());
+        var result = finding("doc.txt", 1, "+2| \"That works\" - Jane's check.", null, null);
+
+        var place = citation(answers.assess(files, assignment, ReviewKind.ITEM, result, whole(assignment)));
+
+        assertThat(place.startLine()).isEqualTo(2);
+        assertThat(place.quote()).isEqualTo("“That works” — Jane&apos;s check.");
+    }
+
+    @Test
     void shouldRejectAnUnassignedSourceAndWordsLeftOutForAnotherPerson() throws IOException {
         var undeclared = new SourceKind("docs.document.comments");
         var assignment = document(DOC);

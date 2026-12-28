@@ -125,10 +125,10 @@ public class DefaultReviewExecutionHandler {
         var occasion = review.occasion();
         boolean saved = review.kind() == ReviewKind.TRIAL && assignments.savedTrial(job);
         Instant expiresAt = saved ? assignments.checkSavedTrial(job) : review.evidenceExpiresAt();
-        boolean hasStaged = assignments.hasStaged(job);
+        boolean hasAnswer = copies.holdsAnswer(job);
         // A kept result belongs to this copy even when the provider has moved on. The claim has already verified
         // access, and reuse verifies the writers of the copy before it restores their words.
-        if (hasStaged) {
+        if (hasAnswer) {
             var kept = copies.reuse(job, review, pinned, expiresAt);
             if (kept.isPresent()) return kept(job, review.id(), kept.orElseThrow(), refused.values());
             if (admission.restartAfterCopyLoss(
@@ -146,7 +146,7 @@ public class DefaultReviewExecutionHandler {
             if (readable.isEmpty()) return withoutCapture(job, review.id(), consentWithheld(refused.values(), pinned));
             snapshot = readable.orElseThrow();
         }
-        if (!hasStaged) {
+        if (!hasAnswer) {
             var kept = copies.reuse(job, review, pinned, expiresAt);
             if (kept.isPresent()) return kept(job, review.id(), kept.orElseThrow(), refused.values());
         }
