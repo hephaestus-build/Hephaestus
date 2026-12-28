@@ -9,6 +9,25 @@ erDiagram
 
     direction LR
 
+    BoardFeedback {
+        UUID id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        BIGINT board_id FK "NOT NULL"
+        UUID review_id FK,UK "NOT NULL"
+        UUID request_id "NOT NULL"
+        TEXT body "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
+    }
+
+    BoardFeedbackSource {
+        UUID feedback_id PK,FK
+        INTEGER ordinal PK
+        BIGINT workspace_id FK "NOT NULL"
+        UUID result_id FK
+        UUID version_id FK
+        BOOLEAN cited "NOT NULL"
+    }
+
     ComposerTranscriptPart {
         UUID id PK
         BIGINT workspace_id FK "NOT NULL"
@@ -98,7 +117,6 @@ erDiagram
         BIGINT account_id FK "NOT NULL"
         JSONB outline_context
         UUID basis_id
-        JSONB anchors "NOT NULL"
         UUID recorded_basis_id
         BOOLEAN with_file "NOT NULL"
     }
@@ -123,7 +141,6 @@ erDiagram
         VARCHAR(64) item_kind
         VARCHAR(32) item_tool
         VARCHAR(16) audience "NOT NULL"
-        UUID audience_team_id
         BIGINT reviewed_item_id "NOT NULL"
     }
 
@@ -241,7 +258,6 @@ erDiagram
         BIGINT observed_reader_epoch
         ARRAY observed_readers
         VARCHAR(16) owner_kind FK,UK "NOT NULL"
-        UUID team_id FK,UK
         BIGINT workspace_id FK,UK
         VARCHAR(16) route_tier
         BIGINT route_price_id
@@ -250,17 +266,17 @@ erDiagram
         BIGINT work_place_id FK
         VARCHAR(16) route_model_catalog
         UUID run_id FK,UK
+        BIGINT board_id FK,UK
     }
 
     MentorAttemptBasi {
         UUID attempt_id PK,FK,UK
         BIGINT account_id FK,UK
         VARCHAR(16) owner_kind FK,UK "NOT NULL"
-        UUID team_id FK,UK
         BIGINT workspace_id FK,UK
-        TIMESTAMPTZ boundary_at
         TIMESTAMPTZ oldest_edge_at
         TIMESTAMPTZ recorded_at "NOT NULL"
+        BIGINT board_id FK,UK
     }
 
     MentorAttemptBasisEdge {
@@ -268,13 +284,17 @@ erDiagram
         INTEGER ordinal PK
         BIGINT account_id FK
         VARCHAR(16) owner_kind FK "NOT NULL"
-        UUID team_id FK
         BIGINT workspace_id FK
         VARCHAR(16) kind "NOT NULL"
         VARCHAR(64) ref_id "NOT NULL"
         VARCHAR(64) ref_revision
         TIMESTAMPTZ ref_at
-        BOOLEAN bounded "NOT NULL"
+        BIGINT board_id FK
+    }
+
+    MentorBoardOwner {
+        BIGINT workspace_id PK,FK
+        BIGINT board_id PK,FK
     }
 
     MentorCheckIn {
@@ -305,8 +325,7 @@ erDiagram
         UUID id PK,UK
         BIGINT account_id FK,UK
         VARCHAR(16) owner_kind FK,UK "NOT NULL"
-        UUID team_id FK,UK
-        BIGINT workspace_id FK,UK "NOT NULL"
+        BIGINT workspace_id "NOT NULL"
         UUID request_id FK
         INTEGER request_version
         VARCHAR(128) effect_key UK "NOT NULL"
@@ -364,8 +383,8 @@ erDiagram
         UUID job_id
         VARCHAR(64) admission_digest
         VARCHAR(16) owner_kind FK "NOT NULL"
-        UUID team_id FK
         BIGINT work_place_id FK
+        BIGINT board_id FK
     }
 
     MentorMessage {
@@ -425,7 +444,6 @@ erDiagram
         VARCHAR(32) end_reason
         TIMESTAMPTZ settled_at
         VARCHAR(16) owner_kind FK,UK "NOT NULL"
-        UUID team_id FK,UK
         BIGINT workspace_id FK,UK
         VARCHAR(16) kind "NOT NULL"
         UUID event_id UK
@@ -436,27 +454,20 @@ erDiagram
         VARCHAR(32) post_outcome
         BIGINT work_place_id UK
         VARCHAR(32) work_refusal
+        BIGINT board_id FK,UK
     }
 
     MentorSource {
         UUID id PK,UK
         BIGINT account_id UK "NOT NULL"
-        BIGINT binding_id UK
-        BIGINT workspace_id FK,UK "NOT NULL"
+        BIGINT binding_id UK "NOT NULL"
+        BIGINT workspace_id "NOT NULL"
         VARCHAR(255) container_id UK "NOT NULL"
         VARCHAR(255) native_message_id UK "NOT NULL"
         VARCHAR(16) producer "NOT NULL"
         VARCHAR(64) revision "NOT NULL"
         VARCHAR(16) state "NOT NULL"
-        VARCHAR(16) transport "NOT NULL"
         VARCHAR(16) owner_kind UK "NOT NULL"
-        UUID team_id FK,UK
-        UUID review_id FK
-    }
-
-    MentorTeamOwner {
-        BIGINT workspace_id PK,FK
-        UUID team_id PK,FK
     }
 
     MentoringPlan {
@@ -606,45 +617,6 @@ erDiagram
         VARCHAR(32) last_reviewed_ts
     }
 
-    TeamMessage {
-        UUID id PK,UK
-        BIGINT workspace_id FK,UK "NOT NULL"
-        UUID team_id FK,UK "NOT NULL"
-        UUID thread_id FK,UK "NOT NULL"
-        BIGINT seq UK "NOT NULL"
-        VARCHAR(16) kind "NOT NULL"
-        UUID request_id "NOT NULL"
-        VARCHAR(16) status "NOT NULL"
-        TEXT body
-        VARCHAR(64) body_digest
-        TIMESTAMPTZ created_at "NOT NULL"
-        TIMESTAMPTZ redacted_at
-    }
-
-    TeamMessageSource {
-        UUID message_id PK,FK
-        INTEGER ordinal PK
-        BIGINT workspace_id FK "NOT NULL"
-        UUID team_id FK "NOT NULL"
-        VARCHAR(16) kind "NOT NULL"
-        VARCHAR(64) ref_id "NOT NULL"
-        VARCHAR(64) ref_revision "NOT NULL"
-        TIMESTAMPTZ ref_at "NOT NULL"
-        BOOLEAN cited "NOT NULL"
-        UUID anchor_snapshot_id
-        VARCHAR(255) anchor_element_id
-    }
-
-    TeamThread {
-        UUID id PK,UK
-        BIGINT workspace_id FK,UK "NOT NULL"
-        UUID team_id FK,UK "NOT NULL"
-        VARCHAR(16) kind "NOT NULL"
-        UUID review_id FK,UK "NOT NULL"
-        BIGINT last_seq "NOT NULL"
-        TIMESTAMPTZ created_at "NOT NULL"
-    }
-
     TextSource {
         UUID id PK,UK
         BIGINT workspace_id FK,UK "NOT NULL"
@@ -677,11 +649,12 @@ erDiagram
 
     Account["Account · Accounts"]
     AgentRun["AgentRun · Agent Runs"]
+    CapturedVersion["CapturedVersion · Work"]
+    CapturedWork["CapturedWork · Work"]
     Connection["Connection · Connections"]
     Item["Item · Work"]
     Membership["Membership · Workspaces"]
     Problem["Problem · Reviews"]
-    ProjectTeam["ProjectTeam · Workspaces"]
     Result["Result · Reviews"]
     Review["Review · Reviews"]
     ReviewJob["ReviewJob · Reviews"]
@@ -689,21 +662,25 @@ erDiagram
 
     %% Relationships
     %% One-to-One relationships
+    Review ||--|| BoardFeedback : has
     ReviewJob ||--|| CompositionRecord : has
     ConversationEntry ||--|| Conversation : references
     AgentRun ||--|| ConversationTurn : has
     Workspace ||--|| FeedbackSetting : has
     AgentRun ||--|| MentorAttempt : has
     MentorAttempt ||--|| MentorAttemptBasi : account_id
-    MentorAttempt ||--|| MentorAttemptBasi : team_id
+    MentorAttempt ||--|| MentorAttemptBasi : board_id
     Account ||--|| MentorContactSetting : has
     Review ||--|| MentorEvent : has
     MentorSource ||--|| MentorRequest : references
     MentoringPlanVersion ||--|| MentoringPlan : has
     Account ||--|| PersonalGoal : has
-    Review ||--|| TeamThread : has
 
     %% One-to-Many relationships
+    CapturedWork ||--o{ BoardFeedback : references
+    BoardFeedback ||--o{ BoardFeedbackSource : has
+    Result ||--o{ BoardFeedbackSource : has
+    CapturedVersion ||--o{ BoardFeedbackSource : has
     AgentRun ||--o{ ComposerTranscriptPart : has
     Review ||--o{ CompositionRecord : has
     Account ||--o{ Conversation : has
@@ -732,33 +709,26 @@ erDiagram
     Feedback ||--o{ FeedbackResponse : has
     Workspace ||--o{ FeedbackResponse : has
     FeedbackCopy ||--o{ FeedbackThreadResolution : has
+    CapturedWork ||--o{ MentorAttempt : references
     MentorRequest ||--o{ MentorAttempt : account_id
-    MentorRequest ||--o{ MentorAttempt : team_id
+    MentorRequest ||--o{ MentorAttempt : board_id
     MentorRequest ||--o{ MentorAttempt : work_place_id
-    ProjectTeam ||--o{ MentorAttempt : has
     MentorAttemptBasi ||--o{ MentorAttemptBasisEdge : account_id
-    MentorAttemptBasi ||--o{ MentorAttemptBasisEdge : team_id
+    MentorAttemptBasi ||--o{ MentorAttemptBasisEdge : board_id
     Account ||--o{ MentorCheckIn : has
-    MentorEffect ||--o{ MentorEffect : account_id
-    MentorEffect ||--o{ MentorEffect : team_id
-    MentorRequest ||--o{ MentorEffect : account_id
-    MentorRequest ||--o{ MentorEffect : team_id
-    ProjectTeam ||--o{ MentorEffect : has
+    MentorEffect ||--o{ MentorEffect : references
+    MentorRequest ||--o{ MentorEffect : references
+    CapturedWork ||--o{ MentorEvent : references
     MentorRequest ||--o{ MentorEvent : account_id
-    MentorRequest ||--o{ MentorEvent : team_id
+    MentorRequest ||--o{ MentorEvent : board_id
     MentorRequest ||--o{ MentorEvent : work_place_id
-    MentorSource ||--o{ MentorEvent : account_id
-    MentorSource ||--o{ MentorEvent : team_id
-    ProjectTeam ||--o{ MentorEvent : has
+    MentorSource ||--o{ MentorEvent : references
     MentorMessage ||--o{ MentorMessage : references
     MentorPlace ||--o{ MentorMessage : references
     MentorRequest ||--o{ MentorMessage : references
     Account ||--o{ MentorPlace : has
+    CapturedWork ||--o{ MentorRequest : references
     Review ||--o{ MentorRequest : has
-    MentorSource ||--o{ MentorRequest : references
-    ProjectTeam ||--o{ MentorRequest : has
-    Review ||--o{ MentorSource : has
-    ProjectTeam ||--o{ MentorSource : has
     Workspace ||--o{ MentoringPlan : has
     Account ||--o{ MentoringPlanPerson : has
     MentoringPlan ||--o{ MentoringPlanPerson : has
@@ -776,9 +746,6 @@ erDiagram
     Account ||--o{ SlackPersonalContextGrant : has
     Connection ||--o{ SlackPersonalContextGrant : has
     Workspace ||--o{ SlackThread : has
-    TeamThread ||--o{ TeamMessage : has
-    TeamMessage ||--o{ TeamMessageSource : has
-    ProjectTeam ||--o{ TeamThread : has
     Feedback ||--o{ TextSource : references
     ConversationEntry ||--o{ TextSource : has
     Feedback ||--o{ TextSource : feedback_id
@@ -790,8 +757,8 @@ erDiagram
     Workspace ||--o{ TextSource : has
 
     %% Many-to-Many relationships
-    ProjectTeam }o--o{ MentorTeamOwner : has
-    Workspace }o--o{ MentorTeamOwner : has
+    CapturedWork }o--o{ MentorBoardOwner : references
+    Workspace }o--o{ MentorBoardOwner : has
     Account }o--o{ WorkCopyGeneration : has
     Workspace }o--o{ WorkCopyGeneration : has
 
@@ -803,11 +770,12 @@ erDiagram
 
     class Account referenceEntity
     class AgentRun referenceEntity
+    class CapturedVersion referenceEntity
+    class CapturedWork referenceEntity
     class Connection referenceEntity
     class Item referenceEntity
     class Membership referenceEntity
     class Problem referenceEntity
-    class ProjectTeam referenceEntity
     class Result referenceEntity
     class Review referenceEntity
     class ReviewJob referenceEntity
