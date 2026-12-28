@@ -37,9 +37,14 @@ class WorkflowFiles {
     private static final int MAX_FILES = 64;
     private static final Pattern PATH = Pattern.compile("(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_.-]+\\.ts");
     private static final Pattern KEY = Pattern.compile(DefinitionSlugs.DEFINITION_PATTERN);
-    private static final Pattern TOKEN =
-            Pattern.compile("\\s+|//[^\\n]*|/\\*[\\s\\S]*?\\*/|\"(?:\\\\[\\s\\S]|[^\"\\\\])*\""
-                    + "|'(?:\\\\[\\s\\S]|[^'\\\\])*'|`(?:\\\\[\\s\\S]|[^`\\\\])*`|[A-Za-z_$][\\w$]*|.");
+    // Possessive, so that a long prompt is read in a loop and not on the stack.
+    private static final Pattern TOKEN = Pattern.compile("\\s++|//[^\\n]*+|/\\*[\\s\\S]*?\\*/"
+            + "|\"(?:\\\\[\\s\\S]|[^\"\\\\\\n])*+\"|'(?:\\\\[\\s\\S]|[^'\\\\\\n])*+'"
+            + "|`(?:\\\\[\\s\\S]|[^`\\\\])*+`|[A-Za-z_$][\\w$]*+|[\\s\\S]");
+    private static final Pattern REGEX =
+            Pattern.compile("/(?![*/])(?:\\\\.|\\[(?:\\\\.|[^\\]\\\\\\n])*+]|[^/\\\\\\[\\n])++/[a-z]*+");
+    private static final Set<String> BEFORE_A_VALUE =
+            Set.of("return", "typeof", "case", "in", "of", "instanceof", "new", "delete", "void", "throw", "await", "else");
 
     private final JsonMapper json;
 
@@ -253,13 +258,28 @@ class WorkflowFiles {
 
     private static List<Token> tokens(String source) {
         var tokens = new ArrayList<Token>();
-        var matcher = TOKEN.matcher(source);
-        while (matcher.find()) {
+        var token = TOKEN.matcher(source);
+        var regex = REGEX.matcher(source);
+        for (int offset = 0; offset < source.length(); ) {
+            boolean readsRegex = source.charAt(offset) == '/'
+                    && startsValue(tokens)
+                    && regex.region(offset, source.length()).lookingAt();
+            var matcher = readsRegex ? regex : token.region(offset, source.length());
+            if (!readsRegex && !matcher.lookingAt()) throw new IllegalStateException("No token at " + offset);
             var text = matcher.group();
-            if (!text.isBlank() && !text.startsWith("//") && !text.startsWith("/*"))
-                tokens.add(new Token(text, matcher.start()));
+            if (readsRegex || !text.isBlank() && !text.startsWith("//") && !text.startsWith("/*"))
+                tokens.add(new Token(text, offset));
+            offset = matcher.end();
         }
         return tokens;
+    }
+
+    /** After a value a slash divides. Everywhere else it opens a regular expression, which can hold quotes. */
+    private static boolean startsValue(List<Token> tokens) {
+        if (tokens.isEmpty()) return true;
+        var last = tokens.getLast().text();
+        return BEFORE_A_VALUE.contains(last)
+                || !(Character.isJavaIdentifierPart(last.charAt(0)) || ")]}\"'`".indexOf(last.charAt(0)) >= 0);
     }
 
     private static boolean at(List<Token> tokens, int offset, String... words) {

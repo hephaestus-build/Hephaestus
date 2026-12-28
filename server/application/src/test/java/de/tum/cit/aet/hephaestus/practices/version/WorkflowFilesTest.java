@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.json.JsonMapper;
 
 class WorkflowFilesTest extends BaseUnitTest {
@@ -55,6 +56,30 @@ class WorkflowFilesTest extends BaseUnitTest {
         assertThat(packages.check(authored, name -> Map.of("workflow.ts", PROGRAM))
                         .digest())
                 .isNotEqualTo(checked.digest());
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "const quoted = /[\"'/]+/u;",
+                "const quoted = (text: string) => { return /it's \\/ \"/u.test(text); };",
+                "const half = total / 2; // it's a half",
+                "const prompt = `It's a \"prompt`;",
+                "const both = (a / b) / c; const text = 'a / b';"
+            })
+    void shouldFindTheExportAfterQuotesInOtherTokens(String line) {
+        assertThat(packages.check(Map.of("workflow.ts", META + line + "\nexport default async () => 1;"))
+                        .meta()
+                        .name())
+                .isEqualTo("Review the work");
+    }
+
+    @Test
+    void shouldReadALongPrompt() {
+        var prompt = "const prompt = `" + "Read each note. \\n".repeat(20_000) + "`;\n";
+        assertThat(packages.check(Map.of("workflow.ts", META + prompt + "export default async () => prompt;"))
+                        .files())
+                .hasSize(1);
     }
 
     @ParameterizedTest
