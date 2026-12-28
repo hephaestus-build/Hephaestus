@@ -9,7 +9,7 @@ import {
 	listPracticesOptions,
 	listReviewsOptions,
 } from "@/api/@tanstack/react-query.gen";
-import type { Workspace } from "@/api/types.gen";
+import type { IntegrationCatalogEntry, Workspace } from "@/api/types.gen";
 import {
 	type FeedbackModeFact,
 	type FirstReviewFact,
@@ -60,6 +60,33 @@ function practiceReviewsFact(workspace: Workspace | undefined): PracticeReviewsF
 		: { status: "off" };
 }
 
+function resolveSetupSource(
+	workspace: Workspace | undefined,
+	catalog: readonly IntegrationCatalogEntry[] | undefined,
+	firstProvider: string | undefined,
+) {
+	const kind =
+		workspace?.kind ??
+		workspace?.providerType ??
+		catalog?.find((candidate) => candidate.connectionState === "ACTIVE")?.kind ??
+		firstProvider ??
+		catalog?.find((candidate) => integrationDetail(candidate.kind).personalSetup !== undefined)
+			?.kind ??
+		catalog?.[0]?.kind;
+	const entry = catalog?.find((candidate) => candidate.kind === kind);
+	const service = integrationDetail(kind);
+	const personal = service.personalSetup !== undefined;
+	return {
+		source:
+			kind === undefined
+				? undefined
+				: { kind, name: service.title ?? entry?.displayName ?? integrationPageTitle(kind) },
+		connectionId: entry?.connectionState === "ACTIVE" ? entry.connectionId : undefined,
+		personal,
+		showFeedbackMode: !personal && service.observationsOnly !== true,
+	};
+}
+
 /**
  * The facts of the setup summary, composed from the reads the admin pages already make. A read that
  * fails leaves its row unknown, never ready. For admin Overview and General: a page that members
@@ -84,19 +111,12 @@ export function useWorkspaceSetup(
 	const catalog = fresh(catalogQuery);
 	const finishedReviews = fresh(finishedReviewsQuery);
 	const firstProvider = finishedReviews?.content[0]?.item.provider;
-	const primary = workspace?.kind ?? workspace?.providerType;
-	const sourceKind =
-		primary ??
-		catalog?.find((candidate) => candidate.connectionState === "ACTIVE")?.kind ??
-		firstProvider ??
-		catalog?.find((candidate) => integrationDetail(candidate.kind).personalSetup !== undefined)
-			?.kind ??
-		catalog?.[0]?.kind;
-	const entry = catalog?.find((candidate) => candidate.kind === sourceKind);
-	const service = integrationDetail(sourceKind);
-	const personal = service.personalSetup !== undefined;
-	const showFeedbackMode = !personal && service.observationsOnly !== true;
-	const connectionId = entry?.connectionState === "ACTIVE" ? entry.connectionId : undefined;
+	const { source, connectionId, personal, showFeedbackMode } = resolveSetupSource(
+		workspace,
+		catalog,
+		firstProvider,
+	);
+	const sourceKind = source?.kind;
 	// These pages poll while the first sync is waiting or running, and stop once the fact settles.
 	const statusQuery = useQuery({
 		...getConnectionSyncStatusOptions({
@@ -165,13 +185,7 @@ export function useWorkspaceSetup(
 		repositories: personal
 			? { status: "paired", reviewed: firstProvider === sourceKind }
 			: repositoriesFact(catalog, sourceKind, fresh(statusQuery)),
-		source:
-			sourceKind === undefined
-				? undefined
-				: {
-						kind: sourceKind,
-						name: service.title ?? entry?.displayName ?? integrationPageTitle(sourceKind),
-					},
+		source,
 		practiceReviews: practiceReviewsFact(workspace),
 		practices:
 			practices === undefined

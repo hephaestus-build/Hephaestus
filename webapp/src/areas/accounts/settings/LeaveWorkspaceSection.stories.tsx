@@ -63,8 +63,8 @@ export const ActiveWorkspaceActions = meta.story({
 	},
 	play: async ({ canvas }) => {
 		const rows = canvas.getAllByRole("listitem");
-		const active = rows.find((row) => row.textContent?.includes("Intro Course"));
-		const other = rows.find((row) => row.textContent?.includes("Applied Software Engineering"));
+		const active = rows.find((row) => row.textContent.includes("Intro Course"));
+		const other = rows.find((row) => row.textContent.includes("Applied Software Engineering"));
 		await expect(active).toHaveTextContent("Show Get started");
 		await expect(other).not.toHaveTextContent("Show Get started");
 	},
