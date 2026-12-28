@@ -36,12 +36,12 @@ import {
 	practiceLevel,
 	reviewLevel,
 } from "@/components/practice-vocabulary/practice-profile-address";
-import {
-	PracticeFeedbackCard,
-	type PracticeFeedbackCardEntry,
-	type WorkObservation,
-	type CopyOnlyFeedbackCardEntry,
+import type {
+	CopyOnlyFeedbackCardEntry,
+	PracticeFeedbackCardEntry,
+	WorkObservation,
 } from "@/components/practice-vocabulary/PracticeFeedbackCard";
+import { PracticeFeedbackDisclosure } from "@/components/practice-vocabulary/PracticeFeedbackDisclosure";
 import { Button } from "@/components/ui/button";
 import { InlineLink } from "@/components/ui/inline-link";
 import { conversationNotice } from "@/lib/conversation-availability";
@@ -210,7 +210,7 @@ function FeedbackCardWithActions({
 	const copyTarget = words?.kind === "COPY_ONLY" ? words.disagreeWith : null;
 
 	return (
-		<PracticeFeedbackCard
+		<PracticeFeedbackDisclosure
 			disclosure={{
 				id: feedbackId,
 				headline: row.feedback.headline,
