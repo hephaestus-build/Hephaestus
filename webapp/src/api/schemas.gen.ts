@@ -1198,6 +1198,21 @@ export const AuthEventViewSchema = {
 	required: ["elevatedViaInstanceAdmin", "eventType", "id", "occurredAt", "result"],
 } as const;
 
+export const AuthorSchema = {
+	type: "object",
+	properties: {
+		avatarUrl: {
+			type: "string",
+		},
+		login: {
+			type: "string",
+		},
+		name: {
+			type: "string",
+		},
+	},
+} as const;
+
 export const AvailableLlmModelSchema = {
 	type: "object",
 	description: "A model available for this workspace to bind a Task to",
@@ -26292,11 +26307,17 @@ export const WorkItemTypeSchema = {
 export const WorkPageSchema = {
 	type: "object",
 	properties: {
+		author: {
+			$ref: "#/components/schemas/Author",
+		},
 		item: {
 			$ref: "#/components/schemas/ItemRef",
 		},
 		reviews: {
 			$ref: "#/components/schemas/OffsetPageDTOProfileReview",
+		},
+		state: {
+			type: "string",
 		},
 	},
 	required: ["item", "reviews"],

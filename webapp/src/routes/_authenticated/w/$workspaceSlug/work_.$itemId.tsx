@@ -24,6 +24,7 @@ import type {
 	ReviewRef,
 } from "@/api/types.gen";
 import { REVIEWABLE_ON_DEMAND } from "@/areas/reviews/admin/practice-reviews/job-utils";
+import { shortVersion } from "@/areas/reviews/admin/practice-reviews/report/report-display";
 import { reviewRefetchInterval } from "@/areas/reviews/hooks/review-refetch-interval";
 import { useRequestPracticeReview } from "@/areas/reviews/hooks/use-request-practice-review";
 import { ReviewRequestedNotice } from "@/areas/reviews/practice-trace/ReviewRequestedNotice";
@@ -53,7 +54,7 @@ import {
 } from "@/components/ui/item";
 import { useNow } from "@/hooks/use-now";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
-import { formatDateTime, timeAgo } from "@/lib/dates";
+import { formatDayTime, timeAgo } from "@/lib/dates";
 import { pageHead } from "@/lib/page-title";
 import { panelState } from "@/lib/panel-state";
 import { isProblemType } from "@/lib/problem-detail";
@@ -347,7 +348,7 @@ function WorkReviews({
 								>
 									<time
 										dateTime={review.createdAt.toISOString()}
-										title={formatDateTime(review.createdAt)}
+										title={formatDayTime(review.createdAt, new Date(now))}
 									>
 										{timeAgo(review.createdAt, now)}
 									</time>
@@ -371,12 +372,18 @@ function WorkReviews({
 }
 
 function reviewSummary(review: ReviewRef, own: ProfileReview | undefined) {
-	const met = (own?.results ?? []).filter(({ outcome }) => outcome === "MET").length;
-	const missing = (own?.results ?? []).filter(({ outcome }) => outcome === "NOT_MET").length;
+	const results = own?.results ?? [];
+	const met = results.filter(({ outcome }) => outcome === "MET").length;
+	const missing = results.filter(({ outcome }) => outcome === "NOT_MET").length;
+	const problems = results.reduce((count, result) => count + result.problems.length, 0);
+	const sent = own?.feedback.filter(({ state }) => state === "DELIVERED").length ?? 0;
 	return [
 		definitionFor(REVIEW_ORIGIN_DEFS, review.origin).label,
 		met > 0 ? `${met} met` : undefined,
 		missing > 0 ? `${missing} not met` : undefined,
+		problems > 0 ? `${problems} ${problems === 1 ? "problem" : "problems"}` : undefined,
+		sent > 0 ? `${sent} feedback delivered` : undefined,
+		review.itemVersion === undefined ? undefined : `Version ${shortVersion(review.itemVersion)}`,
 	]
 		.filter(Boolean)
 		.join(" · ");
@@ -396,13 +403,14 @@ function WorkMetadata({
 	const now = useNow();
 	const { author } = page;
 	const reviewed = latest?.completedAt;
-	const privateToSomeoneElse = staff && author != null && page.reviews.totalElements === 0;
+	const privateToSomeoneElse =
+		staff && author?.name !== undefined && page.reviews.totalElements === 0;
 	return (
 		<>
 			<div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-				{author != null && (
+				{author?.login !== undefined && author.name !== undefined && (
 					<PeopleLink
-						subject={{ kind: "person", ...author }}
+						subject={{ kind: "person", name: author.name, avatarUrl: author.avatarUrl }}
 						render={
 							<Link
 								to="/w/$workspaceSlug/work"
@@ -416,7 +424,7 @@ function WorkMetadata({
 				{page.state === "CLOSED" && <span>Closed</span>}
 				{page.state === "MERGED" && <span>Merged</span>}
 				{reviewed != null && (
-					<time dateTime={reviewed.toISOString()} title={formatDateTime(reviewed)}>
+					<time dateTime={reviewed.toISOString()} title={formatDayTime(reviewed, new Date(now))}>
 						Last reviewed {timeAgo(reviewed, now)}
 					</time>
 				)}

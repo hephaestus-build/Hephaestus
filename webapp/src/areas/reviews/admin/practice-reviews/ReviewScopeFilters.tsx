@@ -43,6 +43,7 @@ export interface ScopeFiltersProps {
 	record?: ScopeRecordFilter;
 	/** An ordering this tab adds after the shared time order, as the results list adds "Most actionable first". */
 	ownOrder?: OwnOrder;
+	turnedOff?: { shown: boolean; change: (shown: boolean) => void };
 }
 
 /**
@@ -136,9 +137,11 @@ function ScopeFacetControls({
 	groups,
 	practices,
 	ownOrder,
+	turnedOff,
 }: ScopeFiltersProps) {
 	const applies = SCOPE_APPLIES[tab];
-	const [showTurnedOff, setShowTurnedOff] = useState(false);
+	const [localShowTurnedOff, setLocalShowTurnedOff] = useState(false);
+	const showTurnedOff = turnedOff?.shown ?? localShowTurnedOff;
 	const chosen = scope.practiceSlug ?? [];
 	const inGroups = practicesInGroups(practices.options, scope);
 	// A chosen practice stays offered, so a choice that is turned off can still be seen and cleared.
@@ -185,7 +188,7 @@ function ScopeFacetControls({
 			{applies.includes("practice") && (
 				<ShowTurnedOffSwitch
 					checked={showTurnedOff}
-					onCheckedChange={setShowTurnedOff}
+					onCheckedChange={turnedOff?.change ?? setLocalShowTurnedOff}
 					hidden={inGroups.length - practiceOptions.length}
 				/>
 			)}

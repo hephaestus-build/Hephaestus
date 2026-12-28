@@ -112,7 +112,7 @@ async function pickFacet(
 
 export const Default = meta.story({
 	play: async ({ canvas }) => {
-		await canvas.findByText("16 observations.");
+		await canvas.findByText("16 results.");
 		for (const name of ["Group", "Practice", "Outcome", "Severity"]) {
 			canvas.getByRole("combobox", { name });
 		}
@@ -146,7 +146,7 @@ export const NarrowedToTheSelectedResult = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("button", { name: /^Select/u })).not.toBeInTheDocument();
 		await expect(
-			within(canvas.getByRole("table", { name: "Observations" }))
+			within(canvas.getByRole("table", { name: "Results" }))
 				.getAllByRole("row")
 				.filter((row) => within(row).queryAllByRole("cell").length > 0),
 		).toHaveLength(4);
@@ -156,15 +156,15 @@ export const NarrowedToTheSelectedResult = meta.story({
 export const FilteredToNothing = meta.story({
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas, userEvent }) => {
-		await canvas.findByText("16 observations.");
+		await canvas.findByText("16 results.");
 		await pickFacet(canvas, userEvent, "Severity", /Major/u);
-		await canvas.findByText("3 observations match your filters.");
+		await canvas.findByText("3 results match your filters.");
 		await expect(canvas.queryByText(/leaks the ledger’s table name/u)).not.toBeInTheDocument();
 		await pickFacet(canvas, userEvent, "Outcome", /Met/u);
-		await canvas.findByText("No observations match these filters");
+		await canvas.findByText("No results match these filters");
 		canvas.getByRole("button", { name: "Reset" });
 		await userEvent.click(canvas.getByRole("button", { name: "Clear all filters" }));
-		await canvas.findByText("16 observations.");
+		await canvas.findByText("16 results.");
 	},
 });
 
@@ -172,13 +172,13 @@ export const FilteredToNothing = meta.story({
 export const SortByActionability = meta.story({
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ args, canvas, userEvent }) => {
-		await canvas.findByText("16 observations.");
+		await canvas.findByText("16 results.");
 		await userEvent.click(canvas.getByRole("combobox", { name: /Sort/u }));
 		await userEvent.click(await screen.findByRole("option", { name: "Most actionable first" }));
 		await expect(args.onSearchChange).toHaveBeenLastCalledWith(
 			expect.objectContaining({ order: "ACTIONABILITY" }),
 		);
-		const table = canvas.getByRole("table", { name: "Observations" });
+		const table = canvas.getByRole("table", { name: "Results" });
 		await waitFor(async () =>
 			expect(
 				[...table.querySelectorAll("th[scope=rowgroup]")].map((heading) => heading.textContent),
@@ -206,12 +206,12 @@ export const MobileAppliedFilters = meta.story({
 	},
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas, userEvent }) => {
-		await canvas.findByText("16 observations.");
+		await canvas.findByText("16 results.");
 		await pickFacet(canvas, userEvent, "Severity", /Major/u);
-		await canvas.findByText("3 observations match your filters.");
+		await canvas.findByText("3 results match your filters.");
 		await canvas.findByTitle("Severity: Major");
 		await userEvent.click(canvas.getByLabelText("Clear severity filter (Major)"));
-		await canvas.findByText("16 observations.");
+		await canvas.findByText("16 results.");
 		await expectNoPageOverflow();
 	},
 });
@@ -219,7 +219,7 @@ export const MobileAppliedFilters = meta.story({
 export const PickADateRange = meta.story({
 	parameters: { chromatic: { disableSnapshot: true } },
 	play: async ({ canvas, userEvent }) => {
-		await canvas.findByText("16 observations.");
+		await canvas.findByText("16 results.");
 		await userEvent.click(canvas.getByRole("button", { name: "Recorded" }));
 		const dialog = await screen.findByRole("dialog");
 		// The facet disables days after today, so the range comes from last month, which is all in the past.
@@ -240,8 +240,8 @@ export const PickADateRange = meta.story({
 			name: new RegExp(`^Recorded: ${startDay} \\S+ – ${endDay} \\S+`, "u"),
 		});
 		// The rows are all recent, so a range last month filters every one of them out. A list that ignored the
-		// dates would say "16 observations match your filters."
-		await canvas.findByText("0 observations match your filters.");
+		// dates would say "16 results match your filters."
+		await canvas.findByText("0 results match your filters.");
 	},
 });
 
@@ -249,8 +249,8 @@ export const LoadsMoreAtTheEnd = meta.story({
 	args: { results: pool(manyResults(64), { onLoadMore: loadMoreResults }) },
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas }) => {
-		await canvas.findByText("64 observations.");
-		const more = canvas.getByRole("button", { name: "Show more observations" });
+		await canvas.findByText("64 results.");
+		const more = canvas.getByRole("button", { name: "Show more results" });
 		more.scrollIntoView();
 		await waitFor(async () => expect(loadMoreResults).toHaveBeenCalled());
 	},
@@ -261,7 +261,7 @@ export const LoadingMore = meta.story({
 	args: { results: pool(reviewResults, { hasMore: true, isLoadingMore: true }) },
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas, canvasElement }) => {
-		await expectPlaceholderRows(canvasElement, canvas.getByRole("table", { name: "Observations" }));
+		await expectPlaceholderRows(canvasElement, canvas.getByRole("table", { name: "Results" }));
 	},
 });
 
@@ -273,7 +273,7 @@ export const LoadingMoreByActionability = meta.story({
 	},
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas, canvasElement }) => {
-		await expectPlaceholderRows(canvasElement, canvas.getByRole("table", { name: "Observations" }));
+		await expectPlaceholderRows(canvasElement, canvas.getByRole("table", { name: "Results" }));
 	},
 });
 
@@ -291,14 +291,14 @@ export const Loading = meta.story({
 	parameters: { chromatic: { viewports: [1440] } },
 	args: { results: { status: "loading" } },
 	play: async ({ canvas }) => {
-		await expect(await canvas.findByRole("table", { name: "Observations" })).toHaveAttribute(
+		await expect(await canvas.findByRole("table", { name: "Results" })).toHaveAttribute(
 			"aria-busy",
 			"true",
 		);
 	},
 });
 
-// An empty staff list says nothing about whether a personal review recorded an observation.
+// An empty staff list says nothing about whether a personal review recorded an result.
 export const NoResultsListed = meta.story({
 	parameters: { chromatic: { viewports: [1440] } },
 	args: { results: pool([]) },
@@ -315,7 +315,7 @@ export const RefreshFailed = meta.story({
 		}),
 	},
 	play: async ({ canvas }) => {
-		await expect(await canvas.findByText("We could not refresh observations")).toBeVisible();
+		await expect(await canvas.findByText("We could not refresh results")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
 	},
 });

@@ -7,6 +7,7 @@ import { CopyOnTheWork } from "@/areas/mentor/feedback/CopyOnTheWork";
 import { useOwnCopyOnTheWork } from "@/areas/mentor/hooks/use-own-copy-on-the-work";
 import { usePracticePageFeedback } from "@/areas/mentor/hooks/use-practice-page-feedback";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { FeedbackPoint } from "@/components/practice-vocabulary/FeedbackPoint";
 import {
 	PracticeFeedbackCard,
 	PracticeFeedbackCardSkeleton,
@@ -54,6 +55,20 @@ export function WorkFeedback({
 					<div id={card.feedbackId} key={card.feedbackId} className="scroll-mt-20">
 						<PracticeFeedbackCard
 							card={card}
+							point={
+								<FeedbackPoint
+									point={{
+										kind: "IMPROVE",
+										seen: card.headline,
+										why: card.body,
+										next: card.nextStep.length === 0 ? null : card.nextStep,
+										example: null,
+										practiceNames: [],
+										places: [],
+									}}
+									showHeadline
+								/>
+							}
 							{...data.ratingProps(card.feedbackId)}
 							copy={
 								card.copySummary && (

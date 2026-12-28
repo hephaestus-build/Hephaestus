@@ -579,6 +579,12 @@ export type AuthEventView = {
 	workspaceId?: number;
 };
 
+export type Author = {
+	avatarUrl?: string;
+	login?: string;
+	name?: string;
+};
+
 /**
  * A model available for this workspace to bind a Task to
  */
@@ -12381,8 +12387,10 @@ export type WorkItemList = {
 export type WorkItemType = "PULL_REQUEST" | "ISSUE";
 
 export type WorkPage = {
+	author?: Author;
 	item: ItemRef;
 	reviews: OffsetPageDtoProfileReview;
+	state?: string;
 };
 
 /**
@@ -28665,7 +28673,9 @@ export type GetOwnPracticePageFeedbackData = {
 		 */
 		workspaceSlug: string;
 	};
-	query?: never;
+	query?: {
+		itemId?: string;
+	};
 	url: "/workspaces/{workspaceSlug}/practices/feedback/practice-page";
 };
 

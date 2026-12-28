@@ -1,3 +1,5 @@
+import { useState } from "react";
+
 import type { FacetSource } from "@/areas/reviews/admin/practice-reviews/facet-source";
 import { RESULT_MARK_DEFS } from "@/areas/reviews/vocabulary/result-mark-defs";
 import { DateRangeFacet } from "@/components/patterns/results/DateRangeFacet";
@@ -108,6 +110,7 @@ export function ReviewFilters({
 	record,
 	withResultFilters = false,
 }: ReviewFiltersProps) {
+	const [showTurnedOff, setShowTurnedOff] = useState(false);
 	const status = listFacet("Status", STATUS_OPTIONS, search.status, (values) =>
 		onPatch({ status: nonEmpty(values) }),
 	);
@@ -115,7 +118,13 @@ export function ReviewFilters({
 	const origin = oneFacet("Started by", ORIGINS, search.origin, (value) =>
 		onPatch({ origin: value }),
 	);
-	const practice = listFacet("Practice", practices.options, search.practiceSlug, (values) =>
+	const availablePractices = practices.options.filter(
+		(option) =>
+			showTurnedOff ||
+			option.turnedOff !== true ||
+			search.practiceSlug?.includes(option.value) === true,
+	);
+	const practice = listFacet("Practice", availablePractices, search.practiceSlug, (values) =>
 		onPatch({ practiceSlug: nonEmpty(values) }),
 	);
 	const problemChoice = search.hasProblem === true ? "yes" : "no";
@@ -146,6 +155,7 @@ export function ReviewFilters({
 			dateTitle="Created"
 			groups={groups}
 			practices={practices}
+			turnedOff={{ shown: showTurnedOff, change: setShowTurnedOff }}
 			record={record}
 			facets={(withResultFilters ? facets.slice(1) : facets).map((facet) => facet.control)}
 			pills={[...facets, ...(withResultFilters ? [origin] : [])].flatMap((facet) => facet.pills)}
@@ -185,13 +195,23 @@ export function ReviewFilters({
 			}
 			hasFacet={hasReviewFacet(search)}
 			onReset={onReset}
-			total={total}
+			total={withResultFilters ? undefined : total}
 			noun={["review", "reviews"]}
 		/>
 	);
 	if (!withResultFilters) {
 		return all;
 	}
+	const advanced = [
+		...facets.slice(1).map((facet) => facet.pills.length > 0),
+		(search.groupSlug?.length ?? 0) > 0,
+		search.kind !== undefined,
+		search.queueState !== undefined,
+		search.batchId !== undefined,
+		search.itemId !== undefined || search.reviewId !== undefined || search.itemKind !== undefined,
+		search.order === "OLDEST" || search.mostActionable === true,
+		showTurnedOff,
+	].filter(Boolean).length;
 	return (
 		<Collapsible>
 			<FilterToolbar
@@ -206,7 +226,9 @@ export function ReviewFilters({
 					value={toDateRange(readScope(search))}
 					onChange={(range) => onPatch(fromDateRange(range))}
 				/>
-				<CollapsibleSummary>More filters</CollapsibleSummary>
+				<CollapsibleSummary>
+					{advanced === 0 ? "More filters" : `More filters (${advanced})`}
+				</CollapsibleSummary>
 			</FilterToolbar>
 			<CollapsibleContent className="mt-2">{all}</CollapsibleContent>
 		</Collapsible>

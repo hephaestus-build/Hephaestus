@@ -406,7 +406,7 @@ function resultVerdict(records: LineageRecords, result: LineageResult): TraceVer
 	if (written.length > 0) {
 		const fates = written.map((entry) => feedbackFate(entry, records.item));
 		return {
-			sentence: `This trace lists ${countOf(written.length, "piece", "pieces")} of feedback for the observation, ${written.length === 1 ? "and" : "of which"} ${fatesClause(fates)}.`,
+			sentence: `This trace lists ${countOf(written.length, "piece", "pieces")} of feedback for the result, ${written.length === 1 ? "and" : "of which"} ${fatesClause(fates)}.`,
 			end: endOfMany(fates),
 		};
 	}
@@ -415,13 +415,12 @@ function resultVerdict(records: LineageRecords, result: LineageResult): TraceVer
 		case "NOT_MET": {
 			if (isRunning(review)) {
 				return {
-					sentence:
-						"The review remains open, and this trace lists no feedback for the observation yet.",
+					sentence: "The review remains open, and this trace lists no feedback for the result yet.",
 					end: end("open", "the review remains open", { since: review?.createdAt }),
 				};
 			}
 			return {
-				sentence: "The practice was not met, and this trace lists no feedback for the observation.",
+				sentence: "The practice was not met, and this trace lists no feedback for the result.",
 				end: end("none", "this trace covers only feedback on the work and on practice pages"),
 			};
 		}
@@ -473,7 +472,7 @@ function reviewVerdict(records: LineageRecords): TraceVerdict {
 	const recordedIds = new Set(results.map((entry) => entry.id));
 	const own = records.feedback.filter((entry) => entry.basis.some((id) => recordedIds.has(id)));
 	const fates = own.map((entry) => feedbackFate(entry, records.item));
-	const recorded = countOf(results.length, "observation", "observations");
+	const recorded = countOf(results.length, "result", "results");
 	const took =
 		review.completedAt === undefined
 			? undefined
@@ -489,7 +488,7 @@ function reviewVerdict(records: LineageRecords): TraceVerdict {
 		return {
 			sentence:
 				results.length === 0
-					? "This review remains open and has recorded no observation yet."
+					? "This review remains open and has recorded no result yet."
 					: `This review remains open and has recorded ${recorded} so far.`,
 			end: end("open", "the review remains open", { since: review.createdAt }),
 		};
@@ -518,8 +517,8 @@ function reviewVerdict(records: LineageRecords): TraceVerdict {
 	const ran = review.status === "PARTIAL" ? `closed as partial${after}` : `completed${after}`;
 	if (results.length === 0) {
 		return {
-			sentence: `This review ${ran} and recorded no observation.`,
-			end: end("none", "the review recorded no observation"),
+			sentence: `This review ${ran} and recorded no result.`,
+			end: end("none", "the review recorded no result"),
 		};
 	}
 	if (own.length === 0) {

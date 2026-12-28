@@ -73,7 +73,7 @@ export const ResultStory = meta.story({
 		const verdict = verdictOf(canvasElement);
 		await expect(verdict).not.toBeNull();
 		await expect(visibleText(verdict ?? canvasElement)).toBe(
-			"This trace lists 4 pieces of feedback for the observation, of which two were delivered, and two did not arrive.",
+			"This trace lists 4 pieces of feedback for the result, of which two were delivered, and two did not arrive.",
 		);
 		await expect(hereOf(canvasElement)).toHaveAttribute(
 			"data-lineage-node",
@@ -83,7 +83,7 @@ export const ResultStory = meta.story({
 		await expect(stages.map((stage) => stage.textContent)).toStrictEqual([
 			"Started by",
 			"Review",
-			"Observations",
+			"Results",
 			"Feedback",
 			"Effect",
 		]);
@@ -92,7 +92,7 @@ export const ResultStory = meta.story({
 		);
 		await expect(stepsOf(canvasElement).querySelectorAll('[data-step="feedback"]')).toHaveLength(4);
 		await expect(
-			canvas.getByRole("button", { name: "3 other observations, 5 other pieces of feedback" }),
+			canvas.getByRole("button", { name: "3 other results, 5 other pieces of feedback" }),
 		).toBeVisible();
 		await expect(endOf(canvasElement)).toHaveTextContent(
 			"4 pieces of feedback: 2 delivered, 2 did not arrive.",
@@ -129,7 +129,7 @@ export const ResultStory = meta.story({
 			`result:${LINEAGE_RESULT.cache404}`,
 		);
 		await userEvent.click(
-			canvas.getByRole("button", { name: "3 other observations, 5 other pieces of feedback" }),
+			canvas.getByRole("button", { name: "3 other results, 5 other pieces of feedback" }),
 		);
 		await expect(showToggle(canvasElement, "Siblings")).toHaveAttribute("aria-pressed", "false");
 		await expect(stepsOf(canvasElement).querySelectorAll('[data-step="feedback"]')).toHaveLength(9);
@@ -269,7 +269,7 @@ export const FeedbackWithoutListedReview = meta.story({
 		canvas.getByText(/Personal reviews stay off this trace/u);
 		canvas.getByText("No results listed");
 		canvas.getByText("Work not listed");
-		canvas.getByText("Observations not listed");
+		canvas.getByText("Results not listed");
 		await expect(canvas.queryByText(/is gone|No reviewed work|no recorded/u)).toBeNull();
 	},
 });
@@ -325,7 +325,7 @@ export const DeliveredFeedback = meta.story({
 });
 
 /**
- * A review's own trace opens on its observations table, every row listed: the observations are what the
+ * A review's own trace opens on its results table, every row listed: the results are what the
  * review is, not siblings. The table folds to the numbered dots and opens again on its own button.
  */
 export const ResultTable = meta.story({
@@ -424,7 +424,7 @@ export const OnlyFeedback = meta.story({
 	},
 });
 
-/** The filter hides the observations the feedback rests on, not the review that recorded them. */
+/** The filter hides the results the feedback rests on, not the review that recorded them. */
 export const OnlyFeedbackKeepsTheReview = meta.story({
 	args: {
 		lineage: lineageFeedbackFocus,
@@ -451,7 +451,7 @@ export const OnlyOneOutcome = meta.story({
 		filter: { kind: "outcome", outcome: "MET" },
 	},
 	play: async ({ canvas, userEvent }) => {
-		await expect(canvas.getByText(/^It recorded 4 observations: /u)).toBeVisible();
+		await expect(canvas.getByText(/^It recorded 4 results: /u)).toBeVisible();
 		await expect(canvas.getByText("The filter shows 1 of them.")).toBeVisible();
 		await userEvent.click(canvas.getByRole("combobox", { name: "Steps" }));
 		await expectSettledVisible(await screen.findByRole("option", { name: "Only met (1)" }));
@@ -719,7 +719,7 @@ export const BottleneckReviewPartial = meta.story({
 		const line = bottleneckOf(canvasElement);
 		await expect(line).toHaveTextContent(/^Partial review/u);
 		await expect(line).toHaveTextContent(
-			"The review did not record an observation for every selected practice.",
+			"The review did not record a result for every selected practice.",
 		);
 		await expect(line).not.toHaveTextContent(/did not finish|stopped before/u);
 		await expect(canvasElement.querySelector('[data-stage="results"]')).toHaveTextContent(
@@ -753,7 +753,7 @@ const lineageScroll = recordScrollIntoView();
 async function expectOpenedStep(canvasElement: HTMLElement) {
 	const target = hereOf(canvasElement);
 	if (target === null) {
-		throw new Error("The observation that opened the trace must be present");
+		throw new Error("The result that opened the trace must be present");
 	}
 	const control = within(target).getByRole("button", {
 		name: /A cache miss and a permission failure come back as the same 404/u,

@@ -34,23 +34,37 @@ export const OwnResult = meta.story({
 	args: {
 		state: {
 			...ready,
-			practices: (
-				<ItemGroup render={<ul />} variant="outline">
-					<ReviewPracticeRow name={practice.name} version={4} state={{ outcome: "NOT_MET" }}>
-						<p className="px-4 pb-3">{headline}</p>
-					</ReviewPracticeRow>
-				</ItemGroup>
-			),
-			feedback: <p>Hephaestus posted feedback on the work.</p>,
+			outcomes: { met: 0, notMet: 1, couldNotDetermine: 0, doesNotApply: 0 },
 		},
+		practices: () => (
+			<ItemGroup render={<ul />} variant="outline">
+				<ReviewPracticeRow name={practice.name} version={4} state={{ outcome: "NOT_MET" }}>
+					<p className="px-4 pb-3">{headline}</p>
+				</ReviewPracticeRow>
+			</ItemGroup>
+		),
+		feedback: <p>Hephaestus posted feedback on the work.</p>,
+	},
+});
+export const WorkflowAndFeedback = meta.story({
+	args: {
+		practices: () => <p>Evidence from the change</p>,
+		workflow: <p>The check read the pull request description.</p>,
+		feedback: <p>Hephaestus posted feedback on the work.</p>,
+		changes: <p>Two earlier reviews of this work</p>,
+	},
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("tab", { name: "Workflow" }));
+		await expect(canvas.getByText("The check read the pull request description.")).toBeVisible();
+		await userEvent.click(canvas.getByRole("tab", { name: "Feedback" }));
+		await expect(canvas.getByText("Hephaestus posted feedback on the work.")).toBeVisible();
+		await userEvent.click(canvas.getByRole("tab", { name: "Changes" }));
+		await expect(canvas.getByText("Two earlier reviews of this work")).toBeVisible();
 	},
 });
 export const Admin = meta.story({
 	args: {
-		state: {
-			...ready,
-			practices: <p>Only Alex Rivera can read the results.</p>,
-		},
+		practices: () => <p>Only Alex Rivera can read the results.</p>,
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Only Alex Rivera can read the results.")).toBeVisible();
@@ -58,11 +72,15 @@ export const Admin = meta.story({
 	},
 });
 export const Running = meta.story({
-	args: { state: { ...ready, reviewStatus: "RUNNING", practices: <p>Waiting for results.</p> } },
+	args: {
+		state: { ...ready, reviewStatus: "RUNNING" },
+		practices: () => <p>Waiting for results.</p>,
+	},
 });
 export const Failed = meta.story({
 	args: {
-		state: { ...ready, reviewStatus: "FAILED", practices: <p>There are no results to show.</p> },
+		state: { ...ready, reviewStatus: "FAILED" },
+		practices: () => <p>There are no results to show.</p>,
 	},
 });
 export const Loading = meta.story({ args: { state: { status: "loading" } } });

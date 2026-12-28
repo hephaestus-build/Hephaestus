@@ -141,23 +141,25 @@ function ReviewsRoute() {
 				</DropdownMenu>
 			}
 		>
-			<InlineLink
-				render={
-					<Link
-						to="/w/$workspaceSlug/admin/practices/reviews/feedback"
-						params={{ workspaceSlug }}
-						search={scope}
-					/>
-				}
-			>
-				Feedback from these reviews
-				{counts.feedback === undefined ? "" : ` (${formatNumber(counts.feedback)})`}
-			</InlineLink>
 			<ReviewsPage
 				workspaceSlug={workspaceSlug}
 				search={search}
 				onSearchChange={updateSearch}
 				reviews={reviews}
+				feedbackLink={
+					<InlineLink
+						render={
+							<Link
+								to="/w/$workspaceSlug/admin/practices/reviews/feedback"
+								params={{ workspaceSlug }}
+								search={scope}
+							/>
+						}
+					>
+						Feedback from these reviews
+						{counts.feedback === undefined ? "" : ` (${formatNumber(counts.feedback)})`}
+					</InlineLink>
+				}
 				requestReview={{
 					canRequest: (item) => REVIEWABLE_ON_DEMAND.has(item.kind),
 					onRequest: (itemId) => {

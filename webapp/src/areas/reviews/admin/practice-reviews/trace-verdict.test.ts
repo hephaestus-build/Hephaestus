@@ -58,7 +58,7 @@ describe("traceVerdict on a review", () => {
 			"This review waits in the queue and has recorded nothing yet.",
 		);
 		expect(verdictOf("running")).toMatchObject({
-			sentence: "This review remains open and has recorded 2 observations so far.",
+			sentence: "This review remains open and has recorded 2 results so far.",
 			end: { kind: "open", label: "Open" },
 		});
 	});
@@ -76,7 +76,7 @@ describe("traceVerdict on a review", () => {
 
 	it("reports the review stopping without inferring what it sent", () => {
 		expect(verdictOf("failed").sentence).toBe(
-			"This review failed after 9 min and recorded 1 observation, with no feedback listed here.",
+			"This review failed after 9 min and recorded 1 result, with no feedback listed here.",
 		);
 		expect(verdictOf("cancelled")).toMatchObject({
 			sentence: "This review was cancelled after 1 min with nothing recorded.",
@@ -86,13 +86,13 @@ describe("traceVerdict on a review", () => {
 
 	it("says a partial review closed as partial, not that it stopped or what it left out", () => {
 		expect(verdictOf("scan-many-jobs").sentence).toMatch(
-			/^This review closed as partial after .+ and recorded \d+ observations, with no feedback listed here\.$/u,
+			/^This review closed as partial after .+ and recorded \d+ results, with no feedback listed here\.$/u,
 		);
 	});
 
 	it("says a review with no result recorded none", () => {
 		expect(verdictOf("empty")).toMatchObject({
-			sentence: "This review completed after 9 min and recorded no observation.",
+			sentence: "This review completed after 9 min and recorded no result.",
 			end: { kind: "none" },
 		});
 	});
@@ -137,7 +137,7 @@ describe("traceVerdict on a result", () => {
 		const end = { kind: "none", label: "No feedback listed" };
 		expect(verdictOf("not-met-silent").end).toMatchObject(end);
 		expect(verdictOf("not-met-silent", resultNode(STATE_RESULT_ID))).toMatchObject({
-			sentence: "The practice was not met, and this trace lists no feedback for the observation.",
+			sentence: "The practice was not met, and this trace lists no feedback for the result.",
 			end,
 		});
 	});
@@ -151,7 +151,7 @@ describe("traceVerdict on a result", () => {
 	it("counts many different ends by kind, with the best one naming the path", () => {
 		expect(verdictOf("delivery-states", resultNode(STATE_RESULT_ID))).toMatchObject({
 			sentence:
-				"This trace lists 8 pieces of feedback for the observation, of which one was delivered, two are still open, four did not arrive, and one has no known end.",
+				"This trace lists 8 pieces of feedback for the result, of which one was delivered, two are still open, four did not arrive, and one has no known end.",
 			end: { kind: "delivered" },
 		});
 	});

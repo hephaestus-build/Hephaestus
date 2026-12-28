@@ -776,9 +776,11 @@ function ReviewJobEntry({ job, times }: { job: ReviewJob; times: boolean }) {
 export function ReviewTechnicalDetails({
 	workspaceSlug,
 	review,
+	history,
 }: {
 	workspaceSlug: string;
 	review: ReviewDetail;
+	history?: ReactNode;
 }) {
 	return (
 		<SheetTechnical
@@ -789,6 +791,7 @@ export function ReviewTechnicalDetails({
 				<ReviewJobs jobs={review.runtime?.jobs} times={showsTimes(review.contentState)} />
 			)}
 			<GeneratedPaths review={review} />
+			{history}
 		</SheetTechnical>
 	);
 }

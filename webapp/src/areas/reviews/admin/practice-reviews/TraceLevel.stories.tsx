@@ -390,7 +390,7 @@ export const RichReviewOverview = meta.story({
 		docs: {
 			description: {
 				story:
-					"Deterministic UI example with 24 observations and 12 Problems. These records and the imported usage display are synthetic story data, not a live model review.",
+					"Deterministic UI example with 24 results and 12 Problems. These records and the imported usage display are synthetic story data, not a live model review.",
 			},
 		},
 	},
@@ -411,12 +411,12 @@ export const RichReview = meta.story({
 			await expect(within(results).getAllByText(outcome, { exact: true })).toHaveLength(count);
 		}
 		for (const disclosure of within(results).getAllByRole("button", {
-			name: /^\d+ problems?: .*of observation/u,
+			name: /^\d+ problems?: .*of result/u,
 		})) {
 			await userEvent.click(disclosure);
 		}
 		await expect(
-			within(results).getAllByRole("button", { name: /: problem \d+ of observation \d+$/u }),
+			within(results).getAllByRole("button", { name: /: problem \d+ of result \d+$/u }),
 		).toHaveLength(12);
 
 		await userEvent.click(
@@ -484,10 +484,10 @@ export const RichReview = meta.story({
 		).toHaveLength(2);
 		await expect(
 			within(feedbackPanel).getAllByRole("link", {
-				name: /^(?:One|Another) problem of this observation:/u,
+				name: /^(?:One|Another) problem of this result:/u,
 			}),
 		).toHaveLength(6);
-		// Two observations share their words, so each link must still open its own.
+		// Two results share their words, so each link must still open its own.
 		const opened = within(feedbackPanel)
 			.getAllByRole("link", { name: "Failures lose their context" })
 			.map((link) => levelsOpenedBy(link).at(-1));
@@ -541,15 +541,13 @@ export const RichResultPath = meta.story({
 		await expect(panel.getByRole("list", { name: "Results on this path" }).children).toHaveLength(
 			1,
 		);
-		await userEvent.click(
-			panel.getByRole("button", { name: "Show all 24 observations in the table" }),
-		);
+		await userEvent.click(panel.getByRole("button", { name: "Show all 24 results in the table" }));
 		const listed = panel.getByRole("list", { name: "Results of this review" });
 		await expect(listed.children).toHaveLength(12);
-		await userEvent.click(panel.getByRole("button", { name: "Show 12 more observations" }));
+		await userEvent.click(panel.getByRole("button", { name: "Show 12 more results" }));
 		await expect(listed.children).toHaveLength(24);
 		await userEvent.click(
-			panel.getByRole("button", { name: "Show only the observations on this path" }),
+			panel.getByRole("button", { name: "Show only the results on this path" }),
 		);
 		await expect(panel.getByRole("list", { name: "Results on this path" }).children).toHaveLength(
 			1,

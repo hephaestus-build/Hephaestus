@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 
 import type { ReviewStep } from "@/api/types.gen";
 import {
@@ -10,6 +10,7 @@ import {
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
 import { durationBetween } from "@/lib/dates";
 
 import { ReviewDayTime } from "@/areas/reviews/vocabulary/ReviewDayTime";
@@ -22,14 +23,23 @@ export const STEPS_OPEN = 10;
 export interface ReviewStepListProps {
 	/** Every step, in the order in which they began. */
 	steps: readonly ReviewStep[];
+	renderDetail?: (step: ReviewStep) => ReactNode;
 }
 
 /** The named steps that a review program stored, each inside the step that it ran in. */
-export function ReviewStepList({ steps }: ReviewStepListProps) {
-	return <Steps label="Steps" nodes={stepTree(steps)} />;
+export function ReviewStepList({ steps, renderDetail }: ReviewStepListProps) {
+	return <Steps label="Steps" nodes={stepTree(steps)} renderDetail={renderDetail} />;
 }
 
-function Steps({ label, nodes }: { label: string; nodes: readonly ReviewStepNode[] }) {
+function Steps({
+	label,
+	nodes,
+	renderDetail,
+}: {
+	label: string;
+	nodes: readonly ReviewStepNode[];
+	renderDetail: ReviewStepListProps["renderDetail"];
+}) {
 	const [all, setAll] = useState(false);
 	const rest = nodes.slice(STEPS_OPEN);
 	const failed = rest.filter(({ step }) => step.state === "FAILED").length;
@@ -38,7 +48,7 @@ function Steps({ label, nodes }: { label: string; nodes: readonly ReviewStepNode
 		<div className="min-w-0 space-y-3 text-sm">
 			<ol aria-label={label} className="space-y-3">
 				{(all ? nodes : nodes.slice(0, STEPS_OPEN)).map((node) => (
-					<Step key={node.step.id} node={node} />
+					<Step key={node.step.id} node={node} renderDetail={renderDetail} />
 				))}
 			</ol>
 			{rest.length > 0 && (
@@ -55,7 +65,13 @@ function Steps({ label, nodes }: { label: string; nodes: readonly ReviewStepNode
 	);
 }
 
-function Step({ node: { step, round, children } }: { node: ReviewStepNode }) {
+function Step({
+	node: { step, round, children },
+	renderDetail,
+}: {
+	node: ReviewStepNode;
+	renderDetail: ReviewStepListProps["renderDetail"];
+}) {
 	const { name, label, practice, kind, state, reason, startedAt, endedAt } = step;
 	return (
 		<li className="min-w-0 space-y-1">
@@ -88,9 +104,15 @@ function Step({ node: { step, round, children } }: { node: ReviewStepNode }) {
 					{definitionFor(REVIEW_STEP_REASON_SENTENCES, reason, UNKNOWN_STEP_REASON)}
 				</p>
 			)}
+			{step.contents === "STORED" && renderDetail !== undefined && (
+				<Collapsible>
+					<CollapsibleSummary>Inspect {label ?? name}</CollapsibleSummary>
+					<CollapsibleContent>{renderDetail(step)}</CollapsibleContent>
+				</Collapsible>
+			)}
 			{children.length > 0 && (
 				<div className="border-l pt-2 pl-4">
-					<Steps label={`Steps inside ${name}`} nodes={children} />
+					<Steps label={`Steps inside ${name}`} nodes={children} renderDetail={renderDetail} />
 				</div>
 			)}
 		</li>

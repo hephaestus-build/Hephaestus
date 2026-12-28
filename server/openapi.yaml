@@ -18690,6 +18690,13 @@ paths:
           maxLength: 51
           minLength: 3
           pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: query
+        name: itemId
+        required: false
+        schema:
+          type: string
+          maxLength: 19
+          pattern: "^[1-9][0-9]*$"
       responses:
         "200":
           content:
@@ -26742,6 +26749,15 @@ components:
       - id
       - occurredAt
       - result
+    Author:
+      type: object
+      properties:
+        avatarUrl:
+          type: string
+        login:
+          type: string
+        name:
+          type: string
     AvailableLlmModel:
       type: object
       description: A model available for this workspace to bind a Task to
@@ -47659,10 +47675,14 @@ components:
     WorkPage:
       type: object
       properties:
+        author:
+          $ref: "#/components/schemas/Author"
         item:
           $ref: "#/components/schemas/ItemRef"
         reviews:
           $ref: "#/components/schemas/OffsetPageDTOProfileReview"
+        state:
+          type: string
       required:
       - item
       - reviews

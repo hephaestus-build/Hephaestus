@@ -94,7 +94,7 @@ export function LineageSourceChips({
 }) {
 	if (feedback.basis.length === 0) {
 		// The server leaves out the links to a personal review's observations.
-		return <span>Observations not listed</span>;
+		return <span>Results not listed</span>;
 	}
 	const known = feedback.basis
 		.map((id) => byId.get(id))

@@ -6,7 +6,6 @@ import { ReviewLineageGraph } from "@/areas/reviews/admin/practice-reviews/Revie
 import { FULL_TRACE_DISPLAY } from "@/areas/reviews/admin/practice-reviews/trace-display";
 import { useReviewLineage } from "@/areas/reviews/hooks/use-review-lineage";
 import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
-import { Section } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -53,7 +52,7 @@ export function ReviewLineageRead({
 		}
 	};
 	return (
-		<Section title="Evidence and delivery">
+		<>
 			{lineage.status === "loading" && (
 				<Skeleton
 					aria-busy="true"
@@ -81,6 +80,6 @@ export function ReviewLineageRead({
 					/>
 				</>
 			)}
-		</Section>
+		</>
 	);
 }

@@ -31,7 +31,7 @@ const overAWeek: ReviewResult[] = reviewResults.map((result, index) => ({
 const clearFilters = fn();
 const retry = fn();
 
-const TABLE = { name: "Observations" } as const;
+const TABLE = { name: "Results" } as const;
 
 const meta = preview.meta({
 	component: ResultRows,
@@ -51,7 +51,7 @@ export const Default = meta.story({
 			within(table)
 				.getAllByRole("columnheader")
 				.map((head) => head.textContent),
-		).toEqual(["Recorded", "Observation", "Work", "Actions", "Open"]);
+		).toEqual(["Recorded", "Result", "Work", "Actions", "Open"]);
 		await expect(canvas.getAllByText("Not met · 1 problem")).toHaveLength(4);
 		await expect(canvas.getAllByText("Not met · 2 problems")).toHaveLength(3);
 		await expect(canvas.getAllByText("Not met · 3 problems")).toHaveLength(1);
@@ -230,7 +230,7 @@ export const Tracked = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		const [tracked] = canvas.getAllByRole("button", { name: /^Track observation /u });
+		const [tracked] = canvas.getAllByRole("button", { name: /^Track result /u });
 		await expect(tracked).toHaveAttribute("aria-pressed", "true");
 		await expect(tracked?.closest("tr")).toHaveAttribute("data-variant", "highlighted");
 	},
@@ -259,7 +259,7 @@ export const WithheldObservation = meta.story({
 export const ObservationWithoutSummary = meta.story({
 	args: { state: { status: "ready", results: [withoutSummary] } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("This observation has no summary.")).toBeVisible();
+		await expect(canvas.getByText("This result has no summary.")).toBeVisible();
 		await expect(canvas.queryByText(/withheld/u)).toBeNull();
 	},
 });

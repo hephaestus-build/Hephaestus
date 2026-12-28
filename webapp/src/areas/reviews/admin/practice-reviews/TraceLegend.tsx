@@ -189,7 +189,7 @@ export function TraceLegend({ open, onOpenChange }: TraceLegendProps) {
 								<Entry
 									mark={<ConnectorSample className={connectorTone("destructive", "strong")} />}
 								>
-									<Name>Line</Name> from an result to each piece written from it
+									<Name>Line</Name> from a result to each piece written from it
 								</Entry>
 								<Entry mark={<ConnectorSample className={connectorTone("destructive", "faint")} />}>
 									<Name>Grey line</Name> off the path of your record
@@ -239,7 +239,7 @@ export function TraceLegend({ open, onOpenChange }: TraceLegendProps) {
 								What the trace cannot show
 							</h4>
 							<ul className="list-disc space-y-0.5 pl-4">
-								<li>Whether an result is right: only an admin’s “Marked incorrect”.</li>
+								<li>Whether a result is right: only an admin’s “Marked incorrect”.</li>
 								<li>Why the model judged so: only its rationale is stored.</li>
 								<li>Whether the developer read a comment on the work, or learned from it.</li>
 							</ul>

@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 import type { ReviewStep } from "@/api/types.gen";
 import { Section } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
@@ -12,13 +14,14 @@ export interface ReviewStepsProps {
 	state: PanelState<{ steps: ReviewStep[] }>;
 	/** Where the browser keeps whether the section is folded. Without it, the section does not fold. */
 	foldKey?: string;
+	renderDetail?: (step: ReviewStep) => ReactNode;
 }
 
 /**
  * The section of a review's page. Most reviews store no steps. So it waits for an answer that has some,
  * instead of drawing a loading section that then goes away.
  */
-export function ReviewSteps({ state, foldKey }: ReviewStepsProps) {
+export function ReviewSteps({ state, foldKey, renderDetail }: ReviewStepsProps) {
 	if (state.status === "loading" || (state.status === "ready" && state.steps.length === 0)) {
 		return null;
 	}
@@ -39,7 +42,7 @@ export function ReviewSteps({ state, foldKey }: ReviewStepsProps) {
 					onRetry={state.onRetry}
 				/>
 			) : (
-				<ReviewStepList steps={state.steps} />
+				<ReviewStepList steps={state.steps} renderDetail={renderDetail} />
 			)}
 		</Section>
 	);

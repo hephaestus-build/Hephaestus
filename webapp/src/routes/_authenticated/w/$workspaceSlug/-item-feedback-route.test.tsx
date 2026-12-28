@@ -71,7 +71,11 @@ it("takes the old comment to the work and keeps the selected feedback", async ()
 	);
 	const { router } = renderRouteAtWithRouter(`${old}?feedback=${detailFeedback.id}`);
 	await screen.findByRole("heading", { name: item.title }, ROUTE_RENDER_WAIT);
-	await screen.findByText("Make the second page easy to check", undefined, ROUTE_RENDER_WAIT);
+	await screen.findByRole(
+		"heading",
+		{ name: "Make the second page easy to check" },
+		ROUTE_RENDER_WAIT,
+	);
 	screen.getByRole("heading", { name: "Your feedback" });
 	expect(router.state.location.pathname).toBe(work);
 	expect(router.state.location.search).toMatchObject({ feedback: detailFeedback.id });

@@ -4,29 +4,28 @@ import { Link } from "@tanstack/react-router";
 import {
 	cancelReviewMutation,
 	getMyReviewOptions,
+	getItemTraceOptions,
 	getOwnResultOptions,
 	getReviewOptions,
+	getReviewFileCoverageOptions,
 	getReviewStepOptions,
 	getReviewTraceOptions,
 	getWorkPageOptions,
 	listReviewStepsOptions,
+	listMyReviewStepsOptions,
 } from "@/api/@tanstack/react-query.gen";
-import type { FollowedItemTrace, ReviewDetail, ReviewStep } from "@/api/types.gen";
+import type { EvidencePlace, FollowedItemTrace, ReviewDetail } from "@/api/types.gen";
 import { ResultEvidence } from "@/areas/reviews/admin/practice-reviews/ResultEvidence";
 import { ResultMarkActions } from "@/areas/reviews/admin/practice-reviews/ResultLevel";
 import { PRACTICE_REVIEW_READS } from "@/areas/reviews/admin/practice-reviews/review-search";
-import { costText } from "@/areas/reviews/admin/practice-reviews/review-usage";
 import { reviewRefetchInterval } from "@/areas/reviews/hooks/review-refetch-interval";
 import { useResultController } from "@/areas/reviews/hooks/use-result-controller";
-import { ProblemList } from "@/areas/reviews/practice-problems/ProblemList";
 import { ReviewResultDetails } from "@/areas/reviews/profile/ReviewResultRow";
-import { ReviewRunTrace, type ReviewTracePhase } from "@/areas/reviews/review-page/ReviewRunTrace";
 import { feedbackSentence } from "@/areas/reviews/vocabulary/withholding-defs";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { isActiveReview } from "@/components/practice-vocabulary/review-status-defs";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
-import { durationBetween } from "@/lib/dates";
 import { panelState, readRetry } from "@/lib/panel-state";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
@@ -91,6 +90,9 @@ export function useReviewPageReads(
 		enabled: staffDetail,
 		refetchInterval: polling ? 4000 : false,
 	});
+	const coverageOptions = getReviewFileCoverageOptions({ path, ...inlinePasskey });
+	const coverage = useQuery({ ...coverageOptions, ...PRIVATE_READ, enabled: staffDetail });
+	useQueryReadRefusal(coverageOptions.queryKey, coverage.isError, coverage.error);
 	const stepOptions = listReviewStepsOptions({ path, ...inlinePasskey });
 	const steps = useQuery({
 		...stepOptions,
@@ -111,6 +113,8 @@ export function useReviewPageReads(
 			}),
 	});
 	return {
+		fileCount:
+			staffDetail && coverage.data?.contentState === "SHOWN" ? coverage.data.fileCount : null,
 		author: personalItem !== undefined && work.isSuccess ? work.data.author : undefined,
 		own: panelState(ownQuery, (data) => ({ status: "ready" as const, data })),
 		admin: panelState(adminQuery, (data) => ({ status: "ready" as const, data })),
@@ -184,9 +188,11 @@ export function OwnResultRead({
 export function StaffResultRead({
 	workspaceSlug,
 	resultId,
+	place,
 }: {
 	workspaceSlug: string;
 	resultId: string;
+	place: EvidencePlace | undefined;
 }) {
 	const { result, marks } = useResultController(workspaceSlug, resultId, true);
 	if (result.status === "error") {
@@ -196,10 +202,18 @@ export function StaffResultRead({
 		return <Skeleton className="h-16 w-full" aria-label="Loading result" aria-busy="true" />;
 	}
 	const detail = result.result;
+	const citations = (detail.evidence?.citations ?? []).filter(
+		(citation) =>
+			place === undefined ||
+			(citation.sourceKind === place.sourceKind &&
+				citation.path === place.path &&
+				citation.startLine === place.startLine &&
+				citation.endLine === place.endLine &&
+				citation.side === place.side),
+	);
 	return (
 		<div className="space-y-3">
-			{detail.problems.length > 0 && <ProblemList problems={detail.problems} />}
-			<ResultEvidence citations={detail.evidence?.citations ?? []} hidden={detail.evidenceHidden} />
+			<ResultEvidence citations={citations} hidden={detail.evidenceHidden} />
 			<div className="flex flex-wrap gap-2">
 				<ResultMarkActions result={detail} marks={marks} />
 			</div>
@@ -207,54 +221,7 @@ export function StaffResultRead({
 	);
 }
 
-/** Maps the stored workflow events to phases and trace entries. */
-export function ReviewTraceRead({
-	path,
-	review,
-	steps,
-}: {
-	path: ReviewAddress;
-	review: ReviewDetail;
-	steps: ReviewStep[];
-}) {
-	const phases = new Map<string, ReviewTracePhase>();
-	for (const step of steps) {
-		if (step.kind !== "AGENT") {
-			continue;
-		}
-		const id = step.practice?.slug ?? "review";
-		const phase = phases.get(id) ?? {
-			id,
-			label: step.practice?.name ?? "Review workflow",
-			entries: [],
-		};
-		phase.entries.push({
-			id: step.id,
-			label: step.label ?? step.name,
-			state: step.state,
-			startedAt: step.startedAt,
-			endedAt: step.endedAt,
-			detail:
-				step.contents === "STORED" ? (
-					<TraceEntryRead path={{ ...path, stepId: step.id }} />
-				) : undefined,
-		});
-		phases.set(id, phase);
-	}
-	return (
-		<ReviewRunTrace
-			phases={[...phases.values()]}
-			cost={review.cost.costUsd === null ? undefined : costText(review.cost, null)}
-			elapsed={
-				review.completedAt === null
-					? undefined
-					: durationBetween(review.createdAt, review.completedAt)
-			}
-		/>
-	);
-}
-
-function TraceEntryRead({ path }: { path: ReviewAddress & { stepId: string } }) {
+export function TraceEntryRead({ path }: { path: ReviewAddress & { stepId: string } }) {
 	const options = getReviewStepOptions({ path, ...inlinePasskey });
 	const query = useQuery({ ...options, ...PRIVATE_READ });
 	useQueryReadRefusal(options.queryKey, query.isError, query.error);
@@ -301,4 +268,36 @@ export function OwnReviewFeedback({ review }: { review: FollowedItemTrace["revie
 			))}
 		</ul>
 	);
+}
+
+export function useReviewChanges(
+	path: ReviewAddress,
+	itemId: string,
+	own: boolean,
+	staff: boolean,
+) {
+	const address = { workspaceSlug: path.workspaceSlug, itemId };
+	const ownOptions = getWorkPageOptions({ path: address });
+	const staffOptions = getItemTraceOptions({ path: address, ...inlinePasskey });
+	const profile = useQuery({ ...ownOptions, ...PRIVATE_READ, enabled: own });
+	const trace = useQuery({ ...staffOptions, ...PRIVATE_READ, enabled: staff && !own });
+	useQueryReadRefusal(ownOptions.queryKey, profile.isError, profile.error);
+	useQueryReadRefusal(staffOptions.queryKey, trace.isError, trace.error);
+	if (own) {
+		return panelState(profile, (data) => ({
+			status: "ready" as const,
+			reviews: data.reviews.content.map(({ review, results }) => ({ review, results })),
+		}));
+	}
+	return panelState(trace, (data) => ({
+		status: "ready" as const,
+		reviews: data.reviews.map((review) => ({ review, results: undefined })),
+	}));
+}
+
+export function useOwnReviewSteps(path: ReviewAddress, itemId: string, active: boolean) {
+	const options = listMyReviewStepsOptions({ path, query: { itemId } });
+	const query = useQuery({ ...options, ...PRIVATE_READ, refetchInterval: active ? 4000 : false });
+	useQueryReadRefusal(options.queryKey, query.isError, query.error);
+	return panelState(query, (data) => ({ status: "ready" as const, data }));
 }

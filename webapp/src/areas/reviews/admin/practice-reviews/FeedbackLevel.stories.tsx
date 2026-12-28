@@ -720,15 +720,13 @@ export const BasedOnAResultAndOneOfItsProblems = meta.story({
 		const result = within(entry);
 		await expect(result.getAllByRole("link", { name: SUMMARY })).toHaveLength(1);
 		await expect(entry).toHaveTextContent(
-			`${PRACTICE} · The whole observation · One problem of this observation`,
+			`${PRACTICE} · The whole observation · One problem of this result`,
 		);
 		await expect(levelsOpenedBy(result.getByRole("link", { name: SUMMARY }))).toEqual([
 			`result:${RESULT_ID}`,
 		]);
 		await expect(
-			levelsOpenedBy(
-				result.getByRole("link", { name: `One problem of this observation: ${SUMMARY}` }),
-			),
+			levelsOpenedBy(result.getByRole("link", { name: `One problem of this result: ${SUMMARY}` })),
 		).toEqual([`problem:${PROBLEM_ID}`]);
 		const panel = within(panelElement);
 		await expect(panel.getByRole("button", { name: "Copy basis observation 1" })).toBeVisible();
@@ -795,11 +793,11 @@ export const BasedOnSeveralResults = meta.story({
 		const result = within(first);
 		await expect(result.getAllByRole("link", { name: SUMMARY })).toHaveLength(1);
 		await expect(first).toHaveTextContent(
-			`${PRACTICE} · The whole observation · One problem of this observation · Another problem of this observation`,
+			`${PRACTICE} · The whole observation · One problem of this result · Another problem of this result`,
 		);
 		for (const [name, problemId] of [
-			[`One problem of this observation: ${SUMMARY} (reference 1 of 2)`, PROBLEM_ID],
-			[`Another problem of this observation: ${SUMMARY} (reference 2 of 2)`, SECOND_PROBLEM_ID],
+			[`One problem of this result: ${SUMMARY} (reference 1 of 2)`, PROBLEM_ID],
+			[`Another problem of this result: ${SUMMARY} (reference 2 of 2)`, SECOND_PROBLEM_ID],
 		] as const) {
 			await expect(levelsOpenedBy(result.getByRole("link", { name }))).toEqual([
 				`problem:${problemId}`,
@@ -808,13 +806,11 @@ export const BasedOnSeveralResults = meta.story({
 
 		const other = within(second);
 		await expect(other.getAllByRole("link", { name: SUMMARY })).toHaveLength(1);
-		await expect(second).toHaveTextContent(`${PRACTICE} · One problem of this observation`);
+		await expect(second).toHaveTextContent(`${PRACTICE} · One problem of this result`);
 		await expect(second).not.toHaveTextContent("The whole observation");
-		await expect(second).not.toHaveTextContent("Another problem of this observation");
+		await expect(second).not.toHaveTextContent("Another problem of this result");
 		await expect(
-			levelsOpenedBy(
-				other.getByRole("link", { name: `One problem of this observation: ${SUMMARY}` }),
-			),
+			levelsOpenedBy(other.getByRole("link", { name: `One problem of this result: ${SUMMARY}` })),
 		).toEqual([`problem:${OTHER_PROBLEM_ID}`]);
 
 		const unavailable = within(third);

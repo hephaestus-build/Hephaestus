@@ -1,20 +1,18 @@
 import { HttpResponse, http } from "msw";
 import { storyLineage } from "@/areas/reviews/admin/practice-reviews/lineage-fixtures";
 
-import { WORKSPACE, minutesAgo, story } from "#screenshot-story";
+import { WORKSPACE, minutesAgo, orbitCourse, story } from "#screenshot-story";
 import type {
 	CursorPageDtoMyReview,
 	FollowedItemTrace,
 	ItemRef,
 	ItemTrace,
-	OffsetPageDtoReviewSummary,
 	PracticePageFeedback,
 	ProfileReview,
 	ResultDetail,
 	ResultList,
 	ReviewDetail,
 	ReviewRef,
-	ReviewQueue,
 	ReviewStep,
 	ReviewStepDetail,
 	ReviewSteps,
@@ -24,10 +22,8 @@ import type {
 } from "@/api/types.gen";
 import {
 	feedbackCounts,
-	idleReviewQueue,
-	practiceReviewOverview,
-	practiceReviewTiming,
 	reviewDetailCompleted,
+	resultDetail,
 	reviewTraceOf,
 } from "@/areas/reviews/admin/practice-reviews/fixtures";
 import {
@@ -35,6 +31,7 @@ import {
 	EMPTY_COUNTS,
 } from "@/areas/reviews/admin/practice-reviews/report/fixtures";
 import type { Wire } from "@/lib/dates";
+import { courseResults, courseReviews, handlers as courseHandlers } from "./overview";
 
 export const paging = {
 	...story.work.paging,
@@ -45,7 +42,8 @@ export const reviewId = "70b7d04a-60a7-4e07-9a9f-d84ee6406289";
 export const scanId = "e49ec9fd-9131-4aeb-8940-614a992dc2e8";
 const resultId = "ae45ae15-ef61-4c85-bc36-4cee44bdc09a";
 const feedbackId = "4b5c3a97-20ef-43f5-b2fd-b57b2fe37e89";
-const { practice } = story.feedback.verify;
+const verifyPractice = story.feedback.verify.practice;
+const pagingReviews = courseReviews.filter(({ item }) => item.id === paging.id);
 const review = {
 	kind: "ITEM",
 	origin: "EVENT",
@@ -54,6 +52,7 @@ const review = {
 	item: paging,
 	createdAt: minutesAgo(90).toISOString(),
 	completedAt: minutesAgo(88).toISOString(),
+	itemVersion: "1b67995341cce6e7c43914a5b74d91522030b0f3",
 } satisfies Wire<ReviewRef>;
 const result = {
 	currentness: "CURRENT",
@@ -63,8 +62,8 @@ const result = {
 	item: paging,
 	reviewId,
 	recordedAt: minutesAgo(88).toISOString(),
-	practiceName: practice.name,
-	practiceSlug: practice.slug,
+	practiceName: verifyPractice.name,
+	practiceSlug: verifyPractice.slug,
 	summary: story.feedback.verify.headline,
 	problems: [],
 } satisfies Wire<ResultList>;
@@ -76,7 +75,7 @@ const own: Wire<FollowedItemTrace> = {
 	live: {
 		status: "COMPLETE",
 		stopping: false,
-		practices: [{ name: practice.name, slug: practice.slug, status: "DONE" }],
+		practices: [{ name: verifyPractice.name, slug: verifyPractice.slug, status: "DONE" }],
 	},
 };
 const profile: Wire<ProfileReview> = {
@@ -118,12 +117,12 @@ const feedbackCard = {
 	id: feedbackId,
 	kind: "FEEDBACK",
 	headline: story.feedback.verify.headline,
-	practiceName: practice.name,
-	practiceSlug: practice.slug,
+	practiceName: verifyPractice.name,
+	practiceSlug: verifyPractice.slug,
 	body: "The dashboard change gives reviewers no steps to check the second page.",
 	nextStep: "Describe how to open the second page and what its result should contain.",
-	groupName: null,
-	groupSlug: null,
+	groupName: orbitCourse.groups.packaging.name,
+	groupSlug: orbitCourse.groups.packaging.slug,
 	whyItMatters: null,
 	whatGoodLooksLike: null,
 	evidence: [paging, { ...story.work.metrics, id: "223" }].map((item) => ({
@@ -160,8 +159,8 @@ const staff = {
 	usage: null,
 	practices: reviewDetailCompleted.practices.slice(0, 1).map((entry) => ({
 		...entry,
-		practiceName: practice.name,
-		practiceSlug: practice.slug,
+		practiceName: verifyPractice.name,
+		practiceSlug: verifyPractice.slug,
 		results: null,
 	})),
 } satisfies ReviewDetail;
@@ -266,62 +265,208 @@ const scanLineage = storyLineage({
 	feedback: [],
 });
 
-const personalRows = Array.from({ length: 8 }, (_, position) => {
-	const items = [story.work.retries, story.work.cache, story.work.metrics, story.work.paging];
-	const item = items[position % items.length] ?? story.work.paging;
-	const id = `4ea7efe6-9558-4136-b82d-7065541b7b2${position}`;
-	const statuses = [
-		"RUNNING",
-		"QUEUED",
-		"FAILED",
-		"PARTIAL",
-		"COMPLETE",
-		"COMPLETE",
-		"CANCELLED",
-		"COMPLETE",
-	];
-	const status = statuses[position] ?? "COMPLETE";
-	return {
-		...staff,
-		id,
-		item: { ...item, id: item.label.slice(1), removedAt: undefined },
-		origin: position % 2 === 0 ? "REQUEST" : "EVENT",
-		status,
-		createdAt: minutesAgo(position * 11 + 4),
-		orderedAt: minutesAgo(position * 11 + 4),
-		completedAt: position < 2 ? null : minutesAgo(position * 11 + 2),
-		stopReason: position === 2 ? "TIMED_OUT" : null,
-	} satisfies ReviewDetail;
-});
+const reviewById = new Map(orbitCourse.reviews.map((entry) => [entry.id, entry]));
+const caseRow = courseReviews.find(
+	(entry) =>
+		entry.status === "PARTIAL" &&
+		entry.results !== null &&
+		entry.results.notMet > 0 &&
+		entry.feedback.delivered > 0,
+);
+export const caseId = caseRow?.id ?? scanId;
 
-const waiting = personalRows[1];
-const running = personalRows[0];
-const queue = {
-	...idleReviewQueue,
-	finishedLastHour: 4,
-	finishedLastDay: 8,
-	running: 1,
-	waiting: 1,
-	oldestWaitingSince: waiting?.createdAt ?? null,
-	head: [running, waiting].flatMap((entry, index) =>
-		entry === undefined
-			? []
-			: [
-					{
-						item: entry.item,
-						jobId:
-							index === 0
-								? "6ef757d4-8cbc-459e-9812-49e0033581a2"
-								: "db47bcd8-e4f4-4d60-a823-da635cb58eea",
-						reviewId: entry.id,
-						heldForBudget: false,
-						progress: null,
-						since: entry.createdAt,
-						status: index === 0 ? "RUNNING" : "QUEUED",
-					},
-				],
-	),
-} satisfies ReviewQueue;
+const ownProfiles: Wire<ProfileReview>[] = [
+	profile,
+	...pagingReviews.map((entry): Wire<ProfileReview> => ({
+		review: asReviewRef(entry),
+		results: courseResults
+			.filter(({ reviewId: id }) => id === entry.id)
+			.map((stored) => ({
+				...stored,
+				acceptedAt: stored.acceptedAt ?? undefined,
+				capturedAt: stored.capturedAt ?? undefined,
+				summary: stored.summary ?? undefined,
+				markedIncorrectAt: stored.markedIncorrectAt ?? undefined,
+				severity: stored.severity ?? undefined,
+				unverifiableReason: stored.unverifiableReason ?? undefined,
+			})),
+		feedback: orbitCourse.feedback
+			.filter(({ reviewId: id }) => id === entry.id)
+			.map((piece) => ({
+				id: piece.id,
+				destination: piece.destination,
+				state: piece.state,
+				deliveredAt: piece.deliveredAt ?? undefined,
+				copies: [],
+			})),
+		positionOnWork: 1,
+		totalOnWork: 1,
+	})),
+]
+	.sort((a, b) => b.review.createdAt.localeCompare(a.review.createdAt))
+	.map((entry, index, entries) => ({
+		...entry,
+		positionOnWork: entries.length - index,
+		totalOnWork: entries.length,
+	}));
+
+function asReviewRef(
+	entry: Wire<ReviewDetail> | Wire<(typeof courseReviews)[number]>,
+): Wire<ReviewRef> {
+	return {
+		id: entry.id,
+		kind: entry.kind,
+		item: entry.item,
+		origin: entry.origin,
+		status: entry.status,
+		createdAt: entry.createdAt,
+		completedAt: entry.completedAt ?? undefined,
+		itemVersion: entry.itemVersion ?? undefined,
+	};
+}
+
+function reviewDetail(entry: (typeof courseReviews)[number]): ReviewDetail {
+	const { item, completedAt, createdAt, orderedAt, sealedAt, ...facts } = entry;
+	const source = reviewById.get(entry.id);
+	return {
+		...facts,
+		item: { ...item, removedAt: undefined },
+		completedAt: completedAt === null ? null : new Date(completedAt),
+		createdAt: new Date(createdAt),
+		orderedAt: new Date(orderedAt),
+		sealedAt: sealedAt === null ? null : new Date(sealedAt),
+		startedBy: null,
+		cost:
+			source === undefined
+				? { costUsd: null, priced: false, includesUpperBound: false }
+				: { costUsd: (source.costCents / 100).toFixed(2), priced: true, includesUpperBound: false },
+		generatedPaths: null,
+		linkedIssueNotes: [],
+		live: {
+			status: entry.status,
+			stopping: false,
+			practices: [],
+		},
+		runtime: null,
+		usage: null,
+	};
+}
+
+const caseSteps =
+	caseRow?.practices.map((practice, index): ReviewStep => ({
+		...scanStep,
+		id: `d7c78c21-f96e-4e48-96a8-${String(index + 1).padStart(12, "0")}`,
+		name: practice.practiceSlug,
+		label: practice.practiceName,
+		path: `review[0].${practice.practiceSlug}`,
+		practice: { slug: practice.practiceSlug, name: practice.practiceName },
+		state: index === caseRow.practices.length - 1 ? "FAILED" : "SUCCEEDED",
+		startedAt: new Date(caseRow.createdAt),
+		endedAt: caseRow.completedAt === null ? null : new Date(caseRow.completedAt),
+	})) ?? [];
+
+function courseTrace(entry: (typeof courseReviews)[number]) {
+	const detail = reviewDetail(entry);
+	const trace = reviewTraceOf(detail);
+	if (trace.content === null || entry.audience.kind === "PERSONAL") {
+		return { ...trace, content: null, contentState: "HIDDEN" };
+	}
+	const results = courseResults.filter((recorded) => recorded.reviewId === entry.id);
+	const pieces = orbitCourse.feedback.filter(
+		(entryFeedback) => entryFeedback.reviewId === entry.id,
+	);
+	return {
+		...trace,
+		content: {
+			...trace.content,
+			results: {
+				total: results.length,
+				shown: results.map((recorded) => ({
+					...recorded,
+					evidenceHidden: false,
+					places:
+						recorded.problemCount === 0
+							? []
+							: [
+									{
+										sourceKind: "scm.pull-request.diff",
+										path: "README.md",
+										startLine: 14,
+										endLine: 16,
+										side: "NEW",
+									},
+								],
+				})),
+			},
+			feedback: {
+				loaded: true,
+				onPracticePage: [],
+				onWork: pieces
+					.filter(({ destination }) => destination === "ON_WORK")
+					.map((piece) => ({
+						id: piece.id,
+						resultIds: [piece.resultId],
+						state: piece.state,
+						text: piece.body,
+						textHidden: false,
+						deliveredAt: piece.deliveredAt,
+						comments: [],
+					})),
+			},
+		},
+	};
+}
+
+function courseLineage(entry: (typeof courseReviews)[number]) {
+	const detail = reviewDetail(entry);
+	const pieces = orbitCourse.feedback.filter(
+		(piece) => piece.reviewId === entry.id && piece.destination === "ON_WORK",
+	);
+	return storyLineage({
+		root: { kind: "REVIEW", id: entry.id },
+		item: detail.item,
+		reviews: [
+			{
+				id: detail.id,
+				kind: detail.kind,
+				status: detail.status,
+				createdAt: detail.createdAt,
+				completedAt: detail.completedAt ?? undefined,
+				origin: detail.origin,
+				item: detail.item,
+			},
+		],
+		results: courseResults
+			.filter((recorded) => recorded.reviewId === entry.id)
+			.map((stored) => ({
+				result: {
+					id: stored.id,
+					reviewId: stored.reviewId,
+					item: detail.item,
+					practiceSlug: stored.practiceSlug,
+					practiceName: stored.practiceName,
+					outcome: stored.outcome,
+					summary: stored.summary,
+					severity: stored.severity,
+					currentness: stored.currentness,
+					capturedAt: stored.capturedAt === null ? null : new Date(stored.capturedAt),
+					recordedAt: new Date(stored.recordedAt),
+					unverifiableReason: stored.unverifiableReason,
+				},
+				problems: stored.problems.map(({ id, severity, summary }) => ({ id, severity, summary })),
+			})),
+		feedback: pieces.map((piece) => ({
+			basis: [piece.resultId],
+			feedback: {
+				id: piece.id,
+				destination: piece.destination,
+				state: piece.state,
+				deliveredAt: piece.deliveredAt === null ? null : new Date(piece.deliveredAt),
+				withdrawn: false,
+			},
+		})),
+	});
+}
 
 const unknown = () => HttpResponse.json({ status: 404 }, { status: 404 });
 
@@ -336,21 +481,79 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 		http.get(`${prefix}/my-reviews`, ({ request }) =>
 			HttpResponse.json({
 				content: owner(request)
-					? [
-							{
-								reviewId,
-								itemId: paging.id,
-								label: story.work.paging.title ?? "#219",
-								status: "COMPLETE",
-								createdAt: review.createdAt,
-							},
-						]
+					? ownProfiles.map(({ review: earlier }) => ({
+							reviewId: earlier.id,
+							itemId: paging.id,
+							label: paging.title ?? paging.label,
+							status: earlier.status,
+							createdAt: earlier.createdAt,
+						}))
 					: [],
 			} satisfies Wire<CursorPageDtoMyReview>),
 		),
-		http.get(`${prefix}/my-reviews/:reviewId`, ({ request, params }) =>
-			owner(request) && params.reviewId === reviewId ? HttpResponse.json(own) : unknown(),
+		http.get(`${prefix}/my-reviews/:reviewId`, ({ request, params }) => {
+			if (!owner(request)) {
+				return unknown();
+			}
+			const found = ownProfiles.find(({ review: entry }) => entry.id === params.reviewId);
+			return found === undefined
+				? unknown()
+				: HttpResponse.json({
+						...own,
+						review: found.review,
+						results: found.results,
+						live: { ...own.live, status: found.review.status },
+					});
+		}),
+		http.get(`${prefix}/my-reviews/:reviewId/steps`, ({ request, params }) =>
+			owner(request) && ownProfiles.some(({ review: entry }) => entry.id === params.reviewId)
+				? HttpResponse.json({ reviewId: params.reviewId, contentState: "SHOWN", steps: [] })
+				: unknown(),
 		),
+		http.get(`${prefix}/practices/reviews/results/:id`, ({ params }) => {
+			const stored = courseResults.find(
+				({ id, item }) => id === params.id && item.id !== paging.id,
+			);
+			if (!admin || stored === undefined) {
+				return;
+			}
+			const { item, id, summary, outcome, practiceName, practiceSlug } = stored;
+			const detail = resultDetail();
+			return HttpResponse.json({
+				...detail,
+				id,
+				item,
+				summary,
+				outcome,
+				practiceName,
+				practiceSlug,
+				explanation: summary,
+				problems: [],
+				example: null,
+				marks: [],
+				evidence: {
+					citations:
+						stored.problemCount === 0
+							? []
+							: [
+									{
+										sourceKind: "scm.pull-request.diff",
+										sourcePath: null,
+										path: "README.md",
+										startLine: 14,
+										endLine: 16,
+										side: "NEW",
+										commit: null,
+										quote: "Run the command from the project directory.\nUse the default settings.",
+										verification: null,
+									},
+								],
+					openQuestions: [],
+					inapplicability: null,
+					search: null,
+				},
+			});
+		}),
 		http.get(`${prefix}/practices/results/${resultId}`, ({ request }) =>
 			owner(request) ? HttpResponse.json(ownResult) : unknown(),
 		),
@@ -364,13 +567,17 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 			HttpResponse.json({
 				item: paging,
 				state: "OPEN",
-				author: { login: story.people.alex.login, name: story.people.alex.name, avatarUrl: null },
+				author: {
+					login: story.people.alex.login,
+					name: story.people.alex.name,
+					avatarUrl: undefined,
+				},
 				reviews: {
-					content: owner(request) ? [profile] : [],
+					content: owner(request) ? ownProfiles : [],
 					page: 0,
 					size: 20,
 					totalPages: owner(request) ? 1 : 0,
-					totalElements: owner(request) ? 1 : 0,
+					totalElements: owner(request) ? ownProfiles.length : 0,
 				},
 			} satisfies Wire<WorkPage>),
 		),
@@ -378,7 +585,7 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 			admin
 				? HttpResponse.json({
 						item: paging,
-						reviews: [review],
+						reviews: ownProfiles.map(({ review: entry }) => entry),
 						events: [],
 						practices: [],
 					} satisfies Wire<ItemTrace>)
@@ -387,42 +594,30 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 		http.get(`${prefix}/practices/reviews/${reviewId}`, () =>
 			admin ? HttpResponse.json(staff) : unknown(),
 		),
-		http.get(`${prefix}/practices/reviews`, ({ request }) => {
-			const search = new URL(request.url).searchParams;
-			const size = Number(search.get("size") ?? 20);
-			const status = search.getAll("status");
-			const origin = search.get("origin");
-			const content = [scan, staff, ...personalRows].filter(
-				(entry) =>
-					(status.length === 0 || status.includes(entry.status)) &&
-					(origin === null || origin === entry.origin),
+		http.get(`${prefix}/practices/reviews/lineage`, ({ request }) => {
+			const reviewKey = new URL(request.url).searchParams.get("reviewId");
+			if (!admin) {
+				return unknown();
+			}
+			if (reviewKey === scanId) {
+				return HttpResponse.json(scanLineage);
+			}
+			const entry = courseReviews.find(
+				({ id, audience }) => id === reviewKey && audience.kind !== "PERSONAL",
 			);
-			return admin
-				? HttpResponse.json({
-						content,
-						page: 0,
-						size,
-						totalElements: content.length,
-						totalPages: content.length === 0 ? 0 : 1,
-					} satisfies OffsetPageDtoReviewSummary)
-				: unknown();
+			return entry === undefined ? unknown() : HttpResponse.json(courseLineage(entry));
 		}),
-		http.get(`${prefix}/practices/reviews/queue`, () =>
-			admin ? HttpResponse.json(queue) : unknown(),
-		),
-		http.get(`${prefix}/practices/reviews/tab-counts`, () =>
-			admin ? HttpResponse.json({ reviews: 10, results: 1, problems: 0, feedback: 0 }) : unknown(),
-		),
-		http.get(`${prefix}/practices/reviews/lineage`, ({ request }) =>
-			admin && new URL(request.url).searchParams.get("reviewId") === scanId
-				? HttpResponse.json(scanLineage)
+		http.get(`${prefix}/practices/reviews/:reviewId/coverage`, ({ params }) =>
+			admin && params.reviewId === caseId
+				? HttpResponse.json({
+						contentState: "SHOWN",
+						fileCount: 1,
+						files: [],
+						practices: [],
+						excluded: null,
+						truncated: false,
+					})
 				: unknown(),
-		),
-		http.get(`${prefix}/practices/reviews/overview`, () =>
-			admin ? HttpResponse.json(practiceReviewOverview) : unknown(),
-		),
-		http.get(`${prefix}/practices/reviews/timing`, () =>
-			admin ? HttpResponse.json(practiceReviewTiming) : unknown(),
 		),
 		http.get(`${prefix}/practices/reviews/${scanId}`, () =>
 			admin ? HttpResponse.json(scan) : unknown(),
@@ -467,8 +662,32 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 			admin ? HttpResponse.json({ content: [] }) : unknown(),
 		),
 		http.get(`${prefix}/practices/reviews/:reviewId`, ({ params }) => {
-			const entry = personalRows.find(({ id }) => id === params.reviewId);
-			return admin && entry !== undefined ? HttpResponse.json(entry) : undefined;
+			const entry = courseReviews.find(({ id }) => id === params.reviewId);
+			return admin && entry !== undefined ? HttpResponse.json(reviewDetail(entry)) : undefined;
 		}),
+		http.get(`${prefix}/practices/reviews/:reviewId/trace`, ({ params }) => {
+			const entry = courseReviews.find(({ id }) => id === params.reviewId);
+			return admin && entry !== undefined ? HttpResponse.json(courseTrace(entry)) : unknown();
+		}),
+		http.get(`${prefix}/practices/reviews/:reviewId/steps`, ({ params }) =>
+			admin && params.reviewId === caseId
+				? HttpResponse.json({ reviewId: caseId, contentState: "SHOWN", steps: caseSteps })
+				: unknown(),
+		),
+		http.get(`${prefix}/practices/reviews/:reviewId/steps/:stepId`, ({ params }) => {
+			const step = caseSteps.find(({ id }) => id === params.stepId);
+			const answer = courseResults.find(
+				(entry) => entry.reviewId === caseId && entry.practiceSlug === step?.practice?.slug,
+			);
+			return admin && params.reviewId === caseId && step !== undefined
+				? HttpResponse.json({
+						step,
+						loopKey: "README.md",
+						output: answer?.summary ?? null,
+						error: step.state === "FAILED" ? "The check did not finish in time." : null,
+					} satisfies ReviewStepDetail)
+				: unknown();
+		}),
+		...courseHandlers(role, instanceAdmin),
 	];
 }

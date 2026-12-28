@@ -345,9 +345,7 @@ function FeedbackBasisList({ basis }: { basis: readonly FeedbackBasis[] }) {
 							)}
 							{problemIds.map((problemId, index) => {
 								const label =
-									index === 0
-										? "One problem of this observation"
-										: "Another problem of this observation";
+									index === 0 ? "One problem of this result" : "Another problem of this result";
 								// Counts the problems this feedback rests on, not their place in the result.
 								const reference =
 									problemIds.length === 1

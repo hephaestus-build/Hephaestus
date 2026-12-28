@@ -75,6 +75,36 @@ it("opens a review of your work from the list on its own address", async () => {
 	expect(router.state.location.pathname).toBe(detail);
 });
 
+it("shows the owner their recorded steps without opening private contents through staff reads", async () => {
+	servesOwnReview();
+	let staffReads = 0;
+	server.use(
+		http.get(`${api}/my-reviews/${review.id}/steps`, ({ request }) => {
+			expect(new URL(request.url).searchParams.get("itemId")).toBe(item.id);
+			return HttpResponse.json({
+				reviewId: review.id,
+				contentState: "SHOWN",
+				steps: [
+					reviewStep("workflow[0].agent", {
+						id: "d7c78c21-f96e-4e48-96a8-07a67b530df1",
+						label: "Check the change",
+						contents: "UNAVAILABLE",
+					}),
+				],
+			});
+		}),
+		http.get(`${api}/practices/reviews/${review.id}/:part`, () => {
+			staffReads += 1;
+			return HttpResponse.json({ status: 404 }, { status: 404 });
+		}),
+	);
+	renderRouteAtWithRouter(detail);
+	await userEvent.click(await screen.findByRole("tab", { name: "Workflow" }, ROUTE_RENDER_WAIT));
+	await screen.findByText("Check the change", undefined, ROUTE_RENDER_WAIT);
+	expect(screen.queryByRole("button", { name: "Inspect Check the change" })).toBeNull();
+	expect(staffReads).toBe(0);
+});
+
 it("keeps an admin's own review visible when staff reads require a passkey", async () => {
 	servesOwnReview();
 	let refusals = 0;
@@ -123,8 +153,13 @@ it("shows an admin personal review status without opening the result or agent re
 	);
 	renderRouteAtWithRouter(detail);
 	await screen.findByText("Only the person can read the results.", undefined, ROUTE_RENDER_WAIT);
-	expect(screen.queryByRole("heading", { name: "Feedback" })).toBeNull();
 	expect(screen.queryByText(metOwnResult.practiceName)).toBeNull();
+	await userEvent.click(screen.getByRole("tab", { name: "Workflow" }));
+	await screen.findByText("The workflow log is unavailable to you.");
+	await userEvent.click(screen.getByRole("tab", { name: "Feedback" }));
+	await screen.findByText("Feedback is unavailable to you.");
+	await userEvent.click(screen.getByRole("tab", { name: "Changes" }));
+	await screen.findByRole("link", { name: "Open the work and its history" });
 	expect(reads).toBe(0);
 });
 
@@ -168,6 +203,12 @@ it("reads an operational agent's answer when an admin opens its trace entry", as
 	server.use(
 		http.get(`${api}/members/me`, () => HttpResponse.json(ownMembership("ADMIN"))),
 		http.get(`${api}/practices/reviews/${review.id}`, () => HttpResponse.json(operational)),
+		http.get(`${api}/practices/reviews/${review.id}/coverage`, () =>
+			HttpResponse.json({ contentState: "UNAVAILABLE", fileCount: null }),
+		),
+		http.get(`${api}/practices/reviews/lineage`, () =>
+			HttpResponse.json({ status: 404 }, { status: 404 }),
+		),
 		http.get(`${api}/practices/reviews/${review.id}/trace`, () =>
 			HttpResponse.json(reviewTraceOf(operational)),
 		),
@@ -185,6 +226,10 @@ it("reads an operational agent's answer when an admin opens its trace entry", as
 		}),
 	);
 	renderRouteAtWithRouter(detail);
+	await userEvent.click(await screen.findByRole("tab", { name: "Workflow" }, ROUTE_RENDER_WAIT));
+	await userEvent.click(
+		await screen.findByRole("button", { name: "Workflow log" }, ROUTE_RENDER_WAIT),
+	);
 	const open = await screen.findByRole(
 		"button",
 		{ name: "Inspect Find the test command" },

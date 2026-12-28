@@ -17,7 +17,7 @@ const thinControllers = countsOf("thin-controllers");
 const productLanguage = countsOf("product-language");
 
 /**
- * The Observations tab narrowed to one practice: the practice's counts over the chosen days, above its
+ * The Results tab narrowed to one practice: the practice's counts over the chosen days, above its
  * rows. A practice with no result in those days says so instead of showing zeros.
  */
 const meta = preview.meta({
@@ -41,7 +41,7 @@ export const Default = meta.story({
 		await expect(canvas.getByRole("heading", { level: 2 })).toHaveTextContent(
 			thinControllers.practiceName,
 		);
-		await expect(figureOf(canvas, "Observations")).toHaveTextContent("33");
+		await expect(figureOf(canvas, "Results")).toHaveTextContent("33");
 		await expect(figureOf(canvas, "Marked incorrect")).toHaveTextContent("1 of 33");
 		await expect(figureOf(canvas, "Feedback delivered")).toHaveTextContent("7 of 10");
 		await expect(canvas.getByText("Personal reviews are not counted.")).toBeVisible();
@@ -75,10 +75,7 @@ export const NoResultsInRange = meta.story({
 export const Stale = meta.story({
 	args: { counts: { status: "ready", counts: thinControllers, stale: true } },
 	play: async ({ canvas }) => {
-		await expect(figureOf(canvas, "Observations")?.closest("dl")).toHaveAttribute(
-			"aria-busy",
-			"true",
-		);
+		await expect(figureOf(canvas, "Results")?.closest("dl")).toHaveAttribute("aria-busy", "true");
 	},
 });
 
@@ -88,7 +85,7 @@ export const Loading = meta.story({
 		await expect(canvas.getByRole("heading", { level: 2 })).toHaveTextContent(
 			thinControllers.practiceName,
 		);
-		await expect(canvas.queryByText("Observations", { selector: "dt" })).toBeNull();
+		await expect(canvas.queryByText("Results", { selector: "dt" })).toBeNull();
 	},
 });
 
@@ -115,6 +112,6 @@ export const Withheld = meta.story({
 	},
 	play: async ({ canvas }) => {
 		canvas.getByText("Figures for this practice are not shown for this range.");
-		await expect(canvas.queryByText("Observations", { selector: "dt" })).toBeNull();
+		await expect(canvas.queryByText("Results", { selector: "dt" })).toBeNull();
 	},
 });

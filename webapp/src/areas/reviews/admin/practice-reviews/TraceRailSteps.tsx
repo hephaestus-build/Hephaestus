@@ -256,7 +256,7 @@ function RailStep(props: RailStepProps) {
 		case "review": {
 			return (
 				<ReviewStep
-					// A filter that hides the root's observations does not hide the review they came from.
+					// A filter that hides the root's results does not hide the review they came from.
 					lineage={props.full}
 					at={item.at}
 					previous={previous}
@@ -293,7 +293,7 @@ function SiblingsStep({
 	onShowSiblings,
 }: StorySiblings & { onShowSiblings: () => void }) {
 	const parts = [
-		results > 0 ? countOf(results, "other observation", "other observations") : undefined,
+		results > 0 ? countOf(results, "other result", "other results") : undefined,
 		feedback > 0 ? `${countOf(feedback, "other piece", "other pieces")} of feedback` : undefined,
 	].filter(hasText);
 	return (

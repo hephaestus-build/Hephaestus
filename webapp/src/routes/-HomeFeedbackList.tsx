@@ -30,18 +30,21 @@ import { detailSearch, detailStackKey } from "@/components/patterns/details/draw
 import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
 import type { FeedbackState } from "@/components/practice-vocabulary/feedback-state-defs";
 import type { FeedbackUsefulness } from "@/components/practice-vocabulary/feedback-usefulness-defs";
-import type { FeedbackPointData } from "@/components/practice-vocabulary/FeedbackPoint";
+import {
+	FeedbackPoint,
+	type FeedbackPointData,
+} from "@/components/practice-vocabulary/FeedbackPoint";
 import {
 	practiceGroupLevel,
 	practiceLevel,
 	reviewLevel,
 } from "@/components/practice-vocabulary/practice-profile-address";
-import {
-	PracticeFeedbackCard,
-	type PracticeFeedbackCardEntry,
-	type WorkObservation,
-	type CopyOnlyFeedbackCardEntry,
+import type {
+	PracticeFeedbackCardEntry,
+	WorkObservation,
+	CopyOnlyFeedbackCardEntry,
 } from "@/components/practice-vocabulary/PracticeFeedbackCard";
+import { PracticeFeedbackDisclosure } from "@/components/practice-vocabulary/PracticeFeedbackDisclosure";
 import { Button } from "@/components/ui/button";
 import { InlineLink } from "@/components/ui/inline-link";
 import { conversationNotice } from "@/lib/conversation-availability";
@@ -210,7 +213,7 @@ function FeedbackCardWithActions({
 	const copyTarget = words?.kind === "COPY_ONLY" ? words.disagreeWith : null;
 
 	return (
-		<PracticeFeedbackCard
+		<PracticeFeedbackDisclosure
 			disclosure={{
 				id: feedbackId,
 				headline: row.feedback.headline,
@@ -232,7 +235,11 @@ function FeedbackCardWithActions({
 			usefulness={draft?.kind === "comment" ? draft.rating : card?.response?.usefulness}
 			resolution={card?.response?.resolution}
 			openForm={draft?.kind}
-			point={card === undefined ? undefined : feedbackPoint(card, workspaceSlug)}
+			point={
+				card === undefined ? undefined : (
+					<FeedbackPoint point={feedbackPoint(card, workspaceSlug)} showHeadline={false} />
+				)
+			}
 			copy={
 				words?.copy && (
 					<FeedbackCopy

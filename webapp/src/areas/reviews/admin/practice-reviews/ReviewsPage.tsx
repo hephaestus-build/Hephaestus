@@ -12,6 +12,7 @@ import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
 import { ITEM_KIND, itemName } from "@/lib/item-kinds";
+import { formatNumber } from "@/lib/numbers";
 import type { PagedListState } from "@/runtime/tanstack-query/infinite-list";
 
 import { LoadMore, LOADING_MORE_ROWS } from "@/components/patterns/results/LoadMore";
@@ -75,6 +76,7 @@ export interface ReviewsPageProps {
 	 * the review it created, which the filtered list may not show.
 	 */
 	requestOutcome?: ReactNode;
+	feedbackLink?: ReactNode;
 	record?: ScopeRecordFilter;
 	groups: FacetSource;
 	practices: FacetSource<PracticeFacetOption>;
@@ -96,6 +98,7 @@ export function ReviewsPage({
 	requestReview,
 	onReviewRepository,
 	requestOutcome,
+	feedbackLink,
 	record,
 	groups,
 	practices,
@@ -190,6 +193,16 @@ export function ReviewsPage({
 				practices={practices}
 				total={reviews.status === "ready" ? reviews.total : undefined}
 			/>
+			{feedbackLink !== undefined && (
+				<div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+					{reviews.status === "ready" && reviews.total !== undefined && (
+						<span className="text-muted-foreground">
+							{formatNumber(reviews.total)} {reviews.total === 1 ? "review" : "reviews"}
+						</span>
+					)}
+					{feedbackLink}
+				</div>
+			)}
 			{searchesResults(search) && (
 				<p className="text-sm text-muted-foreground">
 					Reviews of personal work are private and are excluded from this search.

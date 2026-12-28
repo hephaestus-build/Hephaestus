@@ -1,6 +1,8 @@
 import { Link } from "@tanstack/react-router";
 import type { ReviewSummary } from "@/api/types.gen";
+import { outcomeSlots } from "@/areas/reviews/review-page/ReviewPage";
 import { definitionFor, type StatusDef } from "@/components/patterns/status/status-def";
+import { OutcomeStrip } from "@/components/practice-vocabulary/OutcomeStrip";
 
 import { type RecordTableColumn, RecordTimeCell } from "@/areas/reviews/practice-trace/RecordTable";
 import { ReviewItemCell } from "@/areas/reviews/practice-trace/ReviewDayTable";
@@ -10,6 +12,7 @@ import {
 	showsTimes,
 	withheldContentWords,
 } from "@/areas/reviews/vocabulary/review-content-state";
+import { feedbackSentence } from "@/areas/reviews/vocabulary/withholding-defs";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { REVIEW_ORIGIN_DEFS } from "@/components/practice-vocabulary/review-origin-defs";
@@ -32,6 +35,7 @@ import { useTracked } from "./use-tracked";
 
 export const REVIEW_SUMMARY_COLUMNS: readonly RecordTableColumn[] = [
 	{ label: "Started by", className: "w-44" },
+	{ label: "Outcome", className: "w-60" },
 	rowActionsColumn({ request: true }),
 	ROW_OPEN_COLUMN,
 ];
@@ -106,7 +110,56 @@ export function ReviewSummaryRow({
 			<TableCell className="align-top whitespace-normal">
 				<StartedBy review={review} />
 			</TableCell>
+			<TableCell className="space-y-1 align-top whitespace-normal">
+				<ReviewOutcomeCell review={review} workspaceSlug={workspaceSlug} />
+			</TableCell>
 		</PracticeTableRow>
+	);
+}
+
+function ReviewOutcomeCell({
+	review,
+	workspaceSlug,
+}: {
+	review: ReviewSummary;
+	workspaceSlug?: string;
+}) {
+	if (review.results === null || review.audience.kind === "PERSONAL") {
+		return <span className="text-muted-foreground">—</span>;
+	}
+	const note = feedbackSentence(review.feedbackAfterReview, "work");
+	return (
+		<>
+			<OutcomeStrip
+				label="Results by outcome"
+				slots={outcomeSlots(review.results, (outcome) =>
+					workspaceSlug === undefined ? undefined : (
+						<Link
+							to="/w/$workspaceSlug/admin/practices/reviews/results"
+							params={{ workspaceSlug }}
+							search={{ reviewId: review.id, outcome: [outcome] }}
+						/>
+					),
+				)}
+			/>
+			{workspaceSlug !== undefined && review.results.notMet > 0 && (
+				<Link
+					className="text-sm underline"
+					to="/w/$workspaceSlug/admin/practices/reviews/problems"
+					params={{ workspaceSlug }}
+					search={{ reviewId: review.id }}
+				>
+					Problems
+				</Link>
+			)}
+			{review.feedback.delivered > 0 && (
+				<p className="text-xs text-muted-foreground">{review.feedback.delivered} delivered</p>
+			)}
+			{review.feedback.withheld > 0 && (
+				<p className="text-xs text-muted-foreground">{review.feedback.withheld} withheld</p>
+			)}
+			{note !== undefined && <p className="text-xs text-muted-foreground">{note}</p>}
+		</>
 	);
 }
 
