@@ -1,8 +1,10 @@
 import {
-	notRead,
 	decideEach,
 	judge,
+	parallel,
+	type Person,
 	type Practice,
+	type Workflow,
 	type Result,
 	result,
 	work,
@@ -14,7 +16,7 @@ export const meta = {
 	phases: [{ title: "Judge the review state at merge" }],
 };
 
-export default async function review({ practice }: { practice: Practice }): Promise<Result> {
+async function check(practice: Practice, person: Person | null): Promise<Result> {
 	const pr = work.as("scm.pull_request");
 	const { state, mergedAt, author } = pr.record;
 	if (state !== "MERGED") {
@@ -24,18 +26,10 @@ export default async function review({ practice }: { practice: Practice }): Prom
 			evidence: [pr.evidence("state")],
 		};
 	}
-	// The core source counts as read only after the commit record is also read.
-	await pr.commits();
 	const merge = Date.parse(mergedAt ?? "");
-	const { threads, decisions } =
-		(await pr.reviews().catch(() => notRead("The captured review record is incomplete."))) ??
-		notRead("The review record is unavailable.");
-	const { inline, general } = await pr
-		.comments()
-		.catch(() => notRead("The captured review discussion could not be read."));
-	if (!inline || !general || !Number.isFinite(merge)) {
-		notRead("The capture does not establish the merge time and the review discussion.");
-	}
+	const reviews = await pr.reviews();
+	const { inline, general } = await pr.comments();
+	const { threads, decisions } = reviews ?? { threads: [], decisions: [] };
 	const atMerge = (time?: string) => {
 		const date = Date.parse(time ?? "");
 		if (date < merge) {
@@ -46,7 +40,13 @@ export default async function review({ practice }: { practice: Practice }): Prom
 		}
 		return "unknown";
 	};
-	const commentsByThread = Map.groupBy(inline, ({ thread }) => thread);
+	const commentsByThread = Map.groupBy(inline ?? [], ({ thread }) => thread);
+	if (reviews === null || !Number.isFinite(merge)) {
+		return {
+			outcome: "COULD_NOT_DETERMINE",
+			reason: "The captured work does not establish the review state at merge.",
+		};
+	}
 	const approvalsByReviewer = Map.groupBy(
 		decisions.filter(
 			(decision) =>
@@ -86,7 +86,10 @@ export default async function review({ practice }: { practice: Practice }): Prom
 						)?.evidence ?? null)
 				: null,
 	}));
-	const notes = [...inline, ...general].map((note) => ({ ...note, when: atMerge(note.createdAt) }));
+	const notes = [...(inline ?? []), ...(general ?? [])].map((note) => ({
+		...note,
+		when: atMerge(note.createdAt),
+	}));
 	const gates = [
 		...threadFacts,
 		...decisionFacts
@@ -102,7 +105,7 @@ export default async function review({ practice }: { practice: Practice }): Prom
 	const captured = JSON.stringify({ author, merge: mergePlace, decisions: decisionFacts, notes });
 	const gateData = JSON.stringify(gates);
 	const answers = await decideEach(
-		`${judge(practice)}\nAssess the item as a possible gate at merge. Check the discussion for any explicit hold or waiver.`,
+		`${judge(practice, person)}\nAssess the item as a possible gate at merge. Check the discussion for any explicit hold or waiver.`,
 		z.array(z.json()).parse(JSON.parse(gateData)),
 		{
 			phase: "Judge the review state at merge",
@@ -120,14 +123,14 @@ export default async function review({ practice }: { practice: Practice }): Prom
 			problems,
 		};
 	}
-	const open = answers.flatMap(({ verdict }) =>
-		verdict.outcome === "COULD_NOT_DETERMINE" ? verdict.open : [],
+	const uncertain = answers.flatMap(({ verdict }) =>
+		verdict.outcome === "COULD_NOT_DETERMINE" ? [verdict] : [],
 	);
-	if (open.length > 0) {
+	if (uncertain.length > 0) {
 		return {
 			outcome: "COULD_NOT_DETERMINE",
 			reason: "The captured discussion leaves some gates unsettled at the merge.",
-			open,
+			open: uncertain.flatMap(({ open }) => open ?? []),
 		};
 	}
 	return {
@@ -135,7 +138,22 @@ export default async function review({ practice }: { practice: Practice }): Prom
 		reason: "Every captured gate was settled before the merge.",
 		evidence: [
 			mergePlace,
-			...answers.flatMap(({ verdict }) => (verdict.outcome === "MET" ? verdict.evidence : [])),
+			...answers.flatMap(({ verdict }) =>
+				verdict.outcome === "MET" ? (verdict.evidence ?? []) : [],
+			),
 		],
 	};
 }
+
+export default (async ({ practices }) => {
+	const answers = await parallel(
+		practices.flatMap((practice) =>
+			(practice.people.length === 0 ? [null] : practice.people).map((person) => async () => ({
+				...(await check(practice, person)),
+				practice: practice.key,
+				person: person?.id ?? null,
+			})),
+		),
+	);
+	return answers.filter((answer) => answer !== null);
+}) satisfies Workflow;

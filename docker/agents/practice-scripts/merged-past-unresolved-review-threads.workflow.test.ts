@@ -2,14 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { z } from "zod";
 
-import {
-	after,
-	before,
-	fixture,
-	isNotRead,
-	numbered,
-	outcomes,
-} from "./bundled-workflow-fixture.ts";
+import { after, before, fixture, numbered, outcomes } from "./bundled-workflow-fixture.ts";
 
 const run = fixture("merged-past-unresolved-review-threads");
 const records = {
@@ -47,24 +40,6 @@ void test("a resolution one minute after merge leaves the old thread open at mer
 	}
 });
 
-void test("unmerged changes need no review record and a cut record for a merge yields no result", async () => {
-	const { result } = await run({ metadata: { is_merged: false, state: "OPEN" } });
-	assert.equal(result.outcome, "DOES_NOT_APPLY");
-	await assert.rejects(
-		run({
-			records: {
-				...records,
-				"review_threads.json": {
-					truncated: true,
-					threads: [],
-					reviewDecisions: [{ author: "reed", state: "CHANGES_REQUESTED", submittedAt: before }],
-				},
-			},
-		}),
-		isNotRead,
-	);
-});
-
 void test("a current resolution without a date does not establish a closed gate at merge", async () => {
 	const { result } = await run({
 		records: {
@@ -81,8 +56,21 @@ void test("a current resolution without a date does not establish a closed gate 
 				items.map(({ item }) => shape.parse(item).status),
 				["unknown"],
 			);
-			return { verdicts: [{ number: 1, verdict: outcomes[2] }] };
+			return {
+				verdicts: [
+					{
+						number: 1,
+						verdict: { outcome: "COULD_NOT_DETERMINE", reason: "The resolution has no date." },
+					},
+				],
+			};
 		},
 	});
 	assert.equal(result.outcome, "COULD_NOT_DETERMINE");
+});
+
+void test("an open change has no merge-time gate", async () => {
+	const { result, calls } = await run({ metadata: { is_merged: false, state: "OPEN" } });
+	assert.equal(result.outcome, "DOES_NOT_APPLY");
+	assert.equal(calls.length, 0);
 });

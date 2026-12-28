@@ -6,7 +6,6 @@ import {
 	commit,
 	doubt,
 	fixture,
-	isNotRead,
 	numbered,
 	place,
 	problem,
@@ -47,5 +46,4 @@ void test("the captured file paths stay with their own commits through assessmen
 	}
 	const empty = await run({ records: { "commits.json": { commits: [] } } });
 	assert.equal(empty.result.outcome, "DOES_NOT_APPLY");
-	await assert.rejects(run({}), isNotRead);
 });

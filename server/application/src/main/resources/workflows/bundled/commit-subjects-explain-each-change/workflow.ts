@@ -1,9 +1,12 @@
 import {
 	decideEach,
+	parallel,
+	judge,
+	type Person,
 	type Practice,
+	type Workflow,
 	problem,
 	type Result,
-	notRead,
 	work,
 	z,
 } from "@hephaestus/workflow";
@@ -18,10 +21,13 @@ const verdict = z.discriminatedUnion("says", [
 	z.object({ says: z.literal("VAGUE"), problem }),
 ]);
 
-export default async function review({ practice }: { practice: Practice }): Promise<Result> {
+async function check(practice: Practice, person: Person | null): Promise<Result> {
 	const pr = work.as("scm.pull_request");
 	const change = pr.record;
-	const commits = (await pr.commits()) ?? notRead("The commit record is unavailable.");
+	const commits = await pr.commits();
+	if (commits === null) {
+		throw new Error("The commit record is unavailable.");
+	}
 	const authored = commits
 		.filter(
 			({ parents, message }) =>
@@ -40,7 +46,7 @@ export default async function review({ practice }: { practice: Practice }): Prom
 		};
 	}
 	const checked = await decideEach(
-		`Decide whether each subject names a specific action and object.\n\n${practice.text}`,
+		`Decide whether each subject names a specific action and object.\n\n${judge(practice, person)}`,
 		authored,
 		{
 			phase: "Read each subject",
@@ -63,3 +69,16 @@ export default async function review({ practice }: { practice: Practice }): Prom
 				evidence: authored.map((commit) => commit.evidence),
 			};
 }
+
+export default (async ({ practices }) => {
+	const answers = await parallel(
+		practices.flatMap((practice) =>
+			(practice.people.length === 0 ? [null] : practice.people).map((person) => async () => ({
+				...(await check(practice, person)),
+				practice: practice.key,
+				person: person?.id ?? null,
+			})),
+		),
+	);
+	return answers.filter((answer) => answer !== null);
+}) satisfies Workflow;

@@ -3,7 +3,11 @@ import {
 	decideEach,
 	evidence,
 	pipeline,
+	parallel,
+	judge,
+	type Person,
 	type Practice,
+	type Workflow,
 	problem,
 	type Result,
 	work,
@@ -25,41 +29,31 @@ const verdict = z.discriminatedUnion("says", [
 	z.object({ says: z.enum(["HOLDS", "UNSURE"]), why: z.string().min(1) }),
 ]);
 
-export default async function review({ practice }: { practice: Practice }): Promise<Result> {
+async function check(practice: Practice, person: Person | null): Promise<Result> {
 	const parts = await work.parts({ sources: ["scm.pull-request.diff"] });
 	const passes = await pipeline(
 		parts,
 		async (part) =>
 			agent(
-				`Trace outside input to operations in the added lines where that input can change what the operation does.\n\n${practice.text}`,
+				`Trace outside input to operations in the added lines where that input can change what the operation does.\n\n${judge(practice, person)}`,
 				{
 					work: part,
 					schema: flows,
 					phase: "Find",
 					label: part.title,
-					check: (answer) => {
-						const old = answer.flows.flatMap((flow, index) =>
-							flow.evidence.some((place) => place.added) ? [] : [index + 1],
-						);
-						return old.length > 0
-							? `Flow ${old.join(", ")} quotes no added line. Quote it too, or leave the flow out.`
-							: undefined;
-					},
 				},
 			),
-		async (answer, part) =>
-			decideEach(
-				`Try to refute each trace. SAFE means outside input reaches the operation with protection for that operation. NO_FLOW means the value is internal or does not reach it.\n\n${practice.text}`,
-				// Optional fields in a problem are omitted when it is sent as data.
-				answer.flows.map(({ why, missing, ...flow }) => ({
-					...flow,
-					...(why === undefined ? {} : { why }),
-					...(missing === undefined ? {} : { missing }),
-				})),
+		async (answer, part) => {
+			const facts = JSON.stringify(answer.flows);
+			return decideEach(
+				`Try to refute each trace. SAFE means outside input reaches the operation with protection for that operation. NO_FLOW means the value is internal or does not reach it.\n\n${judge(practice, person)}`,
+				z.array(z.json()).parse(JSON.parse(facts)),
 				{ work: part, schema: verdict, phase: "Refute", label: part.title },
-			),
+			);
+		},
 	);
-	const checked = passes.flat();
+	const checked = passes.flatMap((pass) => pass ?? []);
+	const incomplete = passes.some((pass) => pass === null);
 	const holds = checked.filter((finding) => finding.verdict.says === "HOLDS");
 	const open = checked.filter((finding) => finding.verdict.says === "UNSURE");
 	if (holds.length > 0) {
@@ -68,16 +62,15 @@ export default async function review({ practice }: { practice: Practice }): Prom
 		return {
 			reason: `${holds.length.toString()} of ${checked.length.toString()} traces show unprotected input.${stillOpen}`,
 			outcome: "NOT_MET",
-			problems: holds.map(({ item }) => item),
+			problems: holds.map(({ item }) => problem.parse(item)),
 		};
 	}
-	if (open.length > 0) {
+	if (open.length > 0 || incomplete) {
 		return {
-			reason:
-				"The change leaves questions about where some values come from or how it protects them.",
+			reason: "Some paths from outside input could not be assessed.",
 			outcome: "COULD_NOT_DETERMINE",
 			open: open.map(({ item, verdict: assessment }) => ({
-				question: `Does the change protect this value? ${item.what}`,
+				question: `Does the change protect this value? ${problem.parse(item).what}`,
 				settledBy: assessment.why,
 			})),
 		};
@@ -96,3 +89,16 @@ export default async function review({ practice }: { practice: Practice }): Prom
 				outcome: "DOES_NOT_APPLY",
 			};
 }
+
+export default (async ({ practices }) => {
+	const answers = await parallel(
+		practices.flatMap((practice) =>
+			(practice.people.length === 0 ? [null] : practice.people).map((person) => async () => ({
+				...(await check(practice, person)),
+				practice: practice.key,
+				person: person?.id ?? null,
+			})),
+		),
+	);
+	return answers.filter((answer) => answer !== null);
+}) satisfies Workflow;
