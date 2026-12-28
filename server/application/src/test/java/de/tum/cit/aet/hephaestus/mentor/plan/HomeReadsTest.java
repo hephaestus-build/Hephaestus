@@ -49,6 +49,7 @@ class HomeReadsTest extends BaseUnitTest {
                 true,
                 true,
                 null,
+                null,
                 null);
         when(memberships.activeTeamWorkspaces(ACCOUNT)).thenReturn(List.of(current, broken, departing, refused));
         when(memberships.activeTeamWorkspace(ACCOUNT, current.id())).thenReturn(Optional.of(current));

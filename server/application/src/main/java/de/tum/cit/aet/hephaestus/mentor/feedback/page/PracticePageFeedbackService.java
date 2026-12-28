@@ -151,6 +151,14 @@ public class PracticePageFeedbackService {
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
             int cleanNeeded) {}
 
+    public enum HomeFeedbackClosedState {
+        RESOLVED,
+        MARKED,
+        CLOSED,
+        WITHDRAWN,
+        COPY_ONLY
+    }
+
     public record HomeFeedbackPreviewDTO(
             @NonNull UUID id,
             @NonNull String headline,
@@ -166,7 +174,9 @@ public class PracticePageFeedbackService {
 
             @Nullable String workItemId,
 
-            @Nullable HomeFeedbackPatternDTO pattern) {}
+            @Nullable HomeFeedbackPatternDTO pattern,
+
+            @Nullable HomeFeedbackClosedState closedState) {}
 
     @Transactional(readOnly = true)
     public List<HomeFeedbackPreviewDTO> previews(long workspaceId, long accountId) {
@@ -191,7 +201,8 @@ public class PracticePageFeedbackService {
                                         false,
                                         false,
                                         copy.item().id(),
-                                        null))
+                                        null,
+                                        HomeFeedbackClosedState.COPY_ONLY))
                                 : Stream.empty();
                     });
             var work = onWork(workspaceId, feedbackRepository.findDeliveredOnWork(workspaceId, accountId));
@@ -232,13 +243,26 @@ public class PracticePageFeedbackService {
                 title,
                 card.practice().slug(),
                 feedback.getCreatedAt(),
-                feedback.getSeenAt() == null,
+                !card.withdrawn() && feedback.getSeenAt() == null,
                 open,
                 onWork ? Long.toString(feedback.getReviewedItemId()) : null,
                 open && !onWork
                         ? new HomeFeedbackPatternDTO(
                                 card.resolution().cleanWork().size(), WorkResolution.CLEAN_NEEDED)
-                        : null);
+                        : null,
+                open ? null : closedState(card));
+    }
+
+    private static HomeFeedbackClosedState closedState(Card card) {
+        if (card.withdrawn()) {
+            return HomeFeedbackClosedState.WITHDRAWN;
+        }
+        return switch (card.closedBy()) {
+            case WORK -> HomeFeedbackClosedState.RESOLVED;
+            case DEVELOPER -> HomeFeedbackClosedState.MARKED;
+            case PRACTICE_CHANGED, DISAGREED -> HomeFeedbackClosedState.CLOSED;
+            case null -> HomeFeedbackClosedState.CLOSED;
+        };
     }
 
     private List<Card> onWork(long workspaceId, List<Feedback> rows) {
