@@ -22,7 +22,17 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeMode;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepository;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepositoryRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository;
 import java.time.Instant;
+import org.springframework.test.context.TestPropertySource;
 import java.util.List;
 import java.util.Objects;
 import java.util.stream.Stream;
@@ -30,6 +40,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
+@TestPropertySource(properties = "hephaestus.integration.outline.enabled=true")
 class WorkspaceSetupControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final String READER = "mock-jwt-token-for-test-user";
 
@@ -59,6 +70,61 @@ class WorkspaceSetupControllerIntegrationTest extends AbstractWorkspaceIntegrati
 
     @Autowired
     private AuthEventRepository authEvents;
+
+    @Autowired
+    private OutlineCollectionRepository collections;
+
+    @Autowired
+    private SlackMonitoredChannelRepository channels;
+
+    @Autowired
+    private ReplaceToken tokens;
+
+    private Connection activate(Connection connection) {
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
+        var saved = sourceConnections.saveAndFlush(connection);
+        ConnectionFixtures.storeToken(tokens, sourceConnections, saved.getWorkspaceId(), saved.getKind(), "fixture-token");
+        return saved;
+    }
+
+    @Test
+    void shouldRequireTheFirstCollectionReadAndKeepItAcrossAnotherSourceFailure() {
+        var workspace = workspaceWithReaderRole("setup-docs", Membership.WorkspaceRole.ADMIN);
+        var other = workspaceWithReaderRole("setup-other-docs", Membership.WorkspaceRole.ADMIN);
+        var source = activate(new Connection(workspace.getId(), IntegrationKind.OUTLINE,
+                new OutlineConfig("https://docs.example.test", "docs-team")));
+        var collection = new OutlineCollection();
+        collection.setWorkspaceId(workspace.getId());
+        collection.setConnectionId(source.getId());
+        collection.setCollectionId("handbook");
+        collections.saveAndFlush(collection);
+        readSetup(workspace).expectBody().jsonPath("$.open").isEqualTo(true);
+        collection.setDocumentsSyncedAt(Instant.now());
+        collection.setSyncStatus(OutlineCollection.SyncStatus.COMPLETE);
+        collections.saveAndFlush(collection);
+        readSetup(workspace).expectBody().jsonPath("$.open").isEqualTo(false);
+        readSetup(other).expectBody().jsonPath("$.open").isEqualTo(true);
+        connectActivitySource(workspace, ensureGitHubProvider());
+        readSetup(workspace).expectBody().jsonPath("$.open").isEqualTo(false)
+                .jsonPath("$.sources[?(@.provider == 'GITHUB')].ready").isEqualTo(List.of(false))
+                .jsonPath("$.sources[?(@.provider == 'OUTLINE')].ready").isEqualTo(List.of(true));
+    }
+
+    @Test
+    void shouldAcceptAnActiveChannelBeforeTheFirstHistoryRead() {
+        var workspace = workspaceWithReaderRole("setup-chat", Membership.WorkspaceRole.ADMIN);
+        activate(new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig("TSETUP", "Setup", null)));
+        var channel = new SlackMonitoredChannel();
+        channel.setWorkspaceId(workspace.getId());
+        channel.setSlackTeamId("TSETUP");
+        channel.setSlackChannelId("CSETUP");
+        channels.saveAndFlush(channel);
+        readSetup(workspace).expectBody().jsonPath("$.open").isEqualTo(true);
+        channel.setConsentState(SlackMonitoredChannel.ConsentState.ACTIVE);
+        channel.setIngestAfter(Instant.now());
+        channels.saveAndFlush(channel);
+        readSetup(workspace).expectBody().jsonPath("$.open").isEqualTo(false);
+    }
 
     private Workspace workspaceWithReaderRole(String slug, Membership.WorkspaceRole role) {
         var workspace = createWorkspace(slug, "Engineering", slug, AccountType.ORG, persistUser("owner-" + slug));
@@ -134,6 +200,9 @@ class WorkspaceSetupControllerIntegrationTest extends AbstractWorkspaceIntegrati
                 .jsonPath("$.open")
                 .isEqualTo(true);
 
+        monitor.setIssuesSyncedAt(now);
+        monitor.setPullRequestsSyncedAt(now);
+        monitors.saveAndFlush(monitor);
         reviewTargets.saveAndFlush(new ReviewScopeRepository(workspace.getId(), monitor.getId(), List.of("main")));
 
         readSetup(workspace)
@@ -148,8 +217,13 @@ class WorkspaceSetupControllerIntegrationTest extends AbstractWorkspaceIntegrati
     void shouldReportSetupOpenWhenTheConnectionEndedAndItsRepositoriesRemain() {
         var workspace = workspaceWithReaderRole("setup-disconnected", Membership.WorkspaceRole.ADMIN);
         connectActivitySource(workspace, ensureGitHubProvider());
-        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
-                workspace, workspace.getAccountLogin() + "/example", workspace.getId()));
+        var monitor = WorkspaceTestFixtures.repositoryMonitor(
+                workspace, workspace.getAccountLogin() + "/example", workspace.getId());
+        monitors.saveAndFlush(monitor);
+        readSetup(workspace).expectBody().jsonPath("$.open").isEqualTo(true);
+        monitor.setIssuesSyncedAt(Instant.now());
+        monitor.setPullRequestsSyncedAt(Instant.now());
+        monitors.saveAndFlush(monitor);
         readSetup(workspace)
                 .expectStatus()
                 .isOk()
@@ -177,13 +251,17 @@ class WorkspaceSetupControllerIntegrationTest extends AbstractWorkspaceIntegrati
     @Test
     void shouldOmitTheFactWhenReaderIsMember() {
         var workspace = workspaceWithReaderRole("setup-member", Membership.WorkspaceRole.MEMBER);
+        connectActivitySource(workspace, ensureGitHubProvider());
+        client.get().uri("/workspaces/{slug}/work-options", workspace.getWorkspaceSlug())
+                .headers(headers -> headers.setBearerAuth(READER)).exchange().expectStatus().isOk()
+                .expectBody().jsonPath("$.kinds").isEmpty();
 
         readSetup(workspace)
                 .expectStatus()
                 .isOk()
                 .expectBody()
                 .jsonPath("$.open")
-                .doesNotHaveJsonPath();
+                .doesNotHaveJsonPath().jsonPath("$.sources").doesNotHaveJsonPath();
     }
 
     /** Get started reads both, so neither may refuse a member whom the other answers. */
@@ -247,8 +325,13 @@ class WorkspaceSetupControllerIntegrationTest extends AbstractWorkspaceIntegrati
     void shouldReportSetupClosedWhenActiveProviderHasARepositoryInScope() {
         var workspace = workspaceWithReaderRole("setup-complete", Membership.WorkspaceRole.OWNER);
         connectActivitySource(workspace, ensureGitHubProvider());
-        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
-                workspace, workspace.getAccountLogin() + "/example", workspace.getId()));
+        var monitor = WorkspaceTestFixtures.repositoryMonitor(
+                workspace, workspace.getAccountLogin() + "/example", workspace.getId());
+        monitors.saveAndFlush(monitor);
+        readSetup(workspace).expectBody().jsonPath("$.open").isEqualTo(true);
+        monitor.setIssuesSyncedAt(Instant.now());
+        monitor.setPullRequestsSyncedAt(Instant.now());
+        monitors.saveAndFlush(monitor);
 
         readSetup(workspace)
                 .expectStatus()
