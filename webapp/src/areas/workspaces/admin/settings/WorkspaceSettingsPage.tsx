@@ -6,14 +6,21 @@ import {
 	KeyRound,
 	LifeBuoy,
 	Plug,
+	StickyNote,
 	UserRoundX,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { Section } from "@/components/patterns/page/Section";
 import {
 	SettingsSections,
 	type SettingsSection,
 } from "@/components/patterns/page/SettingsSections";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
+import type { PanelState } from "@/lib/panel-state";
 import { rendersContent } from "@/lib/react-node";
 import { WorkspaceCapabilitiesSettings } from "./WorkspaceCapabilitiesSettings";
 import {
@@ -57,6 +64,11 @@ export interface WorkspaceSettingsPageProps {
 	mcpClients?: ReactNode;
 	workspaceSlug: string;
 	practicesEnabled: boolean;
+	boardReviews: PanelState<{
+		enabled: boolean;
+		pending: boolean;
+		onChange: (enabled: boolean) => void;
+	}>;
 	publicActivity: WorkspacePublicActivitySettingsProps;
 	hiddenPeople: Omit<WorkspaceHiddenPeopleSettingsProps, "workspaceSlug">;
 	dangerZone: Omit<WorkspaceDangerZoneSettingsProps, "workspaceSlug">;
@@ -70,6 +82,7 @@ export function WorkspaceSettingsPage({
 	mcpClients,
 	workspaceSlug,
 	practicesEnabled,
+	boardReviews,
 	publicActivity,
 	hiddenPeople,
 	dangerZone,
@@ -90,6 +103,43 @@ export function WorkspaceSettingsPage({
 					workspaceSlug={workspaceSlug}
 					practicesEnabled={practicesEnabled}
 				/>
+			),
+		},
+		{
+			id: "board-reviews",
+			label: "Board reviews",
+			icon: <StickyNote aria-hidden />,
+			content: (
+				<Section size="lg" title="Board reviews">
+					{boardReviews.status === "loading" && <Skeleton className="h-16 rounded-lg" />}
+					{boardReviews.status === "error" && (
+						<QueryErrorAlert
+							title="We could not load board review settings"
+							retrySubject="board reviews"
+							{...boardReviews}
+						/>
+					)}
+					{boardReviews.status === "ready" && (
+						<Field orientation="horizontal" className="rounded-lg border p-4">
+							<FieldContent>
+								<FieldLabel>Enable board reviews</FieldLabel>
+								<FieldDescription>
+									Let members request reviews from the FigJam plugin.
+								</FieldDescription>
+							</FieldContent>
+							<Switch
+								checked={boardReviews.enabled}
+								pending={boardReviews.pending}
+								data-agent-hidden
+								data-agent-confirm="Turns board reviews on or off in this workspace."
+								onCheckedChange={(enabled, details) => {
+									details.cancel();
+									boardReviews.onChange(enabled);
+								}}
+							/>
+						</Field>
+					)}
+				</Section>
 			),
 		},
 		{

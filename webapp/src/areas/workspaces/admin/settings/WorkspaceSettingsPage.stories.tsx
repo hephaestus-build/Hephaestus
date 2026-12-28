@@ -59,6 +59,7 @@ const meta = preview.meta({
 	args: {
 		workspaceSlug: "ase",
 		practicesEnabled: true,
+		boardReviews: { status: "ready", enabled: false, pending: false, onChange: fn() },
 		publicActivity,
 		hiddenPeople,
 		dangerZone: {
@@ -114,6 +115,71 @@ export const PracticeReviewsOff = meta.story({
 	play: async ({ canvas }) => {
 		const capabilities = within(canvas.getByRole("region", { name: "Capabilities" }));
 		await expect(capabilities.getByText("Off")).toBeVisible();
+	},
+});
+
+const enableBoardReviews = fn();
+
+export const BoardReviewsOff = meta.story({
+	args: {
+		boardReviews: { status: "ready", enabled: false, pending: false, onChange: enableBoardReviews },
+	},
+	play: async ({ canvas, userEvent }) => {
+		const control = canvas.getByRole("switch", { name: "Enable board reviews" });
+		await expect(control).not.toBeChecked();
+		await userEvent.click(control);
+		await expect(enableBoardReviews).toHaveBeenCalledWith(true);
+	},
+});
+
+const disableBoardReviews = fn();
+
+export const BoardReviewsOn = meta.story({
+	args: {
+		boardReviews: { status: "ready", enabled: true, pending: false, onChange: disableBoardReviews },
+	},
+	play: async ({ canvas, userEvent }) => {
+		const control = canvas.getByRole("switch", { name: "Enable board reviews" });
+		await expect(control).toBeChecked();
+		await userEvent.click(control);
+		await expect(disableBoardReviews).toHaveBeenCalledWith(false);
+	},
+});
+
+export const BoardReviewsSaving = meta.story({
+	args: { boardReviews: { status: "ready", enabled: true, pending: true, onChange: fn() } },
+	play: async ({ canvas }) => {
+		const control = canvas.getByRole("switch", { name: "Enable board reviews" });
+		await expect(control).toBeChecked();
+		await expect(control).toHaveAttribute("aria-busy", "true");
+	},
+});
+
+export const BoardReviewsLoading = meta.story({
+	args: { boardReviews: { status: "loading" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("region", { name: "Board reviews" })).toBeVisible();
+		await expect(
+			canvas.queryByRole("switch", { name: "Enable board reviews" }),
+		).not.toBeInTheDocument();
+	},
+});
+
+const retryBoardReviews = fn();
+
+export const BoardReviewsUnavailable = meta.story({
+	args: {
+		boardReviews: {
+			status: "error",
+			error: { status: 503, title: "Service unavailable" },
+			pending: false,
+			onRetry: retryBoardReviews,
+		},
+	},
+	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.getByRole("button", { name: "Retry (board reviews)" })).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: "Retry (board reviews)" }));
+		await expect(retryBoardReviews).toHaveBeenCalledOnce();
 	},
 });
 
