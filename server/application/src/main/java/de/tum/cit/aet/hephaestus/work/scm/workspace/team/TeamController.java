@@ -38,9 +38,8 @@ public class TeamController {
     @GetMapping
     @Operation(
             summary = "List teams",
-            description =
-                    "Workspace admins can list all teams. The team list for members omits hidden teams, secret GitHub"
-                            + " teams and their subteams.")
+            description = "Workspace admins can list all teams. The team list for members omits hidden teams and their"
+                    + " subteams. Where the code host has secret teams, it omits them and their subteams too.")
     public ResponseEntity<List<TeamInfoDTO>> getAllTeams(WorkspaceContext workspaceContext) {
         log.debug("Listing teams: workspaceId={}", workspaceContext.id());
         return ResponseEntity.ok(teamService.getAllTeams(workspaceContext.id()));
