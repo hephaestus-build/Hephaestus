@@ -64,3 +64,25 @@ void test("unmerged changes need no review record and a cut record for a merge y
 		isNotRead,
 	);
 });
+
+void test("a current resolution without a date does not establish a closed gate at merge", async () => {
+	const { result } = await run({
+		records: {
+			...records,
+			"review_threads.json": {
+				reviewDecisions: [],
+				threads: [{ id: 2, state: "RESOLVED", createdAt: before }],
+			},
+		},
+		reply(options) {
+			const shape = z.object({ status: z.string() });
+			const items = numbered(options);
+			assert.deepEqual(
+				items.map(({ item }) => shape.parse(item).status),
+				["unknown"],
+			);
+			return { verdicts: [{ number: 1, verdict: outcomes[2] }] };
+		},
+	});
+	assert.equal(result.outcome, "COULD_NOT_DETERMINE");
+});

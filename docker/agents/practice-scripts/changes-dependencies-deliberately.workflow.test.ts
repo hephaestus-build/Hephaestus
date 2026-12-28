@@ -47,3 +47,39 @@ void test("returns the scripted judgment and withholds it for a missing capture"
 	}
 	await assert.rejects(run({}), isNotRead);
 });
+
+void test("a changed declaration pairs both constraints with its own lockfile entry", async () => {
+	const { result } = await run({
+		diff:
+			'diff --git a/package.json b/package.json\n@@ -1 +1 @@\n-"sample": "1.0.0"\n+"sample": "^1.0.0"\n' +
+			patch("pnpm-lock.yaml", "  sample: 1.0.0", "  other: 2.0.0"),
+		records: { "commits.json": { commits: [] } },
+		reply(options) {
+			const declaration = z.object({ value: z.string() });
+			const shape = z.object({
+				manifests: z.array(
+					z.object({
+						entries: z.array(
+							z.object({
+								name: z.string(),
+								before: z.array(declaration),
+								after: z.array(declaration),
+								lockLines: z.array(z.object({ quote: z.string() })),
+							}),
+						),
+					}),
+				),
+			});
+			assert.deepEqual(dataOf(options, shape).manifests[0]?.entries, [
+				{
+					name: "sample",
+					before: [{ value: "1.0.0" }],
+					after: [{ value: "^1.0.0" }],
+					lockLines: [{ quote: "  sample: 1.0.0" }],
+				},
+			]);
+			return met;
+		},
+	});
+	assert.equal(result.outcome, "MET");
+});
