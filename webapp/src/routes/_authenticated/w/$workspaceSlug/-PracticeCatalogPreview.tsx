@@ -1,7 +1,10 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { previewGroupAdoptionOptions, previewPracticeAdoptionOptions } from "@/api/@tanstack/react-query.gen";
+import {
+	previewGroupAdoptionOptions,
+	previewPracticeAdoptionOptions,
+} from "@/api/@tanstack/react-query.gen";
 import { adoptGroup, adoptPractice } from "@/api/sdk.gen";
 import {
 	parseGroupAdoptionPreview,
@@ -43,7 +46,12 @@ export function PracticeCatalogPreview(props: PreviewProps) {
 		case "practice":
 			return (
 				<>
-					<LevelHeader nested={props.nested} path={props.path} current={PRACTICE_SETUP_LEVEL_LABELS.practice} title="Already in your workspace" />
+					<LevelHeader
+						nested={props.nested}
+						path={props.path}
+						current={PRACTICE_SETUP_LEVEL_LABELS.practice}
+						title="Already in your workspace"
+					/>
 					<DrawerBody>
 						<Button onClick={async () => props.onOpen(props.entry.id)}>Open practice</Button>
 					</DrawerBody>
@@ -56,10 +64,17 @@ function CatalogPracticePreview({ workspaceSlug, entry, path, nested, onOpen }: 
 	const target = { workspaceSlug, slug: entry.id };
 	const definition = usePracticeEditorReads(workspaceSlug, true).definition;
 	const [changed, setChanged] = useState(false);
-	const preview = useQuery({ ...previewPracticeAdoptionOptions({ path: target, ...inlinePasskey }), select: parsePracticeAdoptionPreview });
+	const preview = useQuery({
+		...previewPracticeAdoptionOptions({ path: target, ...inlinePasskey }),
+		select: parsePracticeAdoptionPreview,
+	});
 	const mutation = useMutation({
 		mutationFn: async (tag: string) => {
-			const { data } = await adoptPractice({ path: target, headers: { ...inlinePasskey.headers, "If-Match": tag }, throwOnError: true });
+			const { data } = await adoptPractice({
+				path: target,
+				headers: { ...inlinePasskey.headers, "If-Match": tag },
+				throwOnError: true,
+			});
 			await onOpen(data.slug);
 		},
 		onError: async (error) => {
@@ -72,12 +87,17 @@ function CatalogPracticePreview({ workspaceSlug, entry, path, nested, onOpen }: 
 		},
 	});
 	const load = combinePanelStates([queryLoadState(preview), queryLoadState(definition)]);
-	const state = preview.data && definition.data && load.status === "ready" ? {
-		status: "ready" as const,
-		preview: preview.data,
-		definitionOptions: definition.data,
-		action: actionOf(changed, mutation.isPending),
-	} : load.status === "ready" ? { status: "loading" as const } : load;
+	const state =
+		preview.data && definition.data && load.status === "ready"
+			? {
+					status: "ready" as const,
+					preview: preview.data,
+					definitionOptions: definition.data,
+					action: actionOf(changed, mutation.isPending),
+				}
+			: load.status === "ready"
+				? { status: "loading" as const }
+				: load;
 	return (
 		<WorkspacePracticeAdoptionPanel
 			path={path}
@@ -92,13 +112,27 @@ function CatalogPracticePreview({ workspaceSlug, entry, path, nested, onOpen }: 
 	);
 }
 
-function CatalogGroupPreview({ workspaceSlug, entry, path, nested, onGroupSaved, onPracticePreview }: PreviewProps) {
+function CatalogGroupPreview({
+	workspaceSlug,
+	entry,
+	path,
+	nested,
+	onGroupSaved,
+	onPracticePreview,
+}: PreviewProps) {
 	const target = { workspaceSlug, slug: entry.id };
 	const [changed, setChanged] = useState(false);
-	const preview = useQuery({ ...previewGroupAdoptionOptions({ path: target, ...inlinePasskey }), select: parseGroupAdoptionPreview });
+	const preview = useQuery({
+		...previewGroupAdoptionOptions({ path: target, ...inlinePasskey }),
+		select: parseGroupAdoptionPreview,
+	});
 	const mutation = useMutation({
 		mutationFn: async (tag: string) => {
-			await adoptGroup({ path: target, headers: { ...inlinePasskey.headers, "If-Match": tag }, throwOnError: true });
+			await adoptGroup({
+				path: target,
+				headers: { ...inlinePasskey.headers, "If-Match": tag },
+				throwOnError: true,
+			});
 			await onGroupSaved();
 		},
 		onError: async (error) => {
@@ -114,7 +148,11 @@ function CatalogGroupPreview({ workspaceSlug, entry, path, nested, onGroupSaved,
 		<WorkspaceGroupAdoptionPanel
 			path={path}
 			nested={nested}
-			state={panelState(preview, (data) => ({ status: "ready" as const, preview: data, action: actionOf(changed, mutation.isPending) }))}
+			state={panelState(preview, (data) => ({
+				status: "ready" as const,
+				preview: data,
+				action: actionOf(changed, mutation.isPending),
+			}))}
 			onOpenPractice={onPracticePreview}
 			onConfirm={() => {
 				if (preview.data) {

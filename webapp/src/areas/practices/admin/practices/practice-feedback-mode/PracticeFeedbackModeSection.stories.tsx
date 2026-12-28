@@ -176,7 +176,7 @@ export const WorkspaceDefaultUnset = meta.story({
 		await expect(canvas.getByText("Not chosen yet, so Automatic applies.")).toBeVisible();
 		const ladder = canvas.getByRole("radiogroup", { name: "Workspace feedback mode" });
 		await expect(within(ladder).getByRole("radio", { name: "Off" })).toBeVisible();
-		await expect(canvas.getByText(/It does not decide what Hephaestus reviews\./u)).toBeVisible();
+		await expect(canvas.getByText(/Practices can follow this setting/u)).toBeVisible();
 		await expectNoPageOverflow();
 		const headings = canvas.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
 		await expect(headings.slice(0, 2)).toEqual(["Workspace default", "Sending feedback"]);
@@ -313,7 +313,7 @@ export const SetByHandOnly = meta.story({
 		await expect(canvas.getByText("Links the issue it closes")).toBeVisible();
 		await expect(canvas.queryByText("States the motivation")).not.toBeInTheDocument();
 		await expect(canvas.getByRole("button", { name: /^Testing/u })).toBeVisible();
-		await expect(canvas.getByText("No practices here were set by hand")).toBeVisible();
+		await expect(canvas.getByText("Covers the new branch")).toBeVisible();
 		await expect(canvas.queryByText("Handles the error state")).not.toBeInTheDocument();
 	},
 });
@@ -490,14 +490,14 @@ export const AtScale = meta.story({
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByText(
-				/^100 practices: 5 set to off and 95 set to automatic\. 2 practices and 2 groups set by hand\.$/u,
+				/^100 practices: 5 set to off and 95 set to automatic\. 10 practices set by hand\.$/u,
 			),
 		).toBeVisible();
 		await expect(
 			canvas
 				.getAllByRole("radiogroup")
 				.filter((group) => !group.matches("[data-slot=segmented-control]")),
-		).toHaveLength(26);
+		).toHaveLength(1);
 		await expect(canvas.queryByRole("checkbox", { name: /^Select /u })).not.toBeInTheDocument();
 		await expectNoPageOverflow();
 	},
@@ -516,15 +516,14 @@ export const DecisionsShareOneColumn = meta.story({
 			.getAllByRole("radiogroup", { name: /^Feedback mode for /u })
 			.map((group) => Math.round(group.getBoundingClientRect().left));
 
-		// Two groups and the two practices of the open one.
-		await expect(lefts).toHaveLength(4);
+		// Both practices share the same column.
+		await expect(lefts).toHaveLength(2);
 		await expect(Math.max(...lefts) - Math.min(...lefts)).toBeLessThanOrEqual(2);
 	},
 });
 
 /**
- * A group whose practices are all set by hand: its own setting reaches none of them, and the page
- * says so beside it with the way back. At desktop width the three mode names fit whole.
+ * A group whose practices all hold their own choices. One reset lets them follow the workspace.
  */
 export const EveryPracticeSetByHand = meta.story({
 	args: from(everyPracticeSetByHand),
@@ -532,11 +531,14 @@ export const EveryPracticeSetByHand = meta.story({
 	play: async ({ canvas, userEvent, args }) => {
 		await expect(canvas.queryByText("Follows the workspace default")).not.toBeInTheDocument();
 		await expect(
-			canvas.getByText(/All 2 practices are set by hand, so this group setting has no effect\./u),
+			canvas.getByText(
+				/All 2 practices are set by hand, so the workspace default has no effect\./u,
+			),
 		).toBeVisible();
 
+		await userEvent.click(canvas.getByRole("button", { name: /^Packaging work for review/u }));
 		const ladder = canvas.getByRole("radiogroup", {
-			name: "Feedback mode for Packaging work for review",
+			name: "Feedback mode for Keep the change reviewable",
 		});
 		for (const name of ["Off", "Automatic"]) {
 			const label = within(ladder).getByText(name);
@@ -545,15 +547,15 @@ export const EveryPracticeSetByHand = meta.story({
 
 		await expect(
 			canvas.getByRole("button", {
-				name: "Reset them to follow it: the practices in Packaging work for review, to this group setting",
+				name: "Reset them to follow it: the practices in Packaging work for review, to the workspace default",
 			}),
 		).toHaveAttribute(
 			"data-agent-confirm",
-			"Resets every practice in Packaging work for review to follow this group setting.",
+			"Resets every practice in Packaging work for review to follow the workspace default.",
 		);
 		await userEvent.click(
 			canvas.getByRole("button", {
-				name: "Reset them to follow it: the practices in Packaging work for review, to this group setting",
+				name: "Reset them to follow it: the practices in Packaging work for review, to the workspace default",
 			}),
 		);
 		await expect(args.onBulkSetFeedbackMode).toHaveBeenCalledWith(

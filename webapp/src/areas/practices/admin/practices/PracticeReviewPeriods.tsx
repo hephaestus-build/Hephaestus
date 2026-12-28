@@ -41,7 +41,11 @@ function countsOf(period: PracticeReviewPeriod, scope: OutcomeScope) {
 
 const DAY = 24 * 60 * 60 * 1000;
 
-export function PracticeReviewPeriods({ workspaceSlug, state, practiceSlug }: PracticeReviewPeriodsProps) {
+export function PracticeReviewPeriods({
+	workspaceSlug,
+	state,
+	practiceSlug,
+}: PracticeReviewPeriodsProps) {
 	const scopeOf = (period: PracticeReviewPeriod) => ({
 		practiceSlug,
 		from: toUtcDayParam(period.from),
@@ -49,26 +53,59 @@ export function PracticeReviewPeriods({ workspaceSlug, state, practiceSlug }: Pr
 	});
 	let max = 1;
 	if (state.status === "ready") {
-		max = Math.max(1,
+		max = Math.max(
+			1,
 			exactCount(countsOf(state.previous, {}).total) ?? 0,
 			exactCount(countsOf(state.current, {}).total) ?? 0,
 		);
 	}
 	return (
-		<Section title="In real reviews" description="Compare the last seven complete days with the seven before them. Personal reviews are private.">
-			{state.status === "loading" && <div role="status" aria-busy="true" aria-label="Loading review periods"><Skeleton className="h-28 w-full" /></div>}
-			{state.status === "error" && <QueryErrorAlert title="We could not load review outcomes" error={state.error} pending={state.pending} onRetry={state.onRetry} />}
+		<Section
+			title="In real reviews"
+			description="Compare the last seven complete days with the seven before them. Personal reviews are private."
+		>
+			{state.status === "loading" && (
+				<div role="status" aria-busy="true" aria-label="Loading review periods">
+					<Skeleton className="h-28 w-full" />
+				</div>
+			)}
+			{state.status === "error" && (
+				<QueryErrorAlert
+					title="We could not load review outcomes"
+					error={state.error}
+					pending={state.pending}
+					onRetry={state.onRetry}
+				/>
+			)}
 			{state.status === "ready" && (
 				<div className="grid gap-4 lg:grid-cols-2">
-					<PeriodCard period={state.current} label="Last seven days" scope={scopeOf(state.current)} workspaceSlug={workspaceSlug} scale={max} />
-					<PeriodCard period={state.previous} label="Previous seven days" scope={scopeOf(state.previous)} workspaceSlug={workspaceSlug} scale={max} />
+					<PeriodCard
+						period={state.current}
+						label="Last seven days"
+						scope={scopeOf(state.current)}
+						workspaceSlug={workspaceSlug}
+						scale={max}
+					/>
+					<PeriodCard
+						period={state.previous}
+						label="Previous seven days"
+						scope={scopeOf(state.previous)}
+						workspaceSlug={workspaceSlug}
+						scale={max}
+					/>
 				</div>
 			)}
 		</Section>
 	);
 }
 
-function PeriodCard({ period, label, scope, workspaceSlug, scale }: {
+function PeriodCard({
+	period,
+	label,
+	scope,
+	workspaceSlug,
+	scale,
+}: {
 	period: PracticeReviewPeriod;
 	label: string;
 	scope: OutcomeScope;
@@ -79,9 +116,20 @@ function PeriodCard({ period, label, scope, workspaceSlug, scale }: {
 	const feedback = period.reviews?.feedback;
 	const marked = period.reviews?.resultsMarkedIncorrect;
 	const count = exactCount(total);
-	const scopeSearch = { from: scope.from, to: scope.to, practiceSlug: scope.practiceSlug ? [scope.practiceSlug] : undefined };
+	const scopeSearch = {
+		from: scope.from,
+		to: scope.to,
+		practiceSlug: scope.practiceSlug ? [scope.practiceSlug] : undefined,
+	};
 	const readResults = (
-		<InlineLink render={<ReviewListLink workspaceSlug={workspaceSlug} destination={{ list: "results", search: scopeSearch }} />}>
+		<InlineLink
+			render={
+				<ReviewListLink
+					workspaceSlug={workspaceSlug}
+					destination={{ list: "results", search: scopeSearch }}
+				/>
+			}
+		>
 			Open observations
 		</InlineLink>
 	);
@@ -99,18 +147,25 @@ function PeriodCard({ period, label, scope, workspaceSlug, scale }: {
 					<OutcomeMix
 						total={total}
 						slots={slots}
-						flags={marked === undefined ? undefined : {
-							label: OUTCOME_LEGEND_LABELS.checkedResults,
-							slots: [markedIncorrectSlot(marked, scope)],
-						}}
-						noun={(number) => number === 1 ? "observation" : "observations"}
+						flags={
+							marked === undefined
+								? undefined
+								: {
+										label: OUTCOME_LEGEND_LABELS.checkedResults,
+										slots: [markedIncorrectSlot(marked, scope)],
+									}
+						}
+						noun={(number) => (number === 1 ? "observation" : "observations")}
 						label={OUTCOME_LEGEND_LABELS.results}
 						workspaceSlug={workspaceSlug}
 						link={readResults}
 					>
 						{count !== undefined && (
 							<div className="h-2 overflow-hidden rounded-full bg-muted" aria-hidden>
-								<div className="h-2 rounded-full bg-primary" style={{ width: `${100 * count / scale}%` }} />
+								<div
+									className="h-2 rounded-full bg-primary"
+									style={{ width: `${(100 * count) / scale}%` }}
+								/>
 							</div>
 						)}
 					</OutcomeMix>

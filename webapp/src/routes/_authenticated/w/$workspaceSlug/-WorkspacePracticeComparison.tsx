@@ -35,7 +35,10 @@ const Route = getRouteApi("/_authenticated/w/$workspaceSlug/practices");
 export function WorkspacePracticeComparison() {
 	const { workspaceSlug } = Route.useParams();
 	const { window, detail, practice } = Route.useSearch();
-	const { overview: query, figures: tilesQuery } = useWorkspacePracticeComparison(workspaceSlug, window);
+	const { overview: query, figures: tilesQuery } = useWorkspacePracticeComparison(
+		workspaceSlug,
+		window,
+	);
 	const stack = parseDetailStack(detail, LEVEL_KINDS);
 	// The marked practice belongs to the group level and leaves the address with it.
 	const stackControls = useDetailStack({
@@ -47,14 +50,18 @@ export function WorkspacePracticeComparison() {
 	const openGroupSlug = stack[0]?.id;
 	const focusSwitch = usePracticeFocusSwitch(workspaceSlug);
 
-	const state: PanelState<{ overview: PracticesAcrossWorkspace }> =
-		panelState(query, (overview) => ({ status: "ready" as const, overview }));
-	const tiles: PanelState<{ tiles: PracticesAcrossWorkspaceTiles; stale: boolean }> =
-		panelState(tilesQuery, (data) => ({
+	const state: PanelState<{ overview: PracticesAcrossWorkspace }> = panelState(
+		query,
+		(overview) => ({ status: "ready" as const, overview }),
+	);
+	const tiles: PanelState<{ tiles: PracticesAcrossWorkspaceTiles; stale: boolean }> = panelState(
+		tilesQuery,
+		(data) => ({
 			status: "ready" as const,
 			tiles: data,
 			stale: tilesQuery.isPlaceholderData,
-		}));
+		}),
+	);
 	const overview = state.status === "ready" ? state.overview : undefined;
 	// Each level reads its own group: a hand-edited address can stack two.
 	const groupOf = (slug: string) => overview?.groups.find((each) => each.groupSlug === slug);

@@ -97,7 +97,11 @@ it("keeps the active version in use while an admin saves and publishes an edit",
 	expect(screen.getByText("In use · Version 7")).not.toBeNull();
 	await user.click(screen.getByRole("checkbox", { name: "Publish without a test" }));
 	await user.click(publish);
-	const useVersion = await screen.findByRole("button", { name: "Use this version" }, ROUTE_RENDER_WAIT);
+	const useVersion = await screen.findByRole(
+		"button",
+		{ name: "Use this version" },
+		ROUTE_RENDER_WAIT,
+	);
 	expect(screen.getByText("In use · Version 7")).not.toBeNull();
 	await user.click(useVersion);
 	await screen.findByText("In use · Version 8", undefined, ROUTE_RENDER_WAIT);
