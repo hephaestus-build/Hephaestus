@@ -65,6 +65,7 @@ public record VersionContent(
 
     public record Unsupported(
             boolean notByHephaestus,
+            boolean itemKind,
             List<String> events,
             @Nullable String about,
             @Nullable UnsupportedReads itemReads,

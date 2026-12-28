@@ -170,6 +170,31 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     @Test
+    void shouldMarkAnUnknownItemKindWithoutEventsOrAboutAsUnsupported() {
+        var own = create("contents-unknown-kind");
+        long workspace = own.getWorkspace().getId();
+        var board = versions.create(new PracticeVersionService.NewPractice(
+                workspace, "board", new ItemKind("team.board"), DefinitionTestFixtures.teamBoard(), null, 0, null));
+        long pin = Objects.requireNonNull(board.getCurrentVersion().getId());
+        // Simulate a practice stored when its item kind had a descriptor.
+        transactions.executeWithoutResult(ignored -> {
+            jdbc.execute("SET LOCAL session_replication_role = 'replica'");
+            jdbc.update(
+                    "UPDATE practice SET kind = ? WHERE workspace_id = ? AND id = ?",
+                    "old.board",
+                    workspace,
+                    board.getId());
+        });
+
+        var content = Objects.requireNonNull(
+                reviewable.contents(workspace, Set.of(pin)).get(pin));
+        assertThat(content.about()).isNull();
+        assertThat(content.unsupported().events()).isEmpty();
+        assertThat(content.unsupported().about()).isNull();
+        assertThat(content.unsupported().itemKind()).isTrue();
+    }
+
+    @Test
     void shouldOmitAnUnreadableHistoricalVersionWhenReadingContents() {
         var own = create("contents-historical");
         long workspace = own.getWorkspace().getId();

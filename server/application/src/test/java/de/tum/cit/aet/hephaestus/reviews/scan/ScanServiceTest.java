@@ -80,7 +80,7 @@ class ScanServiceTest extends BaseUnitTest {
                 scan,
                 base.reviewDigest(),
                 32,
-                new VersionContent.Unsupported(false, List.of(), null, null, null));
+                new VersionContent.Unsupported(false, false, List.of(), null, null, null));
         when(practices.contents(1, Set.of(32L))).thenReturn(Map.of(32L, pin));
         var review = new ReviewSnapshot(
                 RuntimeReviewTestData.REVIEW,

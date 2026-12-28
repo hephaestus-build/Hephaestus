@@ -46,9 +46,7 @@ class ReviewablePracticesAdapter implements ReviewablePractices {
         var scan = definition.scan();
         var about = definition.about();
         var descriptor = items.descriptorFor(row.itemKind()).orElse(null);
-        var unoffered = descriptor == null
-                ? new UnofferedItemCapabilities(definition.reviewOn().events(), about)
-                : UnofferedItemCapabilities.of(descriptor, definition);
+        var unoffered = descriptor == null ? null : UnofferedItemCapabilities.of(descriptor, definition);
         var events = unoffered == null ? List.<ItemEventName>of() : unoffered.events();
         var unsupportedAbout = unoffered == null ? null : unoffered.about();
         return new VersionContent(
@@ -86,6 +84,7 @@ class ReviewablePracticesAdapter implements ReviewablePractices {
                 row.meaningKey(),
                 new VersionContent.Unsupported(
                         definition.reviewedBy().by() != ReviewedByKind.HEPHAESTUS,
+                        descriptor == null,
                         events.stream().map(ItemEventName::value).toList(),
                         unsupportedAbout == null ? null : unsupportedAbout.name(),
                         unsupportedReads(definition.reads(), row.itemKind().value()),
