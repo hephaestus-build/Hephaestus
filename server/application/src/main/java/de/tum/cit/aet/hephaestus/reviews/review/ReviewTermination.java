@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCancellationRequested;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompletion;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
@@ -80,6 +81,7 @@ public class ReviewTermination {
                 && completion.completedAndSealed()
                 && review.getFeedbackWriting() == null
                 && review.getKind() == ReviewKind.ITEM
+                && review.getOrigin() != ReviewOrigin.BACKFILL
                 && !new ItemKind(review.getItemKind()).isCapturedWork()
                 && memberships.existsByWorkspaceIdAndReviewIdAndStateIn(
                         workspaceId, reviewId, List.of(ReviewItemState.JUDGED)))

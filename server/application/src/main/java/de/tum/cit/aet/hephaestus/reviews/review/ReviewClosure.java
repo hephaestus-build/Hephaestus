@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompleted;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewEnded;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewPracticeStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
@@ -101,6 +102,11 @@ class ReviewClosure {
                         .filter(entry -> entry.getValue() == FeedbackWriting.FAILED)
                         .map(Map.Entry::getKey)
                         .collect(Collectors.toSet());
+        var unavailable = ReviewFeedbackWriting.hasUnavailableModel(review)
+                ? ReviewEnded.FeedbackUnavailable.MODEL_UNAVAILABLE
+                : completedAndSealed && review.getOrigin() == ReviewOrigin.BACKFILL
+                        ? ReviewEnded.FeedbackUnavailable.OBSERVATIONS_ONLY
+                        : null;
         ended.reviewEnded(new ReviewEnded.End(
                 workspace,
                 id,
@@ -114,7 +120,8 @@ class ReviewClosure {
                 people,
                 notMet,
                 notWritten,
-                review.getChecks().path(ReviewFeedbackWriting.WORK_FAILED).asBoolean(false)));
+                review.getChecks().path(ReviewFeedbackWriting.WORK_FAILED).asBoolean(false),
+                unavailable));
     }
 
     /**

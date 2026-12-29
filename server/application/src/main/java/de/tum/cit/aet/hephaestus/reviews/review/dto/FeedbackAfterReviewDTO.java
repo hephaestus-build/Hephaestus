@@ -24,6 +24,7 @@ public record FeedbackAfterReviewDTO(
         NEWER_REVIEW,
         WORK_CHANGED,
         OBSERVATIONS_ONLY,
+        MODEL_UNAVAILABLE,
         WORK_ONLY,
         PERSON_ONLY,
         NOTHING_TO_SAY,

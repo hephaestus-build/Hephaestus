@@ -34,6 +34,7 @@ public interface ReviewEnded {
      * @param notMet the accounts whose results in this review say that a practice was not met
      * @param notWritten the accounts whose feedback could not be written
      * @param workNotWritten whether writing feedback on the work failed
+     * @param feedbackUnavailable why this review did not try to write feedback, if known
      */
     record End(
             long workspaceId,
@@ -46,7 +47,13 @@ public interface ReviewEnded {
             SortedSet<Long> people,
             Set<Long> notMet,
             Set<Long> notWritten,
-            boolean workNotWritten) {}
+            boolean workNotWritten,
+            @Nullable FeedbackUnavailable feedbackUnavailable) {}
+
+    enum FeedbackUnavailable {
+        OBSERVATIONS_ONLY,
+        MODEL_UNAVAILABLE
+    }
 
     /**
      * Why no review started, as everybody who can read the work may learn it. The choice of a person is private, so it
