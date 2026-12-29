@@ -24,7 +24,6 @@ import {
 	DropdownMenuSubTrigger,
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { DotSeparator } from "@/components/ui/separator";
 import {
 	SidebarMenu,
 	SidebarMenuButton,
@@ -230,20 +229,7 @@ export function AccountMenu({
 									<span>Sign out</span>
 								</DropdownMenuItem>
 								<DropdownMenuSeparator />
-								<DropdownMenuGroup aria-label="This server">
-									<div className="flex items-center justify-between gap-2">
-										<div className="flex shrink-0 items-center">
-											<DropdownMenuItem variant="quiet" render={<Link to="/privacy" />}>
-												{PAGE_LABELS.privacy}
-											</DropdownMenuItem>
-											<DotSeparator muted />
-											<DropdownMenuItem variant="quiet" render={<Link to="/imprint" />}>
-												{PAGE_LABELS.imprint}
-											</DropdownMenuItem>
-										</div>
-										<RunningVersion {...running} />
-									</div>
-								</DropdownMenuGroup>
+								<RunningVersion {...running} />
 							</>
 						)}
 					</DropdownMenuContent>

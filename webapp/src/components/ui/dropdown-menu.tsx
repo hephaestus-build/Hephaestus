@@ -141,7 +141,7 @@ function DropdownMenuItem({
 	...props
 }: Omit<Styled<React.ComponentProps<typeof MenuItem>>, "onClick"> & {
 	inset?: boolean;
-	/** `quiet` is for what has to be there and is rarely read, such as legal links. */
+	/** `quiet` is for what has to be there and is rarely read, such as the version. */
 	variant?: "default" | "destructive" | "quiet";
 }) {
 	return (

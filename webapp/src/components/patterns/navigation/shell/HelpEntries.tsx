@@ -25,7 +25,10 @@ export interface HelpEntriesProps {
 	onShowKeyboardShortcuts: () => void;
 }
 
-/** What a person reads to find their way, in the Help menu. Only the main menu has icons, so its entries stand out. */
+/**
+ * What a person reads to find their way, or about this server, in the Help menu. Only the main menu has
+ * icons, so its entries stand out.
+ */
 export function HelpEntries({ isAdmin, getStarted, onShowKeyboardShortcuts }: HelpEntriesProps) {
 	return (
 		<>
@@ -41,6 +44,8 @@ export function HelpEntries({ isAdmin, getStarted, onShowKeyboardShortcuts }: He
 			</DropdownMenuGroup>
 			<DropdownMenuSeparator />
 			<DropdownMenuGroup>
+				<DropdownMenuItem render={<Link to="/privacy" />}>{PAGE_LABELS.privacy}</DropdownMenuItem>
+				<DropdownMenuItem render={<Link to="/imprint" />}>{PAGE_LABELS.imprint}</DropdownMenuItem>
 				<DropdownMenuItem render={<Link to="/accessibility" />}>
 					{PAGE_LABELS.accessibility}
 				</DropdownMenuItem>

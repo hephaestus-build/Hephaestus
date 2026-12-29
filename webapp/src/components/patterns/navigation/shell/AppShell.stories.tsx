@@ -260,10 +260,7 @@ export const AccountMenuOpen = meta.story({
 			menu.getByRole("menuitem", { name: "Instance administration 3 reports waiting" }),
 		).toBeVisible();
 		await expect(menu.getByRole("menuitem", { name: /^Send feedback/u })).toBeVisible();
-		await expect(menu.getByRole("menuitem", { name: "Imprint" })).toHaveAttribute(
-			"href",
-			"/imprint",
-		);
+		await expect(menu.queryByRole("menuitem", { name: "Imprint" })).toBeNull();
 		await expect(menu.getByRole("menuitem", { name: /^Hephaestus 0\.74\.0/u })).toBeVisible();
 	},
 });
@@ -273,6 +270,14 @@ export const HelpOpen = meta.story({
 	play: async ({ canvas }) => {
 		const menu = await openHelp(canvas);
 		await expect(menu.getByRole("menuitem", { name: "Get started 2 of 4" })).toBeVisible();
+		await expect(menu.getByRole("menuitem", { name: "Privacy" })).toHaveAttribute(
+			"href",
+			"/privacy",
+		);
+		await expect(menu.getByRole("menuitem", { name: "Imprint" })).toHaveAttribute(
+			"href",
+			"/imprint",
+		);
 		await expect(menu.getByRole("menuitem", { name: "About Hephaestus" })).toHaveAttribute(
 			"href",
 			"/about",
@@ -329,9 +334,7 @@ export const LongEnvironmentName = meta.story({
 		const menu = await openAccountMenu(canvas);
 		const row = menu.getByRole("menuitem", { name: /Copy version details$/u });
 		await expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth);
-		await expect(row.clientHeight).toBe(
-			menu.getByRole("menuitem", { name: "Imprint" }).clientHeight,
-		);
+		await expect(within(row).getByText("0.74.0-rc.2")).toBeVisible();
 	},
 });
 

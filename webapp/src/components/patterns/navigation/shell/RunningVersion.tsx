@@ -21,11 +21,7 @@ export function RunningVersion({ environmentName, build }: RunningVersionProps) 
 			className="min-w-0"
 			onSelect={() => copyToClipboard(buildText(environmentName, build), "Version details copied")}
 		>
-			{environmentName === undefined ? (
-				<span className="sr-only">Hephaestus</span>
-			) : (
-				<span className="truncate">{environmentName}</span>
-			)}
+			<span className="truncate">{environmentName ?? "Hephaestus"}</span>
 			<span className="shrink-0 tabular-nums">{shortVersion(build, environmentName)}</span>
 			<span className="sr-only">Copy version details</span>
 		</DropdownMenuItem>
