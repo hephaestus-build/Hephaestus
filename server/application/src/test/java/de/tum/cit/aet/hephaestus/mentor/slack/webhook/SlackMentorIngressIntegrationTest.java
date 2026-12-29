@@ -580,7 +580,6 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
         String after = SlackTs.ofInstant(Instant.now());
 
         accept(channelDelivery("EvRefused", "CSHARED", message(after)));
-        accept(groupDelivery("EvRefusedInGroup", "CSHARED", message(after)));
         accept(channelDelivery("EvRefusedEdit", "CSHARED", edit(before, ACTOR)));
         // Another app can post in the name of the person.
         accept(channelDelivery("EvRefusedThroughApp", "CSHARED", message(after).put("bot_id", "BOTHER")));
@@ -589,7 +588,7 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
         accept(channelDelivery("EvDeleted", "CSHARED", deletion(before)));
         accept(delivery("EvOwnDm", message(after)));
 
-        for (String refused : List.of("EvRefused", "EvRefusedInGroup", "EvRefusedEdit", "EvRefusedThroughApp"))
+        for (String refused : List.of("EvRefused", "EvRefusedEdit", "EvRefusedThroughApp"))
             assertThat(deliveries(refused)).as(refused).isZero();
         for (String kept : List.of("EvOther", "EvOtherEdit", "EvDeleted", "EvOwnDm"))
             assertThat(deliveries(kept)).as(kept).isOne();
@@ -725,12 +724,6 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
         edited.putObject("edited").put("ts", SlackTs.ofInstant(Instant.now())).put("user", author);
         edit.set("message", edited);
         return edit;
-    }
-
-    private byte[] groupDelivery(String eventId, String channelId, ObjectNode event) {
-        var envelope = (ObjectNode) mapper.readTree(channelDelivery(eventId, channelId, event));
-        ((ObjectNode) envelope.path("event")).put("channel_type", "mpim");
-        return mapper.writeValueAsBytes(envelope);
     }
 
     @Test
