@@ -2,9 +2,6 @@ package de.tum.cit.aet.hephaestus.agentruns.practice;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
@@ -17,18 +14,10 @@ import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 
 class PracticeScriptContractSyncTest extends BaseUnitTest {
-    private static String contract() throws IOException {
-        for (Path root = Path.of("").toAbsolutePath(); root != null; root = root.getParent()) {
-            Path file = root.resolve("docker/agents/practice-scripts/lib/core/contract.ts");
-            if (Files.isRegularFile(file)) return Files.readString(file);
-        }
-        throw new IOException("The practice script core contract was not found");
-    }
-
-    private static List<String> values(String contract, String name) {
-        var array = Pattern.compile("\\b" + name + "\\s*=\\s*\\[([^]]*)]", Pattern.DOTALL)
-                .matcher(contract);
-        if (!array.find()) throw new IllegalArgumentException("The core contract has no array named " + name);
+    private static List<String> values(String file, String name) throws IOException {
+        var array = Pattern.compile("export const " + name + "\\s*=\\s*\\[([^]]*)]", Pattern.DOTALL)
+                .matcher(Files.readString(library(file)));
+        assertThat(array.find()).as("%s in %s", name, file).isTrue();
         return Pattern.compile("\"([^\"]+)\"")
                 .matcher(array.group(1))
                 .results()
@@ -36,30 +25,21 @@ class PracticeScriptContractSyncTest extends BaseUnitTest {
                 .toList();
     }
 
-    @Test
-    void shouldUseTheSameClosedOutcomesSeveritiesOriginsAndRoles() throws IOException {
-        var source = contract();
-        assertThat(values(source, "OUTCOMES"))
-                .containsExactlyElementsOf(
-                        Arrays.stream(ResultOutcome.values()).map(Enum::name).toList());
-        assertThat(values(source, "SEVERITIES"))
-                .containsExactlyElementsOf(
-                        Arrays.stream(Severity.values()).map(Enum::name).toList());
-        // A script sees a trial as the requested review that it runs as, so the script contract has no TRIAL.
-        assertThat(values(source, "ORIGINS"))
-                .containsExactlyElementsOf(Arrays.stream(ReviewOrigin.values())
-                        .filter(origin -> origin != ReviewOrigin.TRIAL)
-                        .map(Enum::name)
-                        .toList());
-        assertThat(values(source, "ABOUT_ROLES"))
-                .containsExactlyElementsOf(
-                        Arrays.stream(AboutRole.values()).map(Enum::name).toList());
+    private static Path library(String file) throws IOException {
+        for (Path root = Path.of("").toAbsolutePath(); root != null; root = root.getParent()) {
+            Path found = root.resolve("docker/agents/practice-scripts/lib").resolve(file);
+            if (Files.isRegularFile(found)) return found;
+        }
+        throw new IOException("The workflow library has no " + file);
     }
 
     @Test
-    void shouldUseTheSameContractVersionAndPracticeSlug() throws IOException {
-        var source = contract();
-        assertThat(source).contains("CONTRACT_VERSION = 3");
-        assertThat(source).contains("PRACTICE_SLUG = /^" + SandboxLayout.PRACTICE_SLUG.pattern() + "$/u");
+    void shouldUseTheSameSeveritiesAndRolesAsTheServer() throws IOException {
+        assertThat(values("result.ts", "SEVERITIES"))
+                .containsExactlyElementsOf(
+                        Arrays.stream(Severity.values()).map(Enum::name).toList());
+        assertThat(values("workflow.ts", "ROLES"))
+                .containsExactlyElementsOf(
+                        Arrays.stream(AboutRole.values()).map(Enum::name).toList());
     }
 }

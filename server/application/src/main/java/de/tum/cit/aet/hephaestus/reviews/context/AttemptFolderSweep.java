@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.context;
 
-import static de.tum.cit.aet.hephaestus.reviews.context.AttemptTranscripts.TRACE_RECORD;
-import static de.tum.cit.aet.hephaestus.reviews.context.AttemptTranscripts.TRACE_SUFFIX;
 import static de.tum.cit.aet.hephaestus.reviews.context.EvidenceFolders.delete;
 import static de.tum.cit.aet.hephaestus.reviews.context.EvidenceFolders.directory;
 import static de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles.TRACE_RETENTION;
@@ -39,6 +37,8 @@ import tools.jackson.databind.json.JsonMapper;
 final class AttemptFolderSweep {
     private static final Logger log = LoggerFactory.getLogger(AttemptFolderSweep.class);
 
+    private static final String TRACE_SUFFIX = ".trace";
+    private static final String TRACE_RECORD = "record.json";
     private static final JsonMapper TRACE_RECORDS = new JsonMapper();
 
     private final FabricLayout layout;

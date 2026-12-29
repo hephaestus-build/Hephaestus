@@ -15,7 +15,7 @@ import { isPartialDelivery } from "@/components/practice-vocabulary/own-delivery
 import { hasText } from "@/lib/text";
 import { mockPracticeDefinitionOptions } from "@/mocks/fixtures/practice";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
-import { reviewCoverageHandler, reviewStepsHandler } from "@/mocks/handlers";
+import { reviewCoverageHandler, reviewCallsHandler } from "@/mocks/handlers";
 
 import {
 	busyReviewQueue,
@@ -488,7 +488,7 @@ function reviewDetailHandlers() {
 			HttpResponse.json(reviewDetail(String(params.reviewId))),
 		),
 		reviewCoverageHandler,
-		reviewStepsHandler,
+		reviewCallsHandler,
 		// A test that serves a review of its own gets a trace without observations for it.
 		http.get("*/workspaces/:workspaceSlug/practices/reviews/:reviewId/trace", ({ params }) => {
 			const id = String(params.reviewId);

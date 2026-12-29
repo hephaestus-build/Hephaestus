@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
+import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
@@ -490,10 +491,14 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(true);
     }
 
-    /** ADR 0125: the queue shows the waiting work, never whose work it is. */
     @Test
-    void shouldNameNoDeveloperInTheQueue() {
-        var review = data.queuedReviewOfOnePerson(scenario, scenarioAccountId);
+    void shouldNameTheAuthorOnceAndOmitTheAssigneeOfAWithheldPracticeInTheQueue() {
+        var work = data.onOtherWork(scenario, new ItemKind("chat.thread"), 10L);
+        var review = data.queuedReviewOfOnePerson(work, scenarioAccountId);
+        data.withheldAtCreation(work, review);
+        long ws = review.getWorkspaceId();
+        long assignee = Objects.requireNonNull(data.member(ws).getId());
+        data.freeze(ws, review.getId(), assignee, AboutRole.ASSIGNEE);
 
         get("/practices/reviews/queue")
                 .expectStatus()
@@ -501,8 +506,10 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
                 .expectBody()
                 .jsonPath("$.head[0].reviewId")
                 .isEqualTo(review.getId().toString())
-                .jsonPath("$.head[0].person")
-                .doesNotExist();
+                .jsonPath("$.head[0].people.length()")
+                .isEqualTo(1)
+                .jsonPath("$.head[0].people[0].accountId")
+                .isEqualTo(Long.toString(scenarioAccountId));
     }
 
     @Test

@@ -14,7 +14,7 @@ reads:
   contract: 3.0.0
   sources:
     - source: scm.pull-request.core
-      need: REQUIRED
+      need: COMPLETE
     - source: scm.pull-request.diff
       need: COMPLETE
     - source: scm.repository.tree
@@ -45,7 +45,7 @@ guidance:
   goingWell: Tracked files follow the repository generation policy
   visualAlt: Committed files that include src/cart.ts and dist/cart.min.js are machine noise. When the committed files are src/cart.ts and .gitignore, which ignores dist/, they are source only.
 ---
-Review the selected code at its pinned commit. On an ITEM review, use the captured change to prove which occurrences it introduces or materially changes. In a SCAN, read every relevant occurrence in the assigned file and use state basis. Context files support this judgment; they are not additional assigned files. Script leads are starting points, never conclusions. A sampled lead list does not narrow the standard. MET requires complete relevant reads and, in a scan, a complete read receipt for the assigned file. Do not claim to have compiled or executed code.
+Review the selected code at its pinned commit. On an ITEM review, use the captured change to prove which occurrences it introduces or materially changes. In a scan, read the whole assigned file and assess every relevant occurrence. Use context files to check the assigned file. Do not claim to have compiled or executed code.
 
 ## On a change
 Judge only the occurrences introduced or materially changed by this change. Prove introduced, worsened, or an event duty from captured evidence before returning a problem.
@@ -67,12 +67,12 @@ This is a gate for a review of a change. It applies to every change that adds or
 Judge the files this change adds or changes against the repository's captured tracking and regeneration policy. Prove introduced, worsened, or an event duty from captured evidence before returning a problem.
 
 ## In a scan
-Judge whether this tracked file belongs in the repository under its captured policy. A generated file can belong there. Present state alone cannot prove that somebody hand-edited generated output. Use state basis and a witness in this assigned file at the pinned commit. Read the full file and relevant permitted context. If a required read fails, withhold the result.
+Judge whether this tracked file belongs in the repository under its captured policy. A generated file can belong there. Present state alone cannot prove that somebody hand-edited generated output. Cite the assigned file at the pinned commit. Read the full file and relevant permitted context. If a required read fails, withhold the result.
 
 ## Sources
-1. The file spread (`work/change/files.json`) and the per-file headers of the diff (`work/change/diff.patch`): the paths. They establish which paths changed and where they sit — the primary evidence. A path never establishes compile, build or runtime behaviour.
-2. The patch body (`work/change/diff.patch`): open it only to confirm a flagged path is machine-emitted when the path alone is ambiguous — a "DO NOT EDIT", "@generated" or "auto-generated" banner, a minified single line. The evidence is the path plus that confirming line, never a line-by-line review of the file's contents.
-3. The checkout (`<repositoryRoot>`): the ignore rules, the documented generation workflow, and whether a file is tracked and which source drives it. It establishes whether tracking a generated file is intended. It never establishes manual editing or stale generation from an unchanged source file alone.
+1. The file spread and the per-file headers of the diff: the paths. They establish which paths changed and where they sit — the primary evidence. A path never establishes compile, build or runtime behaviour.
+2. The patch body: open it only to confirm a flagged path is machine-emitted when the path alone is ambiguous — a "DO NOT EDIT", "@generated" or "auto-generated" banner, a minified single line. The evidence is the path plus that confirming line, never a line-by-line review of the file's contents.
+3. The checkout: the ignore rules, the documented generation workflow, and whether a file is tracked and which source drives it. It establishes whether tracking a generated file is intended. It never establishes manual editing or stale generation from an unchanged source file alone.
 If the policy or source evidence a flag needs was not acquired, report a collection gap and record no result.
 
 ## Judge
@@ -86,7 +86,7 @@ One result per practice per review, covering every flagged path.
 NOT_MET only; never above MAJOR on this practice alone — a practice to grow, not a merge gate. MINOR, the usual band: a lone stray file. MAJOR: a committed build-output directory, several leaked files, or a hand-edited generated file that should have been regenerated. Identical situations land identically.
 
 ## Grounding
-Every NOT_MET names each offending path verbatim and, for a generated-file flag, quotes the confirming banner or names the tracked file and its driving source. If you cannot name an offending path there is nothing to flag; do not invent one. Cite a line of the flagged file from `work/change/diff.patch` (`scm.pull-request.diff`, the pinned `context/change.json`): `work/change/files.json` is derived here and is not citable; a flagged file the diff shows without numbered lines (binary, or renamed without edits) is cited through the `path` line of its entry in `context/commits.json`. For MET evidence.search records the boundary and the citations quote it: `changed_files` in `context/metadata.json` (`scm.pull-request.core`) and the paths you walked, listed in the rationale. Describe the observable fact ("this path is machine-emitted") and the next step (ignore it and drop it, or regenerate from source). Never assert compile, build or runtime behaviour from a path; never impute intent or character.
+Every NOT_MET names each offending path verbatim and, for a generated-file flag, quotes the confirming banner or names the tracked file and its driving source. If you cannot name an offending path there is nothing to flag; do not invent one. Cite a line of the flagged file from the diff. If the diff shows no lines for that path, cite the path in the commit record. For MET, cite the recorded file count and name the paths you checked. Describe the observable fact ("this path is machine-emitted") and the next step (ignore it and drop it, or regenerate from source). Never assert compile, build or runtime behaviour from a path; never impute intent or character.
 
 ## Defer
 Whether a dependency change was deliberate or justified belongs to `changes-dependencies-deliberately`; a lockfile moving in step with its manifest is its concern. Do not infer that a lockfile was hand-edited merely because its manifest did not change — an intentional resolution refresh may update a lockfile alone. Here only: does the diff carry machine output that should not be tracked?

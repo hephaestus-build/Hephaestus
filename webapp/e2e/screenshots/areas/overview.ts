@@ -13,6 +13,7 @@ import {
 import type {
 	OffsetPageDtoReviewFeedback,
 	OffsetPageDtoReviewSummary,
+	ReviewCalls,
 	ReviewDetail,
 	ReviewFileCoverage,
 	ReviewFeedback,
@@ -24,7 +25,6 @@ import type {
 	ReviewQueue,
 	ReviewResult,
 	ReviewResultCounts,
-	ReviewSteps,
 	ReviewSummary,
 	ReviewTrace,
 	ReviewTiming,
@@ -184,7 +184,7 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 	function reviewDetail(review: Wire<ReviewSummary>): Wire<ReviewDetail> {
 		const observations = observationsByReview.get(review.id) ?? [];
 		const planned = observations.map(({ practiceName, practiceSlug, outcome }) => ({
-			itemCounts: { listed: 1, notReviewed: 0, reused: 0, reviewed: 1, withheld: 0 },
+			itemCounts: { listed: 1, notReviewed: 0, reviewed: 1, withheld: 0 },
 			level: "ITEM" as const,
 			number: null,
 			practiceName,
@@ -1141,13 +1141,14 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 				} satisfies ReviewFileCoverage),
 			),
 		),
-		http.get(`${list}/:reviewId/steps`, ({ params }) =>
+		http.get(`${list}/:reviewId/calls`, ({ params }) =>
 			answerReview(params.reviewId, (review) =>
 				HttpResponse.json({
 					reviewId: review.id,
 					contentState: review.contentState,
-					steps: [],
-				} satisfies ReviewSteps),
+					calls: [],
+					workflows: [],
+				} satisfies ReviewCalls),
 			),
 		),
 		http.get(`${list}/:reviewId/trace`, ({ params }) =>

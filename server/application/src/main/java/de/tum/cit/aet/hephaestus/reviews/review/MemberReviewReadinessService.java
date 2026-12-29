@@ -11,9 +11,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
-import de.tum.cit.aet.hephaestus.workspaces.spi.MemberAiReadiness;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipReviewSelection;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAiRefusal;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries.ReviewWorkspace;
 import java.util.List;
@@ -42,7 +40,7 @@ public class MemberReviewReadinessService {
     private final ReviewGate gate;
     private final PracticeReviewCoverageService coverage;
     private final MembershipReviewSelection selection;
-    private final MemberAiReadiness ai;
+    private final MemberReviewAiReadiness ai;
     private final ReviewPracticeQueries practices;
     private final ItemDescriptorRegistry items;
 

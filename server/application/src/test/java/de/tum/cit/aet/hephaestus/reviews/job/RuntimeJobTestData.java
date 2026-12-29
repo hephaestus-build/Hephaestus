@@ -238,7 +238,7 @@ public final class RuntimeJobTestData {
                     mapper.writeValueAsString(new ReviewMethod(1, digest, slots)));
             jdbc.update(
                     "INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_kind,item_path,item_version,detail)"
-                            + " SELECT ?,workspace_id,?,id,kind,path,'test:1','{\"developerId\":null}' FROM item"
+                            + " SELECT ?,workspace_id,?,id,kind,path,'test:1',NULL FROM item"
                             + " WHERE id=? AND workspace_id=?",
                     job.getReviewId(),
                     practice.getId(),

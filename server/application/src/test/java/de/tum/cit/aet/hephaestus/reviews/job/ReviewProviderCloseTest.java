@@ -20,7 +20,6 @@ import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewProperties;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewEngines;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
@@ -74,8 +73,7 @@ class ReviewProviderCloseTest {
                 events,
                 mock(ReviewJobLifecycleService.class),
                 mock(ReviewPermission.class));
-        var continuation = new ReviewCompositionContinuation(
-                bases, mock(JobEvidenceFiles.class), receipts, mapper, mock(ReviewAssignmentStore.class));
+        var continuation = new ReviewCompositionContinuation(bases, mock(JobEvidenceFiles.class), receipts, mapper);
         var release = new CompositionInputsRelease(jobs, continuation);
         doAnswer(call -> {
                     release.ended(call.getArgument(0));

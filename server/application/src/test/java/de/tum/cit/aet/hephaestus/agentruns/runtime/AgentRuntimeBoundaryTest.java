@@ -23,7 +23,6 @@ class AgentRuntimeBoundaryTest extends HephaestusArchitectureTest {
     private static final String CONTEXT = "de.tum.cit.aet.hephaestus.agentruns.context..";
     private static final String PRACTICE = "de.tum.cit.aet.hephaestus.agentruns.practice..";
     private static final String CONVERSATION = "de.tum.cit.aet.hephaestus.agentruns.conversation..";
-    private static final String TASK = "..agentruns.task..";
 
     @Nested
     class RuntimeBoundary {
@@ -39,23 +38,6 @@ class AgentRuntimeBoundaryTest extends HephaestusArchitectureTest {
                     .resideInAnyPackage(PRACTICE, CONVERSATION)
                     .because("agentruns.runtime is the shared Pi kernel reused by both domains — it must stay"
                             + " role-agnostic");
-            rule.check(classes);
-        }
-    }
-
-    @Nested
-    class TaskBoundary {
-
-        @Test
-        @DisplayName("agentruns.task must not depend on agentruns.practice or agentruns.conversation")
-        void taskIndependentOfDomains() {
-            ArchRule rule = noClasses()
-                    .that()
-                    .resideInAPackage(TASK)
-                    .should()
-                    .dependOnClassesThat()
-                    .resideInAnyPackage(PRACTICE, CONVERSATION)
-                    .because("Task envelope types are wire-format primitives; they must not pull in domain handlers");
             rule.check(classes);
         }
     }

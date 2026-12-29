@@ -1635,7 +1635,7 @@ Any other pull request builds no image. The merge group builds every changed ima
 | CI config                  | one filter per leg naming its own workflow files and actions. Any `.github/workflows/**` or `.github/actions/**` change runs Actionlint and Zizmor                                                                                                                                                                                                                                                                                |
 
 `docker/agents/**` is in both the tooling and the agent-image filters: `test:agents` and
-`typecheck:agents` cover the practice script tree, and the same tree builds the agent image.
+`typecheck:agents` cover the practice workflow tree, and the same tree builds the agent image.
 `test:agents` also covers the agent runtime, so its resources select the tooling filter.
 
 ## Docker layer caching
@@ -2757,17 +2757,17 @@ vp run verification:extension-build  # Production zip, then its manifest check
 vp run format:java:check     # Check formatting
 vp run test:server:unit      # Unit tests
 
-# Agent runtime (Node) — the Pi runner and the practice scripts
-vp run test:agents           # Runner + practice script specs
+# Agent runtime (Node) — the Pi runner and the practice workflows
+vp run test:agents           # Runner + workflow specs
 vp run check:agents           # Format check, oxlint, both typechecks, release-image inventory, scripts/*.test.ts
 vp run fix:agents            # check:agents, applying every safe fix
-vp run typecheck:agents      # Agent + practice script TypeScript
+vp run typecheck:agents      # Agent + workflow TypeScript
 ```
 
 | Issue                                                     | Solution                                       |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Formatting errors                                         | Run `vp run format`, or `vp run format:java` for Java outside your change |
-| Lint errors (agent runtime, practice scripts, `scripts/`) | Run `vp run fix:agents`, then fix what remains |
+| Lint errors (agent runtime, practice workflows, `scripts/`) | Run `vp run fix:agents`, then fix what remains |
 | TypeScript errors                                         | Run `vp run typecheck` to see details          |
 | OpenAPI, configuration reference or ERD out of sync       | See [Generated file drift](#generated-file-drift) |
 | Breaking API change                                       | See [API compatibility](#api-compatibility)    |

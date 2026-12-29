@@ -3,13 +3,13 @@
  */
 import { fork } from "node:child_process";
 import { existsSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
-import type { AbortReason, HostMessage } from "./ipc.ts";
-import { UnratedError } from "./practice-script.ts";
+import type { HostMessage } from "./ipc.ts";
 
-const CHILD_HEAP_MB = 256;
+const CHILD_HEAP_MB = 512;
 /** Time reserved to settle a program and its requests. */
 export const RETURN_MS = 5000;
 const STOP_STEP_MS = 1000;
@@ -30,6 +30,8 @@ export interface ProgramStart {
 /** A program's process. It may run on another side of a trust boundary, so what it says is untrusted. */
 export interface ProgramProcess {
 	readonly connected: boolean;
+	/** Available on the Linux sandbox host. */
+	residentBytes: () => Promise<number | null>;
 	send: (message: HostMessage) => void;
 	disconnect: () => void;
 	kill: (signal?: "SIGTERM" | "SIGKILL") => void;
@@ -68,6 +70,19 @@ export function forkedProgram(start: ProgramStart): ProgramProcess {
 	return {
 		get connected() {
 			return child.connected;
+		},
+		residentBytes: async () => {
+			if (process.platform !== "linux" || child.pid === undefined || child.exitCode !== null) {
+				return null;
+			}
+			try {
+				const status = await readFile(`/proc/${child.pid}/status`, "utf8");
+				const kilobytes = /^VmRSS:\s+(?<kb>\d+) kB$/mu.exec(status)?.groups?.kb;
+				return kilobytes === undefined ? null : Number(kilobytes) * 1024;
+			} catch {
+				// The process can exit between the check and the read.
+				return null;
+			}
 		},
 		send: (message) => {
 			child.send(message);
@@ -201,20 +216,4 @@ export function readableRoots(inputs: readonly string[]): string[] {
 	return [install, ...dependencies, ...inputs]
 		.filter((dir) => dir !== "")
 		.map((dir) => path.resolve(dir));
-}
-
-export function abortReasonOf(signal: AbortSignal): AbortReason {
-	const reason: unknown = signal.reason;
-	return reason instanceof UnratedError &&
-		(reason.reason === "budget" || reason.reason === "cancelled")
-		? reason.reason
-		: "deadline";
-}
-
-/** Why a run that `signal` ended has no result. A program never hears `unavailable`: its abort stays a deadline. */
-export function stopReasonOf(signal: AbortSignal) {
-	const reason: unknown = signal.reason;
-	return reason instanceof UnratedError && reason.reason === "unavailable"
-		? "unavailable"
-		: abortReasonOf(signal);
 }
