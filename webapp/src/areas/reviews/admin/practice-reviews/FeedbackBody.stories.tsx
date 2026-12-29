@@ -183,9 +183,7 @@ export const UntrustedMarkdown = meta.story({
 export const HiddenSource = meta.story({
 	args: { feedback: { body, destination: "ON_WORK", textHidden: true } },
 	play: async ({ canvas }) => {
-		canvas.getByText(
-			"Feedback text is hidden because access to its sources could not be verified.",
-		);
+		canvas.getByText("Feedback text is hidden because access to its sources couldn’t be verified.");
 		await expect(canvas.queryByText("What worked")).toBeNull();
 		await expect(canvas.queryByText(/No feedback text is recorded/u)).toBeNull();
 	},

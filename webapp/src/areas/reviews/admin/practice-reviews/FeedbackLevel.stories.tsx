@@ -1,4 +1,4 @@
-import { expect, fn, screen, within } from "storybook/test";
+import { expect, fn, screen, userEvent as interactions, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 
 import type { FeedbackBasis, ReviewFeedbackDetail } from "@/api/types.gen";
@@ -8,11 +8,6 @@ import { withPageBehind } from "@/stories/decorators";
 import { InLevelStack } from "@/stories/level-stack";
 import { settledDrawerPanel } from "@/stories/overlay";
 import { expectNoPanelOverflow } from "@/stories/reflow";
-import {
-	expectSectionHeadings,
-	expectSectionLines,
-	expectSectionsFold,
-} from "@/stories/section-lines";
 import { hoursBefore } from "@/stories/story-clock";
 import { expectGenuinelyDisabled } from "@/test/controls";
 import { levelsOpenedBy } from "@/test/detail-stack";
@@ -46,6 +41,7 @@ import {
 import { forgetLevelFolds } from "./level-folds";
 import { SHEET_SECTIONS } from "./RecordSheet";
 import { resultSummary } from "./result-words";
+import { ResultEvidence } from "./ResultEvidence";
 import { developerLabel } from "./review-format";
 import { feedbackLevel } from "./review-levels";
 
@@ -109,7 +105,11 @@ function titleOf(feedback: ReviewFeedbackDetail): string {
 		: `For ${developerLabel(feedback.person)} · ${where}`;
 }
 
-function history(panel: HTMLElement) {
+async function history(panel: HTMLElement) {
+	const trigger = within(panel).getByRole("button", { name: SHEET_SECTIONS.state });
+	if (trigger.getAttribute("aria-expanded") !== "true") {
+		await interactions.click(trigger);
+	}
 	return within(within(panel).getByRole("list", { name: "History" }));
 }
 
@@ -122,29 +122,25 @@ export const Withheld = meta.story({
 		await expect(heading).toHaveTextContent(titleOf(reviewFeedbackDetail));
 		await expect(heading).not.toHaveTextContent(/public response/u);
 		await expectHeaderChip(panelElement, "Withheld");
-		const sections = [
-			SHEET_SECTIONS.what,
-			SHEET_SECTIONS.state,
-			"What it says",
-			"Checks",
-			SHEET_SECTIONS.technical,
-		];
+		const sections = ["Based on", "What it says"];
+		await expect(panel.getByRole("button", { name: SHEET_SECTIONS.state })).toHaveAttribute(
+			"aria-expanded",
+			"false",
+		);
 		await expect(
 			panel
 				.getAllByRole("heading", { level: 3 })
 				.map((sectionHeading) => sectionHeading.textContent)
 				.filter((text) => sections.includes(text)),
 		).toStrictEqual(sections);
-		// A sheet links its own relatives only: the results and problems the feedback rests on. A
-		// reference with nowhere to go has no address.
+
 		for (const link of panel.queryAllByRole("link")) {
 			await expect(String(link.getAttribute("href"))).toMatch(
-				/^(?:https:\/\/|null$)|\?detail=(?:result|problem):[^&]+$/u,
+				/^(?:https:\/\/|null$)|\?detail=(?:review|practice|result|problem):[^&]+$/u,
 			);
 		}
-		history(panelElement).getByText(
-			"Found while reviewing past work, which is measured but never sent.",
-		);
+		const historyList = await history(panelElement);
+		historyList.getByText("Found while reviewing past work, which is measured but never sent.");
 	},
 });
 
@@ -154,37 +150,39 @@ export const OnThePracticePage = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		await expect(await panel.findByText(PRACTICE_PAGE_TEXT)).toBeVisible();
-		panel.getByText("Card on their practice pages");
+		panel.getByText("Card in Hephaestus");
 		await expect(panel.getByRole("heading", { level: 2 })).toHaveTextContent(
 			titleOf(practicePageCard),
 		);
 	},
 });
 
-/** The level's default: delivered feedback, with its sections parted, at one size, and foldable. */
+/** The story stays visible while delivery history opens from the keyboard. */
 export const Delivered = meta.story({
 	args: { feedback: ready(deliveredFeedbackDetail) },
 	play: async ({ userEvent }) => {
 		const panelElement = await settledDrawerPanel();
 		const panel = within(panelElement);
-		// What it is, State and history, What it says, Based on, Checks, Technical.
-		await expectSectionLines(panelElement, 5);
-		await expectSectionHeadings(panelElement);
-		await expectSectionsFold(panelElement, userEvent);
+
+		const trigger = panel.getByRole("button", { name: SHEET_SECTIONS.state });
+		await expect(trigger).toHaveAttribute("aria-expanded", "false");
+		trigger.focus();
+		await userEvent.keyboard("{Enter}");
+		await expect(trigger).toHaveAttribute("aria-expanded", "true");
 		await expectHeaderChip(panelElement, "Delivered");
 		// The section is called "Checks", so the box under it says no title of its own, and its steps
 		// sit one level below the section.
 		const checks = within(panel.getByRole("region", { name: "Checks" }));
 		await expect(checks.queryByRole("heading", { name: "Feedback checks" })).toBeNull();
 		await expect(checks.getAllByRole("heading", { level: 4 }).length).toBeGreaterThan(0);
-		const events = history(panelElement);
+		const events = await history(panelElement);
 		events.getByText("Summary posted");
 		await expect(events.getByRole("link", { name: /Open the comment/u })).toHaveAttribute(
 			"href",
 			expect.stringContaining("#issuecomment-"),
 		);
 		await expect(events.queryByText("Done")).toBeNull();
-		// The developer's answer and rating stay theirs.
+		// The answer appears separately from delivery events.
 		await expect(events.queryByText("Answered")).toBeNull();
 		await expect(events.queryByText("Addressed")).toBeNull();
 		await expect(events.queryByText("Helpful")).toBeNull();
@@ -237,7 +235,7 @@ export const PartialPackage = meta.story({
 		await expect(panelElement.querySelector("[data-sheet-status]")).toHaveTextContent(
 			/1 posted · 2 failed/u,
 		);
-		const events = history(panelElement);
+		const events = await history(panelElement);
 		events.getByText("Summary posted");
 		await expect(events.getAllByText("Line note failed")).toHaveLength(2);
 		events.getByText("ReviewQueryService.java:116–119");
@@ -255,7 +253,7 @@ export const UncertainWrite = meta.story({
 	play: async () => {
 		const panelElement = await settledDrawerPanel();
 		await expectHeaderChip(panelElement, "Ready to send");
-		const events = history(panelElement);
+		const events = await history(panelElement);
 		events.getByText("Not confirmed");
 		events.getByText("Read the work for the unconfirmed comment · 1 attempt");
 		events.getByText("This check posts nothing.");
@@ -276,7 +274,7 @@ export const CommentNotFound = meta.story({
 		const panel = within(panelElement);
 		panel.getByText(/did not find it there\. It does not count as delivered/u);
 		await expect(panel.queryByRole("button", { name: "Check delivery" })).toBeNull();
-		const events = history(panelElement);
+		const events = await history(panelElement);
 		events.getByText("Summary not found");
 		events.getByText(/A person may have removed it, so Hephaestus does not post it again/u);
 		await expect(events.queryByText(/failed before any text appeared/u)).toBeNull();
@@ -288,7 +286,7 @@ export const DeliveryFailed = meta.story({
 	play: async () => {
 		const panelElement = await settledDrawerPanel();
 		await expectHeaderChip(panelElement, "Failed to deliver");
-		const events = history(panelElement);
+		const events = await history(panelElement);
 		events.getByText("Stopped trying");
 		events.getByText("Summary failed");
 		events.getByText("Post the copies · 5 attempts");
@@ -327,7 +325,7 @@ function withheldAfterChange(
 export const WithheldAfterTheWorkChanged = meta.story({
 	args: { feedback: withheldAfterChange("WORK_CHANGED") },
 	play: async () => {
-		const events = history(await settledDrawerPanel());
+		const events = await history(await settledDrawerPanel());
 		await expect(
 			events.getAllByText("The work changed before Hephaestus could send this feedback."),
 		).toHaveLength(1);
@@ -338,7 +336,7 @@ export const WithheldAfterTheWorkChanged = meta.story({
 export const WithheldAfterThePracticeChanged = meta.story({
 	args: { feedback: withheldAfterChange("PRACTICE_CHANGED") },
 	play: async () => {
-		const events = history(await settledDrawerPanel());
+		const events = await history(await settledDrawerPanel());
 		await expect(
 			events.getAllByText("The practice changed before Hephaestus could send this feedback."),
 		).toHaveLength(1);
@@ -349,7 +347,7 @@ export const WithheldAfterThePracticeChanged = meta.story({
 export const WithheldAfterBothChanged = meta.story({
 	args: { feedback: withheldAfterChange("WORK_AND_PRACTICE_CHANGED") },
 	play: async () => {
-		const events = history(await settledDrawerPanel());
+		const events = await history(await settledDrawerPanel());
 		await expect(
 			events.getAllByText(
 				"Both the work and the practice changed before Hephaestus could send this feedback.",
@@ -362,7 +360,7 @@ export const WithheldAfterBothChanged = meta.story({
 export const WithheldWithoutASpecificChange = meta.story({
 	args: { feedback: withheldAfterChange("REVIEWED_VERSION_CHANGED") },
 	play: async () => {
-		const events = history(await settledDrawerPanel());
+		const events = await history(await settledDrawerPanel());
 		await expect(
 			events.getAllByText(
 				"Hephaestus could not confirm that the result still applied, so it did not send this feedback.",
@@ -423,7 +421,7 @@ export const Withdrawn = meta.story({
 		panel.getByText(/It is off the developer’s practice pages/u);
 		await expect(panel.queryByRole("alert")).toBeNull();
 		await expect(panel.queryByRole("button", { name: /Restore|withdrawal/u })).toBeNull();
-		const events = history(panelElement);
+		const events = await history(panelElement);
 		events.getByText("Withdrawn");
 		events.getByText("by Grace Hopper");
 		events.getByText(/Already covered elsewhere/u);
@@ -442,7 +440,7 @@ export const Restored = meta.story({
 	},
 	play: async () => {
 		const panelElement = await settledDrawerPanel();
-		const events = history(panelElement);
+		const events = await history(panelElement);
 		events.getByText("Withdrawn");
 		events.getByText("Restored");
 		events.getByText(/The observation stands after all/u);
@@ -472,7 +470,7 @@ export const WithdrawalNotConfirmed = meta.story({
 		panel.getByText(
 			/2 copies may still be on the work\. At least one removal is unconfirmed\. Check each copy above for details\./u,
 		);
-		const events = history(panelElement);
+		const events = await history(panelElement);
 		events.getByText("Retraction incomplete");
 		await expect(events.queryByText("Retracted")).toBeNull();
 		await expect(events.getAllByText("Provider correction is not confirmed.")).toHaveLength(2);
@@ -505,7 +503,7 @@ export const WithdrawalStoppedByAnotherAccount = meta.story({
 		panel.getByText(
 			"It is withdrawn, but 2 copies may still be on the work. Another account than the one Hephaestus uses now wrote them, so Hephaestus could not remove them. Someone who can delete other people’s comments there can remove them. Or connect the earlier account again and select Retry removal. The observations behind it are unchanged.",
 		);
-		const events = history(panelElement);
+		const events = await history(panelElement);
 		events.getByText("Retraction incomplete");
 		await expect(
 			events.getAllByText(
@@ -587,7 +585,8 @@ export const DeliveryUnknownOnWork = meta.story({
 		await expectHeaderChip(panelElement, "Delivery unconfirmed");
 		panel.getByText(UNKNOWN_ON_WORK_NOW);
 		await expect(panel.queryByText(/conversation linked/iu)).toBeNull();
-		history(panelElement).getByText("Summary writing");
+		const historyList = await history(panelElement);
+		historyList.getByText("Summary writing");
 		await expect(panel.queryByRole("button", { name: "Retry removal" })).toBeNull();
 		await userEvent.click(panel.getByRole("button", { name: "Check delivery" }));
 		await expect(args.onCheckDelivery).toHaveBeenCalledOnce();
@@ -651,7 +650,7 @@ export const Loading = meta.story({
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.getByRole("heading", { level: 2 })).toHaveAccessibleName("Loading feedback");
 		panel.getByRole("button", { name: "Practice reviews" });
-		await expect(panel.queryByText("We could not load this feedback")).not.toBeInTheDocument();
+		await expect(panel.queryByText("Couldn’t load this feedback")).not.toBeInTheDocument();
 	},
 });
 
@@ -666,7 +665,7 @@ export const LoadFailed = meta.story({
 	},
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		await expect(panel.getByText("We could not load this feedback")).toBeVisible();
+		await expect(panel.getByText("Couldn’t load this feedback")).toBeVisible();
 		// With no record to name it, the level is named for what it is.
 		await expect(screen.getByRole("dialog")).toHaveAccessibleName("Feedback");
 		await expect(panel.getByRole("button", { name: "Retry" })).toBeEnabled();
@@ -685,7 +684,7 @@ export const HiddenSource = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		panel.getByRole("heading", { level: 2, name: titleOf(partialPackageFeedbackDetail) });
-		panel.getByText("Feedback text is hidden because access to its sources could not be verified.");
+		panel.getByText("Feedback text is hidden because access to its sources couldn’t be verified.");
 		await expect(panel.queryByText(/No feedback text is recorded/u)).toBeNull();
 	},
 });
@@ -704,8 +703,11 @@ const SECOND_PROBLEM_ID = "dddddddd-0000-4000-8000-000000000002";
 const OTHER_PROBLEM_ID = "dddddddd-0000-4000-8000-000000000003";
 
 /** The feedback, resting on each basis in the order given. */
-function restingOn(basis: Omit<FeedbackBasis, "ordinal">[]): ReviewFeedbackDetail {
-	return { ...reviewFeedbackDetail, basis: basis.map((entry, ordinal) => ({ ...entry, ordinal })) };
+function restingOn(basis: Omit<FeedbackBasis, "ordinal" | "later">[]): ReviewFeedbackDetail {
+	return {
+		...reviewFeedbackDetail,
+		basis: basis.map((entry, ordinal) => ({ ...entry, ordinal, later: null })),
+	};
 }
 
 function basisEntries(panel: HTMLElement): HTMLElement[] {
@@ -746,6 +748,7 @@ export const BasedOnAResultAndOneOfItsProblems = meta.story({
 			),
 		).toEqual([`problem:${PROBLEM_ID}`]);
 		const panel = within(panelElement);
+		await history(panelElement);
 		await expect(panel.getByRole("button", { name: "Copy basis observation 1" })).toBeVisible();
 		await expect(panel.getByRole("button", { name: "Copy basis observation 2" })).toBeVisible();
 		await expect(panel.getByRole("button", { name: "Copy basis problem 2" })).toBeVisible();
@@ -757,11 +760,11 @@ export const BasedOnAResultAndOneOfItsProblems = meta.story({
 export const BasedOnPersonalObservations = meta.story({
 	args: { feedback: ready(restingOn([])) },
 	play: async () => {
-		const panel = within(await settledDrawerPanel());
+		const panelElement = await settledDrawerPanel();
+		const panel = within(panelElement);
+		await history(panelElement);
 		const section = within(panel.getByRole("region", { name: "Based on" }));
-		await expect(
-			section.getByText("No observations listed. Observations from personal reviews stay private."),
-		).toBeVisible();
+		await expect(section.getByText("No observations listed.")).toBeVisible();
 		await expect(section.queryByRole("list")).toBeNull();
 		await expect(panel.queryByRole("button", { name: /^Copy basis/u })).toBeNull();
 	},
@@ -834,10 +837,132 @@ export const BasedOnSeveralResults = meta.story({
 
 		const unavailable = within(third);
 		await expect(third).toHaveTextContent(`${PRACTICE} · The whole observation`);
-		await expect(unavailable.getAllByRole("link")).toHaveLength(1);
+		await expect(levelsOpenedBy(unavailable.getByRole("link", { name: PRACTICE }))).toEqual([
+			`practice:${basisSource.result.practiceSlug}`,
+		]);
 		await expect(
 			levelsOpenedBy(unavailable.getByRole("link", { name: "Observation text unavailable" })),
 		).toEqual([`result:${UNAVAILABLE_RESULT_ID}`]);
 		await expectNoPanelOverflow(panelElement);
+	},
+});
+
+const testFeedback =
+	"The new token check has no test for an empty token. Add a test that submits the form without a token and checks for the error message.";
+const firstAssessment = {
+	...basisSource.result,
+	item: {
+		...basisSource.result.item,
+		container: "orbit-labs/dashboard",
+		label: "#219",
+		title: "Page the dashboard query",
+		provider: "GITHUB",
+		url: "https://github.com/orbit-labs/dashboard/pull/219",
+	},
+	practiceSlug: "ships-tests-with-the-change",
+	practiceName: "Include tests with the change",
+	recordedAt: new Date("2026-10-15T10:00:00Z"),
+	reviewId: deliveredFeedbackDetail.reviewId,
+	summary: "The new token check has no test for an empty token.",
+};
+export const ClearedAnswer = meta.story({
+	args: {
+		feedback: {
+			status: "ready",
+			feedback: {
+				...deliveredFeedbackDetail,
+				response: { createdAt: new Date("2026-10-19T10:00:00Z") },
+			},
+		},
+	},
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		await expect(panel.getByRole("heading", { name: "What it says" })).toBeVisible();
+		await expect(panel.queryByRole("heading", { name: "Answer" })).toBeNull();
+	},
+});
+
+export const AnswerAndLaterReview = meta.story({
+	args: {
+		renderEvidence: (resultId: string) => (
+			<ResultEvidence
+				citations={[
+					{
+						commit: null,
+						startLine: 24,
+						endLine: 24,
+						side: null,
+						sourceKind: "scm.pull-request.diff",
+						sourcePath: null,
+						verification: null,
+						path: resultId === OTHER_RESULT_ID ? "src/token.test.ts" : "src/token.ts",
+						quote:
+							resultId === OTHER_RESULT_ID
+								? 'expect(validate("")).toBe("Missing token");'
+								: 'if (!token) return "Missing token";',
+					},
+				]}
+			/>
+		),
+		feedback: {
+			status: "ready",
+			feedback: {
+				...deliveredFeedbackDetail,
+				person: {
+					accountId: "7",
+					displayName: "Alex Rivera",
+					avatarUrl: null,
+					providerLogin: "alex-rivera",
+				},
+				item: firstAssessment.item,
+				body: testFeedback,
+				bodyPreview: testFeedback,
+				checks: [],
+				sends: [],
+				decisions: [],
+				createdAt: new Date("2026-10-15T10:01:00Z"),
+				deliveredAt: new Date("2026-10-15T10:02:00Z"),
+				copies: deliveredFeedbackDetail.copies.map((copy) => ({
+					...copy,
+					body: testFeedback,
+					postedAt: new Date("2026-10-15T10:02:00Z"),
+					writeStartedAt: new Date("2026-10-15T10:01:00Z"),
+					externalUrl: "https://github.com/orbit-labs/dashboard/pull/219#issuecomment-2481933",
+				})),
+				response: {
+					resolution: "ADDRESSED",
+					comment: "I added a test for a missing token.",
+					createdAt: new Date("2026-10-19T10:00:00Z"),
+				},
+				basis: [
+					{
+						...basisSource,
+						result: firstAssessment,
+						later: {
+							...firstAssessment,
+							severity: null,
+							id: OTHER_RESULT_ID,
+							reviewId: "c341862b-b5a3-4f09-9da2-d256b776b076",
+							outcome: "MET",
+							recordedAt: new Date("2026-10-20T14:00:00Z"),
+							summary: "The test now covers the missing token.",
+						},
+					},
+				],
+			},
+		},
+	},
+	play: async ({ userEvent }) => {
+		const panel = within(await settledDrawerPanel());
+		await expect(panel.getByText("I added a test for a missing token.")).toBeVisible();
+		await expect(
+			levelsOpenedBy(panel.getByRole("link", { name: "The test now covers the missing token." })),
+		).toEqual([`result:${OTHER_RESULT_ID}`]);
+		const evidence = panel.getByRole("button", {
+			name: "Evidence for The test now covers the missing token.",
+		});
+		await userEvent.click(evidence);
+		await expect(await panel.findByText(/src\/token.test.ts/u)).toBeVisible();
+		await userEvent.click(evidence);
 	},
 });

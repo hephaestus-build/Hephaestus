@@ -23,7 +23,7 @@ import { PlanFieldProblem } from "./PlanFieldProblem";
 
 const SIDE_OPTIONS = [
 	{ value: "BEFORE", label: "Before the milestone" },
-	{ value: "ON", label: "On its day" },
+	{ value: "ON", label: "On the milestone date" },
 	{ value: "AFTER", label: "After the milestone" },
 ] satisfies { value: MomentRow["side"]; label: string }[];
 
@@ -86,7 +86,7 @@ export function PlanMomentsFields({
 			<div className="flex flex-wrap gap-2">
 				<Button id={addId} type="button" variant="outline" onClick={() => add("AROUND_MILESTONE")}>
 					<PlusIcon aria-hidden />
-					Add moment around a milestone
+					Add milestone moment
 				</Button>
 				<Button type="button" variant="outline" onClick={() => add("WEEKLY")}>
 					<PlusIcon aria-hidden />

@@ -50,8 +50,8 @@ const meta = preview.meta({
 export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Publish plan" })).toBeEnabled();
-		await expect(canvas.getByText(/Hephaestus does not notify members/u)).toBeVisible();
-		await expect(canvas.getByText(/does not write at the moments of a plan yet/u)).toBeVisible();
+		await expect(canvas.getByRole("region", { name: "Status" })).toHaveTextContent("Draft");
+		await expect(canvas.getByText(/Plans do not send messages yet/u)).toBeVisible();
 	},
 });
 
@@ -59,10 +59,10 @@ export const Default = meta.story({
 export const NewPlan = meta.story({
 	args: { state: { ...READY, plan: NEW_PLAN, preview: { status: "problems" } } },
 	play: async ({ canvas }) => {
-		await expect(
-			canvas.getByRole("textbox", { name: "What people work toward" }),
-		).toHaveAccessibleDescription("Say what people work toward.");
-		await expect(canvas.getByText(/There is no preview yet/u)).toBeVisible();
+		await expect(canvas.getByRole("textbox", { name: "Goal" })).toHaveAccessibleDescription(
+			"Say what people work toward.",
+		);
+		await expect(canvas.getByText(/Fix the problems in the draft and save it/u)).toBeVisible();
 	},
 });
 
@@ -111,12 +111,12 @@ export const MissingTime = meta.story({
 export const UnsavedChanges = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.type(canvas.getByRole("textbox", { name: "Name" }), " 2027");
-		await expect(canvas.getByText(/without your unsaved changes/u)).toBeVisible();
+		await expect(canvas.getByText(/The preview uses the last saved draft/u)).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Publish plan" })).toHaveAccessibleDescription(
 			/Save the draft first/u,
 		);
 		await userEvent.click(canvas.getByRole("button", { name: "Discard changes" }));
-		await expect(canvas.queryByText(/without your unsaved changes/u)).toBeNull();
+		await expect(canvas.queryByText(/The preview uses the last saved draft/u)).toBeNull();
 	},
 });
 
@@ -125,7 +125,7 @@ export const Conflict = meta.story({
 	args: { state: { ...READY, saveWasStale: true } },
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.type(canvas.getByRole("textbox", { name: "Name" }), " 2027");
-		await expect(canvas.getByText("Somebody changed this plan while you edited it")).toBeVisible();
+		await expect(canvas.getByText("Someone else changed this plan")).toBeVisible();
 		await expect(canvas.getByRole("textbox", { name: "Name" })).toHaveValue(
 			"Final project plan 2027",
 		);
@@ -141,12 +141,14 @@ export const Published = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		const contact = within(canvas.getByRole("region", { name: "Person to ask" }));
+		const contact = within(canvas.getByRole("region", { name: "Plan contact" }));
 		await expect(contact.getByText("Ada Lovelace")).toBeVisible();
-		await expect(contact.getByRole("button", { name: "Change person" })).toBeEnabled();
-		await expect(canvas.getByRole("button", { name: "Withdraw plan" })).toBeEnabled();
+		await expect(canvas.getByRole("heading", { name: "After joining" })).toBeVisible();
+		await expect(canvas.getByRole("heading", { name: "Every week" })).toBeVisible();
+		await expect(contact.getByRole("button", { name: "Change contact" })).toBeEnabled();
+		await expect(canvas.getByRole("button", { name: "More plan actions" })).toBeEnabled();
 		await expect(canvas.queryByRole("button", { name: /Publish/u })).toBeNull();
-		await expect(canvas.getByText(/Version 2, .*published now/u)).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Read version 2" })).toBeVisible();
 	},
 });
 
@@ -161,7 +163,7 @@ export const PublishedWithUnpublishedChanges = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Publish changes" })).toBeEnabled();
-		await expect(canvas.getByText(/The draft has changes that are not published/u)).toBeVisible();
+		await expect(canvas.getByText(/The draft has unpublished changes/u)).toBeVisible();
 	},
 });
 
@@ -175,7 +177,7 @@ export const Withdrawn = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Publish again" })).toBeEnabled();
-		await expect(canvas.queryByText(/published now/u)).toBeNull();
+		await expect(canvas.getByRole("region", { name: "Status" })).toHaveTextContent("Withdrawn");
 	},
 });
 
@@ -184,7 +186,7 @@ export const NobodyNamed = meta.story({
 	args: { state: { ...READY, plan: { ...DRAFT_PLAN, audience: "NAMED_PEOPLE" } } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Publish plan" })).toHaveAccessibleDescription(
-			/Name at least one person first/u,
+			/Select at least one member/u,
 		);
 	},
 });

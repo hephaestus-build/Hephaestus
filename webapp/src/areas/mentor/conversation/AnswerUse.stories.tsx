@@ -108,14 +108,16 @@ export const SourcesNoLongerAvailable = meta.story({
 	play: async ({ canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /What Hephaestus used/u }));
 		const sources = canvas.getByRole("region", { name: "Sources" });
-		await expect(within(sources).getByText("A goal that you have since forgotten")).toBeVisible();
+		await expect(
+			within(sources).getByText("A previous goal you asked Hephaestus to forget"),
+		).toBeVisible();
 		await expect(
 			within(sources).getByText("An observation of your work, no longer available"),
 		).toBeVisible();
 		await expect(within(sources).getByText("A problem in your work")).toBeVisible();
 		await expect(within(sources).queryByRole("link")).toBeNull();
 		// The answer used sources, so the closing line does not claim that it opened nothing.
-		await expect(canvas.queryByText(/opened nothing beyond/u)).toBeNull();
+		await expect(canvas.queryByText(/used only this conversation/u)).toBeNull();
 	},
 });
 
@@ -156,7 +158,10 @@ export const CouldNotCheck = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /What Hephaestus used/u }));
-		const couldNot = canvas.getByRole("region", { name: "Could not check" });
+		await expect(canvas.getByRole("region", { name: "Read" })).toHaveTextContent(
+			"Details of your open pull or merge requests",
+		);
+		const couldNot = canvas.getByRole("region", { name: "Couldn’t check" });
 		await expect(couldNot).toHaveTextContent("One repository");
 		await expect(couldNot).toHaveTextContent("Another document about your work");
 		await expect(canvas.queryByRole("region", { name: "Cited" })).toBeNull();
@@ -178,9 +183,7 @@ export const NothingOpened = meta.story({
 	play: async ({ canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /What Hephaestus used/u }));
 		await expect(
-			canvas.getByText(
-				"Hephaestus opened nothing beyond this conversation and the page you asked from.",
-			),
+			canvas.getByText("Hephaestus used only this conversation and the page you asked from."),
 		).toBeVisible();
 	},
 });
@@ -220,7 +223,7 @@ export const NotRecorded = meta.story({
 	play: async ({ canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /What Hephaestus used/u }));
 		await expect(
-			canvas.getByText("Hephaestus did not record what this answer used."),
+			canvas.getByText("There’s no record of the sources used for this answer."),
 		).toBeVisible();
 		await expect(canvas.getByRole("region", { name: "Cited" })).toBeVisible();
 	},
@@ -270,6 +273,9 @@ export const ManySources = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /What Hephaestus used/u }));
+		await expect(canvas.getByRole("region", { name: "Read" })).toHaveTextContent(
+			"Your recent issues and pull or merge requests",
+		);
 		await expect(canvas.getByText("3 repositories")).toBeVisible();
 		await expect(canvas.getByText("One command")).toBeVisible();
 	},

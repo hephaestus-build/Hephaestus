@@ -195,15 +195,15 @@ describe("an admin prepares a Mentoring Plan", () => {
 		await user.keyboard("Spring project{Enter}");
 
 		// The server checked the new draft, and its problem stands beside the field.
-		const goal = await byRole("textbox", { name: "What people work toward" });
+		const goal = await byRole("textbox", { name: "Goal" });
 		await waitFor(() =>
 			expect(goal.getAttribute("aria-describedby")?.split(" ").map(textOf)).toContain(
 				"Say what people work toward.",
 			),
 		);
-		screen.getByText(/There is no preview yet/u);
+		screen.getByText(/Fix the problems in the draft and save it/u);
 
-		await tabTo(user, () => screen.getByRole("textbox", { name: "What people work toward" }));
+		await tabTo(user, () => screen.getByRole("textbox", { name: "Goal" }));
 		await user.keyboard("Show a prototype");
 		await tabTo(user, firstPartOf("First day"));
 		await user.keyboard("01042027");
@@ -231,17 +231,15 @@ describe("an admin prepares a Mentoring Plan", () => {
 
 		await tabTo(user, () => screen.getByRole("button", { name: "Save draft" }));
 		await user.keyboard("{Enter}");
-		await screen.findByRole("heading", { name: "Ana" }, ROUTE_RENDER_WAIT);
-		screen.getByText(/four invented people/u);
+		await screen.findByRole("combobox", { name: "Example person" }, ROUTE_RENDER_WAIT);
+		screen.getByText(/Plans do not send messages yet/u);
 
 		await tabTo(user, () => screen.getByRole("button", { name: "Publish plan" }));
 		await user.keyboard("{Enter}");
-		await byRole("button", { name: "Withdraw plan" });
+		await screen.findByText(/Version 1 is published/u);
 		// The button left with its focus, and the section keeps the reader's place.
 		await waitFor(() =>
-			expect(document.activeElement).toBe(
-				screen.getByRole("region", { name: "Publish or withdraw" }),
-			),
+			expect(document.activeElement).toBe(screen.getByRole("region", { name: "Status" })),
 		);
 
 		expect(held.writes.map(([name]) => name)).toStrictEqual(["create", "draft", "status"]);
@@ -262,12 +260,12 @@ describe("an admin prepares a Mentoring Plan", () => {
 		const held = serve(DRAFT_PLAN, needsGoal);
 		const user = userEvent.setup();
 		renderRouteAt(PLAN);
-		await user.clear(await byRole("textbox", { name: "What people work toward" }));
-		await screen.findByText(/without your unsaved changes/u);
+		await user.clear(await byRole("textbox", { name: "Goal" }));
+		await screen.findByText(/The preview uses the last saved draft/u);
 		await user.click(screen.getByRole("button", { name: "Save draft" }));
 
 		await byRole("link", { name: "Say what people work toward." });
-		screen.getByText(/There is no preview yet/u);
+		screen.getByText(/Fix the problems in the draft and save it/u);
 		// Everything else of the plan went back unchanged, with both kinds of moment.
 		const { goal: _goal, moments, ...rest } = DRAFT_PLAN.draft;
 		expect(held.writes).toStrictEqual([
@@ -327,9 +325,9 @@ describe("an admin prepares a Mentoring Plan", () => {
 		};
 		await user.click(screen.getByRole("button", { name: "Save draft" }));
 
-		await screen.findByText("Somebody changed this plan while you edited it");
+		await screen.findByText("Someone else changed this plan");
 		expect(valueOf("Name")).toBe("Final project plan 2027");
-		expect(valueOf("What people work toward")).toBe("The goal of another admin");
+		expect(valueOf("Goal")).toBe("The goal of another admin");
 		expect(held.writes).toHaveLength(1);
 
 		await user.click(screen.getByRole("button", { name: "Save draft" }));
@@ -341,9 +339,7 @@ describe("an admin prepares a Mentoring Plan", () => {
 				draft: { name: "Final project plan 2027", goal: "The goal of another admin" },
 			},
 		]);
-		await waitFor(() =>
-			expect(screen.queryByText("Somebody changed this plan while you edited it")).toBeNull(),
-		);
+		await waitFor(() => expect(screen.queryByText("Someone else changed this plan")).toBeNull());
 	});
 
 	it("forgets a refused save once the admin discards the changes", async () => {
@@ -353,30 +349,34 @@ describe("an admin prepares a Mentoring Plan", () => {
 		await user.type(await byRole("textbox", { name: "Name" }), " 2027");
 		held.plan = { ...held.plan, revision: 8 };
 		await user.click(screen.getByRole("button", { name: "Save draft" }));
-		await screen.findByText("Somebody changed this plan while you edited it");
+		await screen.findByText("Someone else changed this plan");
 
 		await user.click(screen.getByRole("button", { name: "Discard changes" }));
 		await user.type(screen.getByRole("textbox", { name: "Name" }), " 2028");
 		screen.getByText(/You have unsaved changes/u);
-		expect(screen.queryByText("Somebody changed this plan while you edited it")).toBeNull();
+		expect(screen.queryByText("Someone else changed this plan")).toBeNull();
 	});
 
 	it("shows the new state when a plan changed before it was withdrawn", async () => {
 		const held = serve(PUBLISHED_PLAN);
 		const user = userEvent.setup();
 		renderRouteAt(PLAN);
-		const withdraw = await byRole("button", { name: "Withdraw plan" });
+		await user.click(await byRole("button", { name: "More plan actions" }));
+		const withdraw = await byRole("menuitem", { name: "Withdraw plan" });
 		held.plan = { ...held.plan, revision: 12, draft: { ...held.plan.draft, name: "New name" } };
 		await user.click(withdraw);
 
-		await screen.findByText("We could not withdraw the plan");
+		await screen.findByText("Couldn’t withdraw the plan");
 		await byRole("heading", { name: "New name" });
 		expect(held.plan.status).toBe("PUBLISHED");
 
-		await user.click(screen.getByRole("button", { name: "Withdraw plan" }));
+		await user.click(await byRole("button", { name: "More plan actions" }));
+		await user.click(await byRole("menuitem", { name: "Withdraw plan" }));
 		await byRole("button", { name: "Publish again" });
 		await waitFor(() =>
-			expect(document.activeElement).toBe(screen.getByRole("region", { name: "Publish" })),
+			expect(document.activeElement).toBe(
+				screen.getByRole("button", { name: "More plan actions" }),
+			),
 		);
 	});
 
@@ -385,15 +385,15 @@ describe("an admin prepares a Mentoring Plan", () => {
 		const user = userEvent.setup();
 		renderRouteAt(PLAN);
 		await user.type(await byRole("textbox", { name: "Name" }), " 2027");
-		await user.click(screen.getByRole("button", { name: "Change people" }));
-		const dialog = within(await byRole("dialog", { name: "Change who the plan is for" }));
-		await user.click(dialog.getByRole("radio", { name: "Named people" }));
+		await user.click(screen.getByRole("button", { name: "Edit audience" }));
+		const dialog = within(await byRole("dialog", { name: "Edit plan audience" }));
+		await user.click(dialog.getByRole("radio", { name: "Selected members" }));
 		await user.click(await dialog.findByRole("combobox", { name: "Members" }));
 		await user.click(await byRole("option", { name: /Alan Turing/u }));
 		await user.keyboard("{Escape}");
-		await user.click(dialog.getByRole("button", { name: "Save people" }));
+		await user.click(dialog.getByRole("button", { name: "Save audience" }));
 
-		await screen.findByText("1 named person:");
+		await within(await byRole("list", { name: "Selected members" })).findByText("Alan Turing");
 		expect(held.writes).toStrictEqual([
 			["audience", { revision: 4, audience: "NAMED_PEOPLE", accountIds: ["2"] }],
 		]);
@@ -404,8 +404,8 @@ describe("an admin prepares a Mentoring Plan", () => {
 		const held = serve(PUBLISHED_PLAN);
 		const user = userEvent.setup();
 		const queryClient = renderRouteAt(PLAN);
-		await user.click(await byRole("button", { name: "Change people" }));
-		const dialog = within(await byRole("dialog", { name: "Change who the plan is for" }));
+		await user.click(await byRole("button", { name: "Edit audience" }));
+		const dialog = within(await byRole("dialog", { name: "Edit plan audience" }));
 		const { revision } = held.plan;
 		held.plan = {
 			...held.plan,
@@ -414,12 +414,15 @@ describe("an admin prepares a Mentoring Plan", () => {
 			people: [{ accountId: "1", name: "Ada Lovelace" }],
 		};
 		await act(async () => queryClient.invalidateQueries());
-		await screen.findByText("1 named person:");
-		await user.click(dialog.getByRole("button", { name: "Save people" }));
+		const audience = within(await byRole("region", { name: "Plan audience" }));
+		await within(await audience.findByRole("list", { name: "Selected members" })).findByText(
+			"Ada Lovelace",
+		);
+		await user.click(dialog.getByRole("button", { name: "Save audience" }));
 
-		await dialog.findByText("Somebody changed this plan while you chose");
+		await dialog.findByText("Someone else changed this plan");
 		expect(held.plan.people).toHaveLength(1);
-		await user.click(dialog.getByRole("button", { name: "Save people" }));
+		await user.click(dialog.getByRole("button", { name: "Save audience" }));
 		await waitFor(() =>
 			expect(held.writes).toMatchObject([
 				["audience", { revision }],
@@ -433,23 +436,23 @@ describe("an admin prepares a Mentoring Plan", () => {
 		const user = userEvent.setup();
 		const { revision } = held.plan;
 		renderRouteAt(PLAN);
-		const contact = within(await byRole("region", { name: "Person to ask" }));
-		await user.click(contact.getByRole("button", { name: "Choose person" }));
-		const dialog = within(await byRole("dialog", { name: "Change the person to ask" }));
-		await user.click(await dialog.findByRole("combobox", { name: "Person to ask" }));
+		const contact = within(await byRole("region", { name: "Plan contact" }));
+		await user.click(contact.getByRole("button", { name: "Choose contact" }));
+		const dialog = within(await byRole("dialog", { name: "Change plan contact" }));
+		await user.click(await dialog.findByRole("combobox", { name: "Plan contact" }));
 		// Alan has not signed in, so he could not see that the plan names him.
 		await byRole("option", { name: /Ada Lovelace/u });
 		expect(screen.queryByRole("option", { name: /Alan Turing/u })).toBeNull();
 		await user.click(screen.getByRole("option", { name: /Ada Lovelace/u }));
-		await user.click(dialog.getByRole("button", { name: "Save person" }));
+		await user.click(dialog.getByRole("button", { name: "Save contact" }));
 		await contact.findByText("Ada Lovelace");
 
-		await user.click(contact.getByRole("button", { name: "Change person" }));
-		const again = within(await byRole("dialog", { name: "Change the person to ask" }));
-		await user.click(again.getByRole("combobox", { name: "Person to ask" }));
-		await user.click(await byRole("option", { name: "Nobody" }));
-		await user.click(again.getByRole("button", { name: "Save person" }));
-		await contact.findByText("No contact selected.");
+		await user.click(contact.getByRole("button", { name: "Change contact" }));
+		const again = within(await byRole("dialog", { name: "Change plan contact" }));
+		await user.click(again.getByRole("combobox", { name: "Plan contact" }));
+		await user.click(await byRole("option", { name: "No contact" }));
+		await user.click(again.getByRole("button", { name: "Save contact" }));
+		await contact.findByText("No contact selected");
 		expect(held.writes).toStrictEqual([
 			["contact", { revision, accountId: "1" }],
 			["no contact", { revision: revision + 1 }],
@@ -460,13 +463,13 @@ describe("an admin prepares a Mentoring Plan", () => {
 		const held = serve({ ...PUBLISHED_PLAN, contact: { accountId: "1", name: "Ada Lovelace" } });
 		const user = userEvent.setup();
 		renderRouteAt(PLAN);
-		await user.click(await byRole("button", { name: "Change person" }));
-		const dialog = within(await byRole("dialog", { name: "Change the person to ask" }));
-		await dialog.findByRole("combobox", { name: "Person to ask" });
+		await user.click(await byRole("button", { name: "Change contact" }));
+		const dialog = within(await byRole("dialog", { name: "Change plan contact" }));
+		await dialog.findByRole("combobox", { name: "Plan contact" });
 		held.plan = { ...held.plan, revision: held.plan.revision + 1, contact: undefined };
-		await user.click(dialog.getByRole("button", { name: "Save person" }));
+		await user.click(dialog.getByRole("button", { name: "Save contact" }));
 
-		await dialog.findByText(/The plan names nobody to ask now\./u);
+		await dialog.findByText(/Plan contact removed/u);
 		expect(held.plan.contact).toBeUndefined();
 	});
 
@@ -474,7 +477,7 @@ describe("an admin prepares a Mentoring Plan", () => {
 		const held = serve(DRAFT_PLAN);
 		const user = userEvent.setup();
 		const queryClient = renderRouteAt(PLAN);
-		await screen.findByRole("heading", { name: "Ana" }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("combobox", { name: "Example person" }, ROUTE_RENDER_WAIT);
 		held.plan = { ...held.plan, revision: 8 };
 		server.use(http.get(`${API}/:planId`, () => new HttpResponse(null, { status: 500 })));
 		await act(async () => queryClient.invalidateQueries());
@@ -482,7 +485,7 @@ describe("an admin prepares a Mentoring Plan", () => {
 		const retry = await byRole("button", { name: /^Retry/u });
 		server.use(http.get(`${API}/:planId`, () => HttpResponse.json(held.plan)));
 		await user.click(retry);
-		await screen.findByRole("heading", { name: "Ana" }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("combobox", { name: "Example person" }, ROUTE_RENDER_WAIT);
 	});
 
 	it("deletes a plan after a warning, and goes back to the list", async () => {
@@ -490,9 +493,10 @@ describe("an admin prepares a Mentoring Plan", () => {
 		const user = userEvent.setup();
 		renderRouteAt(PLAN);
 		await user.type(await byRole("textbox", { name: "Name" }), " 2027");
-		await user.click(screen.getByRole("button", { name: "Delete plan" }));
+		await user.click(await byRole("button", { name: "More plan actions" }));
+		await user.click(await byRole("menuitem", { name: "Delete plan" }));
 		const dialog = within(await byRole("alertdialog"));
-		dialog.getByText(/You cannot undo this/u);
+		dialog.getByText(/You can’t undo this/u);
 		await user.click(dialog.getByRole("button", { name: "Delete plan" }));
 
 		await byRole("heading", { name: "Mentoring" });

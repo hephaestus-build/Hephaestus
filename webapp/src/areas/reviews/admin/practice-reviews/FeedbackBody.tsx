@@ -50,7 +50,7 @@ export function FeedbackBody({ feedback, className }: FeedbackBodyProps) {
 				<CardContent className="py-4">
 					<p className="text-muted-foreground">
 						{feedback.textHidden
-							? "Feedback text is hidden because access to its sources could not be verified."
+							? "Feedback text is hidden because access to its sources couldn’t be verified."
 							: "No feedback text is recorded here."}
 					</p>
 				</CardContent>

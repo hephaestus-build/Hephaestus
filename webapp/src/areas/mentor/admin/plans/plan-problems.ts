@@ -56,7 +56,7 @@ function milestonePlace(row: string, property: string | undefined): Place | unde
 		case "key": {
 			return {
 				field: `${row}.name`,
-				message: "This milestone was not saved correctly. Remove it and add it again.",
+				message: "This milestone wasn’t saved correctly. Remove it and add it again.",
 			};
 		}
 		default: {
@@ -73,7 +73,7 @@ function momentPlace(row: string, property: string | undefined): Place | undefin
 		case "key": {
 			return {
 				field: `${row}.help`,
-				message: "This moment was not saved correctly. Remove it and add it again.",
+				message: "This moment wasn’t saved correctly. Remove it and add it again.",
 			};
 		}
 		// The server lists the keys to choose from, and the page never shows a key.

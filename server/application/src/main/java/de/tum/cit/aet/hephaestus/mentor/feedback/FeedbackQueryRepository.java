@@ -4,8 +4,10 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackLocation;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.model.EvidenceVersion;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -54,13 +56,37 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
             + FeedbackAudience.READABLE + """
         )
         """;
+    // One piece can cite the same practice more than once. Look for its first subsequent assessment,
+    // including one on different work, only after it reached the person. A trial or a replay cannot count.
+    String FOLLOW_UP = """
+        SELECT p.*, next_result.id AS later_id, next_result.outcome AS later_outcome
+        FROM (
+          SELECT DISTINCT f.workspace_id, f.id, f.review_id, f.person_account_id, f.delivered_at,
+            f.created_at, f.state, b.practice_id
+          FROM candidates f JOIN text_source b ON b.workspace_id=f.workspace_id AND b.feedback_id=f.id
+          WHERE b.review_audience = 'OPERATIONAL'
+        ) p
+        LEFT JOIN LATERAL (
+          SELECT r.id, r.outcome FROM result r
+          JOIN review v ON v.workspace_id=r.workspace_id AND v.id=r.review_id
+          WHERE r.workspace_id=p.workspace_id AND r.practice_id=p.practice_id
+            AND r.person_account_id=p.person_account_id AND r.recorded_at > p.delivered_at
+            AND r.review_id<>p.review_id AND r.ended_at IS NULL
+            AND v.kind='ITEM' AND v.origin NOT IN ('REQUEST','BACKFILL') AND v.audience='OPERATIONAL'
+            AND r.outcome IN ('MET','NOT_MET') AND r.evidence_version<>""" + " " + EvidenceVersion.MIGRATED + """
+            AND NOT EXISTS (SELECT 1 FROM result_mark m WHERE m.workspace_id=r.workspace_id
+                AND m.result_id=r.id AND m.kind='INCORRECT' AND m.removed_at IS NULL)
+          ORDER BY r.recorded_at,r.id LIMIT 1
+        ) next_result ON true
+        """;
+
     /**
      * {@code :filter} is what {@link FeedbackListReadQuery} makes of a {@link FeedbackQueryFilter}. The filter by
      * practice sees only the sources that staff may read: a staff role grants no access to personal results (ADR 0125,
      * amendment of 6 December, item 5).
      */
-    String FILTERED = LOCATED + """
-        , requested AS (SELECT CAST(:filter AS jsonb) AS q), filtered AS (
+    String SCOPED = LOCATED + """
+        , requested AS (SELECT CAST(:filter AS jsonb) AS q), scoped AS NOT MATERIALIZED (
           SELECT f.* FROM located f CROSS JOIN requested
           WHERE (q->>'reviewId' IS NULL OR f.review_id=CAST(q->>'reviewId' AS uuid))
             AND (q->>'itemId' IS NULL OR f.item_id=CAST(q->>'itemId' AS bigint))
@@ -78,6 +104,41 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
               SELECT 1 FROM text_source b WHERE b.feedback_id=f.id AND b.workspace_id=f.workspace_id
                 AND q->'practiceIds' @> to_jsonb(b.practice_id) AND b.review_audience = 'OPERATIONAL'
             ))
+        )
+        """;
+
+    // Decide visibility after choosing the latest revision. Clearing an answer must not revive an older one.
+    @Query(value = SCOPED + """
+        SELECT f.id, COALESCE(r.resolution, 'ANSWERED') AS answer
+        FROM scoped f JOIN LATERAL (
+          SELECT a.admins_may_read, a.resolution, a.usefulness, a.comment IS NOT NULL AS has_note
+          FROM feedback_response a WHERE a.workspace_id=f.workspace_id AND a.feedback_id=f.id
+          ORDER BY a.created_at DESC, CAST(a.id AS text) DESC LIMIT 1
+        ) r ON r.admins_may_read
+        WHERE f.state='DELIVERED' AND (r.resolution IS NOT NULL OR r.usefulness IS NOT NULL OR r.has_note)
+        """, nativeQuery = true)
+    List<CurrentAnswer> currentAnswers(long workspaceId, String filter);
+
+    interface CurrentAnswer {
+        UUID getId();
+
+        String getAnswer();
+    }
+
+    String FILTERED = SCOPED + """
+        , candidates AS NOT MATERIALIZED (
+          SELECT f.* FROM scoped f CROSS JOIN requested
+          WHERE q->>'answer' IS NULL OR (q->'answers'->>CAST(f.id AS text) IS NOT NULL
+            AND (q->>'answer'='ANSWERED' OR q->'answers'->>CAST(f.id AS text)=q->>'answer'))
+        ), follow_up AS (
+        """ + FOLLOW_UP + """
+        ), filtered AS (
+          SELECT f.* FROM candidates f CROSS JOIN requested
+          WHERE q->>'assessment' IS NULL OR EXISTS (
+             SELECT 1 FROM follow_up a WHERE a.id=f.id AND a.state='DELIVERED'
+               AND (q->>'practiceIds' IS NULL OR q->'practiceIds' @> to_jsonb(a.practice_id))
+               AND coalesce(a.later_outcome, 'NONE') = q->>'assessment'
+          )
         )
         """;
 
@@ -131,6 +192,51 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
         """, nativeQuery = true)
     String orderedPackageDigest(@Param("digests") String pieceDigestsJson);
 
+    @Query(value = LOCATED + """
+        , candidates AS (SELECT * FROM located WHERE id=:feedbackId), follow_up AS (
+        """ + FOLLOW_UP + """
+        ) SELECT later_id FROM follow_up WHERE later_id IS NOT NULL
+        """, nativeQuery = true)
+    List<UUID> laterResults(long workspaceId, UUID feedbackId);
+
+    @Query(value = FILTERED + """
+        SELECT practice_id AS "practiceId", CAST(date_trunc('week', created_at AT TIME ZONE 'UTC') AS date) AS week,
+            count(*) AS pieces, count(*) FILTER (WHERE state IN ('WITHHELD','REJECTED')) AS withheld,
+            count(*) FILTER (WHERE state='DELIVERED') AS delivered,
+            count(q->'answers'->>CAST(id AS text)) AS answered,
+            count(*) FILTER (WHERE q->'answers'->>CAST(id AS text)='ADDRESSED') AS addressed,
+            count(*) FILTER (WHERE q->'answers'->>CAST(id AS text)='DISAGREE') AS disagree,
+            count(*) FILTER (WHERE state='DELIVERED' AND later_outcome='MET') AS met,
+            count(*) FILTER (WHERE state='DELIVERED' AND later_outcome='NOT_MET') AS "notMet"
+        FROM follow_up CROSS JOIN requested
+        WHERE (q->>'practiceIds' IS NULL OR q->'practiceIds' @> to_jsonb(practice_id))
+          AND (q->>'assessment' IS NULL OR (state='DELIVERED' AND coalesce(later_outcome, 'NONE')=q->>'assessment'))
+        GROUP BY practice_id, week ORDER BY week, practice_id
+        """, nativeQuery = true)
+    List<PracticeWeek> practices(long workspaceId, String filter);
+
+    interface PracticeWeek {
+        long getPracticeId();
+
+        LocalDate getWeek();
+
+        int getPieces();
+
+        int getWithheld();
+
+        int getDelivered();
+
+        int getAnswered();
+
+        int getAddressed();
+
+        int getDisagree();
+
+        int getMet();
+
+        int getNotMet();
+    }
+
     @Query(value = FILTERED + """
         SELECT f.* FROM filtered f CROSS JOIN requested
         ORDER BY CASE WHEN q->>'sort'='OLDEST' THEN f.created_at END ASC,
@@ -161,6 +267,143 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
         String getReason();
 
         int getCount();
+    }
+
+    String WORK_COMMENTS = LOCATED + """
+        , comments AS (
+          SELECT c.id AS copy_id, f.id AS feedback_id, f.review_id, f.item_id, f.location,
+            CASE
+              WHEN cp.seen = 'GONE' AND cp.posted_at IS NOT NULL THEN 'REMOVED'
+              WHEN cp.state = 'RETRACTED' THEN 'REMOVED'
+              WHEN COALESCE(f.withdrawn, false) AND cp.wanted = 'GONE' AND cp.seen <> 'GONE'
+                AND (cp.posted_at IS NOT NULL OR cp.external_ref IS NOT NULL OR cp.edited_ref IS NOT NULL)
+                AND (cp.last_error IS NOT NULL OR cp.stop_reason = 'WRITTEN_BY_ANOTHER_ACCOUNT') THEN 'REMOVAL_FAILED'
+              WHEN f.state = 'UNCONFIRMED' AND cp.state IN ('WRITE_STARTED','FAILED') THEN 'UNCONFIRMED'
+              WHEN cp.state = 'FAILED' THEN 'FAILED'
+              WHEN cp.state = 'POSTED' AND cp.edited_ref IS NOT NULL THEN 'UPDATED'
+              WHEN cp.state = 'POSTED' THEN 'POSTED'
+              ELSE 'PENDING'
+            END AS comment_state,
+            cp.posted_at, COALESCE(cp.write_started_at, c.created_at) AS attempted_at,
+            CASE WHEN COALESCE(f.withdrawn,false) AND c.removal_asked_at IS NOT NULL
+                 THEN c.removal_asked_at
+                 ELSE COALESCE(cp.write_started_at, c.created_at)
+            END AS failed_at
+          FROM located f JOIN feedback_copy c ON c.feedback_id = f.id AND c.workspace_id = f.workspace_id
+          JOIN LATERAL public.comment_receipts(c.workspace_id, ARRAY[c.id]) cp ON cp.owner_id = f.id
+          WHERE f.destination = 'ON_WORK' AND c.kind <> 'CHAT_TURN'
+            AND (f.shown_stop_reason IS NULL OR f.shown_stop_reason <> 'NOT_SENT_AGAIN')
+            AND cp.state IN ('POSTED','RETRACTED','FAILED','WRITE_STARTED')
+        )
+        """;
+
+    String OPEN_COMMENT_FAILURE = "comment_state IN ('FAILED','UNCONFIRMED','REMOVAL_FAILED')";
+
+    String COMMENT_FAILURE_REASON = "concat(location, '/', comment_state)";
+
+    String POSTED_IN_WINDOW = """
+        (CAST(:postedFrom AS timestamptz) IS NULL OR posted_at >= :postedFrom)
+        AND (CAST(:postedTo AS timestamptz) IS NULL OR posted_at < :postedTo)
+        """;
+
+    String COMMENT_FILTER = "(NOT :failed OR " + OPEN_COMMENT_FAILURE + ") AND (CAST(:reason AS text) IS NULL OR "
+            + COMMENT_FAILURE_REASON + " = :reason) AND " + POSTED_IN_WINDOW;
+
+    @Query(value = WORK_COMMENTS + """
+        SELECT copy_id AS "copyId", feedback_id AS "feedbackId", review_id AS "reviewId", item_id AS "itemId",
+               comment_state AS state, posted_at AS "postedAt", attempted_at AS "attemptedAt"
+        FROM comments
+        WHERE\s""" + COMMENT_FILTER + """
+        ORDER BY CASE WHEN\s""" + OPEN_COMMENT_FAILURE + "\n" + """
+          THEN 0 ELSE 1 END,
+          COALESCE(posted_at, attempted_at) DESC, copy_id DESC
+        """, nativeQuery = true)
+    List<WorkComment> workComments(
+            @Param("workspaceId") long workspaceId,
+            @Param("failed") boolean failed,
+            @Param("reason") @Nullable String reason,
+            @Param("postedFrom") @Nullable Instant postedFrom,
+            @Param("postedTo") @Nullable Instant postedTo,
+            Pageable pageable);
+
+    @Query(value = WORK_COMMENTS + "SELECT count(*) FROM comments WHERE " + COMMENT_FILTER, nativeQuery = true)
+    long countWorkComments(
+            @Param("workspaceId") long workspaceId,
+            @Param("failed") boolean failed,
+            @Param("reason") @Nullable String reason,
+            @Param("postedFrom") @Nullable Instant postedFrom,
+            @Param("postedTo") @Nullable Instant postedTo);
+
+    @Query(value = WORK_COMMENTS + """
+        SELECT CAST(posted_at AT TIME ZONE 'UTC' AS date) AS day, count(*) AS count
+        FROM comments
+        WHERE posted_at >= :from AND posted_at < :to
+        GROUP BY day
+        ORDER BY day
+        """, nativeQuery = true)
+    List<PostedDay> postedCommentsByDay(
+            @Param("workspaceId") long workspaceId, @Param("from") Instant from, @Param("to") Instant to);
+
+    @Query(value = LOCATED + """
+        SELECT state,
+               COUNT(*) FILTER (WHERE created_at >= :split) AS "currentCount",
+               COUNT(*) FILTER (WHERE created_at < :split) AS "previousCount"
+        FROM located
+        WHERE destination = 'ON_WORK' AND created_at >= :from AND created_at < :to
+        GROUP BY state
+        """, nativeQuery = true)
+    List<DeliveryOutcome> publicDeliveryOutcomes(
+            @Param("workspaceId") long workspaceId,
+            @Param("from") Instant from,
+            @Param("split") Instant split,
+            @Param("to") Instant to);
+
+    interface DeliveryOutcome {
+        FeedbackState getState();
+
+        long getCurrentCount();
+
+        long getPreviousCount();
+    }
+
+    interface PostedDay {
+        LocalDate getDay();
+
+        int getCount();
+    }
+
+    @Query(
+            value = WORK_COMMENTS + """
+        SELECT count(*) AS count,\s""" + COMMENT_FAILURE_REASON + """
+         AS reason, min(failed_at) AS "oldestFailure"
+        FROM comments
+        WHERE\s""" + OPEN_COMMENT_FAILURE + "\n" + """
+        GROUP BY reason
+        ORDER BY count DESC, reason
+        """,
+            nativeQuery = true)
+    List<DeliveryFailure> openDeliveryFailures(@Param("workspaceId") long workspaceId);
+
+    interface DeliveryFailure extends CountRow {
+        Instant getOldestFailure();
+    }
+
+    interface WorkComment {
+        UUID getCopyId();
+
+        UUID getFeedbackId();
+
+        UUID getReviewId();
+
+        @Nullable
+        Long getItemId();
+
+        String getState();
+
+        @Nullable
+        Instant getPostedAt();
+
+        Instant getAttemptedAt();
     }
 
     String RECEIPTS = """

@@ -1,5 +1,11 @@
+import { EllipsisIcon, Trash2Icon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
+import {
+	DropdownMenu,
+	DropdownMenuTrigger,
+	DropdownMenuContent,
+	DropdownMenuItem,
+} from "@/components/ui/dropdown-menu";
 
 import type {
 	MentoringPlan,
@@ -17,14 +23,25 @@ import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+	Timeline,
+	TimelineItem,
+	TimelineTime,
+	TimelineTitle,
+	TimelineDescription,
+	TimelineMarker,
+	TimelineConnector,
+} from "@/components/ui/timeline";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
+import { useNow } from "@/hooks/use-now";
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
-import { formatDate } from "@/lib/dates";
+import { formatCalendarDate, formatUtcDayRange, timeZoneLabel, formatDate } from "@/lib/dates";
 import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
+import type { PlanForm } from "./plan-form";
 
 import { type PlacedProblems, placeProblems } from "./plan-problems";
-import { PLAN_STATUS_DEFS, PLAN_WITHOUT_NAME } from "./plan-words";
+import { daysText, momentText, planDay, PLAN_STATUS_DEFS, PLAN_WITHOUT_NAME } from "./plan-words";
 import { PlanDraftForm } from "./PlanDraftForm";
 import { PlanPreview, type PlanPreviewState } from "./PlanPreview";
 import { usePlanDraft } from "./use-plan-draft";
@@ -69,13 +86,13 @@ export function MentoringPlanPage({ back, state }: MentoringPlanPageProps) {
 		<PageLayout width="focused">
 			<PageHeader back={back} title="Mentoring plan" />
 			{state.status === "loading" ? (
-				<div role="region" aria-label="Loading the plan" aria-busy="true" className="space-y-6">
+				<div role="region" aria-label="Loading plan…" aria-busy="true" className="space-y-6">
 					<Skeleton className="h-48 w-full" />
 					<Skeleton className="h-32 w-full" />
 				</div>
 			) : (
 				<QueryErrorAlert
-					title="We could not load the plan"
+					title="Couldn’t load the plan"
 					error={state.error}
 					pending={state.pending}
 					onRetry={state.onRetry}
@@ -106,99 +123,151 @@ function PlanEditor({
 	const draft = usePlanDraft(plan.draft);
 	const problems = placeProblems(plan.problems, draft.saved, draft.form);
 	const guard = useUnsavedChanges({ isDirty: draft.changed });
+	const [editing, setEditing] = useState(plan.status === "DRAFT");
+	const showForm = editing || plan.problems.length > 0;
 	const [deleting, setDeleting] = useState<MentoringPlan | null>(null);
 	return (
-		<PageLayout width="focused">
+		<PageLayout>
 			{guard.dialog}
 			<PageHeader
 				back={back}
+				headingId="plan-title"
+				actions={
+					<div className="flex items-center gap-2">
+						{plan.problems.length === 0 && (
+							<Button
+								variant="outline"
+								disabled={draft.changed || pendingWrite !== undefined}
+								onClick={() => setEditing(!editing)}
+							>
+								{editing ? "View schedule" : "Edit"}
+							</Button>
+						)}
+						<DropdownMenu>
+							<DropdownMenuTrigger
+								disabled={pendingWrite !== undefined}
+								render={
+									<Button
+										variant="ghost"
+										size="icon"
+										aria-label="More plan actions"
+										pending={pendingWrite === "withdraw" || pendingWrite === "delete"}
+									/>
+								}
+							>
+								<EllipsisIcon aria-hidden />
+							</DropdownMenuTrigger>
+							<DropdownMenuContent align="end">
+								{plan.status === "PUBLISHED" && (
+									<DropdownMenuItem
+										disabled={pendingWrite !== undefined}
+										data-agent-confirm="Hides the plan from members until you publish it again."
+										onSelect={onWithdraw}
+									>
+										Withdraw plan
+									</DropdownMenuItem>
+								)}
+								{/* A deleted plan does not come back, so page tools cannot reach it (ADR 0170 decision 4). */}
+								<DropdownMenuItem
+									variant="destructive"
+									data-agent-hidden
+									disabled={pendingWrite !== undefined}
+									onSelect={() => setDeleting(plan)}
+								>
+									<Trash2Icon aria-hidden />
+									Delete plan
+								</DropdownMenuItem>
+							</DropdownMenuContent>
+						</DropdownMenu>
+					</div>
+				}
 				title={hasText(plan.draft.name) ? plan.draft.name : PLAN_WITHOUT_NAME}
-				description={stateText(plan)}
-				status={<StatusBadge def={definitionFor(PLAN_STATUS_DEFS, plan.status)} />}
 			/>
-			<PlanDraftForm
-				id={id}
-				form={draft.form}
-				problems={problems.fields}
-				changed={draft.changed}
-				changedElsewhere={draft.changed && (draft.changedElsewhere || saveWasStale)}
-				pending={pendingWrite === "save"}
-				disabled={pendingWrite !== undefined && pendingWrite !== "save"}
-				saveError={saveError}
-				onEdit={draft.edit}
-				onSave={() => onSave(draft.send())}
-				onDiscard={() => {
-					draft.discard();
-					onDiscard();
-				}}
-			/>
-			<Section title="Preview">
-				<PlanPreview saved={draft.saved} state={preview} outdated={draft.changed} />
-			</Section>
-			<Section
-				title="Who the plan is for"
-				description="Changes to who can see this plan take effect immediately."
-				actions={
-					<Button
-						variant="outline"
-						data-agent-hidden
-						disabled={pendingWrite !== undefined}
-						focusableWhenDisabled
-						onClick={onChangeAudience}
+
+			<div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-12">
+				<div className="min-w-0 space-y-8">
+					{!showForm && (
+						<Section title={plan.unpublishedChanges ? "Draft schedule" : "Schedule"}>
+							<PlanSchedule saved={draft.saved} />
+						</Section>
+					)}
+					{showForm && (
+						<PlanDraftForm
+							id={id}
+							form={draft.form}
+							problems={problems.fields}
+							changed={draft.changed}
+							changedElsewhere={draft.changed && (draft.changedElsewhere || saveWasStale)}
+							pending={pendingWrite === "save"}
+							disabled={pendingWrite !== undefined && pendingWrite !== "save"}
+							saveError={saveError}
+							onEdit={draft.edit}
+							onSave={() => onSave(draft.send())}
+							onDiscard={() => {
+								draft.discard();
+								onDiscard();
+							}}
+						/>
+					)}
+
+					<Section title="Message preview">
+						<PlanPreview saved={draft.saved} state={preview} outdated={draft.changed} />
+					</Section>
+				</div>
+				<aside className="min-w-0 space-y-6 lg:border-s lg:ps-6" aria-label="Plan details">
+					<PublishSection
+						id={id}
+						plan={plan}
+						problems={problems}
+						changed={draft.changed}
+						pendingWrite={pendingWrite}
+						onPublish={onPublish}
+					/>
+					<Section
+						title="Plan audience"
+						size="label"
+						actions={
+							<Button
+								variant="link"
+								size="inline"
+								className="text-sm"
+								data-agent-hidden
+								disabled={pendingWrite !== undefined}
+								focusableWhenDisabled
+								onClick={onChangeAudience}
+							>
+								Edit audience
+							</Button>
+						}
 					>
-						Change people
-					</Button>
-				}
-			>
-				<PlanPeople plan={plan} />
-			</Section>
-			<Section
-				title="Person to ask"
-				description="Everyone with access sees the contact’s name. Changes take effect immediately."
-				actions={
-					<Button
-						variant="outline"
-						data-agent-hidden
-						disabled={pendingWrite !== undefined}
-						focusableWhenDisabled
-						onClick={onChangeContact}
+						<PlanPeople plan={plan} />
+					</Section>
+					<Section
+						title="Plan contact"
+						size="label"
+						actions={
+							<Button
+								variant="link"
+								size="inline"
+								className="text-sm"
+								data-agent-hidden
+								disabled={pendingWrite !== undefined}
+								focusableWhenDisabled
+								onClick={onChangeContact}
+							>
+								{plan.contact === undefined ? "Choose contact" : "Change contact"}
+							</Button>
+						}
 					>
-						{plan.contact === undefined ? "Choose person" : "Change person"}
-					</Button>
-				}
-			>
-				<p data-agent-hidden className="text-sm wrap-anywhere">
-					{plan.contact?.name ?? "No contact selected."}
-				</p>
-			</Section>
-			<PublishSection
-				id={id}
-				plan={plan}
-				problems={problems}
-				changed={draft.changed}
-				pendingWrite={pendingWrite}
-				onPublish={onPublish}
-				onWithdraw={onWithdraw}
-			/>
-			<Section title="Published versions">
-				<PlanVersions plan={plan} state={versions} onReadVersion={onReadVersion} />
-			</Section>
-			<Section
-				title="Delete this plan"
-				description="Deleting a plan also deletes each member’s progress."
-			>
-				<Button
-					variant="destructive-outline"
-					// A deleted plan does not come back, so page tools cannot reach it (ADR 0170 decision 4).
-					data-agent-hidden
-					pending={pendingWrite === "delete"}
-					disabled={pendingWrite !== undefined}
-					focusableWhenDisabled
-					onClick={() => setDeleting(plan)}
-				>
-					{pendingWrite === "delete" ? "Deleting…" : "Delete plan"}
-				</Button>
-			</Section>
+						<p data-agent-hidden className="text-sm wrap-anywhere">
+							{plan.contact?.name ?? "No contact selected"}
+						</p>
+					</Section>
+					<Section title="Published versions" size="label">
+						<PlanVersions state={versions} onReadVersion={onReadVersion} />
+					</Section>
+				</aside>
+			</div>
 			<ConfirmDialog
 				agentHidden
 				subject={deleting}
@@ -207,8 +276,8 @@ function PlanEditor({
 				}
 				description={
 					plan.status === "PUBLISHED"
-						? "This immediately deletes all versions, the draft, the member list and personal progress and dates. You cannot undo this. Withdraw the plan to hide it without losing this data."
-						: "This deletes all versions, the draft, the member list and personal progress and dates. You cannot undo this."
+						? "This permanently deletes all versions, the draft, the member list and each member’s progress and dates. To hide the plan and keep this data, withdraw it instead."
+						: "This permanently deletes all versions, the draft, the member list and each member’s progress and dates. You can’t undo this."
 				}
 				confirmLabel="Delete plan"
 				onConfirm={({ revision }) => guard.track(onDelete(revision))}
@@ -225,11 +294,11 @@ function stateText({ status, publishedVersion, unpublishedChanges }: MentoringPl
 	}
 	if (status === "WITHDRAWN" || publishedVersion == null) {
 		return unpublishedChanges
-			? "Members cannot see this plan. The draft has unpublished changes."
-			: "Members cannot see this plan until you publish it again.";
+			? "Members can’t see this plan. The draft has unpublished changes."
+			: "Members can’t see this plan until you publish it again.";
 	}
 	return unpublishedChanges
-		? `Version ${publishedVersion} is published. The draft has changes that are not published.`
+		? `Version ${publishedVersion} is published. The draft has unpublished changes.`
 		: `Version ${publishedVersion} is published.`;
 }
 
@@ -241,11 +310,12 @@ function PlanPeople({ plan: { audience, people } }: { plan: MentoringPlan }) {
 		return <p className="text-sm">No members selected.</p>;
 	}
 	return (
-		<div className="space-y-2">
-			<p className="text-sm">
-				{people.length === 1 ? "1 named person:" : `${people.length} named people:`}
-			</p>
-			<ul data-agent-hidden aria-label="Named people" className="flex flex-wrap gap-x-4 gap-y-1">
+		<div>
+			<ul
+				data-agent-hidden
+				aria-label="Selected members"
+				className="flex flex-wrap gap-x-4 gap-y-1"
+			>
 				{people.map((person) => (
 					<li key={person.accountId} className="text-sm wrap-anywhere">
 						{person.name}
@@ -262,10 +332,10 @@ function publishBlock(plan: MentoringPlan, changed: boolean): string | undefined
 		return "Save the draft first.";
 	}
 	if (plan.problems.length > 0) {
-		return "Fix the problems of the draft first.";
+		return "Fix the problems in the draft first.";
 	}
 	if (plan.audience === "NAMED_PEOPLE" && plan.people.length === 0) {
-		return "Name at least one person first, or choose the whole workspace.";
+		return "Select at least one member or choose the whole workspace.";
 	}
 	return undefined;
 }
@@ -277,7 +347,6 @@ function PublishSection({
 	changed,
 	pendingWrite,
 	onPublish,
-	onWithdraw,
 }: {
 	id: string;
 	plan: MentoringPlan;
@@ -285,14 +354,13 @@ function PublishSection({
 	changed: boolean;
 	pendingWrite: PlanWrite | undefined;
 	onPublish: () => void;
-	onWithdraw: () => void;
 }) {
 	const { status, unpublishedChanges } = plan;
 	const published = status === "PUBLISHED";
 	const block = publishBlock(plan, changed);
 	const sectionId = `${id}-publish`;
 	const publishRef = useFocusOnLeave(sectionId);
-	const withdrawRef = useFocusOnLeave(sectionId);
+
 	const label = {
 		DRAFT: "Publish plan",
 		PUBLISHED: "Publish changes",
@@ -303,7 +371,9 @@ function PublishSection({
 			id={sectionId}
 			tabIndex={-1}
 			className="focus-visible:outline-hidden"
-			title={published ? "Publish or withdraw" : "Publish"}
+			title="Status"
+			size="label"
+			actions={<StatusBadge def={definitionFor(PLAN_STATUS_DEFS, plan.status)} />}
 		>
 			<FormErrorSummary
 				errors={[...problems.fields].map(([field, message]) => ({
@@ -323,18 +393,10 @@ function PublishSection({
 					</AlertDescription>
 				</Alert>
 			)}
-			<p className="max-w-2xl text-sm">
-				Hephaestus does not notify members when you publish. They can open the plan under{" "}
-				<strong>{PAGE_LABELS["your-mentoring-plans"]}</strong>. Their progress and date changes stay
-				private.
-			</p>
-			{published && (
-				<p className="max-w-2xl text-sm">
-					{unpublishedChanges
-						? "Withdrawing hides the plan. Publishing again shares the latest draft, including your changes."
-						: "Withdrawing hides the plan until you publish it again."}
-				</p>
-			)}
+			<div className="space-y-1 text-sm">
+				<p>{stateText(plan)}</p>
+				<p className="text-muted-foreground">Plans do not send messages yet.</p>
+			</div>
 			<div className="flex flex-wrap items-center gap-3">
 				{(!published || unpublishedChanges || changed) && (
 					<Button
@@ -349,19 +411,6 @@ function PublishSection({
 						{pendingWrite === "publish" ? "Publishing…" : label}
 					</Button>
 				)}
-				{published && (
-					<Button
-						ref={withdrawRef}
-						variant="outline"
-						pending={pendingWrite === "withdraw"}
-						disabled={pendingWrite !== undefined}
-						focusableWhenDisabled
-						data-agent-confirm="Hides the plan from members until you publish it again."
-						onClick={onWithdraw}
-					>
-						{pendingWrite === "withdraw" ? "Withdrawing…" : "Withdraw plan"}
-					</Button>
-				)}
 				{block !== undefined && (!published || unpublishedChanges || changed) && (
 					<p id={`${id}-publish-block`} className="text-sm text-muted-foreground">
 						{block}
@@ -373,23 +422,21 @@ function PublishSection({
 }
 
 function PlanVersions({
-	plan,
 	state,
 	onReadVersion,
 }: {
-	plan: MentoringPlan;
 	state: MentoringPlanReady["versions"];
 	onReadVersion: (version: number) => void;
 }) {
 	if (state.status === "loading") {
 		return (
-			<Skeleton role="status" aria-label="Loading published versions" className="h-10 w-full" />
+			<Skeleton role="status" aria-label="Loading published versions…" className="h-10 w-full" />
 		);
 	}
 	if (state.status === "error") {
 		return (
 			<QueryErrorAlert
-				title="We could not load the published versions"
+				title="Couldn’t load the published versions"
 				retrySubject="published versions"
 				error={state.error}
 				pending={state.pending}
@@ -400,23 +447,93 @@ function PlanVersions({
 	if (state.versions.length === 0) {
 		return (
 			<p className="text-sm text-muted-foreground">
-				No version yet. Each time you publish a changed draft, its version stays here to read.
+				No published versions yet. Each time you publish changes, Hephaestus saves a version here.
 			</p>
 		);
 	}
 	return (
-		<ul className="divide-y rounded-lg border">
+		<ul className="space-y-2 text-sm">
 			{state.versions.map(({ number, publishedAt }) => (
-				<li key={number} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2">
-					<p className="text-sm">
-						Version {number}, first published on {formatDate(publishedAt)}
-						{plan.status === "PUBLISHED" && plan.publishedVersion === number && " (published now)"}
-					</p>
-					<Button variant="outline" size="sm" onClick={() => onReadVersion(number)}>
-						Read version {number}
+				<li key={number} className="flex flex-wrap items-center justify-between gap-1">
+					<Button
+						variant="link"
+						size="inline"
+						onClick={() => onReadVersion(number)}
+						aria-label={`Read version ${number}`}
+					>
+						Version {number}
 					</Button>
+					<span className="text-xs text-muted-foreground">{formatDate(publishedAt)}</span>
 				</li>
 			))}
 		</ul>
+	);
+}
+
+function PlanSchedule({ saved }: { saved: PlanForm }) {
+	const today = planDay(useNow(), saved.timeZone);
+	const fixed = saved.milestones.filter((m) => m.when === "DATE");
+	const relative = saved.milestones.filter((m) => m.when === "AFTER_JOINING");
+	const days = [...new Set([today, ...fixed.map((m) => m.date)])].sort();
+	const help = (key: string) =>
+		saved.moments
+			.filter((moment) => (moment.type === "WEEKLY" ? key === "" : moment.milestone === key))
+			.map((moment) => (
+				<p className="text-sm wrap-anywhere" key={moment.id}>
+					<span className="text-muted-foreground">{momentText(moment, saved.milestones)}</span>
+					<br />
+					{moment.help}
+				</p>
+			));
+	return (
+		<>
+			<p className="text-sm whitespace-pre-line">{saved.goal}</p>
+			<div className="flex flex-wrap gap-x-4 text-sm text-muted-foreground">
+				<span>{formatUtcDayRange(new Date(saved.startsOn), new Date(saved.endsOn))}</span>
+				<span>{timeZoneLabel(saved.timeZone)}</span>
+			</div>
+			{fixed.length > 0 && (
+				<Timeline aria-label="Scheduled dates">
+					{days.map((day) => (
+						<TimelineItem key={day} status={day === today ? "current" : undefined}>
+							<TimelineMarker />
+							<TimelineConnector />
+							<TimelineTitle>
+								{day === today ? "Today" : formatCalendarDate(new Date(day))}
+							</TimelineTitle>
+							{day === today && (
+								<TimelineTime dateTime={day}>{formatCalendarDate(new Date(day))}</TimelineTime>
+							)}
+							{fixed
+								.filter((m) => m.date === day)
+								.map((m) => (
+									<TimelineDescription key={m.id} render={<div />}>
+										<strong className="font-medium text-foreground">{m.name}</strong>
+										{help(m.key)}
+									</TimelineDescription>
+								))}
+						</TimelineItem>
+					))}
+				</Timeline>
+			)}
+			{relative.length > 0 && (
+				<Section level={3} size="label" title="After joining">
+					{relative.map((m) => (
+						<div key={m.id} className="space-y-1 text-sm">
+							<strong className="font-medium">{m.name}</strong>
+							<p className="text-muted-foreground">
+								{daysText(m.daysAfterJoining ?? 0)} after joining
+							</p>
+							{help(m.key)}
+						</div>
+					))}
+				</Section>
+			)}
+			{saved.moments.some((moment) => moment.type === "WEEKLY") && (
+				<Section level={3} size="label" title="Every week">
+					{help("")}
+				</Section>
+			)}
+		</>
 	);
 }

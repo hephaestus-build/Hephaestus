@@ -9,6 +9,7 @@ import {
 	listMentoringPlansQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import { MentoringPlansPage } from "@/areas/mentor/admin/plans/MentoringPlansPage";
+import { ReviewTabs } from "@/areas/reviews/admin/practice-reviews/ReviewTabs";
 import { browserTimeZone, TIME_ZONES } from "@/lib/dates";
 import { workspaceAdminHead } from "@/lib/page-title";
 import { panelState } from "@/lib/panel-state";
@@ -46,10 +47,11 @@ function MentoringPlansRoute() {
 			});
 		},
 		onError: (error) =>
-			toast.error("We could not create the plan", { description: problemDetailOf(error) }),
+			toast.error("Couldn’t create the plan", { description: problemDetailOf(error) }),
 	});
 	return (
 		<MentoringPlansPage
+			tabs={<ReviewTabs workspaceSlug={workspaceSlug} entry="sent-feedback" />}
 			workspaceSlug={workspaceSlug}
 			state={panelState(plans, (data) => ({ status: "ready" as const, plans: data }))}
 			creating={create.isPending}

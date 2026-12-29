@@ -96,10 +96,10 @@ function ContactContent({
 		<DialogContent data-agent-hidden showCloseButton={!pending} className="sm:max-w-lg">
 			<DialogForm onSubmit={submit}>
 				<DialogHeader>
-					<DialogTitle>Change the person to ask</DialogTitle>
+					<DialogTitle>Change plan contact</DialogTitle>
 					<DialogDescription>
-						Ask first. Everyone with access sees the contact’s name. After publication, the contact
-						can remove their name.
+						Ask the person first. Everyone with access can see the contact’s name. After
+						publication, the contact can remove their name.
 					</DialogDescription>
 				</DialogHeader>
 				<DialogBody className="space-y-4 py-1">
@@ -108,7 +108,7 @@ function ContactContent({
 					)}
 					{members.status === "error" && (
 						<QueryErrorAlert
-							title="We could not load the members"
+							title="Couldn’t load the members"
 							retrySubject="members"
 							error={members.error}
 							pending={members.pending}
@@ -117,11 +117,11 @@ function ContactContent({
 					)}
 					{members.status === "ready" && (
 						<Field>
-							<FieldLabel htmlFor={id}>Person to ask</FieldLabel>
+							<FieldLabel htmlFor={id}>Plan contact</FieldLabel>
 							<Select
 								id={id}
 								items={[
-									{ value: NOBODY, label: "Nobody" },
+									{ value: NOBODY, label: "No contact" },
 									...people.map(({ accountId, name, login }) => ({
 										value: accountId,
 										label: name,
@@ -134,14 +134,14 @@ function ContactContent({
 							>
 								<SelectTrigger className="w-full justify-between font-normal">
 									<span className="truncate">
-										{people.find(({ accountId }) => accountId === chosen)?.name ?? "Nobody"}
+										{people.find(({ accountId }) => accountId === chosen)?.name ?? "No contact"}
 									</span>
 								</SelectTrigger>
 								<SelectContent align="start" alignItemWithTrigger={false} aria-label="Members">
 									<SelectInput placeholder="Search members…" aria-label="Search members" />
 									<SelectEmpty>No members found.</SelectEmpty>
 									<SelectList aria-label="Members">
-										<SelectItem value={NOBODY}>Nobody</SelectItem>
+										<SelectItem value={NOBODY}>No contact</SelectItem>
 										{people.map(({ accountId, name, login }) => (
 											<SelectItem key={accountId} value={accountId}>
 												<span className="truncate">{name}</span>
@@ -161,18 +161,18 @@ function ContactContent({
 					<AlertRegion>
 						{changedElsewhere && (
 							<Alert variant="warning">
-								<AlertTitle>Somebody changed this plan while you chose</AlertTitle>
+								<AlertTitle>Someone else changed this plan</AlertTitle>
 								<AlertDescription>
 									{contact === undefined
-										? "The plan names nobody to ask now."
-										: `The person to ask is ${contact.name} now.`}{" "}
-									Your choice here is not saved yet. Check it, then save again.
+										? "Plan contact removed"
+										: `${contact.name} is now the plan contact.`}{" "}
+									Your selection hasn’t been saved. Review it and save again.
 								</AlertDescription>
 							</Alert>
 						)}
 					</AlertRegion>
 					{error != null && (
-						<QueryErrorAlert title="We could not save the person to ask" error={error} />
+						<QueryErrorAlert title="Couldn’t save the person to ask" error={error} />
 					)}
 				</DialogBody>
 				<DialogFooter>
@@ -180,7 +180,7 @@ function ContactContent({
 						Cancel
 					</DialogClose>
 					<Button type="submit" pending={pending} disabled={members.status !== "ready"}>
-						{pending ? "Saving…" : "Save person"}
+						{pending ? "Saving…" : "Save contact"}
 					</Button>
 				</DialogFooter>
 			</DialogForm>

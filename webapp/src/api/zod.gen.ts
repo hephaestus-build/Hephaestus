@@ -1389,6 +1389,10 @@ export const zFeedbackOfResultsState = z.enum([
 	"FAILED",
 ]);
 
+export const zFeedbackQueryFilterAnswer = z.enum(["ANSWERED", "ADDRESSED", "DISAGREE"]);
+
+export const zFeedbackQueryFilterNextAssessment = z.enum(["MET", "NOT_MET", "NONE"]);
+
 /**
  * Extensible enum: a client accepts a value that the examples do not name.
  */
@@ -2898,6 +2902,42 @@ export const zAssignRoleRequest = z.object({
 	role: zMembershipWorkspaceRole,
 });
 
+export const zMentoringCommentState = z.enum([
+	"POSTED",
+	"UPDATED",
+	"REMOVED",
+	"FAILED",
+	"UNCONFIRMED",
+	"REMOVAL_FAILED",
+	"PENDING",
+]);
+
+export const zMentoringComment = z.object({
+	attemptedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	feedbackId: z.uuid(),
+	id: z.uuid(),
+	item: zItemRef.optional(),
+	postedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	reviewId: z.uuid(),
+	state: zMentoringCommentState,
+});
+
+export const zMentoringDeliveryFailure = z.object({
+	count: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	description: z.string(),
+	oldestFailure: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	reason: z.string(),
+});
+
+export const zMentoringDeliveryOutcome = z.object({
+	currentCount: z.int(),
+	previousCount: z.int(),
+	state: zFeedbackState,
+});
+
 export const zMentoringPlanPerson = z.object({
 	accountId: z.string(),
 	name: z.string(),
@@ -2916,6 +2956,53 @@ export const zMentoringPlanVersionSummary = z.object({
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 	publishedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+});
+
+export const zMentoringPostedDay = z.object({
+	count: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	day: z.iso.date().pipe(z.coerce.date()),
+});
+
+export const zMentoringDeliverySummary = z.object({
+	from: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	openFailures: z.array(zMentoringDeliveryFailure),
+	postedByDay: z.array(zMentoringPostedDay),
+	publicOutcomes: z.array(zMentoringDeliveryOutcome),
+	to: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+});
+
+export const zMentoringRunSource = z.enum(["MESSAGE", "REVIEW"]);
+
+export const zMentoringRunStatus = z.enum([
+	"QUEUED",
+	"RUNNING",
+	"COMPLETED",
+	"HANDED_OFF",
+	"CANCELLED",
+	"FAILED",
+	"ATTEMPTS_EXHAUSTED",
+	"NOT_STARTED",
+	"DEADLINE",
+	"AUTHORITY_CHANGED",
+]);
+
+/**
+ * A run in the workspace log. The key identifies a run, not a conversation.
+ */
+export const zMentoringRun = z.object({
+	cost: z.number().optional(),
+	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	endedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	id: z.uuid(),
+	models: z.string().optional(),
+	participant: z.string().optional(),
+	reviewId: z.uuid().optional(),
+	source: zMentoringRunSource,
+	startedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	status: zMentoringRunStatus,
 });
 
 /**
@@ -3016,6 +3103,46 @@ export const zOffsetPageDtoAdminAccountView = z.object({
  */
 export const zOffsetPageDtoItemRef = z.object({
 	content: z.array(zItemRef),
+	page: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	size: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	totalElements: z.int(),
+	totalPages: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+});
+
+/**
+ * One numbered page of a list
+ */
+export const zOffsetPageDtoMentoringComment = z.object({
+	content: z.array(zMentoringComment),
+	page: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	size: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	totalElements: z.int(),
+	totalPages: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+});
+
+/**
+ * One numbered page of a list
+ */
+export const zOffsetPageDtoMentoringRun = z.object({
+	content: z.array(zMentoringRun),
 	page: z
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
@@ -3445,14 +3572,6 @@ export const zPlace = z.object({
 
 export const zPlanAudience = z.enum(["WORKSPACE", "NAMED_PEOPLE"]);
 
-export const zMentoringPlanSummary = z.object({
-	audience: zPlanAudience,
-	id: z.uuid(),
-	name: z.string().optional(),
-	status: zMentoringPlanStatus,
-	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-});
-
 export const zPlanInventedPerson = z.enum([
 	"ON_TIME",
 	"DONE_EARLY",
@@ -3571,6 +3690,47 @@ export const zFeedbackSettings = z.object({
 });
 
 export const zPracticeExpectation = z.enum(["SAME", "NEW"]);
+
+/**
+ * One piece counts once per practice in the week of its creation. Later results describe subsequent work.
+ */
+export const zPracticeFeedbackActivity = z.object({
+	addressed: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	answered: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	delivered: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	disagree: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	met: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	notMet: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	pieces: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	practiceName: z.string(),
+	practiceSlug: z.string(),
+	week: z.string(),
+	withheld: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+});
 
 /**
  * One field that differs between two versions of a practice
@@ -4559,6 +4719,37 @@ export const zPublishTarget = z.object({
 export const zPublishPracticeVersionsRequest = z.object({
 	confirmNotTested: z.boolean().optional(),
 	targets: z.array(zPublishTarget).min(1).max(100),
+});
+
+export const zPublishedPlan = z.object({
+	endsOn: z.string(),
+	milestones: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	name: z.string(),
+	startsOn: z.string(),
+});
+
+export const zMentoringPlanSummary = z.object({
+	audience: zPlanAudience,
+	draftEndsOn: z.string().optional(),
+	draftMilestones: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
+	draftProblems: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	draftStartsOn: z.string().optional(),
+	id: z.uuid(),
+	name: z.string().optional(),
+	people: z.array(zMentoringPlanPerson),
+	published: zPublishedPlan.optional(),
+	status: zMentoringPlanStatus,
+	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 });
 
 /**
@@ -7751,6 +7942,7 @@ export const zReviewBoundResult = z.object({
 });
 
 export const zFeedbackBasis = z.object({
+	later: zReviewBoundResult.nullable(),
 	ordinal: z
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })

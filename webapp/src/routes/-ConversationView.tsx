@@ -144,7 +144,7 @@ export function MainConversation({
 						stop={
 							stoppable === undefined
 								? undefined
-								: { label: "Stop answer", onStop: () => actions.onStop(stoppable) }
+								: { label: "Stop response", onStop: () => actions.onStop(stoppable) }
 						}
 					/>
 				) : undefined
@@ -244,7 +244,7 @@ export function ThreadConversation({
 									stoppable === undefined
 										? undefined
 										: {
-												label: "Stop answer in this thread",
+												label: "Stop response in this thread",
 												onStop: () => actions.onStop(stoppable),
 											}
 								}

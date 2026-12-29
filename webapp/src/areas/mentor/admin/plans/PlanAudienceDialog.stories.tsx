@@ -26,15 +26,15 @@ const meta = preview.meta({
 
 const dialog = async () => within(await screen.findByRole("dialog"));
 
-/** The plan is for everybody. Named people replace that with a choice of members. */
+/** The plan is for everybody. Selected members replace that with a choice of members. */
 export const Default = meta.story({
 	play: async ({ args }) => {
 		const form = await dialog();
-		await userEvent.click(form.getByRole("radio", { name: "Named people" }));
+		await userEvent.click(form.getByRole("radio", { name: "Selected members" }));
 		await userEvent.click(form.getByRole("combobox", { name: "Members" }));
 		await userEvent.click(await screen.findByRole("option", { name: /Grace Hopper/u }));
 		await userEvent.keyboard("{Escape}");
-		await userEvent.click(form.getByRole("button", { name: "Save people" }));
+		await userEvent.click(form.getByRole("button", { name: "Save audience" }));
 		await expect(args.onSave).toHaveBeenCalledWith("NAMED_PEOPLE", ["3"]);
 	},
 });
@@ -47,7 +47,7 @@ export const PublishedPlanNeedsSomebody = meta.story({
 		await userEvent.click(form.getByRole("button", { name: "Remove Alan Turing" }));
 		await userEvent.click(form.getByRole("button", { name: "Remove Grace Hopper" }));
 		await expect(form.getByText(/Choose at least one person/u)).toBeVisible();
-		await expect(form.getByRole("button", { name: "Save people" })).toBeDisabled();
+		await expect(form.getByRole("button", { name: "Save audience" })).toBeDisabled();
 	},
 });
 
@@ -56,7 +56,7 @@ export const ChangedElsewhere = meta.story({
 	args: { plan: PUBLISHED_PLAN, changedElsewhere: true },
 	play: async () => {
 		const form = await dialog();
-		await expect(form.getByText(/The plan is for 2 named people now\./u)).toBeVisible();
+		await expect(form.getByText(/The plan now applies to 2 members\./u)).toBeVisible();
 	},
 });
 

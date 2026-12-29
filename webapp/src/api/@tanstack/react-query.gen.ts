@@ -413,6 +413,10 @@ export {
 } from "./react-query/getDataExportStatus.gen.js";
 export { getEmailStatusOptions, getEmailStatusQueryKey } from "./react-query/getEmailStatus.gen.js";
 export {
+	getFeedbackByPracticeOptions,
+	getFeedbackByPracticeQueryKey,
+} from "./react-query/getFeedbackByPractice.gen.js";
+export {
 	getFeedbackCardOptions,
 	getFeedbackCardQueryKey,
 } from "./react-query/getFeedbackCard.gen.js";
@@ -480,6 +484,10 @@ export {
 	getMentoringActivityOptions,
 	getMentoringActivityQueryKey,
 } from "./react-query/getMentoringActivity.gen.js";
+export {
+	getMentoringDeliverySummaryOptions,
+	getMentoringDeliverySummaryQueryKey,
+} from "./react-query/getMentoringDeliverySummary.gen.js";
 export {
 	getMentoringPlanOptions,
 	getMentoringPlanQueryKey,
@@ -855,6 +863,12 @@ export {
 	listMembershipsQueryKey,
 } from "./react-query/listMemberships.gen.js";
 export {
+	listMentoringCommentsInfiniteOptions,
+	listMentoringCommentsInfiniteQueryKey,
+	listMentoringCommentsOptions,
+	listMentoringCommentsQueryKey,
+} from "./react-query/listMentoringComments.gen.js";
+export {
 	listMentoringPlansOptions,
 	listMentoringPlansQueryKey,
 } from "./react-query/listMentoringPlans.gen.js";
@@ -862,6 +876,12 @@ export {
 	listMentoringPlanVersionsOptions,
 	listMentoringPlanVersionsQueryKey,
 } from "./react-query/listMentoringPlanVersions.gen.js";
+export {
+	listMentoringRunsInfiniteOptions,
+	listMentoringRunsInfiniteQueryKey,
+	listMentoringRunsOptions,
+	listMentoringRunsQueryKey,
+} from "./react-query/listMentoringRuns.gen.js";
 export {
 	listModelAssignmentsOptions,
 	listModelAssignmentsQueryKey,

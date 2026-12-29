@@ -14,4 +14,7 @@ public record FeedbackBasisDTO(
         UUID problemId,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int ordinal,
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewBoundResultDTO result) {}
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewBoundResultDTO result,
+
+        @Schema(description = "The next assessment of this practice for the same person after delivery") @Nullable
+        ReviewBoundResultDTO later) {}

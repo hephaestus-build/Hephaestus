@@ -16,9 +16,9 @@ import {
 const DOCUMENT_LABELS: Readonly<Record<string, string>> = {
 	USER: "Counts of your work this week and last week",
 	WORKSPACE: "Issues assigned to you and reviews you owe",
-	RECENT_AUTHORED_WORK: "Your recent pull requests and issues",
+	RECENT_AUTHORED_WORK: "Your recent issues and pull or merge requests",
 	ACTIVITY: "What you did in the last 14 days",
-	MERGE_READINESS: "Your open pull requests in detail",
+	MERGE_READINESS: "Details of your open pull or merge requests",
 	REVIEW_ATTEMPTS: "Practice review runs on your work",
 	RESULTS_HISTORY: "Observations of your work",
 	DELIVERED_FEEDBACK: "Practice feedback delivered to you",
@@ -87,7 +87,7 @@ const REF_LINES: Readonly<Record<string, string>> = {
 function refLine(ref: ConversationAnswerRef): string {
 	if (ref.kind === "GOAL" && !ref.available) {
 		// Only Forget makes the goal unavailable.
-		return "A goal that you have since forgotten";
+		return "A previous goal you asked Hephaestus to forget";
 	}
 	const line = definitionFor(REF_LINES, ref.kind, "A source");
 	return ref.available ? line : `${line}, no longer available`;
@@ -120,10 +120,15 @@ function closingLine(used: ConversationAnswerUse): string {
 	const also = used.askedFromPage
 		? "this conversation and the page you asked from"
 		: "this conversation";
-	if (used.refs.length === 0 && used.read.length === 0 && used.couldNotCheck.length === 0) {
-		return `Hephaestus opened nothing beyond ${also}.`;
+	if (
+		!used.cited &&
+		used.refs.length === 0 &&
+		used.read.length === 0 &&
+		used.couldNotCheck.length === 0
+	) {
+		return `Hephaestus used only ${also}.`;
 	}
-	return `This list shows what Hephaestus opened, not everything that it read. It also read ${also}.`;
+	return `This list shows the sources Hephaestus opened. It also read ${also}.`;
 }
 
 export interface AnswerUseProps {
@@ -151,12 +156,14 @@ export function AnswerUse({ used, subject }: AnswerUseProps) {
 				<>
 					{used.read.length > 0 && <UseGroup title="Read" items={used.read.map(usedSourceLabel)} />}
 					{used.couldNotCheck.length > 0 && (
-						<UseGroup title="Could not check" items={used.couldNotCheck.map(usedSourceLabel)} />
+						<UseGroup title="Couldn’t check" items={used.couldNotCheck.map(usedSourceLabel)} />
 					)}
 					<p className="text-muted-foreground">{closingLine(used)}</p>
 				</>
 			) : (
-				<p className="text-muted-foreground">Hephaestus did not record what this answer used.</p>
+				<p className="text-muted-foreground">
+					There’s no record of the sources used for this answer.
+				</p>
 			)}
 		</AnswerUseDisclosure>
 	);

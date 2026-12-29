@@ -11,6 +11,7 @@ import {
 	getReviewLineageOptions,
 	getReviewOptions,
 	getReviewProblemOptions,
+	getReviewResultOptions,
 	listPracticeGroupsOptions,
 	listPracticesOptions,
 	listPracticeVersionsOptions,
@@ -28,6 +29,7 @@ import {
 import { ProblemLevel } from "@/areas/reviews/admin/practice-reviews/ProblemLevel";
 import { RequestOutcome } from "@/areas/reviews/admin/practice-reviews/RequestOutcome";
 import { REQUEST_BLOCKED } from "@/areas/reviews/admin/practice-reviews/RequestReviewAction";
+import { ResultEvidence } from "@/areas/reviews/admin/practice-reviews/ResultEvidence";
 import { ResultLevel } from "@/areas/reviews/admin/practice-reviews/ResultLevel";
 import { levelRecord, type RecordRef } from "@/areas/reviews/admin/practice-reviews/review-layers";
 import {
@@ -56,7 +58,9 @@ import {
 import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { levelPathAt } from "@/components/patterns/details/drawer/level-path";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { isActiveReview } from "@/components/practice-vocabulary/review-status-defs";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { combineReadFailures, keepsLastRead, panelState } from "@/lib/panel-state";
 import { problemStatusOf } from "@/lib/problem-detail";
@@ -535,7 +539,45 @@ function FeedbackLevelRead({
 	...props
 }: LevelReadProps & { feedbackId: string }) {
 	const controller = useFeedbackController(workspaceSlug, feedbackId);
-	return <FeedbackLevel {...props} {...controller} />;
+	return (
+		<FeedbackLevel
+			{...props}
+			{...controller}
+			renderEvidence={(resultId) => (
+				<EvidenceRead workspaceSlug={workspaceSlug} resultId={resultId} />
+			)}
+		/>
+	);
+}
+
+function EvidenceRead({ workspaceSlug, resultId }: { workspaceSlug: string; resultId: string }) {
+	const options = getReviewResultOptions({ path: { workspaceSlug, resultId } });
+	const query = useQuery(options);
+	useQueryReadRefusal(options.queryKey, query.isError, query.error);
+	const state = panelState(query, (result) => ({ status: "ready" as const, result }));
+	if (state.status === "loading") {
+		return <Skeleton className="h-14" />;
+	}
+	if (state.status === "error") {
+		return (
+			<QueryErrorAlert
+				title="We could not load the evidence"
+				error={state.error}
+				pending={state.pending}
+				onRetry={state.onRetry}
+			/>
+		);
+	}
+	const { result } = state;
+	return (
+		<ResultEvidence
+			hidden={result.evidenceHidden}
+			citations={[
+				...(result.evidence?.citations ?? []),
+				...result.problems.flatMap((problem) => problem.citations),
+			]}
+		/>
+	);
 }
 
 /** How many reviews the sheet of a piece of work lists; the Reviews tab has all of them. */

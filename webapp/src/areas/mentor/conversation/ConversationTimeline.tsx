@@ -152,7 +152,7 @@ function EarlierMessagesControl({ earlier }: { earlier: EarlierMessages }) {
 			return (
 				<Marker variant="separator">
 					<MarkerContent>
-						We could not load earlier messages.{" "}
+						Couldn’t load earlier messages.{" "}
 						<Button variant="outline" size="xs" onClick={earlier.onRetry}>
 							Retry
 						</Button>
@@ -342,7 +342,7 @@ function deleteDescription(entry: ConversationEntry): string {
 		entry.surface === "SLACK"
 			? "Your message stays in Slack. Hephaestus removes its Slack reply only if it’s less than 24 hours old."
 			: undefined,
-		"You cannot undo this.",
+		"You can’t undo this.",
 	]
 		.filter(hasText)
 		.join(" ");
@@ -389,7 +389,7 @@ function useSettledRows(keys: string[], tail: number): ReadonlySet<string> {
  * One scope of the developer's Hephaestus conversation — the main conversation or a thread — as a log.
  * It opens at the newest question without motion. A question the developer sends scrolls near the
  * top, and the answer grows into the space the scroller keeps below it; the view never follows the
- * stream, so the reader keeps their place, and Jump to latest takes them to the end. Older messages
+ * stream, so the reader keeps their place, and Jump to latest message takes them to the end. Older messages
  * load above without moving what is on screen.
  *
  * Only rows are items of the scroller's list: it reads the first item to tell older messages from
@@ -439,7 +439,7 @@ export function ConversationTimeline(props: ConversationTimelineProps) {
 	);
 	const questionSubject = question && subjects.get(question.key);
 	const stopLabel =
-		questionSubject === undefined ? "Stop answer" : `Stop answer (${questionSubject})`;
+		questionSubject === undefined ? "Stop response" : `Stop response (${questionSubject})`;
 	const statusLabel = useTurnStatusLabel(liveTurn);
 	const anchors = useAnchorKeys(rows, state.status === "ready");
 	const isAnchor = (key: string) => anchors.opened.has(key) || anchors.sent.has(key);
@@ -469,7 +469,7 @@ export function ConversationTimeline(props: ConversationTimelineProps) {
 							{state.status === "error" && (
 								<Alert variant="destructive">
 									<MessageSquareWarningIcon aria-hidden />
-									<AlertTitle>We could not load these messages</AlertTitle>
+									<AlertTitle>Couldn’t load these messages</AlertTitle>
 									<AlertDescription>
 										Try again. If it keeps failing, reload the page.
 									</AlertDescription>
@@ -525,7 +525,7 @@ export function ConversationTimeline(props: ConversationTimelineProps) {
 					</MessageScrollerViewport>
 					<MessageScrollerButton>
 						<ArrowDownIcon />
-						<span className="sr-only">Jump to latest</span>
+						<span className="sr-only">Jump to latest message</span>
 					</MessageScrollerButton>
 				</MessageScroller>
 				<p role="status" className="sr-only">

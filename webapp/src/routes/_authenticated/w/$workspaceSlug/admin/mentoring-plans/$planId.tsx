@@ -88,8 +88,7 @@ function MentoringPlanRoute() {
 		await write.onError(error);
 		if (planHadChanged(error)) {
 			toast.warning(title, {
-				description:
-					"Somebody changed the plan since you opened it. The page shows it as it is now. Check it, then try again.",
+				description: "Someone else changed this plan. Review the latest version and try again.",
 			});
 		} else {
 			toast.error(title, { description: problemDetailOf(error) });
@@ -114,15 +113,15 @@ function MentoringPlanRoute() {
 	});
 	const setAudience = useMutation({
 		...setMentoringPlanAudienceMutation(),
-		...dialogWrite("People saved"),
+		...dialogWrite("Plan audience saved"),
 	});
 	const setContact = useMutation({
 		...setMentoringPlanContactMutation(),
-		...dialogWrite("Person to ask saved"),
+		...dialogWrite("Plan contact saved"),
 	});
 	const removeContact = useMutation({
 		...removeMentoringPlanContactMutation(),
-		...dialogWrite("The plan names nobody to ask now"),
+		...dialogWrite("Plan contact removed"),
 	});
 	const contactError = setContact.error ?? removeContact.error;
 	const setStatus = useMutation({
@@ -136,9 +135,7 @@ function MentoringPlanRoute() {
 		},
 		onError: async (error, { body }) =>
 			reportRefusal(
-				body.status === "PUBLISHED"
-					? "We could not publish the plan"
-					: "We could not withdraw the plan",
+				body.status === "PUBLISHED" ? "Couldn’t publish the plan" : "Couldn’t withdraw the plan",
 				error,
 			),
 	});
@@ -150,7 +147,7 @@ function MentoringPlanRoute() {
 			queryClient.removeQueries({ queryKey: planKey });
 			toast.success("Plan deleted");
 		},
-		onError: async (error) => reportRefusal("We could not delete the plan", error),
+		onError: async (error) => reportRefusal("Couldn’t delete the plan", error),
 	});
 
 	let pendingWrite: PlanWrite | undefined;

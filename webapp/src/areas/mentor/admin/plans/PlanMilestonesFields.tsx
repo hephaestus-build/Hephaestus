@@ -28,7 +28,7 @@ import { PlanFieldProblem } from "./PlanFieldProblem";
 
 const WHEN_OPTIONS = [
 	{ value: "DATE", label: "On a date" },
-	{ value: "AFTER_JOINING", label: "Some days after a person joined" },
+	{ value: "AFTER_JOINING", label: "After joining" },
 ] satisfies { value: MilestoneRow["when"]; label: string }[];
 
 export interface PlanMilestonesFieldsProps {
@@ -41,7 +41,7 @@ export interface PlanMilestonesFieldsProps {
 	onRemove: (id: string) => void;
 }
 
-/** What people reach in a plan: each milestone with its name and its day. */
+/** Milestone in a plan: each milestone with its name and its day. */
 export function PlanMilestonesFields({
 	id,
 	milestones,
@@ -133,7 +133,7 @@ function MilestoneFields({
 			</div>
 			<FieldGroup>
 				<Field invalid={nameProblem !== undefined}>
-					<FieldLabel>What people reach</FieldLabel>
+					<FieldLabel>Milestone</FieldLabel>
 					<Input
 						id={`${id}.name`}
 						// oxlint-disable-next-line jsx-a11y/no-autofocus -- The reader just added this row to fill it in.
@@ -178,7 +178,7 @@ function MilestoneFields({
 								<NumberInputControl id={`${id}.when`} />
 							</NumberInput>
 							<FieldDescription>
-								For a person who joined before the first day of the plan, it counts from that day.
+								For members who joined before the plan started, count from the plan’s first day.
 							</FieldDescription>
 							<PlanFieldProblem>{whenProblem}</PlanFieldProblem>
 						</Field>

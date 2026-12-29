@@ -245,7 +245,7 @@ export function linkedMessageSearch({
 		return {};
 	}
 	if (earlier.status === "none") {
-		return { notice: "We could not find that message. It may have been deleted." };
+		return { notice: "Couldn’t find that message. It may have been deleted." };
 	}
 	if (earlier.status !== "available") {
 		return {};
@@ -256,7 +256,7 @@ export function linkedMessageSearch({
 	// A read that stopped at its limit has not seen the older messages, so it says neither where the
 	// message is nor that it is gone.
 	return {
-		notice: `That message is not among the latest ${String(JUMP_READ_LIMIT)} messages. Scroll up to look further back.`,
+		notice: `That message isn’t among the latest ${String(JUMP_READ_LIMIT)} messages. Scroll up to look further back.`,
 	};
 }
 

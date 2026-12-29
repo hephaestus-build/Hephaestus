@@ -159,8 +159,8 @@ export function ThreadGone() {
 		<EmptyState
 			variant="plain"
 			icon={<MessageSquareOffIcon />}
-			title="We could not find this thread"
-			description="The link may be wrong, or the thread is not yours."
+			title="Couldn’t find this thread"
+			description="The link may be wrong, or the thread isn’t yours."
 		/>
 	);
 }

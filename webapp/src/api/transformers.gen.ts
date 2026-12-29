@@ -84,6 +84,7 @@ import type {
 	GetItemTraceResponse,
 	GetLlmUsageReportResponse,
 	GetMentoringActivityResponse,
+	GetMentoringDeliverySummaryResponse,
 	GetMentoringPlanResponse,
 	GetMentoringPlanVersionResponse,
 	GetOpenWorkResponse,
@@ -148,8 +149,10 @@ import type {
 	ListLinkedIdentitiesResponse,
 	ListMcpClientGrantsResponse,
 	ListMembershipsResponse,
+	ListMentoringCommentsResponse,
 	ListMentoringPlansResponse,
 	ListMentoringPlanVersionsResponse,
+	ListMentoringRunsResponse,
 	ListMyProductFeedbackResponse,
 	ListMyReviewCallsResponse,
 	ListMyReviewsResponse,
@@ -2508,6 +2511,29 @@ export const getMentoringActivityResponseTransformer = async (
 	return data;
 };
 
+const mentoringRunSchemaResponseTransformer = (data: any) => {
+	data.createdAt = new Date(data.createdAt);
+	if (data.endedAt) {
+		data.endedAt = new Date(data.endedAt);
+	}
+	if (data.startedAt) {
+		data.startedAt = new Date(data.startedAt);
+	}
+	return data;
+};
+
+const offsetPageDtoMentoringRunSchemaResponseTransformer = (data: any) => {
+	data.content = data.content.map((item: any) => mentoringRunSchemaResponseTransformer(item));
+	return data;
+};
+
+export const listMentoringRunsResponseTransformer = async (
+	data: any,
+): Promise<ListMentoringRunsResponse> => {
+	data = offsetPageDtoMentoringRunSchemaResponseTransformer(data);
+	return data;
+};
+
 const practiceVersionSchemaResponseTransformer = (data: any) => {
 	data.createdAt = new Date(data.createdAt);
 	return data;
@@ -3554,6 +3580,58 @@ export const listReviewFeedbackResponseTransformer = async (
 	return data;
 };
 
+const mentoringCommentSchemaResponseTransformer = (data: any) => {
+	data.attemptedAt = new Date(data.attemptedAt);
+	if (data.item) {
+		data.item = itemRefSchemaResponseTransformer(data.item);
+	}
+	if (data.postedAt) {
+		data.postedAt = new Date(data.postedAt);
+	}
+	return data;
+};
+
+const offsetPageDtoMentoringCommentSchemaResponseTransformer = (data: any) => {
+	data.content = data.content.map((item: any) => mentoringCommentSchemaResponseTransformer(item));
+	return data;
+};
+
+export const listMentoringCommentsResponseTransformer = async (
+	data: any,
+): Promise<ListMentoringCommentsResponse> => {
+	data = offsetPageDtoMentoringCommentSchemaResponseTransformer(data);
+	return data;
+};
+
+const mentoringDeliveryFailureSchemaResponseTransformer = (data: any) => {
+	data.oldestFailure = new Date(data.oldestFailure);
+	return data;
+};
+
+const mentoringPostedDaySchemaResponseTransformer = (data: any) => {
+	data.day = new Date(data.day);
+	return data;
+};
+
+const mentoringDeliverySummarySchemaResponseTransformer = (data: any) => {
+	data.from = new Date(data.from);
+	data.openFailures = data.openFailures.map((item: any) =>
+		mentoringDeliveryFailureSchemaResponseTransformer(item),
+	);
+	data.postedByDay = data.postedByDay.map((item: any) =>
+		mentoringPostedDaySchemaResponseTransformer(item),
+	);
+	data.to = new Date(data.to);
+	return data;
+};
+
+export const getMentoringDeliverySummaryResponseTransformer = async (
+	data: any,
+): Promise<GetMentoringDeliverySummaryResponse> => {
+	data = mentoringDeliverySummarySchemaResponseTransformer(data);
+	return data;
+};
+
 const reviewBoundResultSchemaResponseTransformer = (data: any) => {
 	if (data.capturedAt) {
 		data.capturedAt = new Date(data.capturedAt);
@@ -3564,6 +3642,9 @@ const reviewBoundResultSchemaResponseTransformer = (data: any) => {
 };
 
 const feedbackBasisSchemaResponseTransformer = (data: any) => {
+	if (data.later) {
+		data.later = reviewBoundResultSchemaResponseTransformer(data.later);
+	}
 	data.result = reviewBoundResultSchemaResponseTransformer(data.result);
 	return data;
 };

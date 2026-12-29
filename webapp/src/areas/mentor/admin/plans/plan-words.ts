@@ -25,11 +25,11 @@ export const PLAN_STATUS_DEFS = {
 		label: "Withdrawn",
 		icon: ArchiveIcon,
 		badgeVariant: "secondary",
-		description: "Members cannot see the plan until an admin publishes it again.",
+		description: "Members can’t see the plan until an admin publishes it again.",
 	},
 } satisfies StatusDefs<MentoringPlanSummary["status"]>;
 
-export const PLAN_WITHOUT_NAME = "Plan without a name";
+export const PLAN_WITHOUT_NAME = "Untitled plan";
 
 export const WEEKDAY_LABELS: Record<NonNullable<WeeklyPlanMoment["day"]>, string> = {
 	MONDAY: "Monday",
@@ -47,26 +47,26 @@ export const INVENTED_PEOPLE: Record<PlanTimeline["person"], { name: string; sit
 		ON_TIME: { name: "Ana", situation: "Reaches each milestone on its day." },
 		DONE_EARLY: {
 			name: "Milo",
-			situation: "Has the first milestone done when the plan starts.",
+			situation: "Has already completed the first milestone when the plan starts.",
 		},
 		NEEDS_MORE_TIME: {
 			name: "Noor",
-			situation: "Moves the first milestone three days later.",
+			situation: "Postpones the first milestone by three days.",
 		},
 		ONLY_WHEN_ASKED: {
 			name: "Sam",
-			situation: "Did not say yes to messages about the plan.",
+			situation: "Hasn’t opted in to plan messages.",
 		},
 	};
 
 export const SILENCE_REASONS: Record<NonNullable<PlanStep["silence"]>, string> = {
-	NO_YES: "no yes to messages",
+	NO_YES: "no consent to plan messages",
 	PAUSED: "messages are paused",
-	MILESTONE_LEFT_OUT: "milestone left out",
+	MILESTONE_LEFT_OUT: "milestone skipped",
 	MILESTONE_DONE: "milestone already done",
 	MISSED: "too late for this moment",
 	UNREAD_MESSAGE: "last message still unread",
-	WROTE_TODAY: "already wrote that day",
+	WROTE_TODAY: "already sent a message that day",
 };
 
 export function milestoneName(milestones: readonly MilestoneRow[], key: string): string {
@@ -86,4 +86,9 @@ export function momentText(moment: MomentRow, milestones: readonly MilestoneRow[
 	return moment.side === "ON"
 		? `On the day of ${milestone}${time}`
 		: `${daysText(moment.days ?? 0)} ${moment.side === "BEFORE" ? "before" : "after"} ${milestone}${time}`;
+}
+
+/** Match the ISO dates in the plan in its own time zone, including around midnight. */
+export function planDay(now: number, timeZone: string) {
+	return new Intl.DateTimeFormat("sv-SE", { timeZone }).format(now);
 }

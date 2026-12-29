@@ -113,7 +113,7 @@ export function ConversationPanel({
 						</DrawerTitle>
 					</div>
 					<DrawerDescription className="sr-only">
-						Your conversation, the same as on the Ask Hephaestus page.
+						This conversation also appears on the Ask Hephaestus page.
 					</DrawerDescription>
 					<div className="flex items-center gap-1">
 						<Tooltip>

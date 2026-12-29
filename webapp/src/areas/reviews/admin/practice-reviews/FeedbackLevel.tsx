@@ -1,3 +1,4 @@
+import { Link, useParams } from "@tanstack/react-router";
 import { RotateCcwIcon, SearchCheckIcon } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
 import { definitionFor } from "@/components/patterns/status/status-def";
@@ -33,7 +34,7 @@ import { WITHHOLDING_REASON_DEFS } from "@/areas/reviews/vocabulary/withholding-
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { Section } from "@/components/patterns/page/Section";
-import { SectionStack } from "@/components/patterns/page/SectionStack";
+
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { UNVERIFIED_HISTORY_NOTE } from "@/components/practice-vocabulary/claim-currentness";
@@ -58,6 +59,7 @@ import {
 	CodeBlockHeader,
 	CodeBlockTitle,
 } from "@/components/ui/code-block";
+import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
 import { CopyButton } from "@/components/ui/copy-button";
 import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
 import { InlineLink } from "@/components/ui/inline-link";
@@ -77,25 +79,25 @@ import {
 	type SheetEvent,
 	SheetHistory,
 	SheetSection,
+	SHEET_SECTIONS,
 	SheetStatusLine,
 	SheetTechnical,
 	type TechnicalFact,
 } from "./RecordSheet";
 import { resultSummary } from "./result-words";
 import { developerLabel } from "./review-format";
-import { problemLevel, resultLevel } from "./review-levels";
+import { practiceLevel, reviewLevel, problemLevel, resultLevel } from "./review-levels";
 import { ResultOutcome, ReviewStatusMark } from "./ReviewBadges";
 import { ReviewItemLink } from "./ReviewItem";
 import { ReviewLevelHeader } from "./ReviewLevelHeader";
 import { ReviewPackage } from "./ReviewPackage";
 import { ReviewPerson } from "./ReviewPerson";
 
-type FeedbackRecord = ReviewFeedbackDetail;
-
 export interface FeedbackLevelProps {
 	nested?: boolean;
 	path: LevelPath;
-	feedback: PanelState<{ feedback: FeedbackRecord }>;
+	feedback: PanelState<{ feedback: ReviewFeedbackDetail }>;
+	renderEvidence?: (resultId: string) => ReactNode;
 	/**
 	 * Tries again to take comments off the work: those of withdrawn feedback whose removal the provider
 	 * did not acknowledge, or those that rest on an observation marked as incorrect.
@@ -118,7 +120,7 @@ function inOrder(copies: readonly FeedbackCopy[]): FeedbackCopy[] {
  * Who the feedback is for and where it goes, in the words of its row on the Feedback list. Never
  * its text: "What it says" shows that once.
  */
-function feedbackTitle(feedback: FeedbackRecord): string {
+function feedbackTitle(feedback: ReviewFeedbackDetail): string {
 	const where = definitionFor(FEEDBACK_LOCATION_DEFS, feedback.location).label;
 	return feedback.person === null
 		? `Feedback · ${where}`
@@ -129,6 +131,7 @@ export function FeedbackLevel({
 	nested,
 	path,
 	feedback: state,
+	renderEvidence,
 	onRetryRemoval,
 	isRetryingRemoval,
 	onCheckDelivery,
@@ -180,7 +183,7 @@ export function FeedbackLevel({
 					{state.status === "error" ? (
 						<QueryErrorAlert
 							error={state.error}
-							title="We could not load this feedback"
+							title="Couldn’t load this feedback"
 							pending={state.pending}
 							onRetry={state.onRetry}
 						/>
@@ -196,26 +199,25 @@ export function FeedbackLevel({
 	const actions = feedbackActions(record);
 	// Both recoveries queue the feedback's one send, so while either is asked for, the other would
 	// only be refused.
+	const current = feedbackNow(record);
 	const recovering = isCheckingDelivery || isRetryingRemoval;
 	return (
 		<>
 			{header}
-			<DrawerBody className="flex flex-col gap-8 pt-2">
+			<DrawerBody className="flex flex-col gap-5 pt-2">
 				{record.unverifiedHistory && (
 					<p className="text-sm text-muted-foreground">{UNVERIFIED_HISTORY_NOTE}</p>
 				)}
-				<SectionStack>
-					<SheetSection part="what" foldKey={levelFoldKey("feedback", "what")}>
-						<FeedbackWhat feedback={record} />
-					</SheetSection>
-					<SheetSection part="state" foldKey={levelFoldKey("feedback", "state")}>
-						<SheetHistory events={feedbackHistory(record)} now={feedbackNow(record)} />
-					</SheetSection>
-					<SheetSection
-						part="details"
-						title="What it says"
-						foldKey={levelFoldKey("feedback", "says")}
-					>
+				<div className="min-w-0 space-y-5">
+					<FeedbackWhat feedback={record} />
+					<Section level={3} size="sm" title="Based on">
+						{record.basis.length > 0 ? (
+							<FeedbackBasisList basis={record.basis} renderEvidence={renderEvidence} />
+						) : (
+							<p className="text-sm text-muted-foreground">{BASIS_NOT_LISTED}</p>
+						)}
+					</Section>
+					<SheetSection part="details" size="sm" title="What it says">
 						{record.copies.length > 0 ? (
 							<ReviewPackage feedback={record} />
 						) : (
@@ -223,45 +225,29 @@ export function FeedbackLevel({
 						)}
 					</SheetSection>
 					{record.response !== null && !isEmptyFeedbackResponse(record.response) && (
-						<Section
-							level={3}
-							size="lg"
-							title="Answer"
-							foldKey={levelFoldKey("feedback", "answer")}
-							className="min-w-0"
-						>
-							<FeedbackAnswer response={record.response} />
-						</Section>
+						<FeedbackAnswer feedback={record} response={record.response} />
 					)}
-					<Section
-						level={3}
-						size="lg"
-						title="Based on"
-						foldKey={levelFoldKey("feedback", "based-on")}
-						className="min-w-0"
-					>
-						{record.basis.length > 0 ? (
-							<FeedbackBasisList basis={record.basis} />
-						) : (
-							<p className="text-sm text-muted-foreground">{BASIS_NOT_LISTED}</p>
-						)}
-					</Section>
-					{record.checks.length > 0 && (
-						<Section
-							level={3}
-							size="lg"
-							title="Checks"
-							foldKey={levelFoldKey("feedback", "checks")}
-							className="min-w-0"
-						>
-							<FeedbackChecks checks={record.checks} inChecksSection />
-						</Section>
+					{record.deliveredAt && record.basis.length > 0 && (
+						<LaterWork basis={record.basis} renderEvidence={renderEvidence} />
 					)}
-					<SheetTechnical
-						facts={feedbackTechnical(record)}
-						foldKey={levelFoldKey("feedback", "technical")}
-					/>
-				</SectionStack>
+					{hasText(current) && <p className="text-sm">{current}</p>}
+					<Collapsible>
+						<CollapsibleSummary>{SHEET_SECTIONS.state}</CollapsibleSummary>
+						<CollapsibleContent className="space-y-5 pt-2">
+							<SheetHistory events={feedbackHistory(record)} />
+							{record.checks.length > 0 && (
+								<Section level={3} size="sm" title="Checks">
+									<FeedbackChecks checks={record.checks} inChecksSection />
+								</Section>
+							)}
+							<SheetTechnical
+								size="sm"
+								facts={feedbackTechnical(record)}
+								foldKey={levelFoldKey("feedback", "technical")}
+							/>
+						</CollapsibleContent>
+					</Collapsible>
+				</div>
 			</DrawerBody>
 			{actions && (
 				<DrawerFooter>
@@ -283,46 +269,53 @@ export function FeedbackLevel({
 	);
 }
 
-function FeedbackWhat({ feedback }: { feedback: FeedbackRecord }) {
+function FeedbackWhat({ feedback }: { feedback: ReviewFeedbackDetail }) {
+	const workspaceSlug = useParams({ strict: false, select: (params) => params.workspaceSlug });
+	const name = feedback.person?.providerLogin ?? feedback.person?.displayName;
+	const person = <ReviewPerson person={feedback.person} />;
 	return (
 		<DescriptionList variant="grid">
-			<DescriptionListRow label="Developer">
-				<ReviewPerson person={feedback.person} />
+			<DescriptionListRow label="For">
+				{hasText(workspaceSlug) && hasText(name) ? (
+					<InlineLink
+						render={
+							<Link
+								to="/w/$workspaceSlug/admin/members"
+								params={{ workspaceSlug }}
+								search={{ q: name }}
+							/>
+						}
+					>
+						{person}
+					</InlineLink>
+				) : (
+					person
+				)}
 			</DescriptionListRow>
 			<DescriptionListRow label="Destination">
 				<FeedbackLocationLabel feedback={feedback} />
 			</DescriptionListRow>
-			{hasText(feedback.item?.title) && (
+			<DescriptionListRow label="Review">
+				<DetailStackLink
+					entry={reviewLevel(feedback.reviewId)}
+					single
+					className="underline underline-offset-4"
+				>
+					Open review
+				</DetailStackLink>
+			</DescriptionListRow>
+			{feedback.item && (
 				<DescriptionListRow label="Work">
-					<span className="break-words">{feedback.item.title}</span>
+					<ReviewItemLink item={feedback.item} />
+					<span className="block wrap-anywhere">{feedback.item.title}</span>
 				</DescriptionListRow>
 			)}
 		</DescriptionList>
 	);
 }
 
-/** What the developer answered, with their note. */
-function FeedbackAnswer({ response }: { response: FeedbackResponse }) {
-	const { resolution, usefulness, comment } = response;
-	return (
-		<div className="flex flex-col gap-2 text-sm">
-			<div className="flex flex-wrap items-center gap-2">
-				{resolution !== undefined && (
-					<StatusBadge def={definitionFor(FEEDBACK_RESOLUTION_DEFS, resolution)} />
-				)}
-				{usefulness !== undefined && (
-					<StatusBadge
-						def={definitionFor(FEEDBACK_USEFULNESS_DEFS, usefulness, UNKNOWN_USEFULNESS_DEF)}
-					/>
-				)}
-			</div>
-			{hasText(comment) && <q className="break-words whitespace-pre-wrap">{comment}</q>}
-		</div>
-	);
-}
-
 /** The server leaves out personal observations and does not say how many there are. */
-const BASIS_NOT_LISTED = "No observations listed. Observations from personal reviews stay private.";
+const BASIS_NOT_LISTED = "No observations listed.";
 
 interface BasisResult {
 	resultId: string;
@@ -356,7 +349,32 @@ function basisByResult(basis: readonly FeedbackBasis[]): BasisResult[] {
  * The results this feedback was written from, and whether it rests on the whole of each, on
  * problems of it, or on both. Each opens in this sheet's place; Back returns here.
  */
-function FeedbackBasisList({ basis }: { basis: readonly FeedbackBasis[] }) {
+interface FeedbackAssessments {
+	basis: readonly FeedbackBasis[];
+	renderEvidence: FeedbackLevelProps["renderEvidence"];
+}
+
+function EvidenceDisclosure({
+	result,
+	renderEvidence,
+}: {
+	result: FeedbackBasis["result"];
+	renderEvidence: FeedbackLevelProps["renderEvidence"];
+}) {
+	if (!renderEvidence || result.summary === null) {
+		return null;
+	}
+	return (
+		<Collapsible>
+			<CollapsibleSummary aria-label={`Evidence for ${result.summary}`}>
+				Evidence
+			</CollapsibleSummary>
+			<CollapsibleContent>{renderEvidence(result.id)}</CollapsibleContent>
+		</Collapsible>
+	);
+}
+
+function FeedbackBasisList({ basis, renderEvidence }: FeedbackAssessments) {
 	return (
 		<ul aria-label="Based on" className="flex min-w-0 flex-col gap-3">
 			{basisByResult(basis).map(({ resultId, result, whole, problemIds }) => {
@@ -374,7 +392,13 @@ function FeedbackBasisList({ basis }: { basis: readonly FeedbackBasis[] }) {
 							</DetailStackLink>
 						</p>
 						<p className="text-xs text-muted-foreground">
-							{result.practiceName}
+							<DetailStackLink
+								entry={practiceLevel(result.practiceSlug)}
+								single
+								className="underline-offset-4 hover:underline"
+							>
+								{result.practiceName}
+							</DetailStackLink>
 							{whole && (
 								<>
 									<DotSeparator inline />
@@ -406,6 +430,7 @@ function FeedbackBasisList({ basis }: { basis: readonly FeedbackBasis[] }) {
 								);
 							})}
 						</p>
+						<EvidenceDisclosure result={result} renderEvidence={renderEvidence} />
 					</li>
 				);
 			})}
@@ -445,7 +470,7 @@ function LastError({ error }: { error: string }) {
 	);
 }
 
-function feedbackHistory(feedback: FeedbackRecord): SheetEvent[] {
+function feedbackHistory(feedback: ReviewFeedbackDetail): SheetEvent[] {
 	const events: SheetEvent[] = [
 		{ key: "composed", at: feedback.createdAt, title: "Composed" },
 		...feedback.decisions.map(decisionEvent),
@@ -497,7 +522,7 @@ function decisionEvent(decision: FeedbackDecision): SheetEvent {
 
 function copyEvent(
 	copy: FeedbackCopy,
-	feedbackStopReason: FeedbackRecord["stopReason"],
+	feedbackStopReason: ReviewFeedbackDetail["stopReason"],
 ): SheetEvent | undefined {
 	const kind = definitionFor(FEEDBACK_COPY_KIND_DEFS, copy.kind).label;
 	const anchor = copyAnchor(copy);
@@ -570,7 +595,7 @@ function copyEvent(
 	}
 }
 
-function sendEvent(feedback: FeedbackRecord, send: FeedbackSend): SheetEvent | undefined {
+function sendEvent(feedback: ReviewFeedbackDetail, send: FeedbackSend): SheetEvent | undefined {
 	const words = sendWords(feedback, send);
 	return (
 		words && {
@@ -605,7 +630,7 @@ function attemptsLabel(count: number): string {
 	return count === 1 ? "1 attempt" : `${count} attempts`;
 }
 
-function feedbackTechnical(feedback: FeedbackRecord): TechnicalFact[] {
+function feedbackTechnical(feedback: ReviewFeedbackDetail): TechnicalFact[] {
 	const facts: TechnicalFact[] = [
 		{ label: "Feedback ID", value: <code>{feedback.id}</code>, copy: feedback.id },
 		{ label: "Review ID", value: <code>{feedback.reviewId}</code>, copy: feedback.reviewId },
@@ -649,4 +674,89 @@ function feedbackTechnical(feedback: FeedbackRecord): TechnicalFact[] {
 		}
 	}
 	return facts;
+}
+
+function FeedbackAnswer({
+	feedback,
+	response,
+}: {
+	feedback: ReviewFeedbackDetail;
+	response: FeedbackResponse;
+}) {
+	return (
+		<Section title="Answer" level={3} size="sm">
+			<div data-agent-hidden className="space-y-2 text-sm">
+				<div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+					<ReviewPerson person={feedback.person} />
+					{hasText(response.resolution) && (
+						<span className="font-medium">
+							{definitionFor(FEEDBACK_RESOLUTION_DEFS, response.resolution).label}
+						</span>
+					)}
+					{response.createdAt && (
+						<span className="text-xs text-muted-foreground">
+							<ReviewDayTime at={response.createdAt} />
+						</span>
+					)}
+				</div>
+				{hasText(response.comment) && (
+					<blockquote className="border-s-2 ps-3 wrap-anywhere whitespace-pre-wrap">
+						{response.comment}
+					</blockquote>
+				)}
+				{hasText(response.usefulness) && (
+					<p className="font-medium">
+						{
+							definitionFor(FEEDBACK_USEFULNESS_DEFS, response.usefulness, UNKNOWN_USEFULNESS_DEF)
+								.label
+						}
+					</p>
+				)}
+			</div>
+		</Section>
+	);
+}
+
+function LaterWork({ basis, renderEvidence }: FeedbackAssessments) {
+	const practices = new Map(basis.map((entry) => [entry.result.practiceSlug, entry]));
+	return (
+		<Section title="Next review" level={3} size="sm">
+			{[...practices.values()].map(({ result, later }) => (
+				<div key={result.practiceSlug} className="space-y-2 text-sm">
+					<strong className="font-medium">{result.practiceName}</strong>
+					{later ? (
+						<div className="grid gap-3 sm:grid-cols-2">
+							{[result, later].map((observation) => (
+								<div key={observation.id} className="min-w-0 space-y-1">
+									<div className="flex flex-wrap gap-2">
+										<ResultOutcome result={observation} />
+										<DetailStackLink
+											entry={reviewLevel(observation.reviewId)}
+											single
+											className="underline underline-offset-4"
+										>
+											<ReviewDayTime at={observation.recordedAt} />
+										</DetailStackLink>
+									</div>
+									<ReviewItemLink item={observation.item} />
+									<p className="wrap-anywhere">
+										<DetailStackLink
+											entry={resultLevel(observation.id)}
+											single
+											className="underline-offset-4 hover:underline"
+										>
+											{resultSummary(observation)}
+										</DetailStackLink>
+									</p>
+									<EvidenceDisclosure result={observation} renderEvidence={renderEvidence} />
+								</div>
+							))}
+						</div>
+					) : (
+						<p className="text-muted-foreground">No later review yet</p>
+					)}
+				</div>
+			))}
+		</Section>
+	);
 }

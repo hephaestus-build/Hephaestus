@@ -28,7 +28,7 @@ const meta = preview.meta({
 			surface: "APP",
 			partial: { activity: "THINKING", stage: "Thinking…", text: "" },
 		},
-		stop: { label: "Stop answer (Ada Lovelace, 10:42)", onStop: fn() },
+		stop: { label: "Stop response (Ada Lovelace, 10:42)", onStop: fn() },
 	},
 	loaders: [askedSecondsAgo(0)],
 	render: (args, { loaded }) => (
@@ -55,7 +55,7 @@ export const Default = meta.story({
 		await expect(canvas.getByText("Thinking…")).toBeVisible();
 		await expect(canvas.queryByText(/You can leave/u)).toBeNull();
 		await userEvent.click(
-			canvas.getByRole("button", { name: "Stop answer (Ada Lovelace, 10:42)" }),
+			canvas.getByRole("button", { name: "Stop response (Ada Lovelace, 10:42)" }),
 		);
 		await expect(args.stop.onStop).toHaveBeenCalledOnce();
 	},
@@ -165,7 +165,7 @@ export const WaitingForCapacity = meta.story({
 	play: async ({ canvas }) => {
 		await expect(
 			await canvas.findByText(
-				"Hephaestus is answering other questions. Yours starts when one finishes.",
+				"Your question is queued. Hephaestus will answer when capacity is available.",
 				{},
 				{ timeout: 3000 },
 			),
@@ -182,7 +182,9 @@ export const LongWait = meta.story({
 	loaders: [askedSecondsAgo(75)],
 	play: async ({ canvas }) => {
 		await expect(
-			await canvas.findByText(/^1 min \d+ s · You can leave\. The answer stays here\.$/u),
+			await canvas.findByText(
+				/^1 min \d+ s · You can leave this page and read the answer here later\.$/u,
+			),
 		).toBeVisible();
 		await expect(canvas.queryByRole("progressbar")).toBeNull();
 	},

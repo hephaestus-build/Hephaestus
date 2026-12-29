@@ -1,12 +1,17 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunBand;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agentruns.run.RunScope;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
@@ -62,6 +67,10 @@ class WorkspaceOverviewIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 INSERT INTO conversation_turn(id,workspace_id,conversation_id,account_id,request_id,status,surface,run_id,created_at)
                 VALUES (?,?,?,?,'request-1','QUEUED','APP',?,now())
                 """, UUID.randomUUID(), target.getId(), conversation, accountId(owner), run.id());
+            jdbc.update("""
+                INSERT INTO conversation_entry(id,workspace_id,conversation_id,account_id,seq,kind,surface,text,created_at)
+                VALUES (?,?,?,?,1,'ANSWER','APP','Private answer about the assignment',now())
+                """, UUID.randomUUID(), target.getId(), conversation, accountId(owner));
             runs.enqueue(
                     target.getId(),
                     AgentRunKind.TURN,
@@ -118,6 +127,62 @@ class WorkspaceOverviewIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 .isEmpty()
                 .jsonPath("$.active[*].subject")
                 .isEmpty();
+        var log = "/workspaces/turn-target/overview/mentoring/runs?allTime=true";
+        var body = client.get()
+                .uri(log + "&source=MESSAGE&status=QUEUED&size=1")
+                .headers(headers -> headers.setBearerAuth("mock-jwt-user-sub-" + accountId(owner)))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.totalElements")
+                .isEqualTo(2)
+                .jsonPath("$.content.length()")
+                .isEqualTo(1)
+                .jsonPath("$.content[0].status")
+                .isEqualTo("QUEUED")
+                .returnResult()
+                .getResponseBody();
+        assertThat(new String(Objects.requireNonNull(body), StandardCharsets.UTF_8))
+                .doesNotContain("conversation", "request-1", "Private answer", "subject");
+        var allRuns = client.get()
+                .uri(log)
+                .headers(headers -> headers.setBearerAuth("mock-jwt-user-sub-" + accountId(owner)))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.content[*].participant")
+                .isEqualTo(List.of(Objects.requireNonNull(name)))
+                .jsonPath("$.content[*].text")
+                .isEmpty()
+                .jsonPath("$.content[*].conversationId")
+                .isEmpty()
+                .jsonPath("$.content[*].requestId")
+                .isEmpty()
+                .returnResult()
+                .getResponseBody();
+        assertThat(new String(Objects.requireNonNull(allRuns), StandardCharsets.UTF_8))
+                .doesNotContain("conversation", "request-1", "Private answer", "subject");
+        for (var invalid : List.of("&status=NO_SUCH_STATE", "&source=OTHER", "&page=-1", "&size=101")) {
+            client.get()
+                    .uri(log + invalid)
+                    .headers(headers -> headers.setBearerAuth("mock-jwt-user-sub-" + accountId(owner)))
+                    .exchange()
+                    .expectStatus()
+                    .isBadRequest();
+        }
+        for (var filter : List.of("&status=DEADLINE", "&source=REVIEW")) {
+            client.get()
+                    .uri(log + filter)
+                    .headers(headers -> headers.setBearerAuth("mock-jwt-user-sub-" + accountId(owner)))
+                    .exchange()
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$.totalElements")
+                    .isEqualTo(0);
+        }
     }
 
     @Test
@@ -186,6 +251,42 @@ class WorkspaceOverviewIntegrationTest extends AbstractWorkspaceIntegrationTest 
     }
 
     @Test
+    void feedbackRunNamesOnlyPeopleInTheReviewedRole() {
+        var scenario = reviews.scenario();
+        var result = reviews.operationalResult(
+                scenario, ResultOutcome.MET, clock.instant().minusSeconds(60));
+        var workspace = result.getWorkspaceId();
+        var review = result.getReviewId();
+        reviews.freeze(workspace, review, accountId(persistUser("other-reviewer")), AboutRole.REVIEWER);
+        var run = Objects.requireNonNull(transactions.execute(status -> runs.enqueueServer(
+                new RunScope.Workspace(workspace),
+                AgentRunKind.FEEDBACK,
+                AgentRunBand.BATCH,
+                "feedback:" + review,
+                clock.instant().plusSeconds(180))));
+        jdbc.update("""
+                INSERT INTO llm_usage_event(id,workspace_id,run_id,lease_epoch,job_type,source_type,source_id,
+                    review_id,model_kind,started_at,occurred_at)
+                VALUES (gen_random_uuid(),?,?,1,'PRACTICE_REVIEW','REVIEW_JOB',gen_random_uuid(),?,'CHAT',now(),now())
+                """, workspace, run.id(), review);
+
+        client.get()
+                .uri("/workspaces/" + scenario.workspace().getWorkspaceSlug()
+                        + "/overview/mentoring/runs?allTime=true&source=REVIEW")
+                .headers(headers -> headers.setBearerAuth(ReviewIntegrationData.memberToken(scenario)))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.totalElements")
+                .isEqualTo(1)
+                .jsonPath("$.content[0].reviewId")
+                .isEqualTo(review.toString())
+                .jsonPath("$.content[0].participant")
+                .isEqualTo(scenario.account().getDisplayName());
+    }
+
+    @Test
     void firstReviewIncludesAnotherMembersWork() {
         var scenario = reviews.scenario();
         var admin = persistUser("overview-second-admin");
@@ -209,6 +310,7 @@ class WorkspaceOverviewIntegrationTest extends AbstractWorkspaceIntegrationTest 
             strings = {
                 "/overview",
                 "/overview/mentoring",
+                "/overview/mentoring/runs",
                 "/practice-trials/comparisons/active",
                 "/llm/usage/period",
                 "/overview/attention",

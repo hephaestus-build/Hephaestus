@@ -18,7 +18,7 @@ export const Default = meta.story({
 		);
 		const dialog = await screen.findByRole("alertdialog", { name: "Delete this conversation?" });
 		await expect(dialog).toHaveTextContent(
-			"Your Slack messages stay in Slack. Hephaestus removes its Slack replies only if they’re less than 24 hours old. You cannot undo this.",
+			"Your Slack messages stay in Slack. Hephaestus removes its Slack replies only if they’re less than 24 hours old. You can’t undo this.",
 		);
 		await expect(args.onDelete).not.toHaveBeenCalled();
 		await userEvent.click(screen.getByRole("button", { name: "Delete conversation" }));
@@ -75,7 +75,7 @@ export const ErrorState = meta.story({
 	args: { status: "error" },
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByRole("alert")).toHaveTextContent(
-			"We could not delete this conversation. Try again.",
+			"Couldn’t delete this conversation. Try again.",
 		);
 		await userEvent.click(canvas.getByRole("button", { name: "Conversation options" }));
 		await expect(

@@ -25,6 +25,7 @@ import {
 	type BreakdownRow,
 	type DeliveredCounts,
 	deliveredByLocation,
+	partiallyDelivered,
 	withheldByReason,
 } from "./delivery-breakdown";
 import { OVERVIEW_TYPE } from "./overview-type-scale";
@@ -75,6 +76,16 @@ export function DeliveryBreakdownCard({
 }: DeliveryBreakdownCardProps) {
 	const feedback =
 		overview.status === "ready" && !overview.stale ? overview.overview.feedback : undefined;
+	const locations = breakdownState(delivered, feedback?.delivered);
+	const partial =
+		locations.status === "ready"
+			? partiallyDelivered(
+					feedback?.failed === null || feedback?.unconfirmed === null
+						? null
+						: locations.counts.partlyDelivered,
+					scope,
+				)
+			: undefined;
 	return (
 		<Card size="sm" className="w-full" role="region" aria-label="Delivered and withheld">
 			<CardHeader>
@@ -95,49 +106,46 @@ export function DeliveryBreakdownCard({
 			    card's foot, at the bottom of the card whatever the tile beside it holds. */}
 			<CardContent className="@container flex flex-1 flex-col gap-4">
 				{feedback === null ? (
-					<p className={OVERVIEW_TYPE.empty}>The feedback breakdown is not shown for this range.</p>
+					<p className={OVERVIEW_TYPE.empty}>The feedback breakdown isn’t shown for this range.</p>
 				) : (
 					<div className="grid grid-cols-1 gap-x-6 gap-y-4 @md:grid-cols-2">
 						<BreakdownTable
 							caption="Delivered"
-							countTotal={({ byLocation }) => byLocation.reduce((sum, row) => sum + row.count, 0)}
 							what="delivered feedback by where it appeared"
-							state={breakdownState(delivered, feedback?.delivered)}
-							empty={`Nothing delivered ${range.during}`}
-							rows={(counts) =>
-								deliveredByLocation(
-									{
-										...counts,
-										partlyDelivered:
-											feedback?.failed === null || feedback?.unconfirmed === null
-												? null
-												: counts.partlyDelivered,
-									},
-									scope,
-								)
-							}
+							state={locations}
+							empty={`No feedback delivered ${range.during}`}
+							rows={({ byLocation }) => deliveredByLocation(byLocation, scope)}
 							workspaceSlug={workspaceSlug}
 						/>
 						<BreakdownTable
 							caption="Withheld by reason"
 							what="withheld feedback by reason"
 							state={withheldState(withheld, feedback)}
-							empty={`Nothing withheld ${range.during}`}
+							empty={`No feedback withheld ${range.during}`}
 							rows={({ reasons, rejected }) => withheldByReason(reasons, { rejected }, scope)}
 							workspaceSlug={workspaceSlug}
 						/>
 					</div>
 				)}
-				<div
-					role="group"
-					aria-label="Failures"
-					className="mt-auto grid grid-cols-[1fr_auto] items-baseline gap-x-4 gap-y-1 border-t pt-3"
-				>
-					<RateLine
-						workspaceSlug={workspaceSlug}
-						rate={DELIVERY_FAILURE_RATE}
-						group={failedDeliveries}
-					/>
+				<div className="mt-auto space-y-2 border-t pt-3">
+					{partial && (
+						<Table aria-label="Partial deliveries">
+							<TableBody>
+								<BreakdownTableRow row={partial} workspaceSlug={workspaceSlug} />
+							</TableBody>
+						</Table>
+					)}
+					<div
+						role="group"
+						aria-label="Failures"
+						className="grid grid-cols-[1fr_auto] items-baseline gap-x-4 gap-y-1"
+					>
+						<RateLine
+							workspaceSlug={workspaceSlug}
+							rate={DELIVERY_FAILURE_RATE}
+							group={failedDeliveries}
+						/>
+					</div>
 				</div>
 			</CardContent>
 		</Card>
@@ -164,7 +172,7 @@ const BREAKDOWN_INFO = [
 	},
 	{
 		term: "Each count",
-		text: "opens the table of what it counts.",
+		text: "opens the matching records.",
 	},
 ];
 
@@ -205,7 +213,6 @@ function BreakdownTable<T>({
 	state,
 	empty,
 	rows,
-	countTotal,
 	workspaceSlug,
 }: {
 	caption: string;
@@ -213,7 +220,6 @@ function BreakdownTable<T>({
 	state: BreakdownState<T>;
 	empty: string;
 	rows: (counts: T) => BreakdownRow[];
-	countTotal?: (counts: T) => number;
 	workspaceSlug: string;
 }) {
 	let body: ReactNode = null;
@@ -224,7 +230,7 @@ function BreakdownTable<T>({
 		body = (
 			<QueryErrorAlert
 				error={state.error}
-				title={`We could not load ${what}`}
+				title={`Couldn’t load ${what}`}
 				pending={state.pending}
 				onRetry={state.onRetry}
 			/>
@@ -239,8 +245,7 @@ function BreakdownTable<T>({
 		);
 	} else {
 		const shown = rows(state.counts);
-		total =
-			countTotal?.(state.counts) ?? sumText(shownSum(shown.map((row) => shownFigure(row.count))));
+		total = sumText(shownSum(shown.map((row) => shownFigure(row.count))));
 		body =
 			shown.length === 0 ? (
 				<p className={OVERVIEW_TYPE.empty}>{empty}</p>
@@ -329,7 +334,7 @@ function RateLine({
 			<div className="col-span-2">
 				<QueryErrorAlert
 					error={state.error}
-					title={`We could not load ${rate.what}`}
+					title={`Couldn’t load ${rate.what}`}
 					onRetry={state.onRetry}
 					pending={state.pending}
 				/>

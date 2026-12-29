@@ -59,6 +59,9 @@ export const PRACTICE_REVIEW_READS: ReadonlySet<string> = new Set([
 	"listReviewProblems",
 	"getReviewProblem",
 	"listReviewFeedback",
+	"getFeedbackByPractice",
+	"listMentoringComments",
+	"getMentoringDeliverySummary",
 	"getReviewFeedback",
 	"listFeedbackDecisions",
 	"listReviewFeedbackChecks",
@@ -132,7 +135,25 @@ export const feedbackSearchSchema = z
 		location: z.enum(statusValues(FEEDBACK_LOCATION_DEFS)).optional().catch(undefined),
 		withdrawn: flag,
 		partlyDelivered: flag,
+		answer: z.enum(["ANSWERED", "ADDRESSED", "DISAGREE"]).optional().catch(undefined),
+		assessment: z.enum(["MET", "NOT_MET", "NONE"]).optional().catch(undefined),
+		commentReason: z
+			.string()
+			.regex(/^[A-Z_]+\/(?:FAILED|UNCONFIRMED|REMOVAL_FAILED)$/u)
+			.max(80)
+			.optional()
+			.catch(undefined),
+		failedComments: flag,
+		postedFrom: day,
+		postedTo: day,
 	})
+	.transform((search) =>
+		search.postedFrom !== undefined &&
+		search.postedTo !== undefined &&
+		search.postedFrom <= search.postedTo
+			? search
+			: { ...search, postedFrom: undefined, postedTo: undefined },
+	)
 	.transform(canonicalDateRange);
 
 export const resultsSearchSchema = z
@@ -266,6 +287,8 @@ export function feedbackQuery(
 		location: search.location,
 		withdrawn: search.withdrawn,
 		partlyDelivered: search.partlyDelivered,
+		answer: search.answer,
+		assessment: search.assessment,
 		sort: search.order,
 	};
 }

@@ -6,11 +6,21 @@ import java.time.Instant;
 import java.util.List;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 public interface MentoringParticipants {
     long knownParticipants(long workspaceId, Instant start, Instant end);
 
     List<Active> activeMentoring(long workspaceId);
+
+    Page<MentoringRunDTO> mentoringRuns(
+            long workspaceId,
+            Instant start,
+            Instant end,
+            MentoringRunDTO.@Nullable Source source,
+            MentoringRunDTO.@Nullable Status status,
+            Pageable page);
 
     @Schema(name = "ActiveMentoringDTO")
     record Active(

@@ -24,11 +24,16 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -59,6 +64,38 @@ public class FeedbackReviewController {
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "25") @Min(1) @Max(100) int size) {
         return OffsetPageDTO.from(reader.list(workspace.id(), filter, PageRequest.of(page, size)));
+    }
+
+    @GetMapping("/feedback/practices")
+    @Operation(operationId = "getFeedbackByPractice")
+    List<PracticeFeedbackActivity> practices(
+            WorkspaceContext workspace, @Valid @ParameterObject @ModelAttribute FeedbackQueryFilter filter) {
+        return reader.practices(workspace.id(), filter);
+    }
+
+    @GetMapping("/feedback/comments")
+    @Operation(operationId = "listMentoringComments")
+    OffsetPageDTO<MentoringComment> comments(
+            WorkspaceContext workspace,
+            @RequestParam(defaultValue = "false") boolean failed,
+            @RequestParam(required = false)
+                    @Size(max = 80)
+                    @Pattern(regexp = "[A-Z_]+/(?:FAILED|UNCONFIRMED|REMOVAL_FAILED)")
+                    @Nullable
+                    String reason,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) @Nullable
+                    LocalDate postedFrom,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) @Nullable LocalDate postedTo,
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "25") @Min(1) @Max(100) int size) {
+        return OffsetPageDTO.from(
+                reader.comments(workspace.id(), failed, reason, postedFrom, postedTo, PageRequest.of(page, size)));
+    }
+
+    @GetMapping("/feedback/delivery-summary")
+    @Operation(operationId = "getMentoringDeliverySummary")
+    MentoringDeliverySummary deliverySummary(WorkspaceContext workspace) {
+        return reader.deliverySummary(workspace.id());
     }
 
     @GetMapping("/feedback/locations")

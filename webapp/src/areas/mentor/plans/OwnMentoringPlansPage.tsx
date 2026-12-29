@@ -1,9 +1,11 @@
-import { MilestoneIcon } from "lucide-react";
+import { cn } from "cn";
+import { CircleDashedIcon, MilestoneIcon } from "lucide-react";
 import { type ReactNode, type Ref, useId, useState } from "react";
+import { useNow } from "@/hooks/use-now";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 
 import type { OwnMentoringPlan } from "@/api/types.gen";
-import { daysText, PLAN_WITHOUT_NAME } from "@/areas/mentor/admin/plans/plan-words";
+import { planDay, daysText, PLAN_WITHOUT_NAME } from "@/areas/mentor/admin/plans/plan-words";
 import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
@@ -15,7 +17,7 @@ import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
-import { formatDate, formatUtcDayRange } from "@/lib/dates";
+import { timeZoneLabel, formatDate, formatUtcDayRange } from "@/lib/dates";
 import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 
@@ -68,7 +70,7 @@ export function OwnMentoringPlansPage({ state }: OwnMentoringPlansPageProps) {
 			)}
 			{state.status === "error" && (
 				<QueryErrorAlert
-					title="We could not load your plans"
+					title="Couldn’t load your plans"
 					error={state.error}
 					pending={state.pending}
 					onRetry={state.onRetry}
@@ -131,33 +133,30 @@ function PlanSection({
 	contact,
 	...actions
 }: PlanActions & { own: OwnMentoringPlan; contact: ReactNode }) {
-	const { name = PLAN_WITHOUT_NAME, goal, startsOn, endsOn } = own.plan;
+	const { name = PLAN_WITHOUT_NAME, goal, startsOn, endsOn, timeZone } = own.plan;
 	const milestones = milestonesOf(own);
 	const next = nextMilestone(milestones);
+	const now = useNow();
+	const today = timeZone == null ? undefined : planDay(now, timeZone);
 	return (
 		<Section title={name} size="lg">
 			<p className="max-w-2xl text-sm wrap-anywhere whitespace-pre-line">{goal}</p>
 			{hasText(startsOn) && hasText(endsOn) && (
 				<p className="text-sm text-muted-foreground">
-					{formatUtcDayRange(new Date(startsOn), new Date(endsOn))}
+					{formatUtcDayRange(new Date(startsOn), new Date(endsOn))}{" "}
+					{hasText(timeZone) && timeZoneLabel(timeZone)}
 				</p>
 			)}
 			{contact}
-			<p className="text-sm wrap-anywhere">
-				{next === undefined ? (
-					"No open milestones."
-				) : (
-					<>
-						Next: <strong className="font-medium">{next.name}</strong>, {dateText(next.date)}
-					</>
-				)}
-			</p>
+			{next === undefined && <p className="text-sm">No open milestones</p>}
 			<ol aria-label={`Milestones of ${name}`} className="divide-y rounded-lg border">
 				{milestones.map((milestone) => (
 					<MilestoneRow
 						key={milestone.milestone}
 						planId={own.id}
 						milestone={milestone}
+						next={next === milestone}
+						today={today === milestone.date}
 						{...actions}
 					/>
 				))}
@@ -182,7 +181,7 @@ function PlanContact({
 		return (
 			<div className="flex flex-wrap items-center gap-x-4 gap-y-2">
 				<p className="max-w-2xl text-sm">
-					Everyone who can open this plan sees your name as the person to ask.
+					Everyone with access to this plan can see your name as the contact.
 				</p>
 				<Button
 					ref={leaveRef}
@@ -209,10 +208,19 @@ function PlanContact({
 function MilestoneRow({
 	planId,
 	milestone: own,
+
+	next,
+	today,
 	pendingChanges,
 	onChange,
 	onMove,
-}: PlanActions & { planId: string; milestone: PersonalMilestone }) {
+}: PlanActions & {
+	planId: string;
+	milestone: PersonalMilestone;
+
+	next: boolean;
+	today: boolean;
+}) {
 	const id = useId();
 	const leaveOutRef = useFocusOnLeave(id);
 	const moveRef = useFocusOnLeave(id);
@@ -228,7 +236,7 @@ function MilestoneRow({
 		label: string,
 		change: Pick<OwnMilestoneChange, "status" | "daysLater">,
 		confirm: string,
-		props: { variant: "outline" | "ghost"; ref?: Ref<HTMLButtonElement> },
+		props: { variant: "default" | "outline" | "ghost"; ref?: Ref<HTMLButtonElement> },
 	) => {
 		const saving = pending?.status === change.status && pending.daysLater === change.daysLater;
 		return (
@@ -250,14 +258,25 @@ function MilestoneRow({
 		<li
 			id={id}
 			tabIndex={-1}
-			className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-3 focus-visible:outline-hidden"
+			className={cn(
+				"flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-3 focus-visible:outline-hidden",
+				next && "bg-warm",
+			)}
 		>
 			<div className="min-w-0 flex-1 basis-52 space-y-1">
 				<div className="flex flex-wrap items-center gap-2">
+					{open && (
+						<CircleDashedIcon
+							className={cn("size-4", next ? "text-highlight" : "text-muted-foreground")}
+							aria-hidden
+						/>
+					)}
 					<h3 className="text-sm font-medium wrap-anywhere">{name}</h3>
+					{next && <span className="text-xs font-medium text-highlight">Next</span>}
 					{!open && <StatusBadge def={definitionFor(OWN_MILESTONE_STATUS_DEFS, status)} />}
 				</div>
-				<p className="text-sm tabular-nums">
+				<p className="text-sm text-muted-foreground tabular-nums">
+					{today && <strong className="me-2 font-medium text-foreground">Today</strong>}
 					{dateText(date)}
 					{daysLater > 0 && (
 						<span className="text-muted-foreground">
@@ -274,13 +293,13 @@ function MilestoneRow({
 			<div className="flex flex-wrap items-center gap-2">
 				{open
 					? changeButton(
-							"Mark as done",
+							"Mark done",
 							{ status: "DONE", daysLater },
 							`Marks ${name} as done, for you alone.`,
-							{ variant: "outline" },
+							{ variant: next ? "default" : "outline" },
 						)
 					: changeButton(
-							status === "DONE" ? "Mark as not done" : "Bring back",
+							status === "DONE" ? "Undo" : "Reopen",
 							{ status: "OPEN", daysLater },
 							`Opens ${name} again, for you alone.`,
 							{ variant: "outline" },
@@ -305,7 +324,7 @@ function MilestoneRow({
 								{ variant: "ghost", ref: planDateRef },
 							)}
 						{changeButton(
-							"Leave out",
+							"Skip",
 							{ status: "LEFT_OUT", daysLater },
 							`Leaves ${name} out, for you alone.`,
 							{ variant: "ghost", ref: leaveOutRef },

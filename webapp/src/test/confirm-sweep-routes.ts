@@ -174,15 +174,6 @@ export const WORKSPACE_ADMIN_ROUTES = {
 		url: "/w/acme/admin/onboarding",
 		heading: "Settings",
 	},
-	"/_authenticated/w/$workspaceSlug/admin/mentoring-plans/": {
-		url: "/w/acme/admin/mentoring-plans",
-		heading: "Mentoring",
-	},
-	"/_authenticated/w/$workspaceSlug/admin/mentoring-plans/$planId": {
-		url: `/w/acme/admin/mentoring-plans/${MENTORING_PLAN_ID}`,
-		heading: "Final project plan",
-		parts: 3,
-	},
 	"/_authenticated/w/$workspaceSlug/admin/teams": {
 		url: "/w/acme/admin/teams",
 		heading: "People",
@@ -225,6 +216,26 @@ export const PRACTICE_REVIEW_ROUTES = {
 	},
 } satisfies Partial<Record<RouteId, SweptRoute>>;
 
+export const MENTORING_ROUTES = {
+	"/_authenticated/w/$workspaceSlug/admin/practices/reviews/feedback": {
+		url: "/w/acme/admin/practices/reviews/feedback",
+		heading: "Mentoring",
+	},
+	"/_authenticated/w/$workspaceSlug/admin/mentoring-conversations": {
+		url: "/w/acme/admin/mentoring-conversations",
+		heading: "Mentoring",
+	},
+	"/_authenticated/w/$workspaceSlug/admin/mentoring-plans/": {
+		url: "/w/acme/admin/mentoring-plans",
+		heading: "Mentoring",
+	},
+	"/_authenticated/w/$workspaceSlug/admin/mentoring-plans/$planId": {
+		url: `/w/acme/admin/mentoring-plans/${MENTORING_PLAN_ID}`,
+		heading: "Final project plan",
+		parts: 3,
+	},
+} satisfies Partial<Record<RouteId, SweptRoute>>;
+
 export const PRACTICE_ADMIN_ROUTES = {
 	"/_authenticated/w/$workspaceSlug/admin/practices/": {
 		url: "/w/acme/admin/practices",
@@ -242,10 +253,6 @@ export const PRACTICE_ADMIN_ROUTES = {
 	"/_authenticated/w/$workspaceSlug/admin/practices/reviews/overview": {
 		url: "/w/acme/admin/practices/reviews/overview",
 		heading: "Reviews",
-	},
-	"/_authenticated/w/$workspaceSlug/admin/practices/reviews/feedback": {
-		url: "/w/acme/admin/practices/reviews/feedback",
-		heading: "Mentoring",
 	},
 	"/_authenticated/w/$workspaceSlug/admin/practices/reviews/problems": {
 		url: "/w/acme/admin/practices/reviews/problems",
@@ -309,6 +316,7 @@ export const SWEPT_ROUTE_IDS: readonly string[] = [
 	OVERVIEW_ROUTES,
 	WORKSPACE_ADMIN_ROUTES,
 	GITLAB_WORKSPACE_ROUTES,
+	MENTORING_ROUTES,
 	PRACTICE_ADMIN_ROUTES,
 	PRACTICE_REVIEW_ROUTES,
 	MEMBER_ROUTES,
@@ -341,6 +349,7 @@ const ALL_SWEPT_ROUTES: readonly SweptRoute[] = [
 	OVERVIEW_ROUTES,
 	WORKSPACE_ADMIN_ROUTES,
 	GITLAB_WORKSPACE_ROUTES,
+	MENTORING_ROUTES,
 	PRACTICE_ADMIN_ROUTES,
 	PRACTICE_REVIEW_ROUTES,
 	MEMBER_ROUTES,

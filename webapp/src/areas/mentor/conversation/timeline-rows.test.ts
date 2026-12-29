@@ -288,14 +288,14 @@ describe("linkedMessageSearch", () => {
 		expect(
 			linkedMessageSearch({ loaded: false, readCount: 250, earlier: available }),
 		).toStrictEqual({
-			notice: "That message is not among the latest 250 messages. Scroll up to look further back.",
+			notice: "That message isn’t among the latest 250 messages. Scroll up to look further back.",
 		});
 	});
 
 	it("says that the message may have been deleted once no older message waits", () => {
 		expect(
 			linkedMessageSearch({ loaded: false, readCount: 1, earlier: { status: "none" } }),
-		).toStrictEqual({ notice: "We could not find that message. It may have been deleted." });
+		).toStrictEqual({ notice: "Couldn’t find that message. It may have been deleted." });
 	});
 
 	it.each([

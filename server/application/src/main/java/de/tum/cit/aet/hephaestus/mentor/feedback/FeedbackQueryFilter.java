@@ -36,7 +36,22 @@ public record FeedbackQueryFilter(
         Instant from,
 
         @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) @Nullable
-        Instant to) {
+        Instant to,
+
+        @Nullable NextAssessment assessment,
+        @Nullable Answer answer) {
+    public enum Answer {
+        ANSWERED,
+        ADDRESSED,
+        DISAGREE
+    }
+
+    public enum NextAssessment {
+        MET,
+        NOT_MET,
+        NONE
+    }
+
     public FeedbackQueryFilter {
         state = state == null ? null : List.copyOf(state);
         destination = destination == null ? null : List.copyOf(destination);

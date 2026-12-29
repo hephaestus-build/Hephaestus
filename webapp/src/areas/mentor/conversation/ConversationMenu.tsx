@@ -59,13 +59,13 @@ export function ConversationMenu({ status, onDelete }: ConversationMenuProps) {
 			)}
 			{status === "error" && (
 				<Alert variant="destructive">
-					<AlertDescription>We could not delete this conversation. Try again.</AlertDescription>
+					<AlertDescription>Couldn’t delete this conversation. Try again.</AlertDescription>
 				</Alert>
 			)}
 			<ConfirmDialog
 				subject={confirming}
 				title={() => "Delete this conversation?"}
-				description="Hephaestus deletes this conversation and any answers that used its messages. Your Slack messages stay in Slack. Hephaestus removes its Slack replies only if they’re less than 24 hours old. You cannot undo this."
+				description="Hephaestus deletes this conversation and any answers that used its messages. Your Slack messages stay in Slack. Hephaestus removes its Slack replies only if they’re less than 24 hours old. You can’t undo this."
 				confirmLabel="Delete conversation"
 				onConfirm={onDelete}
 				onClose={() => setConfirming(null)}

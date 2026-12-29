@@ -2742,6 +2742,10 @@ export type FeedbackAfterReview = {
 };
 
 export type FeedbackBasis = {
+	/**
+	 * The next assessment of this practice for the same person after delivery
+	 */
+	later: ReviewBoundResult | null;
 	ordinal: number;
 	problemId: string | null;
 	result: ReviewBoundResult;
@@ -2991,6 +2995,10 @@ export type FeedbackOfResultsState =
 	| "REJECTED"
 	| "REPLACED"
 	| "FAILED";
+
+export type FeedbackQueryFilterAnswer = "ANSWERED" | "ADDRESSED" | "DISAGREE";
+
+export type FeedbackQueryFilterNextAssessment = "MET" | "NOT_MET" | "NONE";
 
 export type FeedbackReceipt = {
 	/**
@@ -4880,6 +4888,46 @@ export type MentoringActivity = {
 	turns: number;
 };
 
+export type MentoringComment = {
+	attemptedAt: string;
+	feedbackId: string;
+	id: string;
+	item?: ItemRef;
+	postedAt?: string;
+	reviewId: string;
+	state: MentoringCommentState;
+};
+
+export type MentoringCommentState =
+	| "POSTED"
+	| "UPDATED"
+	| "REMOVED"
+	| "FAILED"
+	| "UNCONFIRMED"
+	| "REMOVAL_FAILED"
+	| "PENDING";
+
+export type MentoringDeliveryFailure = {
+	count: number;
+	description: string;
+	oldestFailure: string;
+	reason: string;
+};
+
+export type MentoringDeliveryOutcome = {
+	currentCount: number;
+	previousCount: number;
+	state: FeedbackState;
+};
+
+export type MentoringDeliverySummary = {
+	from: string;
+	openFailures: Array<MentoringDeliveryFailure>;
+	postedByDay: Array<MentoringPostedDay>;
+	publicOutcomes: Array<MentoringDeliveryOutcome>;
+	to: string;
+};
+
 /**
  * A Mentoring Plan as the admins of its workspace see it.
  */
@@ -4967,11 +5015,26 @@ export type MentoringPlanStatus = "DRAFT" | "PUBLISHED" | "WITHDRAWN";
 
 export type MentoringPlanSummary = {
 	audience: PlanAudience;
+	/**
+	 * The end date in the draft, when set
+	 */
+	draftEndsOn?: string;
+	/**
+	 * The number of milestones in the draft
+	 */
+	draftMilestones?: number;
+	draftProblems: number;
+	/**
+	 * The start date in the draft, when set
+	 */
+	draftStartsOn?: string;
 	id: string;
 	/**
 	 * The name in the draft. Absent while the draft has none
 	 */
 	name?: string;
+	people: Array<MentoringPlanPerson>;
+	published?: PublishedPlan;
 	status: MentoringPlanStatus;
 	updatedAt: string;
 };
@@ -4992,6 +5055,41 @@ export type MentoringPlanVersionSummary = {
 	 */
 	publishedAt: string;
 };
+
+export type MentoringPostedDay = {
+	count: number;
+	day: string;
+};
+
+/**
+ * A run in the workspace log. The key identifies a run, not a conversation.
+ */
+export type MentoringRun = {
+	cost?: number;
+	createdAt: string;
+	endedAt?: string;
+	id: string;
+	models?: string;
+	participant?: string;
+	reviewId?: string;
+	source: MentoringRunSource;
+	startedAt?: string;
+	status: MentoringRunStatus;
+};
+
+export type MentoringRunSource = "MESSAGE" | "REVIEW";
+
+export type MentoringRunStatus =
+	| "QUEUED"
+	| "RUNNING"
+	| "COMPLETED"
+	| "HANDED_OFF"
+	| "CANCELLED"
+	| "FAILED"
+	| "ATTEMPTS_EXHAUSTED"
+	| "NOT_STARTED"
+	| "DEADLINE"
+	| "AUTHORITY_CHANGED";
 
 /**
  * A workspace's model assignment for one purpose
@@ -5252,6 +5350,52 @@ export type OffsetPageDtoItemRef = {
  */
 export type OffsetPageDtoLlmModelPrice = {
 	content: Array<LlmModelPrice>;
+	/**
+	 * This page's number, from 0
+	 */
+	page: number;
+	/**
+	 * The most rows a page holds
+	 */
+	size: number;
+	/**
+	 * Rows in the whole list
+	 */
+	totalElements: number;
+	/**
+	 * Pages in the whole list
+	 */
+	totalPages: number;
+};
+
+/**
+ * One numbered page of a list
+ */
+export type OffsetPageDtoMentoringComment = {
+	content: Array<MentoringComment>;
+	/**
+	 * This page's number, from 0
+	 */
+	page: number;
+	/**
+	 * The most rows a page holds
+	 */
+	size: number;
+	/**
+	 * Rows in the whole list
+	 */
+	totalElements: number;
+	/**
+	 * Pages in the whole list
+	 */
+	totalPages: number;
+};
+
+/**
+ * One numbered page of a list
+ */
+export type OffsetPageDtoMentoringRun = {
+	content: Array<MentoringRun>;
 	/**
 	 * This page's number, from 0
 	 */
@@ -6249,6 +6393,26 @@ export type PracticeDraft = {
 };
 
 export type PracticeExpectation = "SAME" | "NEW";
+
+/**
+ * One piece counts once per practice in the week of its creation. Later results describe subsequent work.
+ */
+export type PracticeFeedbackActivity = {
+	addressed: number;
+	answered: number;
+	delivered: number;
+	disagree: number;
+	met: number;
+	notMet: number;
+	pieces: number;
+	practiceName: string;
+	practiceSlug: string;
+	/**
+	 * Monday in UTC
+	 */
+	week: string;
+	withheld: number;
+};
 
 /**
  * One field that differs between two versions of a practice
@@ -7587,6 +7751,13 @@ export type PublishTarget = {
 	 */
 	reason?: string;
 	versionId: string;
+};
+
+export type PublishedPlan = {
+	endsOn: string;
+	milestones: number;
+	name: string;
+	startsOn: string;
 };
 
 /**
@@ -25077,6 +25248,55 @@ export type GetMentoringActivityResponses = {
 export type GetMentoringActivityResponse =
 	GetMentoringActivityResponses[keyof GetMentoringActivityResponses];
 
+export type ListMentoringRunsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: {
+		/**
+		 * Inclusive lower bound; defaults to seven days before to. A range spans at most 400 days.
+		 */
+		from?: string;
+		/**
+		 * Exclusive upper bound; defaults to now
+		 */
+		to?: string;
+		allTime?: boolean;
+		source?: MentoringRunSource;
+		status?: MentoringRunStatus;
+		page?: number;
+		size?: number;
+	};
+	url: "/workspaces/{workspaceSlug}/overview/mentoring/runs";
+};
+
+export type ListMentoringRunsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListMentoringRunsError = ListMentoringRunsErrors[keyof ListMentoringRunsErrors];
+
+export type ListMentoringRunsResponses = {
+	/**
+	 * OK
+	 */
+	200: OffsetPageDtoMentoringRun;
+};
+
+export type ListMentoringRunsResponse =
+	ListMentoringRunsResponses[keyof ListMentoringRunsResponses];
+
 export type GetWorkspacePasskeyPolicyData = {
 	body?: never;
 	path: {
@@ -28022,6 +28242,8 @@ export type ListReviewFeedbackData = {
 		sort?: ReviewFeedbackSort;
 		from?: string;
 		to?: string;
+		assessment?: FeedbackQueryFilterNextAssessment;
+		answer?: FeedbackQueryFilterAnswer;
 		page?: number;
 		size?: number;
 	};
@@ -28051,6 +28273,85 @@ export type ListReviewFeedbackResponses = {
 export type ListReviewFeedbackResponse =
 	ListReviewFeedbackResponses[keyof ListReviewFeedbackResponses];
 
+export type ListMentoringCommentsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: {
+		failed?: boolean;
+		reason?: string;
+		postedFrom?: string;
+		postedTo?: string;
+		page?: number;
+		size?: number;
+	};
+	url: "/workspaces/{workspaceSlug}/practices/reviews/feedback/comments";
+};
+
+export type ListMentoringCommentsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListMentoringCommentsError =
+	ListMentoringCommentsErrors[keyof ListMentoringCommentsErrors];
+
+export type ListMentoringCommentsResponses = {
+	/**
+	 * OK
+	 */
+	200: OffsetPageDtoMentoringComment;
+};
+
+export type ListMentoringCommentsResponse =
+	ListMentoringCommentsResponses[keyof ListMentoringCommentsResponses];
+
+export type GetMentoringDeliverySummaryData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practices/reviews/feedback/delivery-summary";
+};
+
+export type GetMentoringDeliverySummaryErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetMentoringDeliverySummaryError =
+	GetMentoringDeliverySummaryErrors[keyof GetMentoringDeliverySummaryErrors];
+
+export type GetMentoringDeliverySummaryResponses = {
+	/**
+	 * OK
+	 */
+	200: MentoringDeliverySummary;
+};
+
+export type GetMentoringDeliverySummaryResponse =
+	GetMentoringDeliverySummaryResponses[keyof GetMentoringDeliverySummaryResponses];
+
 export type CountReviewFeedbackByLocationData = {
 	body?: never;
 	path: {
@@ -28074,6 +28375,8 @@ export type CountReviewFeedbackByLocationData = {
 		sort?: ReviewFeedbackSort;
 		from?: string;
 		to?: string;
+		assessment?: FeedbackQueryFilterNextAssessment;
+		answer?: FeedbackQueryFilterAnswer;
 	};
 	url: "/workspaces/{workspaceSlug}/practices/reviews/feedback/locations";
 };
@@ -28102,6 +28405,59 @@ export type CountReviewFeedbackByLocationResponses = {
 export type CountReviewFeedbackByLocationResponse =
 	CountReviewFeedbackByLocationResponses[keyof CountReviewFeedbackByLocationResponses];
 
+export type GetFeedbackByPracticeData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: {
+		reviewId?: string;
+		itemId?: string;
+		itemKind?: string;
+		practiceSlug?: string;
+		groupSlug?: string;
+		destination?: Array<FeedbackDestination>;
+		state?: Array<FeedbackState>;
+		location?: FeedbackLocation;
+		stopReason?: Array<FeedbackStopReason>;
+		withdrawn?: boolean;
+		partlyDelivered?: boolean;
+		sort?: ReviewFeedbackSort;
+		from?: string;
+		to?: string;
+		assessment?: FeedbackQueryFilterNextAssessment;
+		answer?: FeedbackQueryFilterAnswer;
+	};
+	url: "/workspaces/{workspaceSlug}/practices/reviews/feedback/practices";
+};
+
+export type GetFeedbackByPracticeErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetFeedbackByPracticeError =
+	GetFeedbackByPracticeErrors[keyof GetFeedbackByPracticeErrors];
+
+export type GetFeedbackByPracticeResponses = {
+	/**
+	 * OK
+	 */
+	200: Array<PracticeFeedbackActivity>;
+};
+
+export type GetFeedbackByPracticeResponse =
+	GetFeedbackByPracticeResponses[keyof GetFeedbackByPracticeResponses];
+
 export type CountReviewFeedbackByReasonData = {
 	body?: never;
 	path: {
@@ -28125,6 +28481,8 @@ export type CountReviewFeedbackByReasonData = {
 		sort?: ReviewFeedbackSort;
 		from?: string;
 		to?: string;
+		assessment?: FeedbackQueryFilterNextAssessment;
+		answer?: FeedbackQueryFilterAnswer;
 	};
 	url: "/workspaces/{workspaceSlug}/practices/reviews/feedback/reasons";
 };

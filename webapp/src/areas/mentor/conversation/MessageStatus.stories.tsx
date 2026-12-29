@@ -29,10 +29,13 @@ function iconStandsOut(canvasElement: HTMLElement): boolean {
 export const Default = meta.story({
 	play: async ({ canvas, canvasElement }) => {
 		await expect(canvas.getByText("Next in queue")).toBeVisible();
-		const stop = canvas.getByRole("button", { name: "Stop queued message (Ada Lovelace, 10:42)" });
-		await expect(stop).toBeVisible();
+		const cancel = canvas.getByRole("button", {
+			name: "Cancel queued message (Ada Lovelace, 10:42)",
+		});
+		await expect(cancel).toBeVisible();
+		await expect(cancel).toHaveTextContent(/^Cancel$/u);
 		// On a line of its own, so the inline-text exception to WCAG 2.5.8 does not apply.
-		await expectTargetSize(stop);
+		await expectTargetSize(cancel);
 		await expect(iconStandsOut(canvasElement)).toBe(false);
 	},
 });
@@ -64,7 +67,9 @@ export const NotFullyDeliveredToSlack = meta.story({
 	args: { state: { kind: "notFullyInSlack" } },
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByText("Not fully delivered to Slack. The full answer is here."),
+			canvas.getByText(
+				"Slack received only part of the answer or none of it. Read the full answer here.",
+			),
 		).toBeVisible();
 		await expect(canvas.queryByRole("button")).toBeNull();
 	},
@@ -106,7 +111,7 @@ export const NotSent = meta.story({
 		state: { kind: "notSent", reason: FOLLOW_UPS_FULL, onRetry },
 	},
 	play: async ({ canvas, canvasElement, userEvent }) => {
-		await expect(canvas.getByText(`Not sent. ${FOLLOW_UPS_FULL}`)).toBeVisible();
+		await expect(canvas.getByText(`Message not sent — ${FOLLOW_UPS_FULL}`)).toBeVisible();
 		await expect(iconStandsOut(canvasElement)).toBe(true);
 		const retry = canvas.getByRole("button", { name: "Retry (Ada Lovelace, 10:42)" });
 		await expectTargetSize(retry);

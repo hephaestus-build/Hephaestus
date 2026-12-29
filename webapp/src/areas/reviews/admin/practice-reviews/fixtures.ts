@@ -2139,6 +2139,7 @@ export function feedbackDetail(
 			problemId: position === undefined ? null : problemIdOf(resultId, position),
 			ordinal,
 			result: boundResultOf(toResult(source.review, source.result)),
+			later: null,
 		};
 	});
 	return {

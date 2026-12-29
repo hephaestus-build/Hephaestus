@@ -1,0 +1,40 @@
+{
+	"accepted": [
+		{
+			"load": "entry",
+			"growthBytes": 1173,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8265",
+			"reason": "The router registers Conversations and validates the filters in links to mentoring runs and feedback."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/mentoring-conversations.tsx?tsr-split=component",
+			"growthBytes": 63784,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8265",
+			"reason": "Admins can filter runs by source and status and see who participated, which model ran and what it cost. Conversation text stays private."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/mentoring-plans/index.tsx?tsr-split=component",
+			"growthBytes": 35070,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8265",
+			"reason": "Admins can see who each plan is for, its dates and which drafts need work."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-PracticeReviewDrawer.tsx",
+			"growthBytes": 2251,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8265",
+			"reason": "The feedback drawer shows who answered and what later reviews found. Admins can open the evidence for each result."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/feedback.tsx?tsr-split=component",
+			"growthBytes": 55328,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8265",
+			"reason": "Admins can find recurring practices, check which comments reached the work and open the feedback behind each count."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/overview.tsx?tsr-split=component",
+			"growthBytes": 2193,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8265",
+			"reason": "The review overview and Mentoring share a delivery breakdown. It separates partial deliveries from the delivered total and links to the matching feedback."
+		}
+	]
+}

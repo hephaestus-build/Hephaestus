@@ -1,10 +1,10 @@
 {
-	"waitForCapacity": "Hephaestus is answering other questions. Yours starts when one finishes.",
+	"waitForCapacity": "Your question is queued. Hephaestus will answer when capacity is available.",
 	"waitingToStart": "Waiting to start…",
 	"answeringInSlack": "Answering in Slack…",
 	"conversation.stage.thinking": "Thinking…",
 	"writing": "Writing…",
-	"leaveNote": "You can leave. The answer stays here.",
+	"leaveNote": "You can leave this page and read the answer here later.",
 	"waitedSeconds": "{seconds, plural, other {# s}}",
 	"waitedMinutes": "{minutes, plural, other {# min}} {seconds, plural, other {# s}}",
 	"stop": "Stop",

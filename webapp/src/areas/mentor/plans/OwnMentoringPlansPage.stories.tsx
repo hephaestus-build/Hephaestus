@@ -32,11 +32,9 @@ const meta = preview.meta({
 /** Nothing is changed yet, so each date is the date of the plan. */
 export const Default = meta.story({
 	play: async ({ canvas, userEvent }) => {
-		await expect(canvas.getByText(/^Next:/u)).toHaveTextContent(
-			"Next: First demo, 22 January 2027",
-		);
+		await expect(canvas.getByText("Next").closest("li")).toHaveTextContent("First demo");
 		await expect(canvas.getByText(/Ask Grace Hopper/u)).toBeVisible();
-		await userEvent.click(canvas.getByRole("button", { name: "Mark as done (First demo)" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Mark done (First demo)" }));
 		await expect(onChange).toHaveBeenLastCalledWith({
 			planId: OWN_PLAN.id,
 			milestone: "first-demo",
@@ -52,9 +50,11 @@ export const Default = meta.story({
 export const MilestoneDone = meta.story({
 	args: { state: ready({ plans: [ownPlanWith({ status: "DONE", doneAt: DONE_AT })] }) },
 	play: async ({ canvas, userEvent }) => {
-		await expect(canvas.getByText(/^Next:/u)).toHaveTextContent("Feedback from three users");
+		await expect(canvas.getByText("Next").closest("li")).toHaveTextContent(
+			"Feedback from three users",
+		);
 		await expect(canvas.getByText("Marked as done on 20 January 2027.")).toBeVisible();
-		await userEvent.click(canvas.getByRole("button", { name: "Mark as not done (First demo)" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Undo (First demo)" }));
 		await expect(onChange).toHaveBeenLastCalledWith(
 			expect.objectContaining({ milestone: "first-demo", status: "OPEN" }),
 		);
@@ -64,8 +64,8 @@ export const MilestoneDone = meta.story({
 export const MilestoneLeftOut = meta.story({
 	args: { state: ready({ plans: [ownPlanWith({ status: "LEFT_OUT" })] }) },
 	play: async ({ canvas, userEvent }) => {
-		await expect(canvas.getByText("Left out")).toBeVisible();
-		await userEvent.click(canvas.getByRole("button", { name: "Bring back (First demo)" }));
+		await expect(canvas.getByText("Skipped")).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: "Reopen (First demo)" }));
 		await expect(onChange).toHaveBeenLastCalledWith(
 			expect.objectContaining({ milestone: "first-demo", status: "OPEN" }),
 		);
@@ -83,7 +83,9 @@ export const MilestoneMoved = meta.story({
 			"11 February 2027, 20 days later than the plan’s 22 January 2027",
 		);
 		// The move put another milestone in front of it.
-		await expect(canvas.getByText(/^Next:/u)).toHaveTextContent("Feedback from three users");
+		await expect(canvas.getByText("Next").closest("li")).toHaveTextContent(
+			"Feedback from three users",
+		);
 		await userEvent.click(canvas.getByRole("button", { name: "Use the plan’s date (First demo)" }));
 		await expect(onChange).toHaveBeenLastCalledWith(
 			expect.objectContaining({ milestone: "first-demo", status: "OPEN", daysLater: 0 }),
@@ -104,7 +106,7 @@ export const NothingOpen = meta.story({
 		}),
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("No open milestones.")).toBeVisible();
+		await expect(canvas.getByText("No open milestones")).toBeVisible();
 	},
 });
 
@@ -114,7 +116,9 @@ export const YouAreTheContact = meta.story({
 		state: ready({ plans: [{ ...OWN_PLAN, contactName: "Ada Lovelace", youAreContact: true }] }),
 	},
 	play: async ({ canvas, userEvent }) => {
-		await expect(canvas.getByText(/sees your name as the person to ask/u)).toBeVisible();
+		await expect(
+			canvas.getByText("Everyone with access to this plan can see your name as the contact."),
+		).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Take my name off" }));
 		const dialog = within(await screen.findByRole("alertdialog"));
 		await expect(onLeaveContact).not.toHaveBeenCalled();
@@ -161,9 +165,9 @@ export const SavingAChange = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		onChange.mockClear();
 		await userEvent.click(canvas.getByRole("button", { name: "Saving… (First demo)" }));
-		await userEvent.click(canvas.getByRole("button", { name: "Leave out (First demo)" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Skip (First demo)" }));
 		await expect(onChange).not.toHaveBeenCalled();
-		await userEvent.click(canvas.getByRole("button", { name: "Leave out (Final talk)" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Skip (Final talk)" }));
 		await expect(onChange).toHaveBeenCalledOnce();
 	},
 });

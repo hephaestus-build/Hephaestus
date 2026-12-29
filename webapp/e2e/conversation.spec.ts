@@ -7,7 +7,7 @@ import { expect, loginAsDevAdmin, test } from "./fixtures";
 // (`kubernetes-cluster.ts turn-roll`) proves an answer, and `conversation.live.spec.ts` proves one from a real model.
 const SEEDED_ANSWER = "e2e0c0a0-0000-4000-8000-000000000003";
 
-/** Asks every question of this file. Nobody else signs in as this person, so no other test meets a waiting question. */
+/** Asks every question of this file. No contact else signs in as this person, so no other test meets a waiting question. */
 const ASKER = "e2e-asker";
 
 /** A question nobody else asked, so a test finds its own message in a conversation that outlives it. */
@@ -49,7 +49,7 @@ async function stopWaiting(page: Page): Promise<void> {
 		// Stopping the turn Hephaestus is on makes the next queued question the live one, so one button goes.
 		await expect(stops).toHaveCount(waiting - 1);
 	}
-	for (const name of ["Stop answer", "Stop answer in this thread"]) {
+	for (const name of ["Stop response", "Stop response in this thread"]) {
 		const composerStop = page.getByRole("button", { name, exact: true });
 		if (await composerStop.isVisible()) {
 			await composerStop.click();
@@ -102,7 +102,7 @@ test.describe("a question that waits", () => {
 		).toBeVisible();
 
 		await second.hover();
-		await second.getByRole("button", { name: /^Stop queued message \(/u }).click();
+		await second.getByRole("button", { name: /^Cancel queued message \(/u }).click();
 		await expect(second.getByText("Stopped", { exact: true })).toBeVisible();
 		await expect(first).toBeVisible();
 	});
@@ -143,7 +143,7 @@ test.describe("a question that waits", () => {
 
 		await page.goto("/w/e2e/conversation?entry=00000000-0000-4000-8000-000000000000");
 		await expect(
-			page.getByText("We could not find that message. It may have been deleted."),
+			page.getByText("Couldn’t find that message. It may have been deleted."),
 		).toBeVisible();
 	});
 

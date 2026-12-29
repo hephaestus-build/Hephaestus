@@ -98,6 +98,8 @@ import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SpiedClock;
+import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
+import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
@@ -108,6 +110,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import io.micrometer.prometheusmetrics.PrometheusMeterRegistry;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -148,6 +151,7 @@ import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.util.AopTestUtils;
+import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
@@ -168,6 +172,9 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
 
     @Autowired
     ProvenanceVerifier provenance;
+
+    @Autowired
+    WebTestClient client;
 
     @Autowired
     FeedbackReadService staffReads;
@@ -1463,7 +1470,22 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         assertThat(detail.resultCount()).as("staff read no personal result").isZero();
         assertThat(detail.basis()).isEmpty();
         var filter = new FeedbackQueryFilter(
-                card.reviewId(), null, null, null, null, null, null, null, null, null, null, null, null, null);
+                card.reviewId(),
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null);
         var output = mapper.createObjectNode();
         output.set("feedback", mapper.valueToTree(detail));
         output.set(
@@ -1660,6 +1682,58 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         var draft = compositionDraft(FeedbackPackageFixtures.nothingNew(FeedbackDestination.PRACTICE_PAGE, result));
         store.prepareAll(workspace.getId(), reviewId, List.of(draft));
         assertThat(current(draft.id()).getStopReason()).isEqualTo(FeedbackStopReason.NOTHING_NEW);
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldCountOnlyTheCurrentAnswerVisibleOnTheFeedback() {
+        new BoardReviewRows(JdbcClient.create(jdbc)).audience(reviewId, ReviewAudience.OPERATIONAL);
+        var parent = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.DELIVERED, AT);
+        bind(parent, supportingResult);
+        answer(parent, 1, FeedbackResolution.DISAGREE, true);
+        String detail = "/" + parent.getId();
+        staffFeedback(detail).jsonPath("$.response").isEmpty();
+        staffFeedback("?answer=DISAGREE").jsonPath("$.totalElements").isEqualTo(0);
+
+        permitStaffBasis();
+        staffFeedback(detail).jsonPath("$.response.resolution").isEqualTo("DISAGREE");
+        staffFeedback("?answer=DISAGREE").jsonPath("$.totalElements").isEqualTo(1);
+        answer(parent, 2, FeedbackResolution.ADDRESSED, true);
+        staffFeedback("?answer=DISAGREE").jsonPath("$.totalElements").isEqualTo(0);
+        staffFeedback("?answer=ADDRESSED").jsonPath("$.totalElements").isEqualTo(1);
+        staffFeedback("/practices?answer=ANSWERED")
+                .jsonPath("$[0].answered")
+                .isEqualTo(1)
+                .jsonPath("$[0].disagree")
+                .isEqualTo(0)
+                .jsonPath("$[0].addressed")
+                .isEqualTo(1);
+        answer(parent, 3, null, true);
+        staffFeedback("?answer=ANSWERED").jsonPath("$.totalElements").isEqualTo(0);
+        answer(parent, 4, FeedbackResolution.DISAGREE, false);
+        staffFeedback("?answer=DISAGREE").jsonPath("$.totalElements").isEqualTo(0);
+        staffFeedback(detail).jsonPath("$.response").isEmpty();
+    }
+
+    private WebTestClient.BodyContentSpec staffFeedback(String path) {
+        return client.get()
+                .uri("/workspaces/" + workspace.getWorkspaceSlug() + "/practices/reviews/feedback" + path)
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody();
+    }
+
+    private void answer(Feedback parent, int seconds, @Nullable FeedbackResolution resolution, boolean visible) {
+        responses.saveAndFlush(FeedbackResponse.builder()
+                .id(UUID.randomUUID())
+                .workspaceId(workspace.getId())
+                .feedbackId(parent.getId())
+                .resolution(resolution)
+                .adminsMayRead(visible)
+                .createdAt(AT.plusSeconds(seconds))
+                .build());
     }
 
     @Test

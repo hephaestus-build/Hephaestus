@@ -28,7 +28,7 @@ export interface FeedbackListPageProps {
 
 /** The practice of personal feedback comes from a personal observation, so the server never matches on it. */
 const PERSONAL_FEEDBACK_NOTE =
-	"Feedback from personal reviews stays off this list while you filter by practice or group.";
+	"Filtering by practice or group excludes feedback from personal reviews.";
 
 /** The list sends a practice or a group only when the filter holds exactly one. */
 function narrowsByPractice(search: FeedbackSearch): boolean {

@@ -32,11 +32,11 @@ const dialog = async () => within(await screen.findByRole("dialog"));
 export const Default = meta.story({
 	play: async ({ args }) => {
 		const form = await dialog();
-		await userEvent.click(form.getByRole("combobox", { name: "Person to ask" }));
+		await userEvent.click(form.getByRole("combobox", { name: "Plan contact" }));
 		await expect(await screen.findByRole("option", { name: /Ada Lovelace/u })).toBeVisible();
 		await expect(screen.queryByRole("option", { name: /Katherine Johnson/u })).toBeNull();
 		await userEvent.click(screen.getByRole("option", { name: /Grace Hopper/u }));
-		await userEvent.click(form.getByRole("button", { name: "Save person" }));
+		await userEvent.click(form.getByRole("button", { name: "Save contact" }));
 		await expect(args.onSave).toHaveBeenCalledWith("3");
 	},
 });
@@ -45,11 +45,11 @@ export const RemovesThePerson = meta.story({
 	args: { plan: WITH_CONTACT },
 	play: async ({ args }) => {
 		const form = await dialog();
-		const choice = form.getByRole("combobox", { name: "Person to ask" });
+		const choice = form.getByRole("combobox", { name: "Plan contact" });
 		await expect(choice).toHaveTextContent("Grace Hopper");
 		await userEvent.click(choice);
-		await userEvent.click(await screen.findByRole("option", { name: "Nobody" }));
-		await userEvent.click(form.getByRole("button", { name: "Save person" }));
+		await userEvent.click(await screen.findByRole("option", { name: "No contact" }));
+		await userEvent.click(form.getByRole("button", { name: "Save contact" }));
 		await expect(args.onSave).toHaveBeenCalledWith(null);
 	},
 });
@@ -59,7 +59,7 @@ export const ChangedElsewhere = meta.story({
 	args: { plan: PUBLISHED_PLAN, changedElsewhere: true },
 	play: async () => {
 		const form = await dialog();
-		await expect(form.getByText(/The plan names nobody to ask now\./u)).toBeVisible();
+		await expect(form.getByText(/Plan contact removed/u)).toBeVisible();
 	},
 });
 

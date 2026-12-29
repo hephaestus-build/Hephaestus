@@ -245,7 +245,7 @@ it("says older messages are loading once Retry reads them again after they faile
 	try {
 		await screen.findByText("The newest question", {}, ROUTE_RENDER_WAIT);
 		const retry = await screen.findByRole("button", { name: "Retry" });
-		screen.getByText("We could not load earlier messages.");
+		screen.getByText("Couldn’t load earlier messages.");
 
 		// The read Retry starts is held open, so the line shows what is on screen while it runs.
 		server.use(
@@ -294,7 +294,7 @@ it("offers the composer only once the conversation is read, so a message sent fr
 
 		held.resolve();
 		const retry = await screen.findByRole("button", { name: "Retry" });
-		screen.getByText("We could not load these messages");
+		screen.getByText("Couldn’t load these messages");
 		expect(screen.queryByRole("textbox", { name: "Message Hephaestus" })).toBeNull();
 		expect(fake.submissions).toStrictEqual([]);
 
@@ -354,7 +354,7 @@ it("gives a draft back once Retry reads a conversation that could not be read on
 		});
 	});
 	const retry = await screen.findByRole("button", { name: "Retry" }, ROUTE_RENDER_WAIT);
-	screen.getByText("We could not load these messages");
+	screen.getByText("Couldn’t load these messages");
 	expect(screen.queryByRole("textbox", { name: "Message Hephaestus" })).toBeNull();
 
 	await userEvent.click(retry);
@@ -392,7 +392,7 @@ it("says when a linked message is not in the conversation, after reading every o
 
 	renderRouteAtWithRouter("/w/acme/conversation?entry=e9999999-0000-4000-8000-000000000000");
 	await screen.findByText(
-		"We could not find that message. It may have been deleted.",
+		"Couldn’t find that message. It may have been deleted.",
 		{},
 		ROUTE_RENDER_WAIT,
 	);
@@ -458,7 +458,7 @@ it("shows a sent message at once and keeps its request id when a failed send is 
 	held.resolve();
 
 	await screen.findByText(
-		"Not sent. Hephaestus is still answering. Wait for an answer before you send more messages.",
+		"Message not sent — Hephaestus is still answering. Wait for an answer before you send more messages.",
 	);
 	await userEvent.click(screen.getByRole("button", { name: /^Retry \(/u }));
 	await waitFor(() => expect(fake.submissions).toHaveLength(1));
@@ -576,12 +576,12 @@ it("copies and discards only one failed send without deleting stored messages or
 		ROUTE_RENDER_WAIT,
 	);
 	await user.type(composer, "The failed question to copy and discard{Enter}");
-	await screen.findByText("Not sent. The server could not store this message.");
+	await screen.findByText("Message not sent — The server could not store this message.");
 	await user.type(composer, "Another failed question to keep{Enter}");
 	await waitFor(() =>
-		expect(screen.getAllByText("Not sent. The server could not store this message.")).toHaveLength(
-			2,
-		),
+		expect(
+			screen.getAllByText("Message not sent — The server could not store this message."),
+		).toHaveLength(2),
 	);
 	await user.type(composer, "An unrelated draft still being written");
 
@@ -603,7 +603,9 @@ it("copies and discards only one failed send without deleting stored messages or
 	expect(screen.queryByRole("alertdialog")).toBeNull();
 	screen.getByText("A message the server already stored");
 	screen.getByText("Another failed question to keep");
-	expect(screen.getAllByText("Not sent. The server could not store this message.")).toHaveLength(1);
+	expect(
+		screen.getAllByText("Message not sent — The server could not store this message."),
+	).toHaveLength(1);
 	expect(screen.getAllByRole("button", { name: /^Retry \(/u })).toHaveLength(1);
 	expect(composer).toHaveProperty("value", "An unrelated draft still being written");
 	expect(attempts.map(({ text }) => text)).toStrictEqual([
@@ -636,9 +638,9 @@ it("sends a follow-up while Hephaestus answers, and stops the running turn", asy
 
 	// One Stop for the running answer, beside Send; the status line in the log offers none.
 	expect(
-		within(screen.getByRole("log")).queryByRole("button", { name: /^Stop answer/u }),
+		within(screen.getByRole("log")).queryByRole("button", { name: /^Stop response/u }),
 	).toBeNull();
-	await userEvent.click(screen.getByRole("button", { name: "Stop answer" }));
+	await userEvent.click(screen.getByRole("button", { name: "Stop response" }));
 	await waitFor(() => expect(fake.stops).toStrictEqual([running.id]));
 });
 
@@ -658,7 +660,7 @@ it("shows a Stop that won the race as stopped, and a late frame of that turn doe
 		stream.open();
 		stream.emit("snapshot", fake.conversation());
 	});
-	await userEvent.click(screen.getByRole("button", { name: "Stop answer" }));
+	await userEvent.click(screen.getByRole("button", { name: "Stop response" }));
 	await within(screen.getByRole("log")).findByText("Stopped");
 
 	// A frame sent before the Stop won arrives after it: it still says the turn runs. (The fake's Stop
@@ -678,7 +680,7 @@ it("shows a Stop that won the race as stopped, and a late frame of that turn doe
 	await waitFor(() => expect(queryClient.isFetching()).toBe(0));
 	await act(async () => nextFrame());
 	expect(screen.queryByText(streamedText("Your last pull request was merged"))).toBeNull();
-	expect(screen.queryByRole("button", { name: "Stop answer" })).toBeNull();
+	expect(screen.queryByRole("button", { name: "Stop response" })).toBeNull();
 	expect(fake.entries.filter(({ kind }) => kind === "ANSWER")).toStrictEqual([]);
 });
 
@@ -699,7 +701,7 @@ it("shows the answer, not Stopped, when the answer's commit won the race with St
 		stream.open();
 		stream.emit("snapshot", fake.conversation());
 	});
-	await userEvent.click(screen.getByRole("button", { name: "Stop answer" }));
+	await userEvent.click(screen.getByRole("button", { name: "Stop response" }));
 	await waitFor(() => expect(fake.stops).toStrictEqual([running.id]));
 
 	// The answer entry comes on the stream, as the commit sent it.
@@ -710,7 +712,7 @@ it("shows the answer, not Stopped, when the answer's commit won the race with St
 	});
 	await within(screen.getByRole("log")).findByText("Your last pull request was merged on Monday.");
 	expect(within(screen.getByRole("log")).queryByText("Stopped")).toBeNull();
-	expect(screen.queryByRole("button", { name: "Stop answer" })).toBeNull();
+	expect(screen.queryByRole("button", { name: "Stop response" })).toBeNull();
 });
 
 it("votes on Hephaestus's message, and clears the vote when the pressed vote is pressed again", async () => {
@@ -887,7 +889,7 @@ it("deletes the whole conversation once the developer confirms, and shows it emp
 	await waitFor(() => expect(screen.queryByText("An answer that used it")).toBeNull());
 	expect(screen.queryByText("Something I should not have pasted")).toBeNull();
 	expect(fake.conversationDeletes).toBe(1);
-	expect(screen.queryByText("We could not delete this conversation. Try again.")).toBeNull();
+	expect(screen.queryByText("Couldn’t delete this conversation. Try again.")).toBeNull();
 });
 
 it("closes the open thread and leaves none of its words when the conversation is deleted", async () => {
@@ -936,7 +938,7 @@ it("leaves no words in an open thread when the conversation is deleted somewhere
 		stream.emit("snapshot", fake.conversation());
 	});
 
-	await within(panel).findByText("We could not find this thread");
+	await within(panel).findByText("Couldn’t find this thread");
 	expect(screen.queryByText("A reply deleted elsewhere")).toBeNull();
 	expect(screen.queryByText("A parent answer deleted elsewhere")).toBeNull();
 });
@@ -1164,7 +1166,7 @@ it("lets a reply still on its way go with its thread when the conversation is de
 	});
 
 	// The thread is gone, so the reply goes with it. Its request is still open, and the page is not idle.
-	await within(panel).findByText("We could not find this thread");
+	await within(panel).findByText("Couldn’t find this thread");
 	expect(screen.queryByText("A reply on its way")).toBeNull();
 	expect(queryClient.isMutating()).toBe(1);
 	held.resolve();
@@ -1191,7 +1193,7 @@ function refuseNextQuestion() {
 	);
 }
 
-const REFUSED = "Not sent. The server could not store this message.";
+const REFUSED = "Message not sent — The server could not store this message.";
 
 it("forgets a question the server refused when a newer scope arrives in another tab, though every message stays", async () => {
 	const fake = new ConversationFake();
@@ -1270,7 +1272,7 @@ it("keeps the conversation and says it was not deleted when the server refuses",
 	const dialog = await screen.findByRole("alertdialog", { name: "Delete this conversation?" });
 	await userEvent.click(within(dialog).getByRole("button", { name: "Delete conversation" }));
 
-	await screen.findByText("We could not delete this conversation. Try again.");
+	await screen.findByText("Couldn’t delete this conversation. Try again.");
 	screen.getByText("An answer that stays");
 });
 
@@ -1483,7 +1485,7 @@ it("keeps a deleted message's thread to read and delete in, but offers no reply 
 	within(panel).getByText("This message was deleted.");
 	within(panel).getByText("Hephaestus took too long to answer.");
 	// A deleted message's thread is not a thread the server does not know.
-	expect(within(panel).queryByText("We could not find this thread")).toBeNull();
+	expect(within(panel).queryByText("Couldn’t find this thread")).toBeNull();
 	// The server refuses every new reply to a deleted message, so nothing here asks for one.
 	expect(within(panel).queryByRole("textbox", { name: "Reply in thread" })).toBeNull();
 	expect(within(panel).queryByRole("button", { name: /^Try again \(/u })).toBeNull();
@@ -1508,7 +1510,7 @@ it("says a thread is not found only when the server knows no such message", asyn
 
 	renderRouteAtWithRouter("/w/acme/conversation?thread=e9999999-0000-4000-8000-000000000000");
 	const panel = await screen.findByRole("complementary", { name: "Thread" }, ROUTE_RENDER_WAIT);
-	await within(panel).findByText("We could not find this thread");
+	await within(panel).findByText("Couldn’t find this thread");
 	expect(within(panel).queryByRole("textbox")).toBeNull();
 });
 
@@ -1726,7 +1728,7 @@ it("stops the live stream and shows why when the reader can no longer read the c
 	vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
 	try {
 		act(() => stream.fail());
-		await screen.findByText("We could not load these messages");
+		await screen.findByText("Couldn’t load these messages");
 		expect(screen.queryByText("Words the reader may no longer see")).toBeNull();
 		// Past the longest reconnect backoff, jitter included: no stream opens again.
 		await act(async () => vi.advanceTimersByTimeAsync(31_000));
@@ -1771,7 +1773,7 @@ it("reconnects the live stream and keeps the messages when the server is briefly
 		vi.useRealTimers();
 	}
 	screen.getByText("How did my week go?");
-	expect(screen.queryByText("We could not load these messages")).toBeNull();
+	expect(screen.queryByText("Couldn’t load these messages")).toBeNull();
 });
 
 it("closes the live stream while the page is hidden, and reads back what landed meanwhile when it shows", async () => {
@@ -1884,7 +1886,7 @@ it("shows what the live stream reports: Hephaestus's answer as it arrives and a 
 		});
 	});
 	await screen.findByText(streamedText("You opened two"));
-	screen.getByRole("button", { name: "Stop answer" });
+	screen.getByRole("button", { name: "Stop response" });
 
 	act(() => {
 		stream.emit("entry", {
@@ -1920,7 +1922,7 @@ it("shows what the live stream reports: Hephaestus's answer as it arrives and a 
 	assert.isNotNull(slackMessage);
 	within(slackMessage).getByText("Slack");
 	// The finished turn leaves no status line and nothing to stop.
-	expect(screen.queryByRole("button", { name: /^Stop answer/u })).toBeNull();
+	expect(screen.queryByRole("button", { name: /^Stop response/u })).toBeNull();
 });
 
 it("shows why a turn failed after Hephaestus wrote part of its answer, and asks the question again", async () => {
