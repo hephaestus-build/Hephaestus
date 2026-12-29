@@ -16,6 +16,8 @@ export const FEEDBACK_CHECK_STAGE_LABELS = {
 
 export const FEEDBACK_CHECK_FACT_LABELS = {
 	inScope: "In review scope",
+	modelAllowed: "The person allows AI",
+	deliveryEnabled: "Feedback is on for the person",
 	evidenceAllowed: "Evidence may be shown",
 	incorrectBasis: "Rests on an observation marked incorrect",
 	currentVersion: "Reviewed version is current",

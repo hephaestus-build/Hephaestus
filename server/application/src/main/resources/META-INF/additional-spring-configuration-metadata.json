@@ -167,7 +167,7 @@
     {
       "name": "hephaestus.public-usage.enabled",
       "type": "java.lang.Boolean",
-      "description": "Turns on the Statistics page, the public page of instance totals released once each half-year, until an instance admin changes the switch with PUT /api/admin/settings/public-usage.",
+      "description": "Turns on the Statistics page, the public page with the current totals of the instance, until an instance admin changes the switch with PUT /api/admin/settings/public-usage.",
       "sourceType": "de.tum.cit.aet.hephaestus.operations.settings.PublicUsagePolicyService"
     },
     {

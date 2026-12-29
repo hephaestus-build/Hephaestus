@@ -176,7 +176,7 @@ export function subjectLabel(entry: ConfigAuditEntryView): { label: string; hint
 
 /**
  * The one row that the removal of Per-person results for admins wrote for each workspace that had them
- * on (ADR 0125). Its old value is the setting, and nothing replaces it.
+ * on. Its old value is the setting, and nothing replaces it.
  */
 function isPerPersonResultsRemoval(entry: ConfigAuditEntryView): boolean {
 	return (

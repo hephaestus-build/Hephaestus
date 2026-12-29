@@ -69,7 +69,6 @@ slack_monitored_channel
 slack_participant_consent
 slack_personal_context_grant
 slack_thread
-support_share
 sync_job
 work_copy_generation
 workspace_llm_connection

@@ -199,10 +199,8 @@ final class ErasureOrder {
             new Step(ACCOUNTS, "person_data_store_administration"),
             // After every step whose rows these copies find.
             new Step(MENTOR, "feedback_copied_identity"),
-            new Step(MENTOR, "support_share"),
             // After every store whose rows can be in the personal space, and before the account.
             new Step(WORKSPACES, "workspace"),
-            new Step(MENTOR, "support_share_received"),
             // The account stays as a tombstone. The step also clears what each module keeps for it.
             new Step(ACCOUNTS, "account"),
             // After every step whose rows these copies find.

@@ -1,17 +1,12 @@
-import { CircleDashedIcon } from "lucide-react";
+import { CircleDashedIcon, EyeIcon, EyeOffIcon } from "lucide-react";
 
 import type { WorkspaceMembership } from "@/api/types.gen";
 
 import type { StatusDefs } from "@/components/patterns/status/status-def";
 
-/** Only the exception has a status: a member who answered draws nothing, and never says which way. */
-export type MemberPublicActivity = "NOT_ANSWERED";
+type MemberPublicActivity = NonNullable<WorkspaceMembership["publicActivity"]>;
 
-/**
- * Whether a member still has to answer this workspace's public activity question, as a workspace
- * admin reads it on Members. Their account-wide choice is not part of it, and neither is which way
- * anyone chose.
- */
+/** A member's answer to this workspace's public activity question, as a workspace admin reads it on Members. */
 export const MEMBER_PUBLIC_ACTIVITY_DEFS: StatusDefs<MemberPublicActivity> = {
 	NOT_ANSWERED: {
 		label: "Not answered yet",
@@ -19,10 +14,16 @@ export const MEMBER_PUBLIC_ACTIVITY_DEFS: StatusDefs<MemberPublicActivity> = {
 		badgeVariant: "outline",
 		description: "They have not answered this workspace’s question.",
 	},
+	SHOWN: {
+		label: "Shown",
+		icon: EyeIcon,
+		badgeVariant: "secondary",
+		description: "They chose to show their activity on the public activity page.",
+	},
+	HIDDEN: {
+		label: "Chose to hide",
+		icon: EyeOffIcon,
+		badgeVariant: "outline",
+		description: "They chose to keep their activity off the public activity page.",
+	},
 };
-
-export function memberPublicActivity(
-	membership: Pick<WorkspaceMembership, "publicActivityAnswered">,
-): MemberPublicActivity | null {
-	return membership.publicActivityAnswered === false ? "NOT_ANSWERED" : null;
-}

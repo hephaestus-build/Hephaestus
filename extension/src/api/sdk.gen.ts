@@ -688,9 +688,6 @@ import type {
 	GetPublicActivityResponses,
 	GetPublicUsageData,
 	GetPublicUsageErrors,
-	GetPublicUsagePeriodData,
-	GetPublicUsagePeriodErrors,
-	GetPublicUsagePeriodResponses,
 	GetPublicUsagePolicyData,
 	GetPublicUsagePolicyErrors,
 	GetPublicUsagePolicyResponses,
@@ -983,6 +980,9 @@ import type {
 	ListSlackChannelsData,
 	ListSlackChannelsErrors,
 	ListSlackChannelsResponses,
+	ListSlackOptOutsData,
+	ListSlackOptOutsErrors,
+	ListSlackOptOutsResponses,
 	ListWorkspaceConfigAuditEventsData,
 	ListWorkspaceConfigAuditEventsErrors,
 	ListWorkspaceConfigAuditEventsResponses,
@@ -1412,9 +1412,6 @@ import type {
 	WithdrawPersonalAiScopeData,
 	WithdrawPersonalAiScopeErrors,
 	WithdrawPersonalAiScopeResponses,
-	WithdrawPublicUsageData,
-	WithdrawPublicUsageErrors,
-	WithdrawPublicUsageResponses,
 	WorkspaceCreateLlmConnectionData,
 	WorkspaceCreateLlmConnectionErrors,
 	WorkspaceCreateLlmConnectionResponses,
@@ -4056,32 +4053,6 @@ export const updatePublicUsagePolicy = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Withdraw a released period or one of its figures from the public usage page, for good
- */
-export const withdrawPublicUsage = <ThrowOnError extends boolean = false>(
-	options: Options<WithdrawPublicUsageData, ThrowOnError>,
-): RequestResult<WithdrawPublicUsageResponses, WithdrawPublicUsageErrors, ThrowOnError> =>
-	(options.client ?? client).post<
-		WithdrawPublicUsageResponses,
-		WithdrawPublicUsageErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/admin/settings/public-usage/withdrawals",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
  * Get the instance-wide silent mode
  */
 export const adminGetSilentMode = <ThrowOnError extends boolean = false>(
@@ -5014,7 +4985,7 @@ export const makeMyProductFeedbackPrivate = <ThrowOnError extends boolean = fals
 	});
 
 /**
- * Read the released half-years of the Statistics page
+ * Read the totals of the Statistics page
  */
 export const getPublicUsage = <ThrowOnError extends boolean = false>(
 	options?: Options<GetPublicUsageData, ThrowOnError>,
@@ -5023,18 +4994,6 @@ export const getPublicUsage = <ThrowOnError extends boolean = false>(
 		url: "/public/usage",
 		...options,
 	});
-
-/**
- * Read one released half-year of the Statistics page
- */
-export const getPublicUsagePeriod = <ThrowOnError extends boolean = false>(
-	options: Options<GetPublicUsagePeriodData, ThrowOnError>,
-): RequestResult<GetPublicUsagePeriodResponses, GetPublicUsagePeriodErrors, ThrowOnError> =>
-	(options.client ?? client).get<
-		GetPublicUsagePeriodResponses,
-		GetPublicUsagePeriodErrors,
-		ThrowOnError
-	>({ url: "/public/usage/{period}", ...options });
 
 /**
  * Read human contributions to public repositories
@@ -12190,6 +12149,24 @@ export const listSlackChannelCandidates = <ThrowOnError extends boolean = false>
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/slack/channels/candidates",
+		...options,
+	});
+
+/**
+ * List the people who opted out of Slack message use
+ */
+export const listSlackOptOuts = <ThrowOnError extends boolean = false>(
+	options: Options<ListSlackOptOutsData, ThrowOnError>,
+): RequestResult<ListSlackOptOutsResponses, ListSlackOptOutsErrors, ThrowOnError> =>
+	(options.client ?? client).get<ListSlackOptOutsResponses, ListSlackOptOutsErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/slack/channels/opt-outs",
 		...options,
 	});
 

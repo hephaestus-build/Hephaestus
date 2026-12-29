@@ -97,7 +97,6 @@ enum TableScope {
                         "team",
                         "team_membership",
                         "team_repository_permission",
-                        "usage_release",
                         "user",
                         "workspace",
                         "workspace_slug_history",
@@ -220,8 +219,7 @@ enum TableScope {
                         "personal_goal",
                         "product_feedback_consent",
                         "reply_coverage",
-                        "slack_personal_context_grant",
-                        "support_share");
+                        "slack_personal_context_grant");
             case INSTANCE_OR_WORKSPACE ->
                 Set.of(
                         "agent_action",

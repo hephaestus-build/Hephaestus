@@ -29,7 +29,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -159,7 +158,7 @@ public class PracticeTrialService {
         var member = trials.items(workspaceId, trialId).stream().findFirst().orElse(null);
         var storedReport = review.report();
         boolean removed = storedReport == null;
-        var reason = member == null ? null : ReviewWithholdings.shownToStaff(member.reason());
+        var reason = member == null ? null : member.reason();
         var report = removed ? null : json.treeToValue(Objects.requireNonNull(storedReport), TrialReport.class);
         var candidate = report == null || report.candidates().isEmpty()
                 ? null

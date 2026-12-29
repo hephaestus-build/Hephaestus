@@ -617,7 +617,6 @@ class CascadeTableTest extends BaseUnitTest {
             "PostgreSQL sign-in rate limits",
             "PostgreSQL silent mode",
             "PostgreSQL publications of practice versions",
-            "PostgreSQL support shares",
             "PostgreSQL saved cases",
             "PostgreSQL work-copy generations");
 
@@ -774,8 +773,6 @@ class CascadeTableTest extends BaseUnitTest {
             "slack_participant_consent",
             "slack_personal_context_grant",
             "slack_thread",
-            "support_share",
-            "support_share_received",
             "sync_job",
             "team",
             "team_membership",

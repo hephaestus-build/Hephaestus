@@ -19,7 +19,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReportService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -132,7 +131,7 @@ public class ReviewFileCoverageService {
                 ReviewItemState.valueOf(row.getState()), review.getStatus().isTerminal());
         var stop = review.getStopReason();
         var stopReason = stop == null ? null : stop.name();
-        var stored = ReviewWithholdings.shownToStaff(review.getAudience(), row.getReason());
+        var stored = row.getReason();
         var reason = switch (status) {
             case JUDGED -> null;
             case WITHHELD -> stored;

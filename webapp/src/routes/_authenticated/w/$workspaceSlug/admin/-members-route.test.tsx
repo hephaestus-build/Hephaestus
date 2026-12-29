@@ -55,7 +55,7 @@ function member(
 		inReviewScope: true,
 		eligibleForPracticeReview: true,
 		roleSource: "PROVIDER",
-		publicActivityAnswered: null,
+		publicActivity: null,
 		...overrides,
 	};
 }
@@ -1091,13 +1091,13 @@ describe("removing a member", () => {
 });
 
 describe("public activity answers", () => {
-	it("marks the members who have not answered, and says nothing of the others' answers", async () => {
+	it("shows what each member answered", async () => {
 		mockMembersRoute([
-			member("7", { displayName: "Ada Lovelace" }, { publicActivityAnswered: true }),
+			member("7", { displayName: "Ada Lovelace" }, { publicActivity: "HIDDEN" }),
 			member(
 				"8",
 				{ displayName: "Sam Unclaimed", status: "UNCLAIMED" },
-				{ publicActivityAnswered: false },
+				{ publicActivity: "NOT_ANSWERED" },
 			),
 		]);
 		renderRouteAt("/w/acme/admin/members");
@@ -1105,9 +1105,7 @@ describe("public activity answers", () => {
 		await screen.findByText("Ada Lovelace", { selector: "div" }, ROUTE_RENDER_WAIT);
 		screen.getByRole("columnheader", { name: "Public activity" });
 		within(rowOf("Sam Unclaimed")).getByRole("button", { name: "Not answered yet: Sam Unclaimed" });
-		const ada = within(rowOf("Ada Lovelace"));
-		expect(ada.queryByRole("button", { name: /^Not answered yet/u })).toBeNull();
-		expect(ada.queryByText(/Shown|Hidden/u)).toBeNull();
+		within(rowOf("Ada Lovelace")).getByRole("button", { name: "Chose to hide: Ada Lovelace" });
 	});
 
 	it("leaves the column out where the workspace does not publish", async () => {
@@ -1127,7 +1125,7 @@ describe("public activity answers", () => {
 				HttpResponse.json({ status: 403 }, { status: 403 }),
 			),
 			http.get("*/workspaces/tutors/members", () =>
-				HttpResponse.json(membershipPage([{ ...SAM, publicActivityAnswered: false }])),
+				HttpResponse.json(membershipPage([{ ...SAM, publicActivity: "NOT_ANSWERED" }])),
 			),
 		);
 		renderRouteAt("/w/tutors/admin/members");

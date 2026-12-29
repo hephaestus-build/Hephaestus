@@ -22,7 +22,7 @@ public enum FeedbackAudience {
 
     /**
      * Native SQL on feedback alias {@code f}, for a shared page. A copy in a person's conversation is private, including
-     * its existence and delivery time (ADR 0125), so only the other two destinations are named.
+     * its existence and delivery time (ADR 0202 rule 2), so only the other two destinations are named.
      */
     public static final String READABLE = "(f.destination IN ('ON_WORK','PRACTICE_PAGE') AND " + SHOWN + ")";
 }

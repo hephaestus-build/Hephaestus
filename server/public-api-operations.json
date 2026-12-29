@@ -478,13 +478,6 @@
 		]
 	},
 	{
-		"operation": "GET /public/usage/{period}",
-		"access": "public",
-		"callers": [
-			"operator"
-		]
-	},
-	{
 		"operation": "GET /public/workspaces/{slug}/activity",
 		"access": "internal"
 	},
@@ -1186,6 +1179,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /workspaces/{workspaceSlug}/slack/channels/opt-outs",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /workspaces/{workspaceSlug}/slack/channels/{slackChannelId}/consent-events",
 		"access": "internal"
 	},
@@ -1532,13 +1529,6 @@
 	{
 		"operation": "POST /admin/settings/public-address/hold",
 		"access": "internal"
-	},
-	{
-		"operation": "POST /admin/settings/public-usage/withdrawals",
-		"access": "public",
-		"callers": [
-			"operator"
-		]
 	},
 	{
 		"operation": "POST /auth/client/logout",

@@ -141,9 +141,7 @@ ACCOUNTS passkey_recovery_code
 ACCOUNTS person_data_request_administration
 ACCOUNTS person_data_store_administration
 MENTOR feedback_copied_identity
-MENTOR support_share
 WORKSPACES workspace
-MENTOR support_share_received
 ACCOUNTS account
 MENTOR review_item_copied_identity
 ACCOUNTS person_data_request

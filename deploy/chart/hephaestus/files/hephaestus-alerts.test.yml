@@ -594,26 +594,6 @@ tests:
               summary: The outbox could not record an action's result or end, so its email, issue or record did not move on
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
-  - name: a failed release of the Statistics page fires
-    interval: 1m
-    input_series:
-      - series: 'practice_usage_release_runs_total{job="hephaestus",instance="server:9090",outcome="success"}'
-        values: "0 1 1 1 1"
-      - series: 'practice_usage_release_runs_total{job="hephaestus",instance="server:9090",outcome="failure"}'
-        values: "_ _ _ 1 1"
-    alert_rule_test:
-      - eval_time: 2m
-        alertname: HephaestusUsageReleaseFailing
-        exp_alerts: []
-      - eval_time: 4m
-        alertname: HephaestusUsageReleaseFailing
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-            exp_annotations:
-              summary: The Statistics page could not release its due half-years; the page keeps showing the last release
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-
   - name: an outbox failure recorded before the first scrape fires
     interval: 1m
     input_series:
@@ -5080,8 +5060,6 @@ tests:
         values: "0x130"
       - series: 'privacy_job_completed_total{job="hephaestus",instance="server:9090",exported_job="board_result_cleanup",outcome="success"}'
         values: "0x130"
-      - series: 'privacy_job_completed_total{job="hephaestus",instance="server:9090",exported_job="support_share_retention",outcome="success"}'
-        values: "0x130"
     alert_rule_test:
       - eval_time: 80m
         alertname: HephaestusPrivacyJobNotRunning
@@ -5122,12 +5100,6 @@ tests:
           - exp_labels:
               severity: warning
               exported_job: board_result_cleanup
-            exp_annotations:
-              summary: An hourly privacy sweep ended no run in four hours
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-          - exp_labels:
-              severity: warning
-              exported_job: support_share_retention
             exp_annotations:
               summary: An hourly privacy sweep ended no run in four hours
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response

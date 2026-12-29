@@ -114,7 +114,6 @@ public class WorkspaceSlugValidator implements ConstraintValidator<WorkspaceSlug
             "product-feedback",
             "sync",
             "team",
-            "user-view",
             "notifications",
             "providers");
 

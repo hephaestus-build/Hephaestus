@@ -110,7 +110,6 @@ de/tum/cit/aet/hephaestus/reviews/review/ReviewWriters.java scm.pull_request_rev
 de/tum/cit/aet/hephaestus/reviews/review/dto/MemberReviewReadinessDTO.java scm.pull_request
 de/tum/cit/aet/hephaestus/mentor/spi/FeedbackLocation.java GITHUB
 de/tum/cit/aet/hephaestus/mentor/spi/FeedbackLocation.java GITLAB
-de/tum/cit/aet/hephaestus/reviews/adapter/UsageReleaseRepository.java scm.pull_request
 de/tum/cit/aet/hephaestus/operations/productfeedback/GitHubLogins.java GITHUB
 de/tum/cit/aet/hephaestus/workspaces/dto/WorkspaceDTO.java GITHUB
 de/tum/cit/aet/hephaestus/workspaces/dto/WorkspaceDTO.java GITLAB

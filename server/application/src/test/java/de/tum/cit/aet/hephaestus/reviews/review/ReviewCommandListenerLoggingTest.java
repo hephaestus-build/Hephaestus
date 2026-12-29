@@ -12,10 +12,7 @@ import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewRequestOutcomeDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewEnded;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequestStatus;
-import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.Tag;
@@ -49,27 +46,15 @@ class ReviewCommandListenerLoggingTest {
         assertThat(refusal.getThrowableProxy()).isNull();
     }
 
-    /** The line names the work, so it must not tell a person's AI choice from a missing model. */
     @Test
-    void shouldLogEachAiChoiceAsAMissingModel() {
+    void shouldLogTheReasonOfARefusal() {
         ReviewRequestService requests = mock(ReviewRequestService.class);
         when(requests.requestByComment(anyLong(), anyLong(), any(), any(), any()))
-                .thenThrow(ReviewRequestRejected.modelUnavailable())
-                .thenThrow(ReviewPlanner.ownAiChoiceRefusal())
-                .thenReturn(new ReviewRequestOutcomeDTO(
-                        ReviewRequestStatus.REFUSED, null, ReviewRequestReason.MEMBER_AI_DECLINED));
+                .thenThrow(ReviewPlanner.ownAiChoiceRefusal());
 
-        var missingModel = lines(requests);
-
-        assertThat(missingModel).hasSize(1);
-        assertThat(lines(requests)).isEqualTo(missingModel);
-        assertThat(lines(requests)).isEqualTo(missingModel);
-    }
-
-    private static List<String> lines(ReviewRequestService requests) {
-        return logged(requests).stream()
-                .map(event -> event.getLevel() + " " + event.getFormattedMessage())
-                .toList();
+        assertThat(logged(requests))
+                .extracting(ILoggingEvent::getFormattedMessage)
+                .containsExactly("Review command refused: workspaceId=11, itemId=22, reason=MEMBER_AI_DECLINED");
     }
 
     private static List<ILoggingEvent> logged(ReviewRequestService requests) {
