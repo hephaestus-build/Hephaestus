@@ -174,7 +174,7 @@ export function FeedbackByPractice({ state, workspaceSlug, search }: FeedbackByP
 								<InlineLink
 									render={target(["DELIVERED"], undefined, week, answer)}
 									aria-label={`${label} for ${name}`}
-									className={answer === "DISAGREE" ? "font-medium text-warning" : undefined}
+									tone={answer === "DISAGREE" ? "action" : "default"}
 								>
 									{label}
 								</InlineLink>
