@@ -29,6 +29,9 @@ public interface RunModelPools {
     /** How long a pool must stay uncongested after it admitted a measurement before it admits the next one. */
     Duration admissionSpacing();
 
+    /** The measurement room of the admitted pool when a review prepares its sandbox. */
+    int measurementRoom(long poolId);
+
     /**
      * The calls that measurements may hold in a pool at once: its learned limit, capped by the instance admin's maximum,
      * less the calls kept for interactive work.

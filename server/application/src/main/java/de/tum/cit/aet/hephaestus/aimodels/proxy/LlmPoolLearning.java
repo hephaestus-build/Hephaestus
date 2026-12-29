@@ -218,7 +218,7 @@ final class LlmPoolLearning {
         if (waited == null ? delay.baselineMillis() != null : delay.queued(waited)) return;
         int limit = LlmPoolRoom.limit(pool);
         if (rows.countActive(permit.poolId) < limit
-                && rows.countNotInteractive(permit.poolId) < limit - LlmCallLimit.reserve(limit)) return;
+                && rows.countNotInteractive(permit.poolId) < LlmCallLimit.measurementRoom(limit)) return;
         var next = new LlmCallLimit(pool.getLearnedLimit(), pool.getLimitCredit()).afterServedCall(pool.getProbing());
         pools.learned(permit.poolId, next.learned(), next.credit());
     }

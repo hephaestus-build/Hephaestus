@@ -1,7 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.answers;
 
 import de.tum.cit.aet.hephaestus.agentruns.run.model.FrozenRunModel;
-import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelPools;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.reviews.answers.ReviewWorkflows.FrozenWorkflow;
@@ -30,7 +31,7 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 @Component
-@ConditionalOnServerRole
+@ConditionalOnAgentRuntime
 @RequiredArgsConstructor
 public class ReviewInputFiles {
     public static final String FILE = "review.json";
@@ -41,6 +42,7 @@ public class ReviewInputFiles {
     private final ReviewWorkflows shipped;
     private final ReviewJobAssignments assignments;
     private final AttemptInputs copies;
+    private final RunModelPools pools;
     private final ObjectMapper mapper;
 
     public Map<String, byte[]> build(
@@ -150,7 +152,9 @@ public class ReviewInputFiles {
         }
         var limit = ReviewCallLimits.STANDARD;
         root.putObject("limits")
-                .put("agentsAtOnce", limit.agentsAtOnce())
+                .put(
+                        "agentsAtOnce",
+                        model == null ? 1 : pools.measurementRoom(Objects.requireNonNull(job.getCallPoolId())))
                 .put("calls", limit.calls())
                 .put("modelCallsOfAgent", limit.modelCallsOfAgent())
                 .put("answerBytes", limit.answerBytes());

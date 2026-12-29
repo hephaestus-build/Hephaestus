@@ -49,7 +49,7 @@ final class LlmPoolRoom {
         return new LlmCallPermitRepository.Room(
                 Math.max(0, Math.max(limit - active, reserve - (active - notInteractive))),
                 Math.max(0, limit - active),
-                Math.max(0, limit - reserve - notInteractive),
+                Math.max(0, LlmCallLimit.measurementRoom(limit) - notInteractive),
                 Math.max(0, 1 - rows.countActiveProductFeedback(poolId)),
                 rate,
                 notInteractiveRate);
@@ -77,7 +77,7 @@ final class LlmPoolRoom {
     /** Calls that are not interactive get the rate's share that the limit gives them, and always at least one call. */
     private static long notInteractiveShare(long budget, LlmCallPoolRepository.Admission pool, long perCall) {
         int limit = limit(pool);
-        long share = (long) limit - LlmCallLimit.reserve(limit);
+        long share = LlmCallLimit.measurementRoom(limit);
         long proportional = (budget / limit) * share + (budget % limit) * share / limit;
         return Math.max(perCall, proportional);
     }

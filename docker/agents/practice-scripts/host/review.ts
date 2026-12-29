@@ -1,6 +1,5 @@
 /* oxlint-disable import/no-relative-parent-imports -- The compiled toolkit keeps the same relative module layout. */
 import { addAbortListener } from "node:events";
-import { constrainedMemory } from "node:process";
 
 import { json } from "../lib/core/ipc.ts";
 import { canonicalJson } from "../lib/core/json.ts";
@@ -22,7 +21,7 @@ import {
 } from "./contract.ts";
 import { askedFor, logRecord, refusedRecord, toolRecord } from "./journal-size.ts";
 import { contextSize } from "./parts.ts";
-import { endsAttempt, PROGRAM_MEMORY, runProgram, type ProgramRequest } from "./program.ts";
+import { endsAttempt, runProgram, type ProgramRequest } from "./program.ts";
 import { agentQueue } from "./queue.ts";
 
 type Scope = ReturnType<Capture["scope"]>;
@@ -52,16 +51,8 @@ export const runReview: RunReview = async (input, outside) => {
 		Math.min(input.models.strong.contextTokens, input.models.quick?.contextTokens ?? Infinity),
 	);
 	const runQueued = agentQueue(input.limits.agentsAtOnce);
-	const memory = constrainedMemory();
-	const programs = agentQueue(
-		Math.max(
-			1,
-			Math.min(
-				input.limits.agentsAtOnce,
-				memory === 0 ? Infinity : Math.floor((memory - 2 * PROGRAM_MEMORY) / PROGRAM_MEMORY),
-			),
-		),
-	);
+	// Workflow processes wait for agents, so they cannot share the same queue.
+	const programs = agentQueue(input.limits.agentsAtOnce);
 	const ordinal = new Map<string, number>();
 	// A parent waiting for its package workflow must not occupy the last slot that child needs.
 	const nested = agentQueue(1);

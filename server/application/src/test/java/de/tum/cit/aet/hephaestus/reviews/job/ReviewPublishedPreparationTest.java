@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.agentruns.practice.PracticeSandboxSpec;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelPools;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.SandboxTestLimits;
@@ -289,7 +290,7 @@ class ReviewPublishedPreparationTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldGiveASinglePracticeTheReviewAgentLimitInTheSandboxInput() {
+    void shouldGiveASinglePracticeTheAdmittedPoolsFullMeasurementRoom() {
         var assignment = RuntimeReviewTestData.assignment(null, null);
         var assignments = mock(ReviewJobAssignments.class);
         when(assignments.open(job)).thenReturn(List.of(assignment));
@@ -314,7 +315,10 @@ class ReviewPublishedPreparationTest extends BaseUnitTest {
         when(inputs.captured(job))
                 .thenReturn(
                         Optional.of(new CapturedInputs(mapper.createObjectNode(), Map.of(), now, report, List.of())));
-        var reviewInputs = new ReviewInputFiles(workflows, new ReviewWorkflows(), assignments, inputs, mapper);
+        var pools = mock(RunModelPools.class);
+        job.setCallPoolId(42L);
+        when(pools.measurementRoom(42L)).thenReturn(6);
+        var reviewInputs = new ReviewInputFiles(workflows, new ReviewWorkflows(), assignments, inputs, pools, mapper);
 
         var prepared = prepare(preparation(first, reviewInputs));
         try (var staged = prepared.stagedInputs()) {
@@ -322,7 +326,7 @@ class ReviewPublishedPreparationTest extends BaseUnitTest {
             var spec = Objects.requireNonNull(prepared.spec());
             var input = mapper.readTree(Objects.requireNonNull(spec.inputFiles().get(ReviewInputFiles.FILE)));
             assertThat(input.path("practices").size()).isEqualTo(1);
-            assertThat(input.path("limits").path("agentsAtOnce").asInt()).isEqualTo(4);
+            assertThat(input.path("limits").path("agentsAtOnce").asInt()).isEqualTo(6);
         }
     }
 

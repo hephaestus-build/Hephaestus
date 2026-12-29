@@ -340,7 +340,8 @@ A model pool takes another measuring review only when it can serve it:
 - A busy pool admits the next measurement only if no measuring call has waited longer than `hephaestus.agent.capacity.permit-aging`.
   It also waits until its newest measurement has run that long.
 
-The workflow can run up to four agents at once, as set by `limits.agentsAtOnce` in `review.json`.
+When the server prepares the sandbox, it writes the pool's capacity for measurements to `limits.agentsAtOnce` in `review.json`.
+The workflow can use that many agents at once, even for one practice.
 Each model call needs a permit. The permit queue shares the pool's capacity among reviews and workspaces.
 A scan review makes one model call at a time.
 A pool with one place for measurement takes reviews in turn. When more places are free, a review can start beside another review with many calls.

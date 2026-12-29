@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelPools;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmCallPermitRepository;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmCallPool;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmCallPoolRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -65,7 +66,11 @@ class LlmCallPoolsTest extends BaseUnitTest {
     @Test
     void shouldCountTheLearnedLimitCappedByTheMaximumLessTheInteractiveReserve() {
         assertThat(runPools.measurementRoom(8, null)).isEqualTo(6);
-        assertThat(runPools.measurementRoom(12, 8))
+        var pool = new LlmCallPool();
+        pool.setLearnedLimit(12);
+        pool.setMaxConcurrentCalls(8);
+        when(pools.findById(42L)).thenReturn(Optional.of(pool));
+        assertThat(runPools.measurementRoom(42L))
                 .as("the maximum caps the learned limit")
                 .isEqualTo(6);
         assertThat(runPools.measurementRoom(2, null)).isEqualTo(1);

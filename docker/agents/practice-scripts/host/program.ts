@@ -29,7 +29,7 @@ export const endsAttempt = (error: unknown) =>
 
 const IDLE_MS = 60_000;
 const RSS_SAMPLE_MS = 250;
-export const PROGRAM_MEMORY = 768 * 1024 * 1024;
+const PROGRAM_MEMORY = 768 * 1024 * 1024;
 
 export interface ProgramRequest {
 	id: number;

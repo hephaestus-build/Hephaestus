@@ -88,8 +88,15 @@ public class LlmCallPools implements RunModelPools {
     }
 
     @Override
+    public int measurementRoom(long poolId) {
+        var pool = pools.findById(poolId)
+                .orElseThrow(() -> new IllegalStateException("Configured call pool is unavailable"));
+        return measurementRoom(pool.getLearnedLimit(), pool.getMaxConcurrentCalls());
+    }
+
+    @Override
     public int measurementRoom(int learnedLimit, @Nullable Integer maximum) {
         int limit = LlmCallLimit.effective(learnedLimit, maximum);
-        return limit - LlmCallLimit.reserve(limit);
+        return LlmCallLimit.measurementRoom(limit);
     }
 }

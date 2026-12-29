@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
@@ -877,6 +878,52 @@ void test("review returns results directly and fills the only person or the work
 		assert.ok(saved && "results" in saved);
 		assert.equal(saved.results[0]?.person, person);
 	}
+});
+
+void test("23 default practices fill the model pool's six places in a 2 GiB review sandbox", async (t) => {
+	const memory = t.mock.method(process, "constrainedMemory", () => 2 * 1024 ** 3);
+	syncBuiltinESMExports();
+	t.after(() => {
+		memory.mock.restore();
+		syncBuiltinESMExports();
+	});
+	const code = await readFile(
+		new URL("../../../server/application/src/main/resources/workflows/default.ts", import.meta.url),
+		"utf8",
+	);
+	const room = 6;
+	const s = await setup(t, code, captured, (input) => {
+		const [practice] = input.practices;
+		assert.ok(practice);
+		input.workflows = { default: pack(code) };
+		input.practices = Array.from({ length: 23 }, (_, index) => ({
+			...practice,
+			key: `P${index}`,
+			workflow: "default",
+		}));
+		input.limits.agentsAtOnce = room;
+		input.budget = null;
+	});
+	const full = Promise.withResolvers<undefined>();
+	let active = 0;
+	let peak = 0;
+	let calls = 0;
+	await s.run(async (task) => {
+		calls += 1;
+		active += 1;
+		peak = Math.max(peak, active);
+		if (active === room) {
+			full.resolve(undefined);
+		}
+		await full.promise;
+		try {
+			return await accept(task, reviewed);
+		} finally {
+			active -= 1;
+		}
+	});
+	assert.equal(calls, 23);
+	assert.equal(peak, room);
 });
 
 void test("six parts of one practice share the review's four agent places", async (t) => {

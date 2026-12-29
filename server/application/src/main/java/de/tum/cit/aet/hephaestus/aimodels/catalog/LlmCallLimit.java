@@ -47,6 +47,11 @@ public record LlmCallLimit(int learned, int credit) {
         return maximum == null ? learned : Math.min(learned, maximum);
     }
 
+    /** The share of the effective limit available to calls outside the interactive reserve. */
+    public static int measurementRoom(int limit) {
+        return limit - reserve(limit);
+    }
+
     /**
      * The calls in flight that only interactive calls, such as a conversation's, may use: a quarter of the limit, rounded
      * up. Only a limit of one call has none, since a pool must leave one call outside the reserve.
