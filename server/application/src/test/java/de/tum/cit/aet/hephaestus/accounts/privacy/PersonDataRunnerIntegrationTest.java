@@ -40,6 +40,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -410,7 +411,7 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
                 .findByTypeAndServerUrl(IdentityProviderType.SLACK, "https://slack.com")
                 .orElseGet(() ->
                         providers.saveAndFlush(new IdentityProvider(IdentityProviderType.SLACK, "https://slack.com")));
-        String subject = "U" + UUID.randomUUID().toString().substring(0, 8).toUpperCase(java.util.Locale.ROOT);
+        String subject = "U" + UUID.randomUUID().toString().substring(0, 8).toUpperCase(Locale.ROOT);
         var identity = new PersonIdentity(Objects.requireNonNull(slack.getId()), subject, "T1");
         workspaceId = Objects.requireNonNull(workspaces
                 .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("thread-" + UUID.randomUUID()))

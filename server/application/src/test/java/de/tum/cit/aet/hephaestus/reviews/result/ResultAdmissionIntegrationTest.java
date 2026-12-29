@@ -19,6 +19,7 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.TestDataOwner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
@@ -122,7 +123,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -358,11 +358,9 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 .update();
         assertThat(ReviewStepFixtures.withContents(job)).containsExactly(job);
         var scope = new PersonScope(bob, List.of(), List.of());
-        var stores = catalogs.stream()
-                .flatMap(c -> c.contributors().stream())
+        var stores = TestDataOwner.contributors(catalogs).stream()
                 .filter(s -> Set.of("review_person", "result", "review_item", "review_composition_basis", "review_job")
                         .contains(s.store()))
-                .sorted(Comparator.comparingInt(PersonDataContributor::getOrder))
                 .toList();
         assertThat(stores)
                 .extracting(PersonDataContributor::store)
