@@ -21,8 +21,8 @@ public enum AgentRunHold {
     /** The tool refuses this server's access to the reviewed work for now. The dispatch or the claim asks it again. */
     SOURCE,
     /**
-     * The provider paused this server's access to the tool of the reviewed work, as GitHub does while its App is
-     * suspended. The end of that pause lifts it. A trial also waits so while access to its saved case is paused.
+     * Access to the source or a saved case is paused. When a channel resumes or a code connection recovers,
+     * dispatch rechecks all such runs in the workspace. Each hold also has a time limit.
      */
     SOURCE_PAUSED
 }

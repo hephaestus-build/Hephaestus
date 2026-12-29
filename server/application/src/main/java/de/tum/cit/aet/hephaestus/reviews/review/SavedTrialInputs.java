@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.reviews.context.CaseFiles;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.JobPreparationException;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.ReviewSourceNotReadyException;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
 import java.time.Clock;
@@ -35,6 +36,8 @@ public class SavedTrialInputs {
     private final ReviewRepository reviews;
     private final CaseRows cases;
     private final CaseAccess access;
+    private final CaseSource source;
+    private final CasePeople people;
     private final CaseFiles files;
     private final CaseEvidence evidence;
     private final ReviewRequestTransactions transactions;
@@ -50,25 +53,37 @@ public class SavedTrialInputs {
     }
 
     @Transactional(readOnly = true)
-    public boolean available(long workspace, UUID review) {
-        return currentState(workspace, review) == State.READY;
+    public boolean available(Review review) {
+        return currentState(review) == State.READY;
+    }
+
+    /** Reports and steps can quote the same copy. An unavailable saved case hides the whole trial. */
+    @Transactional(readOnly = true)
+    public boolean withholdsLiveCopy(Review review) {
+        return review.getKind() == ReviewKind.TRIAL && !review.isSavedTrial() && currentState(review) != State.READY;
     }
 
     public enum State {
         READY,
+        /** A saved case waits for access, with its own deadline. */
         PAUSED,
+        LIVE_PAUSED,
+        REFUSED,
         GONE
     }
 
     @Transactional(readOnly = true)
     public State state(long workspace, UUID review) {
-        return currentState(workspace, review);
+        return reviews.findByIdAndWorkspaceId(review, workspace)
+                .map(this::currentState)
+                .orElse(State.GONE);
     }
 
-    private State currentState(long workspace, UUID review) {
-        var row = reviews.findByIdAndWorkspaceId(review, workspace).orElse(null);
-        if (row == null) return State.GONE;
-        if (!row.isSavedTrial()) return State.READY;
+    private State currentState(Review row) {
+        if (!row.isSavedTrial()) {
+            if (row.getKind() == ReviewKind.TRIAL && people.withholdsCopy(row)) return State.GONE;
+            return source.live(row);
+        }
         var state = capture(row).map(this::stateOf).orElse(State.GONE);
         if (state == State.PAUSED
                 && row.getStatus() == ReviewStatus.QUEUED
@@ -105,10 +120,10 @@ public class SavedTrialInputs {
     private CaseAccess.Capture readable(long workspace, UUID reviewId) {
         return transactions.read(() -> reviews.findByIdAndWorkspaceId(reviewId, workspace)
                 .flatMap(this::capture)
-                .map(c -> switch (stateOf(c)) {
-                    case READY -> c;
+                .map(c -> switch (access.check(c, false)) {
+                    case AVAILABLE -> c;
                     case PAUSED -> throw new ReviewSourceNotReadyException("Access to this case is paused.");
-                    case GONE -> throw ended();
+                    case ENDED, DISCUSSION_CHANGED -> throw ended();
                 })
                 .orElseThrow(SavedTrialInputs::ended));
     }

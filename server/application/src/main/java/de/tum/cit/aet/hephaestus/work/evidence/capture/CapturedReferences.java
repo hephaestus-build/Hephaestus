@@ -1,6 +1,5 @@
-package de.tum.cit.aet.hephaestus.work.scm.domain.capture;
+package de.tum.cit.aet.hephaestus.work.evidence.capture;
 
-import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries;
 import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries.Entry;
 import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries.Kind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
@@ -14,12 +13,12 @@ import org.jspecify.annotations.Nullable;
  * The rows that the capture actually included, recorded before it removes provider IDs from the text.
  * Recording during rendering also distinguishes two linked issues with the same number in different repositories.
  */
-public final class CapturedReferences implements DiscussionEntries.Recording {
+public final class CapturedReferences {
     private static final ScopedValue<CapturedReferences> CURRENT = ScopedValue.newInstance();
     private final Set<Long> repositories = new HashSet<>();
     private final Set<Entry> entries = new HashSet<>();
 
-    @Override
+    /** Runs the capture on this thread and records what it includes. */
     public <T> T during(Supplier<T> read) {
         return ScopedValue.where(CURRENT, this).call(read::get);
     }
@@ -39,12 +38,11 @@ public final class CapturedReferences implements DiscussionEntries.Recording {
         CURRENT.get().entries.add(new Entry(kind, id));
     }
 
-    @Override
     public Set<Entry> entries() {
         return Set.copyOf(entries);
     }
 
-    @Override
+    /** The source repositories, by their mirror row IDs. */
     public Set<Long> repositories() {
         return Set.copyOf(repositories);
     }

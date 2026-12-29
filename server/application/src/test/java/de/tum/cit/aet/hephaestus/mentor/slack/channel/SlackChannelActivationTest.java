@@ -39,7 +39,8 @@ class SlackChannelActivationTest extends BaseUnitTest {
     private static final long REQUEST = 42L;
     private static final String CHANNEL = "C1";
     private static final UUID MARKER = UUID.fromString("f351dd84-23fe-4bec-a737-756f2e841f4f");
-    private static final SlackChannelActivatedEvent ACTIVATION_KICK = new SlackChannelActivatedEvent(WS, CHANNEL, 11L);
+    private static final SlackChannelActivatedEvent ACTIVATION_KICK =
+            new SlackChannelActivatedEvent(WS, CHANNEL, 11L, false);
 
     @Mock
     private SlackMonitoredChannelRepository channels;
@@ -200,7 +201,7 @@ class SlackChannelActivationTest extends BaseUnitTest {
         // A failed activation opens no monitoring period: live ingest has no floor (denies) and history has no start.
         assertThat(c.getIngestAfter()).isNull();
         assertThat(c.getLastHistorySyncedTs()).isNull();
-        verify(eventPublisher, never()).publishEvent(ACTIVATION_KICK);
+        verify(eventPublisher, never()).publishEvent(any(SlackChannelConsentService.SlackChannelActivatedEvent.class));
         ArgumentCaptor<SlackChannelConsentEvent> audit = ArgumentCaptor.captor();
         verify(events).save(audit.capture());
         assertThat(audit.getValue().getToState()).isEqualTo(ConsentState.FAILED);

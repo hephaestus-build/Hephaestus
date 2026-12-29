@@ -69,7 +69,8 @@ public interface TrialReviews {
             @Nullable ReviewStopReason stopReason,
             Instant createdAt,
             @Nullable Instant completedAt,
-            @Nullable JsonNode report) {
+            @Nullable JsonNode report,
+            boolean detailWithheld) {
         public Trial {
             report = report == null ? null : report.deepCopy();
         }
