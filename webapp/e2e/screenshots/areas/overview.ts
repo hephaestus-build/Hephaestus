@@ -204,6 +204,7 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 				stopping: false,
 			},
 			practices: planned,
+			requestedBy: null,
 			results: review.completedAt === null ? null : outcomes(observations),
 			runtime: null,
 			usage: null,
