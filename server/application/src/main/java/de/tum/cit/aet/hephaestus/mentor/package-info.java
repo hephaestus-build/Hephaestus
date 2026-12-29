@@ -86,7 +86,6 @@
             "workspaces::context",
             "workspaces::contract",
             "workspaces::event",
-            "workspaces::events",
             "workspaces::resource",
             "workspaces::spi",
         })

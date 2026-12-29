@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
@@ -21,10 +19,16 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemReadRule;
+import de.tum.cit.aet.hephaestus.work.spi.ItemReadRule.Identity;
+import de.tum.cit.aet.hephaestus.work.spi.ItemReadRule.Indexed;
+import de.tum.cit.aet.hephaestus.work.spi.ItemReadRule.Kind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemReadRule.WorkRow;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.PartlyWrittenItems;
 import de.tum.cit.aet.hephaestus.work.spi.SourceReadAudience;
 import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -56,6 +60,18 @@ import org.springframework.web.server.ResponseStatusException;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class ScmItemSourceAccess implements PartlyWrittenItems {
+    public static final ItemReadRule READS = new ItemReadRule(Map.of(
+            ScmItemEvents.REPOSITORY,
+            Kind.REPOSITORY,
+            ScmItemEvents.FILE,
+            Kind.FILE,
+            ScmItemEvents.ISSUE,
+            Kind.ISSUE,
+            ScmItemEvents.PULL_REQUEST,
+            Kind.PULL_REQUEST,
+            ScmItemEvents.PULL_REQUEST_REVIEW,
+            Kind.REVIEW));
+
     private final ScmItemAccess items;
     private final ItemIndexService index;
     private final RepositoryRepository repositories;
@@ -77,12 +93,7 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
 
     @Override
     public Set<ItemKind> kinds() {
-        return Set.of(
-                ScmItemEvents.REPOSITORY,
-                ScmItemEvents.FILE,
-                ScmItemEvents.ISSUE,
-                ScmItemEvents.PULL_REQUEST,
-                ScmItemEvents.PULL_REQUEST_REVIEW);
+        return READS.kinds();
     }
 
     @Override
@@ -193,7 +204,7 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
 
     private static boolean refusesOrConflicts(PersonIdentity identity, SourceReadAudience audience, Facts facts) {
         try {
-            return refuses(identity, audience, facts);
+            return ItemReadRule.writerRefusal(writer(identity, facts), audience).isPresent();
         } catch (ResponseStatusException conflict) {
             if (conflict.getStatusCode().value() == HttpStatus.CONFLICT.value()) return true;
             throw conflict;
@@ -201,73 +212,98 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
     }
 
     private boolean verdict(ItemRef item, SourceReadAudience audience, Facts facts) {
-        return verdicts.get(new Permit(item, audience), () -> permitsItem(item, audience, facts, true));
+        return verdicts.get(new Permit(item, audience), () -> permitsItem(item, audience, facts));
     }
 
-    private static boolean refuses(PersonIdentity identity, SourceReadAudience audience, Facts facts) {
-        if (facts.personSuppressed(identity)) return true;
+    private static ItemReadRule.Writer writer(PersonIdentity identity, Facts facts) {
+        if (facts.personSuppressed(identity)) return Identity.REMOVED;
         var accountId = facts.accountFor(identity);
-        if (accountId.isEmpty()) return false;
-        var account = facts.account(accountId.orElseThrow());
-        if (account.isEmpty()) return true;
-        var person = account.orElseThrow();
-        return facts.accountSuppressed(person.id())
-                || (audience == SourceReadAudience.PROCESSING && person.aiChoice() == AiChoice.NO_AI)
-                || (person.status() != Account.Status.ACTIVE && person.status() != Account.Status.UNCLAIMED);
+        if (accountId.isEmpty()) return Identity.UNLINKED;
+        var profile = facts.account(accountId.get());
+        if (profile.isEmpty()) return Identity.MISSING_ACCOUNT;
+        var person = profile.get();
+        if (facts.accountSuppressed(person.id())) return Identity.REMOVED;
+        return new ItemReadRule.Profile(person.status(), person.aiChoice());
     }
 
-    /**
-     * The audience reaches every parent, and changes only whether a subject's AI choice applies.
-     *
-     * @param withSubjects false for the pull request of a submitted review: it must be readable, but the words of its
-     *     author are not the work under review
-     */
-    private boolean permitsItem(ItemRef item, SourceReadAudience audience, Facts facts, boolean withSubjects) {
-        if (!kinds().contains(item.kind())) return false;
+    private static ItemReadRule.Writers writers(ItemRef item, SourceReadAudience audience, Facts facts) {
+        var subjects = facts.subjects(item.workspaceId(), item.kind(), Objects.requireNonNull(item.sourceId()));
+        var people = new ArrayList<ItemReadRule.Writer>();
+        for (var identity : subjects) {
+            var person = writer(identity, facts);
+            people.add(person);
+            if (ItemReadRule.writerRefusal(person, audience).isPresent()) break;
+        }
+        return new ItemReadRule.Writers(audience, subjects.size(), people);
+    }
+
+    private boolean permitsItem(ItemRef item, SourceReadAudience audience, Facts facts) {
+        var kind = READS.kindOf(item.kind());
+        if (kind.isEmpty()) return false;
         try {
-            facts.require(item);
-            Long source = item.sourceId();
-            if (source != null && facts.sourceSuppressed(item.workspaceId(), item.kind(), source)) return false;
-            if (item.kind().equals(ScmItemEvents.REPOSITORY)) {
-                if (source == null || item.parentId() != null || item.path() != null) return false;
-                var repository = facts.repository(source);
-                if (repository.isEmpty()) return false;
-                // Monitoring or the connection can change between checks in the same batch.
-                var row = repository.orElseThrow();
-                access.authorize(item.workspaceId(), row, facts.provider(row));
-                return true;
-            }
-            if (item.kind().equals(ScmItemEvents.FILE)) {
-                if (source != null || item.path() == null) return false;
-                return permitsItem(facts.parent(item, ScmItemEvents.REPOSITORY), audience, facts, true);
-            }
-            if (source == null || item.path() != null) return false;
-            if (item.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW)) {
-                var parent = facts.parent(item, ScmItemEvents.PULL_REQUEST);
-                if (!permitsItem(parent, audience, facts, false)) return false;
-                var review = reviews.findById(source);
-                if (!review.map(row -> row.getPullRequest() != null
-                                && Objects.equals(row.getPullRequest().getId(), parent.sourceId()))
-                        .orElse(false)) return false;
-            } else {
-                var parent = facts.parent(item, ScmItemEvents.REPOSITORY);
-                if (!permitsItem(parent, audience, facts, true)) return false;
-                // A transfer can commit between checks of two items in the same read.
-                var work = items.work(item.kind(), source);
-                if (!work.map(row -> !row.getDeleted()
-                                && row.getRepositoryId() != null
-                                && Objects.equals(row.getRepositoryId(), parent.sourceId()))
-                        .orElse(false)) return false;
-            }
-            return !withSubjects
-                    || facts.subjects(item.workspaceId(), item.kind(), source).stream()
-                            .noneMatch(identity -> refuses(identity, audience, facts));
+            var source = indexed(item, facts);
+            if (READS.sourceRefusal(source, kind.get()).isPresent()) return false;
+            Optional<? extends ItemReadRule.Facts> read = switch (kind.get()) {
+                case REPOSITORY -> repository(source, facts);
+                case FILE -> parentRepository(item, facts).map(parent -> new ItemReadRule.File(item, parent));
+                case ISSUE, PULL_REQUEST ->
+                    work(source, facts).map(row -> new ItemReadRule.Work(row, writers(item, audience, facts)));
+                case REVIEW -> review(source, audience, facts);
+                case BOARD, THREAD, DOCUMENT -> Optional.empty();
+            };
+            return READS.decide(read.isPresent() ? read.get() : ItemReadRule.Missing.UNAVAILABLE)
+                    .allowed();
         } catch (ItemCaptureException unavailable) {
             return false;
         } catch (ResponseStatusException conflict) {
             if (conflict.getStatusCode().value() == HttpStatus.CONFLICT.value()) return false;
             throw conflict;
         }
+    }
+
+    private static Indexed indexed(ItemRef item, Facts facts) {
+        facts.require(item);
+        Long source = item.sourceId();
+        return new Indexed(item, source != null && facts.sourceSuppressed(item.workspaceId(), item.kind(), source));
+    }
+
+    private Optional<ItemReadRule.Repository> parentRepository(ItemRef item, Facts facts) {
+        var parent = indexed(facts.parent(item, ScmItemEvents.REPOSITORY), facts);
+        if (READS.sourceRefusal(parent, Kind.REPOSITORY).isPresent()) return Optional.empty();
+        return repository(parent, facts);
+    }
+
+    private Optional<ItemReadRule.Repository> repository(Indexed source, Facts facts) {
+        return facts.repository(Objects.requireNonNull(source.item().sourceId()))
+                .map(row -> {
+                    // Monitoring or the connection can change between checks in the same batch.
+                    access.authorize(source.item().workspaceId(), row, facts.provider(row));
+                    return new ItemReadRule.Repository(source, true);
+                });
+    }
+
+    private Optional<WorkRow> work(Indexed source, Facts facts) {
+        var item = source.item();
+        // A transfer can commit between checks of two items in the same read.
+        return parentRepository(item, facts)
+                .flatMap(parent -> items.work(item.kind(), Objects.requireNonNull(item.sourceId()))
+                        .map(row -> new WorkRow(source, parent, row.getDeleted(), row.getRepositoryId())))
+                .filter(row -> READS.workRefusal(row).isEmpty());
+    }
+
+    private Optional<ItemReadRule.Review> review(Indexed source, SourceReadAudience audience, Facts facts) {
+        var item = source.item();
+        var parent = indexed(facts.parent(item, ScmItemEvents.PULL_REQUEST), facts);
+        if (READS.sourceRefusal(parent, Kind.PULL_REQUEST).isPresent()) return Optional.empty();
+        // The parent contributes its current row, not its authors.
+        return work(parent, facts)
+                .flatMap(pull -> reviews.findById(Objects.requireNonNull(item.sourceId()))
+                        .map(review -> {
+                            var request = review.getPullRequest();
+                            return new ItemReadRule.ReviewRow(source, pull, request == null ? null : request.getId());
+                        }))
+                .filter(row -> READS.reviewRefusal(row).isEmpty())
+                .map(row -> new ItemReadRule.Review(row, writers(item, audience, facts)));
     }
 
     /** What the checks of {@link #permitsItem} read, one lookup per question. */

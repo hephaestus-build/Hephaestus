@@ -19,7 +19,7 @@ import org.jspecify.annotations.Nullable;
 public interface IntegrationManifest {
     IntegrationKind kind();
 
-    /** The same for a tool that this instance turns off: only {@code ConnectableTool} says which tools are on. */
+    /** A tool declares the same capabilities even when this instance turns it off. */
     Capabilities capabilities();
 
     /** Every integration declares its review contribution, including {@link ReviewContribution#none()}. */
