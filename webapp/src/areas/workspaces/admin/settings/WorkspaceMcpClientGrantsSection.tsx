@@ -13,7 +13,8 @@ import {
 	ItemTitle,
 } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
-import { formatDate, formatDateTime } from "@/lib/dates";
+import { formatDate, formatTime } from "@/lib/dates";
+import { effectiveMcpScopes, MCP_PERMISSIONS } from "@/lib/mcp-permissions";
 
 /** One connected MCP client, as the workspace's admins see it. */
 export interface McpClientGrantView {
@@ -42,20 +43,6 @@ export interface WorkspaceMcpClientGrantsSectionProps {
 	onRevoke: (grantId: string) => void;
 }
 
-/** What the scopes let a client do. Changing practices includes reading them; drafting plans does not. */
-function allowedWords(scopes: string[]) {
-	const words = [];
-	if (scopes.includes("practices:write")) {
-		words.push("Reads and changes the practice configuration");
-	} else if (scopes.includes("practices:read")) {
-		words.push("Reads the practice configuration");
-	}
-	if (scopes.includes("practices:publish")) {
-		words.push("Publishes and uses practice versions");
-	}
-	return words.join(". ");
-}
-
 /** The MCP clients that admins connected to this workspace, which an admin can disconnect (ADR 0110). */
 export function WorkspaceMcpClientGrantsSection({
 	grants,
@@ -68,10 +55,10 @@ export function WorkspaceMcpClientGrantsSection({
 		<Section
 			size="lg"
 			title="Connected MCP clients"
-			description="An admin connected these clients to the workspace. Disconnect a client to end its access immediately. To change its permissions, disconnect it and connect it again."
+			description={grants.length > 0 ? "Disconnect ends this connection immediately." : undefined}
 		>
 			{state.status === "loading" && (
-				<LoadingRegion label="Loading connected apps…">
+				<LoadingRegion label="Loading connected clients…">
 					<ItemGroup variant="outline" render={<ul />}>
 						<Item render={<li />} variant="row">
 							<ItemContent>
@@ -103,41 +90,57 @@ export function WorkspaceMcpClientGrantsSection({
 				/>
 			)}
 			{state.status === "ready" && grants.length === 0 && (
-				<p className="text-sm text-muted-foreground">No client is connected.</p>
+				<p className="text-sm text-muted-foreground">No connected clients</p>
 			)}
 			{state.status === "ready" && grants.length > 0 && (
-				<ItemGroup variant="outline" render={<ul />}>
-					{grants.map((grant) => (
+				<ItemGroup variant="outline" render={<ul />} className="max-w-3xl">
+					{grants.map((grant, index) => (
 						<Item key={grant.id} render={<li />} variant="row">
 							<ItemContent>
-								<ItemTitle>{grant.clientHost}</ItemTitle>
-								{/* Outside the clamped description, so a long name never hides what the client may do. */}
-								<p className="text-sm font-medium">{allowedWords(grant.scopes)}</p>
+								<div className="flex items-start justify-between gap-3">
+									<div className="min-w-0">
+										<ItemTitle>
+											<bdi>{grant.clientHost}</bdi>
+										</ItemTitle>
+										<ItemDescription>
+											Client name · <bdi>{grant.clientName}</bdi>
+										</ItemDescription>
+									</div>
+									<ItemActions>
+										<Button
+											pending={revokingId === grant.id}
+											variant="outline"
+											size="sm"
+											disabled={revokingId !== undefined}
+											focusableWhenDisabled
+											aria-label={
+												grants.length === 1
+													? `Disconnect ${grant.clientHost}`
+													: `Disconnect ${grant.clientHost}, connection ${index + 1} of ${grants.length}, approved by ${grant.approvedBy}`
+											}
+											onClick={() => onRevoke(grant.id)}
+										>
+											Disconnect
+										</Button>
+									</ItemActions>
+								</div>
+								<ul className="my-2 space-y-0.5">
+									{effectiveMcpScopes(grant.scopes).map((scope) => (
+										<li key={scope}>{MCP_PERMISSIONS[scope]?.label ?? scope}</li>
+									))}
+								</ul>
 								<ItemDescription>
-									Calls itself {grant.clientName}. Allowed by {grant.approvedBy}
-									{grant.approvedAt === undefined ? "" : ` on ${formatDate(grant.approvedAt)}`}.
+									Approved by <bdi>{grant.approvedBy}</bdi>
+									{grant.approvedAt !== undefined && ` on ${formatDate(grant.approvedAt)}`}
+									{grant.passkeyBacked && " · Verified with a passkey"}
 								</ItemDescription>
-								{/* Outside the clamped description, so a long name never hides when the access ends. */}
-								<p className="text-sm text-muted-foreground">
-									{grant.lastUsedAt !== undefined &&
-										`Last used ${formatDateTime(grant.lastUsedAt)}. `}
-									Lapses on {formatDate(grant.expiresAt)} if unused.
-									{grant.passkeyBacked && " Confirmed with a passkey."}
-								</p>
+								{grant.lastUsedAt !== undefined && (
+									<ItemDescription>
+										Last used {formatDate(grant.lastUsedAt)} at {formatTime(grant.lastUsedAt)}
+									</ItemDescription>
+								)}
+								<ItemDescription>Expires {formatDate(grant.expiresAt)} if unused</ItemDescription>
 							</ItemContent>
-							<ItemActions>
-								<Button
-									pending={revokingId === grant.id}
-									variant="outline"
-									size="sm"
-									disabled={revokingId !== undefined}
-									focusableWhenDisabled
-									aria-label={`Disconnect ${grant.clientHost}`}
-									onClick={() => onRevoke(grant.id)}
-								>
-									Disconnect
-								</Button>
-							</ItemActions>
 						</Item>
 					))}
 				</ItemGroup>
