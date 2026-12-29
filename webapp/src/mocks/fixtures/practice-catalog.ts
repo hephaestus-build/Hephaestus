@@ -19,10 +19,7 @@ export const realPracticeDefinition = {
 	reviewOn: { events: definition.reviewOn.events, state: {} },
 	appliesWhen: null,
 	about: "AUTHOR",
-	reads: {
-		contract: definition.reads.contract,
-		sources: [{ source: "docs.document.core", need: "COMPLETE" }],
-	},
+	reads: definition.reads,
 	reviewedBy: { by: "HEPHAESTUS", humanReason: null, limits: [] },
 	criteria: definition.criteria,
 	script: null,
