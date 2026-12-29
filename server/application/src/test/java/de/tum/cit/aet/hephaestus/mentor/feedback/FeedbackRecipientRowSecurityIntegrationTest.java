@@ -25,7 +25,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -262,12 +261,6 @@ class FeedbackRecipientRowSecurityIntegrationTest {
                 INSERT INTO item (id, workspace_id, kind, source_id) VALUES (%1$d, %1$d, 'scm.pull_request', 42);
                 """.formatted(WORKSPACE, PROVIDER));
         return database;
-    }
-
-    private static JdbcTemplate administrator() {
-        var administrator = PostgreSQLTestContainer.administrator();
-        return new JdbcTemplate(
-                new DriverManagerDataSource(DATABASE.jdbcUrl(), administrator.username(), administrator.password()));
     }
 
     private static void asAdministrator(String sql) {
