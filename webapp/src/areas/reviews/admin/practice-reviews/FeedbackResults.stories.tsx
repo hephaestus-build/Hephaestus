@@ -6,7 +6,7 @@ import { daysBefore, hoursBefore } from "@/stories/story-clock";
 import { levelsOpenedBy } from "@/test/detail-stack";
 
 import { FeedbackResults } from "./FeedbackResults";
-import { PRIVATE_FEEDBACK_TEXT, reviewFeedback } from "./fixtures";
+import { PRACTICE_PAGE_TEXT, reviewFeedback } from "./fixtures";
 
 const [firstFeedback] = reviewFeedback;
 if (!firstFeedback) {
@@ -63,12 +63,14 @@ export const Default = meta.story({
 		// A withheld row says why in the words the "Why withheld" filter offers, and its precise reason
 		// on hover.
 		await expect(canvas.getAllByText("The work moved on").length).toBeGreaterThan(0);
-		await expect(canvas.getAllByText("Already answered")).toHaveLength(2);
+		await expect(canvas.getAllByText("Reason not shown")).toHaveLength(2);
 		canvas.getByTitle("The work was already merged, so a note on it would arrive too late.");
-		await expect(canvas.getAllByTitle("The recipient already answered.")).toHaveLength(2);
-		// No text is previewed, private or not.
+		await expect(
+			canvas.getAllByTitle("Not sent. Hephaestus does not show the reason here."),
+		).toHaveLength(2);
+		// No text is previewed.
 		await expect(canvas.queryByText(/Before this thread scrolls away/u)).toBeNull();
-		await expect(canvas.queryByText(PRIVATE_FEEDBACK_TEXT)).toBeNull();
+		await expect(canvas.queryByText(PRACTICE_PAGE_TEXT)).toBeNull();
 		const names = canvas
 			.getAllByRole("link", { name: /^Open feedback /u })
 			.map((link) => link.getAttribute("aria-label"));

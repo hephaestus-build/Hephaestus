@@ -159,7 +159,7 @@ export function activityPeriod(phase: Phase, range: ReviewRange, previous = fals
 		overview.failedReviews = { EXECUTION_FAILED: failed };
 	}
 	if (withheld > 0) {
-		overview.withheldFeedback = { NOTHING_NEW: withheld };
+		overview.withheldFeedback = { NOT_SENT_AGAIN: withheld };
 	}
 	const issues = Math.floor(total / 5);
 	const threads = Math.floor(total / 9);

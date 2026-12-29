@@ -79,6 +79,7 @@ describe("nextResolution", () => {
 
 const workspaceSlug = "acme";
 const feedbackId = "scope-one-concern";
+const answerId = "00000000-0000-0000-0000-000000000104";
 
 function practicePageFeedback(
 	response?: Partial<Wire<FeedbackResponse>>,
@@ -106,7 +107,7 @@ function practicePageFeedback(
 		cleanNeeded: 3,
 		cleanWork: [],
 		evidence: [],
-		response: response ?? null,
+		response: response ? { id: answerId, adminsMayRead: true, ...response } : null,
 	};
 }
 
@@ -167,7 +168,7 @@ describe("usePracticePageFeedback", () => {
 		await waitFor(() => expect(written).toHaveLength(1));
 		expect(written[0]).toStrictEqual({
 			method: "PUT",
-			body: { usefulness: "HELPFUL" },
+			body: { usefulness: "HELPFUL", adminsMayRead: true },
 		});
 	});
 
@@ -232,6 +233,8 @@ describe("usePracticePageFeedback", () => {
 					usefulness: "UNHELPFUL",
 					resolution: "ADDRESSED",
 					comment: "The rename was its own PR",
+					adminsMayRead: true,
+					replacesId: answerId,
 				},
 			},
 		]);
@@ -291,7 +294,12 @@ describe("usePracticePageFeedback", () => {
 		await waitFor(() => expect(written).toHaveLength(1));
 		expect(written[0]).toStrictEqual({
 			method: "PUT",
-			body: { usefulness: "UNHELPFUL", comment: "Already do this" },
+			body: {
+				usefulness: "UNHELPFUL",
+				comment: "Already do this",
+				adminsMayRead: true,
+				replacesId: answerId,
+			},
 		});
 	});
 
@@ -314,9 +322,31 @@ describe("usePracticePageFeedback", () => {
 				usefulness: "UNHELPFUL",
 				resolution: "DISAGREE",
 				comment: "The rename was its own PR",
+				adminsMayRead: true,
+				replacesId: answerId,
 			},
 		});
 		expect(result.current.ratingProps(feedbackId).openForm).toBeUndefined();
+	});
+
+	it.each([
+		{ name: "no answer", response: undefined, says: true },
+		{ name: "a cleared answer", response: {}, says: true },
+		{
+			name: "an answer closed to them",
+			response: { usefulness: "HELPFUL", adminsMayRead: false },
+			says: false,
+		},
+		{
+			name: "an answer open to them",
+			response: { usefulness: "HELPFUL", adminsMayRead: true },
+			says: true,
+		},
+	] as const)("says that admins can read a note on $name: $says", async ({ response, says }) => {
+		const { result } = renderFeedback(response);
+		await waitFor(() => expect(result.current.cards).toHaveLength(1));
+
+		expect(result.current.ratingProps(feedbackId).adminsCanRead).toBe(says);
 	});
 
 	it("opens the disagreement form on Disagree and writes the disagreement with its reason on Send", async () => {
@@ -338,7 +368,13 @@ describe("usePracticePageFeedback", () => {
 		await waitFor(() => expect(written).toHaveLength(1));
 		expect(written[0]).toStrictEqual({
 			method: "PUT",
-			body: { usefulness: "HELPFUL", resolution: "DISAGREE", comment: "#17 already split it" },
+			body: {
+				usefulness: "HELPFUL",
+				resolution: "DISAGREE",
+				comment: "#17 already split it",
+				adminsMayRead: true,
+				replacesId: answerId,
+			},
 		});
 		await waitFor(() => expect(result.current.ratingProps(feedbackId).openForm).toBeUndefined());
 	});
@@ -419,7 +455,13 @@ describe("usePracticePageFeedback", () => {
 		await waitFor(() => expect(written).toHaveLength(1));
 		expect(written[0]).toStrictEqual({
 			method: "PUT",
-			body: { usefulness: "HELPFUL", resolution: "DISAGREE", removeComment: true },
+			body: {
+				usefulness: "HELPFUL",
+				resolution: "DISAGREE",
+				removeComment: true,
+				adminsMayRead: true,
+				replacesId: answerId,
+			},
 		});
 	});
 
@@ -436,6 +478,9 @@ describe("usePracticePageFeedback", () => {
 		});
 
 		await waitFor(() => expect(written).toHaveLength(1));
-		expect(written[0]).toStrictEqual({ method: "PUT", body: { usefulness: "UNHELPFUL" } });
+		expect(written[0]).toStrictEqual({
+			method: "PUT",
+			body: { usefulness: "UNHELPFUL", adminsMayRead: true, replacesId: answerId },
+		});
 	});
 });

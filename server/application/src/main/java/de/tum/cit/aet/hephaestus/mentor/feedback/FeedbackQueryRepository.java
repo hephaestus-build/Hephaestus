@@ -70,9 +70,11 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
             END AS location,
             (SELECT d.action='WITHDRAW' FROM (""" + FeedbackVisibilitySql.LATEST + """
             ) d) AS withdrawn,
-            f.stop_reason AS shown_stop_reason
+            CASE WHEN f.stop_reason IN (""" + StaffStopReasons.NOT_SENT_AGAIN_SQL + """
+            ) THEN 'NOT_SENT_AGAIN' ELSE f.stop_reason END AS shown_stop_reason
           FROM feedback f
-          WHERE f.workspace_id=:workspaceId AND\s""" + FeedbackAudience.READABLE + """
+          WHERE f.workspace_id=:workspaceId AND\s"""
+            + FeedbackAudience.READABLE + """
         )
         """;
     /**

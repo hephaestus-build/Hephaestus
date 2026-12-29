@@ -108,7 +108,7 @@ class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void countsEveryRecordedResultAndItsCorrection() {
+    void omitsPersonalResultsAndCorrectionsButCountsTheirReviewsAndReadableFeedback() {
         IntStream.range(0, 5)
                 .forEach(i ->
                         reviewWithFeedback(data.onOtherWork(scenario), ResultOutcome.MET, DAY.plusSeconds(3600L + i)));
@@ -125,9 +125,11 @@ class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
         });
         var after = body("/overview" + ONE_DAY);
 
-        assertThat(after.at("/results/notMet").asInt()).isEqualTo(5);
-        assertThat(after.at("/resultsMarkedIncorrect").asInt()).isEqualTo(5);
-        assertThat(after.at("/buckets/0/results").asInt()).isEqualTo(10);
+        assertThat(after.at("/results/notMet").asInt()).isZero();
+        assertThat(after.at("/resultsMarkedIncorrect").asInt()).isZero();
+        assertThat(after.at("/buckets/0/results").asInt()).isEqualTo(5);
+        assertThat(after.at("/buckets/0/breakdown/resultsByPractice").size()).isOne();
+        assertThat(after.path("practices").size()).isOne();
         assertThat(after.at("/results/met").asInt()).isEqualTo(5);
         assertThat(after.at("/reviews/complete").asInt()).isEqualTo(10);
         assertThat(after.at("/feedback/delivered").asInt()).isEqualTo(10);
@@ -135,7 +137,7 @@ class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void countsAllLiveResultsInTheListWindow() {
+    void countsLiveReviewsAndOnlyTheResultsShownToStaff() {
         review(scenario, ResultOutcome.MET, DAY.plusSeconds(3600));
         var privateResult = createdAt(
                 data.result(data.onOtherWork(scenario), ResultOutcome.NOT_MET, DAY.plusSeconds(7200)),
@@ -157,12 +159,27 @@ class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
         assertThat(overview.at("/reviews/complete").asInt()).isEqualTo(2);
         assertThat(overview.at("/buckets/0/reviews").asInt()).isEqualTo(2);
         assertThat(overview.at("/workKinds/scm.pull_request").asInt()).isEqualTo(2);
-        assertThat(overview.at("/buckets/0/results").asInt()).isEqualTo(2);
+        assertThat(overview.at("/buckets/0/results").asInt()).isOne();
         assertThat(overview.at("/results/met").asInt()).isOne();
-        assertThat(overview.at("/results/notMet").asInt()).isOne();
-        assertThat(overview.at("/resultsMarkedIncorrect").asInt()).isOne();
-        assertThat(overview.at("/practices/0/results/notMet").asInt()).isOne();
-        assertThat(overview.at("/practices/0/resultsMarkedIncorrect").asInt()).isOne();
+        assertThat(overview.at("/results/notMet").asInt()).isZero();
+        assertThat(overview.at("/resultsMarkedIncorrect").asInt()).isZero();
+        assertThat(overview.at("/practices/0/results/notMet").asInt()).isZero();
+        assertThat(overview.at("/practices/0/resultsMarkedIncorrect").asInt()).isZero();
+    }
+
+    @Test
+    void shouldCombineFeedbackReasonsThatStaffReadAsOne() {
+        var result = review(scenario, ResultOutcome.MET, DAY.plusSeconds(3600));
+        var rows = new BoardReviewRows(jdbc);
+        for (String reason : List.of("REACTED_DISAGREE", "NOTHING_NEW")) {
+            rows.feedback(result.getReviewId(), result, "PRACTICE_PAGE", "WITHHELD", reason, false);
+        }
+
+        var overview = body("/overview" + ONE_DAY);
+
+        assertThat(overview.at("/feedback/withheld").asInt()).isEqualTo(2);
+        assertThat(overview.path("withheldFeedback").size()).isOne();
+        assertThat(overview.at("/withheldFeedback/NOT_SENT_AGAIN").asInt()).isEqualTo(2);
     }
 
     @Test

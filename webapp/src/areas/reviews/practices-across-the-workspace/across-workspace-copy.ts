@@ -11,7 +11,6 @@ import {
 import { NEUTRAL_GREY } from "@/areas/reviews/vocabulary/standing-counts";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { count } from "@/components/practice-vocabulary/feedback-text";
-import { FEWER_THAN_SMALLEST, SHOWN_FROM_SMALLEST } from "@/lib/small-counts";
 
 import type { InfoLine } from "@/components/patterns/content/InfoTip";
 
@@ -48,21 +47,13 @@ export const GROUPS_LOAD_ERROR = "We could not load the practice groups";
 /** The window's figures failed; the bars, which read no window, stay. */
 export const FIGURES_LOAD_ERROR = "We could not load your figures";
 
-/** What a count of one to four developers reads as: the server sends none, so a small team stays unnamed. */
-const FEWER_THAN_SMALLEST_DEVELOPERS = `${FEWER_THAN_SMALLEST} developers`;
-
 /** Digits always: a count of developers sits beside other figures, never in running prose. */
-const developers = (n: number | null) =>
-	n === null ? FEWER_THAN_SMALLEST_DEVELOPERS : count(n, "developer", "developers", true);
+const developers = (n: number) => count(n, "developer", "developers", true);
 
 export const tileCohortText = (tiles: PracticesAcrossWorkspaceTiles) =>
 	`${developers(tiles.peopleWithAStandingInWindow)} with a standing`;
 
-/**
- * Under a tile with no typical range. The server withholds a range for more than one reason (ADR
- * 0112): naming the reason would tell members about the developers it protects.
- */
-export const NO_TYPICAL_RANGE = "No typical range is shown here.";
+export const NO_TYPICAL_RANGE = "No typical range.";
 
 /** The answer the figures' (i) leads with; {@link FIGURES_PLAIN} adds how to read a tile. */
 export const FIGURES_LEAD =
@@ -73,7 +64,7 @@ export const FIGURES_PLAIN: readonly InfoLine[] = [
 	{ term: "Left:", text: "lower than most.", second: { term: "Right:", text: "higher." } },
 	{ term: "Better:", text: "fewer needing attention, more going well." },
 	{ term: "Open feedback:", text: "open now, not in the period." },
-	{ term: "No band:", text: "no typical range is shown." },
+	{ term: "No band:", text: "no typical range." },
 ];
 
 /**
@@ -88,25 +79,12 @@ export const NONE_YET_SEGMENT = {
 	colorClass: NEUTRAL_GREY,
 } as const;
 
-/** Under the empty track of a split that counts fewer than 5: the server sends no count of them. */
-export const TOO_FEW_TO_SPLIT = `${FEWER_THAN_SMALLEST_DEVELOPERS} have a standing here, so the split stays hidden`;
-
-/**
- * Under a split the server sends as a total only: a part of 1 to 4, or everyone in one part, would
- * tell members where someone stands. Which of the two it is stays unsaid, since saying it would tell.
- */
-export const SPREAD_HIDDEN = "Their split stays hidden to protect small counts";
-
-/** Whether the server sent this split as its total only. */
-export const spreadHidden = (split: WorkspaceSplit): boolean =>
-	split.people !== null && split.people > 0 && split.noneYet === null;
-
 /** The answer the legend's (i) leads with, in the words of `docs/user/practices-across-the-workspace.mdx` § The bars. */
 export function barsLead(scope: StandingScope): string {
 	return `Each bar counts developers by current standing in the ${scope}, each once.`;
 }
 
-/** The legend's (i) after {@link barsLead}: each color once, the You bracket, and small counts. */
+/** The legend's (i) after {@link barsLead}: each color once, and the You bracket. */
 export const BARS_LINES: readonly InfoLine[] = [
 	{ term: "Red:", text: "needs attention.", second: { term: "Orange:", text: "mixed." } },
 	{
@@ -115,7 +93,6 @@ export const BARS_LINES: readonly InfoLine[] = [
 		second: { term: "Gray:", text: "no standing, not okay." },
 	},
 	{ term: "You:", text: "somewhere in your part." },
-	{ term: "Dotted:", text: `split hidden. ${SHOWN_FROM_SMALLEST}.` },
 ];
 
 /** Under the empty track of a split that counts nobody: no developer has a standing yet. */
@@ -135,18 +112,12 @@ export function splitDescription(
 	if (split.people === 0) {
 		return `${NOBODY_YET}.`;
 	}
-	if (split.people === null) {
-		return `${TOO_FEW_TO_SPLIT}.`;
-	}
-	if (spreadHidden(split)) {
-		return `${splitTotalText(split)} in this workspace. ${SPREAD_HIDDEN}.`;
-	}
 	const whole = `${splitTotalText(split)} in this workspace`;
 	const parts = split.parts.map(
 		(part) =>
-			`${part.people ?? 0} ${definitionFor(PRACTICE_GROUP_STANDING_DEFS, part.standing, UNKNOWN_STANDING_DEF).label}`,
+			`${part.people} ${definitionFor(PRACTICE_GROUP_STANDING_DEFS, part.standing, UNKNOWN_STANDING_DEF).label}`,
 	);
-	const noneYet = `${split.noneYet ?? 0} ${NONE_YET_SEGMENT.inSentence}`;
+	const noneYet = `${split.noneYet} ${NONE_YET_SEGMENT.inSentence}`;
 	const counts = `${whole}: ${[...parts, noneYet].join(", ")}.`;
 	if (yourStanding === undefined) {
 		return counts;

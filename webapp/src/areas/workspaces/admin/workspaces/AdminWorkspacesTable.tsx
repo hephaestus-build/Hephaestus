@@ -32,7 +32,6 @@ import {
 } from "@/components/ui/table";
 import { asDate, formatDate } from "@/lib/dates";
 import { getProviderLabel } from "@/lib/provider/provider-labels";
-import { FEWER_THAN_SMALLEST } from "@/lib/small-counts";
 import { hasText } from "@/lib/text";
 import type { RetainedReadState } from "@/runtime/tanstack-query/retained-read";
 
@@ -210,7 +209,7 @@ export function AdminWorkspacesTable({
 									<Badge variant="warning">No active owner</Badge>
 								)}
 							</TableCell>
-							<TableCell numeric>{ws.memberCount ?? FEWER_THAN_SMALLEST}</TableCell>
+							<TableCell numeric>{ws.memberCount}</TableCell>
 							<TableCell className="text-sm whitespace-nowrap text-muted-foreground">
 								{formatCreatedAt(ws.createdAt)}
 							</TableCell>

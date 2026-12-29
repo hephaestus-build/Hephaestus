@@ -1,0 +1,16 @@
+{
+	"accepted": [
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews.tsx?tsr-split=component",
+			"growthBytes": 1543,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8295",
+			"reason": "Workspace admins can read how a developer answered feedback. The details of a piece of feedback show the answer, the rating and the note with the labels and icons that the developer sees."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/index.tsx?tsr-split=component",
+			"growthBytes": 1523,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8295",
+			"reason": "Workspace admins can read how a developer answered feedback. The details of a piece of feedback show the answer, the rating and the note with the labels and icons that the developer sees."
+		}
+	]
+}

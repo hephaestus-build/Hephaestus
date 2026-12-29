@@ -148,9 +148,9 @@ public class ReviewQueueService {
                 .toList();
         Instant oldest = snapshot.oldestWaitingSince();
         ReviewQueueDTO.Profile details = null;
-        long running = count(workspaceId, readerAccountId, ReviewQueueState.RUNNING);
-        long waiting = count(workspaceId, readerAccountId, ReviewQueueState.WAITING);
-        long held = count(workspaceId, readerAccountId, ReviewQueueState.HELD);
+        long running = count(workspaceId, ReviewQueueState.RUNNING);
+        long waiting = count(workspaceId, ReviewQueueState.WAITING);
+        long held = count(workspaceId, ReviewQueueState.HELD);
         if (flow != null) {
             var distribution = flow.distribution();
             oldest = distribution.stream()
@@ -207,8 +207,8 @@ public class ReviewQueueService {
                                 row -> Objects.requireNonNull(names.get(row.getPerson())), Collectors.toList())));
     }
 
-    private long count(long workspaceId, long reader, ReviewQueueState queueState) {
+    private long count(long workspaceId, ReviewQueueState queueState) {
         var filter = new ReviewFilterParams(null, null, null, null, null, null, null, null, null, queueState, null);
-        return summaries.count(workspaceId, filter, reader);
+        return summaries.count(workspaceId, filter, false);
     }
 }

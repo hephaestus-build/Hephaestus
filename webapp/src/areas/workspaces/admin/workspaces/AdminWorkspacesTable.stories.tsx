@@ -27,8 +27,7 @@ const suspendedWorkspace: AdminWorkspaceView = {
 	accountLogin: "ase/ios",
 	providerType: "GITLAB",
 	hasOwner: true,
-	// 1 to 4 members are withheld: the admin cannot see who they are in a workspace that is suspended.
-	memberCount: undefined,
+	memberCount: 3,
 	createdAt: new Date("2026-03-01T00:00:00Z"),
 };
 
@@ -99,11 +98,11 @@ export const Default = meta.story({
 	},
 });
 
-/** A suspended workspace with 1 to 4 members shows no count, since its member list cannot be opened. */
-export const WithheldMemberCount = meta.story({
+/** A small suspended workspace shows its count as every other workspace does. */
+export const FewMembers = meta.story({
 	play: async ({ canvas }) => {
 		const suspended = canvas.getByRole("row", { name: /Intro Course/u });
-		await expect(within(suspended).getByText("Fewer than 5")).toBeVisible();
+		await expect(within(suspended).getByText("3")).toBeVisible();
 	},
 });
 
