@@ -44,6 +44,8 @@ import {
 	zUsePracticeVersionsRequest,
 } from "@/api/zod.gen";
 import { practiceGroup, releaseProposal } from "@/areas/practices/admin/practices/fixtures";
+import { practiceSettings } from "@/areas/practices/admin/practices/review/fixtures";
+import { reviewStep } from "@/areas/reviews/admin/practice-reviews/review-step-fixtures";
 import type { Wire } from "@/lib/dates";
 import { ITEM_KIND } from "@/lib/item-kinds";
 import {
@@ -789,6 +791,14 @@ function seminarHandlers(admin: boolean, instanceAdmin: boolean) {
 		http.get(`${scope}/practices/releases`, () => allowAdmin([])),
 		http.get(`${scope}/practice-drafts/proposals`, () => allowAdmin([])),
 		http.get(`${scope}/practices/feedback-modes`, () => allowAdmin(mode)),
+		http.get(`${scope}/practice-settings`, () =>
+			allowAdmin(
+				practiceSettings({
+					defaultFeedbackMode: mode.defaultMode,
+					defaultFeedbackModeOverride: mode.defaultMode,
+				}),
+			),
+		),
 		http.get(`${scope}/feedback-settings`, () =>
 			allowAdmin({ deliveryStatus: "ACTIVE", etag: '"1"' } satisfies FeedbackSettings),
 		),
@@ -1102,6 +1112,7 @@ function testHandlers(scope: string, admin: boolean) {
 	const base = `${scope}/practice-trials`;
 	const compare = `${base}/comparisons`;
 	const trials = new Map<string, Wire<Trial>>();
+	const steps = new Map<string, { step: ReturnType<typeof reviewStep>; summary: string }>();
 	return [
 		http.get(`${scope}/practices/items`, ({ request }) => {
 			const query = new URL(request.url).searchParams;
@@ -1252,6 +1263,12 @@ function testHandlers(scope: string, admin: boolean) {
 					problems: [],
 				},
 			}));
+			for (const test of outcomes) {
+				steps.set(test.reviewId, {
+					step: reviewStep("answer", { id: crypto.randomUUID(), jobId: crypto.randomUUID() }),
+					summary: test.outcome.summary,
+				});
+			}
 			comparisons.set(comparisonId, {
 				comparisonId,
 				saved,
@@ -1294,10 +1311,28 @@ function testHandlers(scope: string, admin: boolean) {
 			const trial = trials.get(String(params.id));
 			return admin && trial ? HttpResponse.json(trial) : missing();
 		}),
-		http.get(`${scope}/practices/reviews/:id/steps`, ({ params }) =>
-			admin
-				? HttpResponse.json({ reviewId: params.id, contentState: "SHOWN", steps: [] })
-				: forbidden(),
-		),
+		http.get(`${scope}/practices/reviews/:id/steps`, ({ params }) => {
+			const result = steps.get(String(params.id));
+			if (!admin || !result) {
+				return;
+			}
+			return HttpResponse.json({
+				reviewId: params.id,
+				contentState: "SHOWN",
+				steps: [result.step],
+			});
+		}),
+		http.get(`${scope}/practices/reviews/:id/steps/:stepId`, ({ params }) => {
+			const result = steps.get(String(params.id));
+			if (!admin || !result || result.step.id !== params.stepId) {
+				return;
+			}
+			return HttpResponse.json({
+				step: result.step,
+				output: { summary: result.summary },
+				error: null,
+				loopKey: null,
+			});
+		}),
 	];
 }
