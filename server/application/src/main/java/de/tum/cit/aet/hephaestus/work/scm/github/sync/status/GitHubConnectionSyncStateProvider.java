@@ -132,7 +132,9 @@ public class GitHubConnectionSyncStateProvider implements ConnectionSyncStatePro
         Long itemCount = counts == null ? null : counts.headlineItemCount();
 
         Instant lastSyncedAt = latestNonNull(
-                monitor.getIssuesSyncedAt(), monitor.getPullRequestsSyncedAt(), monitor.getRepositorySyncedAt());
+                monitor.getIssuesSyncedAt(),
+                monitor.getPullRequestsSyncedAt(),
+                monitor.getRecentSyncError() == null ? monitor.getRepositorySyncedAt() : null);
         String state = monitor.getIssuesSyncedAt() == null || monitor.getPullRequestsSyncedAt() == null
                 ? SyncResourceState.STATE_PENDING
                 : SyncResourceState.STATE_SYNCED;
@@ -170,7 +172,7 @@ public class GitHubConnectionSyncStateProvider implements ConnectionSyncStatePro
     }
 
     @Nullable
-    private static Instant latestNonNull(Instant... candidates) {
+    private static @Nullable Instant latestNonNull(@Nullable Instant... candidates) {
         Instant latest = null;
         for (Instant candidate : candidates) {
             if (candidate != null && (latest == null || candidate.isAfter(latest))) {

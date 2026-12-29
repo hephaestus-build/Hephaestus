@@ -34,6 +34,7 @@ import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.ErasedCommitActors;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
@@ -435,6 +436,69 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         assertSuccessful(run);
     }
 
+    @Test
+    void shouldReadTeamsAgainAfterAnInterruptedFirstRead() {
+        var stopping = new SyncJobService(jobRepository, rows, connections, requests, transactions);
+        Run run = connect(false, stopping, 15);
+        when(teams.syncTeamsForOrganization(workspace.getId(), workspace.getAccountLogin()))
+                .thenAnswer(call -> {
+                    stopping.stop();
+                    Thread.currentThread().interrupt();
+                    return OptionalInt.empty();
+                })
+                .thenReturn(OptionalInt.of(0));
+        run.initial();
+        assertPending(run);
+
+        server(jobs, run.runner()).tick();
+
+        verify(teams, times(2)).syncTeamsForOrganization(workspace.getId(), workspace.getAccountLogin());
+        assertSuccessful(run);
+    }
+
+    @Test
+    void shouldKeepTheWarningWhenTheFirstRepositoryWasMissingBeforeTheTakeover() {
+        var old = new SyncJobService(jobRepository, rows, connections, requests, transactions);
+        Run run = connect(false, old, 15);
+        repositoryRepository.delete(first);
+        repositoryRepository.delete(second);
+        var missing = new java.util.concurrent.atomic.AtomicReference<String>();
+        doAnswer(call -> {
+                    String name = call.getArgument(1);
+                    if (missing.compareAndSet(null, name) || name.equals(missing.get())) {
+                        throw new RepositoryNotFoundOnGitProviderException(name);
+                    }
+                    loseJob(run);
+                    old.stop();
+                    syncTargets.updateSyncTimestamp(
+                            monitor(first).getId(), SyncTargetProvider.SyncType.LABELS, Instant.now());
+                    throw new AssertionError("A lost job stored progress");
+                })
+                .when(metadata)
+                .syncRepository(any(), any(), anyLong(), any(), any());
+        when(metadata.resolveRepositoryNameById(anyLong(), anyLong()))
+                .thenThrow(new RepositoryNotFoundOnGitProviderException("missing"));
+        run.start(true);
+        assertPending(run);
+        Repository absent = first.getNameWithOwner().equals(missing.get()) ? first : second;
+        assertThat(monitor(absent).getUnavailableSince()).isNotNull();
+        assertThat(monitor(absent).getRecentSyncError()).isNotNull();
+
+        Repository retry = absent == first ? second : first;
+        Repository available = repository(retry.getNameWithOwner(), retry.getNativeId());
+        doAnswer(call -> {
+                    confirm(observations, call.getArgument(4), false);
+                    return Optional.of(available);
+                })
+                .when(metadata)
+                .syncRepository(any(), eq(available.getNameWithOwner()), anyLong(), any(), any());
+        server(jobs, run.runner()).tick();
+
+        verify(metadata).syncRepository(any(), eq(absent.getNameWithOwner()), anyLong(), any(), any());
+        assertCompleted(available);
+        assertThat(lastJob(run.connection()).getStatus()).isEqualTo(SyncJobStatus.SUCCEEDED_WITH_WARNINGS);
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldKeepACompletedRepositoryWarningAfterTakeover(boolean waitingOnly) {
@@ -789,7 +853,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 .syncForRepository(any(), any(), any(), any());
     }
 
-    private Repository monitoredRepository(String name, long nativeId) {
+    private Repository repository(String name, long nativeId) {
         Repository repository = new Repository();
         repository.setNativeId(nativeId);
         repository.setProviderId(Objects.requireNonNull(ensureGitHubProvider().getId()));
@@ -801,7 +865,11 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         repository.setCreatedAt(Instant.now());
         repository.setUpdatedAt(Instant.now());
         repository.setPushedAt(Instant.now());
-        repository = repositoryRepository.saveAndFlush(repository);
+        return repositoryRepository.saveAndFlush(repository);
+    }
+
+    private Repository monitoredRepository(String name, long nativeId) {
+        Repository repository = repository(name, nativeId);
         RepositoryToMonitor monitor = new RepositoryToMonitor();
         monitor.setWorkspaceId(workspace.getId());
         monitor.setNativeId(nativeId);

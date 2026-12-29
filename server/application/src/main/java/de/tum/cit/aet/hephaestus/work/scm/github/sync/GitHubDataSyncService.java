@@ -273,7 +273,13 @@ public class GitHubDataSyncService {
                 throw e;
             } catch (RepositoryNotFoundOnGitProviderException e) {
                 exceptionClassifier.recordFailure(Category.NOT_FOUND);
-                syncTargetProvider.recordRepositoryLoss(readersRead);
+                // A takeover must see the warning even though the unavailable monitor no longer waits for a read.
+                sourceWrites.writeLocal(() -> {
+                    syncTargetProvider.recordRepositoryLoss(readersRead);
+                    recentReads.finishRecentRead(
+                            syncTarget.id(), readersRead.requestedAt(), "Repository not found or not accessible");
+                    return null;
+                });
                 return false;
             } catch (InstallationNotFoundException e) {
                 syncTargetProvider.recordRepositoryLoss(readersRead);
@@ -626,8 +632,8 @@ public class GitHubDataSyncService {
                 // workspace, whichever server learns it.
                 if (!syncTargetProvider.isScopeActiveForSync(scopeId)) {
                     log.info("Aborting remaining syncs: reason=scopeNotActive, scopeId={}", scopeId);
-                    // The most stale repository comes first, so if this one is not due, no later one is.
-                    if (shouldSync(target)) reportIncomplete(target, handle);
+                    if (syncTargets.stream().skip(reposProcessed).anyMatch(this::shouldSync))
+                        reportIncomplete(target, handle);
                     break;
                 }
                 // Wait for rate limit reset instead of aborting — ensures all repos
@@ -692,8 +698,13 @@ public class GitHubDataSyncService {
 
             // Teams sync after repositories exist (team repo permissions need repos to exist).
             syncTeams(scopeId);
+            if (Thread.interrupted()) {
+                handle.reportCancelled();
+                return;
+            }
 
             syncScopeLevelRelationships(scopeId);
+            if (Thread.interrupted()) handle.reportCancelled();
         } catch (InstallationNotFoundException e) {
             log.warn(
                     "Aborting scope sync: reason=installationDeleted, scopeId={}, installationId={}",
@@ -832,7 +843,8 @@ public class GitHubDataSyncService {
             OptionalInt teams =
                     again(scopeId, () -> teamSyncService.syncTeamsForOrganization(scopeId, organizationLogin));
             log.debug("Synced teams: scopeId={}, teams={}", scopeId, teams);
-            if (teams.isPresent()) syncTargetProvider.updateTeamsSyncTimestamp(scopeId, Instant.now());
+            if (teams.isPresent() && !Thread.currentThread().isInterrupted())
+                syncTargetProvider.updateTeamsSyncTimestamp(scopeId, Instant.now());
         } catch (InstallationNotFoundException | ConnectionEndedException | SyncRunLostException e) {
             throw e;
         } catch (Exception e) {
@@ -1005,7 +1017,8 @@ public class GitHubDataSyncService {
 
         int count = labelSyncService.syncLabelsForRepository(scopeId, repositoryId);
 
-        syncTargetProvider.updateSyncTimestamp(syncTarget.id(), SyncType.LABELS, Instant.now());
+        if (!Thread.currentThread().isInterrupted())
+            syncTargetProvider.updateSyncTimestamp(syncTarget.id(), SyncType.LABELS, Instant.now());
 
         return count;
     }
@@ -1033,7 +1046,8 @@ public class GitHubDataSyncService {
 
         int count = milestoneSyncService.syncMilestonesForRepository(scopeId, repositoryId);
 
-        syncTargetProvider.updateSyncTimestamp(syncTarget.id(), SyncType.MILESTONES, Instant.now());
+        if (!Thread.currentThread().isInterrupted())
+            syncTargetProvider.updateSyncTimestamp(syncTarget.id(), SyncType.MILESTONES, Instant.now());
 
         return count;
     }

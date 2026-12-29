@@ -462,7 +462,7 @@ Each claim writes a new value to `held_by`. Only the holder of this value stores
 | An admin purges the workspace | A job that runs refuses the purge, and the admin tries again later. The purge deletes a job that waits. |
 
 A continued Outline job skips each collection that it read completely since its first start.
-A continued GitHub job skips the repository read if it completed both the issue and the pull request reads since its first start.
+A continued GitHub job skips a repository if it saved the result of the read since the job first started. It keeps any warning from that read.
 An open window of recent issues or pull requests keeps its cursor. The next read starts at that cursor.
 A repository added while a job runs gets its first read after that job.
 

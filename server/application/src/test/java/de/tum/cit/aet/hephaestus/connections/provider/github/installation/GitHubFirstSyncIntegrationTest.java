@@ -68,6 +68,8 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.modulith.events.FailedEventPublications;
+import org.springframework.modulith.events.ResubmissionOptions;
 import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
@@ -150,6 +152,9 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private WorkspaceLifecycleService lifecycle;
+
+    @Autowired
+    private FailedEventPublications failedPublications;
 
     @Autowired
     private RecordedConnections recordedConnections;
@@ -303,6 +308,29 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertJobs(connected(), INITIAL, INITIAL);
         verify(dataSync, times(2)).syncAllRepositories(eq(connected()), any());
         assertThat(monitored()).containsExactly(login + "/website");
+    }
+
+    @Test
+    void shouldRequestTheRosterAfterAWaitingBackfillOnResume() throws Exception {
+        event("created", false);
+        long id = connected();
+        String slug = workspaces.findById(id).orElseThrow().getWorkspaceSlug();
+        jdbc.update("""
+                INSERT INTO sync_job (workspace_id, connection_id, kind, type, trigger_source, status, created_at, cancel_requested)
+                SELECT workspace_id, connection_id, kind, 'BACKFILL', 'MANUAL', 'PENDING', now(), false
+                FROM sync_job WHERE workspace_id = ?
+                """, id);
+        lifecycle.suspendWorkspace(slug);
+        lifecycle.resumeWorkspace(slug);
+        assertJobs(id, INITIAL, "BACKFILL");
+
+        jdbc.update(
+                "UPDATE sync_job SET status = 'SUCCEEDED', finished_at = now() WHERE workspace_id = ? AND type = 'BACKFILL'",
+                id);
+        failedPublications.resubmit(ResubmissionOptions.defaults().withMinAge(Duration.ZERO));
+
+        assertJobs(id, INITIAL, "BACKFILL", INITIAL);
+        verify(dataSync, times(2)).syncAllRepositories(eq(id), any());
     }
 
     /** The resume makes the workspace active, but its sync cannot start before GitHub ends the suspension. */

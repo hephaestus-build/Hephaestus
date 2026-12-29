@@ -74,6 +74,9 @@ class WorkspaceSyncStarter implements WorkspaceSyncStart {
             }
             trigger.syncOnStartup(workspace.id(), fullSync);
             log.info("Completed monitoring: workspaceId={}", workspace.id());
+        } catch (SyncJobConflictException busy) {
+            // The registry redelivers the resume after a job that cannot read the roster.
+            throw busy;
         } catch (Exception e) {
             log.error(
                     "Failed monitoring: workspaceId={}, errorType={}",
@@ -103,7 +106,11 @@ class WorkspaceSyncStarter implements WorkspaceSyncStart {
                             null),
                     null);
         } catch (SyncJobConflictException waiting) {
-            // A job that paused with its workspace continues in its own row.
+            var active = waiting.activeJob();
+            if (active.getType() != stored.resumeType(source.kind()) || active.getTrigger() == SyncJobTrigger.SYSTEM) {
+                throw waiting;
+            }
+            // A job of the requested type continues in its own row.
             log.debug("Sync already requested on resume: workspaceId={}", workspaceId);
         }
     }

@@ -12,10 +12,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.task.AsyncTaskExecutor;
+import org.springframework.modulith.events.ApplicationModuleListener;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
  * Activates workspaces on application startup, and one workspace when an admin resumes it. Each workspace starts in a
@@ -101,16 +101,10 @@ public class WorkspaceActivationService {
      * paused workspace refuses the events of its repositories, and the end of a GitHub suspension during the
      * pause started no sync.
      */
-    @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    @TransactionalEventListener
+    @Async("monitoringExecutor")
+    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void onResumed(WorkspaceResumedEvent event) {
-        monitoringExecutor.execute(() -> {
-            try {
-                workspaceRepository.findById(event.workspaceId()).ifPresent(workspace -> activate(workspace, true));
-            } catch (Exception e) {
-                log.error("Failed start of a resumed workspace: workspaceId={}", event.workspaceId(), e);
-            }
-        });
+        workspaceRepository.findById(event.workspaceId()).ifPresent(workspace -> activate(workspace, true));
     }
 
     /**

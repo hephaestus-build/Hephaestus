@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabCo
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
+import de.tum.cit.aet.hephaestus.work.spi.RecentRepositoryReads;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.ReaderListing;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.ReadersRead;
 import de.tum.cit.aet.hephaestus.work.spi.SyncCursorKind;
@@ -63,6 +64,9 @@ class RepositorySyncRunFenceIntegrationTest extends AbstractWorkspaceIntegration
 
     @Autowired
     private SyncTargetProvider targets;
+
+    @Autowired
+    private RecentRepositoryReads recentReads;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -192,6 +196,7 @@ class RepositorySyncRunFenceIntegrationTest extends AbstractWorkspaceIntegration
     private void refuseProgress(long workspaceId, long targetId) {
         var now = Instant.now();
         var read = new ReadersRead(workspaceId, targetId, 901L, 1L, 0L, now, null);
+        refused(() -> recentReads.finishRecentRead(targetId, now, "stale"));
         refused(() -> targets.updateSyncTimestamp(targetId, SyncType.ISSUES, now));
         refused(() -> targets.updateSyncError(targetId, SyncPass.RECENT, "stale"));
         refused(() -> targets.updateSyncCursor(targetId, SyncCursorKind.ISSUE, "stale"));

@@ -250,7 +250,7 @@ public class GitHubIssueDependencySyncService {
         }
 
         // Only update timestamp if at least some repos succeeded
-        if (failedRepoCount < targets.size()) {
+        if (failedRepoCount < targets.size() && !Thread.currentThread().isInterrupted()) {
             updateSyncTimestamp(scopeId);
         }
 
