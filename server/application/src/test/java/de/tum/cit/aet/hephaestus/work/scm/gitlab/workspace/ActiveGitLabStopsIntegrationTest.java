@@ -79,7 +79,10 @@ class ActiveGitLabStopsIntegrationTest extends AbstractWorkspaceIntegrationTest 
         connectTo(workspace, SERVER);
         transactions.executeWithoutResult(status -> {
             stops.stop(id, PROJECT, UUID.randomUUID());
-            jdbc.update("UPDATE stopped_repository SET connection_id=NULL WHERE workspace_id=? AND native_id=?", id, PROJECT);
+            jdbc.update(
+                    "UPDATE stopped_repository SET connection_id=NULL WHERE workspace_id=? AND native_id=?",
+                    id,
+                    PROJECT);
         });
         assertThat(stopped(workspace).stops()).containsExactly(new Stop(PROJECT, null));
         stops.include(id, PROJECT);
