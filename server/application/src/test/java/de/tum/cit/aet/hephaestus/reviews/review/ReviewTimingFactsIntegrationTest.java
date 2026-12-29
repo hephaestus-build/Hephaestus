@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
-import de.tum.cit.aet.hephaestus.reviews.spi.PublicReviewTimes;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAttemptGuard;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBudget;
@@ -25,6 +24,8 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewTimingSnapshot;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.work.contract.WorkEvents;
+import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.spi.ItemMergeTimeQuery;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import java.sql.Timestamp;
@@ -51,9 +52,6 @@ class ReviewTimingFactsIntegrationTest extends BaseIntegrationTest {
 
     @MockitoBean
     ItemMergeTimeQuery mergeTimes;
-
-    @MockitoBean
-    PublicReviewTimes publicTimes;
 
     @MockitoBean
     ReviewRuntimeQuery runtime;
@@ -201,7 +199,12 @@ class ReviewTimingFactsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldKeepTheHealthSnapshotWhenFeedbackArrivesDuringTiming(@Autowired ReviewHealthService health) {
+    void shouldKeepTheHealthSnapshotWhenFeedbackArrivesDuringTiming(
+            @Autowired ReviewHealthService health,
+            @Autowired ReviewTimingRepository reviews,
+            @Autowired ReviewFeedbackCounts feedback,
+            @Autowired WorkItems items,
+            @Autowired WorkEvents events) {
         var at = Instant.parse("2026-10-14T07:00:00Z");
         var result = data.result(scenario, ResultOutcome.NOT_MET, at);
         long ws = result.getWorkspaceId();
@@ -210,16 +213,15 @@ class ReviewTimingFactsIntegrationTest extends BaseIntegrationTest {
         when(runtime.queue(anyLong(), any(), anyInt(), any()))
                 .thenReturn(new ReviewQueueSnapshot(at, 0, 1, at.minusSeconds(3600), 0, List.of(), 0, 0));
         // Acceptance is read between the review and the first post. A separate connection commits the post.
-        when(publicTimes.acceptedAt(ws, ids))
-                .thenAnswer(call -> {
+        var timing = new ReviewTimingFactsQueryService(
+                reviews, feedback, items, events, mergeTimes, (workspace, reviewIds) -> {
                     var writer = new BoardReviewRows(JdbcClient.create(PostgreSQLTestContainer.ownerJdbc()));
                     var piece = writer.feedback(result.getReviewId(), result, "ON_WORK", "DELIVERED", null, true);
                     writer.postedCopy(result, piece);
                     return Map.of();
-                })
-                .thenReturn(Map.of());
+                });
         when(runtime.timing(anyLong(), any(), any(), any())).thenAnswer(call -> {
-            assertThat(facts.timelines(ws, ids).getFirst().firstAutomaticPostedAt())
+            assertThat(timing.timelines(ws, ids).getFirst().firstAutomaticPostedAt())
                     .isNull();
             return new ReviewTimingSnapshot(Map.of(), null, null, 0, 0, 0, 0, 0, 0, 0);
         });
