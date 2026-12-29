@@ -82,7 +82,6 @@ public class InboxArrivals {
         return queued;
     }
 
-
     private static Arrival withoutContent(Arrival arrival) {
         return new Arrival(
                 arrival.workspaceId(),

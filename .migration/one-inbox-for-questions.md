@@ -5,10 +5,10 @@
 
 The migration drops the unused question inbox and its delivery and erasure records. It also removes the producer and author columns from the provider event inbox. The release removes the `HephaestusMentorAnswerTextMissing` alert and the `mentor_effect_answer_missing_total` counter. Conversations, goals and board feedback stay.
 
-An earlier server could store runtime records for personal and work-place reviews when it enabled `hephaestus.practice-review.feedback-producer.allow-mentor-before-advice-erasure` and listed workspaces in `mentor-workspace-ids`. The upgrade deletes those runtime records. Only servers that enabled the setting can lose these records. Reviews, results and feedback texts stay. The earlier review-writer change removed both settings.
+An earlier server could store runtime records for personal and work-place reviews when it enabled `hephaestus.practice-review.feedback-producer.allow-mentor-before-advice-erasure` and listed workspaces in `mentor-workspace-ids`. The question inbox migration deletes those runtime records. Only servers that enabled the setting can lose these records. This migration leaves reviews, results and feedback texts in place. The earlier review-writer change removed both settings.
 
 The migration stops and rolls back if a stored board row has a reason that this release removes.
-It also stops and rolls back if a Mentor call has a run ID.
+It also stops and rolls back if a personal conversation call or a Mentor attempt call has a run ID.
 
 Before you stop the server for the upgrade, run these read-only queries on the database.
 Each count must be zero.

@@ -99,7 +99,8 @@ class SlackMessageAdmissionTest extends BaseUnitTest {
         var expected = MAPPER.readTree("""
                 {"team_id":"T1","event":{"type":"message","subtype":"message_deleted",
                  "channel":"C1","deleted_ts":"1790000000.000100"}}
-                """))));
+                """);
+        assertThat(receive(event)).isEqualTo(new Answer.Later(MAPPER.writeValueAsString(expected)));
         verifyNoInteractions(deletions);
     }
 

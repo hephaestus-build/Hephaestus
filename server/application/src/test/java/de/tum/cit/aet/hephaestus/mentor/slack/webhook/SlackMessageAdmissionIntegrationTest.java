@@ -198,7 +198,12 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
 
     private SlackMessageAdmission handoff(boolean conversationIngestEnabled) {
         return new SlackMessageAdmission(
-                mapper, context.getBean(SlackAnswerDeletions.class), slack, channels, consent, conversationIngestEnabled);
+                mapper,
+                context.getBean(SlackAnswerDeletions.class),
+                slack,
+                channels,
+                consent,
+                conversationIngestEnabled);
     }
 
     private UUID answer(String channel, String key, boolean written) {
@@ -305,7 +310,8 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
     void shouldKeepTheOriginalBytesOfAQueuedQuestion() throws Exception {
         String ts = SlackTs.ofInstant(Instant.now());
         byte[] question = ("\uFEFF  "
-                        + new String(delivery("EvOriginal", message(ts).put("text", "Grüße 👋")), StandardCharsets.UTF_8)
+                        + new String(
+                                delivery("EvOriginal", message(ts).put("text", "Grüße 👋")), StandardCharsets.UTF_8)
                         + "\n")
                 .getBytes(StandardCharsets.UTF_8);
         accept(question);

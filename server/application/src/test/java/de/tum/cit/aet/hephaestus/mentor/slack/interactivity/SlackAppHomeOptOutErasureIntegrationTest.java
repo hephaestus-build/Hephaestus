@@ -576,8 +576,8 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
         var optOut =
                 action(SlackAppHomeService.ACTION_CHANNEL_MESSAGES_OPT_OUT, unlinkedSlackUser, "1793000010.000100");
         handleBlockActions(optOut);
-        transactions.executeWithoutResult(status ->
-                handler.receive(SlackEventFixture.click(workspaceId, optOut, Instant.now())));
+        transactions.executeWithoutResult(
+                status -> handler.receive(SlackEventFixture.click(workspaceId, optOut, Instant.now())));
 
         assertThat(messageRepository.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, CHANNEL, "unlinked.1"))
                 .isFalse();
@@ -619,8 +619,8 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private void handleBlockActions(ObjectNode action) {
-        transactions.executeWithoutResult(status ->
-                handler.receive(SlackEventFixture.click(workspaceId, action, Instant.now())));
+        transactions.executeWithoutResult(
+                status -> handler.receive(SlackEventFixture.click(workspaceId, action, Instant.now())));
     }
 
     private UUID seedOwnConversationDm() {
