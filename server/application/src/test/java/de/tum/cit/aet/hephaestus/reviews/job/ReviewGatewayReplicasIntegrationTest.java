@@ -197,7 +197,7 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
             var created = new ReviewJob();
             RuntimeJobTestData.initialize(created, workspace.getId());
             ReviewJobFixtures.withStatus(created, ReviewJobStatus.QUEUED);
-            created.setConfigSnapshot(beans.getBean(RunModelAdmission.class).withSessionLimit(configuration(), 1));
+            created.setConfigSnapshot(configuration());
             created.prePersist();
             var saved = jobs.saveAndFlush(RuntimeJobTestData.persistParent(jdbc, created, List.of(practice)));
             jdbc.update(
@@ -213,6 +213,7 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
             RuntimeJobTestData.leaseUntil(jdbc, saved, Instant.now().plus(RuntimeJobTestData.LEASE));
             ReviewJobFixtures.withStatus(saved, ReviewJobStatus.RUNNING);
             saved.setStartedAt(Instant.now());
+            saved.setCallPoolId(1L);
             return jobs.saveAndFlush(saved);
         }));
         fence = RuntimeJobTestData.fence(jdbc, job);
@@ -543,7 +544,6 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
                 telemetry,
                 files,
                 beans.getBean(AgentRunAuthority.class),
-                beans.getBean(RunModelAdmission.class),
                 mock(ReviewInputFiles.class));
         var terminal = SandboxReviewClaims.terminal(beans);
         var results = new ReviewAttemptResults(

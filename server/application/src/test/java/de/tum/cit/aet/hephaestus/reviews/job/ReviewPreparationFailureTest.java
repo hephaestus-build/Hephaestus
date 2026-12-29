@@ -93,7 +93,6 @@ class ReviewPreparationFailureTest extends BaseUnitTest {
                 telemetry,
                 files,
                 authority,
-                RunModelPortFixtures.frozenModels(new JsonMapper()),
                 mock(ReviewInputFiles.class));
 
         assertThatThrownBy(() -> preparation.prepare(
@@ -162,7 +161,6 @@ class ReviewPreparationFailureTest extends BaseUnitTest {
                 mock(ReviewJobTelemetry.class, Answers.RETURNS_DEEP_STUBS),
                 files,
                 mock(AgentRunAuthority.class),
-                RunModelPortFixtures.frozenModels(mapper),
                 mock(ReviewInputFiles.class));
         var snapshot = new ConfigSnapshot(
                 ConfigSnapshot.SCHEMA_VERSION,

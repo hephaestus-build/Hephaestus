@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.reviews.job;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
@@ -82,8 +81,7 @@ class ReviewJobSourceHoldTest extends BaseUnitTest {
         var model = mock(FrozenRunModel.class);
         lenient().when(model.json()).thenReturn(job.getConfigSnapshot());
         lenient().when(models.readmit(any(), any())).thenReturn(Optional.of(model));
-        lenient().when(models.withSessionLimit(any(), anyInt())).thenReturn(job.getConfigSnapshot());
-        lenient().when(pools.claim(any(), any(), any())).thenReturn(new ReviewPoolAdmission.Claim(1, 1));
+        lenient().when(pools.claim(any(), any(), any())).thenReturn(new ReviewPoolAdmission.Claim(1, true));
         lenient().when(starts.start(job.getWorkspaceId(), job.getReviewId())).thenReturn(true);
         lenient().when(reviewRuns.composes(job)).thenReturn(true);
     }

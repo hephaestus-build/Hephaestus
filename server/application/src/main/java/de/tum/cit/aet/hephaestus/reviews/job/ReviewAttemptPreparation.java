@@ -65,7 +65,6 @@ public class ReviewAttemptPreparation {
     private final ReviewJobTelemetry jobTelemetry;
     private final JobEvidenceFiles evidenceFiles;
     private final AgentRunAuthority authority;
-    private final RunModelAdmission models;
     private final ReviewInputFiles reviewInputs;
 
     public ReviewAttemptPreparation(
@@ -79,7 +78,6 @@ public class ReviewAttemptPreparation {
             ReviewJobTelemetry jobTelemetry,
             JobEvidenceFiles evidenceFiles,
             AgentRunAuthority authority,
-            RunModelAdmission models,
             ReviewInputFiles reviewInputs) {
         this.jobRepository = jobRepository;
         this.handler = handler;
@@ -91,7 +89,6 @@ public class ReviewAttemptPreparation {
         this.jobTelemetry = jobTelemetry;
         this.evidenceFiles = evidenceFiles;
         this.authority = authority;
-        this.models = models;
         this.reviewInputs = reviewInputs;
     }
 
@@ -136,7 +133,8 @@ public class ReviewAttemptPreparation {
             boolean saved = completeWithoutExecution(owned(jobId, fence));
             return new PreparedSandbox(null, new PreparedJobInputs(Map.of(), List.of(), List.of(), null, null), saved);
         }
-        int sessionLimit = model == null ? 0 : sessionLimit(job);
+        // If a practice reopened after a seal-only claim, the next claim must ask the pool.
+        if (model != null && job.getCallPoolId() == null) throw new FreshEpochRequired(AgentRuns.Charge.FREE);
         var capture = jobTelemetry.stage(ReviewStageTelemetry.Stage.CAPTURE);
         PreparedJobInputs preparedInputs;
         try {
@@ -183,7 +181,7 @@ public class ReviewAttemptPreparation {
                     jobId, job.getWorkspaceId(), fence.epoch(), fence.runId(), workDeadline, tokenExpiry);
             stage.set(PreparationFailure.Stage.SPEC);
             PracticeAgentRequest adapterRequest = model == null
-                    ? new PracticeAgentRequest(null, null, null, null, null, jobToken, timeoutSeconds(null), false, 0)
+                    ? new PracticeAgentRequest(null, null, null, null, null, jobToken, timeoutSeconds(null), false)
                     : new PracticeAgentRequest(
                             model.protocol(),
                             model.upstreamModelId(),
@@ -192,8 +190,7 @@ public class ReviewAttemptPreparation {
                             model.reasoningEffort(),
                             jobToken,
                             model.timeoutSeconds(),
-                            model.forcedToolChoice(),
-                            sessionLimit);
+                            model.forcedToolChoice());
 
             var published = provenance.published(job, fence).orElse(null);
             PracticeSandboxSpec agentSpec = published == null
@@ -207,8 +204,7 @@ public class ReviewAttemptPreparation {
                             published.promptDigest());
             if (published == null) {
                 var files = new HashMap<>(agentSpec.inputFiles());
-                files.putAll(
-                        reviewInputs.build(owned(jobId, fence), preparedInputs, workDeadline, sessionLimit, model));
+                files.putAll(reviewInputs.build(owned(jobId, fence), preparedInputs, workDeadline, model));
                 agentSpec = new PracticeSandboxSpec(
                         agentSpec.image(),
                         agentSpec.command(),
@@ -285,7 +281,7 @@ public class ReviewAttemptPreparation {
                 jobId, fence.workspaceId(), fence.runId(), ReviewRunKind.attempt(fence.epoch()));
     }
 
-    /** Only the next fenced epoch can go on: it replaces an incomplete publication, or its claim reserves sessions. */
+    /** Only the next fenced epoch can go on: it replaces an incomplete publication or claims a place in the model pool. */
     static final class FreshEpochRequired extends RuntimeException {
         @Serial
         private static final long serialVersionUID = 1L;
@@ -303,17 +299,6 @@ public class ReviewAttemptPreparation {
         AgentRuns.Charge charge() {
             return charge;
         }
-    }
-
-    /**
-     * The sessions that the attempt's claim reserved (ReviewJobClaimService). A claim that found no open practice
-     * reserved none and asked no pool. If a practice is open after all, the run goes back without a spent retry, and
-     * its next claim asks the pool.
-     */
-    private int sessionLimit(ReviewJob job) {
-        int reserved = models.sessionLimit(job.getConfigSnapshot());
-        if (reserved < 1) throw new FreshEpochRequired(AgentRuns.Charge.FREE);
-        return reserved;
     }
 
     private SandboxSpec buildSandboxSpec(

@@ -270,11 +270,10 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
 
     /** The claim found the practice inapplicable and asked no pool. Then a new copy of the work made it apply. */
     @Test
-    void shouldQueueAnAttemptWithoutAReservedSessionAgainForFreeWhenItsPracticeOpens() {
+    void shouldQueueAnUnreservedAttemptAgainForFreeWhenItsPracticeOpens() {
         var job = running("opened-after-claim");
         var assignments = context.getBean(ReviewJobAssignments.class);
-        var models = context.getBean(RunModelAdmission.class);
-        job.setConfigSnapshot(models.withSessionLimit(job.getConfigSnapshot(), 0));
+        job.setCallPoolId(null);
         jdbc.update(
                 "UPDATE review_item SET job_id=? WHERE workspace_id=? AND review_id=?",
                 job.getId(),
@@ -386,8 +385,8 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
         RuntimeJobTestData.initialize(job, workspace.getId());
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.RUNNING);
         job.setStartedAt(Instant.now());
-        job.setConfigSnapshot(context.getBean(RunModelAdmission.class)
-                .withSessionLimit(snapshot().toJson(new JsonMapper()), 1));
+        job.setConfigSnapshot(snapshot().toJson(new JsonMapper()));
+        job.setCallPoolId(1L);
         job.prePersist();
         return jobs.saveAndFlush(RuntimeJobTestData.persistParent(jdbc, job, List.of(practice)));
     }
@@ -410,7 +409,6 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
                 telemetry,
                 files,
                 context.getBean(AgentRunAuthority.class),
-                context.getBean(RunModelAdmission.class),
                 mock(ReviewInputFiles.class));
     }
 

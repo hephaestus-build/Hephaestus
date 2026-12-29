@@ -335,19 +335,19 @@ Before a review starts capture or creates a Pod, its claim checks the review quo
 The parent review and its job start in one transaction after those checks pass.
 A model pool takes another measuring review only when it can serve it:
 
-- A pool with no running measurement has room to start one.
-- The next review in a busy pool can take its free slots.
-  The pool reserves the smaller of the review's open practices and the available slots after the interactive reserve.
-  At most this many agents of the attempt run at once (`limits.agentsAtOnce` in `review.json`), and never more than four.
-  Scan reviews still run serially.
-  A practice is open until the review stages or keeps a result, or records why the practice ended without one.
-  When the number of open practices falls below the reservation, the pool can lend those slots to later reviews.
-- It also takes the next one only while no measuring call of the pool has waited longer than `hephaestus.agent.capacity.permit-aging`, and only once its newest measurement has run that long.
-  Thus, a pool that has just admitted a review shows its load before it admits another.
+- Each running measurement reserves one place until its run ends or goes back to the queue.
+  The number of places is the learned limit, capped by the pool maximum, less the interactive reserve.
+- A busy pool admits the next measurement only if no measuring call has waited longer than `hephaestus.agent.capacity.permit-aging`.
+  It also waits until its newest measurement has run that long.
+
+The workflow can run up to four agents at once, as set by `limits.agentsAtOnce` in `review.json`.
+Each model call needs a permit. The permit queue shares the pool's capacity among reviews and workspaces.
+A scan review makes one model call at a time.
+A pool with one place for measurement takes reviews in turn. When more places are free, a review can start beside another review with many calls.
 
 A review without an open practice only seals its results, so no pool holds it and it takes no place in a pool.
 Here, a practice that the last capture found not applicable is not open, because no model decides it.
-Such a review still needs a sandbox, because the sandbox claims the run. The claim reserves no session.
+Such a review still needs a sandbox, because the sandbox claims the run. The claim reserves no place.
 If the preparation then finds an open practice, the run goes back to the queue without a spent retry, and the next claim asks the pool.
 
 The sandbox dispatch applies this rule as it walks the due runs in the claim order, and it admits at most one review for each pool in a pass.
@@ -359,10 +359,8 @@ Before it admits a review or a composition, the pass asks whether the tool refus
 The claim applies the rule again while it holds the pool's row lock, so two servers that dispatched reviews of one pool at once admit only one.
 A retry uses the time it became ready again in the band and workspace order.
 If a first measurement ranks ahead in that order, a retry with open practices leaves one slot for it, even when the first measurement has no sandbox yet.
-It records the pool and the session limit on the job. The session limit stays fixed for the attempt even if more slots open.
-A wide review with a small limit can use more than one attempt. A new attempt goes on with the captured copy, or captures its inputs again ([the rule](./practice-review-pipeline.mdx#a-copy-for-each-capture)).
-During a rolling upgrade, a previous server can prepare a new claim with the previous limit calculation.
-The live proxy permit limit still applies to every model call.
+The claim records the pool on the job.
+A review can use more than one attempt. A new attempt goes on with the captured copy, or captures its inputs again ([the rule](./practice-review-pipeline.mdx#a-copy-for-each-capture)).
 A run that the rule refuses at its claim waits five seconds with the hold `MODEL_POOL`. It spends no retry and keeps its ready time.
 The claim revokes the sandbox in the same transaction and deletes its claim after the commit, so its slot is free before the reaper's next tick.
 The sandbox's next pull answers `410`, and its driver stops. The dispatch starts a new sandbox only once the pool admits the review.

@@ -18,16 +18,12 @@ public record PracticeAgentRequest(
         @Nullable ReasoningEffort reasoningEffort,
         String jobToken,
         int timeoutSeconds,
-        boolean forcedToolChoice,
-        int sessionLimit) {
+        boolean forcedToolChoice) {
     public PracticeAgentRequest {
         if ((apiProtocol == null) != (upstreamModelId == null))
             throw new IllegalArgumentException("The protocol and model must be supplied together");
         if (timeoutSeconds <= 0) {
             throw new IllegalArgumentException("timeoutSeconds must be positive, got: " + timeoutSeconds);
-        }
-        if (apiProtocol == null ? sessionLimit != 0 : sessionLimit <= 0) {
-            throw new IllegalArgumentException("Invalid sessionLimit for the review model: " + sessionLimit);
         }
         if (jobToken == null || jobToken.isBlank()) {
             throw new IllegalArgumentException("The sandbox needs a job token");
@@ -37,6 +33,6 @@ public record PracticeAgentRequest(
     @Override
     public String toString() {
         return "PracticeAgentRequest[apiProtocol=" + apiProtocol + ", upstreamModelId=" + upstreamModelId
-                + ", jobToken=***, timeoutSeconds=" + timeoutSeconds + ", sessionLimit=" + sessionLimit + "]";
+                + ", jobToken=***, timeoutSeconds=" + timeoutSeconds + "]";
     }
 }

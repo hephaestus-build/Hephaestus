@@ -7,7 +7,6 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -27,11 +26,15 @@ import de.tum.cit.aet.hephaestus.agentruns.sandbox.spi.SandboxSpec;
 import de.tum.cit.aet.hephaestus.aimodels.config.ConfigSnapshot;
 import de.tum.cit.aet.hephaestus.aimodels.config.FrozenModel;
 import de.tum.cit.aet.hephaestus.aimodels.config.RunModelPortFixtures;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
+import de.tum.cit.aet.hephaestus.practices.contract.WorkflowContentDTO;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceCaptures;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceReceipts;
 import de.tum.cit.aet.hephaestus.reviews.answers.ReviewInputFiles;
+import de.tum.cit.aet.hephaestus.reviews.answers.ReviewWorkflows;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptInputs;
+import de.tum.cit.aet.hephaestus.reviews.context.CapturedInputs;
 import de.tum.cit.aet.hephaestus.reviews.context.CopyContents;
 import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.reviews.context.JobFolderIndexBuilder;
@@ -41,6 +44,9 @@ import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.PreparedJobInputs;
 import de.tum.cit.aet.hephaestus.reviews.practice.PracticePiAdapter;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.GitTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
@@ -72,6 +78,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -246,10 +253,14 @@ class ReviewPublishedPreparationTest extends BaseUnitTest {
                                 CHECKOUT,
                                 snapshot.stagingDir(),
                                 new CheckoutKey(KEY.repositoryId(), head, snapshot.treeSha(), null, null)))),
-                RuntimeJobTestData.readyReport(manifest.itemKind(), manifest.capturedAt()));
+                RuntimeJobTestData.readyReport(manifest.itemKind(), manifest.capturedAt(), "clear-names"));
     }
 
     private ReviewAttemptPreparation preparation(JobEvidenceFiles files) {
+        return preparation(files, mock(ReviewInputFiles.class));
+    }
+
+    private ReviewAttemptPreparation preparation(JobEvidenceFiles files, ReviewInputFiles reviewInputs) {
         return new ReviewAttemptPreparation(
                 jobs,
                 handler,
@@ -261,37 +272,64 @@ class ReviewPublishedPreparationTest extends BaseUnitTest {
                 mock(ReviewJobTelemetry.class, Answers.RETURNS_DEEP_STUBS),
                 files,
                 mock(AgentRunAuthority.class),
-                RunModelPortFixtures.frozenModels(mapper),
-                mock(ReviewInputFiles.class));
+                reviewInputs);
     }
 
     private ReviewAttemptPreparation.PreparedSandbox prepare(JobEvidenceFiles files) {
-        return preparation(files)
-                .prepare(
-                        job.getId(),
-                        job,
-                        fence,
-                        RunModelPortFixtures.frozenModels(mapper)
-                                .read(snapshot().toJson(mapper)),
-                        new AtomicReference<>(PreparationFailure.Stage.INPUTS));
+        return prepare(preparation(files));
+    }
+
+    private ReviewAttemptPreparation.PreparedSandbox prepare(ReviewAttemptPreparation preparation) {
+        return preparation.prepare(
+                job.getId(),
+                job,
+                fence,
+                RunModelPortFixtures.frozenModels(mapper).read(snapshot().toJson(mapper)),
+                new AtomicReference<>(PreparationFailure.Stage.INPUTS));
     }
 
     @Test
-    void shouldPassTheClaimedSessionLimitToTheRunner() {
-        job.setConfigSnapshot(RunModelPortFixtures.frozenModels(mapper)
-                .withSessionLimit(snapshot().toJson(mapper), 3));
+    void shouldGiveASinglePracticeTheReviewAgentLimitInTheSandboxInput() {
+        var assignment = RuntimeReviewTestData.assignment(null, null);
+        var assignments = mock(ReviewJobAssignments.class);
+        when(assignments.open(job)).thenReturn(List.of(assignment));
+        when(assignments.review(job))
+                .thenReturn(new ReviewSnapshot(
+                        job.getReviewId(),
+                        job.getWorkspaceId(),
+                        assignment.item(),
+                        ReviewKind.ITEM,
+                        assignment.version(),
+                        ReviewOrigin.REQUEST,
+                        0,
+                        List.of(assignment.practice())));
+        var workflows = mock(PracticeWorkflows.class);
+        var workflow = new WorkflowContentDTO(
+                "Practice", "a".repeat(64), Map.of("workflow.ts", "export default () => [];"), null);
+        when(workflows.defaultWorkflow()).thenReturn(workflow);
+        long version = assignment.practice().practiceVersionId();
+        when(workflows.forVersions(job.getWorkspaceId(), Set.of(version))).thenReturn(Map.of(version, workflow));
+        var now = Instant.now();
+        var report = RuntimeJobTestData.readyReport(assignment.item().kind().value(), now, assignment.practiceSlug());
+        when(inputs.captured(job))
+                .thenReturn(
+                        Optional.of(new CapturedInputs(mapper.createObjectNode(), Map.of(), now, report, List.of())));
+        var reviewInputs = new ReviewInputFiles(workflows, new ReviewWorkflows(), assignments, inputs, mapper);
 
-        var prepared = prepare(first);
+        var prepared = prepare(preparation(first, reviewInputs));
         try (var staged = prepared.stagedInputs()) {
             assertThat(staged.directories()).hasSize(1);
-            verify(adapter).buildSandboxSpec(argThat(request -> request.sessionLimit() == 3));
+            var spec = Objects.requireNonNull(prepared.spec());
+            var input = mapper.readTree(Objects.requireNonNull(spec.inputFiles().get(ReviewInputFiles.FILE)));
+            assertThat(input.path("practices").size()).isEqualTo(1);
+            assertThat(input.path("limits").path("agentsAtOnce").asInt()).isEqualTo(4);
         }
     }
 
-    /** The claim of a review without an open practice reserves no session, so a refusal here would repeat for ever. */
+    /** The claim of a review without an open practice reserves no place, so a refusal here would repeat for ever. */
     @Test
-    void shouldSealAReviewWithoutOpenPracticesWhoseClaimReservedNoSession() {
-        job.setConfigSnapshot(mapper.valueToTree(snapshot()));
+    void shouldSealAReviewWithoutOpenPracticesWhoseClaimReservedNoPlace() {
+        job.setCallPoolId(null);
         when(handler.endedEveryPractice(job)).thenReturn(true);
         when(admission.sealUnmeasured(any(), any())).thenReturn(true);
 
@@ -304,8 +342,8 @@ class ReviewPublishedPreparationTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldGiveBackAnOpenReviewWhoseClaimReservedNoSessionWithoutCaptureOrCredential() {
-        job.setConfigSnapshot(mapper.valueToTree(snapshot()));
+    void shouldGiveBackAnOpenReviewWhoseClaimReservedNoPlaceWithoutCaptureOrCredential() {
+        job.setCallPoolId(null);
 
         assertThatThrownBy(() -> prepare(first))
                 .isInstanceOfSatisfying(

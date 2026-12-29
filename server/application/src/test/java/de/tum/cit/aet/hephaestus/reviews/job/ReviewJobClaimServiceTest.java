@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.reviews.job;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
@@ -88,8 +87,7 @@ class ReviewJobClaimServiceTest extends BaseUnitTest {
         var model = mock(FrozenRunModel.class);
         lenient().when(model.json()).thenReturn(job.getConfigSnapshot());
         lenient().when(models.readmit(any(), any())).thenReturn(Optional.of(model));
-        lenient().when(models.withSessionLimit(any(), anyInt())).thenReturn(job.getConfigSnapshot());
-        lenient().when(pools.claim(any(), any(), any())).thenReturn(new ReviewPoolAdmission.Claim(1, 1));
+        lenient().when(pools.claim(any(), any(), any())).thenReturn(new ReviewPoolAdmission.Claim(1, true));
         lenient().when(starts.start(job.getWorkspaceId(), job.getReviewId())).thenReturn(true);
         lenient().when(reviewRuns.composes(job)).thenReturn(true);
         lenient().when(permission.askBeforeClaim(job.run())).thenReturn(MAY);
@@ -141,7 +139,6 @@ class ReviewJobClaimServiceTest extends BaseUnitTest {
         verify(policy, never()).route(eq(job), any());
         verifyNoInteractions(budgets);
         assertThat(job.getConfigSnapshot().path("timeoutSeconds").asInt()).isEqualTo(10800);
-        assertThat(job.getConfigSnapshot().path("reviewSessionLimit").asInt(-1)).isZero();
         verify(permission).askHeld(job.run());
         assertThat(ReviewJob.withoutModel(job.getConfigSnapshot())).isTrue();
         assertThat(ReviewJob.feedbackConfig(job.getConfigSnapshot())).isEqualTo(frozen);
@@ -149,7 +146,7 @@ class ReviewJobClaimServiceTest extends BaseUnitTest {
 
     @Test
     void shouldWaitWhenTheReviewNeedsAModelAndThePoolIsFull() {
-        when(pools.claim(any(), any(), any())).thenReturn(new ReviewPoolAdmission.Claim(1, 0));
+        when(pools.claim(any(), any(), any())).thenReturn(new ReviewPoolAdmission.Claim(1, false));
         assertThat(claims.claimLeased(fence)).isEmpty();
         verify(runs).deferReviewForPool(fence);
         verify(starts, never()).start(anyLong(), any());
@@ -163,7 +160,6 @@ class ReviewJobClaimServiceTest extends BaseUnitTest {
         assertThat(claims.claimLeased(fence)).isPresent();
 
         verifyNoInteractions(pools);
-        verify(models).withSessionLimit(any(), eq(0));
         assertThat(job.getCallPoolId())
                 .as("the place of an earlier attempt is given back")
                 .isNull();

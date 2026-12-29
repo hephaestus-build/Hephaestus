@@ -102,8 +102,7 @@ final class LiveRunnerWorkspace {
                 settings.reasoningEffort(),
                 jobToken,
                 TIMEOUT_SECONDS,
-                false,
-                1);
+                false);
     }
 
     static void stageSpec(Path workspace, Map<String, byte[]> inputFiles) throws IOException {

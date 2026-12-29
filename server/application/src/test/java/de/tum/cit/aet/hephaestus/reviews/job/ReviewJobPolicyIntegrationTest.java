@@ -1846,7 +1846,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         var pool = new LlmCallPool();
         pool.setSlug("queued-claim-" + UUID.randomUUID());
         pool.setDisplayName("Queued claims");
-        // Eight calls, two of them the interactive reserve: measurements may hold six, one per practice session.
+        // Eight calls, two of them the interactive reserve, leave six places for measurements.
         pool.setMaxConcurrentCalls(8);
         pool = context.getBean(LlmCallPoolRepository.class).saveAndFlush(pool);
         var selectedModel = Objects.requireNonNull(selected.getInstanceModel());
@@ -1880,13 +1880,6 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         running.setStartedAt(started);
         running.setCallPoolId(pool.poolId());
         return jobs.saveAndFlush(RuntimeJobTestData.persistParent(jdbc, running));
-    }
-
-    /** A running measurement of {@code practices} practices, which the pool admitted {@code started}. */
-    private ReviewJob runningMeasurement(PoolScenario pool, ReviewJob like, Instant started, int practices) {
-        var running = runningMeasurement(pool, like, started);
-        withPractices(running, practices);
-        return running;
     }
 
     private void withPractices(ReviewJob job, int practices) {
@@ -1968,70 +1961,31 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldHoldAReviewWhosePracticeSessionsDoNotFitThePoolBesideTheRunningMeasurement() {
+    void shouldAdmitASecondWorkspaceBesideAWideReviewInASmallPool() {
         var pool = poolScenario();
         var job = queued(pool.selected());
-        // Six practice sessions fill the six calls that measurements may hold, though no call waits yet.
-        runningMeasurement(pool, job, Instant.now().minus(Duration.ofMinutes(2)), 6);
-
-        assertThat(claimLeased(job, pool.claims())).isEmpty();
-        assertThat(jobs.findById(job.getId()).orElseThrow().getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
-    }
-
-    @Test
-    void shouldReserveTheFreeSlotsForTheOldestReviewEvenWhenItIsWiderThanThePool() {
-        var pool = poolScenario();
-        var wide = queued(pool.selected());
-        var narrow = queued(pool.selected());
+        jdbc.update("UPDATE llm_call_pool SET learned_limit=4 WHERE id=?", pool.poolId());
+        var running = runningMeasurement(pool, job, Instant.now().minus(Duration.ofMinutes(2)));
+        withPractices(running, 8);
         var admission = SandboxReviewClaims.poolAdmission(context, pool.pools());
-        jdbc.update("UPDATE llm_call_pool SET learned_limit=6 WHERE id=?", pool.poolId());
-        withPractices(wide, 8);
-        var running = runningMeasurement(pool, narrow, Instant.now().minus(Duration.ofMinutes(2)), 1);
-        var reviews = EnumSet.of(AgentRunKind.REVIEW);
-        var pass = admission.pass(reviews);
 
-        assertThat(pass.admits(due(wide))).isTrue();
-        assertThat(pass.admits(due(narrow)))
-                .as("the oldest gets the pool's place in this pass")
-                .isFalse();
-        assertThat(claimLeased(wide, pool.claims())).isPresent();
-        var admitted = jobs.findById(wide.getId()).orElseThrow();
-        assertThat(admitted.getConfigSnapshot()
-                        .path(ReviewPoolAdmission.SESSION_LIMIT)
-                        .asInt())
-                .isEqualTo(3);
-        assertThat(admission.pass(reviews).admits(due(narrow))).isFalse();
-
-        // This changes the room after the wide review's claim, before it prepares.
-        transactions.executeWithoutResult(status -> {
-            jdbc.update(
-                    "UPDATE agent_run SET state='ENDED', ended_at=now(), leased_until=NULL, stop_reason='COMPLETED'"
-                            + " WHERE id=?",
-                    running.getRunId());
-            jdbc.update("UPDATE review_job SET status='COMPLETED', completed_at=now() WHERE id=?", running.getId());
-        });
-        jdbc.update("UPDATE review_job SET started_at=clock_timestamp()-interval '2 minutes' WHERE id=?", wide.getId());
-        assertThat(jobs.findById(wide.getId())
-                        .orElseThrow()
-                        .getConfigSnapshot()
-                        .path(ReviewPoolAdmission.SESSION_LIMIT)
-                        .asInt())
-                .as("preparation keeps its reservation")
-                .isEqualTo(3);
-        assertThat(admission.pass(reviews).admits(due(narrow))).isTrue();
-        assertThat(claimLeased(narrow, pool.claims())).isPresent();
+        assertThat(running.getWorkspaceId()).isNotEqualTo(job.getWorkspaceId());
+        assertThat(admission.pass(EnumSet.of(AgentRunKind.REVIEW)).admits(due(job)))
+                .isTrue();
+        assertThat(claimLeased(job, pool.claims())).isPresent();
+        assertThat(jobs.findById(job.getId()).orElseThrow().getCallPoolId()).isEqualTo(pool.poolId());
     }
 
     @Test
     void shouldCountTheRoomOfThePoolsLearnedLimitWhenItFellBelowTheConfiguredOne() {
         var pool = poolScenario();
         var job = queued(pool.selected());
-        runningMeasurement(pool, job, Instant.now().minus(Duration.ofMinutes(2)), 2);
-        // The provider made the pool learn 3 calls: one is the interactive reserve, so measurements hold two.
-        jdbc.update("UPDATE llm_call_pool SET learned_limit=3 WHERE id=?", pool.poolId());
+        runningMeasurement(pool, job, Instant.now().minus(Duration.ofMinutes(2)));
+        // The learned limit leaves one place for measurement after the interactive reserve.
+        jdbc.update("UPDATE llm_call_pool SET learned_limit=2 WHERE id=?", pool.poolId());
 
         assertThat(claimLeased(job, pool.claims()))
-                .as("two running sessions fill the learned room, though the configured eight calls had room")
+                .as("one running review fills the learned room, though the configured eight calls had room")
                 .isEmpty();
 
         jdbc.update("UPDATE llm_call_pool SET learned_limit=8 WHERE id=?", pool.poolId());
@@ -2040,7 +1994,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldReserveOnlyTheOpenPracticeOfARetryAndAdmitAnotherReviewBesideIt() {
+    void shouldAdmitAnotherReviewBesideARunningRetry() {
         var pool = poolScenario();
         var retry = queued(pool.selected());
         var another = queued(pool.selected());
@@ -2064,13 +2018,6 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
 
         assertThat(poolAdmission.pass(reviews).admits(due(retry))).isTrue();
         assertThat(claimLeased(retry, pool.claims())).isPresent();
-        var runningRetry = jobs.findById(retry.getId()).orElseThrow();
-        assertThat(runningRetry
-                        .getConfigSnapshot()
-                        .path(ReviewPoolAdmission.SESSION_LIMIT)
-                        .asInt())
-                .isEqualTo(1);
-
         jdbc.update(
                 "UPDATE review_job SET started_at=clock_timestamp()-interval '2 minutes' WHERE id=?", retry.getId());
         assertThat(poolAdmission.pass(reviews).admits(due(another))).isTrue();
@@ -2115,7 +2062,8 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         var retry = retryWithOneOpenPractice(pool);
         var job = retry.job();
         var other = queued(pool.selected());
-        var running = runningMeasurement(pool, job, Instant.now().minus(Duration.ofMinutes(2)), full ? 6 : 1);
+        if (full) jdbc.update("UPDATE llm_call_pool SET max_concurrent_calls=2 WHERE id=?", pool.poolId());
+        var running = runningMeasurement(pool, job, Instant.now().minus(Duration.ofMinutes(2)));
         if (!full) waitingCall(pool, running, Duration.ofMinutes(2));
         var admission = SandboxReviewClaims.poolAdmission(context, pool.pools());
         var reviews = EnumSet.of(AgentRunKind.REVIEW);
@@ -2143,7 +2091,6 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         assertThat(claimLeased(job, pool.claims())).isPresent();
         var claimed = jobs.findById(job.getId()).orElseThrow();
         assertThat(claimed.getCallPoolId()).as("it takes no place").isNull();
-        assertThat(runModels.sessionLimit(claimed.getConfigSnapshot())).isZero();
     }
 
     @Test
@@ -2249,18 +2196,19 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
     void shouldHoldTheRunSoItsSandboxGoesBackWhenTheLimitFallsBetweenDispatchAndClaim() {
         var pool = poolScenario();
         var job = queued(pool.selected());
-        withPractices(job, 3);
-        runningMeasurement(pool, job, Instant.now().minus(Duration.ofMinutes(2)), 3);
+        runningMeasurement(pool, job, Instant.now().minus(Duration.ofMinutes(2)));
         var reviews = EnumSet.of(AgentRunKind.REVIEW);
-        // At the learned limit of eight, three running sessions and the review's three fit the six calls of
-        // measurements, so a dispatch admitted the review and started its sandbox.
+        // The pool has room for a second measurement when the dispatch admits the review.
+        assertThat(SandboxReviewClaims.poolAdmission(context, pool.pools())
+                        .pass(reviews)
+                        .admits(due(job)))
+                .isTrue();
         int attempt = runAttempt(job);
         var ready =
                 jdbc.queryForObject("SELECT available_at FROM agent_run WHERE id=?", Timestamp.class, job.getRunId());
 
-        // The provider lowers the pool's limit before the review's sandbox claims its run: five calls, less their
-        // reserve of two, hold three, and the three running sessions fill them.
-        jdbc.update("UPDATE llm_call_pool SET learned_limit=5 WHERE id=?", pool.poolId());
+        // The limit drops before the sandbox claims its run. The first review holds the only place.
+        jdbc.update("UPDATE llm_call_pool SET learned_limit=2 WHERE id=?", pool.poolId());
 
         assertThat(claimLeased(job, pool.claims())).isEmpty();
         var run = jdbc.queryForMap(
@@ -2405,7 +2353,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldCapAWideRetryToLeaveOneOfThreeFreeSlotsForAFirstMeasurement() {
+    void shouldAdmitAWideRetryWhenThePoolHasRoomForAFirstMeasurement() {
         var pool = poolScenario();
         jdbc.update("UPDATE llm_call_pool SET learned_limit=4 WHERE id=?", pool.poolId());
         var retry = queueRetry(pool);
@@ -2414,12 +2362,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         jdbc.update(
                 "UPDATE agent_run SET available_at=clock_timestamp()-interval '1 hour' WHERE id=?", first.getRunId());
 
-        assertThat(claimLeased(retry, pool.claims()))
-                .hasValueSatisfying(claimed -> assertThat(claimed.job()
-                                .getConfigSnapshot()
-                                .path(ReviewPoolAdmission.SESSION_LIMIT)
-                                .asInt())
-                        .isEqualTo(2));
+        assertThat(claimLeased(retry, pool.claims())).isPresent();
         jdbc.update(
                 "UPDATE review_job SET started_at=clock_timestamp()-interval '2 minutes' WHERE id=?", retry.getId());
         assertThat(claimLeased(first, pool.claims())).isPresent();
@@ -2430,7 +2373,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         var pool = poolScenario();
         jdbc.update("UPDATE llm_call_pool SET learned_limit=3 WHERE id=?", pool.poolId());
         var retry = queueRetry(pool);
-        var running = runningMeasurement(pool, retry, Instant.now().minus(Duration.ofMinutes(2)), 1);
+        var running = runningMeasurement(pool, retry, Instant.now().minus(Duration.ofMinutes(2)));
         var first = new ReviewJob();
         RuntimeJobTestData.initialize(first, running.getWorkspaceId());
         first.setConfigSnapshot(retry.getConfigSnapshot());
@@ -2472,41 +2415,6 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
 
     private void expirePoolDeferral(ReviewJob job) {
         jdbc.update("UPDATE agent_run SET deferred_until=clock_timestamp() WHERE id=?", job.getRunId());
-    }
-
-    @Test
-    void shouldLetNoNarrowerReviewPassAWideReviewThatThePoolHolds() {
-        var pool = poolScenario();
-        jdbc.update("UPDATE llm_call_pool SET learned_limit=8 WHERE id=?", pool.poolId());
-        var wide = queued(pool.selected());
-        withPractices(wide, 8);
-        var narrow = queued(pool.selected());
-        var reviews = EnumSet.of(AgentRunKind.REVIEW);
-        var admission = SandboxReviewClaims.poolAdmission(context, pool.pools());
-        var running = runningMeasurement(pool, narrow, Instant.now().minus(Duration.ofMinutes(2)), 6);
-
-        var pass = admission.pass(reviews);
-        assertThat(pass.admits(due(wide)))
-                .as("the running measurement fills the pool")
-                .isFalse();
-        assertThat(pass.admits(due(narrow)))
-                .as("a narrower review behind it waits too, so the wide one keeps its place")
-                .isFalse();
-
-        // The running review ends: an idle pool takes the wide review, however wide it is.
-        transactions.executeWithoutResult(status -> {
-            jdbc.update(
-                    "UPDATE agent_run SET state='ENDED', ended_at=now(), leased_until=NULL, stop_reason='COMPLETED'"
-                            + " WHERE id=?",
-                    running.getRunId());
-            jdbc.update("UPDATE review_job SET status='COMPLETED', completed_at=now() WHERE id=?", running.getId());
-        });
-        assertThat(admission.pass(reviews).admits(due(wide))).isTrue();
-        var claimed = claimLeased(wide, pool.claims()).orElseThrow().job();
-        assertThat(claimed.getConfigSnapshot()
-                        .path(ReviewPoolAdmission.SESSION_LIMIT)
-                        .asInt())
-                .isEqualTo(6);
     }
 
     @Test
@@ -2719,8 +2627,8 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
     void shouldTellAWorkspaceThatItsReviewWaitsForAFullPool() {
         var pool = poolScenario();
         var job = queued(pool.selected());
-        // Another workspace's review holds more sessions than the pool has.
-        runningMeasurement(pool, job, Instant.now().minus(Duration.ofMinutes(2)), 32);
+        jdbc.update("UPDATE llm_call_pool SET max_concurrent_calls=2 WHERE id=?", pool.poolId());
+        runningMeasurement(pool, job, Instant.now().minus(Duration.ofMinutes(2)));
 
         assertThat(SandboxReviewClaims.poolAdmission(context, pool.pools()).heldByReason(workspace.getId()))
                 .containsExactly(entry(ReviewHoldReason.FULL, 1L));
@@ -3068,7 +2976,6 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 SandboxReviewClaims.poolAdmission(context, pools),
                 agentRuns,
                 reviewRuns);
-        when(modelAdmission.withSessionLimit(any(), anyInt())).thenAnswer(call -> call.getArgument(0));
         assertThat(claimLeased(job, claims)).hasValueSatisfying(claimed -> {
             assertThat(claimed.withholdOnly()).isEqualTo(CompositionStop.RETRIES_EXHAUSTED);
             assertThat(claimed.job().getStatus()).isEqualTo(ReviewJobStatus.RUNNING);
@@ -3076,7 +2983,6 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         verifyNoInteractions(budgets, pools);
         // The claim reads the model that the job froze, and admits none.
         verify(modelAdmission).read(any());
-        verify(modelAdmission).withSessionLimit(any(), anyInt());
         verifyNoMoreInteractions(modelAdmission);
     }
 

@@ -44,7 +44,7 @@ public class ReviewInputFiles {
     private final ObjectMapper mapper;
 
     public Map<String, byte[]> build(
-            ReviewJob job, PreparedJobInputs inputs, Instant deadline, int sessions, @Nullable FrozenRunModel model) {
+            ReviewJob job, PreparedJobInputs inputs, Instant deadline, @Nullable FrozenRunModel model) {
         var readiness = Objects.requireNonNull(inputs.automatedReviewReadinessReport());
         var open = assignments.open(job).stream()
                 .filter(assignment -> readiness.decisions().stream()
@@ -150,7 +150,7 @@ public class ReviewInputFiles {
         }
         var limit = ReviewCallLimits.STANDARD;
         root.putObject("limits")
-                .put("agentsAtOnce", sessions == 0 ? limit.agentsAtOnce() : Math.min(sessions, limit.agentsAtOnce()))
+                .put("agentsAtOnce", limit.agentsAtOnce())
                 .put("calls", limit.calls())
                 .put("modelCallsOfAgent", limit.modelCallsOfAgent())
                 .put("answerBytes", limit.answerBytes());

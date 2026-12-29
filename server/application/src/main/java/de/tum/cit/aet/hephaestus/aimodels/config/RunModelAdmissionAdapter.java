@@ -25,15 +25,11 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.node.ObjectNode;
 
 /** {@link LlmAdmissionService} and {@link ConfigSnapshot} for a run that holds a route and the JSON it froze. */
 @Service
 @RequiredArgsConstructor
 class RunModelAdmissionAdapter implements RunModelAdmission, RunModelStarts, FrozenRunModelCheck {
-    /** Where a review's claim keeps its call pool's session limit, beside the frozen model. */
-    static final String SESSION_LIMIT = "reviewSessionLimit";
-
     private final WorkspaceModelAssignmentRepository assignments;
     private final LlmModelResolver resolver;
     private final LlmAdmissionService admission;
@@ -130,18 +126,6 @@ class RunModelAdmissionAdapter implements RunModelAdmission, RunModelStarts, Fro
     @Override
     public int schemaVersion() {
         return ConfigSnapshot.SCHEMA_VERSION;
-    }
-
-    @Override
-    public JsonNode withSessionLimit(JsonNode frozen, int sessionLimit) {
-        if (!(frozen instanceof ObjectNode object))
-            throw new IllegalArgumentException("A frozen model is a JSON object");
-        return object.deepCopy().put(SESSION_LIMIT, sessionLimit);
-    }
-
-    @Override
-    public int sessionLimit(JsonNode frozen) {
-        return frozen.path(SESSION_LIMIT).asInt(0);
     }
 
     @Override

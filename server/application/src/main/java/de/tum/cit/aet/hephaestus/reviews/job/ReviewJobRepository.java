@@ -263,28 +263,12 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID>, Rev
             + "de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus.PENDING))")
     boolean existsPurgeBlockingWork(@Param("workspaceId") Long workspaceId);
 
-    /**
-     * The practices of a job: each one is a session of the measurement with one model call in flight. A historical job
-     * with no recorded assignments counts as one.
-     */
-    String PRACTICES = """
-        CASE WHEN jsonb_typeof(j.input->'assignments')='array'
-             THEN GREATEST(1, jsonb_array_length(j.input->'assignments')) ELSE 1 END""";
-
-    /**
-     * A running measurement and its pool limits. An idle pool has one row without a measurement.
-     */
+    /** A pool's limits and its running measurements. Each measurement holds one place. */
     interface PoolLoad {
-        @Nullable
-        UUID getJobId();
-
-        int getPractices();
+        long getRunning();
 
         @Nullable
-        Integer getSessionLimit();
-
-        @Nullable
-        Instant getStartedAt();
+        Instant getNewestStart();
 
         int getLearnedLimit();
 
@@ -293,25 +277,19 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID>, Rev
     }
 
     @WorkspaceAgnostic("A model pool is shared by the workspaces whose models it serves; the load names no workspace")
-    @Query(
-            value = """
-        SELECT m.id AS "jobId", COALESCE(m.practices, 0) AS practices, m."sessionLimit",
-               m.started_at AS "startedAt", p.learned_limit AS "learnedLimit",
+    @Query(value = """
+        SELECT m.running, m.newest_start AS "newestStart", p.learned_limit AS "learnedLimit",
                p.max_concurrent_calls AS "maxConcurrentCalls"
         FROM llm_call_pool p
-        LEFT JOIN LATERAL (
-          SELECT j.id, j.started_at,
-        """ + PRACTICES + " AS practices, CAST(j.config_snapshot->>'" + ReviewPoolAdmission.SESSION_LIMIT
-                    + """
-        ' AS integer) AS "sessionLimit"
+        CROSS JOIN LATERAL (
+          SELECT count(*) AS running, max(j.started_at) AS newest_start
           FROM review_job j
           JOIN agent_run r ON r.id=j.run_id AND r.workspace_id=j.workspace_id
           WHERE j.call_pool_id=p.id AND j.status='RUNNING' AND r.kind='REVIEW' AND r.state='LEASED'
-        ) m ON TRUE
+        ) m
         WHERE p.id=:poolId
-        """,
-            nativeQuery = true)
-    List<PoolLoad> poolLoad(@Param("poolId") long poolId);
+        """, nativeQuery = true)
+    Optional<PoolLoad> poolLoad(@Param("poolId") long poolId);
 
     /**
      * The model that a queued measurement froze at its submission: only the reference that names its model pool, read
@@ -337,13 +315,16 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID>, Rev
         @Nullable
         Long getWorkspaceId();
 
+        /** The count of assigned practices, with one as the fallback for historical jobs. */
         int getPractices();
 
         /** Whether the job's last capture found a practice that does not apply. No model decides such a practice. */
         boolean getInapplicable();
     }
 
-    String QUEUED_COLUMNS = PRACTICES + " AS practices," + """
+    String QUEUED_COLUMNS = """
+               CASE WHEN jsonb_typeof(j.input->'assignments')='array'
+                    THEN GREATEST(1, jsonb_array_length(j.input->'assignments')) ELSE 1 END AS practices,
                COALESCE(jsonb_path_query_array(j.capture, '$.readiness.applicability.*.absent') @> 'true', false)
                    AS inapplicable,
                j.id AS "jobId",

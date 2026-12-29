@@ -116,8 +116,8 @@ public class ReviewJob {
     }
 
     /**
-     * The model pool that last admitted this job's measurement. The pool counts its running measurements when it decides
-     * whether to admit another (ReviewPoolAdmission). Null until a measurement is admitted.
+     * The model pool that admitted this job's measurement. The pool counts its leased measurements in admission.
+     * A claim that makes no measurement clears this field.
      */
     @Column(name = "call_pool_id")
     private @Nullable Long callPoolId;
@@ -179,7 +179,6 @@ public class ReviewJob {
         var config = JsonNodeFactory.instance
                 .objectNode()
                 .put("programsOnly", true)
-                .put(ReviewPoolAdmission.SESSION_LIMIT, 0)
                 .put("timeoutSeconds", ReviewAttemptPreparation.timeoutSeconds(null));
         if (feedback != null) config.set("feedback", feedback);
         return config;

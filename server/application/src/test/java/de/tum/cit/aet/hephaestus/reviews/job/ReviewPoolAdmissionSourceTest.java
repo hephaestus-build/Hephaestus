@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -66,7 +67,7 @@ class ReviewPoolAdmissionSourceTest extends BaseUnitTest {
     @BeforeEach
     void idlePool() {
         lenient().when(jobs.findStartingModels()).thenReturn(List.of());
-        lenient().when(jobs.poolLoad(POOL)).thenReturn(List.of());
+        lenient().when(jobs.poolLoad(POOL)).thenReturn(Optional.empty());
         lenient().when(models.schemaVersion()).thenReturn(1);
         lenient().when(pools.poolFor(any())).thenReturn(POOL);
         lenient().when(pools.poolLabel(anyLong())).thenReturn("shared");
@@ -144,11 +145,9 @@ class ReviewPoolAdmissionSourceTest extends BaseUnitTest {
         var open = queued(next);
         when(jobs.findQueuedModels(any())).thenReturn(List.of(measured, staged, open));
         var running = mock(ReviewJobRepository.PoolLoad.class);
-        when(running.getJobId()).thenReturn(UUID.randomUUID());
-        when(running.getPractices()).thenReturn(1);
-        when(running.getSessionLimit()).thenReturn(null);
-        when(jobs.poolLoad(POOL)).thenReturn(List.of(running));
-        when(pools.measurementRoom(anyInt(), anyInt())).thenReturn(1);
+        when(running.getRunning()).thenReturn(1L);
+        when(jobs.poolLoad(POOL)).thenReturn(Optional.of(running));
+        when(pools.measurementRoom(anyInt(), isNull())).thenReturn(1);
         when(progress.endedPracticeCounts(any())).thenReturn(Map.of(measuredJob, 1, stagedJob, 1));
         var pass = admission.pass(EnumSet.of(AgentRunKind.REVIEW));
         var due = List.of(

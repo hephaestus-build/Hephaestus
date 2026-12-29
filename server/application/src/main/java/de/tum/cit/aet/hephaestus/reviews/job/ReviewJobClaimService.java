@@ -429,15 +429,8 @@ public class ReviewJobClaimService {
         if (assignments.trialWaits(job)) return new TrialWait(AgentRunHold.MODEL_POOL);
 
         if (!reviewStart.start(job.getWorkspaceId(), job.getReviewId())) return cancelWithParent(job);
-        if (pool != null) {
-            admitToPool(job, pool.poolId());
-            config = models.withSessionLimit(config, pool.sessionLimit());
-        } else if (!composing) {
-            // An earlier attempt can have held a place. Preparation measures nothing without a reserved session, also
-            // if a practice opens after this claim.
-            job.setCallPoolId(null);
-            if (!programsOnly) config = models.withSessionLimit(config, 0);
-        }
+        if (pool != null) admitToPool(job, pool.poolId());
+        else job.setCallPoolId(null);
         if (!composing) {
             var frozen = (ObjectNode) config.deepCopy();
             var planningBudget = job.getConfigSnapshot().get(ReviewJob.PLANNING_BUDGET);
@@ -495,12 +488,8 @@ public class ReviewJobClaimService {
         String itemKind = assigned.getFirst().item().kind().value();
         if (!reviewStart.start(job.getWorkspaceId(), job.getReviewId())) return cancelWithParent(job);
         job.start(Instant.now());
-        // It holds no place in its pool. A review that still has an open practice prepares it, with a session for each.
         job.setCallPoolId(null);
         boolean programsOnly = ReviewJob.withoutModel(job.getConfigSnapshot());
-        if (!programsOnly && !ResultAdmissionService.isContinuation(job))
-            job.setConfigSnapshot(models.withSessionLimit(
-                    job.getConfigSnapshot(), assignments.nothingOpen(job, assigned) ? 0 : assigned.size()));
         if (!ResultAdmissionService.isAdmitted(job))
             stopMeasurement(
                     job,

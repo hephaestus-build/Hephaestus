@@ -1615,7 +1615,6 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                         telemetry,
                         context.getBean(JobEvidenceFiles.class),
                         context.getBean(AgentRunAuthority.class),
-                        context.getBean(RunModelAdmission.class),
                         mock(ReviewInputFiles.class)),
                 terminal,
                 reviewRuns,

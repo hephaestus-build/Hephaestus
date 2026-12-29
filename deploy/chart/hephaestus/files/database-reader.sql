@@ -146,7 +146,7 @@ AS $function$
     WHERE j.completed_at >= since
 $function$;
 
--- The session width and time limit that each review job submitted since the given time ran with (config_snapshot).
+-- The review job timeout and any session limit from an older server, as stored in its configuration snapshot.
 CREATE OR REPLACE FUNCTION diagnosis.review_job_limits(since timestamptz DEFAULT now() - interval '1 day')
     RETURNS TABLE (job_id uuid, workspace_id bigint, review_id uuid, submitted_at timestamptz,
                    review_session_limit numeric, timeout_seconds numeric)

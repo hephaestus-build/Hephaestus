@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
+import { setImmediate } from "node:timers/promises";
 
 import { promptFor } from "./host/answers.ts";
 import { hash, openCapture } from "./host/capture.ts";
@@ -876,6 +877,50 @@ void test("review returns results directly and fills the only person or the work
 		assert.ok(saved && "results" in saved);
 		assert.equal(saved.results[0]?.person, person);
 	}
+});
+
+void test("six parts of one practice share the review's four agent places", async (t) => {
+	const document = Array.from(
+		{ length: 6 },
+		(_, index) => `# Part ${index + 1}\n${"word ".repeat(1800)}`,
+	).join("\n");
+	const s = await setup(
+		t,
+		workflowCode(
+			"const parts=await work.parts();await parallel(parts.map((part,index)=>()=>agent(String(index),{work:part})));return [];",
+		),
+		document,
+		(input) => {
+			input.models.strong.contextTokens = 8000;
+		},
+	);
+	const queued = Promise.withResolvers<undefined>();
+	const { begin } = s.local.server;
+	let parts = 0;
+	s.local.server.begin = async (call) => {
+		const started = await begin(call);
+		if (call.kind === "AGENT") {
+			parts += 1;
+			if (parts === 6) {
+				queued.resolve(undefined);
+			}
+		}
+		return started;
+	};
+	let active = 0;
+	let peak = 0;
+	let calls = 0;
+	await s.run(async (task) => {
+		calls += 1;
+		active += 1;
+		peak = Math.max(peak, active);
+		await queued.promise;
+		await setImmediate();
+		active -= 1;
+		return accept(task, "done");
+	});
+	assert.equal(calls, 6);
+	assert.equal(peak, 4);
 });
 
 void test("the review limits the number of calls and how many agents run together", async (t) => {

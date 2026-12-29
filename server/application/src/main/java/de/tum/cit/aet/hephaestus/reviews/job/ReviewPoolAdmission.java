@@ -18,7 +18,6 @@ import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Tag;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -37,8 +36,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /**
- * Reserves session slots for the next measuring review. The review can use the pool's free slots even when its open
- * practices need several waves. While the pool is busy, congestion and the newest start can also hold admission.
+ * Reserves one place for each measuring review. Model call permits share provider capacity among admitted reviews.
+ * While the pool is busy, congestion and the newest start can also hold admission.
  *
  * <p>The dispatch asks this in the claim's order, so the workspace with the fewest leased runs goes first, and a held
  * review gets no sandbox. The claim asks it again under the pool's lock, so two servers never admit past the rule.
@@ -50,8 +49,6 @@ import org.springframework.stereotype.Component;
 @ConditionalOnAgentRuntime
 public class ReviewPoolAdmission implements RunAdmission {
     private static final Logger log = LoggerFactory.getLogger(ReviewPoolAdmission.class);
-
-    static final String SESSION_LIMIT = "reviewSessionLimit";
 
     private final ReviewJobRepository jobs;
     private final RunModelPools pools;
@@ -208,7 +205,7 @@ public class ReviewPoolAdmission implements RunAdmission {
 
     /** What the claim asks {@link ReviewJobAssignments#nothingOpen} again; only a capture that needs it is read here. */
     private boolean nothingOpen(ReviewJobRepository.QueuedModel model, int ended) {
-        if (remaining(model.getPractices(), ended) == 0) return true;
+        if (ended >= model.getPractices()) return true;
         if (!model.getInapplicable()) return false;
         try {
             return jobs.findById(model.getJobId())
@@ -289,7 +286,7 @@ public class ReviewPoolAdmission implements RunAdmission {
                 oldest = oldest == null ? reserved : Math.max(oldest, reserved);
             } else {
                 var state = states.computeIfAbsent(pool, this::poolState);
-                var refusal = refusal(pool, state.load(), state.free());
+                var refusal = refusal(pool, state);
                 reason = refusal == null ? ReviewHoldReason.ADMITTED : refusal;
             }
             held.merge(reason, 1L, Long::sum);
@@ -297,37 +294,30 @@ public class ReviewPoolAdmission implements RunAdmission {
         return new WorkspaceHolds(held, oldest);
     }
 
-    /** A pool's running measurements and the sessions they leave free. */
-    private record PoolState(List<ReviewJobRepository.PoolLoad> load, long free) {}
+    private record PoolState(
+            long free, long running, @Nullable Instant newestStart) {}
 
     private PoolState poolState(long poolId) {
-        var load = jobs.poolLoad(poolId);
-        var ended = progress.endedPracticeCounts(runningIds(load));
-        return new PoolState(load, room(load) - reserved(load, ended));
+        return jobs.poolLoad(poolId)
+                .map(load -> new PoolState(
+                        pools.measurementRoom(load.getLearnedLimit(), load.getMaxConcurrentCalls()) - load.getRunning(),
+                        load.getRunning(),
+                        load.getNewestStart()))
+                .orElse(new PoolState(Long.MAX_VALUE, 0, null));
     }
 
-    record Claim(long poolId, int sessionLimit) {
-        boolean admitted() {
-            return sessionLimit > 0;
-        }
-    }
+    record Claim(long poolId, boolean admitted) {}
 
     /** Rechecks dispatch's decision for a job with an open practice while holding the pool's admission lock. */
     Claim claim(ModelTarget model, ReviewJob job, AgentRunFence fence) {
         long poolId = pools.poolFor(model);
         pools.lockAdmission(poolId);
-        var load = jobs.poolLoad(poolId);
-        var jobIds = new ArrayList<>(runningIds(load));
-        jobIds.add(job.getId());
-        var ended = progress.endedPracticeCounts(jobIds);
-        int practices = remaining(originalWidth(job), ended.getOrDefault(job.getId(), 0));
-        long free = room(load) - reserved(load, ended);
-        int limit = refusal(poolId, load, free) == null ? sessionLimit(practices, free) : 0;
-        if (job.getAdmittedAt() != null && limit > 0 && limit >= free && hasEarlierFirstMeasurement(poolId, fence)) {
-            // Keep room for the earlier first measurement even if its sandbox has not started.
-            limit = free > 1 ? sessionLimit(practices, free - 1) : 0;
-        }
-        return new Claim(poolId, limit);
+        var state = poolState(poolId);
+        if (refusal(poolId, state) != null) return new Claim(poolId, false);
+        // Keep the last place for the earlier first measurement even if its sandbox has not started.
+        boolean lastPlaceForFirst =
+                job.getAdmittedAt() != null && state.free() == 1 && hasEarlierFirstMeasurement(poolId, fence);
+        return new Claim(poolId, !lastPlaceForFirst);
     }
 
     private boolean hasEarlierFirstMeasurement(long poolId, AgentRunFence fence) {
@@ -348,61 +338,17 @@ public class ReviewPoolAdmission implements RunAdmission {
 
     /** The same rule serves dispatch and the claim that holds the pool lock: null when the pool admits the review. */
     private @Nullable ReviewHoldReason refusal(long poolId) {
-        var state = poolState(poolId);
-        return refusal(poolId, state.load(), state.free());
+        return refusal(poolId, poolState(poolId));
     }
 
-    private @Nullable ReviewHoldReason refusal(long poolId, List<ReviewJobRepository.PoolLoad> load, long free) {
-        if (load.isEmpty() || load.getFirst().getJobId() == null) return null;
-        if (free <= 0) return ReviewHoldReason.FULL;
+    private @Nullable ReviewHoldReason refusal(long poolId, PoolState state) {
+        if (state.free() <= 0) return ReviewHoldReason.FULL;
+        if (state.running() == 0) return null;
         if (pools.congested(poolId)) return ReviewHoldReason.CONGESTED;
-        Instant startAllowedBy = Instant.now().minus(pools.admissionSpacing());
-        for (var measurement : load) {
-            Instant started = measurement.getStartedAt();
-            if (started != null && !started.isBefore(startAllowedBy)) return ReviewHoldReason.SPACING;
-        }
+        Instant newestStart = state.newestStart();
+        if (newestStart != null && !newestStart.isBefore(Instant.now().minus(pools.admissionSpacing())))
+            return ReviewHoldReason.SPACING;
         return null;
-    }
-
-    private static int remaining(int practices, int ended) {
-        return Math.max(0, practices - ended);
-    }
-
-    private static int originalWidth(ReviewJob job) {
-        return Math.max(1, job.getInput().assignments().size());
-    }
-
-    private static List<UUID> runningIds(List<ReviewJobRepository.PoolLoad> load) {
-        return load.stream()
-                .map(ReviewJobRepository.PoolLoad::getJobId)
-                .filter(Objects::nonNull)
-                .toList();
-    }
-
-    private static long reserved(List<ReviewJobRepository.PoolLoad> load, Map<UUID, Integer> ended) {
-        long slots = 0;
-        for (var measurement : load) {
-            UUID id = measurement.getJobId();
-            if (id == null) continue;
-            int open = remaining(measurement.getPractices(), ended.getOrDefault(id, 0));
-            Integer limit = measurement.getSessionLimit();
-            slots += limit == null ? open : Math.min(open, limit);
-        }
-        return slots;
-    }
-
-    /**
-     * The calls that measurements may hold in the pool now: its learned limit, capped by its maximum, less the calls kept
-     * for interactive work. A pool that is gone holds nothing back: the claim refuses the review with its own reason.
-     */
-    private int room(List<ReviewJobRepository.PoolLoad> load) {
-        if (load.isEmpty()) return Integer.MAX_VALUE;
-        var pool = load.getFirst();
-        return pools.measurementRoom(pool.getLearnedLimit(), pool.getMaxConcurrentCalls());
-    }
-
-    static int sessionLimit(int practices, long free) {
-        return (int) Math.max(1, Math.min(practices, free));
     }
 
     private AtomicLong heldGauge(Held key) {

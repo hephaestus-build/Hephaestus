@@ -46,24 +46,22 @@ class PracticePiAdapterTest extends BaseUnitTest {
 
     private PracticeAgentRequest proxyRequest() {
         return new PracticeAgentRequest(
-                "azure-openai-responses", "gpt-5.4-mini", null, null, null, "job-token-123", 600, false, 3);
+                "azure-openai-responses", "gpt-5.4-mini", null, null, null, "job-token-123", 600, false);
     }
 
     @Test
     void shouldSendNoProviderForPrograms() {
-        var spec = adapter.buildSandboxSpec(
-                new PracticeAgentRequest(null, null, null, null, null, "token", 600, false, 0));
+        var spec =
+                adapter.buildSandboxSpec(new PracticeAgentRequest(null, null, null, null, null, "token", 600, false));
         assertThat(spec.inputFiles())
                 .doesNotContainKeys(
                         SandboxLayout.PROVIDER_CONFIG_FILENAME, SandboxLayout.PI_AGENT_PREFIX + "settings.json");
     }
 
     @ParameterizedTest
-    @CsvSource({",model,0", "protocol,,0", ",,1", "protocol,model,0"})
-    void shouldRejectAnIncompleteModelOrWrongSessionLimit(
-            @Nullable String protocol, @Nullable String model, int limit) {
-        assertThatThrownBy(
-                        () -> new PracticeAgentRequest(protocol, model, null, null, null, "token", 600, false, limit))
+    @CsvSource({",model", "protocol,"})
+    void shouldRejectAnIncompleteModel(@Nullable String protocol, @Nullable String model) {
+        assertThatThrownBy(() -> new PracticeAgentRequest(protocol, model, null, null, null, "token", 600, false))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -99,8 +97,7 @@ class PracticePiAdapterTest extends BaseUnitTest {
                 null,
                 "job-token-123",
                 PiRuntimeFactory.MIN_TIMEOUT_SECONDS,
-                false,
-                1);
+                false);
 
         assertThat(Long.parseLong(
                         adapter.buildSandboxSpec(request).environment().get("AGENT_BUDGET_MS")))
@@ -112,7 +109,7 @@ class PracticePiAdapterTest extends BaseUnitTest {
     void shouldGiveTheRunnerTheWholeTimeoutLessTheShutdownBufferWhenBuildingTheSpec(
             int timeoutSeconds, long expectedBudgetMs) {
         PracticeAgentRequest request = new PracticeAgentRequest(
-                "openai-completions", "m", null, null, null, "job-token-123", timeoutSeconds, false, 1);
+                "openai-completions", "m", null, null, null, "job-token-123", timeoutSeconds, false);
 
         long budgetMs =
                 Long.parseLong(adapter.buildSandboxSpec(request).environment().get("AGENT_BUDGET_MS"));
@@ -141,8 +138,7 @@ class PracticePiAdapterTest extends BaseUnitTest {
                 ReasoningEffort.MEDIUM,
                 "job-token-123",
                 600,
-                false,
-                1);
+                false);
 
         var spec = adapter.buildSandboxSpec(request);
 
