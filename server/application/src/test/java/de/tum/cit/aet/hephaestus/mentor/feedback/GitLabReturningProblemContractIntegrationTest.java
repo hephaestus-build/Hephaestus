@@ -257,7 +257,7 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
                                         .isTrue());
                     });
 
-            writeFeedback(review);
+            assertThat(writeFeedback(review).said()).isEmpty();
             seal(review);
             var third = FeedbackIds.onWork(work.workspaceId(), review.reviewId(), work.developerId());
             assertThat(feedback.findByIdAndWorkspaceId(third, work.workspaceId()))
@@ -637,7 +637,7 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
         admission.seal(identity, new SealResultsRequestDTO(3, review.reviewId(), identity.jobId(), identity.attempt()));
     }
 
-    private void writeFeedback(Claimed review) {
+    private AfterReview.Reader writeFeedback(Claimed review) {
         var identity = review.identity().feedback();
         var reader = feedbackWriter.readers(identity, () -> {}).stream()
                 .filter(next -> next.place() == AfterReview.Place.WORK)
@@ -654,6 +654,7 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
                 (id, value) -> reader.id().equals(id) && answer.equals(value),
                 id -> null,
                 () -> {});
+        return reader;
     }
 
     private void silence(boolean engaged) {

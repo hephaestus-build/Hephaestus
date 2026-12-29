@@ -54,7 +54,10 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 class WorkflowFeedbackReadersTest extends BaseUnitTest {
     private static final Instant NOW = Instant.parse("2026-12-29T00:00:00Z");
@@ -108,11 +111,20 @@ class WorkflowFeedbackReadersTest extends BaseUnitTest {
                         previous(
                                 FeedbackDestination.ON_WORK,
                                 "Earlier public text",
-                                job.getInput().itemId()),
+                                job.getInput().itemId(),
+                                null),
+                        previous(
+                                FeedbackDestination.ON_WORK,
+                                "Earlier advice for a resolved problem",
+                                job.getInput().itemId(),
+                                new JsonMapper().readTree("""
+                                        {"closedPractices":["clear-names"]}
+                                        """)),
                         previous(
                                 FeedbackDestination.PRACTICE_PAGE,
                                 "Earlier private text",
-                                job.getInput().itemId())));
+                                job.getInput().itemId(),
+                                null)));
 
         var readers = new WorkflowFeedbackReaders(
                 assignments,
@@ -194,7 +206,8 @@ class WorkflowFeedbackReadersTest extends BaseUnitTest {
                 UUID.randomUUID(), candidate, List.of(new AdmittedProblemSnapshot(UUID.randomUUID(), problem)));
     }
 
-    private static FeedbackHistoryEntry previous(FeedbackDestination destination, String words, long item) {
+    private static FeedbackHistoryEntry previous(
+            FeedbackDestination destination, String words, long item, @Nullable JsonNode publicHistory) {
         var delivered = NOW.minusSeconds(30);
         return new FeedbackHistoryEntry(
                 UUID.randomUUID(),
@@ -216,7 +229,7 @@ class WorkflowFeedbackReadersTest extends BaseUnitTest {
                 List.of(),
                 null,
                 true,
-                null,
+                publicHistory,
                 true,
                 true,
                 null);

@@ -186,6 +186,7 @@ class WorkflowFeedbackReaders {
                         && entry.body() != null
                         && entry.copiesRecorded()
                         && entry.copyAuthorityComplete()
+                        && (place != AfterReview.Place.WORK || !coversClosedAdvice(entry, slugs))
                         && entry.practiceSlugs().stream().anyMatch(slugs::contains))
                 .toList();
         var said = earlier.stream()
@@ -214,6 +215,17 @@ class WorkflowFeedbackReaders {
                 .map(AdmittedResultSnapshot::id)
                 .collect(Collectors.toUnmodifiableSet());
         return new Entry(person, reader, rows, lineNotes, earlier, context);
+    }
+
+    private static boolean coversClosedAdvice(FeedbackHistoryEntry entry, Set<String> slugs) {
+        // The text has no per-practice spans to remove.
+        var publicHistory = entry.publicHistory();
+        return publicHistory != null
+                && publicHistory
+                        .path("closedPractices")
+                        .valueStream()
+                        .map(practice -> practice.asString(""))
+                        .anyMatch(slugs::contains);
     }
 
     private List<FeedbackHistoryEntry> earlier(
