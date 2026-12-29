@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.operations.productfeedback.adapter;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.agentruns.spi.PersonalSources;
+import de.tum.cit.aet.hephaestus.agentruns.contract.ReportDrafts;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Map;
 import java.util.Objects;
@@ -14,17 +13,15 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-public class ReportPersonalSources implements PersonalSources.Instance {
+public class ReportPersonalSources implements ReportDrafts {
     private final NamedParameterJdbcTemplate jdbc;
 
     @Override
-    public Found of(PersonScope person) {
-        var account = person.accountId();
-        if (account == null) return new Found(Set.of(), Set.of());
+    public Set<UUID> draftIds(long accountId) {
         var drafts = jdbc.query(
                 "SELECT id FROM product_feedback WHERE account_id=:account",
-                Map.of("account", account),
-                (row, n) -> new CallSource(Objects.requireNonNull(row.getObject(1, UUID.class)), null));
-        return new Found(Set.of(), Set.copyOf(drafts));
+                Map.of("account", accountId),
+                (row, n) -> Objects.requireNonNull(row.getObject(1, UUID.class)));
+        return Set.copyOf(drafts);
     }
 }

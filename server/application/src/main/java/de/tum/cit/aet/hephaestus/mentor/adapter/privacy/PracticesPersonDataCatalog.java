@@ -14,7 +14,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonFeedbackAnswerRedaction;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
-import de.tum.cit.aet.hephaestus.agentruns.spi.PersonalSources;
+import de.tum.cit.aet.hephaestus.agentruns.contract.PersonalConversations;
 import de.tum.cit.aet.hephaestus.mentor.adapter.CopiedIdentityMatch;
 import de.tum.cit.aet.hephaestus.mentor.export.MentorAccountErasure;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyCleanupCustody;
@@ -94,7 +94,7 @@ import tools.jackson.databind.ObjectMapper;
 public class PracticesPersonDataCatalog
         implements PersonDataCatalog.MentorStores,
                 PersonConversationCopySource,
-                PersonalSources.Mentor,
+                PersonalConversations,
                 MentorAccountErasure {
     private static final String THREAD_RESOLUTION_COLUMNS =
             "id,workspace_id,item_id,thread_ref,copy_id,resolved,state,generation,actor,provider,reopens,"
@@ -270,10 +270,8 @@ public class PracticesPersonDataCatalog
     private final OwnerScope owners;
 
     @Override
-    public Found of(PersonScope person) {
-        var account = person.accountId();
-        if (account == null) return new Found(Set.of(), Set.of());
-        var parameters = Map.of("account", account);
+    public Found of(long accountId) {
+        var parameters = Map.of("account", accountId);
         var reviews = jdbc.query(
                 "SELECT DISTINCT review_id FROM feedback WHERE person_account_id=:account",
                 parameters,
@@ -285,7 +283,7 @@ public class PracticesPersonDataCatalog
             WHERE c.account_id=:account
             """,
                 parameters,
-                (row, n) -> new CallSource(Objects.requireNonNull(row.getObject(1, UUID.class)), row.getLong(2)));
+                (row, n) -> new Turn(Objects.requireNonNull(row.getObject(1, UUID.class)), row.getLong(2)));
         return new Found(Set.copyOf(reviews), Set.copyOf(turns));
     }
 

@@ -6,8 +6,9 @@ import static org.mockito.Mockito.mock;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SourceItems.Match;
+import de.tum.cit.aet.hephaestus.agentruns.contract.PersonalConversations;
+import de.tum.cit.aet.hephaestus.agentruns.contract.ReportDrafts;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
-import de.tum.cit.aet.hephaestus.agentruns.spi.PersonalSources;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ReviewJobCancellation;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ReviewJobSettlement;
 import de.tum.cit.aet.hephaestus.reviews.adapter.ReviewPersonalSources;
@@ -33,10 +34,10 @@ class AgentJobSourceIntegrationTest extends BaseIntegrationTest {
     ObjectMapper mapper;
 
     @Autowired
-    PersonalSources.Mentor mentor;
+    PersonalConversations mentor;
 
     @Autowired
-    PersonalSources.Instance instance;
+    ReportDrafts instance;
 
     @Test
     void shouldMatchTheScanMemberOnlyAsADirectSourceInTheSameWorkspace() {

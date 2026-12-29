@@ -22,6 +22,7 @@
             "accounts::person-data",
             "agentruns",
             "agentruns::catalog",
+            "agentruns::contract",
             "agentruns::gateway",
             "agentruns::history",
             "agentruns::proxy",

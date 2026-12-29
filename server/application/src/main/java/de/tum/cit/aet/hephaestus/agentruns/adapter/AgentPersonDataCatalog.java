@@ -8,10 +8,11 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.StillMatchingJdbcPersonDataStore;
+import de.tum.cit.aet.hephaestus.agentruns.contract.PersonalConversations;
+import de.tum.cit.aet.hephaestus.agentruns.contract.PersonalReviews;
+import de.tum.cit.aet.hephaestus.agentruns.contract.ReportDrafts;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.spi.JobEvidence;
-import de.tum.cit.aet.hephaestus.agentruns.spi.PersonalSources;
-import de.tum.cit.aet.hephaestus.agentruns.spi.PersonalSources.CallSource;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ReviewJobCancellation;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ReviewJobSettlement;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -57,17 +58,20 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
     private final ReviewJobCancellation cancellation;
     private final ReviewJobSettlement settlement;
     private final AgentRuns agentRuns;
-    private final PersonalSources.Reviews reviews;
-    private final PersonalSources.Mentor mentor;
-    private final PersonalSources.Instance instance;
+    private final PersonalReviews reviews;
+    private final PersonalConversations conversations;
+    private final ReportDrafts reports;
 
     private Map<String, Object> jobParameters(PersonScope person) {
-        return jobParameters(person, mentor.of(person));
+        var account = person.accountId();
+        return jobParameters(
+                person, account == null ? Set.of() : conversations.of(account).reviewIds());
     }
 
-    private Map<String, Object> jobParameters(PersonScope person, PersonalSources.Found feedback) {
-        var ids = new HashSet<>(reviews.of(person).reviews());
-        ids.addAll(feedback.reviews());
+    private Map<String, Object> jobParameters(PersonScope person, Set<UUID> feedbackReviews) {
+        var ids = new HashSet<>(reviews.reviewIds(
+                person.accountId(), person.scmArtifactIds(), person.conversationIds(), person.outlineDocumentIds()));
+        ids.addAll(feedbackReviews);
         return Map.of(
                 "reviews",
                 new SqlArrayValue("uuid", ids.toArray()),
@@ -333,22 +337,29 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
 
         @Override
         public PersonDataSelection select(PersonScope scope) {
-            var feedback = mentor.of(scope);
-            var calls = new ArrayList<>(feedback.calls());
-            calls.addAll(instance.of(scope).calls());
-            var parameters = new HashMap<>(jobParameters(scope, feedback));
+            Long account = scope.accountId();
+            var feedback =
+                    account == null ? new PersonalConversations.Found(Set.of(), Set.of()) : conversations.of(account);
+            var drafts = account == null ? Set.<UUID>of() : reports.draftIds(account);
+            var turns = List.copyOf(feedback.turns());
+            var parameters = new HashMap<>(jobParameters(scope, feedback.reviewIds()));
+            parameters.put("drafts", new SqlArrayValue("uuid", drafts.toArray()));
             parameters.put(
-                    "sources",
+                    "turns",
                     new SqlArrayValue(
-                            "uuid", calls.stream().map(CallSource::source).toArray()));
+                            "uuid",
+                            turns.stream().map(PersonalConversations.Turn::id).toArray()));
             parameters.put(
                     "workspaces",
                     new SqlArrayValue(
                             "bigint",
-                            calls.stream().map(CallSource::workspaceId).toArray()));
+                            turns.stream()
+                                    .map(PersonalConversations.Turn::workspaceId)
+                                    .toArray()));
             var sources = new PersonDataSelection(jdbc.query(
                     "WITH jobs AS (" + SELECTED_JOBS + "), "
-                            + "sources(source_id,workspace_id) AS (SELECT * FROM unnest(:sources,:workspaces)) "
+                            + "sources(source_id,workspace_id) AS (SELECT * FROM unnest(:turns,:workspaces)"
+                            + " UNION ALL SELECT unnest(:drafts), NULL::bigint) "
                             + "SELECT s.source_id::text, s.workspace_id::text FROM ("
                             + "SELECT t.source_id, t.workspace_id FROM llm_usage_event t WHERE " + predicate
                             + " UNION SELECT * FROM sources) s ORDER BY 1, 2",
@@ -361,7 +372,6 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
                                         ? Map.of("source_id", source)
                                         : Map.of("source_id", source, "workspace_id", workspace));
                     }));
-            Long account = scope.accountId();
             if (account == null) return sources;
             // A personal call is selected on its own, by its id: its source is the attempt, which only this row names.
             // The source-keyed export and erasure skip personal rows, so a report or turn that shares an attempt's

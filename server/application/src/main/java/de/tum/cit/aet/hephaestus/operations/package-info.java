@@ -9,7 +9,7 @@
             "accounts::current-account",
             "accounts::identity",
             "accounts::person-data",
-            "agentruns::spi",
+            "agentruns::contract",
             "aimodels::draft-calls",
             "aimodels::drafts",
             "connections::github",

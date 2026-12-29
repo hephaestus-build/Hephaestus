@@ -1,14 +1,15 @@
 package de.tum.cit.aet.hephaestus.reviews.adapter;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SourceItems;
-import de.tum.cit.aet.hephaestus.agentruns.spi.PersonalSources;
+import de.tum.cit.aet.hephaestus.agentruns.contract.PersonalReviews;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Component;
@@ -16,13 +17,17 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-public class ReviewPersonalSources implements PersonalSources.Reviews {
+public class ReviewPersonalSources implements PersonalReviews {
     private final NamedParameterJdbcTemplate jdbc;
     private final SourceItems sources;
 
     @Override
-    public Found of(PersonScope person) {
-        var items = sources.find(person.scmArtifactIds(), person.conversationIds(), person.outlineDocumentIds());
+    public Set<UUID> reviewIds(
+            @Nullable Long accountId,
+            List<Long> scmArtifactIds,
+            List<Long> conversationIds,
+            List<Long> outlineDocumentIds) {
+        var items = sources.find(scmArtifactIds, conversationIds, outlineDocumentIds);
         var reviews = jdbc.query(
                 """
             WITH matches AS (
@@ -38,7 +43,7 @@ public class ReviewPersonalSources implements PersonalSources.Reviews {
                 ON (m.workspace_id,m.item_id)=(a.workspace_id,a.item_id) WHERE m.direct
             """,
                 Map.of(
-                        "account", Objects.requireNonNullElse(person.accountId(), -1L),
+                        "account", Objects.requireNonNullElse(accountId, -1L),
                         "workspaces",
                                 new SqlArrayValue(
                                         "bigint",
@@ -58,6 +63,6 @@ public class ReviewPersonalSources implements PersonalSources.Reviews {
                                                 .map(SourceItems.Match::direct)
                                                 .toArray())),
                 (row, n) -> Objects.requireNonNull(row.getObject(1, UUID.class)));
-        return new Found(Set.copyOf(reviews), Set.of());
+        return Set.copyOf(reviews);
     }
 }

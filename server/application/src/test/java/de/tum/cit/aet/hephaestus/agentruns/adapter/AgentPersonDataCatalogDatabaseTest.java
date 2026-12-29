@@ -75,12 +75,10 @@ class AgentPersonDataCatalogDatabaseTest {
                 .filter(store -> store.store().equals("review_job"))
                 .findFirst()
                 .orElseThrow();
-        var parent = "00000000-0000-0000-0000-000000992111";
         var child = "00000000-0000-0000-0000-000000992112";
         var person = new PersonScope(null, List.of(), List.of(), List.of(), List.of(), ids);
         assertThat(jobs.select(person).rows())
-                .extracting(row -> row.columns().get("id"))
-                .contains(parent, child);
+                .containsExactlyInAnyOrderElementsOf(jobKeys(111, 112, 113, 601, 602, 603, 604, 605, 606, 621));
         assertThat(jobs.select(new PersonScope(null, List.of(), List.of(), ids, ids, List.of()))
                         .rows())
                 .isEmpty();
@@ -323,23 +321,29 @@ class AgentPersonDataCatalogDatabaseTest {
         UUID waiting = turn(plain, conversation);
         UUID personal = UUID.randomUUID();
         UUID otherCall = UUID.randomUUID();
+        UUID copiedJob = UUID.fromString("00000000-0000-0000-0000-000000992112");
         plain.update("""
             INSERT INTO llm_usage_event(id,workspace_id,job_type,source_type,source_id,model_kind,
                 call_state,payer_account_id,occurred_at,started_at)
             VALUES (gen_random_uuid(),NULL,'REPORT_DRAFT','PRODUCT_FEEDBACK_DRAFT',?,'CHAT','SETTLED',NULL,now(),now()),
                    (gen_random_uuid(),NULL,'REPORT_DRAFT','PRODUCT_FEEDBACK_DRAFT',?,'CHAT','SETTLED',NULL,now(),now()),
                    (gen_random_uuid(),992101,'CONVERSATION_TURN','CONVERSATION_TURN',?,'CHAT','ENDED',NULL,now(),now()),
+                   (gen_random_uuid(),992101,'PRACTICE_REVIEW','REVIEW_JOB',?,'CHAT','ENDED',NULL,now(),now()),
                    (?,NULL,'PERSONAL_CONVERSATION','PERSONAL_CONVERSATION',gen_random_uuid(),'CHAT','ENDED',992106,now(),now()),
                    (?,NULL,'PERSONAL_CONVERSATION','PERSONAL_CONVERSATION',?,'CHAT','ENDED',992107,now(),now())
-            """, settled, other, turn, personal, otherCall, report);
+            """, settled, other, turn, copiedJob, personal, otherCall, report);
         var ledger = catalog.contributors().stream()
                 .filter(store -> store.store().equals("llm_usage_event"))
                 .findFirst()
                 .orElseThrow();
+        var withoutAccount = new PersonScope(null, List.of(), List.of(), List.of(), List.of(), person.scmArtifactIds());
+        var copiedSource = Map.of("source_id", copiedJob.toString(), "workspace_id", "992101");
+        assertThat(ledger.select(withoutAccount).rows()).containsExactly(new PersonDataSelection.RowKey(copiedSource));
         var preview = ledger.select(person);
         assertThat(preview.rows())
                 .extracting(PersonDataSelection.RowKey::columns)
                 .containsExactlyInAnyOrder(
+                        copiedSource,
                         Map.of("source_id", report.toString()),
                         Map.of("source_id", settled.toString()),
                         Map.of("source_id", unused.toString()),
@@ -364,10 +368,11 @@ class AgentPersonDataCatalogDatabaseTest {
             assertThat(row.path("calls").get(0).path("id").asString()).isEqualTo(call.toString());
         });
         assertThat(ledger.select(person)).isEqualTo(preview);
-        assertThat(ledger.erase(preview, person)).isEqualTo(6);
+        assertThat(ledger.erase(preview, person)).isEqualTo(7);
         assertThat(plain.queryForList(
-                        "SELECT source_id FROM llm_usage_event WHERE source_id IN (?,?,?,?)",
+                        "SELECT source_id FROM llm_usage_event WHERE source_id IN (?,?,?,?,?)",
                         UUID.class,
+                        copiedJob,
                         turn,
                         settled,
                         report,
