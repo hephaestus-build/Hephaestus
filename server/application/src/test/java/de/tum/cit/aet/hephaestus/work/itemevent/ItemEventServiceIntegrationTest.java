@@ -245,14 +245,17 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldPassAFullPageOfNamedEventsAndKeepTheCutoffAndDeletionLimit() throws Exception {
-        var cutoff = Instant.parse("1900-01-01T00:00:00Z");
+        var cutoff = Instant.parse("1860-01-01T00:00:00Z");
         var first = input();
         var second = input();
         var named = oldEvent(first, cutoff.minusSeconds(4));
         var alsoNamed = oldEvent(second, cutoff.minusSeconds(4));
         review(first, named);
         review(second, alsoNamed);
-        var unused = oldEvent(first, cutoff.minusSeconds(3));
+        var thirdNamed = oldEvent(first, cutoff.minusSeconds(3));
+        review(first, thirdNamed);
+        // The tied events straddle pages two and three in either UUID order. Only one deletion remains on page three.
+        var unused = oldEvent(first, cutoff.minusSeconds(2));
         var other = oldEvent(second, cutoff.minusSeconds(2));
         var later = oldEvent(first, cutoff.minusSeconds(1));
         var boundary = oldEvent(second, cutoff);
@@ -272,6 +275,7 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
 
         assertThat(service.find(first.workspaceId(), named)).isPresent();
         assertThat(service.find(second.workspaceId(), alsoNamed)).isPresent();
+        assertThat(service.find(first.workspaceId(), thirdNamed)).isPresent();
         assertThat(service.find(first.workspaceId(), unused)).isEmpty();
         assertThat(service.find(second.workspaceId(), other)).isEmpty();
         assertThat(service.find(first.workspaceId(), later)).isPresent();

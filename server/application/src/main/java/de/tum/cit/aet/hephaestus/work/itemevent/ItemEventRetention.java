@@ -18,6 +18,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class ItemEventRetention {
+    // Each event ID binds a parameter in the reference, lock and delete queries.
+    private static final int MAX_PAGE_SIZE = 1_000;
+
     private final ItemEventRepository events;
     private final ReferencedEvents references;
     private final ItemEventTiming timing;
@@ -41,9 +44,10 @@ class ItemEventRetention {
     private record Page(@Nullable RetentionCandidate last, int deleted) {}
 
     private Page deletePage(Instant before, int limit, Page previous) {
+        int pageSize = Math.min(limit, MAX_PAGE_SIZE);
         var last = previous.last();
         var rows = events.expiredPage(
-                before, last == null ? null : last.getOccurredAt(), last == null ? null : last.getId(), limit);
+                before, last == null ? null : last.getOccurredAt(), last == null ? null : last.getId(), pageSize);
         var byWorkspace = rows.stream()
                 .collect(Collectors.groupingBy(
                         RetentionCandidate::getWorkspaceId,
@@ -70,6 +74,6 @@ class ItemEventRetention {
                         Collectors.mapping(RetentionCandidate::getId, Collectors.toList())));
         int deleted = previous.deleted();
         for (var entry : expired.entrySet()) deleted += events.deleteExpired(entry.getKey(), before, entry.getValue());
-        return new Page(rows.size() == limit ? rows.getLast() : null, deleted);
+        return new Page(rows.size() == pageSize ? rows.getLast() : null, deleted);
     }
 }
