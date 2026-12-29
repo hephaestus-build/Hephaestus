@@ -98,21 +98,24 @@ public class ReviewSummaryController {
             WorkspaceContext workspaceContext,
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "25") @Min(1) @Max(100) int size,
-            @Valid @ParameterObject ReviewFilterParams filter) {
+            @Valid @ParameterObject ReviewFilterParams filter,
+            @RequestParam(defaultValue = "false") boolean liveOnly) {
         // The native query orders the rows; the sort here keeps the page's sort metadata truthful.
         Sort.Direction direction = filter.sort() == ReviewListSort.OLDEST ? Sort.Direction.ASC : Sort.Direction.DESC;
         PageRequest pageable = PageRequest.of(page, size, Sort.by(direction, "createdAt", "id"));
         return ResponseEntity.ok(
-                OffsetPageDTO.from(queryService.list(workspaceContext.id(), filter.validated(), pageable)));
+                OffsetPageDTO.from(queryService.list(workspaceContext.id(), filter.validated(), liveOnly, pageable)));
     }
 
     @GetMapping("/tab-counts")
     @Operation(operationId = "getReviewTabCounts", summary = "Count the rows in each Practice reviews tab")
     public ReviewTabCountsDTO tabCounts(
-            WorkspaceContext ws, @Valid @ParameterObject ReviewTabCountFilterParams filter) {
+            WorkspaceContext ws,
+            @Valid @ParameterObject ReviewTabCountFilterParams filter,
+            @RequestParam(defaultValue = "false") boolean liveOnly) {
         var problems = filter.problems();
         return new ReviewTabCountsDTO(
-                queryService.count(ws.id(), filter.reviews()),
+                queryService.count(ws.id(), filter.reviews(), liveOnly),
                 results.countResults(ws.id(), filter.results()),
                 results.countProblems(ws.id(), problems.toResultFilter(), problems.toProblemFilter()),
                 feedback.count(ws.id(), filter.feedback()));

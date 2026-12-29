@@ -63,6 +63,20 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
             nativeQuery = true)
     List<Holder> holders(long workspaceId, Collection<UUID> ids);
 
+    /** A person appears once, even when several practices check the same role. */
+    @Query(value = "SELECT DISTINCT p.review_id AS reviewId,a.account_id AS person " + PEOPLE + """
+        JOIN review_item m ON m.workspace_id=p.workspace_id AND m.review_id=p.review_id AND m.practice_id=p.practice_id
+        WHERE p.workspace_id=:workspaceId AND p.review_id IN (:ids) AND m.state<>'WITHHELD'
+        ORDER BY p.review_id,person
+        """, nativeQuery = true)
+    List<Subject> subjects(long workspaceId, Collection<UUID> ids);
+
+    interface Subject {
+        UUID getReviewId();
+
+        long getPerson();
+    }
+
     @Query(value = "SELECT DISTINCT a.account_id " + PEOPLE + """
         JOIN review_item m ON m.workspace_id=p.workspace_id AND m.review_id=p.review_id AND m.practice_id=p.practice_id
         WHERE p.workspace_id=:workspaceId AND p.review_id=:reviewId

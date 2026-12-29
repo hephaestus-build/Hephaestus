@@ -266,6 +266,10 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
 
         assertThat(overviewReviews(body(aroundIt))).isEqualTo(5);
         assertThat(overviewReviews(body(dayBefore))).isZero();
+        var hours = body(aroundIt + "&bucket=HOUR").get("buckets");
+        assertThat(hours.get(0).get("reviews").asInt()).isOne();
+        assertThat(hours.get(0).get("results").asInt()).isZero();
+        assertThat(hours.get(10).get("reviews").asInt()).isZero();
     }
 
     /** R17: the timing of the reviews leaves out a hidden review, whose durations are exact timings. */
@@ -320,13 +324,17 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
     void shouldCountAHiddenReviewsWaitButGiveItNoPlaceInTheQueue() {
         var queued = data.queuedReviewOfOnePerson(board(), developer);
         new BoardReviewRows(jdbc).asBoardReview(queued.getId());
-        var twin = data.queuedReviewOfOnePerson(scm, developer);
+        var twin = data.queuedReviewOfOnePerson(data.onOtherWork(scm, new ItemKind("chat.thread"), 10L), developer);
         waitSince(queued.getId(), HIDDEN_AT);
         waitSince(twin.getId(), LATER_AT);
 
         var outside = body("/practices/reviews/queue");
         assertThat(headReviews(outside)).contains(twin.getId()).doesNotContain(queued.getId());
         assertThat(time(byReview(outside.get("head"), twin.getId()), "since")).isEqualTo(LATER_AT);
+        assertThat(body("/practices/reviews?queueState=WAITING")
+                        .get("totalElements")
+                        .asLong())
+                .isEqualTo(2);
         assertThat(time(outside, "oldestWaitingSince")).isEqualTo(LATER_AT);
         assertThat(outside.get("waiting").asLong()).isEqualTo(2);
     }
@@ -347,6 +355,15 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
         assertThat(stall.get("evidence").get("waiting").asLong()).isOne();
         assertThat(stall.get("evidence").get("oldestWaitSeconds").isNull()).isTrue();
         assertThat(outside.toString()).doesNotContain(queued.getId().toString(), "reviewId", "item", "person");
+
+        // A board review finished in the earlier of the two hours. Only the verdict may change.
+        jdbc.sql("UPDATE review SET completed_at = :at WHERE workspace_id = :ws AND id = :id")
+                .param("at", Timestamp.from(Instant.now().minus(90, ChronoUnit.MINUTES)))
+                .param("ws", ws)
+                .param("id", ofBoard.getReviewId())
+                .update();
+        assertThat(call("get_review_health", Map.of()).toString())
+                .doesNotContain("QUEUE_STALLED", ofBoard.getReviewId().toString());
     }
 
     private static JsonNode stall(JsonNode health) {

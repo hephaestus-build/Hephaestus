@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import de.tum.cit.aet.hephaestus.platform.counts.SmallCounts;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
@@ -35,25 +34,11 @@ public record ReviewTimingDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewTimingStageDTO read,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long waitingLong,
 
-        @Schema(
-                requiredMode = Schema.RequiredMode.REQUIRED,
-                nullable = true,
-                description = "Null when the total or a part counts 1 to " + (SmallCounts.MINIMUM - 1)
-                        + " reviews, or when a merge count contains a timing cohort with a withheld remainder")
-        @Nullable
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) @Nullable
         Long finishedAfterMerge,
 
-        @Schema(
-                requiredMode = Schema.RequiredMode.REQUIRED,
-                nullable = true,
-                description = "Null when the total or a part counts 1 to " + (SmallCounts.MINIMUM - 1)
-                        + " reviews, or when a merge count contains a timing cohort with a withheld remainder")
-        @Nullable
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) @Nullable
         Long finishedAfterMergeStartedByMerge,
 
-        @Schema(
-                requiredMode = Schema.RequiredMode.REQUIRED,
-                nullable = true,
-                description = "Null when the feedback comes from 1 to " + (SmallCounts.MINIMUM - 1) + " reviews")
-        @Nullable
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) @Nullable
         Long feedbackWithheldAsMerged) {}

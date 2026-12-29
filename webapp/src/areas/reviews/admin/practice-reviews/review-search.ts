@@ -19,7 +19,12 @@ import { REVIEW_FEEDBACK_DESTINATION_DEFS } from "@/components/practice-vocabula
 import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
 import { REVIEW_STATUS_DEFS } from "@/components/practice-vocabulary/review-status-defs";
 import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
-import { dayAfterInstant, dayStartInstant, fromDayParam } from "@/lib/date-range-search";
+import {
+	dayAfterInstant,
+	dayStartInstant,
+	fromDayParam,
+	utcDayWindow,
+} from "@/lib/date-range-search";
 import { ITEM_KIND_VALUES } from "@/lib/item-kinds";
 import { multiValue, narrowToEnum, nonEmpty } from "@/lib/search-params";
 import { hasText } from "@/lib/text";
@@ -98,6 +103,8 @@ const scope = {
 	selected: z.literal(true).optional().catch(undefined),
 	from: day,
 	to: day,
+	liveOnly: z.literal(true).optional().catch(undefined),
+	utcDates: z.literal(true).optional().catch(undefined),
 	groupSlug: multiValue,
 	practiceSlug: multiValue,
 	// The time order every list shares. The results list widens it with an ordering of its own.
@@ -207,7 +214,7 @@ export function onePracticeQuery(search: {
 
 export function scopeQuery(search: Partial<ScopeSource>) {
 	return {
-		...dateWindowQuery(search),
+		...(search.utcDates === true ? utcDayWindow(search) : dateWindowQuery(search)),
 		reviewId: search.reviewId,
 		practiceSlug: onePracticeQuery(search),
 		groupSlug: oneValue(search.groupSlug),
@@ -217,6 +224,7 @@ export function scopeQuery(search: Partial<ScopeSource>) {
 export function reviewTabCountsQuery(search: ReviewScope) {
 	return {
 		...scopeQuery(search),
+		...(search.liveOnly ? { liveOnly: true } : {}),
 		itemId: search.itemId,
 		itemKind: search.itemKind,
 		resultId: search.resultId,
@@ -233,7 +241,9 @@ export function reviewsQuery(
 		status: nonEmpty(search.status ?? []),
 		kind: search.kind,
 		queueState: search.queueState,
+		...(search.liveOnly ? { liveOnly: true } : {}),
 		itemId: search.itemId,
+		itemKind: search.itemKind,
 		sort: search.order,
 	};
 }

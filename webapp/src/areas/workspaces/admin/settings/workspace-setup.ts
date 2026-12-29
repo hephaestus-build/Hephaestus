@@ -55,7 +55,10 @@ export type PracticesFact = Unknown | { status: "known"; chosen: number };
 /** Whether a review model serves members, from `reviewModelServes`. */
 export type ReviewModelFact = Unknown | { status: "known"; serves: boolean };
 
-export type FeedbackModeFact = Unknown | ({ status: "known" } & FeedbackModeRollup);
+export type FeedbackModeFact =
+	| Unknown
+	| { status: "results-only" }
+	| ({ status: "known" } & FeedbackModeRollup);
 
 export type FirstReviewFact = Unknown | { status: "none" } | { status: "done" };
 
@@ -156,7 +159,7 @@ function practiceReviewsRow(fact: PracticeReviewsFact): WorkspaceSetupRow {
 		);
 	}
 	return fact.onRequest
-		? row("practiceReviews", title, "incomplete", "Reviews start only on request.")
+		? row("practiceReviews", title, "done", "Reviews start only on request.")
 		: row(
 				"practiceReviews",
 				title,
@@ -199,6 +202,9 @@ function feedbackModeRow(fact: FeedbackModeFact): WorkspaceSetupRow {
 	const title = "Feedback mode";
 	if (fact.status === "unknown") {
 		return row("feedbackMode", title, "unknown", UNKNOWN_SUMMARY);
+	}
+	if (fact.status === "results-only") {
+		return row("feedbackMode", title, "done", "Reviews record results for the selected practices.");
 	}
 	// Set up means an admin chose a default mode, with the work copy on or off. With no choice, nothing is
 	// posted on the work.

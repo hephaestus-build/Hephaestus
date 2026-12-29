@@ -12,6 +12,7 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import type { Workspace } from "@/api/types.gen";
 import {
+	type FeedbackModeFact,
 	type FirstReviewFact,
 	type PracticeReviewsFact,
 	type RepositoriesFact,
@@ -22,6 +23,7 @@ import {
 } from "@/areas/workspaces/admin/settings/workspace-setup";
 import type { WorkspaceSetupSummaryState } from "@/areas/workspaces/admin/settings/WorkspaceSetupSummary";
 import { reviewModelServes } from "@/components/practice-vocabulary/review-readiness";
+import { supportsPracticeFeedback } from "@/lib/item-kinds";
 import { combineReadFailures } from "@/lib/panel-state";
 
 /** A read that is in, or failed: either way its row can say something. A read never enabled is pending. */
@@ -59,10 +61,7 @@ function practiceReviewsFact(workspace: Workspace | undefined): PracticeReviewsF
 }
 
 /**
- * The facts of the setup summary, composed from the reads the admin pages already make. A read that
- * fails leaves its row unknown, never ready. For the admin Settings page only: a page that members
- * also open must not make admin reads, since one refused for a missing passkey confirmation sends
- * the reader away to confirm it.
+ * The admin setup facts come from the existing admin reads. A read failure leaves its row unknown.
  */
 export function useWorkspaceSetup(
 	workspaceSlug: string,
@@ -141,8 +140,16 @@ export function useWorkspaceSetup(
 	if (finished !== undefined) {
 		firstReview = finished > 0 ? { status: "done" } : { status: "none" };
 	}
-	const practices = fresh(practicesQuery);
+	const practices = fresh(practicesQuery)?.filter(({ state }) => state === "ACTIVE");
+	const resultsOnly =
+		practices !== undefined &&
+		practices.length > 0 &&
+		practices.every(({ kind }) => !supportsPracticeFeedback(kind));
 	const rollup = fresh(rollupQuery);
+	let feedbackMode: FeedbackModeFact = { status: "unknown" };
+	if (rollup !== undefined) {
+		feedbackMode = resultsOnly ? { status: "results-only" } : { status: "known", ...rollup };
+	}
 	const facts: WorkspaceSetupFacts = {
 		sources: fresh(setupQuery)?.sources,
 		repositories: repositoriesFact(fresh(statusQuery)),
@@ -152,11 +159,11 @@ export function useWorkspaceSetup(
 				? { status: "unknown" }
 				: { status: "known", chosen: practices.length },
 		reviewModel,
-		feedbackMode: rollup === undefined ? { status: "unknown" } : { status: "known", ...rollup },
+		feedbackMode,
 		firstReview,
 	};
 	if (failure !== undefined && setupUnreadable(facts)) {
 		return failure;
 	}
-	return { status: "ready", facts };
+	return { status: "ready", facts, onRetry: failure?.onRetry };
 }

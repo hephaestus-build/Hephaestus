@@ -117,12 +117,22 @@ const WORKSPACE_SETTING_SWITCHES = [
 	"Require admin passkeys",
 ];
 
-export const WORKSPACE_ADMIN_ROUTES = {
+export const OVERVIEW_ROUTES = {
 	"/_authenticated/w/$workspaceSlug/admin/": {
 		url: "/w/acme/admin",
-		heading: "Settings",
-		mustReach: WORKSPACE_SETTING_SWITCHES,
+		heading: "Overview",
 	},
+	"/_authenticated/w/$workspaceSlug/overview": {
+		url: "/w/acme/overview",
+		heading: "Overview",
+	},
+	"/_authenticated/w/$workspaceSlug/overview_/activity": {
+		url: "/w/acme/overview/activity",
+		heading: "Activity",
+	},
+} satisfies Partial<Record<RouteId, SweptRoute>>;
+
+export const WORKSPACE_ADMIN_ROUTES = {
 	"/_authenticated/w/$workspaceSlug/admin/settings": {
 		url: "/w/acme/admin/settings",
 		heading: "Settings",
@@ -296,6 +306,7 @@ export const MEMBER_ROUTES = {
 export const SWEPT_ROUTE_IDS: readonly string[] = [
 	ACCOUNT_ROUTES,
 	INSTANCE_ROUTES,
+	OVERVIEW_ROUTES,
 	WORKSPACE_ADMIN_ROUTES,
 	GITLAB_WORKSPACE_ROUTES,
 	PRACTICE_ADMIN_ROUTES,
@@ -327,6 +338,7 @@ export function signedInPageIds(): string[] {
 const ALL_SWEPT_ROUTES: readonly SweptRoute[] = [
 	ACCOUNT_ROUTES,
 	INSTANCE_ROUTES,
+	OVERVIEW_ROUTES,
 	WORKSPACE_ADMIN_ROUTES,
 	GITLAB_WORKSPACE_ROUTES,
 	PRACTICE_ADMIN_ROUTES,

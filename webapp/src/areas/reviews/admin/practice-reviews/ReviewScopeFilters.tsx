@@ -175,7 +175,7 @@ function ScopeFacetControls({
 				<DateRangeFacet
 					title={dateTitle}
 					value={toDateRange(scope)}
-					onChange={(range) => onChange(fromDateRange(range))}
+					onChange={(range) => onChange({ ...fromDateRange(range), utcDates: undefined })}
 				/>
 			)}
 			{ORDERED_TABS.includes(tab) && (
@@ -336,7 +336,7 @@ function scopePills(
 			facet: "dates",
 			title: "Dates",
 			value: rangeText,
-			onClear: () => onChange({ from: undefined, to: undefined }),
+			onClear: () => onChange({ from: undefined, to: undefined, utcDates: undefined }),
 		});
 	}
 	return pills;

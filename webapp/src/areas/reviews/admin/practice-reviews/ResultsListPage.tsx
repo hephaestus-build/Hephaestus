@@ -54,7 +54,7 @@ export function ResultsListPage({
 	const byDay = search.order !== "ACTIONABILITY";
 
 	return (
-		<section aria-label="Practice review observations" className="space-y-4">
+		<section aria-label="Practice review results" className="space-y-4">
 			<ResultFilters
 				search={search}
 				onPatch={onSearchChange}
@@ -75,13 +75,13 @@ export function ResultsListPage({
 			{results.status !== "ready" && <ResultRows state={results} />}
 			{results.status === "ready" && (
 				<>
-					<ReviewListRefresh failure={results.refreshFailure} noun="observations" />
+					<ReviewListRefresh failure={results.refreshFailure} noun="results" />
 					<ResultRows
 						state={resultsState(rows, hasFilter ? reset : undefined)}
 						byDay={byDay}
 						loadingMore={results.isLoadingMore ? LOADING_MORE_ROWS : undefined}
 					/>
-					{rows.length > 0 && <LoadMore {...results} items="more observations" />}
+					{rows.length > 0 && <LoadMore {...results} items="more results" />}
 				</>
 			)}
 		</section>

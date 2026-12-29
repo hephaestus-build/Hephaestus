@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -67,7 +68,7 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         ws = scm.workspace().getId();
         developer = Objects.requireNonNull(scm.account().getId());
         rows = new BoardReviewRows(jdbc);
-        // Yesterday at noon: the overview hides a UTC day with few reviews, so one setup must stay on one day.
+        // Keep both reviews on the same UTC day.
         at = Instant.now().truncatedTo(ChronoUnit.DAYS).minus(12, ChronoUnit.HOURS);
         shown = data.operationalResult(scm, ResultOutcome.NOT_MET, at);
         ofBoard = data.result(data.onOtherWork(scm), ResultOutcome.NOT_MET, at.minusSeconds(60), at.plusSeconds(60));
@@ -157,11 +158,21 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
     void shouldKeepABoardJobOutOfTheQueueHead() {
         var queued = data.queuedReviewOfOnePerson(data.onOtherWork(scm), developer);
         rows.asBoardReview(queued.getId());
-        var twin = data.queuedReviewOfOnePerson(scm, developer);
+        var twin = data.queuedReviewOfOnePerson(data.onOtherWork(scm, new ItemKind("chat.thread"), 10L), developer);
 
         assertThat(reviewsOf(body("/practices/reviews/queue").get("head")))
                 .contains(twin.getId().toString())
                 .doesNotContain(queued.getId().toString());
+    }
+
+    @Test
+    void shouldOmitBoardRunDurationsFromDailyTotals() {
+        data.job(ofBoard, at);
+        var day = body("/overview/mentoring?allTime=true").path("days").get(0);
+        assertThat(day.path("amount").asLong()).isOne();
+        for (String field : List.of("waiting", "elapsed", "completionSeconds")) {
+            assertThat(day.hasNonNull(field)).as(field).isFalse();
+        }
     }
 
     @Test

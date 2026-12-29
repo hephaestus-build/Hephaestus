@@ -9,11 +9,14 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.usage.fx.FxRateLookup;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import java.math.BigDecimal;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.TreeMap;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -51,6 +54,39 @@ public class LlmUsageService {
         this.configAudit = configAudit;
         this.runs = runs;
         this.fxRateLookup = fxRateLookup;
+    }
+
+    @Transactional(readOnly = true)
+    public PeriodUsageDTO period(long workspaceId, TimeRange range, boolean partialHistory, boolean hourly) {
+        var models =
+                usageRepository.periodModels(workspaceId, range.from(), range.to(), hourly ? "hour" : "day").stream()
+                        .map(row -> new PeriodUsageDTO.Model(
+                                row.getDay(),
+                                row.getOperation(),
+                                row.getFunding(),
+                                row.getModel(),
+                                row.getConfirmedUsd(),
+                                row.getUnmeasured(),
+                                row.getInputTokens(),
+                                row.getOutputTokens(),
+                                row.getCacheReadTokens(),
+                                row.getCacheWriteTokens(),
+                                row.getReasoningTokens()))
+                        .toList();
+        var totals = models.stream()
+                .collect(Collectors.groupingBy(PeriodUsageDTO.Model::funding, TreeMap::new, Collectors.toList()))
+                .entrySet()
+                .stream()
+                .map(payer -> new PeriodUsageDTO.Total(
+                        payer.getKey(),
+                        payer.getValue().stream()
+                                .map(PeriodUsageDTO.Model::confirmedUsd)
+                                .reduce(BigDecimal.ZERO, BigDecimal::add),
+                        payer.getValue().stream()
+                                .mapToLong(PeriodUsageDTO.Model::unmeasured)
+                                .sum()))
+                .toList();
+        return new PeriodUsageDTO(range.from(), range.to(), partialHistory, totals, models);
     }
 
     @Transactional(readOnly = true)

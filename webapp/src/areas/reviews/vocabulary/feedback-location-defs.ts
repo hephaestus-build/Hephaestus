@@ -3,7 +3,10 @@ import { GitHubIcon, GitLabIcon } from "@/components/icons/brand";
 import type { StatusDefs } from "@/components/patterns/status/status-def";
 import { itemName } from "@/lib/item-kinds";
 
-import { FEEDBACK_DESTINATION_DEFS } from "@/components/practice-vocabulary/feedback-destination-defs";
+import {
+	FEEDBACK_DESTINATION_DEFS,
+	REVIEW_FEEDBACK_DESTINATION_DEFS,
+} from "@/components/practice-vocabulary/feedback-destination-defs";
 
 export type FeedbackLocation = ReviewFeedback["location"];
 
@@ -38,7 +41,7 @@ export const FEEDBACK_LOCATION_DEFS: StatusDefs<FeedbackLocation> = {
 	},
 	PRACTICE_PAGES: {
 		// The destination's own word and mark, so the Destination filter and the destination tag agree.
-		label: FEEDBACK_DESTINATION_DEFS.PRACTICE_PAGE.label,
+		label: REVIEW_FEEDBACK_DESTINATION_DEFS.PRACTICE_PAGE.label,
 		icon: FEEDBACK_DESTINATION_DEFS.PRACTICE_PAGE.icon,
 		badgeVariant: "outline",
 		description: "A card on the developer’s own practice pages, which only they can read.",
@@ -47,7 +50,7 @@ export const FEEDBACK_LOCATION_DEFS: StatusDefs<FeedbackLocation> = {
 
 /**
  * The location in words, where a reader asks where one piece of feedback went: "Comment on GitHub
- * pull request #12", "For their conversation with Hephaestus", "Card on their practice pages". The work's
+ * pull request #12", "For their conversation with Hephaestus", "Card in Hephaestus". The work's
  * own noun comes from the provider, so a GitLab one reads "merge request !425".
  */
 export function feedbackLocationSentence(
@@ -70,7 +73,7 @@ export function feedbackLocationSentence(
 			return "For their conversation with Hephaestus";
 		}
 		case "PRACTICE_PAGES": {
-			return "Card on their practice pages";
+			return "Card in Hephaestus";
 		}
 	}
 }

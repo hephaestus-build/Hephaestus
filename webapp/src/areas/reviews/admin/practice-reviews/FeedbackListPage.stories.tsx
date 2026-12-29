@@ -130,7 +130,7 @@ export const Default = meta.story({
 		const table = within(canvas.getByRole("table", { name: "Feedback" }));
 		await expect(table.getAllByText("On GitHub").length).toBeGreaterThan(0);
 		await expect(table.getAllByText("On GitLab").length).toBeGreaterThan(0);
-		await expect(table.getAllByText("On the practice page").length).toBeGreaterThan(0);
+		await expect(table.getAllByText("In Hephaestus").length).toBeGreaterThan(0);
 		await expect(table.queryByText("In conversation")).toBeNull();
 		// The endpoint sends a fixed-character cut of the stored Markdown, which on a real note ends
 		// inside a fenced code block. The row previews no text at all, so none of it reaches the list.
@@ -177,12 +177,12 @@ export const FilterAndSort = meta.story({
 		const options = within(listbox);
 		await expect(options.getByRole("option", { name: /On the work/u })).toBeVisible();
 		await expect(options.queryByRole("option", { name: /In conversation/u })).toBeNull();
-		await userEvent.click(options.getByRole("option", { name: /On the practice page/u }));
+		await userEvent.click(options.getByRole("option", { name: /In Hephaestus/u }));
 		await userEvent.click(trigger);
 		await canvas.findByText(/match(?:es)? your filters\./u);
 		const table = within(canvas.getByRole("table", { name: "Feedback" }));
 		await expect(table.queryByText("On GitHub")).not.toBeInTheDocument();
-		await expect(table.getAllByText("On the practice page").length).toBeGreaterThan(0);
+		await expect(table.getAllByText("In Hephaestus").length).toBeGreaterThan(0);
 		await expect(table.queryByText("In conversation")).toBeNull();
 		await userEvent.click(canvas.getByRole("combobox", { name: /Sort/u }));
 		await userEvent.click(await screen.findByRole("option", { name: "Oldest first" }));
@@ -219,7 +219,7 @@ export const FilterToOneWithholdingFamily = meta.story({
 		await userEvent.click(canvas.getByRole("combobox", { name: "Destination" }));
 		const destinations = await screen.findByRole("listbox", { name: "Destination options" });
 		await userEvent.click(
-			await within(destinations).findByRole("option", { name: /On the practice page/u }),
+			await within(destinations).findByRole("option", { name: /In Hephaestus/u }),
 		);
 		await userEvent.keyboard("{Escape}");
 		await canvas.findByText("No feedback matches these filters");

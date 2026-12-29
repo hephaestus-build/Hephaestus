@@ -99,10 +99,31 @@ class McpListToolSizeTest {
                 null);
         var rows = IntStream.range(0, 5)
                 .mapToObj(index -> new ReviewQueueItemDTO(
-                        UUID.randomUUID(), UUID.randomUUID(), ReviewJobStatus.QUEUED, true, item, AT, null))
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        ReviewJobStatus.QUEUED,
+                        true,
+                        item,
+                        AT,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null))
                 .toList();
         var queue = new ReviewQueueDTO(
-                AT, Long.MAX_VALUE, Long.MAX_VALUE, AT, Long.MAX_VALUE, rows, Long.MAX_VALUE, Long.MAX_VALUE, 1e17);
+                AT,
+                Long.MAX_VALUE,
+                Long.MAX_VALUE,
+                AT,
+                Long.MAX_VALUE,
+                rows,
+                Long.MAX_VALUE,
+                Long.MAX_VALUE,
+                1e17,
+                null);
 
         assertThat(McpResultSize.bytes(queue)).isLessThan(McpResultSize.BUDGET_BYTES);
     }

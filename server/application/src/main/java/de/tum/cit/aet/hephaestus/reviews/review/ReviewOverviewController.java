@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.time.TimeBucketSize;
 import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
 import de.tum.cit.aet.hephaestus.platform.time.TimeRangeFilterParams;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO;
@@ -20,6 +21,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.time.Clock;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
@@ -58,10 +60,10 @@ public class ReviewOverviewController {
             summary = "Count practice reviews, results and feedback in a time range",
             description = "In total, over time and by practice. Reviews count by when they were created, a board"
                     + " review by the UTC day of it, results by when they were recorded"
-                    + " and feedback by when it was created. The range is split into UTC days, weeks or months, by"
-                    + " its length. A count read from 1 to 4 reviews is null, as is a total that could reveal it."
-                    + " Queued and running counts are exact. Results and the counts by practice leave out personal"
-                    + " reviews." + WHOLE_DAYS,
+                    + " and feedback by when it was created. By default the range is split into UTC days, weeks or months, by"
+                    + " its length. Review and result counts are exact. Results include only operational reviews."
+                    + " Feedback counts include only readable pieces."
+                    + WHOLE_DAYS,
             operationId = "getReviewOverview")
     @ApiResponse(responseCode = "200", description = "Practice reviews counted")
     @ApiResponse(
@@ -74,9 +76,24 @@ public class ReviewOverviewController {
     public ResponseEntity<ReviewOverviewDTO> getPracticeReviewOverview(
             WorkspaceContext workspaceContext,
             @ParameterObject TimeRangeFilterParams range,
-            @Parameter(description = ALL_TIME_DESCRIPTION) @RequestParam(defaultValue = "false") boolean allTime) {
-        TimeRange counted = allTime ? overviewService.allTime(workspaceContext.id(), range.to()) : range.toRange(clock);
-        return ResponseEntity.ok(overviewService.overview(workspaceContext.id(), counted));
+            @Parameter(description = ALL_TIME_DESCRIPTION) @RequestParam(defaultValue = "false") boolean allTime,
+            @Parameter(description = "Exclude Calibration tests from the review counts")
+                    @RequestParam(defaultValue = "false")
+                    boolean liveOnly,
+            @Parameter(
+                            description =
+                                    "Override the interval. HOUR requires one UTC day. Board reviews stay at the start of their UTC day.")
+                    @RequestParam(required = false)
+                    @Nullable
+                    TimeBucketSize bucket) {
+        TimeRange counted = (allTime
+                        ? overviewService.allTime(workspaceContext.id(), liveOnly, range.to())
+                        : range.toRange(clock))
+                .utcDays();
+        if (bucket == TimeBucketSize.HOUR) {
+            TimeRangeFilterParams.requireSingleDay(counted);
+        }
+        return ResponseEntity.ok(overviewService.overview(workspaceContext.id(), liveOnly, counted, bucket));
     }
 
     @GetMapping("/timing")
@@ -84,7 +101,7 @@ public class ReviewOverviewController {
             summary = "Measure how long each stage of the practice reviews in a time range took",
             description = "The median and 90th percentile of each stage, over the reviews created in the range,"
                     + " and the reviews that need a look. A board review is left out, as"
-                    + " its stage times are exact. A stage measured on 1 to 4 reviews is null. Queue waits and"
+                    + " its stage times are exact. Queue waits and"
                     + " budget holds are counted as they stand now, whenever the review was requested." + WHOLE_DAYS,
             operationId = "getReviewTiming")
     @ApiResponse(responseCode = "200", description = "Practice reviews measured")
@@ -100,21 +117,23 @@ public class ReviewOverviewController {
             @ParameterObject TimeRangeFilterParams range,
             @Parameter(description = ALL_TIME_DESCRIPTION) @RequestParam(defaultValue = "false") boolean allTime) {
         TimeRange measured =
-                allTime ? overviewService.allTime(workspaceContext.id(), range.to()) : range.toRange(clock);
+                allTime ? overviewService.allTime(workspaceContext.id(), false, range.to()) : range.toRange(clock);
         return ResponseEntity.ok(timingService.timing(workspaceContext.id(), measured));
     }
 
     @GetMapping("/queue")
     @Operation(
             summary = "Show the practice review queue as it stands now",
-            description = "How many practice reviews run, wait and are held for budget now, the oldest wait, the"
-                    + " reviews at the head of the queue, and how many reviews finished in the last hour and the last"
-                    + " 24 hours.",
+            description =
+                    "How many practice reviews run, wait and are held for budget now, the oldest wait, the"
+                            + " reviews at the head of the queue, and how many jobs finished in the last hour and the last"
+                            + " 24 hours. Set profile to true for live review counts, wait times and eligible jobs in dispatch order.",
             operationId = "getReviewQueue")
     @ApiResponse(responseCode = "200", description = "Practice review queue returned")
-    public ResponseEntity<ReviewQueueDTO> getPracticeReviewQueue(WorkspaceContext workspaceContext) {
+    public ResponseEntity<ReviewQueueDTO> getPracticeReviewQueue(
+            WorkspaceContext workspaceContext, @RequestParam(defaultValue = "false") boolean profile) {
         return ResponseEntity.ok(queueService.queue(
-                workspaceContext.id(), SecurityUtils.getCurrentAccountId().orElseThrow()));
+                workspaceContext.id(), SecurityUtils.getCurrentAccountId().orElseThrow(), profile));
     }
 
     @GetMapping("/health")

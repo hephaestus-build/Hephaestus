@@ -18,18 +18,18 @@ public interface ReviewFeedbackCounts {
     Withheld withheldAfterMerge(long workspaceId, Instant from, Instant to);
 
     @NamedInterface(name = "review", propagate = false)
-    record Overview(List<StateCount> states, List<PracticeReview> practices, List<BucketReview> buckets) {}
+    record Overview(
+            List<StateCount> states,
+            List<BucketState> buckets,
+            Map<String, Integer> withheld,
+            Map<String, Integer> deliveryFailures) {}
 
-    /** A null practice is the whole range. A null state counts distinct reviews across all states. */
+    /** A null practice is the whole range, including feedback without a readable result. */
     @NamedInterface(name = "review", propagate = false)
-    record StateCount(@Nullable Long practiceId, @Nullable String state, int pieces, int reviews) {}
+    record StateCount(@Nullable Long practiceId, String state, int pieces) {}
 
     @NamedInterface(name = "review", propagate = false)
-    record PracticeReview(long practiceId, UUID reviewId) {}
-
-    /** One row per review with readable feedback in this bucket. The IDs are for distinct counts only. */
-    @NamedInterface(name = "review", propagate = false)
-    record BucketReview(int bucket, UUID reviewId, int pieces) {}
+    record BucketState(int bucket, String state, int pieces) {}
 
     @NamedInterface(name = "review", propagate = false)
     record FirstTimes(

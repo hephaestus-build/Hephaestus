@@ -15,7 +15,7 @@ export type ReviewStage = Extract<
 
 export interface ReviewStageDef {
 	key: ReviewStage;
-	/** The stage's word, as the trace says it: "Until asked", "Queue", "Preparation", "Execution". */
+	/** The stage's word, as the trace says it: "Before request", "Queue", "Preparation", "Reviewing". */
 	label: string;
 	/** What the stage runs from and to, one short line for the card's (i). */
 	text: string;

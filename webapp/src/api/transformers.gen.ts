@@ -63,6 +63,7 @@ import type {
 	ExchangeClientSignInResponse,
 	FollowProviderRoleResponse,
 	GetAccountAiChoiceResponse,
+	GetActivePracticeComparisonsResponse,
 	GetActivityPeopleResponse,
 	GetActivityPersonResponse,
 	GetActivityPersonWorkListResponse,
@@ -82,6 +83,7 @@ import type {
 	GetItemFactsResponse,
 	GetItemTraceResponse,
 	GetLlmUsageReportResponse,
+	GetMentoringActivityResponse,
 	GetMentoringPlanResponse,
 	GetMentoringPlanVersionResponse,
 	GetOpenWorkResponse,
@@ -101,6 +103,7 @@ import type {
 	GetOwnResultResponse,
 	GetOwnReviewResponse,
 	GetPasskeyStatusResponse,
+	GetPeriodUsageResponse,
 	GetPracticeComparisonResponse,
 	GetPracticeGroupResponse,
 	GetPracticeResponse,
@@ -126,6 +129,7 @@ import type {
 	GetReviewTimingResponse,
 	GetReviewTraceResponse,
 	GetSlackUserPreferencesResponse,
+	GetWorkspaceOverviewResponse,
 	GetWorkspaceResponse,
 	GrantSlackPersonalContextResponse,
 	JudgedScanReportItem,
@@ -2233,6 +2237,25 @@ export const getLlmUsageReportResponseTransformer = async (
 	return data;
 };
 
+const periodModelUsageSchemaResponseTransformer = (data: any) => {
+	data.day = new Date(data.day);
+	return data;
+};
+
+const periodUsageSchemaResponseTransformer = (data: any) => {
+	data.from = new Date(data.from);
+	data.models = data.models.map((item: any) => periodModelUsageSchemaResponseTransformer(item));
+	data.to = new Date(data.to);
+	return data;
+};
+
+export const getPeriodUsageResponseTransformer = async (
+	data: any,
+): Promise<GetPeriodUsageResponse> => {
+	data = periodUsageSchemaResponseTransformer(data);
+	return data;
+};
+
 const mcpClientGrantSchemaResponseTransformer = (data: any) => {
 	if (data.approvedAt) {
 		data.approvedAt = new Date(data.approvedAt);
@@ -2417,6 +2440,71 @@ export const updateOutlineCollectionStateResponseTransformer = async (
 	data: any,
 ): Promise<UpdateOutlineCollectionStateResponse> => {
 	data = outlineCollectionSchemaResponseTransformer(data);
+	return data;
+};
+
+const overviewFeedbackPauseSchemaResponseTransformer = (data: any) => {
+	data.at = new Date(data.at);
+	return data;
+};
+
+const overviewFeedbackStateSchemaResponseTransformer = (data: any) => {
+	if (data.pause) {
+		data.pause = overviewFeedbackPauseSchemaResponseTransformer(data.pause);
+	}
+	return data;
+};
+
+const overviewIntegrationStateSchemaResponseTransformer = (data: any) => {
+	data.faults = data.faults.map((item: any) => workspaceNoticeSchemaResponseTransformer(item));
+	return data;
+};
+
+const workspaceOverviewSchemaResponseTransformer = (data: any) => {
+	data.checkedAt = new Date(data.checkedAt);
+	if (data.feedback) {
+		data.feedback = overviewFeedbackStateSchemaResponseTransformer(data.feedback);
+	}
+	if (data.integrations) {
+		data.integrations = overviewIntegrationStateSchemaResponseTransformer(data.integrations);
+	}
+	return data;
+};
+
+export const getWorkspaceOverviewResponseTransformer = async (
+	data: any,
+): Promise<GetWorkspaceOverviewResponse> => {
+	data = workspaceOverviewSchemaResponseTransformer(data);
+	return data;
+};
+
+const activeMentoringSchemaResponseTransformer = (data: any) => {
+	data.since = new Date(data.since);
+	return data;
+};
+
+const workspaceRunDaySchemaResponseTransformer = (data: any) => {
+	data.day = new Date(data.day);
+	return data;
+};
+
+const workspaceTestDaySchemaResponseTransformer = (data: any) => {
+	data.day = new Date(data.day);
+	return data;
+};
+
+const mentoringActivitySchemaResponseTransformer = (data: any) => {
+	data.active = data.active.map((item: any) => activeMentoringSchemaResponseTransformer(item));
+	data.asOf = new Date(data.asOf);
+	data.days = data.days.map((item: any) => workspaceRunDaySchemaResponseTransformer(item));
+	data.testDays = data.testDays.map((item: any) => workspaceTestDaySchemaResponseTransformer(item));
+	return data;
+};
+
+export const getMentoringActivityResponseTransformer = async (
+	data: any,
+): Promise<GetMentoringActivityResponse> => {
+	data = mentoringActivitySchemaResponseTransformer(data);
 	return data;
 };
 
@@ -2701,6 +2789,27 @@ export const editPracticeCaseNoteResponseTransformer = async (
 	data: any,
 ): Promise<EditPracticeCaseNoteResponse> => {
 	data = savedCaseSchemaResponseTransformer(data);
+	return data;
+};
+
+const comparisonRunSchemaResponseTransformer = (data: any) => {
+	if (data.completedAt) {
+		data.completedAt = new Date(data.completedAt);
+	}
+	data.startedAt = new Date(data.startedAt);
+	return data;
+};
+
+const activeComparisonSchemaResponseTransformer = (data: any) => {
+	data.startedAt = new Date(data.startedAt);
+	data.tests = data.tests.map((item: any) => comparisonRunSchemaResponseTransformer(item));
+	return data;
+};
+
+export const getActivePracticeComparisonsResponseTransformer = async (
+	data: any,
+): Promise<GetActivePracticeComparisonsResponse> => {
+	data = data.map((item: any) => activeComparisonSchemaResponseTransformer(item));
 	return data;
 };
 
@@ -3648,11 +3757,54 @@ const reviewQueueItemSchemaResponseTransformer = (data: any) => {
 	return data;
 };
 
+const reviewFlowRunSchemaResponseTransformer = (data: any) => {
+	data.item = reviewQueueItemSchemaResponseTransformer(data.item);
+	data.since = new Date(data.since);
+	return data;
+};
+
+const reviewFlowHoldSchemaResponseTransformer = (data: any) => {
+	data.oldest = new Date(data.oldest);
+	return data;
+};
+
+const reviewFlowHourSchemaResponseTransformer = (data: any) => {
+	data.start = new Date(data.start);
+	return data;
+};
+
+const reviewFlowStageSchemaResponseTransformer = (data: any) => {
+	if (data.oldest) {
+		data.oldest = new Date(data.oldest);
+	}
+	return data;
+};
+
+const reviewFlowSchemaResponseTransformer = (data: any) => {
+	data.active = data.active.map((item: any) => reviewFlowRunSchemaResponseTransformer(item));
+	if (data.growingSince) {
+		data.growingSince = new Date(data.growingSince);
+	}
+	data.holds = data.holds.map((item: any) => reviewFlowHoldSchemaResponseTransformer(item));
+	data.pace = data.pace.map((item: any) => reviewFlowHourSchemaResponseTransformer(item));
+	data.stages = data.stages.map((item: any) => reviewFlowStageSchemaResponseTransformer(item));
+	return data;
+};
+
+const reviewQueueProfileSchemaResponseTransformer = (data: any) => {
+	data.flow = reviewFlowSchemaResponseTransformer(data.flow);
+	data.next = data.next.map((item: any) => reviewQueueItemSchemaResponseTransformer(item));
+	return data;
+};
+
 const reviewQueueSchemaResponseTransformer = (data: any) => {
 	data.asOf = new Date(data.asOf);
 	data.head = data.head.map((item: any) => reviewQueueItemSchemaResponseTransformer(item));
 	if (data.oldestWaitingSince) {
 		data.oldestWaitingSince = new Date(data.oldestWaitingSince);
+	}
+	if (data.profile) {
+		data.profile = reviewQueueProfileSchemaResponseTransformer(data.profile);
 	}
 	return data;
 };

@@ -61,10 +61,10 @@ class PracticeReleasePlanner {
     private final StoredWorkflows workflows;
     private final PracticeChanges changes;
 
-    List<PracticeReleaseProposalDTO> list(WorkspaceContext ctx, boolean includeDeclined) {
+    List<PracticeReleaseProposalDTO> list(long workspaceId, boolean includeDeclined) {
         var catalogNow = catalog.effectiveCatalog();
-        var rows = practices.findAllForCatalog(ctx.id());
-        var data = data(ctx, rows, catalogNow);
+        var rows = practices.findAllForCatalog(workspaceId);
+        var data = data(workspaceId, rows, catalogNow);
         var result = new ArrayList<PracticeReleaseProposalDTO>();
         for (var row : rows) {
             var source = row.getCatalogSlug();
@@ -127,17 +127,17 @@ class PracticeReleasePlanner {
     }
 
     Data data(WorkspaceContext ctx) {
-        return data(ctx, practices.findAllForCatalog(ctx.id()), catalog.effectiveCatalog());
+        return data(ctx.id(), practices.findAllForCatalog(ctx.id()), catalog.effectiveCatalog());
     }
 
-    private Data data(WorkspaceContext ctx, List<Practice> rows, EffectiveCatalog effective) {
+    private Data data(long workspaceId, List<Practice> rows, EffectiveCatalog effective) {
         var current = rows.stream().map(Practice::getCurrentVersion).toList();
         return new Data(
                 rows,
                 effective,
-                workflows.comparison(ctx.id(), current),
+                workflows.comparison(workspaceId, current),
                 workflows.pinned(
-                        ctx.id(),
+                        workspaceId,
                         current.stream()
                                 .filter(v -> v.getWorkflow() != null)
                                 .map(v -> Objects.requireNonNull(v.getId()))

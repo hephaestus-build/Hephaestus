@@ -1,5 +1,5 @@
 /**
- * Time ranges an endpoint reads, and the day, week or month buckets a range is split into in a time zone.
+ * Time ranges an endpoint reads, and the hour, day, week or month buckets a range is split into in a time zone.
  */
 @org.springframework.modulith.NamedInterface("time")
 @org.jspecify.annotations.NullMarked

@@ -772,6 +772,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /workspaces/{workspaceSlug}/llm/usage/period",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /workspaces/{workspaceSlug}/mcp-grants",
 		"access": "internal"
 	},
@@ -817,6 +821,18 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/outline/collections/candidates",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/overview",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/overview/attention",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/overview/mentoring",
 		"access": "internal"
 	},
 	{
@@ -873,6 +889,10 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/practice-trials/cases",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/practice-trials/comparisons/active",
 		"access": "internal"
 	},
 	{

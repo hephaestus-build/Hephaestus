@@ -425,7 +425,7 @@ class ReviewUsageBulkQueryIntegrationTest extends AbstractWorkspaceIntegrationTe
         var workspace = workspace("usage-between-reads");
         var review = UUID.randomUUID();
         review(workspace, review);
-        var job = composition(workspace, review);
+        var job = RuntimeJobTestData.composition(jdbc, workspace.getId(), review);
         assertThat(runtime.usage(workspace.getId(), review).attempts())
                 .as("a claim without a call is an attempt that cost nothing")
                 .containsExactly(composed(job, 0, 0, 0, 0));
@@ -441,7 +441,7 @@ class ReviewUsageBulkQueryIntegrationTest extends AbstractWorkspaceIntegrationTe
         var workspace = workspace("claim-between-reads");
         var review = UUID.randomUUID();
         review(workspace, review);
-        var job = composition(workspace, review);
+        var job = RuntimeJobTestData.composition(jdbc, workspace.getId(), review);
 
         var usage = usageWhen(workspace, review, () -> {
             // A run takes its next claim only after a requeue.
@@ -473,7 +473,7 @@ class ReviewUsageBulkQueryIntegrationTest extends AbstractWorkspaceIntegrationTe
         var other = workspace("claims-other");
         var review = UUID.randomUUID();
         review(other, review);
-        var job = composition(other, review);
+        var job = RuntimeJobTestData.composition(jdbc, other.getId(), review);
 
         assertThat(runtime.usageByReview(workspace.getId(), Set.of(review))).isEmpty();
         assertThat(runtime.usage(other.getId(), review).attempts()).containsExactly(composed(job, 0, 0, 0, 0));
@@ -483,12 +483,22 @@ class ReviewUsageBulkQueryIntegrationTest extends AbstractWorkspaceIntegrationTe
     void shouldListTheQueueInTheOrderThatClaimsFollowAndCountAReviewOfASpentBudgetApart() {
         var workspace = workspace("queue-order");
         var other = workspace("queue-order-other");
-        var first = Instant.parse("2026-10-20T08:00:00Z");
+        var first = Instant.ofEpochSecond(Instant.now().getEpochSecond() - 3600);
         var held = job(workspace, 1, "QUEUED", null, first);
         hold(held, AgentRunHold.BUDGET);
         var running = job(workspace, 2, "RUNNING", null, first.plusSeconds(60));
         var noRoom = job(workspace, 3, "QUEUED", null, first.plusSeconds(120));
         hold(noRoom, AgentRunHold.SANDBOX_ROOM);
+        var requested = Objects.requireNonNull(jdbc.queryForObject(
+                        "SELECT created_at FROM agent_run WHERE id=(SELECT run_id FROM review_job WHERE id=?)",
+                        Timestamp.class,
+                        held))
+                .toInstant();
+        var started = Objects.requireNonNull(jdbc.queryForObject(
+                        "SELECT started_at FROM agent_run WHERE id=(SELECT run_id FROM review_job WHERE id=?)",
+                        Timestamp.class,
+                        running))
+                .toInstant();
         // Ten jobs of one time, stored in reverse. The run IDs are random, so only the job says the order.
         var tied = IntStream.range(0, 10)
                 .mapToObj(stored -> job(workspace, 13 - stored, "QUEUED", null, first.plusSeconds(180)))
@@ -498,7 +508,7 @@ class ReviewUsageBulkQueryIntegrationTest extends AbstractWorkspaceIntegrationTe
         var foreign = job(other, 15, "QUEUED", null, first.minusSeconds(120));
         var readable = reviewsOf(Stream.concat(Stream.of(held, running, noRoom, foreign), tied.stream())
                 .toList());
-        var asOf = first.plusSeconds(3600);
+        var asOf = Instant.now();
 
         var queue = runtime.queue(workspace.getId(), asOf, 5, readable);
 
@@ -510,7 +520,7 @@ class ReviewUsageBulkQueryIntegrationTest extends AbstractWorkspaceIntegrationTe
                         tuple(noRoom, ReviewJobStatus.QUEUED, false),
                         tuple(tied.get(0), ReviewJobStatus.QUEUED, false),
                         tuple(tied.get(1), ReviewJobStatus.QUEUED, false));
-        assertThat(queue.head()).extracting(ReviewQueueJob::since).startsWith(first, first.plusSeconds(60));
+        assertThat(queue.head()).extracting(ReviewQueueJob::since).startsWith(requested, started);
         assertThat(queue.oldestWaitingSince())
                 .as("neither the held review nor one that the reader cannot open")
                 .isEqualTo(first.plusSeconds(120));
@@ -659,23 +669,6 @@ class ReviewUsageBulkQueryIntegrationTest extends AbstractWorkspaceIntegrationTe
         var reader = new TransactionTemplate(transactions);
         reader.setReadOnly(true);
         return Objects.requireNonNull(reader.execute(status -> adapter.usage(workspace.getId(), review)));
-    }
-
-    /** A job whose composition run is at its first claim. */
-    private UUID composition(Workspace workspace, UUID review) {
-        var job = UUID.randomUUID();
-        jdbc.update("""
-                WITH run AS (
-                  INSERT INTO agent_run(id, workspace_id, kind, band, concurrency_key, state, attempt, lease_epoch,
-                      leased_until, available_at, created_at, started_at)
-                  VALUES (gen_random_uuid(), ?, 'REVIEW_COMPOSE', 'BATCH', ?, 'LEASED', 0, 1,
-                      now() + interval '10 minutes', now(), now(), now())
-                  RETURNING id)
-                INSERT INTO review_job(id, review_id, workspace_id, run_id, attempt, submitted_at, status, started_at, trace_id,
-                    input, config_snapshot)
-                SELECT ?, ?, ?, run.id, 0, now(), 'RUNNING', now(), 'trace', '{}', '{}' FROM run
-                """, workspace.getId(), "review:" + review, job, review, workspace.getId());
-        return job;
     }
 
     private static LlmUsageEvent composerCall(Workspace workspace, UUID review, UUID job, int attempt) {

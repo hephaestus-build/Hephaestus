@@ -1,6 +1,7 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { forgetSectionFold } from "@/components/patterns/page/section-folds";
 import { withStandardPage } from "@/stories/decorators";
 
 import type { WorkspaceSetupFacts } from "./workspace-setup";
@@ -55,34 +56,42 @@ function rowOf(link: HTMLElement): HTMLElement {
 const meta = preview.meta({
 	component: WorkspaceSetupSummary,
 	decorators: [withStandardPage],
+	beforeEach: () => {
+		forgetSectionFold("setup-details:ase");
+		forgetSectionFold("setup-details:ase-complete");
+	},
 	parameters: { layout: "fullscreen", chromatic: { viewports: [320, 1440] } },
 	args: { workspaceSlug: "ase", state: { status: "ready", facts: ready } },
 });
 
 /** Everything a member needs is in place. Each row links to the page that changes it. */
 export const Default = meta.story({
-	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("heading", { name: "Setup summary" })).toBeVisible();
+	args: { workspaceSlug: "ase-complete" },
+	play: async ({ canvas, userEvent }) => {
+		const setup = canvas.getByRole("button", { name: "Setup details" });
+		await expect(setup).toHaveAttribute("aria-expanded", "false");
+		await userEvent.click(setup);
 		await expect(canvas.getAllByText("Done")).toHaveLength(6);
 		await expect(canvas.getByRole("link", { name: "Repositories" })).toHaveAttribute(
 			"href",
-			"/w/ase/admin/integrations/scm",
+			"/w/ase-complete/admin/integrations/scm",
 		);
 		await expect(canvas.getByRole("link", { name: "Review model" })).toHaveAttribute(
 			"href",
-			"/w/ase/admin/models?purpose=PRACTICE_REVIEW",
+			"/w/ase-complete/admin/models?purpose=PRACTICE_REVIEW",
 		);
 		await expect(canvas.getByRole("link", { name: "Practice reviews" })).toHaveAttribute(
 			"href",
-			"/w/ase/admin/practices/review?section=automated-review",
+			"/w/ase-complete/admin/practices/review?section=automated-review",
 		);
 		await expect(canvas.getByText("12 repositories synced.")).toBeVisible();
+		await userEvent.click(setup);
 	},
 });
 
 /** A workspace just created: nothing is set up, and the first review waits for an admin. */
 export const FreshWorkspace = meta.story({
-	args: { state: { status: "ready", facts: fresh } },
+	args: { workspaceSlug: "ase-new", state: { status: "ready", facts: fresh } },
 	play: async ({ canvas }) => {
 		await expect(rowOf(canvas.getByRole("link", { name: "Work sources" }))).toHaveTextContent(
 			"To do",
@@ -94,7 +103,7 @@ export const FreshWorkspace = meta.story({
 		).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "Review recent work" })).toHaveAttribute(
 			"href",
-			"/w/ase/admin/practices/review?section=past-work",
+			"/w/ase-new/admin/practices/review?section=past-work",
 		);
 		await expect(canvas.getByText(/Only an admin can start/u)).toBeVisible();
 	},
@@ -151,18 +160,20 @@ export const ReviewsOff = meta.story({
 	},
 });
 
-/** Reviews start only when someone asks: set up, but not for every piece of work. */
+/** On-request reviews are a complete setup. */
 export const OnRequestOnly = meta.story({
 	args: {
+		workspaceSlug: "ase-complete",
 		state: {
 			status: "ready",
 			facts: { ...ready, practiceReviews: { status: "on", automatic: false, onRequest: true } },
 		},
 	},
-	play: async ({ canvas }) => {
-		await expect(rowOf(canvas.getByRole("link", { name: "Practice reviews" }))).toHaveTextContent(
-			"Incomplete",
-		);
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Setup details" }));
+		const row = rowOf(canvas.getByRole("link", { name: "Practice reviews" }));
+		await expect(row).toHaveTextContent("Done");
+		await expect(row).toHaveTextContent("Reviews start only on request.");
 	},
 });
 
@@ -204,7 +215,8 @@ export const MixedFeedbackModes = meta.story({
 			},
 		},
 	},
-	play: async ({ canvas }) => {
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Setup details" }));
 		await expect(
 			canvas.getByText(
 				"Automatic for 2 practices, off for 1 practice and on request for 6 practices. Hephaestus posts copies on the work.",
@@ -263,7 +275,8 @@ export const FeedbackOff = meta.story({
 			},
 		},
 	},
-	play: async ({ canvas }) => {
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Setup details" }));
 		await expect(rowOf(canvas.getByRole("link", { name: "Feedback mode" }))).toHaveTextContent(
 			"Done",
 		);
@@ -291,7 +304,8 @@ export const FeedbackAutomatic = meta.story({
 			},
 		},
 	},
-	play: async ({ canvas }) => {
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Setup details" }));
 		await expect(rowOf(canvas.getByRole("link", { name: "Feedback mode" }))).toHaveTextContent(
 			"Done",
 		);
@@ -323,7 +337,8 @@ export const FeedbackAutomaticWorkCopyOff = meta.story({
 			},
 		},
 	},
-	play: async ({ canvas }) => {
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Setup details" }));
 		await expect(rowOf(canvas.getByRole("link", { name: "Feedback mode" }))).toHaveTextContent(
 			"Done",
 		);
@@ -347,7 +362,7 @@ export const UnknownRow = meta.story({
 export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("list", { name: "Setup summary" })).toHaveAttribute(
+		await expect(canvas.getByRole("list", { name: "Setup details" })).toHaveAttribute(
 			"aria-busy",
 			"true",
 		);
@@ -378,6 +393,36 @@ export const RetryPending = meta.story({
 			"aria-disabled",
 			"true",
 		);
+	},
+});
+
+/** Only unfinished tasks appear here. The server confirms completion. */
+export const Onboarding = meta.story({
+	args: { overview: true, state: { status: "ready", facts: fresh } },
+	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.getByRole("link", { name: /Connect a source/u })).toHaveAttribute(
+			"href",
+			"/w/ase/admin/integrations",
+		);
+		await expect(canvas.getByRole("link", { name: /Next step · Connect a source/u })).toBeVisible();
+		await expect(canvas.getByText(/GitHub, GitLab, Slack or Figma/u)).toBeVisible();
+		await expect(canvas.getByText("0 of 6 complete")).toBeVisible();
+		const toggle = canvas.getByRole("button", { name: "Set up this workspace" });
+		const { left } = toggle.getBoundingClientRect();
+		await userEvent.click(toggle);
+		await expect(toggle).toHaveAttribute("aria-expanded", "false");
+		await expect(toggle.getBoundingClientRect().left).toBe(left);
+		await userEvent.click(toggle);
+	},
+});
+
+/** Once setup is complete the page keeps a single status beside its title. */
+export const CompletedOverview = meta.story({
+	args: { workspaceSlug: "ase-complete", overview: true },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Setup complete")).toBeVisible();
+		await expect(canvas.queryByRole("button")).toBeNull();
+		await expect(canvas.queryByText("Done")).toBeNull();
 	},
 });
 

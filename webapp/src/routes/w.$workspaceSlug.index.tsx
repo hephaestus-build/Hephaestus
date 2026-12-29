@@ -31,8 +31,13 @@ import { pageTitle } from "@/lib/page-title";
 import { problemIsRetryable, problemStatusOf } from "@/lib/problem-detail";
 import { toScmProviderType } from "@/lib/provider/provider-terms";
 import { carriedSearchParams, nonEmpty, useSearchState } from "@/lib/search-params";
+import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
 import { useAuth } from "@/runtime/auth/AuthContext";
-import { consentIsPending, resolveCurrentUser } from "@/runtime/auth/guard";
+import {
+	consentIsPending,
+	resolveCurrentUser,
+	resolveWorkspaceMembership,
+} from "@/runtime/auth/guard";
 
 type PublicActivityLoad =
 	| { status: "ready"; page: PublicActivity }
@@ -79,6 +84,19 @@ export const Route = createFileRoute("/w/$workspaceSlug/")({
 			.query({ ...listWorkspacesOptions(), retry: false })
 			.catch(() => undefined);
 		const member = workspaces?.find(({ workspaceSlug }) => workspaceSlug === params.workspaceSlug);
+		if (member?.status === "ACTIVE") {
+			const membership = await resolveWorkspaceMembership(
+				context.queryClient,
+				params.workspaceSlug,
+			);
+			if (hasMinimumWorkspaceRole(membership?.role, "ADMIN")) {
+				const { workspaceSetupPending } =
+					await import("@/areas/workspaces/admin/overview/overview-landing");
+				if (await workspaceSetupPending(context.queryClient, params.workspaceSlug, user.id)) {
+					throw redirect({ to: "/w/$workspaceSlug/overview", params, replace: true });
+				}
+			}
+		}
 		// A workspace list that cannot be fetched is not proof of no access: the workspace gate under
 		// these pages answers for it, as it does for every other address of the workspace.
 		if (workspaces === undefined || member !== undefined) {

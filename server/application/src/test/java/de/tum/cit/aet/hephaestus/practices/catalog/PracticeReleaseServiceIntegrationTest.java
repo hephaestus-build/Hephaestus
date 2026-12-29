@@ -276,7 +276,7 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(versions.definitionOf(pinned)).isEqualTo(recordedDefinition);
         assertThat(current.getFeedbackMode()).isEqualTo(FeedbackMode.OFF);
         assertThat(presenter.history(current)).hasSize(2);
-        assertThat(releases.list(ctx, false))
+        assertThat(releases.list(ctx.id(), false))
                 .noneMatch(release -> release.practiceSlug().equals(source.slug()));
     }
 
@@ -312,14 +312,14 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(reloaded.getCurrentVersion().getId()).isEqualTo(first.getId());
         assertThat(reloaded.getCatalogBase())
                 .isEqualTo(catalog.practice(source.slug()).effective());
-        assertThat(releases.list(ctx, false))
+        assertThat(releases.list(ctx.id(), false))
                 .noneMatch(release -> release.practiceSlug().equals(source.slug()));
         service.movePractice(ctx, source.slug(), null, 0);
         assertThat(service.getPractice(ctx, source.slug()).getGroup()).isNull();
         var reopened = releases.get(ctx, source.slug(), true);
         assertThat(reopened.pending()).isFalse();
         assertThat(reopened.etag()).isNotEqualTo(proposal.etag());
-        assertThat(releases.list(ctx, true)).contains(reopened);
+        assertThat(releases.list(ctx.id(), true)).contains(reopened);
         assertThat(reopened.current()).isEqualTo(source.effective().definition());
         var target = target(reloaded);
         var resetPreview = releases.preview(
@@ -403,7 +403,7 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(versions.definitionOf(accepted.getCurrentVersion()))
                 .isEqualTo(DefinitionTestFixtures.onCurrentContract(renamed));
         assertThat(digest.of(accepted.getCurrentVersion().getDefinition())).isEqualTo(digest.of(onCurrent));
-        assertThat(releases.list(ctx, false))
+        assertThat(releases.list(ctx.id(), false))
                 .noneMatch(release -> release.practiceSlug().equals(source.slug()));
     }
 
@@ -637,7 +637,7 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
             customization.updatePractice(
                     slug, next, tag(customization.preview(slug, next).etag()));
         }
-        assertThat(releases.list(ctx, false))
+        assertThat(releases.list(ctx.id(), false))
                 .extracting(row -> row.practiceSlug())
                 .containsAll(slugs);
         var targets = slugs.stream()
@@ -667,7 +667,7 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(second.getCatalogBase())
                 .isEqualTo(
                         localText ? oldBase : catalog.practice(second.getSlug()).effective());
-        assertThat(releases.list(ctx, false))
+        assertThat(releases.list(ctx.id(), false))
                 .extracting(row -> row.practiceSlug())
                 .filteredOn(slugs::contains)
                 .containsExactlyElementsOf(localText ? List.of(second.getSlug()) : List.of());
@@ -720,7 +720,7 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
                         pending.position()),
                 tag(pending.etag()));
         for (boolean includeDeclined : List.of(true, false)) {
-            assertThat(releases.list(ctx, includeDeclined))
+            assertThat(releases.list(ctx.id(), includeDeclined))
                     .extracting(row -> row.practiceSlug())
                     .contains(pending.slug())
                     .doesNotContain(same.getSlug(), incompatible.getSlug());

@@ -38,7 +38,7 @@ const SCOPED: ResultsSearch = {
 
 function ResultsTab({ search }: { search: ResultsSearch }) {
 	return (
-		<section aria-label="Practice observations" className="space-y-4">
+		<section aria-label="Practice results" className="space-y-4">
 			<ResultFilters
 				search={search}
 				onPatch={fn()}
@@ -48,7 +48,7 @@ function ResultsTab({ search }: { search: ResultsSearch }) {
 				practices={STORY_PRACTICES}
 				total={7}
 			/>
-			<p className="text-sm text-muted-foreground">The observations render here.</p>
+			<p className="text-sm text-muted-foreground">The results render here.</p>
 		</section>
 	);
 }
@@ -77,7 +77,7 @@ export const Default = meta.story({
 		await expect(sections.getAllByRole("link").map((link) => link.textContent)).toEqual([
 			"Overview",
 			"All reviews",
-			"Observations",
+			"Results",
 			"Problems",
 			"Settings",
 		]);
@@ -108,7 +108,7 @@ export const ScopeBelowTheTabs = meta.story({
 		await expect(within(filters).queryByRole("combobox", { name: /Sort/u })).toBeNull();
 		within(filters).getByRole("combobox", { name: "Outcome" });
 		within(filters).getByRole("combobox", { name: "Severity" });
-		within(filters).getByText("7 observations.");
+		within(filters).getByText("7 results.");
 		// No scope is set, so there is nothing to clear.
 		await expect(
 			within(scope).queryByRole("button", { name: "Clear scope" }),
@@ -221,7 +221,7 @@ export const CurrentSection = meta.story({
 		);
 		// Overview's address is a prefix of every other section's, so it is the one a fuzzy match would
 		// also mark.
-		for (const name of ["Overview", "All reviews", "Observations", "Settings"]) {
+		for (const name of ["Overview", "All reviews", "Results", "Settings"]) {
 			await expect(sections.getByRole("link", { name })).not.toHaveAttribute("aria-current");
 		}
 		await expect(sections.queryByRole("tab")).not.toBeInTheDocument();
@@ -244,11 +244,11 @@ export const TabCounts = meta.story({
 		await expect(sections.getAllByRole("link").map((link) => link.textContent)).toEqual([
 			"Overview",
 			"All reviews 1,688",
-			"Observations 13,308",
+			"Results 13,308",
 			"Problems 4,210",
 			"Settings",
 		]);
-		await expect(sections.getByRole("link", { name: "Observations, 13,308" })).toHaveAttribute(
+		await expect(sections.getByRole("link", { name: "Results, 13,308" })).toHaveAttribute(
 			"aria-current",
 			"page",
 		);
@@ -275,14 +275,14 @@ export const TabCountsLoading = meta.story({
 			});
 		const sections = within(navigation());
 		sections.getByRole("link", { name: "All reviews" });
-		sections.getByRole("link", { name: "Observations, 0" });
+		sections.getByRole("link", { name: "Results, 0" });
 		sections.getByRole("link", { name: "Problems" });
 		const loadingBounds = bounds();
 
 		await mount(
 			<PracticeReviewsLayout {...args} counts={{ reviews: 0, results: 308, problems: 42 }} />,
 		);
-		within(navigation()).getByRole("link", { name: "Observations, 308" });
+		within(navigation()).getByRole("link", { name: "Results, 308" });
 		await expect(bounds()).toEqual(loadingBounds);
 		await expectNoPageOverflow();
 	},

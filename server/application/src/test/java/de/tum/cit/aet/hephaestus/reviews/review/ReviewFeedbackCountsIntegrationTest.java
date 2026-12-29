@@ -51,7 +51,7 @@ class ReviewFeedbackCountsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldCountDistinctReviewsAcrossTheRangeBoundary(@Autowired ReviewOverviewService overview) {
+    void shouldCountResultsAndFeedbackAtTheirOwnTimesAcrossTheRangeBoundary(@Autowired ReviewOverviewService overview) {
         var from = Instant.parse("2026-03-10T00:00:00Z");
         var to = Instant.parse("2026-03-11T00:00:00Z");
         var range = new TimeRange(from, to);
@@ -74,26 +74,27 @@ class ReviewFeedbackCountsIntegrationTest extends BaseIntegrationTest {
                     i < 3 ? to : from.plusSeconds(7200));
         }
 
-        var bucket = overview.overview(workspaceId, range).buckets().getFirst();
+        var bucket =
+                overview.overview(workspaceId, false, range, null).buckets().getFirst();
         assertThat(bucket.reviews()).isZero();
-        assertThat(bucket.results()).isNull();
-        assertThat(bucket.feedback()).isNull();
+        assertThat(bucket.results()).isEqualTo(3);
+        assertThat(bucket.feedback()).isEqualTo(4);
 
-        // A fifth piece makes the range large enough for feedback. Its personal result adds no practice.
+        // Feedback with a personal result counts in the total but adds no practice.
         var personal = data.result(scenario, ResultOutcome.NOT_MET, from.minusSeconds(60));
         rows.feedbackAt(personal.getReviewId(), personal, "ON_WORK", "WITHHELD", "ITEM_MERGED", false, from);
-        var report = overview.overview(workspaceId, range);
-        assertThat(report.buckets().getFirst().feedback()).isNull();
+        var report = overview.overview(workspaceId, false, range, null);
+        assertThat(report.buckets().getFirst().feedback()).isEqualTo(5);
         assertThat(report.practices()).singleElement().satisfies(practice -> {
             var feedback = practice.feedback();
             assertThat(feedback).isNotNull();
-            assertThat(feedback.withheld()).isNull();
+            assertThat(feedback.withheld()).isEqualTo(4);
             assertThat(feedback.delivered()).isZero();
         });
     }
 
     @Test
-    void shouldCountEachReviewOnceWhenItsResultAndFeedbackShareADay(@Autowired ReviewOverviewService overview) {
+    void shouldExcludePersonalResultsAndOtherWorkspacesFromPracticeFeedback(@Autowired ReviewOverviewService overview) {
         var from = Instant.parse("2026-03-10T00:00:00Z");
         var range = new TimeRange(from, from.plusSeconds(86400));
         var local = data.scenario();
@@ -106,21 +107,27 @@ class ReviewFeedbackCountsIntegrationTest extends BaseIntegrationTest {
                     "ON_WORK");
         }
 
-        // All four reviews started yesterday. Even the zero for reviews started today is withheld.
-        var four = overview.overview(workspaceId, range);
-        assertThat(four.buckets().getFirst().reviews()).isNull();
-        assertThat(four.practices().getFirst().feedback()).isNull();
+        // All four reviews started yesterday.
+        var four = overview.overview(workspaceId, false, range, null);
+        assertThat(four.buckets().getFirst().reviews()).isZero();
+        assertThat(four.practices().getFirst().feedback())
+                .isNotNull()
+                .extracting(row -> row.withheld())
+                .isEqualTo(4);
 
-        // The bucket now has five reviews, but the practice still has only four.
+        // The fifth piece counts in the bucket but has no staff result.
         withheld(data.result(local, ResultOutcome.NOT_MET, from.minusSeconds(1), from), "ON_WORK");
-        var five = overview.overview(workspaceId, range);
-        assertThat(five.buckets().getFirst().reviews()).isZero();
-        assertThat(five.practices().getFirst().feedback()).isNull();
+        var five = overview.overview(workspaceId, false, range, null);
+        assertThat(five.buckets().getFirst().feedback()).isEqualTo(5);
+        assertThat(five.practices().getFirst().feedback())
+                .isNotNull()
+                .extracting(row -> row.withheld())
+                .isEqualTo(4);
 
         withheld(
                 data.operationalResult(data.onOtherWork(local), ResultOutcome.NOT_MET, from.minusSeconds(1), from),
                 "ON_WORK");
-        var shown = overview.overview(workspaceId, range);
+        var shown = overview.overview(workspaceId, false, range, null);
         assertThat(shown.buckets().getFirst().results()).isEqualTo(5);
         assertThat(shown.buckets().getFirst().feedback()).isEqualTo(6);
         assertThat(shown.practices())
@@ -130,9 +137,10 @@ class ReviewFeedbackCountsIntegrationTest extends BaseIntegrationTest {
                         .extracting(row -> row.withheld())
                         .isEqualTo(5));
         assertThat(counts.overview(workspaceId, range.from(), range.to(), new Long[] {from.getEpochSecond()})
-                        .practices())
-                .hasSize(5)
-                .allMatch(row -> row.practiceId() == local.practice().getId());
+                        .states())
+                .containsExactlyInAnyOrder(
+                        new ReviewFeedbackCounts.StateCount(null, "WITHHELD", 6),
+                        new ReviewFeedbackCounts.StateCount(local.practice().getId(), "WITHHELD", 5));
     }
 
     @Test

@@ -115,11 +115,13 @@ class ListReviewsTool implements McpTool {
                 input.from(),
                 input.to(),
                 input.sort(),
-                input.queueState());
+                input.queueState(),
+                null);
         Sort.Direction direction = input.sort() == ReviewListSort.OLDEST ? Sort.Direction.ASC : Sort.Direction.DESC;
         Page<ReviewSummaryDTO> found = reviews.list(
                 WorkspaceContextHolder.getContext().id(),
                 filter.validated(),
+                false,
                 PageRequest.of(page, PAGE_SIZE, Sort.by(direction, "createdAt", "id")));
         return McpTools.result(new Result(
                 found.getContent().stream()

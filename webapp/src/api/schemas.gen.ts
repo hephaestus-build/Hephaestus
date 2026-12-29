@@ -140,6 +140,69 @@ export const ActionKindSchema = {
 	],
 } as const;
 
+export const ActiveComparisonSchema = {
+	type: "object",
+	description: "A saved comparison stays active until its last test ends.",
+	properties: {
+		comparisonId: {
+			type: "string",
+			format: "uuid",
+		},
+		running: {
+			type: "boolean",
+		},
+		startedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		tests: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ComparisonRun",
+			},
+		},
+	},
+	required: ["comparisonId", "running", "startedAt", "tests"],
+} as const;
+
+export const ActiveMentoringSchema = {
+	type: "object",
+	properties: {
+		attempt: {
+			type: "integer",
+			format: "int32",
+		},
+		cost: {
+			type: "number",
+			format: "decimal",
+		},
+		hold: {
+			type: "string",
+		},
+		models: {
+			type: "string",
+		},
+		operation: {
+			type: "string",
+		},
+		participant: {
+			type: "string",
+		},
+		since: {
+			type: "string",
+			format: "date-time",
+		},
+		state: {
+			type: "string",
+		},
+		tokens: {
+			type: "integer",
+			format: "int64",
+		},
+	},
+	required: ["attempt", "operation", "since", "state"],
+} as const;
+
 export const ActivityActionSchema = {
 	type: "object",
 	description: "How often one kind of activity happened on a piece of work",
@@ -2398,6 +2461,38 @@ export const ComparisonRequestSchema = {
 		},
 	},
 	required: ["caseRef", "practiceVersionIds"],
+} as const;
+
+export const ComparisonRunSchema = {
+	type: "object",
+	properties: {
+		attempt: {
+			type: "integer",
+			format: "int32",
+		},
+		completedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		hold: {
+			type: "string",
+		},
+		models: {
+			type: "string",
+		},
+		startedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		state: {
+			type: "string",
+		},
+		tokens: {
+			type: "integer",
+			format: "int64",
+		},
+	},
+	required: ["startedAt", "state"],
 } as const;
 
 export const ComparisonStartedSchema = {
@@ -9169,6 +9264,21 @@ export const McpTokenResponseSchema = {
 	required: ["expires_in", "scope"],
 } as const;
 
+export const MeasuredSpendSchema = {
+	type: "object",
+	description: "What a purse's measured calls cost this month, and its cap.",
+	properties: {
+		budgetUsd: {
+			type: "number",
+			format: "decimal",
+		},
+		spentUsd: {
+			type: "number",
+			format: "decimal",
+		},
+	},
+} as const;
+
 export const MemberReviewReadinessSchema = {
 	type: "object",
 	description:
@@ -9208,6 +9318,52 @@ export const MembershipRoleSourceSchema = {
 export const MembershipWorkspaceRoleSchema = {
 	type: "string",
 	enum: ["OWNER", "ADMIN", "MEMBER"],
+} as const;
+
+export const MentoringActivitySchema = {
+	type: "object",
+	properties: {
+		active: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ActiveMentoring",
+			},
+		},
+		asOf: {
+			type: "string",
+			format: "date-time",
+		},
+		calibration: {
+			$ref: "#/components/schemas/WorkspacePracticeTests",
+		},
+		days: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/WorkspaceRunDay",
+			},
+		},
+		knownParticipants: {
+			type: "integer",
+			format: "int64",
+			description:
+				"Distinct known participants in the period. Some historical runs have no recorded participant.",
+		},
+		testDays: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/WorkspaceTestDay",
+			},
+		},
+		turnLimit: {
+			type: "integer",
+			format: "int32",
+		},
+		turns: {
+			type: "integer",
+			format: "int64",
+		},
+	},
+	required: ["active", "asOf", "days", "knownParticipants", "testDays", "turns"],
 } as const;
 
 export const MentoringPlanSchema = {
@@ -10606,6 +10762,140 @@ export const OutlineCollectionSyncStatusSchema = {
 	enum: ["PENDING", "COMPLETE"],
 } as const;
 
+export const OverviewCommentDeliverySchema = {
+	type: "object",
+	properties: {
+		failed: {
+			type: "boolean",
+		},
+		unconfirmed: {
+			type: "boolean",
+		},
+	},
+} as const;
+
+export const OverviewFeedbackPauseSchema = {
+	type: "object",
+	properties: {
+		at: {
+			type: "string",
+			format: "date-time",
+		},
+		by: {
+			type: "string",
+		},
+	},
+	required: ["at"],
+} as const;
+
+export const OverviewFeedbackStateSchema = {
+	type: "object",
+	properties: {
+		automatic: {
+			type: "boolean",
+		},
+		onRequest: {
+			type: "boolean",
+		},
+		pause: {
+			$ref: "#/components/schemas/OverviewFeedbackPause",
+		},
+		paused: {
+			type: "boolean",
+		},
+		workCopyEnabled: {
+			type: "boolean",
+		},
+	},
+} as const;
+
+export const OverviewIntegrationStateSchema = {
+	type: "object",
+	properties: {
+		connected: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/IntegrationKind",
+			},
+		},
+		faults: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/WorkspaceNotice",
+			},
+		},
+	},
+	required: ["connected", "faults"],
+} as const;
+
+export const OverviewModelStateSchema = {
+	type: "object",
+	properties: {
+		budget: {
+			$ref: "#/components/schemas/MeasuredSpend",
+		},
+		budgetReached: {
+			type: "boolean",
+		},
+		chatReady: {
+			type: "boolean",
+		},
+		chatUnavailable: {
+			type: "boolean",
+		},
+		reviewModel: {
+			type: "string",
+		},
+		reviewNeedsBudget: {
+			type: "boolean",
+		},
+		reviewReady: {
+			type: "boolean",
+		},
+		reviewUnavailable: {
+			type: "boolean",
+		},
+		unpricedUsage: {
+			type: "boolean",
+		},
+	},
+} as const;
+
+export const OverviewPracticeUpdatesSchema = {
+	type: "object",
+	properties: {
+		name: {
+			type: "string",
+		},
+		total: {
+			type: "integer",
+			format: "int32",
+		},
+	},
+} as const;
+
+export const OverviewReviewStateSchema = {
+	type: "object",
+	properties: {
+		automatic: {
+			type: "boolean",
+		},
+		faults: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ReviewHealthCode",
+			},
+		},
+		onRequest: {
+			type: "boolean",
+		},
+		sourceReady: {
+			type: "boolean",
+		},
+	},
+	required: ["faults"],
+} as const;
+
 export const OverviewWindowSchema = {
 	type: "object",
 	properties: {
@@ -10937,6 +11227,118 @@ export const PasskeyStatusSchema = {
 		"verified",
 		"workspaceAdminRequired",
 	],
+} as const;
+
+export const PeriodFundingTotalSchema = {
+	type: "object",
+	properties: {
+		confirmedUsd: {
+			type: "number",
+			format: "decimal",
+		},
+		funding: {
+			type: "string",
+		},
+		unmeasured: {
+			type: "integer",
+			format: "int64",
+		},
+	},
+	required: ["confirmedUsd", "funding", "unmeasured"],
+} as const;
+
+export const PeriodModelUsageSchema = {
+	type: "object",
+	properties: {
+		cacheReadTokens: {
+			type: "integer",
+			format: "int64",
+		},
+		cacheWriteTokens: {
+			type: "integer",
+			format: "int64",
+		},
+		confirmedUsd: {
+			type: "number",
+			format: "decimal",
+		},
+		day: {
+			type: "string",
+			format: "date-time",
+			description: "Start of the UTC day or requested hour. Board activity stays at UTC midnight.",
+		},
+		funding: {
+			type: "string",
+		},
+		inputTokens: {
+			type: "integer",
+			format: "int64",
+		},
+		model: {
+			type: "string",
+		},
+		operation: {
+			type: "string",
+		},
+		outputTokens: {
+			type: "integer",
+			format: "int64",
+		},
+		reasoningTokens: {
+			type: "integer",
+			format: "int64",
+			description: "Reasoning tokens already included in output.",
+		},
+		unmeasured: {
+			type: "integer",
+			format: "int64",
+		},
+	},
+	required: [
+		"cacheReadTokens",
+		"cacheWriteTokens",
+		"confirmedUsd",
+		"day",
+		"funding",
+		"inputTokens",
+		"operation",
+		"outputTokens",
+		"reasoningTokens",
+		"unmeasured",
+	],
+} as const;
+
+export const PeriodUsageSchema = {
+	type: "object",
+	description:
+		"Confirmed charges, grouped by payer and model. No turn, account or request identifiers.",
+	properties: {
+		from: {
+			type: "string",
+			format: "date-time",
+		},
+		models: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/PeriodModelUsage",
+			},
+		},
+		partialHistory: {
+			type: "boolean",
+			description: "Earlier ledger rows may have expired.",
+		},
+		to: {
+			type: "string",
+			format: "date-time",
+		},
+		totals: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/PeriodFundingTotal",
+			},
+		},
+	},
+	required: ["from", "models", "partialHistory", "to", "totals"],
 } as const;
 
 export const PersonDataAdminPersonDataStoreStateSchema = {
@@ -17028,9 +17430,18 @@ export const ReviewBoundResultSchema = {
 
 export const ReviewBucketSchema = {
 	type: "object",
-	description:
-		"One UTC day, week or month. Its results leave out personal reviews. A count read from 1 to 4 reviews is null. A total can be null when a part is withheld in this response. 0 is shown when its group is shown. When the whole bucket is withheld, every count is null, including 0.",
+	description: "One UTC hour, day, week or month of workspace activity.",
 	properties: {
+		breakdown: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/ReviewBucketBreakdown",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
 		feedback: {
 			type: ["null", "integer"],
 			format: "int32",
@@ -17048,7 +17459,53 @@ export const ReviewBucketSchema = {
 			format: "date-time",
 		},
 	},
-	required: ["feedback", "results", "reviews", "start"],
+	required: ["breakdown", "feedback", "results", "reviews", "start"],
+} as const;
+
+export const ReviewBucketBreakdownSchema = {
+	type: "object",
+	description: "Nonzero counts for the same workspace, dates and reader as the period totals.",
+	properties: {
+		feedback: {
+			type: "object",
+			additionalProperties: {
+				type: "integer",
+				format: "int32",
+			},
+		},
+		results: {
+			type: "object",
+			additionalProperties: {
+				type: "integer",
+				format: "int32",
+			},
+		},
+		resultsByPractice: {
+			type: "object",
+			additionalProperties: {
+				type: "object",
+				additionalProperties: {
+					type: "integer",
+					format: "int32",
+				},
+			},
+			description: "Nonzero result counts by practice slug and outcome, recorded in this interval.",
+		},
+		reviews: {
+			type: "object",
+			additionalProperties: {
+				type: "integer",
+				format: "int32",
+			},
+		},
+		workKinds: {
+			type: "object",
+			additionalProperties: {
+				type: "integer",
+				format: "int32",
+			},
+		},
+	},
 } as const;
 
 export const ReviewCadenceSchema = {
@@ -18299,6 +18756,183 @@ export const ReviewFileCoverageSchema = {
 	],
 } as const;
 
+export const ReviewFlowSchema = {
+	type: "object",
+	description: "A snapshot of work the reader can time. An open review can have several jobs.",
+	properties: {
+		active: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ReviewFlowRun",
+			},
+		},
+		drainSeconds: {
+			type: "integer",
+			format: "int64",
+		},
+		growingSince: {
+			type: "string",
+			format: "date-time",
+		},
+		holds: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ReviewFlowHold",
+			},
+		},
+		pace: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ReviewFlowHour",
+			},
+		},
+		stages: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ReviewFlowStage",
+			},
+		},
+		verdict: {
+			$ref: "#/components/schemas/ReviewPaceVerdict",
+		},
+	},
+	required: ["active", "holds", "pace", "stages", "verdict"],
+} as const;
+
+export const ReviewFlowHoldSchema = {
+	type: "object",
+	description:
+		"Changes still on hold, grouped by the hour they occurred. The six counts follow the pace timeline.",
+	properties: {
+		amount: {
+			type: "integer",
+			format: "int64",
+		},
+		hourly: {
+			type: "array",
+			items: {
+				type: "integer",
+				format: "int64",
+			},
+		},
+		oldest: {
+			type: "string",
+			format: "date-time",
+		},
+		reason: {
+			type: "string",
+		},
+	},
+	required: ["amount", "hourly", "oldest", "reason"],
+} as const;
+
+export const ReviewFlowHourSchema = {
+	type: "object",
+	description:
+		"One hour. Open counts reviews at the end of the hour. Finished counts complete and partial reviews.",
+	properties: {
+		arrived: {
+			type: "integer",
+			format: "int64",
+		},
+		failed: {
+			type: "integer",
+			format: "int64",
+		},
+		failedTimeouts: {
+			type: "integer",
+			format: "int64",
+			description: "Failures in this hour caused by a time limit.",
+		},
+		finished: {
+			type: "integer",
+			format: "int64",
+		},
+		open: {
+			type: "integer",
+			format: "int64",
+		},
+		other: {
+			type: "integer",
+			format: "int64",
+		},
+		start: {
+			type: "string",
+			format: "date-time",
+		},
+		timeouts: {
+			type: "integer",
+			format: "int64",
+		},
+	},
+	required: [
+		"arrived",
+		"failed",
+		"failedTimeouts",
+		"finished",
+		"open",
+		"other",
+		"start",
+		"timeouts",
+	],
+} as const;
+
+export const ReviewFlowRunSchema = {
+	type: "object",
+	properties: {
+		item: {
+			$ref: "#/components/schemas/ReviewQueueItem",
+		},
+		since: {
+			type: "string",
+			format: "date-time",
+		},
+		stage: {
+			type: "string",
+		},
+	},
+	required: ["item", "since", "stage"],
+} as const;
+
+export const ReviewFlowStageSchema = {
+	type: "object",
+	description:
+		"Duration in seconds at the 50th and 90th percentiles of successful first attempts over 30 days.",
+	properties: {
+		aboveUsual: {
+			type: "integer",
+			format: "int64",
+			description:
+				"Current count above the stage's usual 90th percentile. Absent without a baseline.",
+		},
+		amount: {
+			type: "integer",
+			format: "int64",
+		},
+		delayed: {
+			type: "boolean",
+			description:
+				"The longest duration is at least twice the 90th percentile and at least ten minutes above it.",
+		},
+		median: {
+			type: "number",
+			format: "double",
+		},
+		name: {
+			type: "string",
+		},
+		oldest: {
+			type: "string",
+			format: "date-time",
+		},
+		p90: {
+			type: "number",
+			format: "double",
+		},
+	},
+	required: ["amount", "delayed", "name"],
+} as const;
+
 export const ReviewHealthSchema = {
 	type: "object",
 	description: "Current problems with review operation or workspace configuration",
@@ -18719,8 +19353,7 @@ export const ReviewOriginSchema = {
 
 export const ReviewOverviewSchema = {
 	type: "object",
-	description:
-		"Counts for one window. 0 is shown when its group is shown. Every count in a withheld group is null, including 0. Queued and running counts are exact. Results leave out personal reviews.",
+	description: "Counts for one window, including all live results.",
 	properties: {
 		bucket: {
 			$ref: "#/components/schemas/TimeBucketSize",
@@ -18729,6 +19362,20 @@ export const ReviewOverviewSchema = {
 			type: "array",
 			items: {
 				$ref: "#/components/schemas/ReviewBucket",
+			},
+		},
+		failedFeedback: {
+			type: "object",
+			additionalProperties: {
+				type: "integer",
+				format: "int32",
+			},
+		},
+		failedReviews: {
+			type: "object",
+			additionalProperties: {
+				type: "integer",
+				format: "int32",
 			},
 		},
 		feedback: {
@@ -18772,10 +19419,27 @@ export const ReviewOverviewSchema = {
 			type: "string",
 			format: "date-time",
 		},
+		withheldFeedback: {
+			type: "object",
+			additionalProperties: {
+				type: "integer",
+				format: "int32",
+			},
+		},
+		workKinds: {
+			type: "object",
+			additionalProperties: {
+				type: "integer",
+				format: "int32",
+			},
+			description: "Review requests by kind of work, as listed in All reviews.",
+		},
 	},
 	required: [
 		"bucket",
 		"buckets",
+		"failedFeedback",
+		"failedReviews",
 		"feedback",
 		"from",
 		"practices",
@@ -18783,12 +19447,14 @@ export const ReviewOverviewSchema = {
 		"resultsMarkedIncorrect",
 		"reviews",
 		"to",
+		"withheldFeedback",
+		"workKinds",
 	],
 } as const;
 
 export const ReviewOverviewFeedbackCountsSchema = {
 	type: "object",
-	description: "Feedback by delivery state. A count read from 1 to 4 reviews is null",
+	description: "Readable feedback by delivery state.",
 	properties: {
 		delivered: {
 			type: ["null", "integer"],
@@ -18824,7 +19490,7 @@ export const ReviewOverviewFeedbackCountsSchema = {
 
 export const ReviewOverviewResultCountsSchema = {
 	type: "object",
-	description: "Observations by outcome. A count read from 1 to 4 reviews is null",
+	description: "Exact counts of readable results by outcome.",
 	properties: {
 		couldNotDetermine: {
 			type: ["null", "integer"],
@@ -18844,6 +19510,11 @@ export const ReviewOverviewResultCountsSchema = {
 		},
 	},
 	required: ["couldNotDetermine", "doesNotApply", "met", "notMet"],
+} as const;
+
+export const ReviewPaceVerdictSchema = {
+	type: "string",
+	enum: ["IDLE", "ACTIVE", "KEEPING_UP", "RECOVERING", "FALLING_BEHIND", "STALLED", "BLOCKED"],
 } as const;
 
 export const ReviewPairSchema = {
@@ -18957,8 +19628,7 @@ export const ReviewPracticeSchema = {
 
 export const ReviewPracticeCountsSchema = {
 	type: "object",
-	description:
-		"One practice's counts, without personal reviews. A row read from 1 to 4 reviews is withheld. A breakdown that could reveal a withheld bucket is also null. Rows with both breakdowns withheld come after the shown rows.",
+	description: "One practice’s counts for the selected period.",
 	properties: {
 		feedback: {
 			anyOf: [
@@ -19337,7 +20007,7 @@ export const ReviewQueueSchema = {
 		head: {
 			type: "array",
 			description:
-				"The jobs that have waited longest, among the reviews that the reader may read. A job of a board review counts in running, waiting and heldForBudget, but is not here.",
+				"The jobs that have waited longest, among the reviews with timestamps visible to the reader.",
 			items: {
 				$ref: "#/components/schemas/ReviewQueueItem",
 			},
@@ -19350,7 +20020,17 @@ export const ReviewQueueSchema = {
 			type: ["string", "null"],
 			format: "date-time",
 			description:
-				"When the job that has waited longest became available. A waiting job of a board review counts in waiting, but not here.",
+				"When the longest wait started. A delayed job in the queue profile waits from its request. Only jobs of reviews with timestamps visible to the reader contribute.",
+		},
+		profile: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/ReviewQueueProfile",
+				},
+				{
+					type: "null",
+				},
+			],
 		},
 		running: {
 			type: "integer",
@@ -19369,14 +20049,53 @@ export const ReviewQueueSchema = {
 		"head",
 		"heldForBudget",
 		"oldestWaitingSince",
+		"profile",
 		"running",
 		"waiting",
 	],
 } as const;
 
+export const ReviewQueueGroupSchema = {
+	type: "object",
+	description:
+		"Reviews of one operation and state. Wait intervals are under one minute, one to under five minutes and at least five minutes.",
+	properties: {
+		amount: {
+			type: "integer",
+			format: "int64",
+		},
+		fiveOrMore: {
+			type: "integer",
+			format: "int64",
+		},
+		oneToFive: {
+			type: "integer",
+			format: "int64",
+		},
+		operation: {
+			$ref: "#/components/schemas/WorkspaceRunOperation",
+		},
+		state: {
+			$ref: "#/components/schemas/ReviewQueueState",
+		},
+		underMinute: {
+			type: "integer",
+			format: "int64",
+		},
+	},
+	required: ["amount", "fiveOrMore", "oneToFive", "operation", "state", "underMinute"],
+} as const;
+
 export const ReviewQueueItemSchema = {
 	type: "object",
 	properties: {
+		attempt: {
+			type: ["null", "integer"],
+			format: "int32",
+		},
+		delayReason: {
+			type: ["string", "null"],
+		},
 		heldForBudget: {
 			type: "boolean",
 		},
@@ -19386,6 +20105,27 @@ export const ReviewQueueItemSchema = {
 		jobId: {
 			type: "string",
 			format: "uuid",
+		},
+		models: {
+			type: ["string", "null"],
+		},
+		operation: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/WorkspaceRunOperation",
+					description: "The operation for this visible work. No private conversation is included.",
+				},
+				{
+					type: "null",
+				},
+			],
+			description: "The operation for this visible work. No private conversation is included.",
+		},
+		people: {
+			type: ["null", "array"],
+			items: {
+				$ref: "#/components/schemas/ReviewPerson",
+			},
 		},
 		progress: {
 			anyOf: [
@@ -19408,8 +20148,58 @@ export const ReviewQueueItemSchema = {
 		status: {
 			$ref: "#/components/schemas/ReviewJobStatus",
 		},
+		tokens: {
+			type: ["null", "integer"],
+			format: "int64",
+		},
 	},
-	required: ["heldForBudget", "item", "jobId", "progress", "reviewId", "since", "status"],
+	required: [
+		"attempt",
+		"delayReason",
+		"heldForBudget",
+		"item",
+		"jobId",
+		"models",
+		"operation",
+		"people",
+		"progress",
+		"reviewId",
+		"since",
+		"status",
+		"tokens",
+	],
+} as const;
+
+export const ReviewQueueProfileSchema = {
+	type: "object",
+	description:
+		"Live reviews requested and closed in the last hour, queue groups and the next eligible jobs. Excludes reviews with hidden timestamps.",
+	properties: {
+		arrived: {
+			type: "integer",
+			format: "int64",
+		},
+		finished: {
+			type: "integer",
+			format: "int64",
+		},
+		flow: {
+			$ref: "#/components/schemas/ReviewFlow",
+		},
+		groups: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ReviewQueueGroup",
+			},
+		},
+		next: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ReviewQueueItem",
+			},
+		},
+	},
+	required: ["arrived", "finished", "flow", "groups", "next"],
 } as const;
 
 export const ReviewQueueStateSchema = {
@@ -20092,8 +20882,7 @@ export const ReviewStatusSchema = {
 
 export const ReviewStatusCountsSchema = {
 	type: "object",
-	description:
-		"Reviews by status. Queued and running counts are exact. A finished status count of 1 to 4 reviews is null. If a review bucket has 1 to 4 reviews, all finished status counts are null, including 0.",
+	description: "Reviews by status, from the rows in All reviews.",
 	properties: {
 		cancelled: {
 			type: ["null", "integer"],
@@ -20419,7 +21208,6 @@ export const ReviewTimingSchema = {
 		feedbackWithheldAsMerged: {
 			type: ["null", "integer"],
 			format: "int64",
-			description: "Null when the feedback comes from 1 to 4 reviews",
 		},
 		finished: {
 			$ref: "#/components/schemas/ReviewTimingStage",
@@ -20427,14 +21215,10 @@ export const ReviewTimingSchema = {
 		finishedAfterMerge: {
 			type: ["null", "integer"],
 			format: "int64",
-			description:
-				"Null when the total or a part counts 1 to 4 reviews, or when a merge count contains a timing cohort with a withheld remainder",
 		},
 		finishedAfterMergeStartedByMerge: {
 			type: ["null", "integer"],
 			format: "int64",
-			description:
-				"Null when the total or a part counts 1 to 4 reviews, or when a merge count contains a timing cohort with a withheld remainder",
 		},
 		finishedShares: {
 			anyOf: [
@@ -20535,8 +21319,7 @@ export const ReviewTimingSchema = {
 
 export const ReviewTimingStageSchema = {
 	type: "object",
-	description:
-		"One stage's measurements. All three are null when the stage was measured on 1 to 4 reviews or a part of the stage is withheld. A zero count is shown only when the stage is shown.",
+	description: "Measured samples. Median and p90 are absent without a measurement.",
 	properties: {
 		count: {
 			type: ["null", "integer"],
@@ -22735,7 +23518,9 @@ export const TeamSummarySchema = {
 
 export const TimeBucketSizeSchema = {
 	type: "string",
-	enum: ["DAY", "WEEK", "MONTH"],
+	description:
+		"The interval of each bucket. The default is a day for ranges up to 31 days, a week from Monday for ranges up to 184 days, a month for longer ones",
+	enum: ["HOUR", "DAY", "WEEK", "MONTH"],
 } as const;
 
 export const ToolCallSchema = {
@@ -25574,6 +26359,47 @@ export const WorkspaceOnboardingSettingsSchema = {
 	required: ["enabled", "requiredConnectionIds", "revision"],
 } as const;
 
+export const WorkspaceOverviewSchema = {
+	type: "object",
+	properties: {
+		checkedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		commentDelivery: {
+			$ref: "#/components/schemas/OverviewCommentDelivery",
+		},
+		feedback: {
+			$ref: "#/components/schemas/OverviewFeedbackState",
+		},
+		firstReviewAvailable: {
+			type: "boolean",
+		},
+		hasRuns: {
+			type: "boolean",
+		},
+		integrations: {
+			$ref: "#/components/schemas/OverviewIntegrationState",
+		},
+		models: {
+			$ref: "#/components/schemas/OverviewModelState",
+		},
+		practiceUpdates: {
+			$ref: "#/components/schemas/OverviewPracticeUpdates",
+		},
+		practicesChosen: {
+			type: "boolean",
+		},
+		reviews: {
+			$ref: "#/components/schemas/OverviewReviewState",
+		},
+		silentMode: {
+			type: "boolean",
+		},
+	},
+	required: ["checkedAt"],
+} as const;
+
 export const WorkspacePasskeyPolicySchema = {
 	type: "object",
 	properties: {
@@ -25637,6 +26463,66 @@ export const WorkspacePracticeSplitSchema = {
 		},
 	},
 	required: ["practiceName", "practiceSlug", "split", "yourBasis", "yourStanding"],
+} as const;
+
+export const WorkspacePracticeTestsSchema = {
+	type: "object",
+	description:
+		"Practice tests requested in the period, including those that have not started. Each saved case counts once. A comparison tests two versions.",
+	properties: {
+		cancelled: {
+			type: "integer",
+			format: "int64",
+		},
+		comparisons: {
+			type: "integer",
+			format: "int64",
+		},
+		complete: {
+			type: "integer",
+			format: "int64",
+		},
+		failed: {
+			type: "integer",
+			format: "int64",
+		},
+		partial: {
+			type: "integer",
+			format: "int64",
+		},
+		practices: {
+			type: "integer",
+			format: "int64",
+		},
+		queued: {
+			type: "integer",
+			format: "int64",
+		},
+		running: {
+			type: "integer",
+			format: "int64",
+		},
+		savedCases: {
+			type: "integer",
+			format: "int64",
+		},
+		versions: {
+			type: "integer",
+			format: "int64",
+		},
+	},
+	required: [
+		"cancelled",
+		"comparisons",
+		"complete",
+		"failed",
+		"partial",
+		"practices",
+		"queued",
+		"running",
+		"savedCases",
+		"versions",
+	],
 } as const;
 
 export const WorkspacePropertiesCreationPolicySchema = {
@@ -25719,6 +26605,54 @@ export const WorkspaceReviewScopeSchema = {
 		},
 	},
 	required: ["accountIds", "people", "repositories", "selectedRepositories"],
+} as const;
+
+export const WorkspaceRunDaySchema = {
+	type: "object",
+	properties: {
+		amount: {
+			type: "integer",
+			format: "int64",
+		},
+		completionSeconds: {
+			type: "number",
+			format: "double",
+			description:
+				"Sum of seconds from creation to completion for completed runs, including the initial wait.",
+		},
+		day: {
+			type: "string",
+			format: "date-time",
+			description: "Start of the UTC day or requested hour. Board activity stays at UTC midnight.",
+		},
+		elapsed: {
+			type: "number",
+			format: "double",
+		},
+		operation: {
+			type: "string",
+		},
+		outcome: {
+			type: "string",
+		},
+		retried: {
+			type: "integer",
+			format: "int64",
+		},
+		state: {
+			type: "string",
+		},
+		waiting: {
+			type: "number",
+			format: "double",
+		},
+	},
+	required: ["amount", "day", "operation", "retried", "state"],
+} as const;
+
+export const WorkspaceRunOperationSchema = {
+	type: "string",
+	enum: ["REVIEW", "MENTORING", "CALIBRATION"],
 } as const;
 
 export const WorkspaceSetupSchema = {
@@ -25856,6 +26790,47 @@ export const WorkspaceSyncProgressSchema = {
 		},
 	},
 	required: ["syncing"],
+} as const;
+
+export const WorkspaceTestDaySchema = {
+	type: "object",
+	description: "Practice tests by request date, including tests without a run.",
+	properties: {
+		amount: {
+			type: "integer",
+			format: "int64",
+		},
+		cancelled: {
+			type: "integer",
+			format: "int64",
+		},
+		complete: {
+			type: "integer",
+			format: "int64",
+		},
+		day: {
+			type: "string",
+			format: "date-time",
+			description: "Start of the UTC day or requested hour. Board activity stays at UTC midnight.",
+		},
+		failed: {
+			type: "integer",
+			format: "int64",
+		},
+		partial: {
+			type: "integer",
+			format: "int64",
+		},
+		queued: {
+			type: "integer",
+			format: "int64",
+		},
+		running: {
+			type: "integer",
+			format: "int64",
+		},
+	},
+	required: ["amount", "cancelled", "complete", "day", "failed", "partial", "queued", "running"],
 } as const;
 
 export const WorkspaceTileSchema = {

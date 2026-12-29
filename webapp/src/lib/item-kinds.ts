@@ -61,8 +61,8 @@ const ITEM_KIND_NOUNS: Partial<Record<KnownItemKind, Noun>> = {
 	[ITEM_KIND.repository]: { one: "repository", many: "repositories" },
 	[ITEM_KIND.file]: { one: "file", many: "files" },
 	[ITEM_KIND.thread]: { one: "thread", many: "threads" },
-	[ITEM_KIND.board]: { one: "board", many: "boards" },
 	[ITEM_KIND.document]: { one: "document", many: "documents" },
+	[ITEM_KIND.board]: { one: "board", many: "boards" },
 };
 
 /** URL values share the server's ItemKind grammar. A retired kind stays removable. */
@@ -132,6 +132,11 @@ export function itemKindNoun(
 ): string {
 	const noun = nounOf(kind, provider, options);
 	return count === 1 ? noun.one : noun.many;
+}
+
+/** A document review returns results without composing feedback. */
+export function supportsPracticeFeedback(kind: string): boolean {
+	return kind !== ITEM_KIND.document;
 }
 
 /**

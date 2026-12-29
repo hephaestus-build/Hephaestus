@@ -58,7 +58,6 @@ export function PracticeResultsSummary({
 					{name}
 				</h2>
 				<p className="text-xs text-muted-foreground">{rangeLabel}</p>
-				<p className="text-xs text-muted-foreground">Personal reviews are not counted.</p>
 				<p className="text-sm">
 					<InlineLink
 						tone="action"
@@ -104,7 +103,7 @@ function Figures({ state }: { state: PracticeResultsSummaryProps["counts"] }) {
 	if (state.counts === undefined) {
 		return (
 			<p className="max-w-sm text-sm text-muted-foreground">
-				No observations to count for this practice in these days.
+				No results to count for this practice in these days.
 			</p>
 		);
 	}
@@ -126,7 +125,7 @@ function Figures({ state }: { state: PracticeResultsSummaryProps["counts"] }) {
 			className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:flex sm:flex-wrap"
 			data-stale={state.stale}
 		>
-			<Figure label="Observations" value={sumText(total)}>
+			<Figure label="Results" value={sumText(total)}>
 				{slots
 					.filter((slot) => slot.count > 0 || (slot.missing ?? 0) > 0)
 					.map((slot) =>

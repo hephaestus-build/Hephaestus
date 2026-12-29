@@ -85,6 +85,10 @@ export function getProviderSlug(provider: ProviderType): ProviderSlug {
 	return SLUGS[provider];
 }
 
+export function isScmProvider(provider: string | null | undefined): provider is ProviderType {
+	return provider === "GITHUB" || provider === "GITLAB";
+}
+
 export function toScmProviderType(provider: string | null | undefined): ProviderType {
 	return provider === "GITLAB" || provider === "GITHUB" ? provider : "UNKNOWN";
 }

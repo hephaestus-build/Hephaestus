@@ -1,18 +1,13 @@
 package de.tum.cit.aet.hephaestus.reviews.review.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import de.tum.cit.aet.hephaestus.platform.counts.SmallCounts;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
+import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
 @JsonInclude(JsonInclude.Include.ALWAYS)
-@Schema(
-        description =
-                "One UTC day, week or month. Its results leave out personal reviews. A count read from 1 to "
-                        + (SmallCounts.MINIMUM - 1)
-                        + " reviews is null. A total can be null when a part is withheld in this response."
-                        + " 0 is shown when its group is shown. When the whole bucket is withheld, every count is null, including 0.")
+@Schema(description = "One UTC hour, day, week or month of workspace activity.")
 public record ReviewBucketDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant start,
 
@@ -23,4 +18,19 @@ public record ReviewBucketDTO(
         Integer results,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) @Nullable
-        Integer feedback) {}
+        Integer feedback,
+
+        @Nullable Breakdown breakdown) {
+    @Schema(
+            name = "ReviewBucketBreakdownDTO",
+            description = "Nonzero counts for the same workspace, dates and reader as the period totals.")
+    public record Breakdown(
+            Map<String, Integer> reviews,
+            Map<String, Integer> workKinds,
+            Map<String, Integer> results,
+
+            @Schema(description = "Nonzero result counts by practice slug and outcome, recorded in this interval.")
+            Map<String, Map<String, Integer>> resultsByPractice,
+
+            Map<String, Integer> feedback) {}
+}

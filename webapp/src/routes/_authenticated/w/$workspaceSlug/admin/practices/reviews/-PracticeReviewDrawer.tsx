@@ -1,5 +1,5 @@
 import { hashKey, skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import { WorkspacePracticeDefinitionPreview } from "@/areas/practices/admin/practices/WorkspacePracticeDefinitionPreview";
 import { currentDefinition } from "@/lib/practice-definition";
 
@@ -17,13 +17,7 @@ import {
 	listReviewResultsOptions,
 	listReviewsOptions,
 } from "@/api/@tanstack/react-query.gen";
-import type {
-	ItemEvent,
-	ItemTrace,
-	Practice,
-	ReviewLineage,
-	ReviewRequestOutcome,
-} from "@/api/types.gen";
+import type { ItemEvent, ItemTrace, Practice, ReviewLineage } from "@/api/types.gen";
 import { eventLabel } from "@/areas/practices/admin/practice-editor/review-events";
 import { FeedbackLevel } from "@/areas/reviews/admin/practice-reviews/FeedbackLevel";
 import { REVIEWABLE_ON_DEMAND } from "@/areas/reviews/admin/practice-reviews/job-utils";
@@ -32,13 +26,13 @@ import {
 	type PracticeLevelProps,
 } from "@/areas/reviews/admin/practice-reviews/PracticeLevel";
 import { ProblemLevel } from "@/areas/reviews/admin/practice-reviews/ProblemLevel";
+import { RequestOutcome } from "@/areas/reviews/admin/practice-reviews/RequestOutcome";
 import { REQUEST_BLOCKED } from "@/areas/reviews/admin/practice-reviews/RequestReviewAction";
 import { ResultLevel } from "@/areas/reviews/admin/practice-reviews/ResultLevel";
 import { levelRecord, type RecordRef } from "@/areas/reviews/admin/practice-reviews/review-layers";
 import {
 	PRACTICE_REVIEW_LEVEL_LABELS,
 	type PracticeReviewLevel,
-	reviewLevel,
 } from "@/areas/reviews/admin/practice-reviews/review-levels";
 import { ACTIVE_REVIEW_POLL_MS } from "@/areas/reviews/admin/practice-reviews/review-search";
 import type { TraceNode } from "@/areas/reviews/admin/practice-reviews/review-trace";
@@ -51,10 +45,7 @@ import {
 } from "@/areas/reviews/admin/practice-reviews/TraceLevel";
 import { WorkLevel } from "@/areas/reviews/admin/practice-reviews/WorkLevel";
 import { useFeedbackController } from "@/areas/reviews/hooks/use-feedback-controller";
-import {
-	type AcceptedReviewRequest,
-	useRequestPracticeReview,
-} from "@/areas/reviews/hooks/use-request-practice-review";
+import { useRequestPracticeReview } from "@/areas/reviews/hooks/use-request-practice-review";
 import { useResultController } from "@/areas/reviews/hooks/use-result-controller";
 import { useReviewCallDetail } from "@/areas/reviews/hooks/use-review-call-detail";
 import { useReviewController } from "@/areas/reviews/hooks/use-review-controller";
@@ -62,15 +53,10 @@ import {
 	type ReviewLineageTarget,
 	useReviewLineage,
 } from "@/areas/reviews/hooks/use-review-lineage";
-import { RefusalFixLink } from "@/areas/reviews/practice-trace/RefusalFixLink";
-import { ReviewRequestedNotice } from "@/areas/reviews/practice-trace/ReviewRequestedNotice";
-import { TraceRefusalAlert } from "@/areas/reviews/practice-trace/TraceRefusalAlert";
 import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
-import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { levelPathAt } from "@/components/patterns/details/drawer/level-path";
 import { isActiveReview } from "@/components/practice-vocabulary/review-status-defs";
-import { AlertRegion } from "@/components/ui/alert";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { combineReadFailures, keepsLastRead, panelState } from "@/lib/panel-state";
 import { problemStatusOf } from "@/lib/problem-detail";
@@ -79,8 +65,10 @@ import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-ref
 
 export interface PracticeReviewDrawerProps {
 	workspaceSlug: string;
+	pageLabel?: string;
 	/** The open levels: a record's sheet, a trace, or a trace with one record's sheet over it. */
 	stack: PracticeReviewLevel[];
+	opener: RefObject<HTMLElement | null>;
 	onClose: (depth: number) => void;
 	/** Opens a record's sheet over the trace, the one level a trace has above it. */
 	onOpenOverTrace: (record: RecordRef) => void;
@@ -96,13 +84,15 @@ const labelOf = (entry: PracticeReviewLevel) => PRACTICE_REVIEW_LEVEL_LABELS[ent
  */
 export function PracticeReviewDrawer({
 	workspaceSlug,
+	pageLabel = "Reviews",
 	stack,
+	opener,
 	onClose,
 	onOpenOverTrace,
 }: PracticeReviewDrawerProps) {
-	const pathAt = levelPathAt(stack, { pageLabel: "Practice reviews", labelOf });
+	const pathAt = levelPathAt(stack, { pageLabel, labelOf });
 	return (
-		<DetailDrawerStack stack={stack} onClose={onClose}>
+		<DetailDrawerStack stack={stack} opener={opener} onClose={onClose}>
 			{(entry, level) => {
 				const record = levelRecord(entry);
 				if (record === undefined) {
@@ -141,44 +131,6 @@ interface LevelReadProps {
 	workspaceSlug: string;
 	nested: boolean;
 	path: LevelPath;
-}
-
-/**
- * The answer to the last ask: why it started nothing, or the way to the review it created. That
- * review opens in the asking level's place only when the reader follows the link, so Back returns
- * to the record they asked from, still as it was.
- */
-export function RequestOutcome({
-	workspaceSlug,
-	refusal,
-	accepted,
-}: {
-	workspaceSlug: string;
-	refusal: ReviewRequestOutcome | undefined;
-	/** Each level is keyed by its record and asks with its own hook, so its answer is about its work. */
-	accepted: AcceptedReviewRequest | undefined;
-}) {
-	return (
-		<>
-			<AlertRegion>
-				{refusal !== undefined && (
-					<TraceRefusalAlert
-						refusal={refusal}
-						fix={
-							refusal.reason !== undefined && (
-								<RefusalFixLink workspaceSlug={workspaceSlug} reason={refusal.reason} />
-							)
-						}
-					/>
-				)}
-			</AlertRegion>
-			{refusal === undefined && accepted !== undefined && (
-				<ReviewRequestedNotice
-					review={<DetailStackLink entry={reviewLevel(accepted.reviewId)} single />}
-				/>
-			)}
-		</>
-	);
 }
 
 function useEventLabel(workspaceSlug: string): (name: string) => string {

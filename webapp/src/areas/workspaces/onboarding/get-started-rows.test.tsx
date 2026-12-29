@@ -33,7 +33,7 @@ const LINKS = {
 
 const ADMIN_LINKS = {
 	...LINKS,
-	adminSetup: <a href="/admin/settings" />,
+	adminSetup: <a href="/overview" />,
 	adminIntegration: (providerType: string) => <a href={`/admin/integrations/${providerType}`} />,
 };
 
@@ -220,13 +220,13 @@ describe("Get started's rows", () => {
 	});
 
 	it.each(["NO_PRACTICE", "NO_MODEL"] as const)(
-		"gives an admin a step to take for %s, with Continue to the setup summary",
+		"gives an admin a step to take for %s, with Continue to Overview",
 		(gap) => {
 			const list = listFor(overviewOf(gap), workspaceOnboarding(), { isAdmin: true });
 			const review = list.setup.find((row) => row.id === "first-review");
 			expect(review?.status).toBe("to-do");
 			expect(list.next?.rowId).toBe("first-review");
-			expect(list.next?.render.props).toMatchObject({ href: "/admin/settings" });
+			expect(list.next?.render.props).toMatchObject({ href: "/overview" });
 			// A member meets no step that only an admin can take.
 			expect(reviewStatus(overviewOf(gap))).toBeUndefined();
 		},
@@ -295,7 +295,7 @@ describe("Get started's rows", () => {
 			"workspace-setup",
 			"first-review",
 		]);
-		expect(withoutProvider.next?.render.props).toMatchObject({ href: "/admin/settings" });
+		expect(withoutProvider.next?.render.props).toMatchObject({ href: "/overview" });
 
 		const withProvider = listFor(overviewOf(null), undefined, {
 			isAdmin: true,

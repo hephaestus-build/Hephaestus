@@ -37,12 +37,12 @@ import { chainReview, type TraceNode } from "./review-trace";
 export type TraceSpanKind = "asked" | "queue" | "preparation" | "execution" | "run" | "delivery";
 
 export const TRACE_SPAN_LABELS: Record<TraceSpanKind, string> = {
-	asked: "Until asked",
+	asked: "Before request",
 	queue: "Queue",
 	preparation: "Preparation",
-	execution: "Execution",
+	execution: "Reviewing",
 	run: "Run",
-	delivery: "To developer",
+	delivery: "Posting",
 };
 
 export type MeasuredSpanKind = Extract<TraceSpanKind, "asked" | "queue" | "run" | "delivery">;
@@ -65,7 +65,7 @@ export interface TraceSpan {
  * The one thing a reader of a trace looks for first: where the path was lost, held or slowed, and
  * why, in one line next to the verdict.
  *
- * - `failed`: the review failed or was cancelled before it finished.
+ * - `failed`: the review failed or was canceled before it finished.
  * - `lost`: a result or feedback did not arrive or no longer stands. A partial review is placed
  *   here, at its results, because it may have run to the end; its recorded reason says why.
  * - `slow`: everything arrived, but one wait took half an hour or more.
@@ -340,7 +340,7 @@ function reviewBottleneck(
 			return {
 				kind: "failed",
 				stage: "review",
-				title: "Review cancelled",
+				title: "Review canceled",
 				text: because ?? "Somebody stopped it before it finished.",
 				tone: "outline",
 				icon: CircleSlashIcon,

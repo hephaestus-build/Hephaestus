@@ -34,7 +34,6 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class ReviewHealthService {
-    private static final Duration MINIMUM_STALL_WAIT = Duration.ofMinutes(30);
     private static final Duration QUEUE_TIMING_WINDOW = Duration.ofDays(7);
 
     private final ReviewQueueService queue;
@@ -103,23 +102,19 @@ public class ReviewHealthService {
         return List.copyOf(problems);
     }
 
-    // Every review decides a stall, including a board review. The evidence carries
-    // counts, and the oldest wait only among the reviews that the reader may read.
+    // A board review can wait, but its exact time stays out of the evidence.
     private @Nullable Problem stalled(long workspaceId, ReviewQueueTotals totals) {
         var snapshot = totals.all();
-        var oldest = snapshot.oldestWaitingSince();
-        if (snapshot.waiting() == 0 || snapshot.finishedLastHour() != 0 || oldest == null) {
+        var now = snapshot.asOf();
+        if (!ReviewFlow.stalled(
+                snapshot.waiting(),
+                snapshot.oldestWaitingSince(),
+                now,
+                start -> queue.finishedInWindow(workspaceId, start, now))) {
             return null;
         }
-        var wait = Duration.between(oldest, snapshot.asOf());
-        if (wait.compareTo(MINIMUM_STALL_WAIT) <= 0) {
-            return null;
-        }
-        var window = new TimeRange(snapshot.asOf().minus(QUEUE_TIMING_WINDOW), snapshot.asOf());
+        var window = new TimeRange(now.minus(QUEUE_TIMING_WINDOW), now);
         var p90 = timing.timing(workspaceId, window).queue().p90Seconds();
-        if (p90 != null && seconds(wait) <= p90) {
-            return null;
-        }
         var readableOldest = totals.oldestReadableWaitingSince();
         return new Problem(
                 Code.QUEUE_STALLED,

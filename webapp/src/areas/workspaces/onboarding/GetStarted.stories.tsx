@@ -124,7 +124,7 @@ function derived({
 					reviewed: false,
 					adminLinks: isAdmin
 						? {
-								setupSummary: (label) => <a href="#admin-settings">{label}</a>,
+								overview: (label) => <a href="#overview">{label}</a>,
 								reviewScope: (label) => <a href="#review-scope">{label}</a>,
 							}
 						: undefined,
@@ -139,7 +139,7 @@ function derived({
 			conversation: anchor("#conversation"),
 			...(isAdmin
 				? {
-						adminSetup: anchor("#admin-settings"),
+						adminSetup: anchor("#overview"),
 						adminIntegration: (providerType: string) =>
 							anchor(`#admin-${providerType.toLowerCase()}`),
 					}
@@ -352,7 +352,7 @@ export const RequestOnlyAfterFailedReview = meta.story({
 
 /**
  * New workspace: an admin whose workspace has no practice that reviews anyone's work yet. The gap
- * is theirs to close, so the step is To do and Continue leads to the setup summary. A member of the
+ * is theirs to close, so the step is To do and Continue leads to Overview. A member of the
  * same workspace meets no such step.
  */
 export const AdminSetupGap = meta.story({
@@ -363,13 +363,13 @@ export const AdminSetupGap = meta.story({
 		await expect(opened.getByText("No practice here reviews your work yet")).toBeVisible();
 		await expect(
 			opened.getByRole("link", { name: "Continue: Your first practice review" }),
-		).toHaveAttribute("href", "#admin-settings");
+		).toHaveAttribute("href", "#overview");
 	},
 });
 
 /**
  * New workspace: an admin whose workspace has no source of work yet, by the server's
- * own fact. The step comes first, so Continue leads to the setup summary.
+ * own fact. The step comes first, so Continue leads to Overview.
  */
 export const AdminWorkspaceSetup = meta.story({
 	args: {
@@ -385,7 +385,7 @@ export const AdminWorkspaceSetup = meta.story({
 		await expect(setup.getByText(/^Connect a source/u)).toBeVisible();
 		await expect(
 			opened.getByRole("link", { name: "Continue: Set up the workspace" }),
-		).toHaveAttribute("href", "#admin-settings");
+		).toHaveAttribute("href", "#overview");
 	},
 });
 

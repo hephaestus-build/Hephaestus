@@ -5,7 +5,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
 public interface ReviewQueries {
-    Page<Review> search(long workspaceId, ReviewFilterParams filter, Pageable page);
+    Page<Review> search(long workspaceId, ReviewFilterParams filter, boolean liveOnly, Pageable page);
 
-    long countMatching(long workspaceId, ReviewFilterParams filter);
+    long countMatching(long workspaceId, ReviewFilterParams filter, boolean liveOnly);
 }

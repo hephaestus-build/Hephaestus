@@ -99,7 +99,7 @@ export function useGetStartedState(workspaceSlug: string, here: string): GetStar
 			conversation: <Link to="/w/$workspaceSlug/conversation" params={{ workspaceSlug }} />,
 			...(isAdmin
 				? {
-						adminSetup: <Link to="/w/$workspaceSlug/admin/settings" params={{ workspaceSlug }} />,
+						adminSetup: <Link to="/w/$workspaceSlug/overview" params={{ workspaceSlug }} />,
 						adminIntegration: (providerType: string) =>
 							adminIntegrationLink(workspaceSlug, providerType),
 					}

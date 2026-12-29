@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
+import de.tum.cit.aet.hephaestus.mentor.contract.CommentDeliveryChecks;
 import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecisionRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.decision.dto.FeedbackDecisionDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackCheckDTO;
@@ -14,10 +15,13 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponseReposi
 import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponses;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.FeedbackResponseDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReasonCountDTO;
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
+import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
@@ -37,7 +41,7 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-public class FeedbackReadService {
+public class FeedbackReadService implements CommentDeliveryChecks {
     private final FeedbackRepository feedback;
     private final FeedbackBasisRead basisRead;
     private final FeedbackSendQueue sends;
@@ -56,6 +60,37 @@ public class FeedbackReadService {
 
     public long count(long workspaceId, FeedbackQueryFilter filter) {
         return listRead.count(workspaceId, filter);
+    }
+
+    @Override
+    public boolean hasFailedComments(long workspaceId, Instant since, Instant until) {
+        return hasCommentDeliveryState(workspaceId, FeedbackState.FAILED, since, until);
+    }
+
+    @Override
+    public boolean hasUnconfirmedComments(long workspaceId, Instant since, Instant until) {
+        return hasCommentDeliveryState(workspaceId, FeedbackState.UNCONFIRMED, since, until);
+    }
+
+    private boolean hasCommentDeliveryState(long workspaceId, FeedbackState state, Instant since, Instant until) {
+        return count(
+                        workspaceId,
+                        new FeedbackQueryFilter(
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                List.of(FeedbackDestination.ON_WORK),
+                                List.of(state),
+                                null,
+                                null,
+                                false,
+                                null,
+                                null,
+                                since,
+                                until))
+                > 0;
     }
 
     public List<ReasonCountDTO> locations(long workspaceId, FeedbackQueryFilter filter) {

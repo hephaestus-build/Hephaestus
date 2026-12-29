@@ -13,34 +13,43 @@ public interface FeedbackFiguresRepository extends Repository<Feedback, UUID> {
     /** Each piece counts once per practice. The overall count also includes pieces without a staff result. */
     @Query(value = """
         WITH pieces AS (
-          SELECT f.id,f.review_id,f.state,r.practice_id
+          SELECT f.id,f.state,r.practice_id
           FROM feedback f
           LEFT JOIN text_source b ON b.workspace_id=f.workspace_id AND b.feedback_id=f.id
           LEFT JOIN result r ON r.workspace_id=b.workspace_id AND r.id=b.result_id AND\s""" + BoardAudience.STAFF_RESULT + """
           WHERE f.workspace_id=:ws AND f.created_at>=:from AND f.created_at<:to AND\s""" + BoardAudience.FEEDBACK_READABLE + """
         )
-        SELECT practice_id, state, CAST(count(DISTINCT id) AS int) AS pieces, CAST(count(DISTINCT review_id) AS int) AS reviews
+        SELECT practice_id, state, CAST(count(DISTINCT id) AS int) AS pieces
         FROM pieces
-        GROUP BY GROUPING SETS ((practice_id,state),(state),())
+        GROUP BY GROUPING SETS ((practice_id,state),(state))
         HAVING GROUPING(practice_id)=1 OR practice_id IS NOT NULL
         """, nativeQuery = true)
     List<ReviewFeedbackCounts.StateCount> states(long ws, Instant from, Instant to);
 
     @Query(value = """
-        SELECT DISTINCT r.practice_id, f.review_id FROM feedback f
-        JOIN text_source b ON b.workspace_id=f.workspace_id AND b.feedback_id=f.id
-        JOIN result r ON r.workspace_id=b.workspace_id AND r.id=b.result_id
-        WHERE f.workspace_id=:ws AND f.created_at>=:from AND f.created_at<:to AND\s""" + BoardAudience.FEEDBACK_READABLE + " AND " + BoardAudience.STAFF_RESULT, nativeQuery = true)
-    List<ReviewFeedbackCounts.PracticeReview> practices(long ws, Instant from, Instant to);
-
-    @Query(value = """
         SELECT width_bucket(CAST(extract(epoch FROM f.created_at) AS float8), CAST(:starts AS float8[])) AS bucket,
-            f.review_id, CAST(count(*) AS int) AS pieces
+            f.state, CAST(count(*) AS int) AS pieces
         FROM feedback f
         WHERE f.workspace_id=:ws AND f.created_at>=:from AND f.created_at<:to AND\s""" + BoardAudience.FEEDBACK_READABLE + """
-        GROUP BY bucket, f.review_id
+        GROUP BY bucket, f.state
         """, nativeQuery = true)
-    List<ReviewFeedbackCounts.BucketReview> buckets(long ws, Instant from, Instant to, Long[] starts);
+    List<ReviewFeedbackCounts.BucketState> buckets(long ws, Instant from, Instant to, Long[] starts);
+
+    @Query(
+            value = """
+        SELECT f.state='FAILED' AS delivery,
+          CASE WHEN f.stop_reason IN (""" + StaffStopReasons.NOT_SENT_AGAIN_SQL + """
+          ) THEN 'NOT_SENT_AGAIN' ELSE coalesce(f.stop_reason,CASE WHEN f.state='REJECTED' THEN 'REJECTED' ELSE 'UNKNOWN' END) END AS reason,
+          CAST(count(*) AS int) AS amount
+        FROM feedback f WHERE f.workspace_id=:ws AND f.created_at>=:from AND f.created_at<:to
+          AND f.state IN ('WITHHELD','REJECTED','FAILED') AND\s""" + BoardAudience.FEEDBACK_READABLE + """
+
+        GROUP BY 1,2
+        """,
+            nativeQuery = true)
+    List<Stop> stops(long ws, Instant from, Instant to);
+
+    record Stop(boolean delivery, String reason, int amount) {}
 
     @Query(value = """
         SELECT f.review_id,

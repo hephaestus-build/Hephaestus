@@ -96,15 +96,15 @@ public class ReviewSummaryQueryService {
      * The reviews that {@code filter} selects, newest first unless it sorts otherwise.
      */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = PageReadSnapshot.TIMEOUT_SECONDS)
-    public Page<ReviewSummaryDTO> list(long workspaceId, ReviewFilterParams filter, Pageable page) {
-        var found = reviews.search(workspaceId, filter, page);
+    public Page<ReviewSummaryDTO> list(long workspaceId, ReviewFilterParams filter, boolean liveOnly, Pageable page) {
+        var found = reviews.search(workspaceId, filter, liveOnly, page);
         var summaries = summaries(workspaceId, found.getContent());
         return found.map(review -> Objects.requireNonNull(summaries.get(review.getId())));
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = PageReadSnapshot.TIMEOUT_SECONDS)
-    public long count(long workspaceId, ReviewFilterParams filter) {
-        return reviews.countMatching(workspaceId, filter);
+    public long count(long workspaceId, ReviewFilterParams filter, boolean liveOnly) {
+        return reviews.countMatching(workspaceId, filter, liveOnly);
     }
 
     /** The caller admitted the review on the reader's own practice page. */

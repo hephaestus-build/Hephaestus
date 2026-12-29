@@ -1,6 +1,7 @@
 import {
 	Toolbar as Root,
 	ToolbarButton as Action,
+	ToolbarLink as Link,
 	ToolbarSeparator as Divider,
 	ToolbarGroup as Group,
 	ToolbarInput as Field,
@@ -20,11 +21,17 @@ import { entryControl, partClass } from "@/components/ui/part-class";
  *
  * [APG toolbar](https://www.w3.org/WAI/ARIA/apg/patterns/toolbar/) · [UI SDK](https://ui-sdk.dev/docs/react/components/toolbar)
  */
-function Toolbar({ className, ...props }: ComponentProps<typeof Root>) {
+function Toolbar({
+	className,
+	variant = "default",
+	...props
+}: ComponentProps<typeof Root> & { variant?: "default" | "bare" }) {
 	return (
 		<Root
 			className={partClass(
-				"inline-flex max-w-full flex-wrap items-center gap-0.5 rounded-xl border bg-card p-1 text-card-foreground shadow-xs data-vertical:flex-col",
+				variant === "bare"
+					? "flex w-full"
+					: "inline-flex max-w-full flex-wrap items-center gap-0.5 rounded-xl border bg-card p-1 text-card-foreground shadow-xs data-vertical:flex-col",
 				className,
 			)}
 			{...props}
@@ -84,4 +91,17 @@ function ToolbarInput({ className, ...props }: ComponentProps<typeof Field>) {
 		/>
 	);
 }
-export { Toolbar, ToolbarButton, ToolbarGroup, ToolbarSeparator, ToolbarInput };
+/** An ordinary link in the toolbar's arrow-key order. */
+function ToolbarLink({ className, ...props }: ComponentProps<typeof Link>) {
+	return (
+		<Link
+			className={partClass(
+				"cursor-pointer rounded-sm focus-visible:outline-2 focus-visible:outline-ring",
+				className,
+			)}
+			{...props}
+		/>
+	);
+}
+
+export { Toolbar, ToolbarLink, ToolbarButton, ToolbarGroup, ToolbarSeparator, ToolbarInput };

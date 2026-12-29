@@ -63,6 +63,28 @@ export type AccountStatus = string;
 export type ActionKind = string;
 
 /**
+ * A saved comparison stays active until its last test ends.
+ */
+export type ActiveComparison = {
+	comparisonId: string;
+	running: boolean;
+	startedAt: Date;
+	tests: Array<ComparisonRun>;
+};
+
+export type ActiveMentoring = {
+	attempt: number;
+	cost?: number;
+	hold?: string;
+	models?: string;
+	operation: string;
+	participant?: string;
+	since: Date;
+	state: string;
+	tokens?: number;
+};
+
+/**
  * How often one kind of activity happened on a piece of work
  */
 export type ActivityAction = {
@@ -1067,6 +1089,16 @@ export type ComparisonPlanVersion = {
 export type ComparisonRequest = {
 	caseRef: string;
 	practiceVersionIds: Array<string>;
+};
+
+export type ComparisonRun = {
+	attempt?: number;
+	completedAt?: Date;
+	hold?: string;
+	models?: string;
+	startedAt: Date;
+	state: string;
+	tokens?: number;
 };
 
 /**
@@ -4809,6 +4841,14 @@ export type McpTokenResponse = {
 };
 
 /**
+ * What a purse's measured calls cost this month, and its cap.
+ */
+export type MeasuredSpend = {
+	budgetUsd?: number;
+	spentUsd?: number;
+};
+
+/**
  * Whether and how the workspace reviews one member's work, from the rules that start and admit a review.
  */
 export type MemberReviewReadiness = {
@@ -4825,6 +4865,20 @@ export type MemberReviewReadiness = {
 export type MembershipRoleSource = "PROVIDER" | "PERSON";
 
 export type MembershipWorkspaceRole = "OWNER" | "ADMIN" | "MEMBER";
+
+export type MentoringActivity = {
+	active: Array<ActiveMentoring>;
+	asOf: Date;
+	calibration?: WorkspacePracticeTests;
+	days: Array<WorkspaceRunDay>;
+	/**
+	 * Distinct known participants in the period. Some historical runs have no recorded participant.
+	 */
+	knownParticipants: number;
+	testDays: Array<WorkspaceTestDay>;
+	turnLimit?: number;
+	turns: number;
+};
 
 /**
  * A Mentoring Plan as the admins of its workspace see it.
@@ -5640,6 +5694,53 @@ export type OutlineCollectionMirrorState = "ENABLED" | "PAUSED" | "DELETED";
 
 export type OutlineCollectionSyncStatus = "PENDING" | "COMPLETE";
 
+export type OverviewCommentDelivery = {
+	failed?: boolean;
+	unconfirmed?: boolean;
+};
+
+export type OverviewFeedbackPause = {
+	at: Date;
+	by?: string;
+};
+
+export type OverviewFeedbackState = {
+	automatic?: boolean;
+	onRequest?: boolean;
+	pause?: OverviewFeedbackPause;
+	paused?: boolean;
+	workCopyEnabled?: boolean;
+};
+
+export type OverviewIntegrationState = {
+	connected: Array<IntegrationKind>;
+	faults: Array<WorkspaceNotice>;
+};
+
+export type OverviewModelState = {
+	budget?: MeasuredSpend;
+	budgetReached?: boolean;
+	chatReady?: boolean;
+	chatUnavailable?: boolean;
+	reviewModel?: string;
+	reviewNeedsBudget?: boolean;
+	reviewReady?: boolean;
+	reviewUnavailable?: boolean;
+	unpricedUsage?: boolean;
+};
+
+export type OverviewPracticeUpdates = {
+	name?: string;
+	total?: number;
+};
+
+export type OverviewReviewState = {
+	automatic?: boolean;
+	faults: Array<ReviewHealthCode>;
+	onRequest?: boolean;
+	sourceReady?: boolean;
+};
+
 export type OverviewWindow = {
 	since: Date;
 	until: Date;
@@ -5764,6 +5865,46 @@ export type PasskeyStatus = {
 	recoveryRequired: boolean;
 	verified: boolean;
 	workspaceAdminRequired: boolean;
+};
+
+export type PeriodFundingTotal = {
+	confirmedUsd: number;
+	funding: string;
+	unmeasured: number;
+};
+
+export type PeriodModelUsage = {
+	cacheReadTokens: number;
+	cacheWriteTokens: number;
+	confirmedUsd: number;
+	/**
+	 * Start of the UTC day or requested hour. Board activity stays at UTC midnight.
+	 */
+	day: Date;
+	funding: string;
+	inputTokens: number;
+	model?: string;
+	operation: string;
+	outputTokens: number;
+	/**
+	 * Reasoning tokens already included in output.
+	 */
+	reasoningTokens: number;
+	unmeasured: number;
+};
+
+/**
+ * Confirmed charges, grouped by payer and model. No turn, account or request identifiers.
+ */
+export type PeriodUsage = {
+	from: Date;
+	models: Array<PeriodModelUsage>;
+	/**
+	 * Earlier ledger rows may have expired.
+	 */
+	partialHistory: boolean;
+	to: Date;
+	totals: Array<PeriodFundingTotal>;
 };
 
 export type PersonDataAdminPersonDataStoreState = "NOT_DONE" | "DONE" | "NOT_CONFIRMED";
@@ -8191,13 +8332,40 @@ export type ReviewBoundResult = {
 };
 
 /**
- * One UTC day, week or month. Its results leave out personal reviews. A count read from 1 to 4 reviews is null. A total can be null when a part is withheld in this response. 0 is shown when its group is shown. When the whole bucket is withheld, every count is null, including 0.
+ * One UTC hour, day, week or month of workspace activity.
  */
 export type ReviewBucket = {
+	breakdown: ReviewBucketBreakdown | null;
 	feedback: null | number;
 	results: null | number;
 	reviews: null | number;
 	start: Date;
+};
+
+/**
+ * Nonzero counts for the same workspace, dates and reader as the period totals.
+ */
+export type ReviewBucketBreakdown = {
+	feedback?: {
+		[key: string]: number;
+	};
+	results?: {
+		[key: string]: number;
+	};
+	/**
+	 * Nonzero result counts by practice slug and outcome, recorded in this interval.
+	 */
+	resultsByPractice?: {
+		[key: string]: {
+			[key: string]: number;
+		};
+	};
+	reviews?: {
+		[key: string]: number;
+	};
+	workKinds?: {
+		[key: string]: number;
+	};
 };
 
 export type ReviewCadence = "DAILY" | "WEEKLY";
@@ -8550,6 +8718,71 @@ export type ReviewFileCoverage = {
 };
 
 /**
+ * A snapshot of work the reader can time. An open review can have several jobs.
+ */
+export type ReviewFlow = {
+	active: Array<ReviewFlowRun>;
+	drainSeconds?: number;
+	growingSince?: Date;
+	holds: Array<ReviewFlowHold>;
+	pace: Array<ReviewFlowHour>;
+	stages: Array<ReviewFlowStage>;
+	verdict: ReviewPaceVerdict;
+};
+
+/**
+ * Changes still on hold, grouped by the hour they occurred. The six counts follow the pace timeline.
+ */
+export type ReviewFlowHold = {
+	amount: number;
+	hourly: Array<number>;
+	oldest: Date;
+	reason: string;
+};
+
+/**
+ * One hour. Open counts reviews at the end of the hour. Finished counts complete and partial reviews.
+ */
+export type ReviewFlowHour = {
+	arrived: number;
+	failed: number;
+	/**
+	 * Failures in this hour caused by a time limit.
+	 */
+	failedTimeouts: number;
+	finished: number;
+	open: number;
+	other: number;
+	start: Date;
+	timeouts: number;
+};
+
+export type ReviewFlowRun = {
+	item: ReviewQueueItem;
+	since: Date;
+	stage: string;
+};
+
+/**
+ * Duration in seconds at the 50th and 90th percentiles of successful first attempts over 30 days.
+ */
+export type ReviewFlowStage = {
+	/**
+	 * Current count above the stage's usual 90th percentile. Absent without a baseline.
+	 */
+	aboveUsual?: number;
+	amount: number;
+	/**
+	 * The longest duration is at least twice the 90th percentile and at least ten minutes above it.
+	 */
+	delayed: boolean;
+	median?: number;
+	name: string;
+	oldest?: Date;
+	p90?: number;
+};
+
+/**
  * Current problems with review operation or workspace configuration
  */
 export type ReviewHealth = {
@@ -8720,11 +8953,17 @@ export type ReviewOn = {
 export type ReviewOrigin = string;
 
 /**
- * Counts for one window. 0 is shown when its group is shown. Every count in a withheld group is null, including 0. Queued and running counts are exact. Results leave out personal reviews.
+ * Counts for one window, including all live results.
  */
 export type ReviewOverview = {
 	bucket: TimeBucketSize;
 	buckets: Array<ReviewBucket>;
+	failedFeedback: {
+		[key: string]: number;
+	};
+	failedReviews: {
+		[key: string]: number;
+	};
 	feedback: ReviewOverviewFeedbackCounts | null;
 	from: Date;
 	practices: Array<ReviewPracticeCounts>;
@@ -8732,10 +8971,19 @@ export type ReviewOverview = {
 	resultsMarkedIncorrect: null | number;
 	reviews: ReviewStatusCounts;
 	to: Date;
+	withheldFeedback: {
+		[key: string]: number;
+	};
+	/**
+	 * Review requests by kind of work, as listed in All reviews.
+	 */
+	workKinds: {
+		[key: string]: number;
+	};
 };
 
 /**
- * Feedback by delivery state. A count read from 1 to 4 reviews is null
+ * Readable feedback by delivery state.
  */
 export type ReviewOverviewFeedbackCounts = {
 	delivered: null | number;
@@ -8748,7 +8996,7 @@ export type ReviewOverviewFeedbackCounts = {
 };
 
 /**
- * Observations by outcome. A count read from 1 to 4 reviews is null
+ * Exact counts of readable results by outcome.
  */
 export type ReviewOverviewResultCounts = {
 	couldNotDetermine: null | number;
@@ -8756,6 +9004,15 @@ export type ReviewOverviewResultCounts = {
 	met: null | number;
 	notMet: null | number;
 };
+
+export type ReviewPaceVerdict =
+	| "IDLE"
+	| "ACTIVE"
+	| "KEEPING_UP"
+	| "RECOVERING"
+	| "FALLING_BEHIND"
+	| "STALLED"
+	| "BLOCKED";
 
 /**
  * One planned pair of a review: what became of one practice on one item.
@@ -8801,7 +9058,7 @@ export type ReviewPractice = {
 };
 
 /**
- * One practice's counts, without personal reviews. A row read from 1 to 4 reviews is withheld. A breakdown that could reveal a withheld bucket is also null. Rows with both breakdowns withheld come after the shown rows.
+ * One practice’s counts for the selected period.
  */
 export type ReviewPracticeCounts = {
 	feedback: ReviewOverviewFeedbackCounts | null;
@@ -8906,26 +9163,59 @@ export type ReviewQueue = {
 	finishedLastHour: number;
 	finishedPerHourLastDay: number;
 	/**
-	 * The jobs that have waited longest, among the reviews that the reader may read. A job of a board review counts in running, waiting and heldForBudget, but is not here.
+	 * The jobs that have waited longest, among the reviews with timestamps visible to the reader.
 	 */
 	head: Array<ReviewQueueItem>;
 	heldForBudget: number;
 	/**
-	 * When the job that has waited longest became available. A waiting job of a board review counts in waiting, but not here.
+	 * When the longest wait started. A delayed job in the queue profile waits from its request. Only jobs of reviews with timestamps visible to the reader contribute.
 	 */
 	oldestWaitingSince: Date | null;
+	profile: ReviewQueueProfile | null;
 	running: number;
 	waiting: number;
 };
 
+/**
+ * Reviews of one operation and state. Wait intervals are under one minute, one to under five minutes and at least five minutes.
+ */
+export type ReviewQueueGroup = {
+	amount: number;
+	fiveOrMore: number;
+	oneToFive: number;
+	operation: WorkspaceRunOperation;
+	state: ReviewQueueState;
+	underMinute: number;
+};
+
 export type ReviewQueueItem = {
+	attempt: null | number;
+	delayReason: string | null;
 	heldForBudget: boolean;
 	item: ItemRef;
 	jobId: string;
+	models: string | null;
+	/**
+	 * The operation for this visible work. No private conversation is included.
+	 */
+	operation: WorkspaceRunOperation | null;
+	people: null | Array<ReviewPerson>;
 	progress: ReviewProgress | null;
 	reviewId: string;
 	since: Date;
 	status: ReviewJobStatus;
+	tokens: null | number;
+};
+
+/**
+ * Live reviews requested and closed in the last hour, queue groups and the next eligible jobs. Excludes reviews with hidden timestamps.
+ */
+export type ReviewQueueProfile = {
+	arrived: number;
+	finished: number;
+	flow: ReviewFlow;
+	groups: Array<ReviewQueueGroup>;
+	next: Array<ReviewQueueItem>;
 };
 
 export type ReviewQueueState = "WAITING" | "HELD" | "RUNNING";
@@ -9148,7 +9438,7 @@ export type ReviewStage =
 export type ReviewStatus = string;
 
 /**
- * Reviews by status. Queued and running counts are exact. A finished status count of 1 to 4 reviews is null. If a review bucket has 1 to 4 reviews, all finished status counts are null, including 0.
+ * Reviews by status, from the rows in All reviews.
  */
 export type ReviewStatusCounts = {
 	cancelled: null | number;
@@ -9227,18 +9517,9 @@ export type ReviewTimeSharesUnavailable = "WITHHELD" | "RETRIED" | "NO_MEASURED_
 
 export type ReviewTiming = {
 	asked: ReviewTimingStage;
-	/**
-	 * Null when the feedback comes from 1 to 4 reviews
-	 */
 	feedbackWithheldAsMerged: null | number;
 	finished: ReviewTimingStage;
-	/**
-	 * Null when the total or a part counts 1 to 4 reviews, or when a merge count contains a timing cohort with a withheld remainder
-	 */
 	finishedAfterMerge: null | number;
-	/**
-	 * Null when the total or a part counts 1 to 4 reviews, or when a merge count contains a timing cohort with a withheld remainder
-	 */
 	finishedAfterMergeStartedByMerge: null | number;
 	finishedShares: ReviewTimeShares | null;
 	/**
@@ -9262,7 +9543,7 @@ export type ReviewTiming = {
 };
 
 /**
- * One stage's measurements. All three are null when the stage was measured on 1 to 4 reviews or a part of the stage is withheld. A zero count is shown only when the stage is shown.
+ * Measured samples. Median and p90 are absent without a measurement.
  */
 export type ReviewTimingStage = {
 	count: null | number;
@@ -10340,7 +10621,10 @@ export type TeamSummary = {
 	privacy?: TeamPrivacy;
 };
 
-export type TimeBucketSize = "DAY" | "WEEK" | "MONTH";
+/**
+ * The interval of each bucket. The default is a day for ranges up to 31 days, a week from Monday for ranges up to 184 days, a month for longer ones
+ */
+export type TimeBucketSize = "HOUR" | "DAY" | "WEEK" | "MONTH";
 
 export type ToolCall = {
 	at?: number;
@@ -11984,6 +12268,20 @@ export type WorkspaceOnboardingSettings = {
 	revision: number;
 };
 
+export type WorkspaceOverview = {
+	checkedAt: Date;
+	commentDelivery?: OverviewCommentDelivery;
+	feedback?: OverviewFeedbackState;
+	firstReviewAvailable?: boolean;
+	hasRuns?: boolean;
+	integrations?: OverviewIntegrationState;
+	models?: OverviewModelState;
+	practiceUpdates?: OverviewPracticeUpdates;
+	practicesChosen?: boolean;
+	reviews?: OverviewReviewState;
+	silentMode?: boolean;
+};
+
 export type WorkspacePasskeyPolicy = {
 	assuranceEnforced: boolean;
 	instanceRequired: boolean;
@@ -12014,6 +12312,22 @@ export type WorkspacePracticeSplit = {
 	 * The reader's current standing in the practice, the one their practice profile shows: the part they are marked in. Absent unless the split counts the reader
 	 */
 	yourStanding: Standing | null;
+};
+
+/**
+ * Practice tests requested in the period, including those that have not started. Each saved case counts once. A comparison tests two versions.
+ */
+export type WorkspacePracticeTests = {
+	cancelled: number;
+	comparisons: number;
+	complete: number;
+	failed: number;
+	partial: number;
+	practices: number;
+	queued: number;
+	running: number;
+	savedCases: number;
+	versions: number;
 };
 
 export type WorkspacePropertiesCreationPolicy = "ADMIN_ONLY" | "SELF_SERVICE";
@@ -12060,6 +12374,26 @@ export type WorkspaceReviewScope = {
 	repositories: ReviewScopeMode;
 	selectedRepositories: Array<ReviewScopeRepository>;
 };
+
+export type WorkspaceRunDay = {
+	amount: number;
+	/**
+	 * Sum of seconds from creation to completion for completed runs, including the initial wait.
+	 */
+	completionSeconds?: number;
+	/**
+	 * Start of the UTC day or requested hour. Board activity stays at UTC midnight.
+	 */
+	day: Date;
+	elapsed?: number;
+	operation: string;
+	outcome?: string;
+	retried: number;
+	state: string;
+	waiting?: number;
+};
+
+export type WorkspaceRunOperation = "REVIEW" | "MENTORING" | "CALIBRATION";
 
 export type WorkspaceSetup = {
 	/**
@@ -12143,6 +12477,23 @@ export type WorkspaceSyncProgress = {
 	 * A sync job is pending or running, so more work may still arrive
 	 */
 	syncing: boolean;
+};
+
+/**
+ * Practice tests by request date, including tests without a run.
+ */
+export type WorkspaceTestDay = {
+	amount: number;
+	cancelled: number;
+	complete: number;
+	/**
+	 * Start of the UTC day or requested hour. Board activity stays at UTC midnight.
+	 */
+	day: Date;
+	failed: number;
+	partial: number;
+	queued: number;
+	running: number;
 };
 
 /**
@@ -23257,6 +23608,51 @@ export type GetLlmUsageReportResponses = {
 export type GetLlmUsageReportResponse =
 	GetLlmUsageReportResponses[keyof GetLlmUsageReportResponses];
 
+export type GetPeriodUsageData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: {
+		/**
+		 * Inclusive lower bound; defaults to seven days before to. A range spans at most 400 days.
+		 */
+		from?: Date;
+		/**
+		 * Exclusive upper bound; defaults to now
+		 */
+		to?: Date;
+		allTime?: boolean;
+		hourly?: boolean;
+	};
+	url: "/workspaces/{workspaceSlug}/llm/usage/period";
+};
+
+export type GetPeriodUsageErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetPeriodUsageError = GetPeriodUsageErrors[keyof GetPeriodUsageErrors];
+
+export type GetPeriodUsageResponses = {
+	/**
+	 * OK
+	 */
+	200: PeriodUsage;
+};
+
+export type GetPeriodUsageResponse = GetPeriodUsageResponses[keyof GetPeriodUsageResponses];
+
 export type ListMcpClientGrantsData = {
 	body?: never;
 	path: {
@@ -24561,6 +24957,125 @@ export type UpdateOutlineCollectionStateResponses = {
 
 export type UpdateOutlineCollectionStateResponse =
 	UpdateOutlineCollectionStateResponses[keyof UpdateOutlineCollectionStateResponses];
+
+export type GetWorkspaceOverviewData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/overview";
+};
+
+export type GetWorkspaceOverviewErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetWorkspaceOverviewError =
+	GetWorkspaceOverviewErrors[keyof GetWorkspaceOverviewErrors];
+
+export type GetWorkspaceOverviewResponses = {
+	/**
+	 * OK
+	 */
+	200: WorkspaceOverview;
+};
+
+export type GetWorkspaceOverviewResponse =
+	GetWorkspaceOverviewResponses[keyof GetWorkspaceOverviewResponses];
+
+export type GetWorkspaceOverviewAttentionData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/overview/attention";
+};
+
+export type GetWorkspaceOverviewAttentionErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetWorkspaceOverviewAttentionError =
+	GetWorkspaceOverviewAttentionErrors[keyof GetWorkspaceOverviewAttentionErrors];
+
+export type GetWorkspaceOverviewAttentionResponses = {
+	/**
+	 * OK
+	 */
+	200: boolean;
+};
+
+export type GetWorkspaceOverviewAttentionResponse =
+	GetWorkspaceOverviewAttentionResponses[keyof GetWorkspaceOverviewAttentionResponses];
+
+export type GetMentoringActivityData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: {
+		/**
+		 * Inclusive lower bound; defaults to seven days before to. A range spans at most 400 days.
+		 */
+		from?: Date;
+		/**
+		 * Exclusive upper bound; defaults to now
+		 */
+		to?: Date;
+		allTime?: boolean;
+		hourly?: boolean;
+	};
+	url: "/workspaces/{workspaceSlug}/overview/mentoring";
+};
+
+export type GetMentoringActivityErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetMentoringActivityError =
+	GetMentoringActivityErrors[keyof GetMentoringActivityErrors];
+
+export type GetMentoringActivityResponses = {
+	/**
+	 * OK
+	 */
+	200: MentoringActivity;
+};
+
+export type GetMentoringActivityResponse =
+	GetMentoringActivityResponses[keyof GetMentoringActivityResponses];
 
 export type GetWorkspacePasskeyPolicyData = {
 	body?: never;
@@ -25905,6 +26420,42 @@ export type StartPracticeComparisonResponses = {
 
 export type StartPracticeComparisonResponse =
 	StartPracticeComparisonResponses[keyof StartPracticeComparisonResponses];
+
+export type GetActivePracticeComparisonsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practice-trials/comparisons/active";
+};
+
+export type GetActivePracticeComparisonsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetActivePracticeComparisonsError =
+	GetActivePracticeComparisonsErrors[keyof GetActivePracticeComparisonsErrors];
+
+export type GetActivePracticeComparisonsResponses = {
+	/**
+	 * OK
+	 */
+	200: Array<ActiveComparison>;
+};
+
+export type GetActivePracticeComparisonsResponse =
+	GetActivePracticeComparisonsResponses[keyof GetActivePracticeComparisonsResponses];
 
 export type PlanPracticeComparisonData = {
 	body: ComparisonRequest;
@@ -27379,6 +27930,8 @@ export type ListReviewsData = {
 		to?: Date;
 		sort?: ReviewListSort;
 		queueState?: ReviewQueueState;
+		itemKind?: string;
+		liveOnly?: boolean;
 	};
 	url: "/workspaces/{workspaceSlug}/practices/reviews";
 };
@@ -27853,6 +28406,14 @@ export type GetReviewOverviewData = {
 		 * True counts all of the workspace's practice reviews: from the UTC day of the first one's request, whatever from says, so the range may span more than 400 days. The response's from says where it started.
 		 */
 		allTime?: boolean;
+		/**
+		 * Exclude Calibration tests from the review counts
+		 */
+		liveOnly?: boolean;
+		/**
+		 * Override the interval. HOUR requires one UTC day. Board reviews stay at the start of their UTC day.
+		 */
+		bucket?: TimeBucketSize;
 	};
 	url: "/workspaces/{workspaceSlug}/practices/reviews/overview";
 };
@@ -27989,7 +28550,9 @@ export type GetReviewQueueData = {
 		 */
 		workspaceSlug: string;
 	};
-	query?: never;
+	query?: {
+		profile?: boolean;
+	};
 	url: "/workspaces/{workspaceSlug}/practices/reviews/queue";
 };
 
@@ -28236,6 +28799,7 @@ export type GetReviewTabCountsData = {
 		groupSlug?: string;
 		from?: Date;
 		to?: Date;
+		liveOnly?: boolean;
 	};
 	url: "/workspaces/{workspaceSlug}/practices/reviews/tab-counts";
 };

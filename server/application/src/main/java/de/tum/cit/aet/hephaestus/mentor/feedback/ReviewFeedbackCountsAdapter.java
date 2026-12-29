@@ -25,10 +25,16 @@ class ReviewFeedbackCountsAdapter implements ReviewFeedbackCounts {
 
     @Override
     public Overview overview(long workspaceId, Instant from, Instant to, Long[] bucketStarts) {
+        var withheld = new HashMap<String, Integer>();
+        var delivery = new HashMap<String, Integer>();
+        for (var stop : figures.stops(workspaceId, from, to)) {
+            (stop.delivery() ? delivery : withheld).put(stop.reason(), stop.amount());
+        }
         return new Overview(
                 figures.states(workspaceId, from, to),
-                figures.practices(workspaceId, from, to),
-                figures.buckets(workspaceId, from, to, bucketStarts));
+                figures.buckets(workspaceId, from, to, bucketStarts),
+                withheld,
+                delivery);
     }
 
     @Override
