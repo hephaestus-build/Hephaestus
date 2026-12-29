@@ -6,7 +6,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -29,16 +32,22 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.milestone.dto.GitLabMilestoneDT
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.backfill.BackfillBatchResult;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabAdmissionTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabReadProgress;
 import de.tum.cit.aet.hephaestus.work.spi.RecentSyncResult;
+import de.tum.cit.aet.hephaestus.work.spi.SyncCursorKind;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
+import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.RecentWindow;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
@@ -74,6 +83,9 @@ class GitLabIssueSyncServiceTest extends BaseUnitTest {
     private GitLabProjectAdmission projectAdmission;
 
     @Mock
+    private GitLabReadProgress progress;
+
+    @Mock
     private HttpGraphQlClient client;
 
     @Mock
@@ -92,7 +104,8 @@ class GitLabIssueSyncServiceTest extends BaseUnitTest {
                 issueProcessor,
                 noteSyncService,
                 new GitLabSyncProperties(Duration.ofSeconds(30), Duration.ofSeconds(60), Duration.ZERO),
-                projectAdmission);
+                projectAdmission,
+                progress);
         when(graphQlClientProvider.forScope(eq(SCOPE_ID), any())).thenReturn(client);
         when(graphQlClientProvider.getRateLimitRemaining(SCOPE_ID)).thenReturn(100);
         when(client.documentName(anyString())).thenReturn(requestSpec);
@@ -128,6 +141,122 @@ class GitLabIssueSyncServiceTest extends BaseUnitTest {
         when(issueProcessor.processFromSync(any(), any())).thenReturn(new GitLabItemWrite.Stored<>(new Issue()));
 
         assertThat(service.syncIssues(SCOPE_ID, repository(), null)).isEqualTo(SyncResult.completed(1));
+    }
+
+    @Test
+    void shouldStoreChangedItemsWhenReadingTheRetryPageFails() {
+        var since = OffsetDateTime.parse("2026-03-04T00:00:00Z");
+        when(progress.retryPage(any(), eq(SyncCursorKind.ISSUE), anyInt())).thenReturn(List.of(17));
+        when(requestSpec.execute())
+                .thenReturn(Mono.error(new IllegalStateException("Read failed")))
+                .thenReturn(Mono.just(page("GetProjectIssues", false)));
+        when(issueProcessor.processFromSync(any(), any())).thenReturn(new GitLabItemWrite.Stored<>(new Issue()));
+
+        assertThat(service.syncIssues(SCOPE_ID, repository(), since)).isEqualTo(SyncResult.completed(1));
+        verify(requestSpec).variable("iids", List.of("17"));
+        verify(requestSpec).variable("updatedAfter", since.toString());
+        verify(progress, never()).resolved(any(), eq(SyncCursorKind.ISSUE), eq(Set.of(17)));
+    }
+
+    @Test
+    void shouldReadTheFailedIssueByNumberBesideTheNextWindow() {
+        Repository project = repository();
+        var since = OffsetDateTime.parse("2026-03-04T00:00:00Z");
+        List<Map<String, Object>> nodes = List.of(Map.of(
+                "id",
+                "gid://gitlab/Issue/3003",
+                "iid",
+                "3",
+                "title",
+                "Issue #3",
+                "state",
+                "opened",
+                "confidential",
+                false,
+                "userNotesCount",
+                0));
+        assertVendorCouldReturn(GITLAB, "GetProjectIssues", "project.issues.nodes", nodes);
+        var item = GraphQlResponses.of(
+                Map.of(
+                        "project",
+                        Map.of(
+                                "id",
+                                "gid://gitlab/Project/7",
+                                "issues",
+                                Map.of("nodes", nodes, "count", 1, "pageInfo", Map.of("hasNextPage", false)))),
+                List.of());
+        scriptedResponses.add(item);
+        scriptedResponses.add(item);
+        scriptedResponses.add(GraphQlResponses.of(
+                Map.of(
+                        "project",
+                        Map.of(
+                                "id",
+                                "gid://gitlab/Project/7",
+                                "issues",
+                                Map.of("nodes", List.of(), "count", 0, "pageInfo", Map.of("hasNextPage", false)))),
+                List.of()));
+        when(progress.retryPage(any(), eq(SyncCursorKind.ISSUE), anyInt()))
+                .thenReturn(List.of())
+                .thenReturn(List.of(3));
+        when(issueProcessor.processFromSync(any(), any()))
+                .thenThrow(new IllegalStateException("store failed"))
+                .thenReturn(new GitLabItemWrite.Stored<>(new Issue()));
+
+        assertThat(service.syncIssues(SCOPE_ID, project, null)).isEqualTo(SyncResult.completed(0));
+        verify(progress).retryLater(any(), eq(SyncCursorKind.ISSUE), eq(3));
+
+        assertThat(service.syncIssues(SCOPE_ID, project, since)).isEqualTo(SyncResult.completed(1));
+        verify(requestSpec).variable("iids", List.of("3"));
+        verify(requestSpec).variable("updatedAfter", since.toString());
+        verify(progress).resolved(any(), eq(SyncCursorKind.ISSUE), eq(Set.of(3)));
+        assertThat(scriptedResponses).isEmpty();
+    }
+
+    @Test
+    void shouldStopBeforeAdvancingIfItCannotRememberTheFailure() {
+        Repository project = repository();
+        scriptedResponses.add(page("GetProjectIssues", true));
+        scriptedResponses.add(page("GetProjectIssues", false));
+        when(issueProcessor.processFromSync(any(), any())).thenThrow(new IllegalStateException("store failed"));
+        doThrow(new IllegalStateException("cannot record failure"))
+                .when(progress)
+                .retryLater(any(), eq(SyncCursorKind.ISSUE), eq(3));
+
+        assertThat(service.syncIssues(SCOPE_ID, project, null)).isEqualTo(SyncResult.abortedError(0));
+        assertThat(scriptedResponses).hasSize(1);
+    }
+
+    @Test
+    void shouldForgetOnlyNumbersProvedAbsentByAWholeAnswer() {
+        Repository project = repository();
+        when(progress.retryPage(any(), eq(SyncCursorKind.ISSUE), anyInt())).thenReturn(List.of(3));
+        var empty = GraphQlResponses.of(
+                Map.of(
+                        "project",
+                        Map.of(
+                                "id",
+                                "gid://gitlab/Project/7",
+                                "issues",
+                                Map.of("nodes", List.of(), "count", 0, "pageInfo", Map.of("hasNextPage", false)))),
+                List.of());
+        scriptedResponses.add(GraphQlResponses.of(
+                Map.of(
+                        "project",
+                        Map.of(
+                                "id",
+                                "gid://gitlab/Project/7",
+                                "issues",
+                                Map.of("nodes", List.of(), "count", 1, "pageInfo", Map.of("hasNextPage", false)))),
+                List.of()));
+        scriptedResponses.add(empty);
+        scriptedResponses.add(empty);
+        scriptedResponses.add(empty);
+
+        assertThat(service.syncIssues(SCOPE_ID, project, null)).isEqualTo(SyncResult.completed(0));
+        verify(progress, never()).resolved(any(), any(), any());
+        assertThat(service.syncIssues(SCOPE_ID, project, null)).isEqualTo(SyncResult.completed(0));
+        verify(progress).resolved(any(), eq(SyncCursorKind.ISSUE), eq(Set.of(3)));
     }
 
     @Test
@@ -231,6 +360,8 @@ class GitLabIssueSyncServiceTest extends BaseUnitTest {
         repository.setId(7L);
         repository.setNameWithOwner(FULL_PATH);
         var read = GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, repository, 7L);
+        Instant databaseTime = Instant.now().minusSeconds(120);
+        when(progress.databaseTime()).thenReturn(databaseTime);
         for (int page = 0; page < GitLabSyncConstants.MAX_PAGINATION_PAGES; page++) {
             scriptedResponses.add(page("GetProjectIssues", "cursor-" + page));
         }
@@ -240,10 +371,21 @@ class GitLabIssueSyncServiceTest extends BaseUnitTest {
 
         // Completed with warnings would let the watermark move past the issues this run never reached.
         assertThat(capped.result().status()).isEqualTo(SyncResult.Status.ABORTED_ERROR);
+        verify(progress)
+                .checkpoint(
+                        eq(read),
+                        eq(SyncCursorKind.ISSUE),
+                        argThat(window ->
+                                "cursor-0".equals(window.resumeCursor()) && databaseTime.equals(window.startedAt())));
         assertThat(capped.resumeCursor()).isEqualTo("cursor-" + (GitLabSyncConstants.MAX_PAGINATION_PAGES - 1));
 
         scriptedResponses.add(page("GetProjectIssues", false));
-        RecentSyncResult resumed = service.syncIssues(SCOPE_ID, repository, null, capped.resumeCursor(), read);
+        RecentSyncResult resumed = service.syncIssues(
+                SCOPE_ID,
+                repository,
+                null,
+                new RecentWindow(Objects.requireNonNull(capped.resumeCursor()), Instant.now()),
+                read);
 
         assertThat(resumed).isEqualTo(new RecentSyncResult(SyncResult.completed(1), null));
         verify(requestSpec).variable("after", capped.resumeCursor());

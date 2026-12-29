@@ -2386,7 +2386,8 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
                 mock(GitLabClosingIssueClient.class),
                 gitLabProperties,
                 approvalClient,
-                projectAdmission));
+                projectAdmission,
+                mock()));
     }
 
     private static final String FIXTURE_HEAD = "2be093fe73e06752381b635b99518c2255ee7946";

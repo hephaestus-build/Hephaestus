@@ -230,7 +230,8 @@ function startApplication(
 		...databaseEnvironment(database, "app"),
 		...agentRuntimeEnvironment(agentRuntime),
 		"--env",
-		"HEPHAESTUS_SYNC_RUN_ON_STARTUP=false",
+		"HEPHAESTUS_WORKSPACE_INIT_DEFAULT=false",
+		"--env",
 		// The sweep erases the profile of a restricted identity, which a seed holds. On its schedule it can change a
 		// seeded row between the two fingerprints.
 		"--env",

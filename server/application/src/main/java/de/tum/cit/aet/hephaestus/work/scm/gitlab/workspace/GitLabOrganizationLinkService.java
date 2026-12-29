@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationReposi
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryMonitors;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
@@ -39,6 +40,7 @@ public class GitLabOrganizationLinkService {
     private final WorkspaceRepositoryMonitors monitors;
     private final ActiveConnections sources;
     private final ConnectionLocks locks;
+    private final SyncRunFence fence;
 
     public GitLabOrganizationLinkService(
             WorkspaceRoots workspaces,
@@ -49,7 +51,8 @@ public class GitLabOrganizationLinkService {
             WorkspaceActorSelector actorSelector,
             WorkspaceRepositoryMonitors monitors,
             ActiveConnections sources,
-            ConnectionLocks locks) {
+            ConnectionLocks locks,
+            SyncRunFence fence) {
         this.workspaces = workspaces;
         this.workspaceLookup = workspaceLookup;
         this.providerAccounts = providerAccounts;
@@ -59,6 +62,7 @@ public class GitLabOrganizationLinkService {
         this.monitors = monitors;
         this.sources = sources;
         this.locks = locks;
+        this.fence = fence;
     }
 
     /**
@@ -99,6 +103,7 @@ public class GitLabOrganizationLinkService {
         // The change locks the workspace row, which comes before the row of the connection.
         workspaces.renameAccount(scopeId, path);
         if (!locks.share(scopeId, fencingToken)) throw new ConnectionEndedException(scopeId);
+        fence.check();
         Long groupId = sources.findActive(scopeId, IntegrationKind.GITLAB)
                 .flatMap(GroupFacts::groupOf)
                 .orElse(null);
@@ -233,6 +238,11 @@ public class GitLabOrganizationLinkService {
                                             workspaceId);
                                     return;
                                 }
+                                if (locks.holdActive(workspaceId, IntegrationKind.GITLAB)
+                                        .isEmpty()) {
+                                    throw new ConnectionEndedException(workspaceId);
+                                }
+                                fence.check();
                                 workspace.setOrganizationId(org.getId());
                                 log.info(
                                         "Linked organization to workspace: orgId={}, workspaceId={}",

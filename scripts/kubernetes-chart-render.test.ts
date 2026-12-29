@@ -361,7 +361,6 @@ await test("the server's operator settings reach the server alone", () => {
 		"HEPHAESTUS_AUTH_PASSKEYS_WORKSPACE_ADMIN_REQUIRED",
 		"HEPHAESTUS_AUTH_PASSKEYS_RP_ID",
 		"HEPHAESTUS_AUTH_PASSKEYS_ALLOWED_ORIGINS",
-		"SYNC_RUN_ON_STARTUP",
 		"SYNC_TIMEFRAME_DAYS",
 		"SYNC_CRON",
 		"SYNC_COOLDOWN_MINUTES",
@@ -387,7 +386,6 @@ await test("the server's operator settings reach the server alone", () => {
 			"false",
 			"",
 			"",
-			"true",
 			"7",
 			"0 0 * * * *",
 			"60",
@@ -417,7 +415,6 @@ await test("the server's operator settings reach the server alone", () => {
 					},
 				},
 				sync: {
-					runOnStartup: false,
 					timeframeDays: 14,
 					syncCron: "0 0 3 * * *",
 					cooldownMinutes: 15,
@@ -445,7 +442,6 @@ await test("the server's operator settings reach the server alone", () => {
 			"true",
 			"example.com",
 			"https://hephaestus.example.com",
-			"false",
 			"14",
 			"0 0 3 * * *",
 			"15",
@@ -469,8 +465,13 @@ await test("the server's operator settings reach the server alone", () => {
 		() => rendered([...layersFor("small"), { config: { researchMinPeople: 19 } }]),
 		/researchMinPeople/u,
 	);
+	assert.throws(
+		() => rendered([...layersFor("small"), { config: { sync: { runOnStartup: false } } }]),
+		/runOnStartup/u,
+	);
 	for (const workloadRole of ["server"]) {
 		for (const retired of [
+			"SYNC_RUN_ON_STARTUP",
 			"MONITORING_RUN_ON_STARTUP",
 			"MONITORING_TIMEFRAME",
 			"MONITORING_SYNC_CRON",

@@ -19,13 +19,15 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncPass;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncSession;
-import de.tum.cit.aet.hephaestus.work.sync.SyncJobService;
+import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncTarget;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -36,8 +38,7 @@ import org.springframework.stereotype.Component;
  * Runs one GitLab scope's full sync in its phase order: the group's projects, its
  * memberships and issue types, the repository phases of {@link GitLabRepositorySync}, the teams, the members of
  * selected projects, and, on a {@code RECONCILIATION}, the deletion sweep. Each group phase calls its own entity sync
- * service; a {@code null} one skips its phase. {@link GitLabDataSyncScheduler} runs it for each scope on the cron; a
- * manual job runs it through {@link #syncWorkspaceNow}.
+ * service; a {@code null} one skips its phase.
  */
 @Component
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true", matchIfMissing = false)
@@ -94,38 +95,69 @@ public class GitLabScopeSync {
      * repository's watermark.
      */
     public void syncWorkspaceNow(long workspaceId, SyncExecutionHandle handle, SyncJobType type) {
-        if (!syncIfActive(workspaceId, handle, type))
+        if (!run(workspaceId, handle, type, true, null))
             throw new IllegalStateException("No GitLab sync scope for workspace "
                     + workspaceId
                     + ": it is not active, or its provider refused its credential");
     }
 
-    /**
-     * Runs the same body for a workspace whose scope can sync now; the lifecycle sync after initialization runs it so
-     * that a GitLab workspace has one sync path.
-     *
-     * @return false, without a provider call, when the scope is not active or its provider refused its credential
-     */
-    public boolean syncIfActive(long workspaceId, @Nullable SyncExecutionHandle handle, SyncJobType type) {
+    /** The first read has already discovered the projects and made their monitors. */
+    public boolean afterDiscovery(long workspaceId, SyncExecutionHandle handle) {
+        return run(workspaceId, handle, SyncJobType.INITIAL, false, null);
+    }
+
+    /** A page or a completed read in this job proves that discovery already ran. */
+    public boolean reachedProjects(long workspaceId, SyncExecutionHandle handle) {
+        return reachedProjects(syncTargetProvider.getSyncTargetsForScope(workspaceId), handle.startedAt());
+    }
+
+    private static boolean reachedProjects(List<SyncTarget> targets, @Nullable Instant start) {
+        if (start == null) return false;
+        for (var target : targets) {
+            var issues = target.issueRecentWindow();
+            var requests = target.pullRequestRecentWindow();
+            if (since(start, target.lastIssuesSyncedAt())
+                    || since(start, target.lastPullRequestsSyncedAt())
+                    || (issues != null && since(start, issues.startedAt()))
+                    || (requests != null && since(start, requests.startedAt()))) return true;
+        }
+        return false;
+    }
+
+    private static boolean since(Instant start, @Nullable Instant read) {
+        return read != null && !read.isBefore(start);
+    }
+
+    public void readWaiting(long workspaceId, Set<Long> waiting, SyncExecutionHandle handle) {
+        if (!waiting.isEmpty() && !run(workspaceId, handle, SyncJobType.INITIAL, false, waiting)) {
+            GitLabSyncReports.warn(
+                    handle, SyncResult.Status.ABORTED_ERROR, SyncPhase.CONNECTION, "Sync eligibility check", null);
+        }
+    }
+
+    private boolean run(
+            long workspaceId,
+            SyncExecutionHandle handle,
+            SyncJobType type,
+            boolean discover,
+            @Nullable Set<Long> waiting) {
         var session = syncTargetProvider.getSyncSession(workspaceId, IntegrationKind.GITLAB);
-        session.ifPresent(active -> run(active, handle, type));
+        session.ifPresent(active -> read(active, handle, type, discover, waiting));
         return session.isPresent();
     }
 
-    /**
-     * Runs one workspace's full GitLab reconcile. When invoked through a {@link SyncJobService} job the
-     * caller threads the live {@link SyncExecutionHandle} so the per-repository phase reports coarse
-     * repos-done/repos-total progress and honors a cooperative cancel between repositories — parity with
-     * the SCM manual runner. A cancel observed during the repo phase skips the remaining post-repo/team
-     * phases.
-     */
-    void run(SyncSession started, @Nullable SyncExecutionHandle handle, SyncJobType type) {
+    private void read(
+            SyncSession started,
+            SyncExecutionHandle handle,
+            SyncJobType type,
+            boolean discover,
+            @Nullable Set<Long> waiting) {
         Long scopeId = started.scopeId();
         syncContextProvider.setContext(started.syncContext());
         try {
             log.info("Starting GitLab workspace sync: scopeId={}", scopeId);
 
-            SyncSession session = atPresentGroupPath(started, handle);
+            SyncSession session = waiting == null ? atPresentGroupPath(started, handle) : started;
             if (session == null) {
                 log.info("Stopped GitLab workspace sync: reason=scopeNotEligible, scopeId={}", scopeId);
                 GitLabSyncReports.warn(
@@ -144,18 +176,13 @@ public class GitLabScopeSync {
                 return;
             }
 
-            // Phase 1: Sync group projects (discovers new repositories and heals their identities)
-            syncGroupProjects(session, handle);
-
-            // Phase 2: Sync group memberships
-            syncGroupMembers(session, handle);
-
-            // Phase 2.5: Sync issue types (org-level, before per-repo sync)
-            syncIssueTypes(session, handle);
-
-            // Phase 2.6: Sync group milestones (fan-out to every repo in the group).
-            // It runs before the per-repo sync, so the items link to complete milestones.
-            repositorySync.syncGroupMilestones(session, handle);
+            if (waiting == null && !reachedProjects(session.syncTargets(), handle.startedAt())) {
+                if (discover) syncGroupProjects(session, handle);
+                syncGroupMembers(session, handle);
+                syncIssueTypes(session, handle);
+                // Group milestones must exist before a project can link its issues to them.
+                repositorySync.syncGroupMilestones(session, handle);
+            }
 
             // Phase 3: Per-repository sync (labels, milestones, issues, MRs, collaborators) —
             // the dominant-cost phase, where cancel/progress are threaded through the handle.
@@ -163,7 +190,7 @@ public class GitLabScopeSync {
             Map<Long, GitLabProjectAdmission.ProjectRead> reads = new HashMap<>();
             var cancellation = new GitLabSyncReports.Cancellation(handle);
             List<Repository> availableRepos =
-                    repositorySync.syncRepositories(session, handle, cancellation, resourceErrors, reads, type);
+                    repositorySync.syncRepositories(session, cancellation, resourceErrors, reads, type, waiting);
             if (!syncTargetProvider.isScopeActiveForSync(scopeId)) {
                 log.info("Stopped GitLab workspace sync: reason=scopeNotEligible, scopeId={}", scopeId);
                 GitLabSyncReports.warn(
@@ -182,12 +209,12 @@ public class GitLabScopeSync {
             }
 
             resourceErrors.forEach((targetId, error) -> {
-                if (error != null || handle == null || !handle.isCancellationRequested()) {
+                if (error != null || !handle.isCancellationRequested()) {
                     syncTargetProvider.updateSyncError(targetId, SyncPass.RECENT, error);
                 }
             });
 
-            if (!cancellation.stopsHere()) {
+            if (waiting == null && !cancellation.stopsHere()) {
                 // Phase 5: Sync teams (subgroups)
                 syncTeams(session, handle);
 
@@ -225,10 +252,6 @@ public class GitLabScopeSync {
             }
 
             log.info("Completed GitLab workspace sync: scopeId={}", scopeId);
-        } catch (RuntimeException e) {
-            // The job records the exception's own message as its error, so the cause is not wrapped.
-            if (handle != null) throw e;
-            log.error("Failed GitLab workspace sync: scopeId={}", scopeId, e);
         } finally {
             syncContextProvider.clearContext();
         }
@@ -246,6 +269,8 @@ public class GitLabScopeSync {
             if (!teamSync.refreshGroupPath(session.scopeId())) return session;
         } catch (ConnectionEndedException e) {
             return null;
+        } catch (SyncRunLostException lost) {
+            throw lost;
         } catch (RuntimeException e) {
             log.warn("Failed to read the connected GitLab group: scopeId={}", session.scopeId(), e);
             GitLabSyncReports.warn(
@@ -295,6 +320,8 @@ public class GitLabScopeSync {
                     SyncPhase.REPOSITORIES,
                     "Project discovery",
                     session.accountLogin());
+        } catch (SyncRunLostException lost) {
+            throw lost;
         } catch (Exception e) {
             log.error("Failed GitLab group project sync: scopeId={}", session.scopeId(), e);
             GitLabSyncReports.warn(
@@ -325,6 +352,8 @@ public class GitLabScopeSync {
                                     session.accountLogin());
                         }
                     });
+        } catch (SyncRunLostException lost) {
+            throw lost;
         } catch (Exception e) {
             log.error("Failed GitLab membership sync: scopeId={}", session.scopeId(), e);
             GitLabSyncReports.warn(
@@ -342,6 +371,8 @@ public class GitLabScopeSync {
         try {
             int count = issueTypeSync.syncIssueTypesForGroup(session.scopeId(), session.accountLogin());
             log.info("GitLab issue type sync: scopeId={}, types={}", session.scopeId(), count);
+        } catch (SyncRunLostException lost) {
+            throw lost;
         } catch (Exception e) {
             log.error("Failed GitLab issue type sync: scopeId={}", session.scopeId(), e);
             GitLabSyncReports.warn(
@@ -374,6 +405,8 @@ public class GitLabScopeSync {
             log.info("Stopped GitLab team sync: reason=connectionEnded, scopeId={}", session.scopeId());
             GitLabSyncReports.warn(
                     handle, SyncResult.Status.ABORTED_ERROR, SyncPhase.TEAMS, "Team sync", session.accountLogin());
+        } catch (SyncRunLostException lost) {
+            throw lost;
         } catch (Exception e) {
             log.error("Failed GitLab team sync: scopeId={}", session.scopeId(), e);
             GitLabSyncReports.warn(
@@ -400,6 +433,8 @@ public class GitLabScopeSync {
                         "Member projection",
                         session.accountLogin());
             }
+        } catch (SyncRunLostException lost) {
+            throw lost;
         } catch (Exception e) {
             log.error("Failed GitLab selected membership projection: scopeId={}", session.scopeId(), e);
             GitLabSyncReports.warn(

@@ -47,6 +47,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreview.GitLabReviewR
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreviewthread.GitLabPullRequestReviewThreadProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabReadProgress;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -83,6 +84,9 @@ import reactor.core.publisher.Mono;
 class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private GitLabProjectAdmission projectAdmission;
+
+    @Autowired
+    private GitLabReadProgress progress;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -550,7 +554,7 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
         var processor = mock(GitLabMergeRequestProcessor.class);
         when(processor.processFromSync(any(), any())).thenReturn(new GitLabItemWrite.Stored<>(pr));
         var sync = new GitLabMergeRequestSyncService(
-                clients, responses, processor, discussions, mock(), properties, mock(), projectAdmission);
+                clients, responses, processor, discussions, mock(), properties, mock(), projectAdmission, progress);
 
         assertThat(sync.syncMergeRequests(workspaceId, repository, null).status())
                 .isEqualTo(SyncResult.Status.COMPLETED);
@@ -612,7 +616,8 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
                 issues);
         var processor = mock(GitLabIssueProcessor.class);
         when(processor.processFromSync(any(), any())).thenReturn(new GitLabItemWrite.Stored<>(parent));
-        var sync = new GitLabIssueSyncService(clients, responses, processor, notes, properties, projectAdmission);
+        var sync = new GitLabIssueSyncService(
+                clients, responses, processor, notes, properties, projectAdmission, progress);
 
         assertThat(sync.syncIssues(workspaceId, parent.requireRepository(), null)
                         .status())

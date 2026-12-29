@@ -58,12 +58,7 @@ class GitHubIncrementalSyncTest extends BaseUnitTest {
             Duration.ofMinutes(5),
             10);
     private static final SyncSchedulerProperties SCHEDULE = new SyncSchedulerProperties(
-            true,
-            7,
-            "0 0 3 * * *",
-            60,
-            new BackfillProperties(true, 50, 500, 60),
-            new FilterProperties(Set.of(), Set.of()));
+            7, "0 0 3 * * *", 60, new BackfillProperties(true, 50, 500, 60), new FilterProperties(Set.of(), Set.of()));
 
     @Mock
     private RepositoryRepository repositories;

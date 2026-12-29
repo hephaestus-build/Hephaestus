@@ -2,7 +2,7 @@
   "groups": [
     {
       "name": "hephaestus.sync",
-      "description": "Sync schedule, cooldown, backfill, filters and GitLab sync at server start"
+      "description": "Sync schedule, cooldown, backfill and filters"
     },
     {
       "name": "hephaestus.integration.github.sync",

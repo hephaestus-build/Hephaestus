@@ -77,7 +77,7 @@ class GitHubIssueSyncServiceTest extends BaseUnitTest {
                 mock(GitHubIssueCommentSyncService.class),
                 SourceWritesFixture.over(transactions),
                 properties,
-                new SyncSchedulerProperties(true, 7, "0 0 3 * * *", 15, null, null),
+                new SyncSchedulerProperties(7, "0 0 3 * * *", 15, null, null),
                 mock(GitHubExceptionClassifier.class),
                 mock(GitHubGraphQlSyncCoordinator.class));
 

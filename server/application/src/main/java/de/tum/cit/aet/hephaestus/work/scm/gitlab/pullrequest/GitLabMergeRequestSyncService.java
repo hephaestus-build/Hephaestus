@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
@@ -12,6 +13,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabItemWrite;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabRetryPage;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncException;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabUserLookup;
@@ -21,8 +23,12 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreview.RefusedReview
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreviewcomment.GitLabDiscussionSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.backfill.BackfillBatchResult;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabReadProgress;
 import de.tum.cit.aet.hephaestus.work.spi.RecentSyncResult;
+import de.tum.cit.aet.hephaestus.work.spi.SyncCursorKind;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
+import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.RecentWindow;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
@@ -88,6 +94,7 @@ public class GitLabMergeRequestSyncService {
     private final GitLabApprovalClient approvalClient;
     private final GitLabSyncProperties gitLabProperties;
     private final GitLabProjectAdmission admission;
+    private final GitLabReadProgress progress;
 
     public GitLabMergeRequestSyncService(
             GitLabGraphQlClientProvider graphQlClientProvider,
@@ -97,7 +104,8 @@ public class GitLabMergeRequestSyncService {
             GitLabClosingIssueClient closingIssueClient,
             GitLabSyncProperties gitLabProperties,
             GitLabApprovalClient approvalClient,
-            GitLabProjectAdmission admission) {
+            GitLabProjectAdmission admission,
+            GitLabReadProgress progress) {
         this.graphQlClientProvider = graphQlClientProvider;
         this.responseHandler = responseHandler;
         this.mergeRequestProcessor = mergeRequestProcessor;
@@ -106,6 +114,7 @@ public class GitLabMergeRequestSyncService {
         this.gitLabProperties = gitLabProperties;
         this.approvalClient = approvalClient;
         this.admission = admission;
+        this.progress = progress;
     }
 
     public SyncResult syncMergeRequests(Long scopeId, Repository repository, @Nullable OffsetDateTime updatedAfter) {
@@ -120,13 +129,13 @@ public class GitLabMergeRequestSyncService {
      * Syncs the merge requests updated after {@code updatedAfter}, newest first. A list longer than one run reads
      * stops at the page cap; the result then carries the cursor where the next run resumes it.
      *
-     * @param resumeCursor where an open window resumes, or null to start at the newest merge request
+     * @param window the cursor and start of the open window, or null to start at the newest merge request
      */
     public RecentSyncResult syncMergeRequests(
             Long scopeId,
             Repository repository,
             @Nullable OffsetDateTime updatedAfter,
-            @Nullable String resumeCursor,
+            @Nullable RecentWindow window,
             GitLabProjectAdmission.ProjectRead read) {
         String projectPath = repository.getNameWithOwner();
         String safeProjectPath = Objects.requireNonNullElse(sanitizeForLog(projectPath), "<unknown>");
@@ -137,10 +146,10 @@ public class GitLabMergeRequestSyncService {
                 safeProjectPath,
                 updatedAfter);
 
-        Instant runStart = Instant.now();
+        Instant runStart = progress.databaseTime();
         int totalSynced = 0;
         int totalSkipped = 0;
-        String cursor = resumeCursor;
+        String cursor = window == null ? null : window.resumeCursor();
         String previousCursor = null;
         int page = 0;
         boolean rateLimitAborted = false;
@@ -152,6 +161,8 @@ public class GitLabMergeRequestSyncService {
         try {
             HttpGraphQlClient client =
                     graphQlClientProvider.forScope(scopeId, gitLabProperties.extendedGraphqlTimeout());
+            var retries = new GitLabRetryPage(progress, SyncCursorKind.PULL_REQUEST);
+            boolean firstRead = true;
             do {
                 if (page >= GitLabSyncConstants.MAX_PAGINATION_PAGES) {
                     log.warn("Reached max pagination pages: scopeId={}, projectPath={}", scopeId, safeProjectPath);
@@ -173,21 +184,43 @@ public class GitLabMergeRequestSyncService {
                         GitLabSyncConstants.adaptPageSize(GitLabSyncConstants.MERGE_REQUEST_SYNC_PAGE_SIZE, remaining);
 
                 var pageRead = admission.renewed(read);
+                List<String> numbers = firstRead ? retries.oldest(pageRead, pageSize) : List.of();
+                firstRead = false;
+                boolean retry = !numbers.isEmpty();
 
                 Instant fetchedAt = Instant.now();
-                ClientGraphQlResponse response = ScmGraphQlRead.execute(client.documentName(GET_PROJECT_MRS_DOCUMENT)
-                        .variable("fullPath", projectPath)
-                        .variable("first", pageSize)
-                        .variable("after", cursor)
-                        .variable("updatedAfter", updatedAfter != null ? updatedAfter.toString() : null));
+                ClientGraphQlResponse response;
+                try {
+                    response = ScmGraphQlRead.execute(client.documentName(GET_PROJECT_MRS_DOCUMENT)
+                            .variable("fullPath", projectPath)
+                            .variable("first", pageSize)
+                            .variable("iids", retry ? numbers : null)
+                            .variable("after", retry ? null : cursor)
+                            .variable("updatedAfter", !retry && updatedAfter != null ? updatedAfter.toString() : null));
+                } catch (ConnectionEndedException
+                        | SyncRunLostException
+                        | ProviderReply.ThrottleException
+                        | ConcurrencyFailureException stop) {
+                    throw stop;
+                } catch (RuntimeException failure) {
+                    if (!retry) throw failure;
+                    log.warn(
+                            "Could not read the previous failures: projectPath={}, error={}",
+                            safeProjectPath,
+                            failure.getClass().getSimpleName());
+                    continue;
+                }
 
                 var handleResult = responseHandler.handle(response, "merge requests for " + safeProjectPath, log);
                 if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.ABORT) {
+                    if (retry) continue;
                     errorAborted = true;
                     break;
                 }
+                if (retry && !retries.accept(Objects.requireNonNull(response), pageRead, numbers, responseHandler))
+                    continue;
 
-                if (page == 0) {
+                if (!retry && page == 0) {
                     try {
                         Object countField = Objects.requireNonNull(response)
                                 .field("project.mergeRequests.count")
@@ -215,7 +248,7 @@ public class GitLabMergeRequestSyncService {
                 }
                 List<Map<String, Object>> nodes = Objects.requireNonNull(nodesField.getValue());
 
-                if (nodes.isEmpty()) break;
+                if (!retry && nodes.isEmpty()) break;
 
                 for (int index = 0; index < nodes.size(); index++) {
                     Map<String, Object> mrNode = nodes.get(index);
@@ -229,14 +262,16 @@ public class GitLabMergeRequestSyncService {
                                         fetchedAt,
                                         pageRead)
                                 != null) {
+                            retries.stored(mrNode);
                             totalSynced++;
                         } else {
                             totalSkipped++;
                         }
-                    } catch (ConcurrencyFailureException conflict) {
+                    } catch (ConcurrencyFailureException | SyncRunLostException conflict) {
                         throw conflict;
                     } catch (Exception e) {
                         if (e instanceof RefusedReviewRetry.Failed) retryFailed = true;
+                        else retries.failed(pageRead, mrNode);
                         if (RefusedReviewRetry.refused(e)) {
                             log.atWarn()
                                     .addKeyValue("event.name", "integration.mirror.write.refused")
@@ -247,15 +282,17 @@ public class GitLabMergeRequestSyncService {
                                     .log("Merge request sync refused the review of an erased reviewer");
                         } else {
                             log.warn(
-                                    "Error processing merge request: projectPath={}, mrIid={}",
+                                    "GitLab merge request write failed: projectPath={}, mrIid={}, failure={}",
                                     safeProjectPath,
                                     mrNode.get("iid"),
-                                    e);
+                                    e.getClass().getSimpleName());
                         }
                         totalSkipped++;
                     }
                 }
 
+                retries.finishPage(pageRead);
+                if (retry) continue;
                 GitLabPageInfo pageInfo = Objects.requireNonNull(response)
                         .field("project.mergeRequests.pageInfo")
                         .toEntity(GitLabPageInfo.class);
@@ -274,6 +311,11 @@ public class GitLabMergeRequestSyncService {
                     errorAborted = true;
                     break;
                 }
+                if (!retryFailed)
+                    progress.checkpoint(
+                            read,
+                            SyncCursorKind.PULL_REQUEST,
+                            new RecentWindow(cursor, window == null ? runStart : window.startedAt()));
                 previousCursor = cursor;
                 page++;
 
@@ -285,6 +327,8 @@ public class GitLabMergeRequestSyncService {
                     break;
                 }
             } while (true);
+        } catch (ConnectionEndedException | SyncRunLostException stop) {
+            throw stop;
         } catch (ConcurrencyFailureException conflict) {
             log.atWarn()
                     .addKeyValue("event.name", "integration.mirror.write.conflict")
@@ -485,7 +529,7 @@ public class GitLabMergeRequestSyncService {
                                 fetchedAt,
                                 pageRead);
                         totalProcessed++;
-                    } catch (ConcurrencyFailureException conflict) {
+                    } catch (SyncRunLostException | ConcurrencyFailureException conflict) {
                         throw conflict;
                     } catch (Exception e) {
                         if (skipped++ == 0) retryCursor = currentCursor;
@@ -551,6 +595,8 @@ public class GitLabMergeRequestSyncService {
                     .addKeyValue("workspace.id", scopeId)
                     .log("Mirror write conflicts with another transaction");
             return BackfillBatchResult.abortedWithError();
+        } catch (SyncRunLostException lost) {
+            throw lost;
         } catch (Exception e) {
             log.warn("Historical MR backfill failed: project={}", safeProjectPath, e);
             return BackfillBatchResult.abortedWithError();
@@ -684,6 +730,8 @@ public class GitLabMergeRequestSyncService {
                 discussionSyncService.syncDiscussionsForMergeRequest(scopeId, repository, iid, pr, read);
             } catch (ConcurrencyFailureException | RefusedReviewRetry.Failed incomplete) {
                 throw incomplete;
+            } catch (SyncRunLostException lost) {
+                throw lost;
             } catch (Exception e) {
                 log.error("Discussion sync failed for MR: context={}", mrContext, e);
             }

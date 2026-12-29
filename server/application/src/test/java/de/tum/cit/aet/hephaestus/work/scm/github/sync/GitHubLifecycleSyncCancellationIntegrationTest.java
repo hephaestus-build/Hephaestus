@@ -750,7 +750,6 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 status.getStatus(workspace.getId(), connection.getId()).lastSuccessfulSyncAt());
 
         SyncSchedulerProperties properties = new SyncSchedulerProperties(
-                true,
                 7,
                 "0 0 3 * * *",
                 cooldownMinutes,

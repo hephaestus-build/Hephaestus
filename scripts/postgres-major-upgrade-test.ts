@@ -544,7 +544,8 @@ async function assertReleaseRuns(image: string, label: string): Promise<void> {
 			"--env",
 			"AGENT_ENABLED=false",
 			"--env",
-			"HEPHAESTUS_SYNC_RUN_ON_STARTUP=false",
+			"HEPHAESTUS_WORKSPACE_INIT_DEFAULT=false",
+			"--env",
 			...databaseEnvironment("app"),
 			image,
 		);
