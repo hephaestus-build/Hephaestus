@@ -584,16 +584,7 @@ public class JobEvidenceFiles {
 
     /** A feedback-only attempt can read its retained change without rebuilding a checkout. */
     Optional<byte[]> retainedFile(ReviewJob job, String path, long maxBytes) {
-        return attemptInputs.list(job).stream()
-                .filter(file -> file.path().equals(path))
-                .findFirst()
-                .map(file -> {
-                    var bytes = attemptInputs.content(job, file.path(), maxBytes);
-                    if (!file.sha256().equals(ProvenanceDigest.sha256Hex(bytes)))
-                        throw new CheckoutUnverifiedException(
-                                CheckoutUnverifiedException.Reason.MISMATCH, "A recorded file differs from its digest");
-                    return bytes;
-                });
+        return attemptInputs.retainedFile(job, path, maxBytes);
     }
 
     private boolean live(ReviewJob job) {

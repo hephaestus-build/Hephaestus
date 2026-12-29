@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.reviews.context;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
@@ -18,6 +20,7 @@ import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
+import de.tum.cit.aet.hephaestus.work.spi.CapturedCheckouts;
 import de.tum.cit.aet.hephaestus.work.spi.CheckoutUnverifiedException;
 import java.io.IOException;
 import java.io.InputStream;
@@ -37,6 +40,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Answers;
+import org.springframework.transaction.PlatformTransactionManager;
 import tools.jackson.databind.json.JsonMapper;
 
 class EvidenceFileReadsTest extends BaseUnitTest {
@@ -49,7 +53,7 @@ class EvidenceFileReadsTest extends BaseUnitTest {
     @TempDir
     Path root;
 
-    private final AttemptInputs recorded = mock(AttemptInputs.class);
+    private final ReviewAttemptInputRepository rows = mock(ReviewAttemptInputRepository.class);
 
     private JobEvidenceFiles files() {
         AutoCloseable released = () -> {};
@@ -65,7 +69,7 @@ class EvidenceFileReadsTest extends BaseUnitTest {
                 mock(EvidenceFolderPersonDataCatalog.class),
                 mock(EvidenceReceipts.class),
                 captures,
-                recorded);
+                new AttemptInputs(rows, mock(CapturedCheckouts.class), mock(PlatformTransactionManager.class)));
     }
 
     private EvidenceFileReads reads(JobEvidenceFiles files) {
@@ -133,15 +137,43 @@ class EvidenceFileReadsTest extends BaseUnitTest {
 
     private static final String RECORD = "context/core.json";
 
+    private static final String CHANGE = "context/change.json";
+    private static final long LIMIT = 32 * 1024 * 1024L;
+
+    private void listChange(ReviewJob job, int size) {
+        var row = mock(ReviewAttemptInputRepository.File.class);
+        when(row.getPath()).thenReturn(CHANGE);
+        when(row.getSha256()).thenReturn(DIGEST);
+        when(row.getPermissions()).thenReturn("r--------");
+        when(row.getListDigest())
+                .thenReturn(AttemptInputs.digest(List.of(new AttemptInputs.RecordedFile(CHANGE, DIGEST, "r--------"))));
+        when(row.getBytes()).thenReturn(size);
+        when(rows.findFiles(job.getWorkspaceId(), job.getId())).thenReturn(List.of(row));
+    }
+
     @Test
     void shouldReadOnlyThePinnedChangeForInlineFeedback() {
         var job = job();
-        var folders = files();
-        var path = "context/change.json";
-        assertThat(reads(folders).pinnedChange(job)).isEmpty();
-        when(recorded.list(job)).thenReturn(List.of(new AttemptInputs.RecordedFile(path, DIGEST, "r--r--r--")));
-        when(recorded.content(job, path, 32 * 1024 * 1024L)).thenReturn(BYTES);
-        assertThat(reads(folders).pinnedChange(job)).contains("Captured text\n");
+        var reader = reads(files());
+        assertThat(reader.pinnedChange(job)).isEmpty();
+        listChange(job, BYTES.length);
+        when(rows.findContent(job.getWorkspaceId(), job.getId(), CHANGE, LIMIT)).thenReturn(BYTES);
+        assertThat(reader.pinnedChange(job)).contains("Captured text\n");
+    }
+
+    @Test
+    void shouldLeaveAnOversizedChangeUnreadWhenPlacingFeedback() {
+        var job = job();
+        listChange(job, (int) LIMIT + 1);
+        assertThat(reads(files()).pinnedChange(job)).isEmpty();
+        verify(rows, never()).findContent(job.getWorkspaceId(), job.getId(), CHANGE, LIMIT);
+    }
+
+    @Test
+    void shouldRefuseAChangeThatDisappearedAfterItWasListed() {
+        var job = job();
+        listChange(job, BYTES.length);
+        assertThatThrownBy(() -> reads(files()).pinnedChange(job)).isInstanceOf(CheckoutUnverifiedException.class);
     }
 
     private byte[] index() {

@@ -321,9 +321,9 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
                 """, 32 * 1024 * 1024 + 1, job.getWorkspaceId(), job.getId(), path))
                     .isOne();
 
-            assertThatThrownBy(() -> server.reads.pinnedChange(recorded))
-                    .as("an oversized retained file is unavailable to the bounded read")
-                    .isInstanceOf(CheckoutUnverifiedException.class);
+            assertThat(server.reads.pinnedChange(recorded))
+                    .as("feedback can continue without an inline note on an oversized change")
+                    .isEmpty();
         }
     }
 
