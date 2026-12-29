@@ -18,6 +18,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
@@ -27,10 +28,11 @@ record ReviewFlow(
         List<ReviewFlowDTO.Hold> holds,
         List<Running> preview,
         List<ReviewRepository.QueueGroup> distribution) {
-    static final Duration STALL_WINDOW = Duration.ofHours(2);
+    private static final Duration STALL_WINDOW = Duration.ofHours(2);
 
-    static boolean waitedThroughWindow(long waiting, @Nullable Instant oldest, Instant now) {
-        return waiting > 0 && oldest != null && !oldest.isAfter(now.minus(STALL_WINDOW));
+    static boolean stalled(long waiting, @Nullable Instant oldest, Instant now, Predicate<Instant> finishedSince) {
+        var start = now.minus(STALL_WINDOW);
+        return waiting > 0 && oldest != null && !oldest.isAfter(start) && !finishedSince.test(start);
     }
 
     static ReviewFlow read(ReviewRepository repo, long ws, UUID[] ids, Instant now) {
@@ -167,6 +169,7 @@ record ReviewFlow(
             long waiting,
             long running,
             long held,
+            Predicate<Instant> finishedSince,
             Map<UUID, ReviewQueueItemDTO> items) {
         var active = preview.stream()
                 .filter(r -> items.containsKey(r.getJob()))
@@ -189,7 +192,7 @@ record ReviewFlow(
         Verdict verdict;
         Long estimate = null;
         if (!holds.isEmpty() || held > 0) verdict = Verdict.BLOCKED;
-        else if (finished == 0 && waitedThroughWindow(waiting, oldest, now)) verdict = Verdict.STALLED;
+        else if (finished == 0 && stalled(waiting, oldest, now, finishedSince)) verdict = Verdict.STALLED;
         else if (waiting > 0 && growing != null && !growing.isAfter(prior.start())) verdict = Verdict.FALLING_BEHIND;
         else if (waiting > 0 && draining) {
             verdict = Verdict.RECOVERING;

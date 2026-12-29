@@ -29,10 +29,14 @@ import { BACKGROUND_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
  * Activity page. While another range loads, the whole view of the range before stays, so that no
  * figure of one range stands under the name or on the axis of another.
  */
-export function useOverviewPeriod(workspaceSlug: string, range: ReviewRange, bucket?: "DAY") {
+export function useOverviewPeriod(
+	workspaceSlug: string,
+	range: ReviewRange,
+	page: "summary" | "activity" = "summary",
+) {
 	const [shown, setShown] = useState(range);
-	const chosen = usePeriodReads(workspaceSlug, range, bucket);
-	const held = usePeriodReads(workspaceSlug, shown, bucket);
+	const chosen = usePeriodReads(workspaceSlug, range, page);
+	const held = usePeriodReads(workspaceSlug, shown, page);
 	if (shown === range) {
 		return chosen;
 	}
@@ -46,7 +50,7 @@ export function useOverviewPeriod(workspaceSlug: string, range: ReviewRange, buc
 	};
 }
 
-function usePeriodReads(workspaceSlug: string, range: ReviewRange, bucket?: "DAY") {
+function usePeriodReads(workspaceSlug: string, range: ReviewRange, page: "summary" | "activity") {
 	const path = { workspaceSlug };
 	const nowMs = useNow();
 	const from = range === ALL_TIME ? undefined : reviewRangeStart(nowMs, range);
@@ -55,6 +59,8 @@ function usePeriodReads(workspaceSlug: string, range: ReviewRange, bucket?: "DAY
 		from: new Date(from.getTime() - REVIEW_RANGE_DEFS[range].days * UTC_DAY_MS),
 		to: from,
 	};
+	// Keep the full week of a summary bar selectable by day. Longer ranges need wider intervals on a phone.
+	const bucket = page === "activity" && range === "90d" ? "DAY" : undefined;
 	const overview = usePracticeReviewOverview(workspaceSlug, from, true, bucket);
 	const previous = usePreviousReviewPeriod(workspaceSlug, from, range, true, bucket);
 	const usageRead = useQuery({
@@ -81,7 +87,7 @@ function usePeriodReads(workspaceSlug: string, range: ReviewRange, bucket?: "DAY
 		overview.status === "ready"
 			? {
 					status: "ready",
-					period: currentPeriod(overview.overview, activity, usage, from, bucket),
+					period: currentPeriod(overview.overview, activity, usage, from),
 					previous:
 						previous.status === "ready" && before
 							? previousPeriod(overview.overview, previous.period.overview, {
@@ -123,13 +129,12 @@ function currentPeriod(
 	activity: MentoringActivity | undefined,
 	usage: PeriodUsage | undefined,
 	from: Date | undefined,
-	bucket?: "DAY",
 ): OverviewPeriod {
 	return {
 		// Over all time, a conversation can be older than the first review.
 		overview: from
 			? overview
-			: alignReviewDates(overview, runTimeline(overview, activity, usage, { bucket })),
+			: alignReviewDates(overview, runTimeline(overview, activity, usage, {})),
 		activity,
 		usage,
 	};

@@ -46,7 +46,7 @@ export function WorkspaceActivityRoute() {
 		state,
 		overview,
 		from: firstDay,
-	} = useOverviewPeriod(workspaceSlug, today ? "7d" : range, "DAY");
+	} = useOverviewPeriod(workspaceSlug, today ? "7d" : range, "activity");
 	useSettleWhenReviewsFinish(workspaceSlug, overview);
 	const timing = usePracticeReviewTiming(workspaceSlug, firstDay, overview);
 	const view = state.status === "ready" ? state : undefined;

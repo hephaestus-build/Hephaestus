@@ -31,12 +31,12 @@ public interface ReviewFlowQueries {
         """, nativeQuery = true)
     List<Hour> traffic(long ws, Instant start, Instant now);
 
-    /** The same finishes and open start of the interval as the hourly chart. */
+    /** Health counts every review, including boards and tests. No private timestamp leaves this query. */
     @Query(value = """
         SELECT EXISTS (SELECT 1 FROM review q
-          WHERE q.workspace_id=:ws AND q.kind IN ('ITEM','SCAN')
-            AND q.status IN ('COMPLETE','PARTIAL') AND q.completed_at>:start AND q.completed_at<=:now
-            AND \s""" + BoardAudience.REVIEW_Q + ")", nativeQuery = true)
+          WHERE q.workspace_id=:ws AND q.status IN ('COMPLETE','PARTIAL')
+            AND q.completed_at>:start AND q.completed_at<=:now)
+        """, nativeQuery = true)
     boolean finishedInWindow(long ws, Instant start, Instant now);
 
     interface Hour {

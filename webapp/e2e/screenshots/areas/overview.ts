@@ -100,6 +100,13 @@ function workLocation(provider: Wire<ReviewSummary>["item"]["provider"]) {
 	}
 	return "OTHER_WORK" as const;
 }
+const tokens = (events: number) => ({
+	inputTokens: events * 3200,
+	cacheReadTokens: events * 2400,
+	cacheWriteTokens: 0,
+	outputTokens: events * 650,
+});
+
 function courseReads(course: OverviewCourse, canAdminister: boolean) {
 	const { practices } = course;
 	const model = orbitCourse.models;
@@ -528,17 +535,16 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 	}
 
 	const month = NOW.toISOString().slice(0, 7);
-	const spendDays = Map.groupBy(
-		course.reviews.filter(({ createdAt }) => createdAt.startsWith(month)),
-		({ createdAt }) => createdAt.slice(0, 10),
-	);
-	const byDay: Wire<LlmUsageByDay>[] = Array.from(spendDays, ([day, dailyReviews]) => ({
+	const spendDays = Map.groupBy(course.reviews, ({ createdAt }) => createdAt.slice(0, 10));
+	const history: Wire<LlmUsageByDay>[] = Array.from(spendDays, ([day, dailyReviews]) => ({
 		day,
 		events: dailyReviews.filter(({ costCents }) => costCents > 0).length,
 		instanceTotalCostUsd: dailyReviews.reduce((sum, { costCents }) => sum + costCents, 0) / 100,
 		ownProviderTotalCostUsd: 0,
 		unpricedEventCount: 0,
 	})).sort((left, right) => left.day.localeCompare(right.day));
+	const byDay = history.filter(({ day }) => day.startsWith(month));
+	const calls = byDay.reduce((sum, day) => sum + day.events, 0);
 	const spentUsd =
 		byDay.reduce(
 			(sum, { instanceTotalCostUsd }) => sum + Math.round(instanceTotalCostUsd * 100),
@@ -551,15 +557,12 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 		byJobType: [
 			{
 				jobType: "PRACTICE_REVIEW",
-				events: byDay.reduce((sum, day) => sum + day.events, 0),
+				events: calls,
 				instanceTotalCostUsd: spentUsd,
 				ownProviderTotalCostUsd: 0,
 				unpricedEventCount: 0,
-				cacheReadTokens: 0,
-				cacheWriteTokens: 0,
-				inputTokens: 0,
-				outputTokens: 0,
-				totalCalls: byDay.reduce((sum, day) => sum + day.events, 0),
+				...tokens(calls),
+				totalCalls: calls,
 			},
 		],
 		instanceBudgetChoice: "LIMIT",
@@ -803,51 +806,61 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 					: overview.integrations.faults,
 			);
 		}),
-		http.get(`${workspace}/overview/mentoring`, () =>
-			HttpResponse.json({
+		http.get(`${workspace}/overview/mentoring`, ({ request }) => {
+			const day = `${daysAgo(1).slice(0, 10)}T00:00:00.000Z`;
+			const included = inWindow(day, new URL(request.url).searchParams);
+			return HttpResponse.json({
 				asOf: NOW,
-				turns: 12,
-				knownParticipants: 6,
+				turns: included ? 12 : 0,
+				knownParticipants: included ? 6 : 0,
 				testDays: [],
 				active: [],
-				days: [
-					{
-						day: daysAgo(1),
-						operation: "TURN",
-						state: "ENDED",
-						amount: 12,
-						outcome: "COMPLETED",
-						completionSeconds: 180,
-						waiting: 24,
-						elapsed: 156,
-						retried: 0,
-					},
-				],
-			}),
-		),
+				days: included
+					? [
+							{
+								day,
+								operation: "TURN",
+								state: "ENDED",
+								amount: 12,
+								outcome: "COMPLETED",
+								completionSeconds: 180,
+								waiting: 24,
+								elapsed: 156,
+								retried: 0,
+							},
+						]
+					: [],
+			});
+		}),
 		http.get(`${workspace}/practice-trials/comparisons/active`, () => HttpResponse.json([])),
-		http.get(`${workspace}/llm/usage/period`, () =>
-			HttpResponse.json({
-				from: daysAgo(30),
-				to: NOW,
+		http.get(`${workspace}/llm/usage/period`, ({ request }) => {
+			const query = new URL(request.url).searchParams;
+			const models = history.flatMap(({ day, events, instanceTotalCostUsd }) => {
+				const at = `${day}T00:00:00.000Z`;
+				return events > 0 && inWindow(at, query)
+					? [
+							{
+								funding: "INSTANCE",
+								day: at,
+								model: model.review,
+								operation: "REVIEW",
+								confirmedUsd: instanceTotalCostUsd,
+								unmeasured: 0,
+								...tokens(events),
+								reasoningTokens: 0,
+							},
+						]
+					: [];
+			});
+			const confirmedUsd = models.reduce((sum, row) => sum + row.confirmedUsd, 0);
+			return HttpResponse.json({
+				from: query.get("from") ?? models[0]?.day ?? daysAgo(30),
+				to: query.get("to") ?? NOW,
 				partialHistory: false,
-				totals: [{ funding: "INSTANCE", confirmedUsd: spentUsd, unmeasured: 0 }],
-				models: [
-					{
-						funding: "INSTANCE",
-						day: daysAgo(1),
-						operation: "REVIEW",
-						confirmedUsd: spentUsd,
-						unmeasured: 0,
-						inputTokens: 0,
-						cacheReadTokens: 0,
-						cacheWriteTokens: 0,
-						reasoningTokens: 0,
-						outputTokens: 0,
-					},
-				],
-			}),
-		),
+				totals: [{ funding: "INSTANCE", confirmedUsd, unmeasured: 0 }],
+				models,
+			});
+		}),
 		http.get(`${workspace}/llm/usage`, () =>
 			canAdminister ? HttpResponse.json(usage) : new HttpResponse(null, { status: 403 }),
 		),

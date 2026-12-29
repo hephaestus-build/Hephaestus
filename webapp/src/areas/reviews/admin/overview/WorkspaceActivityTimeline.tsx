@@ -8,6 +8,7 @@ import { DayLanes, type LaneSelection } from "@/components/patterns/metrics/DayL
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { formatNumber } from "@/lib/numbers";
 import type { ProviderType } from "@/lib/provider/provider-terms";
 
 import { activityLanes, mentoringRuns, runs } from "./activity-lanes";
@@ -54,20 +55,28 @@ export function WorkspaceActivityTimeline({
 	onRangeChange,
 	...timeline
 }: WorkspaceActivityTimelineProps) {
+	const bucket = state.status === "ready" ? state.period.overview.bucket : "DAY";
+	const unit = { HOUR: "Hour", DAY: "Day", WEEK: "Week", MONTH: "Month" }[bucket];
 	return (
 		<PeriodSection
-			title="Day by day"
+			title={`${unit} by ${unit.toLowerCase()}`}
 			options={REVIEW_RANGE_OPTIONS}
 			state={state}
 			range={range}
 			onRangeChange={onRangeChange}
 		>
-			{(view) => <Timeline {...timeline} {...view} />}
+			{(view) => <Timeline {...timeline} {...view} unit={unit} />}
 		</PeriodSection>
 	);
 }
 
+const count = (amount: number | null, noun: string) =>
+	amount === null
+		? `${noun}s not shown`
+		: `${formatNumber(amount)} ${noun}${amount === 1 ? "" : "s"}`;
+
 function Timeline({
+	unit,
 	workspaceSlug,
 	period,
 	previous,
@@ -81,13 +90,14 @@ function Timeline({
 	work,
 	provider,
 	budget,
-}: TimelineProps & PeriodView) {
+}: TimelineProps & PeriodView & { unit: string }) {
 	const [inspected, setInspected] = useState<number>();
 	const list = useRef<HTMLElement>(null);
 	const { overview, activity, usage } = period;
 	// Today is a day on the week's axis, so choosing it moves nothing.
 	const rangeDef = REVIEW_RANGE_DEFS[range === "today" ? "7d" : range];
 	const previousName = rangeDef.previous;
+
 	const intervals = intervalLabels(overview);
 	const last = intervals.length - 1;
 	const view = inspected === undefined ? selection : { from: inspected, to: inspected };
@@ -100,14 +110,12 @@ function Timeline({
 	const news = overviewNews({ current: period, previous, previousName, scope });
 	const describe = (index: number) => {
 		const own = selectedBuckets(overview, { from: index, to: index });
-		const facts = (["reviews", "results", "feedback"] as const).map((key) => {
-			const count = stageTotal(own, key);
-			return count === null ? `${key} not shown` : `${count} ${key}`;
-		});
 		return [
 			intervals[index],
-			...facts,
-			...(activity ? [`${runs(within(mentoring, spanAt(index)))} mentoring runs`] : []),
+			count(stageTotal(own, "reviews"), "review"),
+			count(stageTotal(own, "results"), "result"),
+			count(stageTotal(own, "feedback"), "feedback item"),
+			...(activity ? [count(runs(within(mentoring, spanAt(index))), "mentoring run")] : []),
 			...(usage ? [`${cost(within(modelCalls(period), spanAt(index)))} spent`] : []),
 		].join(", ");
 	};
@@ -137,6 +145,7 @@ function Timeline({
 				<div className="@container grid gap-4">
 					<OverviewNews
 						news={news}
+						unit={unit.toLowerCase()}
 						covers={range === "today" ? "Last 7 days" : undefined}
 						quiet={selection !== undefined}
 						workspaceSlug={workspaceSlug}
@@ -145,7 +154,7 @@ function Timeline({
 					<Card size="sm">
 						<CardContent>
 							<DayLanes
-								label="Day"
+								label={unit}
 								lanes={lanes}
 								sizes={rest}
 								intervals={intervals}
@@ -175,7 +184,7 @@ function Timeline({
 													size="sm"
 													onClick={() => onSelectionChange({ from: last, to: last })}
 												>
-													Choose a day
+													Choose a {unit.toLowerCase()}
 												</Button>
 											</span>
 										</>

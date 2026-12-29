@@ -9,12 +9,14 @@ import type { NewsItem } from "./overview-news";
 /** What is worth knowing about the period, each sentence with the days or the records that prove it. */
 export function OverviewNews({
 	news,
+	unit,
 	covers,
 	quiet,
 	workspaceSlug,
 	onShowDays,
 }: {
 	news: readonly NewsItem[];
+	unit: string;
 	/** Names the period where the range control names another one, as with Today. */
 	covers?: string;
 	/** The sentences step back while the figures show selected days. They keep their size. */
@@ -42,7 +44,7 @@ export function OverviewNews({
 							<span className="inline-flex gap-x-3 text-sm">
 								{days && (
 									<InlineLink tone="prose" onClick={() => onShowDays(days)}>
-										{days.from === days.to ? "Show day" : "Show days"}
+										{days.from === days.to ? `Show ${unit}` : `Show ${unit}s`}
 									</InlineLink>
 								)}
 								{records && (

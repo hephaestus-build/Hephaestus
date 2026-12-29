@@ -150,6 +150,14 @@ export const CardOpensActivity = meta.story({
 /** The page that every card opens: all measures on one axis, each with all its parts. */
 export const Activity = meta.story({ args: { page: "activity" } });
 
+export const ActivityYear = meta.story({
+	args: { page: "activity", initialRange: "1y" },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("heading", { name: "Month by month" })).toBeVisible();
+		canvas.getByRole("slider", { name: "Month" });
+	},
+});
+
 /** The arrow keys select a day. Its figures replace those of the period, and its reviews open below. */
 export const ActivityDay = meta.story({
 	args: { page: "activity" },

@@ -11,7 +11,7 @@ export function runTimeline(
 	overview: ReviewOverview | undefined,
 	activity: MentoringActivity | undefined,
 	usage: PeriodUsage | undefined,
-	scope: { from?: Date; to?: Date; bucket?: "DAY" },
+	scope: { from?: Date; to?: Date },
 ): Timeline | undefined {
 	const to = overview?.to ?? scope.to ?? activity?.asOf ?? usage?.to;
 	if (!to) {
@@ -37,10 +37,10 @@ export function runTimeline(
 	const timeline: Timeline = { from, to, bucket: "DAY", buckets: [] };
 	const start = new Date(from);
 	// Do not split a weekly review count between calendar months.
-	if (!scope.bucket && days > 184 && overview?.bucket !== "WEEK") {
+	if (days > 184 && overview?.bucket !== "WEEK") {
 		timeline.bucket = "MONTH";
 		start.setUTCDate(1);
-	} else if (!scope.bucket && days > 31) {
+	} else if (days > 31) {
 		timeline.bucket = "WEEK";
 		start.setUTCDate(start.getUTCDate() - ((start.getUTCDay() + 6) % 7));
 	}

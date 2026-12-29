@@ -180,7 +180,14 @@ public class ReviewQueueService {
                             .map(job -> rows.get(job.jobId()))
                             .filter(Objects::nonNull)
                             .toList(),
-                    flow.describe(now, oldest, waiting, running, held, rows));
+                    flow.describe(
+                            now,
+                            oldest,
+                            waiting,
+                            running,
+                            held,
+                            start -> reviews.finishedInWindow(workspaceId, start, now),
+                            rows));
         }
         return new ReviewQueueDTO(
                 snapshot.asOf(),

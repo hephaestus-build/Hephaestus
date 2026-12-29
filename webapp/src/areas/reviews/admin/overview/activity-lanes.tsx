@@ -376,7 +376,7 @@ export function activityLanes({
 						/>
 						{whole && (
 							<span className="text-xs text-muted-foreground">
-								Spent {formatUtcDayRange(overview.from, overview.to)}
+								Spent {formatUtcDayRange(overview.from, new Date(overview.to.getTime() - 1))}
 								{usage?.partialHistory === true && ". Earlier usage may have expired."}
 							</span>
 						)}

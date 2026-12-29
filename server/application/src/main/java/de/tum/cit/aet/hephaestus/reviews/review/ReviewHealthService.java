@@ -105,8 +105,11 @@ public class ReviewHealthService {
     private @Nullable Problem stalled(long workspaceId, ReviewQueueTotals totals) {
         var snapshot = totals.all();
         var now = snapshot.asOf();
-        if (!ReviewFlow.waitedThroughWindow(snapshot.waiting(), snapshot.oldestWaitingSince(), now)
-                || queue.finishedInWindow(workspaceId, now.minus(ReviewFlow.STALL_WINDOW), now)) {
+        if (!ReviewFlow.stalled(
+                snapshot.waiting(),
+                snapshot.oldestWaitingSince(),
+                now,
+                start -> queue.finishedInWindow(workspaceId, start, now))) {
             return null;
         }
         var window = new TimeRange(now.minus(QUEUE_TIMING_WINDOW), now);

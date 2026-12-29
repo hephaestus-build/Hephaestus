@@ -215,6 +215,7 @@ No review has a team audience. The observations of a board review name no person
 
 The queue and the health check used different periods. An admin could see a stall and a recent completion at the same time.
 Both now check the last two hours. A review must have waited for at least that long.
-No live review on the hourly chart can have finished in that period.
+No review can have finished with complete or partial results in that period.
+Board reviews and Calibration tests count for this check, but their times stay off the hourly chart.
 The health check still counts hidden waits. It gives the oldest wait only for reviews the reader can open.
 The 90th percentile and the completions in the last hour give context. They no longer decide the alert.

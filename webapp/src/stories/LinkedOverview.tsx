@@ -98,7 +98,7 @@ export function LinkedPages({
 	const [page, setPage] = useState(initialPage);
 	const [range, setRange] = useState<ReviewRange>(initialRange);
 	const [selection, setSelection] = useState(initialSelection);
-	const daily = page === "activity";
+	const daily = page === "activity" && range === "90d";
 	const period = overviewPeriod(workspace, range, false, daily);
 	const scope = range === "all" ? { liveOnly: true as const } : scopeOf(period);
 	const state = reads({
@@ -114,7 +114,11 @@ export function LinkedPages({
 				event.preventDefault();
 				setPage(next);
 				setSelection(
-					days && selectionOfDays(overviewPeriod(workspace, range, false, true).overview, days),
+					days &&
+						selectionOfDays(
+							overviewPeriod(workspace, range, false, range === "90d").overview,
+							days,
+						),
 				);
 				window.requestAnimationFrame(() => {
 					if (part === undefined) {
