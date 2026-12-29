@@ -76,8 +76,8 @@ final class TableUses {
 
     /**
      * The functions that a module offers to the modules above it, as a contract, and that module. A call from below counts
-     * as every other call. A function here hides what it does from the lists, so a new one needs the agreement of a
-     * maintainer.
+     * as every other call. {@link #wrongContracts} proves that a function here belongs to its module, uses only the tables
+     * of that module and calls no other function.
      */
     static final Map<String, String> CONTRACTS = Map.of("scm_credential_is_active", "Connections");
 
