@@ -48,16 +48,12 @@ import org.springframework.transaction.annotation.Transactional;
 class PersonDataReplyDeletions implements ErasureReplyRecord {
     /** How long a waiting request rests between two cheap checks of its deletes. */
     static final Duration CHECK_AGAIN = Duration.ofSeconds(30);
-    /**
-     * The erasure's cap on one Slack removal, from the time when the erasure asks for it: no delete of a reply starts
-     * later, and the wait for a mentor post's removal ends then ({@link PersonDataExternalRemovals}).
-     */
+    /** The erasure stops waiting for a Slack reply deletion 24 hours after it requests the deletion. */
     static final Duration LIMIT = Duration.ofHours(24);
 
     private final JdbcTemplate jdbc;
     private final ErasureReplyRemovals slack;
     private final PrivacyJournal journal;
-    private final PersonDataExternalRemovals removals;
 
     /** What the erasure step of the frozen replies does on this pass. */
     enum Gate {
@@ -389,17 +385,6 @@ class PersonDataReplyDeletions implements ErasureReplyRecord {
     /** Resolves every reply that Hephaestus could not delete and that the administrator was shown. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void resolve(UUID request) {
-        resolveFailedDeletes(request);
-        removals.resolve(request);
-    }
-
-    /** Resolves only the replies, for a replayed resolution: see {@link PersonDataService#requestErasureInRecovery}. */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void resolveReplies(UUID request) {
-        resolveFailedDeletes(request);
-    }
-
-    private void resolveFailedDeletes(UUID request) {
         jdbc.update(
                 "UPDATE person_data_reply_deletion SET resolved_at=clock_timestamp() WHERE request_id=?"
                         + " AND resolved_at IS NULL AND outcome IS NOT NULL AND outcome NOT IN ('DELETED','ALREADY_GONE')",
@@ -410,13 +395,6 @@ class PersonDataReplyDeletions implements ErasureReplyRecord {
     @Transactional(propagation = Propagation.MANDATORY)
     public void forget(UUID request) {
         jdbc.update("DELETE FROM person_data_reply_deletion WHERE request_id=?", request);
-        removals.forget(request);
-    }
-
-    /** The copies that the request's stores removed themselves, with who acts on each. */
-    @Transactional(readOnly = true)
-    public List<ListedCopy> listedRemovals(UUID request) {
-        return removals.listed(request);
     }
 
     @Override

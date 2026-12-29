@@ -116,7 +116,7 @@ class PersonalQuestionInboxMigrationTest {
         assertThat(PracticeMigrationFixture.column(database, """
                 SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'
                     AND table_name IN ('mentor_source', 'mentor_place', 'mentor_message', 'mentor_effect',
-                        'mentor_owner', 'reply_coverage')
+                        'mentor_owner', 'reply_coverage', 'person_data_external_removal')
                 """)).isEmpty();
     }
 }

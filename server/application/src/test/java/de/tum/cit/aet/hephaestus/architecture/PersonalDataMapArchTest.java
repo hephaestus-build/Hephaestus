@@ -134,7 +134,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "person_data_reply_deletion",
             // The mentor's Slack posts that an erasure removes, and each removal's outcome: team, channel and message
             // ids and the post's effect id, no words. It goes with the request's completion.
-            "person_data_external_removal",
             // A sandbox's subject key, claim name and times: a pointer to its subject, like a run's, and no content.
             "agent_sandbox",
             "commit_pull_request",

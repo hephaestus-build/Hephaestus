@@ -243,10 +243,7 @@ public class PersonDataService implements AccountErasure {
                 ListedCopies.stopped(meters, id, unresolved);
                 throw unresolved;
             }
-            if (resolved) {
-                if (caller == Caller.RECOVERY) replies.resolveReplies(id);
-                else replies.resolve(id);
-            }
+            if (resolved) replies.resolve(id);
             // A resumed request records the administrator's resolution, also when an earlier attempt ended for a store.
             if (resolved) {
                 ScopedValue.where(PrivacyJournalShipping.ERASURE_REQUEST, id).run(() -> {

@@ -62,10 +62,8 @@ class WorkspaceTableColumnIntegrationTest extends BaseIntegrationTest {
      * enforcement does not check these tables, so the column gives them no isolation.
      */
     private static final Map<String, String> GLOBAL_NAMING_A_WORKSPACE = Map.ofEntries(
-            Map.entry(
-                    "person_data_external_removal",
-                    "a mentor post that an instance admin's erasure removes; workspace_id names the post's Slack"
-                            + " connection"),
+            Map.entry("a mentor post that an instance admin's erasure removes; workspace_id names the post's Slack"
+                    + " connection"),
             Map.entry(
                     "person_data_reply_deletion",
                     "a reply that an instance admin's erasure deletes; workspace_id names the Slack connection that"

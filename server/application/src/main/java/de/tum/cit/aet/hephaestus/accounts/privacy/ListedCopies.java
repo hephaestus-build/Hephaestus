@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import io.micrometer.core.instrument.MeterRegistry;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -181,11 +180,8 @@ final class ListedCopies {
             Map<String, PersonDataSelection> selected,
             @Nullable UUID request,
             Function<PersonDataCopyUnresolved, List<PersonDataContributor.ExternalDelivery>> unresolved) {
-        var copies = new ArrayList<>(replies.listed(
-                deliveries(registry, selected, unresolved), selected.get(SlackReplyDeletion.STORE), request));
-        // The copies that a store removes itself exist only on a request's record; a preview has none.
-        if (request != null) copies.addAll(replies.listedRemovals(request));
-        return copies;
+        return replies.listed(
+                deliveries(registry, selected, unresolved), selected.get(SlackReplyDeletion.STORE), request);
     }
 
     private static List<PersonDataContributor.ExternalDelivery> deliveries(

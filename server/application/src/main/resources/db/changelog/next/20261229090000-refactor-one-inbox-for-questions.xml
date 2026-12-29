@@ -48,6 +48,7 @@ DROP TRIGGER llm_usage_mentor_call_run_agrees ON public.llm_usage_event;
 DROP TRIGGER mentor_attempt_run_agrees ON public.mentor_attempt;
 DROP FUNCTION public.guard_mentor_run_link();
 
+DROP TABLE public.person_data_external_removal;
 DROP TABLE public.reply_coverage;
 DROP TABLE public.mentor_message;
 DROP TABLE public.mentor_place;

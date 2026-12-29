@@ -186,7 +186,6 @@ public class PersonDataRequest {
     public enum WaitingFor {
         /** Slack has not answered every delete of Hephaestus's own replies yet. */
         SLACK_REPLY_DELETION,
-        /** The mentor has not finished removing each of the person's own Slack posts yet. */
         /** A transaction that was writing when the erasure was admitted has not ended yet. */
         OPEN_WRITES
     }

@@ -97,9 +97,7 @@ export const WITHOUT_A_ROW: Reasons = {
 		"feedback_decision",
 	],
 	"The removal writes it.": ["identity_restriction", "person_data_request", "privacy_journal"],
-	"The mentor removes its own posts in Slack: MentorRetractWaitIntegrationTest.": [
-		"person_data_external_removal",
-	],
+	"The mentor removes its own posts in Slack: MentorRetractWaitIntegrationTest.": [],
 	"A removal deletes replies in Slack: UnconfirmedConversationCopyErasureIntegrationTest.": [
 		"person_data_reply_deletion",
 	],

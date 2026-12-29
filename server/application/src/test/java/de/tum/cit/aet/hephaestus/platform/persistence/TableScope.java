@@ -66,7 +66,6 @@ enum TableScope {
                         "operator_statement",
                         "organization",
                         "organization_membership",
-                        "person_data_external_removal",
                         "person_data_reply_deletion",
                         "person_data_request",
                         "personal_model_assignment",
