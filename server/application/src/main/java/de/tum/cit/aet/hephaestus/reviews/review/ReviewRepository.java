@@ -30,9 +30,8 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
     /** Counts of reviewed work include item reviews and scans. Prefix with the review alias. */
     String REVIEWED_WORK = "kind IN ('ITEM','SCAN')";
 
-    /** SQL counterpart of Review.hiddenFromReviewHistory. The case may already have ended. */
-    String IN_REVIEW_HISTORY = "(q." + REVIEWED_WORK
-            + " OR (q.requested_by_id=:reader AND q.checks->>'savedTrial' IS DISTINCT FROM 'true'))";
+    /** A saved trial belongs to its comparison, whose routes check the access to the case: Review.isSavedTrial. */
+    String IN_REVIEW_HISTORY = "q.checks->>'savedTrial' IS DISTINCT FROM 'true'";
 
     /** With a later review, only an earlier review whose queued feedback that personal review can replace. */
     @Query(value = """
@@ -101,7 +100,7 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
 
     /**
      * Whether a later review of the item, not cancelled and not a trial, takes the practice over from this one: it
-     * already judged or reused it, or it is still open with the practice selected. A later review that ended without
+     * already judged it, or it is still open with the practice selected. A later review that ended without
      * measuring the practice takes nothing over.
      */
     @Query(value = """
@@ -109,7 +108,7 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
           WHERE o.workspace_id=:workspaceId AND o.id=:reviewId AND r.kind='ITEM' AND r.id<>o.id
             AND r.ordered_at>o.ordered_at AND r.status<>'CANCELLED'
             AND (EXISTS(SELECT 1 FROM review_item n WHERE n.workspace_id=r.workspace_id AND n.review_id=r.id
-                   AND n.item_id=r.item_id AND n.practice_id=:practiceId AND n.state IN ('JUDGED','REUSED'))
+                   AND n.item_id=r.item_id AND n.practice_id=:practiceId AND n.state='JUDGED')
               OR (r.status IN ('QUEUED','RUNNING') AND EXISTS(SELECT 1 FROM review_practice p
                    WHERE p.workspace_id=r.workspace_id AND p.review_id=r.id AND p.practice_id=:practiceId
                      AND p.status IN ('QUEUED','READY','RUNNING')))))
@@ -118,8 +117,7 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
 
     /**
      * Whether newer reviews of the same item, not trials, have sealed complete or partial and judged every practice
-     * that this review judged (RV3 V6). A practice that no newer review measured keeps this review. A newer review that
-     * reused the result writes no feedback about it, so it takes nothing over.
+     * that this review judged (RV3 V6). A practice that no newer review measured keeps this review.
      */
     @Query(value = """
         WITH newer AS (
@@ -184,7 +182,7 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
           COUNT(DISTINCT r.id) FILTER(WHERE r.outcome='NOT_MET') AS notMet,
           COUNT(DISTINCT r.id) FILTER(WHERE r.outcome='DOES_NOT_APPLY') AS doesNotApply,
           COUNT(DISTINCT r.id) FILTER(WHERE r.outcome='COULD_NOT_DETERMINE') AS couldNotDetermine
-        FROM review_item m JOIN result r ON r.id=m.result_id AND r.workspace_id=m.workspace_id
+        FROM review_item m JOIN result r ON r.review_id=m.review_id AND r.practice_id=m.practice_id AND r.item_id=m.item_id AND r.workspace_id=m.workspace_id
         WHERE m.workspace_id=:ws AND m.review_id IN (:ids) AND\s""" + BoardAudience.STAFF_RESULT + """
          GROUP BY m.review_id,r.practice_id
         """, nativeQuery = true)
@@ -259,7 +257,7 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
         SELECT new de.tum.cit.aet.hephaestus.reviews.review.TrialReviews$TrialRun(
             p.practiceVersionId, r.id,
             CASE WHEN cast(function('jsonb_extract_path_text', r.checks, 'savedTrial') AS String) = 'true'
-                 THEN null ELSE r.requestedById END,
+                 THEN true ELSE false END,
             r.status, p.status, r.createdAt)
         FROM Review r JOIN ReviewPractice p ON p.workspaceId = r.workspaceId AND p.reviewId = r.id
         WHERE r.workspaceId = :workspaceId AND r.origin = de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin.TRIAL
@@ -477,6 +475,7 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
     @Query(value = """
         SELECT q.id FROM review q
         WHERE q.workspace_id = :workspaceId AND q.status IN ('QUEUED','RUNNING')
+          AND (q.requested_by_id = :reader OR q.kind <> 'TRIAL')
           AND\s""" + IN_REVIEW_HISTORY + " AND NOT " + BoardAudience.REVIEW_HIDDEN, nativeQuery = true)
     Set<UUID> findReadableActiveIds(@Param("workspaceId") long workspaceId, @Param("reader") long reader);
 

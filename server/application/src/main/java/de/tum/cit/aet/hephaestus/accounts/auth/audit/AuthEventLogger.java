@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.audit;
 
-import de.tum.cit.aet.hephaestus.accounts.access.WorkspaceElevationContext;
+import de.tum.cit.aet.hephaestus.accounts.contract.ElevatedAccess;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -15,9 +15,11 @@ public class AuthEventLogger {
     private static final Logger log = LoggerFactory.getLogger(AuthEventLogger.class);
 
     private final AuthEventWriter writer;
+    private final ElevatedAccess elevatedAccess;
 
-    public AuthEventLogger(AuthEventWriter writer) {
+    public AuthEventLogger(AuthEventWriter writer, ElevatedAccess elevatedAccess) {
         this.writer = writer;
+        this.elevatedAccess = elevatedAccess;
     }
 
     public Draft event(AuthEvent.EventType type, AuthEvent.Result result) {
@@ -115,10 +117,7 @@ public class AuthEventLogger {
                         workspaceId,
                         identityId,
                         details,
-                        // Read here, from the request's security context, so no producer
-                        // can forget the
-                        // flag or assert one it did not earn.
-                        WorkspaceElevationContext.isElevated(workspaceId));
+                        workspaceId != null && elevatedAccess.reached(workspaceId));
                 return switch (mode) {
                     case INDEPENDENT -> writer.write(data);
                     case STAGED -> writer.writeInCurrentTransaction(data);

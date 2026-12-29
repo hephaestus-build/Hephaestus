@@ -12,7 +12,7 @@ public record PracticeVersionStatusDTO(
         @NonNull PracticeVersionState state,
         @NonNull TestState testState,
 
-        @Schema(description = "The newest test of the same check that you started; absent when you started none")
+        @Schema(description = "The newest test of the same check, whoever started it; absent when nobody started one")
         @Nullable
         UUID lastTrialId,
 

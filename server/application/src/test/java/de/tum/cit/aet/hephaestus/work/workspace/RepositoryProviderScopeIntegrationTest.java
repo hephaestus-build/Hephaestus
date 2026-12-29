@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBun
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler.Answer;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventProof;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
@@ -1528,7 +1529,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                 syncTargets,
                 repositories,
                 mock(GitLabGraphQlClientProvider.class),
-                beans.getBean(WorkspaceActorSelector.class),
+                beans.getBean(RepositorySources.class),
                 projectSync,
                 beans.getBean(ActivityLedgerRepair.class),
                 projectAdmission,

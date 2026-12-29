@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -15,12 +16,12 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackResponseRequestDTO;
+import de.tum.cit.aet.hephaestus.mentor.feedback.metrics.FeedbackMetrics;
 import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponse;
 import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponseRepository;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.FeedbackResponseDTO;
-import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
-import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeTrustMeters;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
@@ -56,7 +57,7 @@ class FeedbackResponseServiceTest {
             visibility,
             current,
             removals,
-            new PracticeTrustMeters(meters),
+            new FeedbackResponseMeters(meters),
             mock(CommentRemoval.class));
     final UUID id = UUID.randomUUID();
 
@@ -80,7 +81,14 @@ class FeedbackResponseServiceTest {
                     return null;
                 })
                 .when(responses)
-                .append(any(), eq(1L), any(), nullable(String.class), nullable(String.class), nullable(String.class));
+                .append(
+                        any(),
+                        eq(1L),
+                        any(),
+                        nullable(String.class),
+                        nullable(String.class),
+                        nullable(String.class),
+                        anyBoolean());
         when(responses.findByIdAndWorkspaceId(any(), eq(1L))).thenAnswer(call -> Optional.ofNullable(stored.get()));
         when(current.currentDeveloperIdElseThrow()).thenReturn(2L);
     }
@@ -97,6 +105,25 @@ class FeedbackResponseServiceTest {
     }
 
     @Test
+    void shouldGroupDisagreementAndNonApplicableAnswersUnderOneLabel() {
+        assertThat(meters.get(FeedbackMetrics.FEEDBACK_RESPONSE).counters())
+                .extracting(counter -> counter.getId().getTag("resolution"))
+                .containsExactlyInAnyOrder("addressed", "other");
+        shown(now);
+        service.respond(1, id, 2, FeedbackResolution.DISAGREE, null, null);
+        service.respond(1, id, 2, FeedbackResolution.NOT_APPLICABLE, null, null);
+        assertThat(meters.get(FeedbackMetrics.FEEDBACK_RESPONSE)
+                        .tag("resolution", "other")
+                        .counter()
+                        .count())
+                .isEqualTo(2);
+        assertThat(meters.find(FeedbackMetrics.FEEDBACK_RESPONSE)
+                        .tag("resolution", "disagree")
+                        .counters())
+                .isEmpty();
+    }
+
+    @Test
     void shouldAllowAResponseToAConfirmedSiblingDespiteOtherUnknownVisibility() {
         shown(now);
         var response = service.respond(
@@ -108,7 +135,7 @@ class FeedbackResponseServiceTest {
                 "The test is in the companion change.");
         assertThat(response.resolution()).isEqualTo(FeedbackResolution.DISAGREE);
         assertThat(response.createdAt()).isEqualTo(now);
-        assertThat(meters.get(PracticeMetrics.FEEDBACK_RESPONSE)
+        assertThat(meters.get(FeedbackMetrics.FEEDBACK_RESPONSE)
                         .tag("resolution", "other")
                         .counter()
                         .count())
@@ -126,7 +153,7 @@ class FeedbackResponseServiceTest {
         service.respond(1, id, 2, FeedbackResolution.ADDRESSED, null, "second");
         service.respond(1, id, 2, null, FeedbackUsefulness.HELPFUL, null);
 
-        assertThat(meters.get(PracticeMetrics.FEEDBACK_RESPONSE).counters().stream()
+        assertThat(meters.get(FeedbackMetrics.FEEDBACK_RESPONSE).counters().stream()
                         .mapToDouble(Counter::count)
                         .sum())
                 .isZero();
@@ -156,7 +183,44 @@ class FeedbackResponseServiceTest {
         var response = service.respond(1, id, 2, FeedbackResolution.DISAGREE, null, null);
         assertThat(response.resolution()).isEqualTo(FeedbackResolution.DISAGREE);
         assertThat(response.comment()).isNull();
-        verify(responses).append(any(), eq(1L), eq(id), eq("DISAGREE"), isNull(), isNull());
+        verify(responses).append(any(), eq(1L), eq(id), eq("DISAGREE"), isNull(), isNull(), eq(false));
+    }
+
+    @Test
+    void shouldOpenAnAnswerToAdminsOnlyWhenEachOfItsPagesSaidSo() {
+        shown(now);
+        var shownAnswer = UUID.randomUUID();
+        var closed = FeedbackResponse.builder()
+                .id(shownAnswer)
+                .usefulness(FeedbackUsefulness.HELPFUL)
+                .comment("only for me");
+        when(responses.findCurrent(1, id)).thenReturn(Optional.of(closed.build()));
+        rate("only for me", true, shownAnswer);
+        rate("a new note", true, shownAnswer);
+        verify(responses).append(any(), eq(1L), eq(id), isNull(), eq("UNHELPFUL"), eq("only for me"), eq(false));
+        verify(responses).append(any(), eq(1L), eq(id), isNull(), eq("UNHELPFUL"), eq("a new note"), eq(false));
+
+        when(responses.findCurrent(1, id))
+                .thenReturn(Optional.of(FeedbackResponse.builder().build()));
+        rate("after a clear", true, null);
+        verify(responses).append(any(), eq(1L), eq(id), isNull(), eq("UNHELPFUL"), eq("after a clear"), eq(true));
+
+        when(responses.findCurrent(1, id))
+                .thenReturn(Optional.of(closed.adminsMayRead(true).build()));
+        rate("an edit", true, shownAnswer);
+        verify(responses).append(any(), eq(1L), eq(id), isNull(), eq("UNHELPFUL"), eq("an edit"), eq(true));
+        rate("an edit without the mark", null, null);
+        verify(responses)
+                .append(any(), eq(1L), eq(id), isNull(), eq("UNHELPFUL"), eq("an edit without the mark"), eq(false));
+    }
+
+    private void rate(String comment, @Nullable Boolean adminsMayRead, @Nullable UUID replacesId) {
+        service.respond(
+                1,
+                id,
+                2,
+                new FeedbackResponseRequestDTO(
+                        FeedbackUsefulness.UNHELPFUL, null, comment, null, adminsMayRead, replacesId));
     }
 
     @Test
@@ -167,7 +231,7 @@ class FeedbackResponseServiceTest {
         assertThat(cleared.resolution()).isNull();
         assertThat(cleared.usefulness()).isNull();
         assertThat(cleared.createdAt()).isEqualTo(now);
-        verify(responses).append(any(), eq(1L), eq(id), isNull(), isNull(), isNull());
+        verify(responses).append(any(), eq(1L), eq(id), isNull(), isNull(), isNull(), eq(false));
     }
 
     @Test

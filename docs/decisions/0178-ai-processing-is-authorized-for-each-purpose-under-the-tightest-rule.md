@@ -410,7 +410,7 @@ Then a change during an attempt counts from the next attempt.
 
 **This amendment replaces:** in item 1 of the amendment of 2026-12-09, the rule that In-house does not filter the model, and its confirmation case about a person's ceiling, for In-house.
 
-**Confirmation of this amendment:** `ServingRequestTest`, `MemberAiRoutingAdapterTest`, `MemberAiReadinessAdapterTest` and `ReviewJobPolicyIntegrationTest` fail if a review about a person who chose In-house runs on another model, or if a person without a choice loses the review.
+**Confirmation of this amendment:** `ServingRequestTest`, `MemberAiRoutingAdapterTest`, `MemberReviewAiReadinessTest` and `ReviewJobPolicyIntegrationTest` fail if a review about a person who chose In-house runs on another model, or if a person without a choice loses the review.
 `ReviewEndToEndIntegrationTest` fails if the public reply to a comment is different for In-house than for No AI.
 `DefaultReviewExecutionHandlerTest` fails if an attempt reads the work of an author whose choice refuses the model of the attempt.
 

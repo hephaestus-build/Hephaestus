@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.practices.practice;
 
-import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.PinnedWorkflow;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeTrialState;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeTrials;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
+import de.tum.cit.aet.hephaestus.practices.contract.WorkflowContentDTO;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeChange;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticePublication;
@@ -38,8 +38,6 @@ import tools.jackson.databind.json.JsonMapper;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class PracticeVersionStatuses {
-    /** No account has this ID. A read without a signed-in person gets no trial of its own. */
-    private static final long NOBODY = 0;
 
     private final PracticeVersionRepository rows;
     private final PracticeVersionService versions;
@@ -58,9 +56,9 @@ public class PracticeVersionStatuses {
         var ids = byId.keySet();
         var published = publications.of(workspaceId, ids);
         var used = rows.findUsed(workspaceId, ids);
-        var tried = trials.tried(
-                workspaceId, ids, SecurityUtils.getCurrentAccountId().orElse(NOBODY));
+        var tried = trials.tried(workspaceId, ids);
         var pinned = workflows.pinned(workspaceId, ids);
+        var content = workflows.forVersions(workspaceId, ids);
         return byId.entrySet().stream()
                 .collect(Collectors.toUnmodifiableMap(
                         Map.Entry::getKey,
@@ -69,7 +67,8 @@ public class PracticeVersionStatuses {
                                 published.get(entry.getKey()),
                                 used.contains(entry.getKey()),
                                 tried.get(entry.getKey()),
-                                pinned.get(entry.getKey()))));
+                                pinned.get(entry.getKey()),
+                                content.get(entry.getKey()))));
     }
 
     private PracticeVersionStatusDTO status(
@@ -77,7 +76,8 @@ public class PracticeVersionStatuses {
             @Nullable PracticePublication publication,
             boolean used,
             PracticeTrials.@Nullable Tried tried,
-            @Nullable PinnedWorkflow pinned) {
+            @Nullable PinnedWorkflow pinned,
+            @Nullable WorkflowContentDTO content) {
         var practice = version.getPractice();
         boolean ofDraftPractice = practice.getState() == PracticeState.DRAFT;
         boolean current =
@@ -105,8 +105,8 @@ public class PracticeVersionStatuses {
         return new PracticeVersionStatusDTO(
                 state,
                 testState,
-                tried == null ? null : tried.ownTrialId(),
-                workflow(practice, definition, pinned == null ? null : WorkflowPackageDTO.of(pinned)),
+                tried == null ? null : tried.trialId(),
+                workflow(practice, definition, pinned == null ? null : WorkflowPackageDTO.of(pinned), content),
                 compared && change == PracticeChange.CHECK,
                 false,
                 !versions.canReview(practice.getKind(), version)
@@ -124,6 +124,14 @@ public class PracticeVersionStatuses {
 
     public static VersionWorkflowDTO workflow(
             Practice practice, @Nullable PracticeDefinition definition, @Nullable WorkflowPackageDTO packaged) {
+        return workflow(practice, definition, packaged, packaged == null ? null : packaged.content());
+    }
+
+    private static VersionWorkflowDTO workflow(
+            Practice practice,
+            @Nullable PracticeDefinition definition,
+            @Nullable WorkflowPackageDTO packaged,
+            @Nullable WorkflowContentDTO content) {
         var reviewed = definition == null ? null : definition.reviewedBy();
         var standard = packaged == null ? PracticeWorkflowKind.STANDARD : PracticeWorkflowKind.PACKAGE;
         var kind = reviewed == null
@@ -135,6 +143,6 @@ public class PracticeVersionStatuses {
                 };
         var reason = reviewed == null ? null : reviewed.humanReason();
         return new VersionWorkflowDTO(
-                kind, practice.getKind().value(), reason == null ? null : reason.description(), packaged);
+                kind, practice.getKind().value(), reason == null ? null : reason.description(), packaged, content);
     }
 }

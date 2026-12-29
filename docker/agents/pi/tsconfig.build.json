@@ -16,5 +16,5 @@
 		"inlineSources": true,
 		"outDir": "dist"
 	},
-	"files": ["gateway-init.ts", "gateway-run.ts", "driver.ts"]
+	"files": ["driver.ts"]
 }

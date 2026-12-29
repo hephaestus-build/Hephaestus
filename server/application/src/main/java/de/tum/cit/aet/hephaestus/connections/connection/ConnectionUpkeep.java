@@ -6,7 +6,8 @@ import de.tum.cit.aet.hephaestus.connections.provider.InstanceWebhooks;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenRenewal;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSetup;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ActiveWorkspaceIds;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceFacts;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.time.Duration;
 import java.util.List;
 import java.util.function.LongConsumer;
@@ -46,7 +47,7 @@ public class ConnectionUpkeep {
     private final WebhookRegistrar registrar;
     private final ConnectionProblemService problems;
     private final StoredConnectionQuery connections;
-    private final ActiveWorkspaceIds workspaces;
+    private final Workspaces workspaces;
     private final InstanceWebhooks instanceWebhooks;
 
     /** Nobody waits for this thread. The next run does what is still missing. */
@@ -79,7 +80,11 @@ public class ConnectionUpkeep {
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void onCredentialsReplaced(ConnectionCredentialsReplacedEvent event) {
         // The provider gets no request of a suspended workspace, so no sync can run there.
-        boolean syncFollows = event.endedProblem() != null && workspaces.isActive(event.workspaceId());
+        boolean syncFollows = event.endedProblem() != null
+                && workspaces
+                        .find(event.workspaceId())
+                        .filter(WorkspaceFacts::active)
+                        .isPresent();
         checkWebhooks(event, syncFollows);
         if (syncFollows) problems.reportRestoredAccess(event);
     }
@@ -171,7 +176,7 @@ public class ConnectionUpkeep {
     private void forEachWorkspace(IntegrationKind kind, LongConsumer check) {
         for (long workspaceId : connections.findActiveWorkspaceIds(kind)) {
             guarded(kind, workspaceId, id -> {
-                if (workspaces.isActive(id)) check.accept(id);
+                if (workspaces.find(id).filter(WorkspaceFacts::active).isPresent()) check.accept(id);
             });
         }
     }

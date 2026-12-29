@@ -7,9 +7,10 @@
 		"erasableSyntaxOnly": true,
 		"verbatimModuleSyntax": true,
 		"noCheck": true,
+		"declaration": true,
 		"types": [],
 		"rootDir": "."
 	},
-	"include": ["child.ts", "lib/**/*.ts", "kits/**/*.ts"],
+	"include": ["child.ts", "host/**/*.ts", "lib/**/*.ts", "kits/**/*.ts"],
 	"exclude": ["**/*.test.ts"]
 }

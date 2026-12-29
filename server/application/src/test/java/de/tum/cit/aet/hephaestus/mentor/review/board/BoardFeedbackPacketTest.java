@@ -134,25 +134,6 @@ class BoardFeedbackPacketTest {
         assertThat(read.idsOf(BasisKind.ADVICE)).isEmpty();
     }
 
-    /** A later review can reuse an earlier result: the one source stays the current review's. */
-    @Test
-    void shouldReadAResultThatBothReviewsHoldOnceAsTheCurrentReviews() {
-        var shared = result(3, ResultOutcome.NOT_MET, "The route has no fallback", v2, sealed);
-        var previous = new PreviousBoardReview(UUID.randomUUID(), START, List.of(shared));
-
-        var packet = BoardFeedbackPacket.of(mapper, input(List.of(shared), previous));
-
-        assertThat(packet.sources())
-                .filteredOn(source -> source.id().equals(shared.result().id()))
-                .hasSize(1);
-        assertThat(packet.items())
-                .filteredOn(item -> item.ref().id().equals(shared.result().id().toString()))
-                .hasSize(1);
-        assertThat(packet.results())
-                .singleElement()
-                .satisfies(read -> assertThat(read.earlier()).isFalse());
-    }
-
     /**
      * Must include (12-08): a review too large for the budget posts what fits. The cause names what was left out, and
      * the post rests on it too, so a redaction of a left-out observation still reaches the post. It is not citable.

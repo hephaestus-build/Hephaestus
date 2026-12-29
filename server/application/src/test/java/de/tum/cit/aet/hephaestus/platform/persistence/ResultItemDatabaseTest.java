@@ -97,7 +97,7 @@ class ResultItemDatabaseTest {
             assertThat(column(database, """
                 SELECT m.item_kind || '|' || m.item_path || '|' || m.item_version || '|' ||
                        r.item_kind || '|' || r.item_path || '|' || r.item_version
-                FROM review_item m JOIN result r ON r.id=m.result_id AND r.workspace_id=m.workspace_id
+                FROM review_item m JOIN result r ON (r.review_id,r.practice_id,r.item_id)=(m.review_id,m.practice_id,m.item_id) AND r.workspace_id=m.workspace_id
                 JOIN item i ON i.id=m.item_id AND i.workspace_id=m.workspace_id
                 WHERE m.workspace_id=978001 AND m.item_id=999841 AND i.removed_at IS NOT NULL
                 """))

@@ -29,8 +29,6 @@ class LiveRunnerWorkspaceTest {
                 .isEqualTo(Path.of("/opt/pi-sdk/node_modules"));
         assertThat(Files.readSymbolicLink(workspace.resolve(SandboxLayout.PRACTICE_SCRIPT_LIBRARY_LINK)))
                 .isEqualTo(Path.of("/opt/practice-scripts/lib"));
-        assertThat(Files.readSymbolicLink(workspace.resolve(SandboxLayout.PRACTICE_SCRIPT_KITS_LINK)))
-                .isEqualTo(Path.of("/opt/practice-scripts/kits"));
         assertThat(workspace.resolve(".home")).doesNotExist();
     }
 

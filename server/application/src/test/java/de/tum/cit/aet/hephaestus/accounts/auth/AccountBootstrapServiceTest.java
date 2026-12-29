@@ -41,7 +41,11 @@ class AccountBootstrapServiceTest extends BaseUnitTest {
         AuthProperties props = mock(AuthProperties.class);
         when(props.bootstrapToken()).thenReturn(configuredToken);
         return new AccountBootstrapService(
-                accountRepository, new AuthEventLogger(auditWriter), props, Clock.systemUTC(), notices::add);
+                accountRepository,
+                new AuthEventLogger(auditWriter, _ -> false),
+                props,
+                Clock.systemUTC(),
+                notices::add);
     }
 
     @Test

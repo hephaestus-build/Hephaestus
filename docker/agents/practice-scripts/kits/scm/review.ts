@@ -1,14 +1,14 @@
 /**
  * Readers of the captured review records. A record that was not captured returns null, distinct from
- * a captured record with no items; a read that fails throws `UnratedError("unavailable")`.
+ * a captured record with no items; a read that fails throws.
  */
 
 import { z } from "zod";
 
 import { LEFT_OUT_MESSAGE } from "../../lib/core/left-out.ts";
-import { captureFailure, type Evidence } from "../../lib/core/practice-script.ts";
+import { captureFailure, type RecordReader } from "../../lib/core/record.ts";
 import type { SubIssueSource } from "./issue-classification.ts";
-import { pullRequestChecksRecordSchema } from "./records.ts";
+import { issueRecordSchema, pullRequestChecksRecordSchema } from "./records.ts";
 
 export interface LinkedWorkItem {
 	number: number;
@@ -46,6 +46,7 @@ export interface ReviewComment {
 	outdated: boolean;
 	body: string;
 	author?: string;
+	authorId?: number;
 	/** The provider classified the author as automation (an access token, an app, a service user). */
 	bot: boolean;
 	/** The text may be a Hephaestus copy or a quote; its authorship is not established. */
@@ -60,6 +61,7 @@ export interface ReviewComment {
 export interface GeneralComment {
 	body: string;
 	author?: string;
+	authorId?: number;
 	bot: boolean;
 	quotesHephaestusMarker?: boolean;
 	createdAt?: string;
@@ -84,6 +86,7 @@ export interface ReviewThread {
 export interface ReviewDecision {
 	state: string;
 	author?: string;
+	authorId?: number;
 	bot: boolean;
 	quotesHephaestusMarker?: boolean;
 	submittedAt?: string;
@@ -104,7 +107,7 @@ const linkedWorkItemSchema = z.object({
 	closedAt: z.string().optional(),
 	subIssuesTotal: z.int().nonnegative().optional(),
 	subIssuesCompleted: z.int().nonnegative().optional(),
-	subIssuesSource: z.enum(["provider", "children"]).optional(),
+	subIssuesSource: issueRecordSchema.shape.sub_issues_source,
 });
 const linkedWorkItemCaptureSchema = z.object({
 	workItems: z.array(linkedWorkItemSchema),
@@ -126,6 +129,8 @@ const linkedWorkItemCaptureSchema = z.object({
 const commentSchema = z.object({
 	body: z.string(),
 	author: z.string().optional(),
+	authorId: z.int().optional(),
+	author_id: z.int().optional(),
 	bot: z.boolean().optional(),
 	quotesHephaestusMarker: z.boolean().optional(),
 	createdAt: z.string().optional(),
@@ -162,6 +167,7 @@ const generalCommentsSchema = z
 		return record.comments;
 	});
 const reviewThreadsSchema = z.object({
+	decisionHistoryComplete: z.boolean().default(false),
 	truncated: z.boolean().optional(),
 	review_decision: z.string().optional(),
 	threads: z.array(
@@ -180,6 +186,8 @@ const reviewThreadsSchema = z.object({
 		z.object({
 			state: z.enum(["APPROVED", "CHANGES_REQUESTED", "COMMENTED", "DISMISSED"]),
 			author: z.string().optional(),
+			authorId: z.int().optional(),
+			author_id: z.int().optional(),
 			bot: z.boolean().optional(),
 			quotesHephaestusMarker: z.boolean().optional(),
 			submittedAt: z.string().optional(),
@@ -193,12 +201,12 @@ const reviewThreadsSchema = z.object({
 /** A record the provider read did not finish cannot show that something is absent, so no script reads it as if it could. */
 function wholeRecord(record: { truncated?: boolean }, name: string): void {
 	if (record.truncated === true) {
-		throw captureFailure("unavailable", `${name} does not hold the whole record`);
+		throw captureFailure(`${name} does not hold the whole record`);
 	}
 }
 
 async function readReviewRecord<T>(
-	evidence: Pick<Evidence, "record">,
+	evidence: RecordReader,
 	name: string,
 	schema: z.ZodType<T>,
 ): Promise<{ data: T; source: string } | null> {
@@ -210,13 +218,12 @@ async function readReviewRecord<T>(
 	try {
 		value = JSON.parse(record.text);
 	} catch {
-		throw captureFailure("unavailable", `${name} is not valid JSON`);
+		throw captureFailure(`${name} is not valid JSON`);
 	}
 	const parsed = schema.safeParse(value);
 	if (!parsed.success) {
 		const issue = parsed.error.issues[0];
 		throw captureFailure(
-			"unavailable",
 			`${name} has an invalid record shape at ${issue?.path.join(".") ?? ""}: ${issue?.message ?? "invalid"}`,
 		);
 	}
@@ -232,7 +239,7 @@ interface LinkedWorkItemCapture {
 
 /** The linked-work-item capture; null when not captured. */
 export async function readLinkedWorkItemCapture(
-	evidence: Pick<Evidence, "record">,
+	evidence: RecordReader,
 ): Promise<LinkedWorkItemCapture | null> {
 	const record = await readReviewRecord(
 		evidence,
@@ -263,7 +270,7 @@ export async function readLinkedWorkItemCapture(
 
 // Server records place each key on its own line. Map body lines only when they match comments one to one.
 async function readCommentRecord<T>(
-	evidence: Pick<Evidence, "record">,
+	evidence: RecordReader,
 	name: string,
 	schema: z.ZodType<T[]>,
 ): Promise<{ comments: T[]; bodyLines: number[] } | null> {
@@ -282,22 +289,12 @@ async function readCommentRecord<T>(
 }
 
 /** The inline comments, oldest first; null when `comments.json` was not captured. */
-export async function readReviewComments(
-	evidence: Pick<Evidence, "record">,
-): Promise<ReviewComment[] | null> {
+export async function readReviewComments(evidence: RecordReader): Promise<ReviewComment[] | null> {
 	const record = await readCommentRecord(evidence, "comments.json", reviewCommentsSchema);
 	if (record === null) {
 		return null;
 	}
-	// comments.json is a bare list. The thread record of the same read says whether that read finished.
-	const threads = await readReviewRecord(
-		evidence,
-		"review_threads.json",
-		z.object({ truncated: z.boolean().optional() }),
-	);
-	if (threads !== null) {
-		wholeRecord(threads.data, "comments.json");
-	}
+
 	return record.comments.map((comment, index) => ({
 		id: comment.id,
 		thread: comment.thread,
@@ -308,6 +305,9 @@ export async function readReviewComments(
 		outdated: comment.outdated === true,
 		body: comment.body,
 		author: comment.author,
+		...(comment.authorId === undefined && comment.author_id === undefined
+			? {}
+			: { authorId: comment.authorId ?? comment.author_id }),
 		bot: comment.bot === true,
 		...(comment.quotesHephaestusMarker === undefined
 			? {}
@@ -320,7 +320,7 @@ export async function readReviewComments(
 
 /** The conversation comments, oldest first; null when `general_comments.json` was not captured. */
 export async function readGeneralComments(
-	evidence: Pick<Evidence, "record">,
+	evidence: RecordReader,
 ): Promise<GeneralComment[] | null> {
 	const record = await readCommentRecord(evidence, "general_comments.json", generalCommentsSchema);
 	if (record === null) {
@@ -329,6 +329,9 @@ export async function readGeneralComments(
 	return record.comments.map((comment, index) => ({
 		body: comment.body,
 		author: comment.author,
+		...(comment.authorId === undefined && comment.author_id === undefined
+			? {}
+			: { authorId: comment.authorId ?? comment.author_id }),
 		bot: comment.bot === true,
 		...(comment.quotesHephaestusMarker === undefined
 			? {}
@@ -340,10 +343,11 @@ export async function readGeneralComments(
 }
 
 /** Null means review_threads.json was not captured; an empty array is a captured empty record. */
-export async function readReviewThreads(evidence: Pick<Evidence, "record">): Promise<{
+export async function readReviewThreads(evidence: RecordReader): Promise<{
 	threads: ReviewThread[];
 	decisions: ReviewDecision[];
 	reviewDecision?: string;
+	decisionHistoryComplete: boolean;
 } | null> {
 	const record = await readReviewRecord(evidence, "review_threads.json", reviewThreadsSchema);
 	if (record !== null) {
@@ -354,6 +358,7 @@ export async function readReviewThreads(evidence: Pick<Evidence, "record">): Pro
 		: {
 				threads: record.data.threads,
 				reviewDecision: record.data.review_decision,
+				decisionHistoryComplete: record.data.decisionHistoryComplete,
 				decisions: record.data.reviewDecisions.map((decision) => ({
 					...decision,
 					bot: decision.bot ?? false,
@@ -362,39 +367,7 @@ export async function readReviewThreads(evidence: Pick<Evidence, "record">): Pro
 }
 
 /** Null means the checks source was not captured, never that CI was absent. */
-export async function readPullRequestChecks(evidence: Pick<Evidence, "record">) {
+export async function readPullRequestChecks(evidence: RecordReader) {
 	const record = await readReviewRecord(evidence, "checks.json", pullRequestChecksRecordSchema);
 	return record?.data ?? null;
-}
-
-interface CheckableItem {
-	line: number;
-	text: string;
-	checked: boolean;
-}
-
-/** The task-list items (`- [ ]`, `* [x]`, `1. [ ]`) of a body, by line number. */
-export function checkableItems(body: string): CheckableItem[] {
-	const items: CheckableItem[] = [];
-	for (const [index, line] of body.split(/\r?\n/u).entries()) {
-		const match = /^\s*(?:[-*+]|\d+[.)])\s+\[(?<mark>[ xX])\]\s*(?<text>.*)$/u.exec(line);
-		if (match?.groups) {
-			items.push({
-				line: index + 1,
-				text: match.groups.text ?? "",
-				checked: match.groups.mark !== " ",
-			});
-		}
-	}
-	return items;
-}
-
-/** Whether instant `a` is strictly after instant `b`; false when either is missing. */
-export function later(a: string | undefined, b: string | undefined): boolean {
-	return a !== undefined && b !== undefined && Date.parse(a) > Date.parse(b);
-}
-
-// Missing or invalid timestamps cannot establish event order.
-export function dated(time: string | undefined): boolean {
-	return !Number.isNaN(Date.parse(time ?? ""));
 }

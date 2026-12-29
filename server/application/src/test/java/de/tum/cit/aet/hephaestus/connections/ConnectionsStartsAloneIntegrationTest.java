@@ -43,7 +43,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.instance.PublicUsageLink;
 import de.tum.cit.aet.hephaestus.workspaces.instance.WebAppRelease;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MemberAiReadiness;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewScopeModes;
+import de.tum.cit.aet.hephaestus.workspaces.spi.MemberReviewScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceAiAvailability;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSyncStart;
 import java.util.ArrayDeque;
@@ -115,7 +115,7 @@ class ConnectionsStartsAloneIntegrationTest {
     private static final List<Class<?>> ASKED_BY_WORKSPACES = List.of(
             MemberAiReadiness.class,
             MembershipSearch.class,
-            ReviewScopeModes.class,
+            MemberReviewScope.class,
             WorkspaceAiAvailability.class,
             WorkspaceSyncStart.class);
 

@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
@@ -16,17 +17,16 @@ import de.tum.cit.aet.hephaestus.reviews.review.report.ProblemComparison;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationProof;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerificationStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
-import de.tum.cit.aet.hephaestus.reviews.spi.HostCoverage;
 import de.tum.cit.aet.hephaestus.reviews.spi.InapplicabilityWarrant;
 import de.tum.cit.aet.hephaestus.reviews.spi.IntroducedBasis;
 import de.tum.cit.aet.hephaestus.reviews.spi.OpenQuestion;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReadReceipt;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReadReceiptStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidence;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCaptureDecision;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
@@ -34,6 +34,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewPracticeStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
+import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
@@ -57,6 +58,7 @@ public class ReviewAdmissionData {
     private final ReviewRepository reviews;
     private final ReviewPracticeRepository practices;
     private final ReviewItemRepository items;
+    private final ReviewAssignmentStore capture;
     private final JsonMapper json;
     private final JdbcClient jdbc;
     private final PracticeVersionService versions;
@@ -200,8 +202,7 @@ public class ReviewAdmissionData {
                 .param("input", json.writeValueAsString(input))
                 .update();
         var detail = json.createObjectNode();
-        if (developerId == null) detail.putNull("developerId");
-        else detail.put("developerId", developerId);
+        resultData.freeze(review, developerId, scenario.practice());
         items.saveAndFlush(ReviewItem.builder()
                 .workspaceId(scenario.workspace().getId())
                 .reviewId(review.getId())
@@ -255,6 +256,13 @@ public class ReviewAdmissionData {
                 null,
                 0,
                 scenario.account().getId()));
+        withheld(pending, reason, practice);
+    }
+
+    /** Planning withheld this practice before the job received its assignments. */
+    @Transactional
+    public void withheld(Pending pending, String reason, Practice practice) {
+        var scenario = pending.scenario();
         var pinned = practices
                 .findByWorkspaceIdAndReviewIdAndPracticeId(
                         scenario.workspace().getId(),
@@ -285,6 +293,32 @@ public class ReviewAdmissionData {
                 .reason(reason)
                 .detail(json.createObjectNode())
                 .build());
+    }
+
+    /** Records a fixture's captured evidence on the practices that are still open. */
+    @Transactional
+    public void captured(ReviewJob job, UUID copy) {
+        long workspace = job.getWorkspaceId();
+        UUID review = job.getReviewId();
+        var decisions = items
+                .findByWorkspaceIdAndReviewIdAndJobIdOrderByPracticeIdAscItemIdAsc(workspace, review, job.getId())
+                .stream()
+                .filter(row -> row.getState() == ReviewItemState.LISTED)
+                .map(ReviewItem::getPracticeId)
+                .distinct()
+                .map(practice -> {
+                    var pinned = practices
+                            .findByWorkspaceIdAndReviewIdAndPracticeId(workspace, review, practice)
+                            .orElseThrow();
+                    var facts = pinned.getCaptureDecision();
+                    return new ReviewCaptureDecision(
+                            practice,
+                            ReviewPracticeStatus.READY,
+                            null,
+                            facts == null ? json.createObjectNode() : facts);
+                })
+                .toList();
+        if (!decisions.isEmpty()) capture.capture(workspace, review, job.getId(), job.getAttempt(), copy, decisions);
     }
 
     /** Adds {@code practice} at its current version to the pending review and to its job, still listed. */
@@ -321,8 +355,7 @@ public class ReviewAdmissionData {
                 .param("job", pending.jobId())
                 .update();
         var detail = json.createObjectNode();
-        if (pending.developerId() == null) detail.putNull("developerId");
-        else detail.put("developerId", pending.developerId());
+        resultData.freeze(pending.review(), pending.developerId(), practice);
         items.saveAndFlush(ReviewItem.builder()
                 .workspaceId(scenario.workspace().getId())
                 .reviewId(pending.review().getId())
@@ -421,23 +454,7 @@ public class ReviewAdmissionData {
                                         null))
                                 : List.of()),
                 null,
-                new HostCoverage(
-                        true,
-                        List.of(),
-                        1,
-                        0,
-                        0,
-                        List.of(new ReadReceipt(
-                                source,
-                                "inputs/sources/scm/diff.patch",
-                                "src/Main.java",
-                                pending.review().getItemVersion(),
-                                ReadReceiptStatus.COMPLETE,
-                                digest,
-                                1,
-                                1,
-                                null,
-                                null))),
+                WorkflowFacts.empty(),
                 outcome == ResultOutcome.NOT_MET ? List.of(problem) : List.of());
     }
 }

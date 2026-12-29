@@ -53,17 +53,14 @@ export interface ReviewPracticeFilters {
 
 export interface ReviewPracticeTableProps {
 	results: ResultList[];
-	reviewId: string;
 	groupOf: (practiceSlug: string) => GroupRef | undefined;
 	filters: ReviewPracticeFilters;
 	onFiltersChange: (filters: ReviewPracticeFilters) => void;
 	onOpenPractice?: (practiceSlug: string) => void;
 	emptyMessage: string;
-	/** How a result reused from an earlier review links to it; the caller owns where reviews open. */
-	earlierReviewLink?: (reviewId: string) => ReactNode;
 	/**
 	 * Link to this exact observation in its practice. With it, the Observation column holds only
-	 * the link (and an admin's mark or an earlier review): the practice level shows the rest.
+	 * the link (and an admin's mark): the practice level shows the rest.
 	 */
 	observationLink?: (result: ResultList) => ReactNode;
 	/**
@@ -83,26 +80,13 @@ const UNGROUPED = "Unassigned";
 /** The outcomes as the admin Observations tab offers them, with their icons. */
 const OUTCOME_OPTIONS = statusFacetOptions(OUTCOME_DEFS);
 
-/**
- * The earlier review whose result `reviewId` reused, or `undefined` when this review recorded the
- * result itself. A reused result keeps the id of the review that recorded it.
- */
-export function earlierReviewOf(
-	result: Pick<ResultList, "reviewId">,
-	reviewId: string,
-): string | undefined {
-	return result.reviewId === reviewId ? undefined : result.reviewId;
-}
-
 export function ReviewPracticeTable({
 	results,
-	reviewId,
 	groupOf,
 	filters,
 	onFiltersChange,
 	onOpenPractice,
 	emptyMessage,
-	earlierReviewLink,
 	observationLink,
 	plainState = false,
 	openedObservationId,
@@ -235,9 +219,7 @@ export function ReviewPracticeTable({
 									key={result.id}
 									result={result}
 									practiceGroup={group === undefined ? undefined : groupMark(visual)}
-									reviewId={reviewId}
 									onOpenPractice={onOpenPractice}
-									earlierReviewLink={earlierReviewLink}
 									observationLink={observationLink}
 									plainState={plainState}
 
@@ -291,9 +273,7 @@ interface ResultRowProps {
 	result: ResultList;
 	/** The group's icon and color inside the practice's pill; without it the pill holds the name alone. */
 	practiceGroup: GroupMark | undefined;
-	reviewId: string;
 	onOpenPractice?: (practiceSlug: string) => void;
-	earlierReviewLink?: (reviewId: string) => ReactNode;
 	observationLink?: (result: ResultList) => ReactNode;
 	plainState: boolean;
 
@@ -304,14 +284,11 @@ interface ResultRowProps {
 function ResultRow({
 	result,
 	practiceGroup,
-	reviewId,
 	onOpenPractice,
-	earlierReviewLink,
 	observationLink,
 	plainState,
 	onOpened,
 }: ResultRowProps) {
-	const earlierReview = earlierReviewOf(result, reviewId);
 	return (
 		// The row's hover lights its "Open observation" link, as a record row lights its own.
 		<CurrentListItem
@@ -365,7 +342,6 @@ function ResultRow({
 						}
 					/>
 					{/* Where the observation came from: a review before this one recorded it. */}
-					{earlierReview !== undefined && earlierReviewLink?.(earlierReview)}
 				</span>
 			</TableHead>
 			<TableCell className="align-middle whitespace-normal">

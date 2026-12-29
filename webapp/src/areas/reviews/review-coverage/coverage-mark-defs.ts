@@ -24,7 +24,7 @@ export const COVERAGE_MARK_DEFS = {
 		label: "Reviewed",
 		icon: FileCheck2Icon,
 		badgeVariant: "secondary",
-		description: "Every practice here was reviewed, or its earlier observation reused.",
+		description: "Every practice here was reviewed.",
 	},
 	PARTLY_REVIEWED: {
 		label: "Partly reviewed",

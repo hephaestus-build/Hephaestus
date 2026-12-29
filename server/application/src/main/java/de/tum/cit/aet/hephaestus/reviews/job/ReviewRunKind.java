@@ -42,7 +42,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Review jobs on runs: one run per job, keyed to its review. A job moves with its run in one transaction: queued with
  * queued, running with leased, ended with ended, and the database refuses a commit where they disagree. Requeues and
- * lost leases keep every admitted and staged result and bill the attempt's measured spend before the job moves on.
+ * lost leases keep every admitted and saved result and bill the attempt's measured spend before the job moves on.
  */
 @Component
 @ConditionalOnServerRole
@@ -130,6 +130,7 @@ public class ReviewRunKind implements RunOwner {
 
     /** Checked before the claim loads the plan or asks anything that can hold the review. */
     boolean rejectOtherEngine(ReviewJob job, AgentRunFence fence) {
+        if (ResultAdmissionService.isAdmitted(job)) return false;
         var check = engines.check(job.getWorkspaceId(), job.getReviewId());
         if (check == ReviewEngines.Check.BUSY) runs.defer(fence, AgentRuns.Deferral.LOCKED);
         return check != ReviewEngines.Check.SAME;
@@ -194,10 +195,15 @@ public class ReviewRunKind implements RunOwner {
     @Transactional
     public boolean cancelInvalidatedRun(AgentRunRef run) {
         var job = jobs.lockByRun(run.id(), run.workspaceId()).orElse(null);
-        if (job == null || !job.inputsErased()) return false;
-        if (job.getStatus() != ReviewJobStatus.QUEUED && job.getStatus() != ReviewJobStatus.RUNNING) return false;
-        lifecycle.cancelIfActive(job.getWorkspaceId(), job.getId(), ReviewJobCancellationReason.PERSON_DATA_ERASED);
-        return true;
+        if (job == null || (job.getStatus() != ReviewJobStatus.QUEUED && job.getStatus() != ReviewJobStatus.RUNNING))
+            return false;
+        if (job.inputsErased()) {
+            lifecycle.cancelIfActive(job.getWorkspaceId(), job.getId(), ReviewJobCancellationReason.PERSON_DATA_ERASED);
+            return true;
+        }
+        return !ResultAdmissionService.isAdmitted(job)
+                && spentAttempts(job) >= runs.capacity().reviewRetries()
+                && engines.check(job.getWorkspaceId(), job.getReviewId()) == ReviewEngines.Check.ENDED;
     }
 
     /**
@@ -210,10 +216,11 @@ public class ReviewRunKind implements RunOwner {
                 .filter(found -> found.isHeldBy(lost))
                 .orElse(null);
         if (job == null) return new Requeue();
-        // The lost lease spends one retry, which the run counts once the reaper writes it.
-        int spent = spentAttempts(job) + 1;
+        var charge = job.progressed() ? AgentRuns.Charge.FREE : AgentRuns.Charge.SPEND;
+        int spent = spentAttempts(job) + (charge == AgentRuns.Charge.SPEND ? 1 : 0);
         if (!ResultAdmissionService.isAdmitted(job)
-                && spent > runs.capacity().reviewRetries() + (assignments.hasStaged(job) ? 1 : 0)) {
+                && !assignments.hasSavedResults(job)
+                && spent > runs.capacity().reviewRetries()) {
             jobs.transitionStatusOwnedBy(
                     job.getId(), ReviewJobStatus.FAILED, Instant.now(), LOST_AT_LIMIT, lost.runId(), job.getAttempt());
             log.info("Review attempt lost its lease at the retry limit, so the review fails: jobId={}", job.getId());
@@ -222,7 +229,7 @@ public class ReviewRunKind implements RunOwner {
         jobs.requeueRunning(job.getId(), lost.runId(), job.getAttempt());
         reviewStart.requeue(job.getWorkspaceId(), job.getReviewId());
         log.info("Review attempt lost its lease and is queued again: jobId={}", job.getId());
-        return new Requeue();
+        return new Requeue(charge);
     }
 
     /** Records what the workspace turned off, because an admin did that for everybody. Any other cause stays unnamed. */
@@ -319,7 +326,7 @@ public class ReviewRunKind implements RunOwner {
     }
 
     /**
-     * Hands the running attempt back to the queue for its next one, keeping what it admitted and staged. A charged
+     * Hands the running attempt back to the queue for its next one, keeping what it saved. A charged
      * requeue spends a retry and waits its backoff; a free one waits {@code delay}.
      *
      * @return whether the attempt still held its job
@@ -481,23 +488,10 @@ public class ReviewRunKind implements RunOwner {
 
     /**
      * Whether a running job that is not admitted may spend one more retry: one more than the limit for a review with
-     * staged results, whose next attempt only seals and withholds them.
+     * saved results, whose next attempt only seals and withholds them.
      */
     boolean mayRetry(ReviewJob job) {
         if (ResultAdmissionService.isAdmitted(job)) return false;
-        return spentAttempts(job) < runs.capacity().reviewRetries() + (assignments.hasStaged(job) ? 1 : 0);
-    }
-
-    /**
-     * Whether a queued job spent every attempt its retry limit gives it: one more for a review with staged results,
-     * which seals and withholds them, and {@link #WITHHOLD_ATTEMPTS} more for an admitted review, which withholds what
-     * it has open.
-     */
-    boolean retriesExhausted(ReviewJob job, boolean staged) {
-        int limit = runs.capacity().reviewRetries();
-        int spent = spentAttempts(job);
-        return ResultAdmissionService.isAdmitted(job)
-                ? spent >= limit + WITHHOLD_ATTEMPTS
-                : spent > limit + (staged ? 1 : 0);
+        return spentAttempts(job) < runs.capacity().reviewRetries() + (assignments.hasSavedResults(job) ? 1 : 0);
     }
 }

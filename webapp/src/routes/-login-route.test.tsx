@@ -25,7 +25,7 @@ beforeEach(() => {
 		unauthenticatedUser,
 		http.get("*/identity-providers", () =>
 			HttpResponse.json([
-				{ registrationId: "github", displayName: "GitHub", providerType: "GITHUB" },
+				{ registrationId: "github", displayName: "GitHub", providerType: "GITHUB", use: "SIGN_IN" },
 			]),
 		),
 	);
@@ -43,8 +43,16 @@ describe("contextual sign-in", () => {
 		server.use(
 			http.get("*/identity-providers", () =>
 				HttpResponse.json([
-					{ registrationId: "github", displayName: "GitHub", providerType: "GITHUB" },
-					{ registrationId: "figma", displayName: "Figma", providerType: "FIGMA" },
+					{
+						registrationId: "github",
+						displayName: "GitHub",
+						providerType: "GITHUB",
+						use: "SIGN_IN",
+					},
+					{ registrationId: "figma", displayName: "Figma", providerType: "FIGMA", use: "SIGN_IN" },
+					{ registrationId: "docs", providerType: "DOCS", use: "LINK_ONLY" },
+					{ registrationId: "unknown", providerType: "GITLAB", use: "UNKNOWN" },
+					{ registrationId: "legacy", providerType: "OIDC" },
 				]),
 			),
 		);
@@ -169,7 +177,9 @@ describe("contextual sign-in", () => {
 	it("signs in as the dev admin and returns to the requested page", async () => {
 		server.use(
 			http.get("*/identity-providers", () =>
-				HttpResponse.json([{ registrationId: "dev", displayName: "Dev", providerType: "DEV" }]),
+				HttpResponse.json([
+					{ registrationId: "dev", displayName: "Dev", providerType: "DEV", use: "DEV_SIGN_IN" },
+				]),
 			),
 		);
 		let sent: unknown;
@@ -198,7 +208,9 @@ describe("contextual sign-in", () => {
 	it("shows why dev sign-in failed and lets the reader retry", async () => {
 		server.use(
 			http.get("*/identity-providers", () =>
-				HttpResponse.json([{ registrationId: "dev", displayName: "Dev", providerType: "DEV" }]),
+				HttpResponse.json([
+					{ registrationId: "dev", displayName: "Dev", providerType: "DEV", use: "DEV_SIGN_IN" },
+				]),
 			),
 			http.post("*/auth/dev-login", () => new HttpResponse(null, { status: 403 })),
 		);
@@ -215,7 +227,7 @@ describe("contextual sign-in", () => {
 	it("keeps Retry focused while sign-in options load again", async () => {
 		const { readCount, finish } = holdReadRetry("*/identity-providers", () =>
 			HttpResponse.json([
-				{ registrationId: "gitlab", displayName: "GitLab", providerType: "GITLAB" },
+				{ registrationId: "gitlab", displayName: "GitLab", providerType: "GITLAB", use: "SIGN_IN" },
 			]),
 		);
 		renderRouteAtWithRouter("/login");

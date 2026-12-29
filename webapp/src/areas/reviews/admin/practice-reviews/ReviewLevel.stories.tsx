@@ -6,7 +6,7 @@ import { eventLabel } from "@/areas/reviews/practice-trace/fixtures";
 import { ReviewRequestedNotice } from "@/areas/reviews/practice-trace/ReviewRequestedNotice";
 import {
 	PERSONAL_OUTCOMES,
-	PERSONAL_STEPS,
+	PERSONAL_CALLS,
 	UTC_DAY_TITLE,
 	WITHHELD_CONTENT,
 } from "@/areas/reviews/vocabulary/review-content-state";
@@ -30,6 +30,7 @@ import { levelsOpenedBy, listOpenedBy } from "@/test/detail-stack";
 
 import {
 	personalReview,
+	reviewAccounts,
 	reviewDetailBackingOff,
 	reviewDetailCancelledOnBudget,
 	reviewDetailCompleted,
@@ -51,10 +52,10 @@ import {
 import { forgetLevelFolds } from "./level-folds";
 import { SHEET_SECTIONS } from "./RecordSheet";
 import { REQUEST_BLOCKED } from "./RequestReviewAction";
+import { callJournal } from "./review-call-fixtures";
 import { reviewLevel } from "./review-levels";
-import { reviewSteps } from "./review-step-fixtures";
+import { CALLS_DESCRIPTION } from "./ReviewCalls";
 import { ReviewLevel, type ReviewLevelProps, JOBS_EXPIRED } from "./ReviewLevel";
-import { STEPS_DESCRIPTION } from "./ReviewSteps";
 
 const ready = (review: ReviewDetail): ReviewLevelProps["review"] => ({ status: "ready", review });
 
@@ -240,12 +241,28 @@ export const BoardReview = meta.story({
 	},
 });
 
-/** A running board review offers no cancel here. */
+/** Under how the review started, the person who asked for it. */
+export const RequestedByAPerson = meta.story({
+	args: {
+		review: ready({
+			...reviewDetailCompleted,
+			origin: "REQUEST",
+			requestedBy: reviewAccounts.grace,
+		}),
+	},
+	play: async () => {
+		await expect(factValue(await settledDrawerPanel(), "Started by")).toHaveTextContent(
+			"Grace Hopper",
+		);
+	},
+});
+
+/** An admin can cancel a running board review. */
 export const BoardReviewRunning = meta.story({
 	args: { review: ready(withheldReview(reviewDetailRunning, "HIDDEN")) },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		await expect(panel.queryByRole("button", { name: /Cancel/u })).toBeNull();
+		await expect(panel.getByRole("button", { name: "Cancel review" })).toBeEnabled();
 		await expect(panel.getAllByText(WITHHELD_CONTENT.HIDDEN)).toHaveLength(2);
 	},
 });
@@ -271,7 +288,7 @@ export const PersonalReview = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.getAllByText(PERSONAL_OUTCOMES, { exact: false })).toHaveLength(2);
-		await expect(panel.getByText(PERSONAL_STEPS)).toBeVisible();
+		await expect(panel.getByText(PERSONAL_CALLS)).toBeVisible();
 		await expect(practiceGroup(panel, "Done (4)")).toHaveTextContent("Private");
 		await expect(panel.getByRole("table", { name: PRACTICES })).not.toHaveTextContent(
 			/No observation|Met|Not met/u,
@@ -282,7 +299,7 @@ export const PersonalReview = meta.story({
 		await expect(panel.queryByRole("link", { name: /met|problems/iu })).toBeNull();
 		await expect(panel.getByText("Cost").closest("div")).toHaveTextContent("$");
 		await expect(panel.queryByText(/Review model calls|Tokens|Input from cache/u)).toBeNull();
-		await expect(panel.queryByText(/^Jobs$|Attempt|Exit code/u)).toBeNull();
+		await expect(panel.queryByText(/^Jobs$|Attempt/u)).toBeNull();
 		await expect(panel.queryByText(JOBS_EXPIRED)).toBeNull();
 	},
 });
@@ -721,7 +738,6 @@ function continuedReview(
 		availableAt: afterRequest(890),
 		startedAt: afterRequest(894),
 		completedAt: afterRequest(1117),
-		exitCode: 0,
 		errorMessage: null,
 		traceId: "4bf92f3577b34da6a3ce929d0e0e4799",
 		...job,
@@ -832,7 +848,6 @@ export const ContinuedAndRunning = meta.story({
 				status: "RUNNING",
 				processingStatus: "NONE",
 				completedAt: null,
-				exitCode: null,
 			}),
 		),
 	},
@@ -878,14 +893,14 @@ export const PartialScan = meta.story({
 			practices: reviewDetailScanManyJobs.practices.slice(0, 1).flatMap((practice) => [
 				{
 					...practice,
-					itemCounts: { listed: 4, reviewed: 4, reused: 1, withheld: 0, notReviewed: 0 },
+					itemCounts: { listed: 4, reviewed: 4, withheld: 0, notReviewed: 0 },
 				},
 				{
 					...practice,
 					practiceSlug: "states-its-license",
 					practiceName: "The repository states its license",
 					level: "ITEM" as const,
-					itemCounts: { listed: 1, reviewed: 1, reused: 0, withheld: 0, notReviewed: 0 },
+					itemCounts: { listed: 1, reviewed: 1, withheld: 0, notReviewed: 0 },
 				},
 			]),
 		}),
@@ -894,7 +909,7 @@ export const PartialScan = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.getByText("Its observations cover only the work it reached.")).toBeVisible();
-		await expect(panel.getByText("Files: 3 reviewed, 1 reused, 4 listed")).toBeVisible();
+		await expect(panel.getByText("Files: 4 reviewed, 4 listed")).toBeVisible();
 		// A practice about the repository itself judges no file, so its row counts none.
 		await expect(panel.getByText("The repository states its license")).toBeVisible();
 		await expect(panel.getAllByText(/^Files:/u)).toHaveLength(1);
@@ -1080,44 +1095,44 @@ export const FoldedFeedbackChecksFail = meta.story({
 	},
 });
 
-/** The results stand above the steps of the program, which say what it did and prove no read. */
-export const WithSteps = meta.story({
-	args: { steps: { status: "ready", steps: reviewSteps } },
+/** Observations appear before the review calls. */
+export const WithCalls = meta.story({
+	args: { calls: { status: "ready", journal: callJournal(reviewDetailCompleted.id) } },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
+		await expect(await panel.findByText(CALLS_DESCRIPTION)).toBeVisible();
 		const headings = panel
 			.getAllByRole("heading", { level: 3 })
 			.map((heading) => heading.textContent);
-		await expect(headings.indexOf("Steps")).toBe(headings.indexOf("Every practice") + 1);
-		await expect(panel.getByText(STEPS_DESCRIPTION)).toBeVisible();
-		await expect(panel.getByText("read-linked-issue")).toBeVisible();
+		await expect(headings.indexOf("Review calls")).toBe(headings.indexOf("Every practice") + 1);
+		await expect(panel.getByText("Check issue link")).toBeVisible();
 	},
 });
 
-/** A review from before programs stored steps looks as it did. */
-export const WithoutSteps = meta.story({
-	args: { steps: { status: "ready", steps: [] } },
+/** A review with no recorded calls has no call section. */
+export const WithoutCalls = meta.story({
+	args: { calls: { status: "ready", journal: callJournal(reviewDetailCompleted.id, []) } },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		await expect(panel.queryByRole("heading", { name: "Steps" })).toBeNull();
+		await expect(panel.queryByRole("heading", { name: "Review calls" })).toBeNull();
 	},
 });
 
-export const StepsLoading = meta.story({
-	args: { steps: { status: "loading" } },
+export const CallsLoading = meta.story({
+	args: { calls: { status: "loading" } },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		await expect(panel.queryByRole("heading", { name: "Steps" })).toBeNull();
+		await expect(panel.queryByRole("heading", { name: "Review calls" })).toBeNull();
 	},
 });
 
-export const StepsFailed = meta.story({
-	args: { steps: { status: "error", pending: false, error: { status: 500 }, onRetry: fn() } },
+export const CallsFailed = meta.story({
+	args: { calls: { status: "error", pending: false, error: { status: 500 }, onRetry: fn() } },
 	play: async ({ args, userEvent }) => {
 		const panel = within(await settledDrawerPanel());
-		await expect(panel.getByText("We could not load the steps")).toBeVisible();
+		await expect(panel.getByText("We could not load the review calls")).toBeVisible();
 		await userEvent.click(panel.getByRole("button", { name: "Retry" }));
-		await expect(args.steps?.status === "error" && args.steps.onRetry).toHaveBeenCalledOnce();
+		await expect(args.calls?.status === "error" && args.calls.onRetry).toHaveBeenCalledOnce();
 	},
 });
 
@@ -1130,7 +1145,7 @@ const COVERED: ReviewFileCoverage = {
 			practiceName: "Thin controllers",
 			level: "MEMBER",
 			item: null,
-			counts: { listed: 0, notReviewed: 1, reused: 0, reviewed: 1, withheld: 0 },
+			counts: { listed: 0, notReviewed: 1, reviewed: 1, withheld: 0 },
 		},
 	],
 	files: [
@@ -1304,7 +1319,7 @@ export const AmbiguousHistoricalResults = meta.story({
 				status: "WITHHELD",
 				reason: "LEGACY_AMBIGUOUS_RESULTS",
 				results: { met: 1, notMet: 1, doesNotApply: 0, couldNotDetermine: 0 },
-				itemCounts: { listed: 1, reviewed: 0, reused: 0, withheld: 1, notReviewed: 0 },
+				itemCounts: { listed: 1, reviewed: 0, withheld: 1, notReviewed: 0 },
 			})),
 		}),
 	},

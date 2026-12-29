@@ -22,7 +22,6 @@ public interface ReviewRuntimeRepository extends Repository<ReviewJob, UUID> {
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.reviews.job.ReviewRuntimeRepository$JobRow(
           j.id,j.runId,j.status,j.processingStatus,j.startedAt,j.completedAt,
-          j.exitCode,
           CASE WHEN j.cancellationReason IN (
               de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCancellationReason.MEMBER_AI_DECLINED,
               de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCancellationReason.MODEL_UNAVAILABLE)
@@ -55,7 +54,6 @@ public interface ReviewRuntimeRepository extends Repository<ReviewJob, UUID> {
             ProcessingStatus processingStatus,
             @Nullable Instant startedAt,
             @Nullable Instant completedAt,
-            @Nullable Integer exitCode,
             @Nullable String errorMessage,
             String traceId) {}
 

@@ -18,20 +18,20 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
 import tools.jackson.databind.JsonNode;
 
-/**
- * The trials that Reviews stores for Calibration. Calibration checks the origin and requester before it reads a trial's
- * practices or items.
- */
+/** The trials that Reviews stores for Calibration. */
 @NamedInterface(name = "review", propagate = false)
 public interface TrialReviews {
     Optional<UUID> replay(long workspaceId, UUID key, String digest);
 
-    Optional<Trial> find(long workspaceId, UUID reviewId);
+    /** The trial, if this account may read it. */
+    Optional<Trial> find(long workspaceId, UUID reviewId, long accountId);
 
     /** In practice id order. */
     List<TrialPractice> practices(long workspaceId, UUID reviewId);
 
     /** In practice id order, then item id order. */
+    List<Long> people(long workspaceId, UUID reviewId);
+
     List<TrialItem> items(long workspaceId, UUID reviewId);
 
     /** The trials of these versions, also after a trial's report expired. */
@@ -45,12 +45,12 @@ public interface TrialReviews {
     /** Deletes the trials of a practice with everything that they hold, in the caller's transaction. */
     void deleteAll(long workspaceId, long practiceId);
 
-    /** How far a trial of one version got. Only its requester may learn its ID. */
+    /** How far a trial of one version got. A saved trial shows its ID only in its comparison. */
     @NamedInterface(name = "review", propagate = false)
     record TrialRun(
             long versionId,
             UUID reviewId,
-            @Nullable Long requestedById,
+            boolean saved,
             ReviewStatus status,
             ReviewPracticeStatus practiceStatus,
             Instant createdAt) {}

@@ -4,7 +4,6 @@ import { Plus } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { panelState, queryLoadState } from "@/lib/panel-state";
-import { LINK_ONLY_PROVIDER_TYPES } from "@/lib/sign-in-providers";
 import { toast } from "@/lib/toast";
 
 import {
@@ -102,7 +101,7 @@ function AdminLoginProvidersPage() {
 	const [countedId, setCountedId] = useState("");
 	const dependentAccounts = useQuery({
 		...countOptions(countedId),
-		enabled: target !== undefined && !LINK_ONLY_PROVIDER_TYPES.has(target.type),
+		enabled: target !== undefined && target.use !== "LINK_ONLY",
 		staleTime: 0,
 		gcTime: 0,
 	});

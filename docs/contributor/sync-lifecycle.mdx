@@ -72,7 +72,7 @@ The commit, line and file counts of a pull or merge request describe one diff:
 - `read_whole_at` holds the time of the last read that carried all four for the stored head and target.
   A row without this time and without commits has unknown counts. A row from before this column has known counts when it has commits.
 
-Reviews, conversations and practice scripts leave out a count that is not known.
+Reviews, conversations and practice workflows leave out a count that is not known.
 
 A GitHub sync first reads the changed pull requests of a repository.
 After a complete pass, it tries to read up to 20 live ones with unknown counts again by number.

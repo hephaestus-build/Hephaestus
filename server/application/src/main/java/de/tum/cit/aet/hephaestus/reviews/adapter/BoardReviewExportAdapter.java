@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.reviews.adapter.BoardReviewExportRepository.Obs
 import de.tum.cit.aet.hephaestus.reviews.adapter.BoardReviewExportRepository.ProblemRow;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardReviewAvailability;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -28,12 +28,12 @@ public class BoardReviewExportAdapter {
     private final BoardReviewExportRepository reviews;
     private final ReviewRepository reviewed;
     private final BoardReviewAvailability availability;
-    private final WorkspaceSummaryQuery workspaces;
+    private final Workspaces workspaces;
     private final ReviewPracticeQueries practices;
 
     public List<Observation> observations(long accountId) {
         var rows = available(reviews.findObservations(accountId));
-        var named = workspaces.findAllByIds(
+        var named = workspaces.findAll(
                 rows.stream().map(ObservationRow::workspaceId).collect(Collectors.toSet()));
         var names = practiceNames(rows);
         var problems = reviews.findProblems(accountId).stream()

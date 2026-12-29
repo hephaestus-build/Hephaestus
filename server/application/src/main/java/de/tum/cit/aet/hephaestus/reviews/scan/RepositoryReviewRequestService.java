@@ -34,7 +34,6 @@ public class RepositoryReviewRequestService {
                 .requestKey(key)
                 .requestDigest(digest(repository, request))
                 .practiceIds(List.of())
-                .reuse(true)
                 .build());
     }
 

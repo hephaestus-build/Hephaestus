@@ -1,8 +1,9 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback.metrics;
 
-/** The names of the meters that feedback delivery records. */
+/** The names of the meters that feedback delivery and responses use. */
 public final class FeedbackMetrics {
 
+    public static final String FEEDBACK_RESPONSE = "practice.feedback.response";
     public static final String FEEDBACK_OLDEST_WAITING = "practice.feedback.oldest.waiting";
     public static final String FEEDBACK_SEND_ATTEMPTS = "practice.feedback.send.attempts";
     public static final String FEEDBACK_SEND_READBACK_LIMIT = "practice.feedback.send.readback.limit";

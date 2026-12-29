@@ -27,7 +27,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompletion;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQueue;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewScanReuse;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewScanStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
@@ -70,7 +69,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 class ScanDriverTest extends BaseUnitTest {
     private static final Instant NOW = Instant.parse("2026-10-14T10:00:00Z");
     private final ReviewScanStore scans = mock(ReviewScanStore.class);
-    private final ReviewScanReuse reuse = mock(ReviewScanReuse.class);
     private final ReviewService reviews = mock(ReviewService.class);
     private final ScanService inventory = mock(ScanService.class);
     private final ScanBudget budget = mock(ScanBudget.class);
@@ -82,7 +80,6 @@ class ScanDriverTest extends BaseUnitTest {
     private final ReviewSnapshot review = RuntimeReviewTestData.review(ReviewKind.SCAN, assignment);
     private final ScanDriver driver = new ScanDriver(
             scans,
-            reuse,
             reviews,
             starts,
             inventory,
@@ -111,7 +108,7 @@ class ScanDriverTest extends BaseUnitTest {
             when(scans.lock(state.review().workspaceId(), state.review().id())).thenReturn(state);
     }
 
-    private ScanExecutionSnapshot state(long listed, long judged, long reused, long withheld, boolean cancel) {
+    private ScanExecutionSnapshot state(long listed, long judged, long withheld, boolean cancel) {
         return new ScanExecutionSnapshot(
                 review,
                 ReviewStatus.RUNNING,
@@ -124,7 +121,6 @@ class ScanDriverTest extends BaseUnitTest {
                 Set.of(31L),
                 listed,
                 judged,
-                reused,
                 withheld);
     }
 
@@ -132,27 +128,27 @@ class ScanDriverTest extends BaseUnitTest {
     void waitsForTheActiveInvocation() {
         when(jobs.findActiveId(any(), anyLong(), any()))
                 .thenReturn(Optional.of(RuntimeReviewTestData.job().getId()));
-        driver.advance(state(1, 0, 0, 0, false));
+        driver.advance(state(1, 0, 0, false));
         verifyNoInteractions(budget, queue, scans, reviews);
     }
 
     @Test
-    void waitsForTerminalProcessingBeforeReusingOrClosing() {
+    void waitsForTerminalProcessingBeforeQueueingOrClosing() {
         when(jobs.hasUnsettledInvocation(1, review.id())).thenReturn(true);
-        driver.advance(state(1, 0, 0, 0, false));
+        driver.advance(state(1, 0, 0, false));
         verifyNoInteractions(budget, queue, scans, reviews);
     }
 
     @Test
     void closesWithBudgetReasonWithoutStartingAFile() {
-        driver.advance(state(1, 0, 0, 0, false));
+        driver.advance(state(1, 0, 0, false));
         assertCompletion(ReviewStatus.PARTIAL, ReviewStopReason.BUDGET);
         verifyNoInteractions(queue);
     }
 
     @Test
     void shouldWaitWithoutClosingUntilSomeoneChoosesTheMonthlyBudget() {
-        var state = state(1, 0, 0, 0, false);
+        var state = state(1, 0, 0, false);
         when(budget.permits(state, List.of(assignment)))
                 .thenThrow(new ScanBudgetNotChosenException("Nobody has chosen a monthly budget."))
                 .thenReturn(true);
@@ -168,7 +164,7 @@ class ScanDriverTest extends BaseUnitTest {
 
     @Test
     void queuesOnlyOneFileThroughTheExistingQueue() {
-        var state = state(1, 0, 0, 0, false);
+        var state = state(1, 0, 0, false);
         when(budget.permits(state, List.of(assignment))).thenReturn(true);
         driver.advance(state);
         verify(queue).enqueue(review, assignment.item().itemId(), List.of(assignment.id()));
@@ -177,7 +173,7 @@ class ScanDriverTest extends BaseUnitTest {
 
     @Test
     void aWithheldMemberCannotCloseAsComplete() {
-        var state = state(1, 0, 0, 1, false);
+        var state = state(1, 0, 1, false);
         when(scans.pending(anyLong(), any(), anyInt())).thenReturn(List.of());
         when(scans.lock(1, review.id())).thenReturn(state);
         driver.advance(state);
@@ -185,18 +181,8 @@ class ScanDriverTest extends BaseUnitTest {
     }
 
     @Test
-    void aFullyReusedScanClosesWithoutCallingAModel() {
-        var state = state(1, 0, 1, 0, false);
-        when(scans.pending(anyLong(), any(), anyInt())).thenReturn(List.of());
-        when(scans.lock(1, review.id())).thenReturn(state);
-        driver.advance(state);
-        assertCompletion(ReviewStatus.COMPLETE, null);
-        verifyNoInteractions(budget, queue);
-    }
-
-    @Test
     void shouldCompleteWhenEveryInventoriedFileIsAnExplicitExclusion() {
-        var state = state(0, 0, 0, 0, false);
+        var state = state(0, 0, 0, false);
         when(scans.pending(anyLong(), any(), anyInt())).thenReturn(List.of());
         when(scans.lock(1, review.id())).thenReturn(state);
         driver.advance(state);
@@ -208,14 +194,14 @@ class ScanDriverTest extends BaseUnitTest {
     void cancellationWaitsForItsRunningJob() {
         var job = RuntimeReviewTestData.job();
         when(jobs.findActiveId(any(), anyLong(), any())).thenReturn(Optional.of(job.getId()));
-        driver.advance(state(1, 0, 0, 0, true));
+        driver.advance(state(1, 0, 0, true));
         verify(lifecycle).cancel(1L, job.getId());
         verifyNoInteractions(reviews, queue);
     }
 
     @Test
     void cancellationWithoutAnInvocationClosesImmediately() {
-        driver.advance(state(1, 0, 0, 0, true));
+        driver.advance(state(1, 0, 0, true));
         assertCompletion(ReviewStatus.CANCELLED, ReviewStopReason.CANCELLED);
     }
 
@@ -240,7 +226,6 @@ class ScanDriverTest extends BaseUnitTest {
                 Set.of(31L),
                 1,
                 0,
-                0,
                 0);
         driver.advance(expired);
         assertCompletion(ReviewStatus.PARTIAL, ReviewStopReason.DEADLINE);
@@ -249,7 +234,7 @@ class ScanDriverTest extends BaseUnitTest {
 
     @Test
     void changedJudgmentOptionsCannotRunUnderTheOldMethodDigest() {
-        var state = state(1, 0, 0, 0, false);
+        var state = state(1, 0, 0, false);
         when(budget.permits(state, List.of(assignment)))
                 .thenThrow(new ReviewJobStateConflictException("The judgment options changed"));
         driver.advance(state);
@@ -258,8 +243,8 @@ class ScanDriverTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldCloseWhenTheTeamRuleChangesAfterReuse() {
-        var state = state(2, 0, 1, 0, false);
+    void shouldCloseWhenTheTeamRuleChangesAfterAResult() {
+        var state = state(2, 1, 0, false);
         when(budget.permits(state, List.of(assignment)))
                 .thenThrow(new ScanBudget.PermissionLost(ReviewStopReason.BOARD_REVIEWS_OFF));
         driver.advance(state);
@@ -268,9 +253,9 @@ class ScanDriverTest extends BaseUnitTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"0, 0, CANCELLED", "1, 0, PARTIAL", "0, 1, PARTIAL"})
-    void shouldKeepMeasuredFilesWhenPermissionIsLost(long judged, long reused, ReviewStatus expected) {
-        var state = state(judged + reused + 1, judged, reused, 0, false);
+    @CsvSource({"0, CANCELLED", "1, PARTIAL"})
+    void shouldKeepMeasuredFilesWhenPermissionIsLost(long judged, ReviewStatus expected) {
+        var state = state(judged + 1, judged, 0, false);
         when(budget.permits(state, List.of(assignment)))
                 .thenThrow(new ScanBudget.PermissionLost(ReviewStopReason.AUTHORITY_CHANGED));
         driver.advance(state);
@@ -280,7 +265,7 @@ class ScanDriverTest extends BaseUnitTest {
 
     @Test
     void shouldStopAnUnavailableModelWithItsOwnReason() {
-        var state = state(2, 1, 0, 0, false);
+        var state = state(2, 1, 0, false);
         when(budget.permits(state, List.of(assignment))).thenThrow(new ScanModelUnavailableException("Unavailable"));
         driver.advance(state);
         assertCompletion(ReviewStatus.PARTIAL, ReviewStopReason.MODEL_UNAVAILABLE);
@@ -290,7 +275,7 @@ class ScanDriverTest extends BaseUnitTest {
     /** Nothing was erased and the model is not at fault: a file whose source no owner attributes closes the scan. */
     @Test
     void shouldStopAScanWhoseNextFileHasAnUnattributedSourceWithThatReason() {
-        var state = state(1, 0, 0, 0, false);
+        var state = state(1, 0, 0, false);
         when(budget.permits(state, List.of(assignment)))
                 .thenThrow(new ScanAttributionUnknownException(new ReviewMemberAiPolicy.SourceAttributionUnknown()));
         driver.advance(state);
@@ -302,7 +287,7 @@ class ScanDriverTest extends BaseUnitTest {
     @CsvSource({"0, 1, CANCELLED", "1, 0, PARTIAL"})
     void shouldCloseWithUnknownAttributionWhenAJobRecordsThatCancellation(
             long judged, long withheld, ReviewStatus expectedStatus) {
-        var state = state(judged + 1, judged, 0, withheld, false);
+        var state = state(judged + 1, judged, withheld, false);
         givenActive(state);
         when(jobs.existsByReviewIdAndWorkspaceIdAndCancellationReason(
                         review.id(), 1L, ReviewJobCancellationReason.PERSON_ATTRIBUTION_UNKNOWN))
@@ -312,12 +297,12 @@ class ScanDriverTest extends BaseUnitTest {
 
         assertCompletion(expectedStatus, ReviewStopReason.PERSON_ATTRIBUTION_UNKNOWN);
         verify(scans, never()).pending(anyLong(), any(), anyInt());
-        verifyNoInteractions(reuse, budget, queue);
+        verifyNoInteractions(budget, queue);
     }
 
     @Test
     void shouldCloseTheScanAsPartialWhenBudgetBindingFindsUnknownAttributionAfterAJudgedFile() {
-        var state = state(2, 1, 0, 0, false);
+        var state = state(2, 1, 0, false);
         when(budget.permits(state, List.of(assignment)))
                 .thenThrow(new ScanAttributionUnknownException(new ReviewMemberAiPolicy.SourceAttributionUnknown()));
         driver.advance(state);
@@ -326,7 +311,7 @@ class ScanDriverTest extends BaseUnitTest {
 
     @Test
     void shouldNotMislabelAnUnexpectedFaultAsModelUnavailability() {
-        var state = state(1, 0, 0, 0, false);
+        var state = state(1, 0, 0, false);
         when(budget.permits(state, List.of(assignment))).thenThrow(new IllegalStateException("Unexpected fault"));
         assertThatThrownBy(() -> driver.advance(state)).isInstanceOf(IllegalStateException.class);
         verifyNoInteractions(reviews, queue);
@@ -346,7 +331,7 @@ class ScanDriverTest extends BaseUnitTest {
                 })
                 .when(manager)
                 .commit(any());
-        var recorded = state(1, 0, 0, 0, false);
+        var recorded = state(1, 0, 0, false);
         var initial = new ScanExecutionSnapshot(
                 review,
                 ReviewStatus.QUEUED,
@@ -359,7 +344,6 @@ class ScanDriverTest extends BaseUnitTest {
                 Set.of(),
                 0,
                 0,
-                0,
                 0);
         givenActive(initial);
         when(scans.lock(1, review.id())).thenReturn(initial, initial, initial, recorded);
@@ -370,12 +354,6 @@ class ScanDriverTest extends BaseUnitTest {
             return prepared;
         });
         doAnswer(call -> {
-                    assertThat(inside).isFalse();
-                    return null;
-                })
-                .when(reuse)
-                .reuseListed(1, review.id(), recorded.createdAt().plus(Duration.ofHours(1)));
-        doAnswer(call -> {
                     assertThat(inside).isTrue();
                     return null;
                 })
@@ -383,7 +361,6 @@ class ScanDriverTest extends BaseUnitTest {
                 .record(review, prepared);
         new ScanDriver(
                         scans,
-                        reuse,
                         reviews,
                         mock(ReviewStart.class),
                         inventory,
@@ -405,7 +382,6 @@ class ScanDriverTest extends BaseUnitTest {
         lenient().when(manager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
         return new ScanDriver(
                 scans,
-                reuse,
                 reviews,
                 starts,
                 inventory,
@@ -418,31 +394,31 @@ class ScanDriverTest extends BaseUnitTest {
                 Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
-    /** #5527 row 4: a refused team scan reuses nothing, spends no budget, queues no file and says why it closed. */
+    /** #5527 row 4: a refused team scan spends no budget, queues no file and says why it closed. */
     @Test
-    void shouldCloseATeamScanThatNoTeamAiRulePermitsBeforeReuseOrBudget() {
-        var state = state(3, 0, 0, 0, false);
+    void shouldCloseATeamScanThatNoTeamAiRulePermitsBeforeBudget() {
+        var state = state(3, 0, 0, false);
         givenActive(state);
         when(budget.refusesBoardReview(state)).thenReturn(true);
 
         running().tick();
 
         assertCompletion(ReviewStatus.CANCELLED, ReviewStopReason.BOARD_REVIEWS_OFF);
-        verifyNoInteractions(reuse, queue);
+        verifyNoInteractions(queue);
         verify(budget, never()).permits(any(), any());
     }
 
     /** #5527 row 4: what the scan measured before stays, and it closes as partial. */
     @Test
     void shouldKeepWhatARefusedTeamScanMeasuredBefore() {
-        var state = state(3, 1, 1, 0, false);
+        var state = state(3, 2, 0, false);
         givenActive(state);
         when(budget.refusesBoardReview(state)).thenReturn(true);
 
         running().tick();
 
         assertCompletion(ReviewStatus.PARTIAL, ReviewStopReason.BOARD_REVIEWS_OFF);
-        verifyNoInteractions(reuse, queue);
+        verifyNoInteractions(queue);
     }
 
     /** #5527 row 4: after a claim cancelled a file for the team AI rule, the scan queues no further file. */
@@ -452,29 +428,15 @@ class ScanDriverTest extends BaseUnitTest {
                         review.id(), 1L, ReviewJobCancellationReason.BOARD_REVIEWS_OFF))
                 .thenReturn(true);
 
-        driver.advance(state(3, 0, 0, 0, false));
+        driver.advance(state(3, 0, 0, false));
 
         assertCompletion(ReviewStatus.CANCELLED, ReviewStopReason.BOARD_REVIEWS_OFF);
         verifyNoInteractions(budget, queue);
     }
 
     @Test
-    void shouldSkipReuseAfterATeamClaimCancelEvenWhenTheRuleNowPermitsWork() {
-        var state = state(3, 0, 0, 1, false);
-        givenActive(state);
-        when(jobs.existsByReviewIdAndWorkspaceIdAndCancellationReason(
-                        review.id(), 1L, ReviewJobCancellationReason.BOARD_REVIEWS_OFF))
-                .thenReturn(true);
-
-        running().tick();
-
-        assertCompletion(ReviewStatus.CANCELLED, ReviewStopReason.BOARD_REVIEWS_OFF);
-        verifyNoInteractions(reuse, queue);
-    }
-
-    @Test
     void shouldNotCancelAQueuedFileAsRequesterWhenTheTeamRuleRefusesIt() {
-        var state = state(3, 0, 0, 0, false);
+        var state = state(3, 0, 0, false);
         var job = RuntimeReviewTestData.job();
         givenActive(state);
         when(budget.refusesBoardReview(state)).thenReturn(true);
@@ -484,12 +446,12 @@ class ScanDriverTest extends BaseUnitTest {
 
         verify(lifecycle, never()).cancel(1L, job.getId());
         verify(lifecycle).cancel(1L, job.getId(), ReviewJobCancellationReason.BOARD_REVIEWS_OFF);
-        verifyNoInteractions(reuse, queue);
+        verifyNoInteractions(queue);
     }
 
     @Test
     void shouldLeaveTheScanOpenWhenTheBoardRuleFailsDuringBudgetBinding() {
-        var state = state(3, 0, 0, 0, false);
+        var state = state(3, 0, 0, false);
         givenActive(state);
         when(budget.permits(state, List.of(assignment)))
                 .thenThrow(new ReviewMemberAiPolicy.BoardSwitchUnreadable(
@@ -503,13 +465,13 @@ class ScanDriverTest extends BaseUnitTest {
     /** #5527 row 12: a team AI rule that cannot be read leaves the scan open, never closed as an error. */
     @Test
     void shouldLeaveTheScanOpenWhenTheTeamAiRuleCannotBeRead() {
-        var state = state(3, 0, 0, 0, false);
+        var state = state(3, 0, 0, false);
         givenActive(state);
         when(budget.refusesBoardReview(state)).thenThrow(new IllegalStateException("The rule cannot be read"));
 
         running().tick();
 
-        verifyNoInteractions(reviews, reuse, queue);
+        verifyNoInteractions(reviews, queue);
         verify(budget, never()).permits(any(), any());
     }
 
@@ -531,7 +493,6 @@ class ScanDriverTest extends BaseUnitTest {
                 recorded,
                 recorded ? Set.of(31L) : Set.of(),
                 recorded ? 1 : 0,
-                0,
                 0,
                 0);
     }
@@ -583,7 +544,6 @@ class ScanDriverTest extends BaseUnitTest {
         verify(inventory).record(other.review(), prepared);
         verify(inventory, never()).prepare(review);
         verify(budget, never()).refusesBoardReview(gone);
-        verify(reuse, never()).reuseListed(eq(1L), any(), any());
     }
 
     @Test
@@ -604,7 +564,7 @@ class ScanDriverTest extends BaseUnitTest {
 
         driver.tick();
         assertCompletion(ReviewStatus.CANCELLED, ReviewStopReason.CANCELLED);
-        verifyNoInteractions(budget, reuse, queue);
+        verifyNoInteractions(budget, queue);
     }
 
     /** The store ends the scan of another engine when the driver locks it. */
@@ -620,14 +580,13 @@ class ScanDriverTest extends BaseUnitTest {
         var completed = ArgumentCaptor.forClass(UUID.class);
         verify(reviews).complete(anyLong(), completed.capture(), any());
         assertThat(completed.getAllValues()).containsExactly(stopping.review().id());
-        verify(reuse, never()).reuseListed(eq(1L), any(), any());
         verifyNoInteractions(inventory, queue);
     }
 
     @Test
     void shouldAdvanceAnotherWorkspacesScanWhenAScanCannotBeLoaded() {
         var other = scan(inAnotherWorkspace(), ReviewStatus.RUNNING, NOW.minusSeconds(20), false, false, true);
-        givenActive(state(1, 0, 0, 0, false), other);
+        givenActive(state(1, 0, 0, false), other);
         when(scans.lock(1, review.id())).thenThrow(new NoSuchElementException("The workspace was purged"));
         when(budget.permits(other, List.of(assignment))).thenReturn(true);
 
@@ -646,7 +605,7 @@ class ScanDriverTest extends BaseUnitTest {
 
     @Test
     void shouldAdvanceAnotherWorkspacesScanWhenAFailedScanCannotClose() {
-        var failing = state(1, 0, 0, 0, false);
+        var failing = state(1, 0, 0, false);
         var other = scan(inAnotherWorkspace(), ReviewStatus.RUNNING, NOW.minusSeconds(20), false, false, true);
         givenActive(failing, other);
         when(budget.permits(failing, List.of(assignment))).thenThrow(new IllegalStateException("Unexpected fault"));
@@ -810,7 +769,7 @@ class ScanDriverTest extends BaseUnitTest {
         running().tick();
 
         assertCompletion(ReviewStatus.CANCELLED, ReviewStopReason.CANCELLED);
-        verifyNoInteractions(budget, reuse, queue);
+        verifyNoInteractions(budget, queue);
     }
 
     @Test

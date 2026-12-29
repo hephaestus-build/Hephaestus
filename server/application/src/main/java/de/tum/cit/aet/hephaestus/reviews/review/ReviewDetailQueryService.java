@@ -30,6 +30,7 @@ public class ReviewDetailQueryService {
     private final ReviewLiveQueryService live;
     private final ReviewSummaryQueryService summaries;
     private final ReviewRuntimeQuery runtime;
+    private final ReviewReferences references;
     private final ReviewIssueNotes issues;
 
     public ReviewDetailDTO detailForRequester(long ws, UUID id, long accountId) {
@@ -57,7 +58,6 @@ public class ReviewDetailQueryService {
                                         !shown ? ReviewContentStates.day(j.availableAt()) : j.availableAt(),
                                         !shown ? ReviewContentStates.dayOrNull(j.startedAt()) : j.startedAt(),
                                         !shown ? ReviewContentStates.dayOrNull(j.completedAt()) : j.completedAt(),
-                                        j.exitCode(),
                                         shown ? j.errorMessage() : null,
                                         j.traceId()))
                                 .toList());
@@ -74,6 +74,7 @@ public class ReviewDetailQueryService {
                 s.completedAt(),
                 s.sealedAt(),
                 s.startedBy(),
+                references.requester(review),
                 s.batchId(),
                 s.orderedAt(),
                 s.stopReason(),
