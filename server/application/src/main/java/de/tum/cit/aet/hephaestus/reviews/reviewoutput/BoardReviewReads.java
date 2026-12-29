@@ -11,7 +11,7 @@ import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReviewResultDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardFeedbackReads;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
-import de.tum.cit.aet.hephaestus.work.registry.WorkReferences;
+import de.tum.cit.aet.hephaestus.work.contract.ItemOrigins;
 import de.tum.cit.aet.hephaestus.work.spi.BoardCaptures;
 import de.tum.cit.aet.hephaestus.work.spi.BoardSectionReader;
 import de.tum.cit.aet.hephaestus.work.spi.Boards;
@@ -54,7 +54,7 @@ public class BoardReviewReads {
     private final BoardReviewOutputRepository output;
     private final ReviewResultQueryService presentation;
     private final BoardFeedbackReads feedback;
-    private final WorkReferences references;
+    private final ItemOrigins.References references;
 
     /**
      * @param open whether something can still come: the review runs, or the Mentor still writes
@@ -146,7 +146,7 @@ public class BoardReviewReads {
                 workspaceId,
                 texts.stream().flatMap(text -> text.restsOn().stream()).collect(Collectors.toSet()));
         var gone = availability.unavailable(workspaceId, found);
-        var reference = references.submission(new ItemKind(ItemKind.CAPTURED_BOARD), board.id());
+        var reference = BoardSectionReader.reference(references, board.id());
         return found.stream()
                 .filter(review -> !gone.contains(review.getId()))
                 .map(review -> {

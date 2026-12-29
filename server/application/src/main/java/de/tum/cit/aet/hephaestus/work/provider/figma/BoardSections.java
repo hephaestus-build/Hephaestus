@@ -5,7 +5,7 @@ import static de.tum.cit.aet.hephaestus.work.spi.EvidenceReader.plain;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.registry.WorkReferences;
+import de.tum.cit.aet.hephaestus.work.contract.ItemOrigins;
 import de.tum.cit.aet.hephaestus.work.spi.BoardSectionReader;
 import de.tum.cit.aet.hephaestus.work.spi.EvidencePiece;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -29,7 +29,7 @@ import org.springframework.stereotype.Component;
 class BoardSections implements BoardSectionReader {
     private final CapturedVersionFacts versions;
     private final CapturedContents contents;
-    private final WorkReferences references;
+    private final ItemOrigins.References references;
 
     @Override
     public EvidencePiece section(long workspaceId, long boardId, UUID versionId, String elementId) {
@@ -43,8 +43,8 @@ class BoardSections implements BoardSectionReader {
                 .orElse(null);
         if (capture == null
                 || capture.board().isEmpty()
-                || !(references.submission(new ItemKind(ItemKind.CAPTURED_BOARD), boardId)
-                        instanceof ProviderReference.Visible source)) return UNAVAILABLE;
+                || !(BoardSectionReader.reference(references, boardId) instanceof ProviderReference.Visible source))
+            return UNAVAILABLE;
         return excerpt(capture.board().orElseThrow(), source, versionId, elementId, capture.capturedAt());
     }
 

@@ -5,7 +5,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.Messag
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
-import de.tum.cit.aet.hephaestus.work.registry.WorkReferences;
+import de.tum.cit.aet.hephaestus.work.contract.ItemOrigins;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemReferenceSource;
 import java.util.Collection;
@@ -22,7 +22,7 @@ import org.springframework.stereotype.Component;
 public class ThreadReferences implements ItemReferenceSource {
     private final SlackThreadRepository threads;
     private final MessageTeams connections;
-    private final WorkReferences words;
+    private final ItemOrigins.References words;
 
     @Override
     public Map<Long, ProviderReference> references(long workspaceId, long accountId, Collection<ItemRef> items) {
@@ -33,6 +33,8 @@ public class ThreadReferences implements ItemReferenceSource {
         var provider = team.connection().kind();
         var origin =
                 ProviderReference.Origin.connection(team.connection().connectionId(), provider, "https://slack.com");
+        var name = words.name(provider.name(), ThreadEvents.THREAD.value());
+        var noun = new ProviderReference.Noun(name.one(), name.many());
         var result = new HashMap<Long, ProviderReference>();
         for (var row : threads.references(workspaceId, accountId, team.teamId(), ids.keySet())) {
             var id = ids.get(row);
@@ -45,7 +47,7 @@ public class ThreadReferences implements ItemReferenceSource {
                             Long.toString(row),
                             ThreadEvents.THREAD.value(),
                             origin,
-                            words.noun(provider, ThreadEvents.THREAD),
+                            noun,
                             null,
                             null,
                             null,
