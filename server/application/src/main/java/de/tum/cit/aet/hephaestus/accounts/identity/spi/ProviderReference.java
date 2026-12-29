@@ -9,7 +9,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import java.net.URI;
 import java.time.Instant;
 import java.util.List;
-import java.util.Objects;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
@@ -90,6 +89,11 @@ public sealed interface ProviderReference {
         }
 
         public Visible tool(@Nullable String title, boolean disconnected) {
+            return tool(title, disconnected, null, null);
+        }
+
+        public Visible tool(
+                @Nullable String title, boolean disconnected, @Nullable Place place, @Nullable String managementUrl) {
             return new Visible(
                     disconnected ? "REMOVED" : "AVAILABLE",
                     sourceKey,
@@ -97,16 +101,59 @@ public sealed interface ProviderReference {
                     this,
                     new Noun("tool", "tools"),
                     null,
-                    Objects.requireNonNullElse(title, name),
+                    title == null || title.isBlank() ? name : title,
                     null,
-                    null,
+                    managementUrl,
                     null,
                     null,
                     disconnected ? List.of(new Fact("DISCONNECTED", "Disconnected")) : null,
+                    place);
+        }
+
+        public Visible channel(String id, @Nullable String title) {
+            return new Visible(
+                    "AVAILABLE",
+                    id,
+                    "chat.channel",
+                    this,
+                    new Noun("channel", "channels"),
+                    null,
+                    title,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null);
+        }
+
+        public Visible collection(String id, @Nullable String title, boolean deleted) {
+            return new Visible(
+                    deleted ? "REMOVED" : "AVAILABLE",
+                    id,
+                    "docs.collection",
+                    this,
+                    new Noun("collection", "collections"),
+                    null,
+                    title,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
                     null);
         }
 
         public Visible person(String id, @Nullable String login, @Nullable String title, @Nullable String avatarUrl) {
+            return person(id, login, title, avatarUrl, null);
+        }
+
+        public Visible person(
+                String id,
+                @Nullable String login,
+                @Nullable String title,
+                @Nullable String avatarUrl,
+                @Nullable String url) {
             return new Visible(
                     "AVAILABLE",
                     id,
@@ -116,7 +163,7 @@ public sealed interface ProviderReference {
                     login,
                     title,
                     null,
-                    null,
+                    url,
                     avatarUrl,
                     null,
                     null,

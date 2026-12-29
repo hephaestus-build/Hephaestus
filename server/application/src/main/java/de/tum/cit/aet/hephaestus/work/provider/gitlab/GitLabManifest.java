@@ -27,6 +27,11 @@ public class GitLabManifest implements ScmManifest {
     private static final Set<String> TABS = Set.of("diffs", "commits", "pipelines", "reports");
 
     @Override
+    public ItemDescriptor.Words teamName() {
+        return new ItemDescriptor.Words("group", "groups");
+    }
+
+    @Override
     public String reviewPrefix() {
         return "merge-request";
     }
@@ -90,8 +95,7 @@ public class GitLabManifest implements ScmManifest {
             return new ItemDescriptor.Words("merge request", "merge requests");
         if (descriptor.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW))
             return new ItemDescriptor.Words("merge request review", "merge request reviews");
-        if (descriptor.kind().equals(ScmItemEvents.REPOSITORY))
-            return new ItemDescriptor.Words("project", "projects");
+        if (descriptor.kind().equals(ScmItemEvents.REPOSITORY)) return new ItemDescriptor.Words("project", "projects");
         return ScmManifest.super.nameFor(descriptor);
     }
 

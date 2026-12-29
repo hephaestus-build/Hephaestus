@@ -14,13 +14,15 @@ public final class ScmLabelFixtures {
     }
 
     static ScmLabels labels() {
-        return new ScmLabels(
-                manifests(),
-                new ItemDescriptorRegistry(List.of(
-                        new RepositoryItemDescriptor(),
-                        new FileItemDescriptor(),
-                        new IssueItemDescriptor(),
-                        new PullRequestItemDescriptor(),
-                        new PullRequestReviewItemDescriptor())));
+        return new ScmLabels(manifests(), descriptors());
+    }
+
+    static ItemDescriptorRegistry descriptors() {
+        return new ItemDescriptorRegistry(List.of(
+                new RepositoryItemDescriptor(),
+                new FileItemDescriptor(),
+                new IssueItemDescriptor(),
+                new PullRequestItemDescriptor(),
+                new PullRequestReviewItemDescriptor()));
     }
 }

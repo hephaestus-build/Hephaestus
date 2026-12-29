@@ -12,6 +12,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -33,8 +34,8 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsF
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabClient;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.reviews.groupdetail.ProductItemDirectoryQuery;
+import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.scm.common.FragmentMergingDocumentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -43,6 +44,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaborator.Permission;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlFragments;
@@ -51,10 +53,12 @@ import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorSe
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
+import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -62,6 +66,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -137,6 +142,14 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
     private TransactionTemplate transactions;
 
     @Autowired
+    private IdentityRepository identities;
+
+    @Autowired
+    private org.springframework.jdbc.core.JdbcTemplate proof;
+
+    private long readerId;
+
+    @Autowired
     private CredentialBundleConverter credentialConverter;
 
     @MockitoBean
@@ -171,6 +184,7 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
         assertThat(repositories.findAllByWorkspaceMonitors(authorized.getId()))
                 .extracting(Repository::getId)
                 .containsExactly(shared.getId());
+        allowReader(authorized, shared);
         assertThat(directoryText(authorized)).contains(ISSUE_TITLE, PULL_TITLE);
 
         Throwable refusal =
@@ -199,6 +213,7 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
         monitors.saveAndFlush(held);
         transactions.executeWithoutResult(status -> publisher.publishEvent(
                 new RepositoryMonitoringChangedEvent(authorized.getId(), List.of(shared.getId()))));
+        allowReader(authorized, shared);
         assertThat(directoryText(authorized)).contains(ISSUE_TITLE, PULL_TITLE);
         // B's own token: GitHub resolves no such repository for it, whatever it is asked about this path.
         when(gitHubClients.forConnection(eq(refused.getId()), eq(stored(refused)), any()))
@@ -239,6 +254,7 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
                 .as("the shared mirror is reused, not copied")
                 .extracting(Repository::getId)
                 .containsExactly(shared.getId());
+        allowReader(confirmed, shared);
         assertThat(directoryText(confirmed)).contains(ISSUE_TITLE, PULL_TITLE);
         assertThat(monitors.findByWorkspaceIdAndNameWithOwner(holder.getId(), path))
                 .isPresent();
@@ -336,6 +352,7 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
                 answer.complete(confirmation);
                 Throwable outcome = catchThrowable(() -> add.get(20, SECONDS));
                 Connection after = connections.findById(connectionId).orElseThrow();
+                if (!changed) allowReader(own, shared);
                 String listed = directoryText(own);
                 if (changed) {
                     assertSoftly(softly -> {
@@ -474,15 +491,36 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
         });
     }
 
-    /** Every title, label and URL the workspace's admin item directory shows. */
-    private String directoryText(Workspace workspace) {
-        return directory.list(workspace.getId(), null, PageRequest.of(0, 100)).getContent().stream()
-                .map(ManualRepositoryAuthorityIntegrationTest::text)
-                .reduce("", (left, right) -> left + "\n" + right);
+    private void allowReader(Workspace workspace, Repository repository) {
+        var provider =
+                gitProviderRepository.findById(repository.getProviderId()).orElseThrow();
+        var user = userRepository.saveAndFlush(TestUserFactory.createUser(89107L, "directory-reader", provider));
+        TestUserFactory.ensureAccountForUser(accountRepository, identities, user);
+        ensureMembership(workspace, user, Membership.WorkspaceRole.ADMIN);
+        readerId = accountId(user);
+        var permission = provider.getType() == IdentityProviderType.GITLAB ? Permission.TRIAGE : Permission.READ;
+        transactions.executeWithoutResult(status -> WorkspaceTestFixtures.completeListing(
+                proof, repository.getId(), java.time.Duration.ZERO, Map.of(user.getId(), permission)));
     }
 
-    private static String text(ItemRefDTO item) {
-        return item.label() + " | " + item.title() + " | " + item.url();
+    private String directoryText(Workspace workspace) {
+        var previous = org.springframework.security.core.context.SecurityContextHolder.getContext();
+        var context = org.springframework.security.core.context.SecurityContextHolder.createEmptyContext();
+        if (readerId > 0)
+            context.setAuthentication(
+                    new org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken(
+                            org.springframework.security.oauth2.jwt.Jwt.withTokenValue("member")
+                                    .header("alg", "none")
+                                    .subject(Long.toString(readerId))
+                                    .build()));
+        org.springframework.security.core.context.SecurityContextHolder.setContext(context);
+        try {
+            return directory.list(workspace.getId(), null, PageRequest.of(0, 100)).getContent().stream()
+                    .map(item -> item.reference().toString())
+                    .collect(Collectors.joining("\n"));
+        } finally {
+            org.springframework.security.core.context.SecurityContextHolder.setContext(previous);
+        }
     }
 
     private Workspace gitLabWorkspace(String slug, User owner, IdentityProvider source) {

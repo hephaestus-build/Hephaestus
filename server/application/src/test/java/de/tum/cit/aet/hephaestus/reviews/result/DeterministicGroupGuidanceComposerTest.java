@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.result;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.PracticeStandingDTO;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.PracticeStandingResultDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStanding;
@@ -141,7 +142,7 @@ class DeterministicGroupGuidanceComposerTest {
                 null,
                 null,
                 ResultOutcome.NOT_MET,
-                new ItemRefDTO("1", "scm.pull_request", null, null, "Pull request", null, null, null, null, null),
+                new ItemRefDTO("1", "scm.pull_request", null, null, ProviderReference.UNAVAILABLE),
                 ReviewOrigin.EVENT);
     }
 }

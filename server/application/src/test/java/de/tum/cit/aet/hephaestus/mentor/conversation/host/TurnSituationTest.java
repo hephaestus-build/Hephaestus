@@ -158,6 +158,6 @@ class TurnSituationTest extends BaseUnitTest {
     }
 
     private static GitProviderRegistry.IdentityProfile profile(String login) {
-        return new GitProviderRegistry.IdentityProfile(login, "Ada Lovelace", null, null);
+        return new GitProviderRegistry.IdentityProfile(17L, login, "Ada Lovelace", null, null);
     }
 }

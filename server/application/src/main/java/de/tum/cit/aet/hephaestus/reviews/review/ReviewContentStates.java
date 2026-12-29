@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
@@ -12,9 +13,6 @@ import org.jspecify.annotations.Nullable;
  * {@code HIDDEN} there from everyone, an administrator too: only who opens that board reads it, in the editor.
  */
 public final class ReviewContentStates {
-    /** The label of a board on every shared page. */
-    public static final String CAPTURED_LABEL = "Captured board";
-
     private ReviewContentStates() {}
 
     public static ReviewContentState of(Review review) {
@@ -23,17 +21,7 @@ public final class ReviewContentStates {
 
     /** The board of a hidden review, as a shared page names it: its id and kind, and the UTC day of its removal. */
     public static ItemRefDTO withheld(ItemRefDTO item) {
-        return new ItemRefDTO(
-                item.id(),
-                item.kind(),
-                null,
-                item.provider(),
-                CAPTURED_LABEL,
-                null,
-                null,
-                null,
-                null,
-                dayOrNull(item.removedAt()));
+        return new ItemRefDTO(item.id(), item.kind(), null, dayOrNull(item.removedAt()), ProviderReference.UNAVAILABLE);
     }
 
     /**

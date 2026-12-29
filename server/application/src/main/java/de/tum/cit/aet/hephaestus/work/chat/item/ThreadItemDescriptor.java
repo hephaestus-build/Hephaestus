@@ -48,6 +48,11 @@ public class ThreadItemDescriptor implements ItemDescriptor {
     }
 
     @Override
+    public List<String> peopleRoles() {
+        return List.of(AboutRole.AUTHOR.name(), "PARTICIPANT");
+    }
+
+    @Override
     public Set<AboutRole> roles() {
         return Set.of(AboutRole.AUTHOR);
     }

@@ -1,10 +1,11 @@
 package de.tum.cit.aet.hephaestus.workspaces.dto;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceListData;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
+import java.util.List;
 import java.util.Set;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
@@ -50,10 +51,6 @@ public record WorkspaceListItemDTO(
         @Nullable @Schema(description = "Git provider account login associated with this workspace")
         String accountLogin,
 
-        @Schema(description = "High-level git provider type (GITHUB or GITLAB), or null if no SCM connection bound")
-        @Nullable
-        IdentityProviderType providerType,
-
         @NonNull @Schema(description = "Timestamp when the workspace was created")
         Instant createdAt,
 
@@ -77,14 +74,16 @@ public record WorkspaceListItemDTO(
                 description = "Hosts that a link in model-written text may point to in this workspace: Hephaestus and"
                         + " the workspace's providers. A host that starts with a dot also allows its subdomains."
                         + " Any other link shows as text.")
-        Set<String> linkHosts) {
+        Set<String> linkHosts,
+
+        @NonNull List<ProviderReference> sites) {
     public static WorkspaceListItemDTO from(
             WorkspaceListData workspace,
-            @Nullable IdentityProviderType providerType,
             String workspaceAddress,
             boolean instanceAllowsPublicActivity,
             boolean onlyOwner,
-            Set<String> linkHosts) {
+            Set<String> linkHosts,
+            List<ProviderReference> sites) {
         return new WorkspaceListItemDTO(
                 workspace.id(),
                 workspace.workspaceSlug(),
@@ -95,13 +94,13 @@ public record WorkspaceListItemDTO(
                 workspace.eraseAfter(),
                 workspace.deletionRequestedAt(),
                 workspace.accountLogin(),
-                providerType,
                 workspace.createdAt(),
                 workspace.practicesEnabled(),
                 instanceAllowsPublicActivity
                         && workspace.status() == WorkspaceStatus.ACTIVE
                         && Boolean.TRUE.equals(workspace.publicActivityEnabled()),
                 onlyOwner,
-                linkHosts);
+                linkHosts,
+                sites);
     }
 }

@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.connections.TestTool;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection.ReportedProblem;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionControllerTest.FakeStrategy;
@@ -28,9 +29,11 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.Outline
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
@@ -43,6 +46,48 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 
 class ConnectionCatalogTest extends BaseUnitTest {
+    @Test
+    void shouldRequireTheAuthorizedRootAndExactInstallationAddressForManagement() {
+        var config = new GitHubAppConfig(70L, "https://code.example:8443");
+        var url = "https://code.example:8443/organizations/atlas/settings/installations/70";
+        var tool = (ProviderReference.Visible) ConnectionSummaryDTO.adminReference(
+                1, config, null, ConnectionState.ACTIVE, 42, AccountType.ORG, "atlas", url);
+        var place = (ProviderReference.VisiblePlace) Objects.requireNonNull(tool.place());
+        assertThat(place.id()).isEqualTo("42");
+        assertThat(place.path()).isEqualTo("atlas");
+        assertThat(tool.url()).isEqualTo(url);
+        for (String invalid : List.of(
+                url + "?token=x",
+                url + "0",
+                url.replace("atlas", "other"),
+                url.replace(":8443", ""),
+                url.replace("code.example", "else.example"))) {
+            assertThat(config.managementUrl(AccountType.ORG, "atlas", invalid)).isNull();
+        }
+        assertThat(config.managementUrl(AccountType.ORG, "atlas", null)).isNull();
+        var hidden =
+                (ProviderReference.Visible) ConnectionSummaryDTO.reference(1, config, null, ConnectionState.ACTIVE);
+        assertThat(hidden.place()).isNull();
+        assertThat(hidden.url()).isNull();
+        var removed = (ProviderReference.Visible) ConnectionSummaryDTO.adminReference(
+                1, config, null, ConnectionState.DISCONNECTED, 42, AccountType.ORG, "atlas", url);
+        assertThat(removed.place()).isNull();
+        assertThat(removed.url()).isNull();
+    }
+
+    @Test
+    void shouldWithholdAnotherRootEvenWhenTheAdminSeesTheConnection() {
+        var config = new GitLabConfig("https://code.example", 44L, null);
+        var tool = (ProviderReference.Visible) ConnectionSummaryDTO.adminReference(
+                1, config, null, ConnectionState.ACTIVE, 44, AccountType.ORG, "atlas/sub", null);
+        assertThat(((ProviderReference.VisiblePlace) Objects.requireNonNull(tool.place())).path())
+                .isEqualTo("atlas/sub");
+        var other = (ProviderReference.Visible) ConnectionSummaryDTO.adminReference(
+                1, config, null, ConnectionState.ACTIVE, 45, AccountType.ORG, "other/sub", null);
+        assertThat(other.place()).isEqualTo(ProviderReference.UNAVAILABLE);
+        assertThat(other.url()).isNull();
+    }
+
     @Mock
     private ConnectionRepository connectionRepository;
 
@@ -127,7 +172,9 @@ class ConnectionCatalogTest extends BaseUnitTest {
                                         List.of(Kept.WORKSPACE),
                                         List.of(ProviderStep.REVOKE_ACCESS_TOKEN)),
                                 null,
-                                "\"4\""),
+                                "\"4\"",
+                                ConnectionSummaryDTO.reference(
+                                        12L, config(IntegrationKind.GITHUB, false), null, ConnectionState.ACTIVE)),
                         new IntegrationCatalogEntryDTO(
                                 IntegrationKind.SLACK,
                                 "Slack",
@@ -141,7 +188,10 @@ class ConnectionCatalogTest extends BaseUnitTest {
                                 null,
                                 null,
                                 null,
-                                null));
+                                null,
+                                ProviderReference.Origin.of(
+                                                "offer:" + IntegrationKind.SLACK.name(), IntegrationKind.SLACK, null)
+                                        .tool(null, false)));
     }
 
     @Test
@@ -285,7 +335,9 @@ class ConnectionCatalogTest extends BaseUnitTest {
                         null,
                         null,
                         null,
-                        "\"2\""));
+                        "\"2\"",
+                        ConnectionSummaryDTO.reference(
+                                8L, config(IntegrationKind.GITLAB, false), null, ConnectionState.DISCONNECTED)));
     }
 
     @Test
@@ -336,7 +388,9 @@ class ConnectionCatalogTest extends BaseUnitTest {
                                 null,
                                 null,
                                 null,
-                                "\"6\""),
+                                "\"6\"",
+                                ConnectionSummaryDTO.reference(
+                                        9L, config(IntegrationKind.GITHUB, true), null, ConnectionState.DISCONNECTED)),
                         new IntegrationCatalogEntryDTO(
                                 IntegrationKind.GITLAB,
                                 "GitLab",
@@ -350,7 +404,10 @@ class ConnectionCatalogTest extends BaseUnitTest {
                                 null,
                                 null,
                                 null,
-                                null));
+                                null,
+                                ProviderReference.Origin.of(
+                                                "offer:" + IntegrationKind.GITLAB.name(), IntegrationKind.GITLAB, null)
+                                        .tool(null, false)));
     }
 
     @Test
@@ -612,7 +669,9 @@ class ConnectionCatalogTest extends BaseUnitTest {
                                 Instant.EPOCH.plusSeconds(1),
                                 null,
                                 null,
-                                "\"4\""),
+                                "\"4\"",
+                                ConnectionSummaryDTO.reference(
+                                        11L, config(IntegrationKind.GITHUB, true), "acme", ConnectionState.ACTIVE)),
                         new ConnectionSummaryDTO(
                                 12L,
                                 IntegrationKind.OUTLINE,
@@ -628,7 +687,9 @@ class ConnectionCatalogTest extends BaseUnitTest {
                                         failed,
                                         null),
                                 null,
-                                "\"5\""));
+                                "\"5\"",
+                                ConnectionSummaryDTO.reference(
+                                        12L, config(IntegrationKind.OUTLINE, false), null, ConnectionState.ACTIVE)));
     }
 
     /** A project that is no longer monitored has no name, so an empty list is not the same as no list. */

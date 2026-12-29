@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workurl.ReviewedWorkUrls.Page;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workurl.ReviewedWorkUrls.WorkAddress;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
+import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.util.Optional;
 
@@ -20,6 +21,10 @@ public interface ScmManifest extends IntegrationManifest {
 
     default String subject(String path, ItemKind kind, int number) {
         return path + nativeNumber(kind, number);
+    }
+
+    default ItemDescriptor.Words teamName() {
+        return new ItemDescriptor.Words("team", "teams");
     }
 
     String reviewPrefix();

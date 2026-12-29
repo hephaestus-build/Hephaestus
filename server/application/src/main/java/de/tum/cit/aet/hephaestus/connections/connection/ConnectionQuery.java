@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.EndedConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.EndedConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
-import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -19,12 +18,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class ConnectionQuery implements EndedConnections, SyncConnections, IdentityProviderLookup.WorkspaceSources {
     private final ConnectionRepository connections;
+    private final IntegrationCatalog catalog;
 
     @Override
     public List<IdentityProviderLookup.WorkspaceSources.Source> activeSources(long workspaceId) {
-        return connections
-                .findActiveWorkspaceConfigs(List.of(workspaceId), EnumSet.allOf(IntegrationKind.class))
-                .stream()
+        return connections.findActiveWorkspaceConfigs(List.of(workspaceId), catalog.readableKinds()).stream()
                 .flatMap(row -> row
                         .config()
                         .sourceOrigin(row.kind())

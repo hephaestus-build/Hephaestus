@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.workspaces.onboarding;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AiModelBrand;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AiRefusalReason;
@@ -56,5 +57,6 @@ public record WorkspaceOnboardingDTO(
             @Nullable String teamName,
             @Schema(requiredMode = RequiredMode.REQUIRED) boolean required,
             @Schema(requiredMode = RequiredMode.REQUIRED) boolean available,
-            @Schema(requiredMode = RequiredMode.REQUIRED) boolean linked) {}
+            @Schema(requiredMode = RequiredMode.REQUIRED) boolean linked,
+            @NonNull ProviderReference reference) {}
 }

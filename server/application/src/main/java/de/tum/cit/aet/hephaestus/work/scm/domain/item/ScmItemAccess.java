@@ -21,7 +21,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class ScmItemAccess {
     private final ItemIndexService items;
-    private static final ScmItemQueryRepository.KindNames KINDS = new ScmItemQueryRepository.KindNames(
+    static final ScmItemQueryRepository.KindNames KINDS = new ScmItemQueryRepository.KindNames(
             ScmItemEvents.REPOSITORY.value(),
             ScmItemEvents.FILE.value(),
             ScmItemEvents.PULL_REQUEST_REVIEW.value(),

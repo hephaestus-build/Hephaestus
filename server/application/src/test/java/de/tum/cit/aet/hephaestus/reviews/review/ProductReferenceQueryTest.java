@@ -6,22 +6,21 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AccountReferenceService;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
-import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.ItemReferenceSource;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 
 class ProductReferenceQueryTest extends BaseUnitTest {
     @Mock
@@ -30,23 +29,17 @@ class ProductReferenceQueryTest extends BaseUnitTest {
     @Mock
     RegisteredItemLabels labels;
 
-    @Mock
-    ItemDescriptorRegistry catalog;
-
-    @ParameterizedTest
-    @CsvSource({"GITHUB,#42,42", "GITLAB,!5,5"})
-    void shouldKeepTheNativeItemLabelSeparateFromItsTitle(IntegrationKind provider, String nativeLabel, int number) {
-        var item = new ItemRef(1L, 2L, new ItemKind("scm.pull_request"), 3L, null, null);
-        var stored = new WorkItems.Stored(2, item.kind().value(), 3L, null, null, null);
+    @Test
+    void shouldWithholdAllToolFactsWhenThereIsNoReader() {
+        var source = mock(ItemReferenceSource.class);
+        var stored = new WorkItems.Stored(2, "scm.pull_request", 3L, null, null, null);
         when(rows.items(1L, Set.of(2L))).thenReturn(List.of(stored));
-        var label = new ItemLabel(2L, nativeLabel, "Explain the change", "pull request", number, null, null, provider);
-        when(labels.labels(1L, List.of(item))).thenReturn(Map.of(2L, label));
         var references = new ProductReferenceQuery(
-                rows, mock(ReviewMemberRepository.class), mock(AccountReferenceService.class), labels, catalog);
-        var result = Objects.requireNonNull(references.items(1L, List.of(2L)).get(2L));
-        assertThat(result.label()).isEqualTo(nativeLabel);
-        assertThat(result.title()).isEqualTo("Explain the change");
-        assertThat(result.provider()).isEqualTo(provider);
+                rows, mock(ReviewMemberRepository.class), mock(AccountReferenceService.class), labels, List.of(source));
+        assertThat(Objects.requireNonNull(references.items(1L, List.of(2L)).get(2L))
+                        .reference())
+                .isEqualTo(ProviderReference.UNAVAILABLE);
+        Mockito.verifyNoInteractions(source);
     }
 
     @Test
@@ -66,19 +59,11 @@ class ProductReferenceQueryTest extends BaseUnitTest {
                         // A document has no number, so its source also gives its title as its label.
                         new ItemLabel(4L, title, title, "document", null, "Notes", null, IntegrationKind.OUTLINE)));
         var references = new ProductReferenceQuery(
-                rows, mock(ReviewMemberRepository.class), mock(AccountReferenceService.class), labels, catalog);
+                rows, mock(ReviewMemberRepository.class), mock(AccountReferenceService.class), labels, List.of());
 
-        var named = references.modelItems(1L, List.of(2L, 4L));
+        var named = references.modelLabels(1L, List.of(2L, 4L));
 
         assertThat(named.toString()).doesNotContain("Alex Example");
-        assertThat(named.get(2L))
-                .returns("#9", ItemRefDTO::label)
-                .returns(null, ItemRefDTO::title)
-                .returns("project", ItemRefDTO::container)
-                .returns(url, ItemRefDTO::url);
-        assertThat(named.get(4L))
-                .returns("document", ItemRefDTO::label)
-                .returns(null, ItemRefDTO::title)
-                .returns(null, ItemRefDTO::container);
+        assertThat(named).containsExactlyInAnyOrderEntriesOf(Map.of(2L, "#9", 4L, "document"));
     }
 }

@@ -84,9 +84,16 @@ public record WorkspaceDTO(
         @Schema(
                 description =
                         "Whether reviews of boards are on. While they are on, an AI model can read the boards that members send.")
-        Boolean boardReviewsEnabled) {
+        Boolean boardReviewsEnabled,
+
+        @NonNull Boolean hasRoster,
+        @NonNull Boolean hasScmIdentity) {
     public static WorkspaceDTO from(
-            Workspace workspace, ConnectedProvider.@Nullable Provider source, String workspaceAddress) {
+            Workspace workspace,
+            ConnectedProvider.@Nullable Provider source,
+            String workspaceAddress,
+            boolean hasRoster,
+            boolean hasScmIdentity) {
         var kind = source == null ? null : source.kind();
         return new WorkspaceDTO(
                 workspace.getId(),
@@ -107,6 +114,8 @@ public record WorkspaceDTO(
                 workspace.getFeatures().getPracticesEnabled(),
                 workspace.getFeatures().getPracticeReviewEventEnabled(),
                 workspace.getFeatures().getPracticeReviewRequestEnabled(),
-                workspace.getFeatures().getBoardReviewsEnabled());
+                workspace.getFeatures().getBoardReviewsEnabled(),
+                hasRoster,
+                hasScmIdentity);
     }
 }

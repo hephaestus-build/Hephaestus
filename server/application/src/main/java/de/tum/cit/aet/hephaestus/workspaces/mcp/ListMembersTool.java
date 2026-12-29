@@ -27,7 +27,7 @@ import tools.jackson.databind.json.JsonMapper;
 @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
 class ListMembersTool implements McpTool {
 
-    static final int PAGE_SIZE = 15;
+    static final int PAGE_SIZE = 9;
 
     private static final String INPUT_SCHEMA = """
             {"type": "object", "additionalProperties": false,

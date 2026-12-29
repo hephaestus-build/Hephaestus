@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
@@ -436,7 +437,11 @@ class RepositoryReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
     private List<Tuple> outcomes(Scan scan) {
         return items(scan).stream()
                 .map(JudgedScanReportItemDTO.class::cast)
-                .map(item -> tuple(item.item().path(), item.practiceSlug(), item.outcome(), item.problemCount()))
+                .map(item -> tuple(
+                        ((ProviderReference.Visible) item.item().reference()).path(),
+                        item.practiceSlug(),
+                        item.outcome(),
+                        item.problemCount()))
                 .toList();
     }
 
@@ -444,13 +449,15 @@ class RepositoryReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
         return items(scan).stream()
                 .map(JudgedScanReportItemDTO.class::cast)
                 .collect(Collectors.toMap(
-                        item -> Objects.requireNonNull(item.item().path()), JudgedScanReportItemDTO::itemVersion));
+                        item -> Objects.requireNonNull(
+                                ((ProviderReference.Visible) item.item().reference()).path()),
+                        JudgedScanReportItemDTO::itemVersion));
     }
 
     private List<Tuple> problemRows(Scan scan) {
         return problems(scan).stream()
                 .map(problem -> tuple(
-                        problem.item().path(),
+                        ((ProviderReference.Visible) problem.item().reference()).path(),
                         problem.practiceSlug(),
                         problem.problem().summary()))
                 .toList();

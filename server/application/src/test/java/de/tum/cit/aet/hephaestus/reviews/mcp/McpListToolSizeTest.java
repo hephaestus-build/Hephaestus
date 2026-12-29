@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.mcp;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpResultSize;
 import de.tum.cit.aet.hephaestus.practices.catalog.mcp.ListCatalogPracticesTool;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
@@ -109,13 +110,33 @@ class McpListToolSizeTest {
                 Long.toString(Long.MAX_VALUE),
                 "scm.pull_request",
                 null,
-                IntegrationKind.GITLAB,
-                number,
-                "t".repeat(255),
                 null,
-                repository,
-                null,
-                null);
+                new ProviderReference.Visible(
+                        "AVAILABLE",
+                        Long.toString(Long.MAX_VALUE),
+                        "scm.pull_request",
+                        ProviderReference.Origin.connection(1L, IntegrationKind.GITLAB, null),
+                        new ProviderReference.Noun("work", "work"),
+                        number,
+                        "t".repeat(255),
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        new ProviderReference.VisiblePlace(
+                                "AVAILABLE",
+                                "10",
+                                "scm.repository",
+                                ProviderReference.Origin.connection(1L, IntegrationKind.GITLAB, null),
+                                new ProviderReference.Noun("repository", "repositories"),
+                                null,
+                                null,
+                                repository,
+                                null,
+                                null,
+                                null,
+                                null)));
         var rows = IntStream.range(0, 5)
                 .mapToObj(index -> new ReviewQueueItemDTO(
                         UUID.randomUUID(), UUID.randomUUID(), ReviewJobStatus.QUEUED, true, item, AT, null))
@@ -398,13 +419,33 @@ class McpListToolSizeTest {
                         "1234567890",
                         "scm.pull_request",
                         "1234567889",
-                        IntegrationKind.GITHUB,
-                        "#5747",
-                        "t".repeat(256),
-                        "https://github.com/" + LONGEST_REPOSITORY + "/pull/5747",
-                        LONGEST_REPOSITORY,
                         null,
-                        null),
+                        new ProviderReference.Visible(
+                                "AVAILABLE",
+                                "1234567890",
+                                "scm.pull_request",
+                                ProviderReference.Origin.connection(1L, IntegrationKind.GITHUB, null),
+                                new ProviderReference.Noun("work", "work"),
+                                "#5747",
+                                "t".repeat(256),
+                                null,
+                                "https://github.com/" + LONGEST_REPOSITORY + "/pull/5747",
+                                null,
+                                null,
+                                null,
+                                new ProviderReference.VisiblePlace(
+                                        "AVAILABLE",
+                                        "10",
+                                        "scm.repository",
+                                        ProviderReference.Origin.connection(1L, IntegrationKind.GITHUB, null),
+                                        new ProviderReference.Noun("repository", "repositories"),
+                                        null,
+                                        null,
+                                        LONGEST_REPOSITORY,
+                                        null,
+                                        null,
+                                        null,
+                                        null))),
                 null,
                 ReviewOrigin.EVENT,
                 ReviewStatus.COMPLETE,

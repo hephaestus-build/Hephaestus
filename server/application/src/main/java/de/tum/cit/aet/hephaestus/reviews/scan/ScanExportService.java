@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.scan;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.contract.ReviewablePractices;
@@ -140,7 +141,9 @@ public class ScanExportService {
                 }
                 var result = row.result();
                 var candidate = Objects.requireNonNull(pageProof.get(result.getId()));
-                var ownPath = Objects.requireNonNull(row.dto().item().path());
+                if (!(row.dto().item().reference() instanceof ProviderReference.Visible file) || file.path() == null)
+                    continue;
+                var ownPath = file.path();
                 var identity = comparison.identities(candidate, ownPath).entrySet().stream()
                         .filter(e ->
                                 e.getValue().id().equals(row.dto().problem().id()))

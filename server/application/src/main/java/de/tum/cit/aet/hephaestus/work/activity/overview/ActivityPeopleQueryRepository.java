@@ -11,6 +11,10 @@ import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityLastWorkDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityRepositoryDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityTeamDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemDTO.ActivityWorkReferenceDTO;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemDTO.WorkItemType;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.State;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserInfoDTO;
 import de.tum.cit.aet.hephaestus.work.spi.PublicRepositoryVisibility;
 import de.tum.cit.aet.hephaestus.work.workspace.MonitoredRepositoryScope;
@@ -18,7 +22,6 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -219,7 +222,7 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
                     LIMIT 1
                 ) earliest ON true
             )
-            SELECT c.*, u.login, u.name, u.avatar_url, u.html_url,
+            SELECT c.*, u.provider_id, u.login, u.name, u.avatar_url, u.html_url,
                 CASE WHEN c.total = 1 AND c.all_repositories = 1 THEN first.first_contribution END AS first_contribution,
                 u.type = 'BOT' AS bot, actor_machine.user_id IS NOT NULL AS classified
             FROM counts c JOIN "user" u ON u.id = c.actor_id
@@ -284,7 +287,7 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
      * sorting the events of the period reads all of them.
      */
     @Query(value = """
-        SELECT last.actor_id, last.occurred_at, work.issue_type AS type, work.number, work.title, work.state,
+        SELECT last.actor_id, last.occurred_at, work.id AS work_id, work.provider_id, work.issue_type AS type, work.number, work.title, work.state,
             coalesce(work.is_draft, false) AS draft, work.html_url,
             r.id AS repository_id, r.name_with_owner AS repository_key, r.name AS repository_name
         FROM "user" person CROSS JOIN LATERAL (
@@ -302,7 +305,7 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
             WHEN 'issue_comment' THEN comment.issue_id
             WHEN 'review_comment' THEN code_comment.pull_request_id
             ELSE last.target_id END
-            AND work.repository_id = last.repository_id
+            AND work.repository_id = last.repository_id AND work.provider_id=person.provider_id
         LEFT JOIN repository r ON r.id = work.repository_id
         WHERE person.id IN (:people)
         """, nativeQuery = true)
@@ -311,11 +314,12 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
             @Param("range") TimeRange range,
             @Param("people") Collection<Long> people);
 
-    default Map<Long, ActivityLastWorkDTO> lastWork(ActivityScope scope, TimeRange range, Collection<Long> people) {
+    default Map<Long, ActivityLastWorkDTO> lastWork(
+            ScmReferences.Page page, ActivityScope scope, TimeRange range, Collection<Long> people) {
         return people.isEmpty()
                 ? Map.of()
                 : findLastWork(scope, range, people).stream()
-                        .collect(Collectors.toMap(LastWorkRow::getActorId, LastWorkRow::lastWork));
+                        .collect(Collectors.toMap(LastWorkRow::getActorId, row -> row.lastWork(page)));
     }
 
     @Query(value = INTERNAL_PERSON, nativeQuery = true)
@@ -332,10 +336,11 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
             @Param("person") long person,
             @Param("own") boolean own);
 
-    default List<PersonCount> people(ActivityScope scope, TimeRange range, long person, boolean own) {
+    default List<PersonCount> people(
+            ScmReferences.Page page, ActivityScope scope, TimeRange range, long person, boolean own) {
         return findPerson(scope, range, person, own).stream()
                 .map(row -> new PersonCount(
-                        row.person(),
+                        row.person(page),
                         row.kind(),
                         row.getTotal() == 1 && row.getAllRepositories() == 1,
                         row.getAllRepositories() == 0 ? row.getRepositoryId() : null,
@@ -347,7 +352,7 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
     }
 
     @Query(value = """
-        SELECT u.id, u.login, u.name, u.avatar_url, u.html_url,
+        SELECT u.id, u.provider_id, u.login, u.name, u.avatar_url, u.html_url,
             u.type = 'BOT' AS bot, a.user_id IS NOT NULL AS classified
         FROM "user" u
         LEFT JOIN member_view wm ON wm.workspace_id = :workspace AND wm.account_id IN (SELECT identity_owner.account_id FROM person_view identity_owner WHERE identity_owner.provider_id = u.provider_id AND identity_owner.provider_user_key = CAST(u.native_id AS text) AND identity_owner.provider_team_id = '')
@@ -373,16 +378,17 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
      * see. Activity in any other repository, or of a kind that Activity does not show, does not reveal that the person
      * exists.
      */
-    default Contributor contributor(long workspace, long userId, boolean own, Collection<Long> repositoryIds) {
+    default Contributor contributor(
+            ScmReferences.Page page, long workspace, long userId, boolean own, Collection<Long> repositoryIds) {
         // PostgreSQL rejects an empty IN list. No repository has id -1.
         var ids = repositoryIds.isEmpty() ? List.of(-1L) : repositoryIds;
         var row = findContributor(workspace, userId, own, ids)
                 .orElseThrow(() -> new EntityNotFoundException("Contributor", userId));
-        return new Contributor(row.person(), row.kind());
+        return new Contributor(row.person(page), row.kind());
     }
 
     @Query(value = PUBLIC_PEOPLE + """
-        SELECT u.id, u.login, u.name, u.avatar_url, u.html_url, false AS bot, false AS classified
+        SELECT u.id, u.provider_id, u.login, u.name, u.avatar_url, u.html_url, false AS bot, false AS classified
         FROM "user" u WHERE u.id IN (SELECT id FROM public_people) AND lower(u.login) = lower(:login)
           AND EXISTS (SELECT 1 FROM activity_event e JOIN repository r ON r.id = e.repository_id
             WHERE e.workspace_id = :#{#scope.workspaceId()} AND e.actor_id = u.id
@@ -393,7 +399,7 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
     List<ContributorRow> findPublicContributor(@Param("scope") ActivityScope scope, @Param("login") String login);
 
     @Query(value = """
-        SELECT u.id, u.login, u.name, u.avatar_url, u.html_url, false AS bot, false AS classified
+        SELECT u.id, u.provider_id, u.login, u.name, u.avatar_url, u.html_url, false AS bot, false AS classified
         FROM "user" u JOIN member_view h ON h.hidden AND h.account_id IN (SELECT identity_owner.account_id FROM person_view identity_owner WHERE identity_owner.provider_id = u.provider_id AND identity_owner.provider_user_key = CAST(u.native_id AS text) AND identity_owner.provider_team_id = '')
         WHERE h.workspace_id = :workspace AND NOT h.is_current AND u.type = 'USER'
         ORDER BY lower(coalesce(u.name, u.login)), u.id
@@ -402,7 +408,7 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
 
     @Query(
             value = """
-                    SELECT DISTINCT r.id, r.name_with_owner AS key, r.name FROM repository_to_monitor m
+                    SELECT DISTINCT r.id, r.provider_id, r.name_with_owner AS key, r.name FROM repository_to_monitor m
                     JOIN repository r ON r.name_with_owner = m.name_with_owner
                     WHERE m.workspace_id = :workspace AND
                     """ + MONITOR_AUTHORITY + " AND (:publicOnly = false OR ("
@@ -421,18 +427,20 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
             @Param("publicOnly") boolean publicOnly,
             @Param("visibilityMaxAgeSeconds") double visibilityMaxAgeSeconds);
 
-    default List<ActivityRepositoryDTO> repositories(long workspace, @Nullable Long organizationId) {
-        return dtos(findRepositories(workspace, organizationId, false, 0));
+    default List<ActivityRepositoryDTO> repositories(
+            ScmReferences.Page page, long workspace, @Nullable Long organizationId) {
+        return dtos(page, findRepositories(workspace, organizationId, false, 0));
     }
 
     default List<ActivityRepositoryDTO> publicRepositories(
-            long workspace, @Nullable Long organizationId, double visibilityMaxAgeSeconds) {
-        return dtos(findRepositories(workspace, organizationId, true, visibilityMaxAgeSeconds));
+            ScmReferences.Page page, long workspace, @Nullable Long organizationId, double visibilityMaxAgeSeconds) {
+        return dtos(page, findRepositories(workspace, organizationId, true, visibilityMaxAgeSeconds));
     }
 
-    private static List<ActivityRepositoryDTO> dtos(List<RepositoryRow> rows) {
+    private static List<ActivityRepositoryDTO> dtos(ScmReferences.Page page, List<RepositoryRow> rows) {
         return rows.stream()
-                .map(row -> new ActivityRepositoryDTO(row.getId(), row.getKey(), row.getName()))
+                .map(row -> new ActivityRepositoryDTO(
+                        row.getId(), row.getKey(), page.repository(row.getProviderId(), row.getId(), row.getKey())))
                 .toList();
     }
 
@@ -442,16 +450,21 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
             UNION
             SELECT t.id FROM team t JOIN hidden h ON t.parent_id = h.team_id
         )
-        SELECT t.id, t.slug AS key, t.name, t.parent_id FROM team t
+        SELECT t.id, t.provider_id, t.slug AS key, t.name, t.parent_id FROM team t
         WHERE t.organization_id = :organizationId AND t.id NOT IN (SELECT team_id FROM hidden)
         ORDER BY t.name, t.slug
         """, nativeQuery = true)
     List<TeamRow> findTeams(@Param("workspace") long workspace, @Param("organizationId") long organizationId);
 
-    default List<ActivityTeamDTO> teams(long workspace, long organizationId, Set<Long> excluded) {
+    default List<ActivityTeamDTO> teams(
+            ScmReferences.Page page, long workspace, long organizationId, Set<Long> excluded) {
         return findTeams(workspace, organizationId).stream()
                 .filter(row -> !excluded.contains(row.getId()))
-                .map(row -> new ActivityTeamDTO(row.getId(), row.getKey(), row.getName(), row.getParentId()))
+                .map(row -> new ActivityTeamDTO(
+                        row.getId(),
+                        row.getKey(),
+                        page.team(row.getProviderId(), row.getId(), row.getName(), row.getKey()),
+                        row.getParentId()))
                 .toList();
     }
 
@@ -559,6 +572,8 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
     boolean canClassify(@Param("workspace") long workspace, @Param("person") long userId);
 
     interface RepositoryRow {
+        long getProviderId();
+
         long getId();
 
         String getKey();
@@ -581,6 +596,8 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
     }
 
     interface ContributorRow {
+        long getProviderId();
+
         long getId();
 
         String getLogin();
@@ -600,17 +617,17 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
             return ActivityContributorKind.of(getBot(), getClassified());
         }
 
-        default UserInfoDTO person() {
+        default UserInfoDTO person(ScmReferences.Page page) {
             return new UserInfoDTO(
                     getId(),
                     getLogin(),
-                    getAvatarUrl(),
-                    Objects.requireNonNullElse(getName(), getLogin()),
-                    getHtmlUrl());
+                    page.person(getProviderId(), getId(), getLogin(), getName(), getAvatarUrl(), getHtmlUrl()));
         }
     }
 
     interface CountRow {
+        long getProviderId();
+
         long getActorId();
 
         String getLogin();
@@ -671,13 +688,11 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
 
         int getIssuesClosed();
 
-        default UserInfoDTO person() {
+        default UserInfoDTO person(ScmReferences.Page page) {
             return new UserInfoDTO(
                     getActorId(),
                     getLogin(),
-                    getAvatarUrl(),
-                    Objects.requireNonNullElse(getName(), getLogin()),
-                    getHtmlUrl());
+                    page.person(getProviderId(), getActorId(), getLogin(), getName(), getAvatarUrl(), getHtmlUrl()));
         }
 
         default ActivityCountsDTO counts() {
@@ -705,6 +720,10 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
     }
 
     interface LastWorkRow {
+        long getProviderId();
+
+        long getWorkId();
+
         long getActorId();
 
         Instant getOccurredAt();
@@ -730,21 +749,22 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
         String getRepositoryName();
 
         /** Without a type there is no work, and no other column of it is read. */
-        default ActivityLastWorkDTO lastWork() {
+        default ActivityLastWorkDTO lastWork(ScmReferences.Page page) {
             String type = getType();
+            if (type == null) return new ActivityLastWorkDTO(getOccurredAt(), null);
+            var repository = page.repository(getProviderId(), getRepositoryId(), getRepositoryKey());
+            var workType = WorkItemType.valueOf(type);
+            var kind = workType == WorkItemType.ISSUE ? ScmItemEvents.ISSUE : ScmItemEvents.PULL_REQUEST;
+            var work = page.work(
+                    getProviderId(), getWorkId(), kind, getNumber(), getTitle(), getHtmlUrl(), getDraft(), repository);
             return new ActivityLastWorkDTO(
                     getOccurredAt(),
-                    type == null
-                            ? null
-                            : ActivityWorkReferenceDTO.of(
-                                    type,
-                                    getNumber(),
-                                    getTitle(),
-                                    getState(),
-                                    getDraft(),
-                                    getHtmlUrl(),
-                                    new ActivityRepositoryDTO(
-                                            getRepositoryId(), getRepositoryKey(), getRepositoryName())));
+                    new ActivityWorkReferenceDTO(
+                            workType,
+                            State.valueOf(getState()),
+                            getDraft(),
+                            new ActivityRepositoryDTO(getRepositoryId(), getRepositoryKey(), repository),
+                            work));
         }
     }
 

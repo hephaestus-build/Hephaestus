@@ -292,4 +292,22 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
             @Param("workspaceId") long workspaceId,
             @Param("connectionId") long connectionId,
             @Param("subject") String subject);
+
+    @NativeQuery("""
+            SELECT d.id AS id, d.title AS title, d.archived_at IS NOT NULL AS archived
+            FROM outline_document d JOIN outline_collection col ON col.workspace_id=d.workspace_id
+              AND col.connection_id=d.connection_id AND col.collection_id=d.collection_id
+            WHERE d.workspace_id=:workspaceId AND d.id IN (:ids) AND d.deleted_at IS NULL AND col.state='ENABLED'
+              AND (:subject IN (d.created_by_subject,d.updated_by_subject) OR jsonb_exists(d.collaborator_subjects,:subject))
+            """ + PERSON_PROJECTION_GUARD)
+    List<DocumentReference> references(long workspaceId, DocumentServer source, String subject, Collection<Long> ids);
+
+    interface DocumentReference {
+        long getId();
+
+        @Nullable
+        String getTitle();
+
+        boolean getArchived();
+    }
 }

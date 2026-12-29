@@ -36,7 +36,8 @@ public interface SyncConnections {
             IntegrationKind kind,
             ConnectionState state,
             @Nullable String providerAccountId,
-            long generation) {
+            long generation,
+            @Nullable String origin) {
         public WorkspaceConnectionRef toRef() {
             return new WorkspaceConnectionRef(kind, workspaceId, providerAccountId, connectionId);
         }

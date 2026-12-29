@@ -42,6 +42,7 @@ public interface GitProviderRegistry {
     record IdentityKey(long providerId, String providerUserKey, String providerTeamId) {}
 
     record IdentityProfile(
+            long actorId,
             @Nullable String login,
             @Nullable String displayName,
             @Nullable String avatarUrl,

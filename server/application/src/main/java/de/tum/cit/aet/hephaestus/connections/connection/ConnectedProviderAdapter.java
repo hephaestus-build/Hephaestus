@@ -1,13 +1,13 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.WorkspaceConfigRow;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
+import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider;
 import java.time.Instant;
 import java.util.Collection;
-import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -40,18 +40,22 @@ class ConnectedProviderAdapter implements ConnectedProvider {
     }
 
     private static Listing listing(List<WorkspaceConfigRow> active) {
-        IntegrationKind kind = SourceConnectionReader.onlyActive(active.stream()
-                        .filter(row -> SourceConnectionReader.SOURCE_KINDS.contains(row.kind()))
-                        .toList())
-                .filter(row ->
-                        SourceConnectionReader.access(row.kind(), row.config()).isPresent())
-                .map(WorkspaceConfigRow::kind)
-                .orElse(null);
         return new Listing(
-                kind,
                 active.stream()
                         .flatMap(row -> row.config().linkHosts().stream())
-                        .collect(Collectors.toUnmodifiableSet()));
+                        .collect(Collectors.toUnmodifiableSet()),
+                active.stream()
+                        .filter(row -> row.kind().family() == IntegrationFamily.SCM)
+                        .flatMap(row -> row
+                                .config()
+                                .sourceAccess()
+                                .flatMap(access -> ScmOrigin.serverUrl(access.serverUrl()))
+                                .filter(origin -> origin.startsWith("https://"))
+                                .map(origin ->
+                                        ProviderReference.Origin.connection(row.connectionId(), row.kind(), origin))
+                                .stream())
+                        .<ProviderReference>map(origin -> origin.tool(null, false))
+                        .toList());
     }
 
     @Override
@@ -74,18 +78,21 @@ class ConnectedProviderAdapter implements ConnectedProvider {
     }
 
     @Override
-    public Map<IntegrationKind, SourceState> sourceStates(long workspaceId) {
-        var result = new EnumMap<IntegrationKind, SourceState>(IntegrationKind.class);
-        for (var row : connections.findSummaryRows(workspaceId, tools.readableKinds())) {
-            if (row.state() == ConnectionState.DISCONNECTED) {
-                result.putIfAbsent(row.kind(), SourceState.DISCONNECTED);
-            } else {
-                boolean stopped = row.problems().stream()
-                        .anyMatch(problem -> problem.type().stopsSync());
-                result.put(row.kind(), stopped ? SourceState.STOPPED : SourceState.ACTIVE);
-            }
-        }
-        return result;
+    public List<RecordedSource> sourceStates(long workspaceId) {
+        return connections.findSummaryRows(workspaceId, tools.readableKinds()).stream()
+                .map(row -> {
+                    boolean stopped = row.problems().stream()
+                            .anyMatch(problem -> problem.type().stopsSync());
+                    var status = row.state() == ConnectionState.DISCONNECTED
+                            ? SourceState.DISCONNECTED
+                            : stopped ? SourceState.STOPPED : SourceState.ACTIVE;
+                    return new RecordedSource(
+                            row.id(),
+                            row.kind(),
+                            status,
+                            ConnectionSummaryDTO.reference(row.id(), row.config(), row.displayName(), row.state()));
+                })
+                .toList();
     }
 
     @Override

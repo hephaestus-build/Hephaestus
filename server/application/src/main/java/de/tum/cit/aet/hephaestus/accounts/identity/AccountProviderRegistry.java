@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
-import de.tum.cit.aet.hephaestus.platform.security.ProviderNamespace;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -95,11 +94,7 @@ public class AccountProviderRegistry implements GitProviderRegistry {
         }
         return providers
                 .findById(gitProviderId)
-                .filter(provider ->
-                        provider.type().sourceOrigin(provider.serverUrl()).isPresent())
-                // An OIDC issuer keeps its path, so two realms on one host stay apart.
-                .map(provider -> ProviderNamespace.of(provider.type().name(), provider.serverUrl())
-                        .orElse(provider.serverUrl()))
+                .flatMap(IdentityProviderLookup.Provider::address)
                 .orElse(null);
     }
 
@@ -134,7 +129,8 @@ public class AccountProviderRegistry implements GitProviderRegistry {
             if (requested.contains(key))
                 result.put(
                         key,
-                        new IdentityProfile(user.login(), user.displayName(), user.avatarUrl(), user.profileUrl()));
+                        new IdentityProfile(
+                                user.id(), user.login(), user.displayName(), user.avatarUrl(), user.profileUrl()));
         }
         return Map.copyOf(result);
     }

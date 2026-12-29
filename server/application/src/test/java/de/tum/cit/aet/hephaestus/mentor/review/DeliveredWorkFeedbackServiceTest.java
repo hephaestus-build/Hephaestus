@@ -5,6 +5,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.DeliveredFeedbackPracticeDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.DeliveredWorkFeedbackItemDTO;
 import de.tum.cit.aet.hephaestus.mentor.review.DeliveredWorkFeedbackRepository.BasisRow;
@@ -143,6 +144,6 @@ class DeliveredWorkFeedbackServiceTest extends BaseUnitTest {
     }
 
     ItemRefDTO item() {
-        return new ItemRefDTO("7", "scm.pull_request", null, null, "Item", null, null, null, null, null);
+        return new ItemRefDTO("7", "scm.pull_request", null, null, ProviderReference.UNAVAILABLE);
     }
 }

@@ -309,4 +309,38 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long> 
             @Param("workspaceId") long workspaceId,
             @Param("slackChannelId") String slackChannelId,
             @Param("threadTs") String threadTs);
+
+    @Query("""
+            SELECT t.id AS id, c.channelName AS name FROM SlackThread t
+            LEFT JOIN SlackMonitoredChannel c ON c.workspaceId=t.workspaceId AND c.slackChannelId=t.slackChannelId
+              AND c.consentState=de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.ConsentState.ACTIVE
+              AND t.lastTs IS NOT NULL
+            WHERE t.workspaceId=:workspaceId AND t.id IN :ids
+            """)
+    List<ThreadLabel> labels(long workspaceId, Collection<Long> ids);
+
+    interface ThreadLabel {
+        long getId();
+
+        @Nullable
+        String getName();
+    }
+
+    @Query(value = """
+            SELECT t.id
+            FROM slack_thread t JOIN slack_monitored_channel c ON c.workspace_id=t.workspace_id
+                AND c.slack_channel_id=t.slack_channel_id
+            WHERE t.workspace_id=:workspaceId AND t.id IN (:ids)
+                AND :accountId = ANY(t.participant_account_ids)
+                AND c.slack_team_id=:activeTeamId AND c.consent_state='ACTIVE'
+                AND EXISTS (SELECT 1 FROM slack_message m WHERE m.workspace_id=t.workspace_id
+                    AND m.slack_channel_id=t.slack_channel_id AND m.deleted_at IS NULL
+                    AND (m.slack_thread_ts=t.slack_thread_ts OR m.slack_ts=t.slack_thread_ts)
+                    AND m.author_account_id=:accountId)
+                AND NOT EXISTS (SELECT 1 FROM slack_message turn WHERE turn.workspace_id=t.workspace_id
+                    AND turn.slack_channel_id=t.slack_channel_id AND turn.deleted_at IS NULL
+                    AND (turn.slack_thread_ts=t.slack_thread_ts OR turn.slack_ts=t.slack_thread_ts)
+                    AND NOT EXISTS (SELECT 1 FROM slack_message m WHERE m.id=turn.id
+            """ + SlackMessageRepository.MESSAGE_VISIBILITY_GUARD + "))", nativeQuery = true)
+    List<Long> references(long workspaceId, long accountId, String activeTeamId, Collection<Long> ids);
 }

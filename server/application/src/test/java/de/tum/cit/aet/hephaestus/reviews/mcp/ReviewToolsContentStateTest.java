@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.ReviewFeedbackCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewDetailQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
@@ -83,7 +84,7 @@ class ReviewToolsContentStateTest {
                 UUID.randomUUID(),
                 state,
                 ReviewKind.ITEM,
-                new ItemRefDTO("9001", "design.board", null, null, "Board", null, null, null, null, null),
+                new ItemRefDTO("9001", "design.board", null, null, ProviderReference.UNAVAILABLE),
                 null,
                 ReviewOrigin.REQUEST,
                 ReviewStatus.COMPLETE,

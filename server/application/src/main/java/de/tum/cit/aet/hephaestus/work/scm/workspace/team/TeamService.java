@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace.team;
 
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -37,6 +38,7 @@ public class TeamService {
     private final RepositoryRepository repositoryRepository;
     private final WorkspaceAccessService access;
     private final WorkspaceRepositoryListing repositoryListing;
+    private final ScmReferences references;
 
     public TeamService(
             TeamRepository teamRepository,
@@ -47,7 +49,8 @@ public class TeamService {
             ScmMemberRepository workspaceMembershipService,
             RepositoryRepository repositoryRepository,
             WorkspaceAccessService access,
-            WorkspaceRepositoryListing repositoryListing) {
+            WorkspaceRepositoryListing repositoryListing,
+            ScmReferences references) {
         this.teamRepository = teamRepository;
         this.workspaces = workspaces;
         this.organizations = organizations;
@@ -57,6 +60,7 @@ public class TeamService {
         this.repositoryRepository = repositoryRepository;
         this.access = access;
         this.repositoryListing = repositoryListing;
+        this.references = references;
     }
 
     private SyncedWorkspace requireTeamWorkspace(long workspaceId) {
@@ -96,6 +100,7 @@ public class TeamService {
         Map<Long, Set<Label>> labelFiltersByTeam =
                 workspaceTeamSettingsService.getTeamLabelFiltersForTeams(workspaceId, teamIds, listedRepoIds);
 
+        var page = references.page(workspaceId);
         return teams.stream()
                 .map(team -> convertToDTO(
                         team,
@@ -103,7 +108,8 @@ public class TeamService {
                         hiddenRepositoryIdsByTeam.getOrDefault(team.getId(), Set.of()),
                         listedRepoIds,
                         labelFiltersByTeam,
-                        hiddenMemberIds))
+                        hiddenMemberIds,
+                        page))
                 .toList();
     }
 
@@ -122,7 +128,8 @@ public class TeamService {
                             .getOrDefault(teamId, Set.of()),
                     repositoryRepository.findMonitoredRepositoryIds(workspaceId),
                     Map.of(teamId, workspaceTeamSettingsService.getTeamLabelFilters(workspaceId, teamId)),
-                    workspaceMembershipService.findHiddenUserIdsByWorkspaceId(workspaceId));
+                    workspaceMembershipService.findHiddenUserIdsByWorkspaceId(workspaceId),
+                    references.page(workspaceId));
         });
     }
 
@@ -154,12 +161,13 @@ public class TeamService {
             Set<Long> hiddenRepoIds,
             Set<Long> monitoredRepoIds,
             Map<Long, Set<Label>> labelFiltersByTeam,
-            Set<Long> hiddenMemberIds) {
+            Set<Long> hiddenMemberIds,
+            ScmReferences.Page page) {
         boolean isHidden = hiddenTeamIds.contains(team.getId());
         Set<Label> workspaceLabels = labelFiltersByTeam.getOrDefault(team.getId(), Set.of());
 
         return TeamInfoDTO.fromTeamWithScopeSettings(
-                team, isHidden, workspaceLabels, hiddenRepoIds, monitoredRepoIds, hiddenMemberIds);
+                team, isHidden, workspaceLabels, hiddenRepoIds, monitoredRepoIds, hiddenMemberIds, page);
     }
 
     @Transactional(readOnly = true)

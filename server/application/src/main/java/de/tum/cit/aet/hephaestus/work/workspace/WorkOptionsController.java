@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.workspace;
 
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
@@ -19,6 +20,8 @@ import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
@@ -46,24 +49,25 @@ public class WorkOptionsController {
         return options(sources.visible(workspace.id(), accountId));
     }
 
-    WorkOptionsDTO options(Set<IntegrationKind> providers) {
-        return new WorkOptionsDTO(providers.stream()
+    WorkOptionsDTO options(Map<IntegrationKind, List<ProviderReference>> providers) {
+        return new WorkOptionsDTO(providers.keySet().stream()
                 .sorted()
                 .flatMap(provider -> manifests.manifestFor(provider).stream())
-                .flatMap(this::optionsFor)
+                .flatMap(manifest -> optionsFor(manifest, providers.get(manifest.kind())))
                 .toList());
     }
 
-    private Stream<WorkOptionDTO> optionsFor(IntegrationManifest manifest) {
+    private Stream<WorkOptionDTO> optionsFor(IntegrationManifest manifest, List<ProviderReference> origins) {
         var contribution = manifest.reviewContribution();
         return Stream.concat(contribution.observes().stream(), manifest.submittedKinds().stream())
                 .distinct()
                 .sorted(Comparator.comparing(ItemKind::value))
                 .map(descriptors::require)
-                .map(descriptor -> option(manifest, descriptor));
+                .map(descriptor -> option(manifest, descriptor, origins));
     }
 
-    private static WorkOptionDTO option(IntegrationManifest manifest, ItemDescriptor descriptor) {
+    private static WorkOptionDTO option(
+            IntegrationManifest manifest, ItemDescriptor descriptor, List<ProviderReference> origins) {
         var contribution = manifest.reviewContribution();
         var kind = descriptor.kind();
         var events = descriptor.events().stream()
@@ -78,10 +82,13 @@ public class WorkOptionsController {
         return new WorkOptionDTO(
                 kind.value(),
                 manifest.kind(),
+                List.copyOf(origins),
+                descriptor.group(),
                 WorkNounDTO.from(manifest.nameFor(descriptor)),
                 WorkNounDTO.from(descriptor.words().part()),
                 events,
                 descriptor.roles().stream().sorted().toList(),
+                descriptor.peopleRoles(),
                 copies);
     }
 }
