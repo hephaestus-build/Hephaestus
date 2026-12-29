@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.provider.quillroom;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.spi.Capabilities;
 import de.tum.cit.aet.hephaestus.work.spi.CapabilitiesFixture;
@@ -43,6 +44,7 @@ public class QuillroomWork {
     }
 
     @Bean
+    @ConditionalOnServerRole
     public static QuillroomDocuments quillroomDocuments(QuillroomStore store) {
         return new QuillroomDocuments(store);
     }

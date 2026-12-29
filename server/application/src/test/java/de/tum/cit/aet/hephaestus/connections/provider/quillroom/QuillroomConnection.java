@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.Provider
 import de.tum.cit.aet.hephaestus.connections.provider.HeldResources;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -71,6 +72,7 @@ public class QuillroomConnection {
     }
 
     @Bean
+    @ConditionalOnServerRole
     public static SubjectParser quillroomSubjects() {
         return new SubjectParser() {
             @Override
@@ -126,6 +128,7 @@ public class QuillroomConnection {
     }
 
     @Bean
+    @ConditionalOnServerRole
     public static TokenCheck quillroomToken() {
         return new TokenCheck() {
             @Override
@@ -143,6 +146,7 @@ public class QuillroomConnection {
     }
 
     @Bean
+    @ConditionalOnServerRole
     public static ConnectionStrategy quillroomStrategy() {
         return new ConnectionStrategy() {
             @Override

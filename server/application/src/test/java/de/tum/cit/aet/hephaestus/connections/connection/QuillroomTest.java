@@ -9,11 +9,14 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventKindConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectableTool;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
+import de.tum.cit.aet.hephaestus.connections.provider.HeldResources;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck;
 import de.tum.cit.aet.hephaestus.connections.provider.quillroom.QuillroomConnection;
+import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.provider.quillroom.QuillroomWork;
@@ -22,6 +25,7 @@ import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.registry.ReviewContractValidator;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
+import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -100,6 +104,23 @@ class QuillroomTest extends BaseUnitTest {
             assertThat(context.getBean(IntegrationManifestRegistry.class).manifestFor(key))
                     .isEmpty();
             assertThatThrownBy(() -> new ConnectableTool(key, true)).hasMessageContaining("No adapter declaration");
+        });
+    }
+
+    @Test
+    void shouldKeepStorageWithoutReadingOrConnectingWhenTheServerRoleIsOff() {
+        var inactive = server.withPropertyValues(RuntimeRole.SERVER_PROPERTY + "=false");
+        inactive.run(context -> assertThat(context).hasNotFailed().doesNotHaveBean(ConnectionDataErasure.class));
+        inactive.withUserConfiguration(TestAdapters.class).run(context -> {
+            assertThat(context)
+                    .hasNotFailed()
+                    .hasSingleBean(ConnectionDataErasure.class)
+                    .hasSingleBean(HeldResources.class)
+                    .doesNotHaveBean(ConnectionStrategy.class)
+                    .doesNotHaveBean(ItemSource.class)
+                    .doesNotHaveBean(EventHandler.class);
+            assertThat(context.getBean(ConnectionDataErasure.class).covers(QuillroomConnection.KIND))
+                    .isTrue();
         });
     }
 
