@@ -28,9 +28,19 @@ public class ReviewFeedbackWriting {
     private final Clock clock;
 
     public enum Failure {
-        WORKFLOW_FAILED,
-        TIME,
-        LIMIT;
+        WORKFLOW_FAILED(0),
+        TIME(1),
+        LIMIT(2);
+
+        private final int priority;
+
+        Failure(int priority) {
+            this.priority = priority;
+        }
+
+        public boolean outranks(@Nullable Failure other) {
+            return other == null || priority > other.priority;
+        }
 
         public static Failure of(String reason) {
             return switch (reason) {

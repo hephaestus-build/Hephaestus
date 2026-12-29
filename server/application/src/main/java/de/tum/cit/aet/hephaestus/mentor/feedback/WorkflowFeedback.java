@@ -198,7 +198,7 @@ public class WorkflowFeedback implements AfterReview {
                 var reason = journalReason == null
                         ? (stopped == null ? ReviewFeedbackWriting.Failure.WORKFLOW_FAILED : stopped)
                         : ReviewFeedbackWriting.Failure.of(journalReason);
-                if (failure == null || reason.ordinal() > failure.ordinal()) failure = reason;
+                if (reason.outranks(failure)) failure = reason;
                 outcome.put("outcome", FeedbackWriting.FAILED.name()).put("reason", reason.name());
                 workFailed |= work;
                 continue;
