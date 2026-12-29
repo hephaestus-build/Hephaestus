@@ -328,6 +328,7 @@ interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
         ) usage ON true
         WHERE s.workspace_id=:workspaceId AND j.review_id=:reviewId
           AND (CAST(:id AS uuid) IS NULL OR s.id=:id)
+          AND (NOT :excludeFeedback OR s.reader_key IS NULL)
           AND (NOT :feedbackOnly OR s.reader_id=CAST(:reader AS bigint)
                OR (s.reader_id IS NULL AND s.reader_key=CAST(:workReader AS uuid)))
         ORDER BY s.asked_at,s.id
@@ -337,6 +338,7 @@ interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
             @Param("reviewId") UUID reviewId,
             @Param("id") @Nullable UUID id,
             @Param("reader") @Nullable Long reader,
+            @Param("excludeFeedback") boolean excludeFeedback,
             @Param("feedbackOnly") boolean feedbackOnly,
             @Param("workReader") @Nullable UUID workReader);
 

@@ -143,7 +143,9 @@ public class ReviewFeedbackController {
                 || message.asString().isBlank()
                 || message.asString().length() > 4096)
             throw new JobDeliveryException("Give failure.message as text of up to 4096 characters.");
-        if (!at.isMissingNode() && (!at.isString() || at.asString().length() > 256))
+        if (!at.isMissingNode()
+                && !at.isNull()
+                && (!at.isString() || at.asString().length() > 256))
             throw new JobDeliveryException("Give failure.at as text of up to 256 characters.");
         return new AfterReview.Failure(reason, message.asString(), at.asString(null));
     }

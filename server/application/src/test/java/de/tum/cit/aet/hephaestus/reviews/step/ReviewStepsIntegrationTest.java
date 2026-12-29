@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
 import de.tum.cit.aet.hephaestus.reviews.review.AbstractResultAdmissionIntegrationTest;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.reviews.spi.AfterReview;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
@@ -177,6 +178,46 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
                                 "SELECT content->>'answer' FROM review_step WHERE id=?", String.class, agent.id()))
                 .as("the end of the review removes what its calls kept")
                 .isNull();
+    }
+
+    @Test
+    void shouldRefuseToJournalEarlierFeedbackErasedSinceTheReaderWasPlanned() {
+        long workspace = pending.review().getWorkspaceId();
+        var reviewId = pending.review().getId();
+        long person = Objects.requireNonNull(pending.scenario().account().getId());
+        var reader = AfterReview.readerId(reviewId, person, AfterReview.Place.PAGE);
+        var earlier = UUID.randomUUID();
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        owner.update("""
+                INSERT INTO feedback(id,workspace_id,review_id,person_account_id,destination,state,body)
+                VALUES (?,?,?,?,'PRACTICE_PAGE','READY','Earlier private text')
+                """, earlier, workspace, reviewId, person);
+        owner.update("""
+                UPDATE review_job SET capture=coalesce(capture,'{}'::jsonb)||jsonb_build_object('feedbackReaders',
+                    jsonb_build_object(?::text,jsonb_build_object('person',?::bigint,'place','PAGE',
+                        'history',jsonb_build_array(?::text)))) WHERE workspace_id=? AND id=?
+                """, reader, person, earlier, workspace, pending.jobId());
+        owner.update("DELETE FROM feedback WHERE workspace_id=? AND id=?", workspace, earlier);
+
+        var call = new ReviewSteps.Begin(
+                CanonicalDigest.sha256Hex("feedback"),
+                null,
+                ReviewStepKind.AGENT,
+                null,
+                null,
+                ReviewStepView.Model.STRONG,
+                ReviewStepView.Effort.MEDIUM,
+                JSON.readTree("""
+                        {"prompt":"Write feedback","data":{"said":[{"text":"Earlier private text"}]},"parts":[]}
+                        """));
+        assertThatThrownBy(() -> journal.begin(fence(), call, reader))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        failure -> assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT));
+        assertThat(owner.queryForObject("""
+                SELECT count(*) FROM review_step WHERE workspace_id=? AND job_id=? AND reader_key=?
+                """, Long.class, workspace, pending.jobId(), reader))
+                .isZero();
     }
 
     @Test

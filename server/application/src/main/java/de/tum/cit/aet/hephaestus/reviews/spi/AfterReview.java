@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService.Admissio
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.BiPredicate;
@@ -16,6 +17,9 @@ public interface AfterReview {
     List<Reader> readers(AdmissionIdentity attempt, Runnable requireAuthority);
 
     void check(AdmissionIdentity attempt, UUID reader, JsonNode answer, Runnable requireAuthority);
+
+    /** Holds the earlier feedback that a journal call is about to record. */
+    boolean holdEarlierFeedback(long workspaceId, Collection<UUID> feedbackIds);
 
     void store(
             AdmissionIdentity attempt,

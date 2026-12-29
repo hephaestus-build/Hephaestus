@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.Later;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.May;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
+import de.tum.cit.aet.hephaestus.reviews.spi.AfterReview;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepRepository.CallRow;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepRepository.Claim;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepRepository.OpenJob;
@@ -63,6 +64,7 @@ class ReviewSteps {
     private final OwnerScope owners;
     private final Removals removals;
     private final AttemptCopyReceipts receipts;
+    private final AfterReview feedback;
     private final Practices practices;
     private final JsonMapper json;
     private final MeterRegistry meters;
@@ -76,6 +78,7 @@ class ReviewSteps {
             OwnerScope owners,
             Removals removals,
             AttemptCopyReceipts receipts,
+            AfterReview feedback,
             Practices practices,
             JsonMapper json,
             MeterRegistry meters,
@@ -87,6 +90,7 @@ class ReviewSteps {
         this.owners = owners;
         this.removals = removals;
         this.receipts = receipts;
+        this.feedback = feedback;
         this.practices = practices;
         this.json = json;
         this.meters = meters;
@@ -128,7 +132,15 @@ class ReviewSteps {
             long workspace = fence.workspaceId();
             var claim = new Claim(job.getId(), fence.runId(), fence.epoch());
             var plan = readerPlan(job, reader);
-            if (plan != null) requireRecipient(plan.path("person").asLong());
+            if (plan != null) {
+                requireRecipient(plan.path("person").asLong());
+                var earlier = plan.path("history")
+                        .valueStream()
+                        .map(id -> UUID.fromString(id.asString()))
+                        .collect(Collectors.toSet());
+                if (!feedback.holdEarlierFeedback(workspace, earlier))
+                    throw refused("The reader's earlier feedback is no longer available.");
+            }
             steps.lockJournal(workspace, job.getReviewId());
             Long privateReader = plan != null && plan.path("place").asString().equals("PAGE")
                     ? plan.path("person").asLong()

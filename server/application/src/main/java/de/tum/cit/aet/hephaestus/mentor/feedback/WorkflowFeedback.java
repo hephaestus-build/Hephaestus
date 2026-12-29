@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.UUID;
@@ -34,6 +35,7 @@ import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -53,6 +55,7 @@ public class WorkflowFeedback implements AfterReview {
     private final WorkflowFeedbackReaders readers;
     private final FeedbackHistoryQuery history;
     private final ResultHistoryQuery results;
+    private final FeedbackRepository feedbackRows;
     private final FeedbackPreparationStore feedback;
     private final JsonMapper json;
     private final Clock clock;
@@ -93,6 +96,13 @@ public class WorkflowFeedback implements AfterReview {
         }
         job.setCapture(capture);
         return entries.stream().map(WorkflowFeedbackReaders.Entry::reader).toList();
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean holdEarlierFeedback(long workspaceId, Collection<UUID> feedbackIds) {
+        return feedbackIds.isEmpty()
+                || feedbackRows.shareByIds(workspaceId, feedbackIds).size() == feedbackIds.size();
     }
 
     @Override

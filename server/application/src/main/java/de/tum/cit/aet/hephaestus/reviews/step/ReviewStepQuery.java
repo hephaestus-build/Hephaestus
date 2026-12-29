@@ -157,14 +157,13 @@ public class ReviewStepQuery {
             boolean feedbackOnly) {
         owners.ofWorkspaceJob(workspaceId);
         var workReader = reader == null ? null : AfterReview.readerId(reviewId, reader, AfterReview.Place.WORK);
-        var all = steps.findSteps(workspaceId, reviewId, id, reader, feedbackOnly, workReader);
+        var all = steps.findSteps(workspaceId, reviewId, id, reader, practiceSlugs != null, feedbackOnly, workReader);
         if (practiceSlugs == null)
             return all.stream()
                     .map(row -> view(row, slugs(row), row.getParentId()))
                     .toList();
         var shown = new LinkedHashMap<Row, List<String>>();
         for (var row : all) {
-            if (row.getFeedbackCall()) continue;
             var slugs = slugs(row);
             if (!slugs.isEmpty() && practiceSlugs.containsAll(slugs)) shown.put(row, slugs);
         }

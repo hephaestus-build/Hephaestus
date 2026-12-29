@@ -94,7 +94,7 @@ function MyReviewsRoute() {
 	useQueryReadRefusal(callsOptions.queryKey, calls.isError, calls.error);
 	const callDetail = useMyReviewCallDetail(
 		{ workspaceSlug, reviewId: reviewId ?? "", itemId: itemId ?? "" },
-		calls.data?.reviewId === reviewId && !refused(detail) && !refused(list)
+		calls.data?.reviewId === reviewId && !refused(calls) && !refused(detail) && !refused(list)
 			? calls.data?.calls
 			: undefined,
 	);

@@ -69,6 +69,7 @@ class WorkflowFeedbackTest extends BaseUnitTest {
             readers,
             mock(FeedbackHistoryQuery.class),
             results,
+            mock(FeedbackRepository.class),
             feedback,
             JSON,
             Clock.fixed(NOW, ZoneOffset.UTC),

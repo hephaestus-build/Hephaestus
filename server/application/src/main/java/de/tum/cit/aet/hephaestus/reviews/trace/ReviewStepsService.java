@@ -90,10 +90,7 @@ public class ReviewStepsService {
             return new ReviewCallsDTO(reviewId, ReviewContentState.HIDDEN, List.of(), List.of());
         var found = new ArrayList<>(feedback);
         if (!shared) {
-            var feedbackIds = feedback.stream().map(ReviewStepView::id).collect(Collectors.toSet());
-            steps.ofPractices(workspaceId, reviewId, shown).stream()
-                    .filter(step -> !feedbackIds.contains(step.id()))
-                    .forEach(found::add);
+            found.addAll(steps.ofPractices(workspaceId, reviewId, shown));
             found.sort(Comparator.comparing(ReviewStepView::askedAt));
         }
         var workflows = shared ? List.<ReviewCallsDTO.WorkflowDTO>of() : steps.workflows(workspaceId, reviewId, shown);

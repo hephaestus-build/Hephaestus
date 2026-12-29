@@ -147,12 +147,16 @@ it("keeps observations visible when feedback writing fails", async () => {
 	expect(screen.getByText("Met")).not.toBeNull();
 });
 
-it("opens the reader's feedback call using the own call route", async () => {
-	const { staffRead, user } = await follow(false, true);
+it("opens an own feedback call and removes its content when access ends", async () => {
+	const { staffRead, user, revoke } = await follow(false, true);
 	await user.click(
 		await screen.findByRole("button", { name: "Call details for Write practice page feedback" }),
 	);
 	await screen.findByText(/Own feedback text/u);
+	revoke();
+	await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS);
+	await screen.findByText(/This review is unavailable/u);
+	expect(screen.queryByText(/Own feedback text/u)).toBeNull();
 	expect(staffRead).not.toHaveBeenCalled();
 });
 
