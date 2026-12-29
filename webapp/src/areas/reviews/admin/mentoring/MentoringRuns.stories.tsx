@@ -1,4 +1,4 @@
-import { expect, fn } from "storybook/test";
+import { expect, fn, screen } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { expectNoPageOverflow } from "@/stories/reflow";
@@ -32,8 +32,15 @@ export const Default = meta.story({
 		await expectNoPageOverflow();
 	},
 });
+export const Empty = meta.story({
+	args: { state: { ...ready, rows: [], total: 0 } },
+	play: async ({ canvas, userEvent, args }) => {
+		await userEvent.click(canvas.getByRole("combobox", { name: "State" }));
+		await userEvent.click(await screen.findByRole("option", { name: "Running" }));
+		await expect(args.onChange).toHaveBeenCalledWith({ range: "30d", status: "RUNNING" });
+	},
+});
 export const Narrow = meta.story({ ...Default.input, globals: { viewport: { value: "reflow" } } });
-export const Empty = meta.story({ args: { state: { ...ready, rows: [], total: 0 } } });
 export const Failed = meta.story({
 	args: { state: { status: "error", error: { status: 500 }, pending: false, onRetry: fn() } },
 });
