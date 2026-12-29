@@ -210,7 +210,6 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         SyncSchedulerProperties properties = new SyncSchedulerProperties(
-                true,
                 7,
                 "0 0 3 * * *",
                 15, // cooldownMinutes

@@ -128,6 +128,7 @@ enum TableScope {
                         "review_settings",
                         "feedback_thread_resolution",
                         "thread_message",
+                        "gitlab_item_retry",
                         "item",
                         "item_event",
                         "llm_model_workspace_grant",

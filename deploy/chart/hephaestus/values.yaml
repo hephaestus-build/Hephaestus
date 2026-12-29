@@ -439,7 +439,6 @@ config:
   mentorReviewEnabled: false
   # The scheduled sync of each workspace's repositories.
   sync:
-    runOnStartup: true
     timeframeDays: 7
     syncCron: "0 0 * * * *"
     cooldownMinutes: 60

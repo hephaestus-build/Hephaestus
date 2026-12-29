@@ -48,6 +48,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreview.GitLabReviewR
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreviewthread.GitLabPullRequestReviewThreadProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabReadProgress;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -85,6 +86,9 @@ import reactor.core.publisher.Mono;
 class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private GitLabProjectAdmission projectAdmission;
+
+    @Autowired
+    private GitLabReadProgress progress;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -524,6 +528,8 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
                 Map.of(
                         "project",
                         Map.of(
+                                "id",
+                                "gid://gitlab/Project/" + repository.getNativeId(),
                                 "mergeRequests",
                                 Map.of("nodes", List.of(node), "pageInfo", Map.of("hasNextPage", false)))),
                 List.of());
@@ -552,7 +558,7 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
         var processor = mock(GitLabMergeRequestProcessor.class);
         when(processor.processFromSync(any(), any())).thenReturn(new GitLabItemWrite.Stored<>(pr));
         var sync = new GitLabMergeRequestSyncService(
-                clients, responses, processor, discussions, mock(), properties, mock(), projectAdmission);
+                clients, responses, processor, discussions, mock(), properties, mock(), projectAdmission, progress);
 
         assertThat(sync.syncMergeRequests(workspaceId, repository, null).status())
                 .isEqualTo(SyncResult.Status.COMPLETED);
@@ -589,7 +595,11 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
                 false,
                 "userNotesCount",
                 0);
-        var listing = Map.of("issues", Map.of("nodes", List.of(node), "pageInfo", end, "count", 1));
+        var listing = Map.of(
+                "id",
+                "gid://gitlab/Project/" + parent.requireRepository().getNativeId(),
+                "issues",
+                Map.of("nodes", List.of(node), "pageInfo", end, "count", 1));
         var empty = Map.of(
                 "issue",
                 Map.of("id", "gid://gitlab/Issue/1", "notes", Map.of("nodes", List.of(), "pageInfo", end, "count", 0)));
@@ -614,7 +624,8 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
                 issues);
         var processor = mock(GitLabIssueProcessor.class);
         when(processor.processFromSync(any(), any())).thenReturn(new GitLabItemWrite.Stored<>(parent));
-        var sync = new GitLabIssueSyncService(clients, responses, processor, notes, properties, projectAdmission);
+        var sync = new GitLabIssueSyncService(
+                clients, responses, processor, notes, properties, projectAdmission, progress);
 
         assertThat(sync.syncIssues(workspaceId, parent.requireRepository(), null)
                         .status())

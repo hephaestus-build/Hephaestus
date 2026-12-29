@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.milestone.dto.GitLabMilestoneDT
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -201,6 +202,8 @@ public class GitLabMilestoneSyncService {
             } while (true);
         } catch (ProviderReply.ThrottleException throttle) {
             rateLimitAborted = true;
+        } catch (SyncRunLostException lost) {
+            throw lost;
         } catch (Exception e) {
             log.error("Error during milestone sync: scopeId={}, projectPath={}", scopeId, safeProjectPath, e);
             errorAborted = true;
@@ -390,6 +393,8 @@ public class GitLabMilestoneSyncService {
             } while (true);
         } catch (ProviderReply.ThrottleException throttle) {
             rateLimitAborted = true;
+        } catch (SyncRunLostException lost) {
+            throw lost;
         } catch (Exception e) {
             log.error("Error during group milestone sync: scopeId={}, group={}", scopeId, safeGroupPath, e);
             errorAborted = true;
@@ -410,6 +415,8 @@ public class GitLabMilestoneSyncService {
                         if (saved != null) {
                             totalWritten++;
                         }
+                    } catch (SyncRunLostException lost) {
+                        throw lost;
                     } catch (Exception e) {
                         log.warn(
                                 "Failed to persist group milestone: iid={}, repo={}, error={}",

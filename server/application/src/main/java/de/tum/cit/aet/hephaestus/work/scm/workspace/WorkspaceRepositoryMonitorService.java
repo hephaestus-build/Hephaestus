@@ -42,7 +42,6 @@ import io.micrometer.common.util.StringUtils;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.Comparator;
-import java.util.EnumMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -82,7 +81,6 @@ public class WorkspaceRepositoryMonitorService {
     private final WorkspaceScopeFilter workspaceScopeFilter;
 
     private final InstallationRepositoryListing installationRepositories;
-    private final Map<IntegrationKind, WorkspaceDataSyncTrigger> dataSyncTriggers;
     private final ApplicationEventPublisher eventPublisher;
 
     private final ActiveConnections sources;
@@ -111,7 +109,6 @@ public class WorkspaceRepositoryMonitorService {
             ActiveGitLabStops stops,
             InstallationConnections installations,
             InstallationRepositoryListing installationRepositories,
-            List<WorkspaceDataSyncTrigger> dataSyncTriggerList,
             ApplicationEventPublisher eventPublisher,
             TransactionTemplate transactionTemplate,
             ManualRepositoryMonitorService manualAdds,
@@ -140,12 +137,6 @@ public class WorkspaceRepositoryMonitorService {
         this.readTransactionTemplate = new TransactionTemplate(
                 Objects.requireNonNull(transactionTemplate.getTransactionManager()), transactionTemplate);
         this.readTransactionTemplate.setReadOnly(true);
-
-        Map<IntegrationKind, WorkspaceDataSyncTrigger> triggerMap = new EnumMap<>(IntegrationKind.class);
-        for (WorkspaceDataSyncTrigger t : dataSyncTriggerList) {
-            triggerMap.put(t.kind(), t);
-        }
-        this.dataSyncTriggers = triggerMap;
     }
 
     public void addRepositoryToMonitor(String slug, String nameWithOwner)
@@ -573,15 +564,8 @@ public class WorkspaceRepositoryMonitorService {
         var source = sources.findActive(monitor.getWorkspaceId());
         if (workspaceScopeFilter.mayMonitor(
                 workspace.accountLogin(), source.map(ActiveConnection::kind).orElse(null), monitor)) {
-            source.ifPresent(connection -> {
-                var trigger = dataSyncTriggers.get(connection.kind());
-                if (trigger != null) {
-                    trigger.syncSingleSyncTarget(monitor.getId());
-                } else {
-                    eventPublisher.publishEvent(new SyncRuns.SourceAdded(
-                            monitor.getWorkspaceId(), connection.connectionId(), connection.kind()));
-                }
-            });
+            source.ifPresent(connection -> eventPublisher.publishEvent(
+                    new SyncRuns.SourceAdded(monitor.getWorkspaceId(), connection.connectionId(), connection.kind())));
         } else {
             log.debug(
                     "Persisted repository without sync: reason=filteredByScope, repoName={}",

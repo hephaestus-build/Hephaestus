@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.label.dto.GitLabLabelDTO;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -177,6 +178,8 @@ public class GitLabLabelSyncService {
             } while (true);
         } catch (ProviderReply.ThrottleException throttle) {
             rateLimitAborted = true;
+        } catch (SyncRunLostException lost) {
+            throw lost;
         } catch (Exception e) {
             log.error("Error during label sync: scopeId={}, projectPath={}", scopeId, safeProjectPath, e);
             errorAborted = true;

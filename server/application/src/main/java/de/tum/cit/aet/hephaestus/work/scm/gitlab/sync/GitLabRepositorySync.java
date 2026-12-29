@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.repository.GitLabProjectSyncSer
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.repository.collaborator.GitLabCollaboratorSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.subissue.GitLabSubIssueSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabReadProgress;
 import de.tum.cit.aet.hephaestus.work.spi.RecentSyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.ReaderListing;
 import de.tum.cit.aet.hephaestus.work.spi.SyncCursorKind;
@@ -36,6 +37,7 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncTarget;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncType;
 import de.tum.cit.aet.hephaestus.work.sync.RecentWindows;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -46,6 +48,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
@@ -79,6 +82,7 @@ public class GitLabRepositorySync {
     private final RepositorySources repositorySources;
     private final GitLabProjectSyncService projectSyncService;
     private final GitLabProjectAdmission admission;
+    private final GitLabReadProgress progress;
     private final @Nullable GitLabLabelSyncService labelSync;
     private final @Nullable GitLabMilestoneSyncService milestoneSync;
     private final @Nullable GitLabIssueSyncService issueSync;
@@ -98,6 +102,7 @@ public class GitLabRepositorySync {
             GitLabProjectSyncService projectSyncService,
             ActivityLedgerRepair activityLedgerRepair,
             GitLabProjectAdmission admission,
+            GitLabReadProgress progress,
             @Nullable GitLabLabelSyncService labelSync,
             @Nullable GitLabMilestoneSyncService milestoneSync,
             @Nullable GitLabIssueSyncService issueSync,
@@ -115,6 +120,7 @@ public class GitLabRepositorySync {
         this.projectSyncService = projectSyncService;
         this.activityLedgerRepair = activityLedgerRepair;
         this.admission = admission;
+        this.progress = progress;
         this.labelSync = labelSync;
         this.milestoneSync = milestoneSync;
         this.issueSync = issueSync;
@@ -137,12 +143,13 @@ public class GitLabRepositorySync {
      * and hand the current identity to the SPI, which re-keys the monitor and refreshes the consumer.
      * Best-effort: a per-target failure never aborts the sync.
      */
-    private void reconcileMonitorIdentities(SyncSession session) {
+    private void reconcileMonitorIdentities(SyncSession session, @Nullable Set<Long> waiting) {
         Long providerId = getGitLabProviderId(session.scopeId());
         if (providerId == null) {
             return;
         }
         for (SyncTarget target : session.syncTargets()) {
+            if (waiting != null && !waiting.contains(target.id())) continue;
             try {
                 Repository repo = repositoryRepository
                         .findByNativeIdAndProviderId(target.nativeId(), providerId)
@@ -151,6 +158,8 @@ public class GitLabRepositorySync {
                     syncTargetProvider.reconcileSyncTargetIdentity(
                             target.id(), repo.getNativeId(), repo.getNameWithOwner());
                 }
+            } catch (SyncRunLostException lost) {
+                throw lost;
             } catch (Exception e) {
                 log.debug(
                         "Skipped monitor identity reconcile: syncTargetId={}, error={}",
@@ -184,6 +193,8 @@ public class GitLabRepositorySync {
             log.info("GitLab group milestone sync: scopeId={}, written={}", session.scopeId(), result.count());
             GitLabSyncReports.warn(
                     handle, result.status(), SyncPhase.ISSUES, "Group milestone sync", session.accountLogin());
+        } catch (SyncRunLostException lost) {
+            throw lost;
         } catch (Exception e) {
             log.error("Failed GitLab group milestone sync: scopeId={}", session.scopeId(), e);
             GitLabSyncReports.warn(
@@ -195,33 +206,62 @@ public class GitLabRepositorySync {
         }
     }
 
+    private static final String PROJECT_NEEDS_DISCOVERY = "Project could not be read before discovery.";
+
+    private static void needsDiscovery(Map<Long, String> errors, long id, @Nullable SyncExecutionHandle handle) {
+        errors.put(id, PROJECT_NEEDS_DISCOVERY);
+        GitLabSyncReports.warn(
+                handle, SyncResult.Status.ABORTED_ERROR, SyncPhase.REPOSITORIES, "Project discovery", null);
+    }
+
+    private boolean current(GitLabProjectAdmission.ProjectRead read) throws InterruptedException {
+        if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
+        return admission.current(read);
+    }
+
     List<Repository> syncRepositories(
             SyncSession session,
-            @Nullable SyncExecutionHandle handle,
             GitLabSyncReports.Cancellation cancellation,
             Map<Long, String> resourceErrors,
             Map<Long, GitLabProjectAdmission.ProjectRead> reads,
-            SyncJobType type) {
+            SyncJobType type,
+            @Nullable Set<Long> waiting)
+            throws InterruptedException {
+        var handle = cancellation.handle();
         // Re-key any monitor whose name_with_owner went stale after an upstream rename/transfer BEFORE
         // the name-keyed join below, so a renamed project re-enters the sync set and its provider inbox filter is
         // rebuilt in the same cycle instead of silently dropping out. The domain Repository row was
         // already healed to the new path by the group-project sync (keyed on the stable native id).
-        reconcileMonitorIdentities(session);
+        reconcileMonitorIdentities(session, waiting);
 
         // Find all repositories monitored by this workspace (via RepositoryToMonitor join,
         // which correctly includes subgroup repos — not just top-level group repos)
         List<Repository> repos = repositoryRepository.findAllByWorkspaceMonitors(session.scopeId());
 
+        // Use current monitor identities after reconciliation so each phase can write
+        // its per-repo watermark via the SPI without reaching into workspace internals.
+        Map<String, SyncTarget> targetsByName = syncTargetProvider.getSyncTargetsForScope(session.scopeId()).stream()
+                .filter(target -> waiting == null || waiting.contains(target.id()))
+                .collect(Collectors.toMap(SyncTarget::repositoryNameWithOwner, target -> target, (a, b) -> a));
+        if (waiting != null) {
+            var withoutRepository = new HashSet<>(waiting);
+            repos = repos.stream()
+                    .filter(repo -> targetsByName.containsKey(repo.getNameWithOwner()))
+                    .toList();
+            for (var repo : repos) {
+                withoutRepository.remove(Objects.requireNonNull(targetsByName.get(repo.getNameWithOwner()))
+                        .id());
+            }
+            if (!cancellation.stopsHere()) {
+                withoutRepository.forEach(id -> needsDiscovery(resourceErrors, id, handle));
+            }
+        }
         if (repos.isEmpty()) {
             log.debug("No repositories to sync for GitLab workspace: scopeId={}", session.scopeId());
             return List.of();
         }
 
-        // Use current monitor identities after reconciliation so each phase can write
-        // its per-repo watermark via the SPI without reaching into workspace internals.
-        Map<String, Long> syncTargetIdsByNameWithOwner =
-                syncTargetProvider.getSyncTargetsForScope(session.scopeId()).stream()
-                        .collect(Collectors.toMap(SyncTarget::repositoryNameWithOwner, SyncTarget::id, (a, b) -> a));
+        Instant startedAt = handle == null ? null : handle.startedAt();
 
         List<Repository> availableRepos = new ArrayList<>();
         Map<Long, Long> availableTargetIds = new HashMap<>();
@@ -264,39 +304,43 @@ public class GitLabRepositorySync {
             // Look up the sync-target id from the session so each phase can write its
             // per-repo watermark via the SPI. Not all repositories have an entry in the
             // refreshed targets (edge case); without a monitor, do not fetch the row.
-            Long rtmId = syncTargetIdsByNameWithOwner.get(repo.getNameWithOwner());
-
-            if (rtmId == null) continue;
-            try {
-                graphQl.waitIfRateLimitLow(session.scopeId());
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                log.info("Rate limit wait interrupted, stopping repo sync: scopeId={}", session.scopeId());
-                GitLabSyncReports.warn(
-                        handle,
-                        SyncResult.Status.ABORTED_RATE_LIMIT,
-                        SyncPhase.REPOSITORIES,
-                        "Repository sync",
-                        repo.getNameWithOwner());
-                break;
-            }
+            SyncTarget target = targetsByName.get(repo.getNameWithOwner());
+            if (target == null) continue;
+            Long rtmId = target.id();
+            graphQl.waitIfRateLimitLow(session.scopeId());
             // After the wait, because the token can be renewed during it.
             var read = admission
                     .capture(session.scopeId(), repo, providers)
                     .filter(captured -> captured.monitorId() == rtmId)
                     .orElse(null);
-            if (read == null) continue;
+            if (read == null) {
+                if (waiting != null) needsDiscovery(resourceErrors, rtmId, handle);
+                continue;
+            }
             reads.put(repo.getId(), read);
+            // A previous holder of this job finished the repository. Its cross-project links may still be pending.
+            Instant fullRead = target.lastFullSyncAt();
+            if (startedAt != null && fullRead != null && !fullRead.isBefore(startedAt)) {
+                availableRepos.add(repo);
+                availableTargetIds.put(repo.getId(), rtmId);
+                reposProcessed++;
+                continue;
+            }
             var deferred = admission.write(
                     read, () -> syncTargetProvider.deferUnavailableRepository(session.scopeId(), rtmId));
-            if (deferred.isEmpty()) continue;
+            if (deferred.isEmpty()) {
+                if (waiting != null) needsDiscovery(resourceErrors, rtmId, handle);
+                continue;
+            }
             if (deferred.get()) {
-                GitLabSyncReports.warn(
-                        handle,
-                        SyncResult.Status.ABORTED_ERROR,
-                        SyncPhase.REPOSITORIES,
-                        "Repository sync",
-                        repo.getNameWithOwner());
+                if (waiting != null) needsDiscovery(resourceErrors, rtmId, handle);
+                else
+                    GitLabSyncReports.warn(
+                            handle,
+                            SyncResult.Status.ABORTED_ERROR,
+                            SyncPhase.REPOSITORIES,
+                            "Repository sync",
+                            repo.getNameWithOwner());
                 continue;
             }
 
@@ -312,7 +356,7 @@ public class GitLabRepositorySync {
             boolean unavailable = syncTargetProvider.isRepositoryUnavailable(session.scopeId(), rtmId);
             try {
                 var metadata = projectSyncService.fetchProjectById(session.scopeId(), repo.getNativeId());
-                if (!admission.current(read)) continue;
+                if (!current(read)) continue;
                 if (metadata.isEmpty()) {
                     admission.runWrite(read, () -> syncTargetProvider.recordRepositoryLoss(metadataRead));
                     if (unavailable) projectSyncService.recheckPublicAccess(read, metadataRead);
@@ -330,7 +374,7 @@ public class GitLabRepositorySync {
                                 .persistProject(
                                         metadata.get(), read.connection().providerId(), metadataRead)
                                 .orElse(null));
-                if (!admission.current(read)) continue;
+                if (!current(read)) continue;
                 if (refreshed.isEmpty()) {
                     syncTargetProvider.retryUnavailableRepository(session.scopeId(), rtmId);
                     resourceErrors.put(rtmId, "Repository metadata sync failed");
@@ -356,8 +400,10 @@ public class GitLabRepositorySync {
                 availableTargetIds.put(repo.getId(), rtmId);
             } catch (StaleRepositoryMetadataException e) {
                 continue;
+            } catch (SyncRunLostException lost) {
+                throw lost;
             } catch (Exception e) {
-                if (!admission.current(read)) continue;
+                if (!current(read)) continue;
                 if (e instanceof RepositoryNotFoundOnGitProviderException) {
                     admission.runWrite(read, () -> syncTargetProvider.recordRepositoryLoss(metadataRead));
                     if (unavailable) projectSyncService.recheckPublicAccess(read, metadataRead);
@@ -381,6 +427,9 @@ public class GitLabRepositorySync {
                 continue;
             }
 
+            // Job starts and the proof use the database clock. A fast server must not mark the next job as read.
+            Instant passStart = metadataRead.requestedAt();
+
             String error = null;
             boolean issuesDone = false;
             boolean mrsDone = false;
@@ -389,7 +438,7 @@ public class GitLabRepositorySync {
             if (labelSync != null) {
                 try {
                     SyncResult r = labelSync.syncLabelsForRepository(session.scopeId(), repo, read);
-                    if (!admission.current(read)) continue;
+                    if (!current(read)) continue;
                     totalLabels += r.count();
                     if (r.status() != SyncResult.Status.COMPLETED) {
                         if (error == null) {
@@ -400,11 +449,12 @@ public class GitLabRepositorySync {
                     }
                     if (rtmId != null && r.isCompleted()) {
                         admission.runWrite(
-                                read,
-                                () -> syncTargetProvider.updateSyncTimestamp(rtmId, SyncType.LABELS, Instant.now()));
+                                read, () -> syncTargetProvider.updateSyncTimestamp(rtmId, SyncType.LABELS, passStart));
                     }
+                } catch (SyncRunLostException lost) {
+                    throw lost;
                 } catch (Exception e) {
-                    if (!admission.current(read)) continue;
+                    if (!current(read)) continue;
                     if (error == null) {
                         error = "Label sync failed (" + e.getClass().getSimpleName() + ")";
                     }
@@ -427,7 +477,7 @@ public class GitLabRepositorySync {
                 try {
                     var listing = admission.renewed(read);
                     SyncResult r = milestoneSync.syncMilestonesForRepository(session.scopeId(), repo, listing);
-                    if (!admission.current(read)) continue;
+                    if (!current(read)) continue;
                     totalMilestones += r.count();
                     if (r.status() != SyncResult.Status.COMPLETED) {
                         if (error == null) {
@@ -439,11 +489,12 @@ public class GitLabRepositorySync {
                     if (rtmId != null && r.isCompleted()) {
                         admission.runWrite(
                                 listing,
-                                () -> syncTargetProvider.updateSyncTimestamp(
-                                        rtmId, SyncType.MILESTONES, Instant.now()));
+                                () -> syncTargetProvider.updateSyncTimestamp(rtmId, SyncType.MILESTONES, passStart));
                     }
+                } catch (SyncRunLostException lost) {
+                    throw lost;
                 } catch (Exception e) {
-                    if (!admission.current(read)) continue;
+                    if (!current(read)) continue;
                     if (error == null) {
                         error = "Milestone sync failed (" + e.getClass().getSimpleName() + ")";
                     }
@@ -470,7 +521,6 @@ public class GitLabRepositorySync {
                     recent == null ? null : recent.lastIssuesSyncedAt(), repo.getLastSyncAt());
             OffsetDateTime mrsAfter = GitLabWatermarks.updatedAfter(
                     recent == null ? null : recent.lastPullRequestsSyncedAt(), repo.getLastSyncAt());
-            Instant passStart = Instant.now();
             Instant issueMark = null;
             Instant mrMark = null;
 
@@ -478,10 +528,10 @@ public class GitLabRepositorySync {
             if (issueSync != null) {
                 try {
                     var listing = admission.renewed(read);
-                    RecentSyncResult issuePass = issueSync.syncIssues(
-                            session.scopeId(), repo, issuesAfter, RecentWindows.resumeCursor(issueWindow), listing);
+                    RecentSyncResult issuePass =
+                            issueSync.syncIssues(session.scopeId(), repo, issuesAfter, issueWindow, listing);
                     SyncResult r = issuePass.result();
-                    if (!admission.current(read)) continue;
+                    if (!current(read)) continue;
                     totalIssues += r.count();
                     if (error == null && r.status() != SyncResult.Status.COMPLETED) {
                         error = RecentWindows.describe("Issue sync", issuePass);
@@ -493,7 +543,12 @@ public class GitLabRepositorySync {
                                             syncTargetProvider,
                                             rtmId,
                                             SyncCursorKind.ISSUE,
-                                            issueWindow,
+                                            issueWindow != null
+                                                    ? issueWindow
+                                                    : syncTargetProvider
+                                                            .findSyncTargetById(rtmId)
+                                                            .map(SyncTarget::issueRecentWindow)
+                                                            .orElse(null),
                                             passStart,
                                             issuePass))
                             .orElse(null);
@@ -502,8 +557,10 @@ public class GitLabRepositorySync {
                         GitLabSyncReports.warn(
                                 handle, r.status(), SyncPhase.ISSUES, "Issue sync", repo.getNameWithOwner());
                     }
+                } catch (SyncRunLostException lost) {
+                    throw lost;
                 } catch (Exception e) {
-                    if (!admission.current(read)) continue;
+                    if (!current(read)) continue;
                     if (error == null) {
                         error = "Issue sync failed (" + e.getClass().getSimpleName() + ")";
                     }
@@ -521,10 +578,10 @@ public class GitLabRepositorySync {
             if (mrSync != null) {
                 try {
                     var listing = admission.renewed(read);
-                    RecentSyncResult mrPass = mrSync.syncMergeRequests(
-                            session.scopeId(), repo, mrsAfter, RecentWindows.resumeCursor(mrWindow), listing);
+                    RecentSyncResult mrPass =
+                            mrSync.syncMergeRequests(session.scopeId(), repo, mrsAfter, mrWindow, listing);
                     SyncResult r = mrPass.result();
-                    if (!admission.current(read)) continue;
+                    if (!current(read)) continue;
                     totalMRs += r.count();
                     if (error == null && r.status() != SyncResult.Status.COMPLETED) {
                         error = RecentWindows.describe("Merge request sync", mrPass);
@@ -536,7 +593,12 @@ public class GitLabRepositorySync {
                                             syncTargetProvider,
                                             rtmId,
                                             SyncCursorKind.PULL_REQUEST,
-                                            mrWindow,
+                                            mrWindow != null
+                                                    ? mrWindow
+                                                    : syncTargetProvider
+                                                            .findSyncTargetById(rtmId)
+                                                            .map(SyncTarget::pullRequestRecentWindow)
+                                                            .orElse(null),
                                             passStart,
                                             mrPass))
                             .orElse(null);
@@ -549,8 +611,10 @@ public class GitLabRepositorySync {
                                 "Merge request sync",
                                 repo.getNameWithOwner());
                     }
+                } catch (SyncRunLostException lost) {
+                    throw lost;
                 } catch (Exception e) {
-                    if (!admission.current(read)) continue;
+                    if (!current(read)) continue;
                     if (error == null) {
                         error = "Merge request sync failed (" + e.getClass().getSimpleName() + ")";
                     }
@@ -569,7 +633,7 @@ public class GitLabRepositorySync {
                 try {
                     var listing = admission.renewed(read);
                     SyncResult r = collaboratorSync.syncCollaboratorsForRepository(session.scopeId(), repo, listing);
-                    if (!admission.current(read)) continue;
+                    if (!current(read)) continue;
                     totalCollaborators += r.count();
                     if (r.status() != SyncResult.Status.COMPLETED) {
                         if (error == null) {
@@ -585,11 +649,12 @@ public class GitLabRepositorySync {
                     if (rtmId != null && r.isCompleted()) {
                         admission.runWrite(
                                 listing,
-                                () -> syncTargetProvider.updateSyncTimestamp(
-                                        rtmId, SyncType.COLLABORATORS, Instant.now()));
+                                () -> syncTargetProvider.updateSyncTimestamp(rtmId, SyncType.COLLABORATORS, passStart));
                     }
+                } catch (SyncRunLostException lost) {
+                    throw lost;
                 } catch (Exception e) {
-                    if (!admission.current(read)) continue;
+                    if (!current(read)) continue;
                     if (error == null) {
                         error = "Collaborator sync failed (" + e.getClass().getSimpleName() + ")";
                     }
@@ -610,7 +675,7 @@ public class GitLabRepositorySync {
             // After the collaborators: a removal in the mirror moves every monitor's proof generation on.
             if (repo.isPrivateOnProvider()) {
                 listReaders(session.scopeId(), rtmId, repo, read);
-                if (!admission.current(read)) continue;
+                if (!current(read)) continue;
             }
 
             // Commits — the JGit backfill provides diff stats and file changes; the REST sync
@@ -618,7 +683,7 @@ public class GitLabRepositorySync {
             if (commitBackfill != null) {
                 try {
                     SyncResult r = commitBackfill.backfillCommits(session.scopeId(), repo, admission.renewed(read));
-                    if (!admission.current(read)) continue;
+                    if (!current(read)) continue;
                     totalCommits += r.count();
                     if (r.status() != SyncResult.Status.COMPLETED) {
                         if (error == null) {
@@ -628,7 +693,7 @@ public class GitLabRepositorySync {
                                 handle, r.status(), SyncPhase.REPOSITORIES, "Commit backfill", repo.getNameWithOwner());
                     }
                 } catch (RepositoryFetchException e) {
-                    if (!admission.current(read)) continue;
+                    if (!current(read)) continue;
                     // First, because no later sync gets past a missing access.
                     if (error == null || GitFetchError.needsAttention(e)) {
                         error = GitFetchError.text(
@@ -641,8 +706,10 @@ public class GitLabRepositorySync {
                             SyncPhase.REPOSITORIES,
                             "Commit backfill",
                             repo.getNameWithOwner());
+                } catch (SyncRunLostException lost) {
+                    throw lost;
                 } catch (Exception e) {
-                    if (!admission.current(read)) continue;
+                    if (!current(read)) continue;
                     if (error == null) {
                         error = "Commit backfill sync failed (" + e.getClass().getSimpleName() + ")";
                     }
@@ -661,7 +728,7 @@ public class GitLabRepositorySync {
             } else if (commitSync != null) {
                 try {
                     SyncResult r = commitSync.syncCommitsForRepository(session.scopeId(), repo, updatedAfter, read);
-                    if (!admission.current(read)) continue;
+                    if (!current(read)) continue;
                     totalCommits += r.count();
                     if (r.status() != SyncResult.Status.COMPLETED) {
                         if (error == null) {
@@ -670,8 +737,10 @@ public class GitLabRepositorySync {
                         GitLabSyncReports.warn(
                                 handle, r.status(), SyncPhase.REPOSITORIES, "Commit sync", repo.getNameWithOwner());
                     }
+                } catch (SyncRunLostException lost) {
+                    throw lost;
                 } catch (Exception e) {
-                    if (!admission.current(read)) continue;
+                    if (!current(read)) continue;
                     if (error == null) {
                         error = "Commit sync failed (" + e.getClass().getSimpleName() + ")";
                     }
@@ -737,7 +806,7 @@ public class GitLabRepositorySync {
             linkPassDone = true;
             for (Repository repo : availableRepos) {
                 var read = reads.get(repo.getId());
-                if (read == null || !admission.current(read)) continue;
+                if (read == null || !current(read)) continue;
                 // An INITIAL sync links every merge request. A commit stored after its merge request was last read
                 // gets its link from this full sweep. Other runs read merge requests updated since the watermark. Then
                 // they read those whose commits still need an author.
@@ -754,7 +823,7 @@ public class GitLabRepositorySync {
                         result = SyncResult.merge(
                                 result,
                                 commitMrLinker.linkUnlinkedAuthors(session.scopeId(), repo, repoUpdatedAfter, read));
-                    if (!admission.current(read)) continue;
+                    if (!current(read)) continue;
                     if (result.status() != SyncResult.Status.COMPLETED) {
                         GitLabSyncReports.warn(
                                 handle,
@@ -771,8 +840,10 @@ public class GitLabRepositorySync {
                                         ? null
                                         : "Commit linking: " + result.status());
                     }
+                } catch (SyncRunLostException lost) {
+                    throw lost;
                 } catch (Exception e) {
-                    if (!admission.current(read)) continue;
+                    if (!current(read)) continue;
                     unlinked.add(repo.getId());
                     Long targetId = availableTargetIds.get(repo.getId());
                     if (targetId != null) {
@@ -804,13 +875,15 @@ public class GitLabRepositorySync {
 
         for (Repository repo : availableRepos) {
             var read = reads.get(repo.getId());
-            if (read == null || !admission.current(read)) continue;
+            if (read == null || !current(read)) continue;
             try {
                 admission.runWrite(
                         admission.renewed(read),
                         () -> activityLedgerRepair.reconcileRepository(session.scopeId(), repo.getId()));
+            } catch (SyncRunLostException lost) {
+                throw lost;
             } catch (RuntimeException e) {
-                if (!admission.current(read)) continue;
+                if (!current(read)) continue;
                 log.warn(
                         "Activity ledger repair failed: workspaceId={}, repositoryId={}",
                         session.scopeId(),
@@ -836,6 +909,14 @@ public class GitLabRepositorySync {
                 totalMRs,
                 totalCollaborators,
                 totalCommits);
+        if (handle != null) {
+            long waitingCount = progress.waitingItems(session.scopeId());
+            if (waitingCount > 0) {
+                handle.reportWarnings(SyncProgress.of(
+                        SyncPhase.REPOSITORIES,
+                        "GitLab items that the next sync must read again: " + waitingCount + "."));
+            }
+        }
         return availableRepos;
     }
 
@@ -844,8 +925,8 @@ public class GitLabRepositorySync {
      * proof that stands: that proof ages out unless a later sync renews it. A refusal ends it at once. The rest of
      * the project's sync goes on.
      */
-    private void listReaders(
-            Long scopeId, Long monitorId, Repository project, GitLabProjectAdmission.ProjectRead start) {
+    private void listReaders(Long scopeId, Long monitorId, Repository project, GitLabProjectAdmission.ProjectRead start)
+            throws InterruptedException {
         if (collaboratorSync == null) return;
         try {
             var read = admission.renewed(start);
@@ -863,8 +944,8 @@ public class GitLabRepositorySync {
                 return;
             }
             admission.runWrite(read, () -> syncTargetProvider.recordRepositoryReaders(readersRead, listing));
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
+        } catch (InterruptedException | SyncRunLostException stop) {
+            throw stop;
         } catch (Exception e) {
             log.warn("Failed reader listing: scopeId={}, repo={}", scopeId, project.getNameWithOwner(), e);
         }
@@ -875,7 +956,8 @@ public class GitLabRepositorySync {
             @Nullable SyncExecutionHandle handle,
             Map<Long, String> resourceErrors,
             List<Repository> repos,
-            Map<Long, GitLabProjectAdmission.ProjectRead> reads) {
+            Map<Long, GitLabProjectAdmission.ProjectRead> reads)
+            throws InterruptedException {
         if (subIssueSync == null && issueDependencySync == null) return;
 
         int totalSubIssues = 0, totalDeps = 0;
@@ -885,7 +967,7 @@ public class GitLabRepositorySync {
 
         for (Repository repo : repos) {
             var read = reads.get(repo.getId());
-            if (read == null || !admission.current(read)) continue;
+            if (read == null || !current(read)) continue;
             Long syncTargetId = syncTargetIdsByName.get(repo.getNameWithOwner());
             if (syncTargetId != null && syncTargetProvider.isRepositoryUnavailable(session.scopeId(), syncTargetId)) {
                 continue;
@@ -897,7 +979,7 @@ public class GitLabRepositorySync {
                 try {
                     SyncResult r =
                             subIssueSync.syncSubIssuesForRepository(session.scopeId(), repo, admission.renewed(read));
-                    if (!admission.current(read)) continue;
+                    if (!current(read)) continue;
                     totalSubIssues += r.count();
                     if (r.status() != SyncResult.Status.COMPLETED) {
                         if (syncTargetId != null) {
@@ -906,8 +988,10 @@ public class GitLabRepositorySync {
                         GitLabSyncReports.warn(
                                 handle, r.status(), SyncPhase.ISSUES, "Sub-issue sync", repo.getNameWithOwner());
                     }
+                } catch (SyncRunLostException lost) {
+                    throw lost;
                 } catch (Exception e) {
-                    if (!admission.current(read)) continue;
+                    if (!current(read)) continue;
                     if (syncTargetId != null) {
                         resourceErrors.putIfAbsent(
                                 syncTargetId,
@@ -929,7 +1013,7 @@ public class GitLabRepositorySync {
             if (issueDependencySync != null) {
                 try {
                     SyncResult r = issueDependencySync.syncDependenciesForRepository(session.scopeId(), repo, read);
-                    if (!admission.current(read)) continue;
+                    if (!current(read)) continue;
                     totalDeps += r.count();
                     if (r.status() != SyncResult.Status.COMPLETED) {
                         if (syncTargetId != null) {
@@ -938,8 +1022,10 @@ public class GitLabRepositorySync {
                         GitLabSyncReports.warn(
                                 handle, r.status(), SyncPhase.ISSUES, "Issue dependency sync", repo.getNameWithOwner());
                     }
+                } catch (SyncRunLostException lost) {
+                    throw lost;
                 } catch (Exception e) {
-                    if (!admission.current(read)) continue;
+                    if (!current(read)) continue;
                     if (syncTargetId != null) {
                         resourceErrors.putIfAbsent(
                                 syncTargetId,

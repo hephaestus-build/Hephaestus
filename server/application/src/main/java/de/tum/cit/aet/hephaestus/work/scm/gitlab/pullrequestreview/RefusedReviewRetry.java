@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreview;
 
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import java.io.Serial;
 import java.sql.SQLException;
 import java.util.function.Supplier;
@@ -30,7 +31,7 @@ public final class RefusedReviewRetry {
         }
         try {
             return write.get();
-        } catch (ConcurrencyFailureException conflict) {
+        } catch (SyncRunLostException | ConcurrencyFailureException conflict) {
             throw conflict;
         } catch (RuntimeException failure) {
             throw new Failed(failure);

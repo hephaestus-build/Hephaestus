@@ -79,7 +79,6 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         syncProps = new SyncSchedulerProperties(
-                true,
                 7,
                 "0 0 3 * * *",
                 15,
@@ -166,7 +165,6 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
             when(sources.findActive(WORKSPACE_ID)).thenReturn(Optional.empty());
             GitLabConnectionSyncStateProvider brokenCron = provider(
                     new SyncSchedulerProperties(
-                            true,
                             7,
                             "not a cron",
                             15,
@@ -260,8 +258,7 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
 
         private GitLabConnectionSyncStateProvider backfillEnabledProvider() {
             return provider(
-                    new SyncSchedulerProperties(
-                            true, 7, "0 0 3 * * *", 15, new BackfillProperties(true, 50, 100, 60), null),
+                    new SyncSchedulerProperties(7, "0 0 3 * * *", 15, new BackfillProperties(true, 50, 100, 60), null),
                     NOON);
         }
 

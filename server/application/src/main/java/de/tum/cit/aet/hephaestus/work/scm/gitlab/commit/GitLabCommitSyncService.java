@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -152,6 +153,8 @@ public class GitLabCommitSyncService {
                     page,
                     e);
             aborted = SyncResult.Status.ABORTED_ERROR;
+        } catch (SyncRunLostException lost) {
+            throw lost;
         } catch (Exception e) {
             log.warn("Commit sync failed: project={}, page={}", safeProjectPath, page, e);
             aborted = SyncResult.Status.ABORTED_ERROR;
