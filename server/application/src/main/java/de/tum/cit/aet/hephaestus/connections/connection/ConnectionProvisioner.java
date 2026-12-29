@@ -129,12 +129,10 @@ public class ConnectionProvisioner implements ConnectionProvisioning {
                 .filter(c -> Objects.equals(
                         c.getOrigin(), config.sourceOrigin(config.kind()).orElse(null)))
                 .orElseThrow();
-        connectionRepository
-                .findAndLockLifecycleConnection(connection.getId(), workspaceId)
-                .orElseThrow();
+        long connectionId = connectionRepository.acquireLifecycleLock(connection.getId(), workspaceId);
         AccountType type = account.type() == InstalledAccount.Type.ORGANIZATION ? AccountType.ORG : AccountType.USER;
         connection.confirmRoot(new Connection.Root(account.id(), type, account.login(), account.managementUrl()));
-        if (created && type == AccountType.ORG) roots.designateRoster(workspaceId, connection.getId());
+        if (created && type == AccountType.ORG) roots.designateRoster(workspaceId, connectionId);
     }
 
     /** Makes the record of {@link ErasedNamespaces}, which only a server has, so it is written here again. */
