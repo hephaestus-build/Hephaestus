@@ -25,14 +25,13 @@ import {
 const DAY = 86_400_000;
 
 /** The file of a practice on a board. */
-const practiceFile = (contract: string) => `---
+const practiceFile = `---
 format: hephaestus.practice/1
 name: Draft
 kind: design.board
 reviewOn: { events: [] }
 about: null
 reads:
-  contract: ${contract}
   sources: [{ source: design.work.elements, need: REQUIRED }]
 reviewedBy: { by: HEPHAESTUS }
 ---
@@ -193,7 +192,7 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 	const drafted = async (slug: string) => {
 		const [saved] = asArray(
 			await owner.json("PUT", `${place}/practice-drafts/${slug}`, {
-				files: { "practice.md": practiceFile(ids.contract) },
+				files: { "practice.md": practiceFile },
 			}),
 			"drafts",
 		);
@@ -223,7 +222,6 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 		boardReview: board.review,
 		boardVersion: board.version,
 		connection: workspace.connectionId,
-		contract: ids.contract,
 		draft,
 		draftVersion,
 		entry: ids.entryId,
