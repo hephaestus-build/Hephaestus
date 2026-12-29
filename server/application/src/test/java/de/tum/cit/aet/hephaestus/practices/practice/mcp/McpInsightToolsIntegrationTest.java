@@ -1,12 +1,15 @@
 package de.tum.cit.aet.hephaestus.practices.practice.mcp;
 
+import static de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures.WITH_CURRENT_ACCESS;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.mcp.McpAuthorizationFlow;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
+import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepFixtures;
@@ -38,6 +41,9 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
     private static final String TIMING = "get_review_timing";
     private static final String HEALTH = "get_review_health";
     private static final String STEPS = "list_review_steps";
+    private static final String LIST = "list_reviews";
+    private static final String RESULT = "get_review_result";
+    private static final String FEEDBACK = "get_review_feedback";
     private static final String STEP = "get_review_step";
 
     @Autowired
@@ -186,10 +192,203 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
         }
     }
 
+    private Scenario readableWork() {
+        var scenario = pulls.of(local);
+        jdbc.sql(
+                        "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "
+                                + WITH_CURRENT_ACCESS + " WHERE workspace_id=:ws")
+                .param("ws", scenario.workspace().getId())
+                .update();
+        return scenario;
+    }
+
+    private UUID feedback(Result finding, String destination, boolean open, String words) {
+        UUID id = UUID.randomUUID();
+        jdbc.sql("""
+            INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,created_at,delivered_at)
+            SELECT :id,workspace_id,review_id,item_id,item_kind,person_account_id,:destination,'DELIVERED',:words,recorded_at,recorded_at
+              FROM result WHERE workspace_id=:ws AND id=:result
+            """)
+                .param("id", id)
+                .param("destination", destination)
+                .param(
+                        "words",
+                        destination.equals("CONVERSATION")
+                                ? "PRIVATE_CONVERSATION"
+                                : "The changed branch needs a guard.")
+                .param("ws", finding.getWorkspaceId())
+                .param("result", finding.getId())
+                .update();
+        jdbc.sql("""
+            INSERT INTO text_source(id,workspace_id,feedback_id,result_id,problem_id,person_account_id,ordinal)
+            SELECT gen_random_uuid(),workspace_id,:feedback,result_id,id,:person,0 FROM problem
+            WHERE workspace_id=:ws AND result_id=:result
+            """)
+                .param("ws", finding.getWorkspaceId())
+                .param("feedback", id)
+                .param("person", finding.getDeveloperId())
+                .param("result", finding.getId())
+                .update();
+        answer(finding.getWorkspaceId(), id, open, words, now);
+        return id;
+    }
+
+    private void answer(long ws, UUID feedback, boolean open, String words, Instant at) {
+        jdbc.sql("""
+            INSERT INTO feedback_response(id,workspace_id,feedback_id,resolution,usefulness,comment,admins_may_read,created_at)
+            VALUES(gen_random_uuid(),:ws,:feedback,'DISAGREE','UNHELPFUL',:words,:open,:at)
+            """)
+                .param("ws", ws)
+                .param("feedback", feedback)
+                .param("words", words)
+                .param("open", open)
+                .param("at", Timestamp.from(at))
+                .update();
+    }
+
+    @Test
+    void shouldFollowADisagreementToTheProblemQuoteAndDecisionAndLoseAccessWithTheRepository() {
+        var work = readableWork();
+        var finding = data.operationalResult(work, ResultOutcome.NOT_MET, now);
+        long ws = finding.getWorkspaceId();
+        var job = data.job(finding);
+        ReviewStepFixtures.copied(ws, job, "[]", "[]");
+        var decision =
+                ReviewStepFixtures.store(ws, job, "judge", ReviewStepStatus.SUCCEEDED, "{\"output\":\"NOT_MET\"}");
+        ReviewStepFixtures.store(ws, job, "later", ReviewStepStatus.SUCCEEDED, "{\"output\":\"unrelated\"}");
+        jdbc.sql("""
+            UPDATE review_item SET job_id=:job, detail=detail || '{"stepPath":"judge"}'::jsonb
+            WHERE workspace_id=:ws AND review_id=:review AND result_id=:result
+            """)
+                .param("job", job)
+                .param("ws", ws)
+                .param("review", finding.getReviewId())
+                .param("result", finding.getId())
+                .update();
+        var shared = feedback(finding, "ON_WORK", true, "This branch already handles the change.");
+        var hidden = feedback(finding, "CONVERSATION", true, "PRIVATE_CONVERSATION");
+        String filter = "\"signal\":\"DISAGREE\",\"practiceSlug\":\"%s\""
+                .formatted(work.practice().getSlug());
+        var matches = result(LIST, "{" + filter + "}");
+        var counts = result(LIST, "{" + filter + ",\"daily\":true}");
+        assertThat(matches.path("reviews").size()).isOne();
+        assertThat(counts.path("days").path(0).path("feedback").asLong()).isOne();
+        var row = matches.path("reviews").path(0);
+        assertThat(row.path("feedbackId").asString()).isEqualTo(shared.toString());
+        String piece =
+                "{\"feedbackId\":\"%s\"}".formatted(row.path("feedbackId").asString());
+        var feedback = result(FEEDBACK, piece);
+        assertThat(feedback.path("response").path("comment").asString())
+                .isEqualTo("This branch already handles the change.");
+        var link = feedback.path("basis").path(0);
+        String details = "{\"resultId\":\"%s\"}".formatted(link.path("resultId").asString());
+        var detail = result(RESULT, details);
+        var problem = detail.path("problems").path(0);
+        assertThat(problem.path("id")).isEqualTo(link.path("problemId"));
+        assertThat(problem.path("citations").path(0).path("quote").asString()).isEqualTo("changed();");
+        assertThat(detail.path("callId").asString()).isEqualTo(decision.toString());
+        String step = "{\"reviewId\":\"%s\",\"stepId\":\"%s\"}"
+                .formatted(
+                        detail.path("reviewId").asString(),
+                        detail.path("callId").asString());
+        var call = result(STEP, step);
+        assertThat(call.path("output").asString()).isEqualTo("NOT_MET");
+        assertThat(List.of(matches, counts, feedback, detail, call).toString())
+                .doesNotContain("PRIVATE_CONVERSATION", hidden.toString());
+        assertRefused(FEEDBACK, "{\"feedbackId\":\"%s\"}".formatted(hidden));
+
+        jdbc.sql(
+                        "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=NULL,public_observation_at=NULL WHERE workspace_id=:ws")
+                .param("ws", ws)
+                .update();
+        assertRefused(FEEDBACK, piece);
+        assertRefused(RESULT, details);
+        assertRefused(STEP, step);
+        assertThat(result(LIST, "{" + filter + "}").path("reviews").isEmpty()).isTrue();
+        assertThat(result(LIST, "{" + filter + ",\"daily\":true}").path("days").isEmpty())
+                .isTrue();
+    }
+
+    @Test
+    void shouldKeepClosedAndForeignAnswersOutOfDetailsListsAndCounts() {
+        var finding = data.operationalResult(readableWork(), ResultOutcome.NOT_MET, now);
+        var closed = feedback(finding, "PRACTICE_PAGE", false, "OLDER");
+        answer(finding.getWorkspaceId(), closed, false, "CLOSED_EDIT", now.plusSeconds(1));
+        var cleared = feedback(finding, "ON_WORK", true, "CLEARED");
+        jdbc.sql("""
+                INSERT INTO feedback_response(id,workspace_id,feedback_id,admins_may_read,created_at)
+                VALUES(gen_random_uuid(),:ws,:feedback,true,:at)
+                """)
+                .param("ws", finding.getWorkspaceId())
+                .param("feedback", cleared)
+                .param("at", Timestamp.from(now.plusSeconds(1)))
+                .update();
+        var foreign = data.operationalResult(data.inAnotherWorkspace(local), ResultOutcome.NOT_MET, now);
+        var other = feedback(foreign, "ON_WORK", true, "FOREIGN");
+        assertRefused(RESULT, "{\"resultId\":\"%s\"}".formatted(foreign.getId()));
+        assertRefused(FEEDBACK, "{\"feedbackId\":\"%s\"}".formatted(other));
+        var detail = result(FEEDBACK, "{\"feedbackId\":\"%s\"}".formatted(closed));
+        assertThat(detail.path("response").isNull()).isTrue();
+        assertThat(detail.toString()).doesNotContain("CLOSED_EDIT", "OLDER");
+        for (String signal : List.of("UNHELPFUL", "ANSWERED", "DISAGREE")) {
+            assertThat(result(LIST, "{\"signal\":\"%s\"}".formatted(signal))
+                            .path("reviews")
+                            .isEmpty())
+                    .isTrue();
+            assertThat(result(LIST, "{\"daily\":true,\"signal\":\"%s\"}".formatted(signal))
+                            .path("days")
+                            .isEmpty())
+                    .isTrue();
+        }
+        assertRefused(LIST, "{\"daily\":true,\"personId\":\"1\"}");
+    }
+
+    @Test
+    void shouldMatchTheRequestedPracticeEvenWhenItProducedNoResult() {
+        var work = readableWork();
+        var finding = data.operationalResult(work, ResultOutcome.NOT_MET, now);
+        data.mark(finding, ResultMarkKind.INCORRECT, McpAuthorizationFlow.accountId(signedInCookie));
+        data.withheldAtCreation(work, finding);
+        var attempts = result(LIST, "{\"signal\":\"ATTEMPT\",\"daily\":true}")
+                .path("days")
+                .path(0);
+        assertThat(attempts.path("reviews").asLong()).isOne();
+        assertThat(attempts.path("attempts").asLong()).isEqualTo(2);
+        assertThat(attempts.path("results").asLong()).isOne();
+        var held = result(LIST, "{\"signal\":\"NO_RESULT\"}").path("reviews").path(0);
+        assertThat(held.path("itemState").asString()).isEqualTo("WITHHELD");
+        String slug = held.path("practiceSlug").asString();
+        assertThat(result(LIST, "{\"signal\":\"NO_RESULT\",\"practiceSlug\":\"%s\"}".formatted(slug))
+                        .path("reviews")
+                        .size())
+                .isOne();
+        assertThat(result(LIST, "{\"signal\":\"INCORRECT\",\"practiceSlug\":\"%s\"}".formatted(slug))
+                        .path("reviews")
+                        .isEmpty())
+                .isTrue();
+        var marked = result(LIST, "{\"signal\":\"INCORRECT\"}").path("reviews").path(0);
+        assertThat(marked.path("resultId").asString()).isEqualTo(finding.getId().toString());
+        String version = marked.path("practiceVersionId").asString();
+        String selected = "\"practiceVersionId\":\"%s\",\"signal\":\"NOT_MET\"".formatted(version);
+        assertThat(result(LIST, "{%s,\"daily\":true,\"from\":\"%s\"}".formatted(selected, now))
+                        .path("days")
+                        .path(0)
+                        .path("results")
+                        .asLong())
+                .isOne();
+        assertThat(result(LIST, "{%s,\"to\":\"%s\"}".formatted(selected, now))
+                        .path("reviews")
+                        .isEmpty())
+                .isTrue();
+        assertThat(result(RESULT, "{\"resultId\":\"%s\"}".formatted(finding.getId()))
+                        .has("callId"))
+                .isFalse();
+    }
+
     @Test
     void shouldGiveTheStepsOfAReviewAndWhatOneStepGaveBack() {
         String words = "SENTINEL_WORDS_OF_THE_WORK";
-        var review = data.operationalResult(pulls.of(local), ResultOutcome.MET, now);
+        var review = data.operationalResult(readableWork(), ResultOutcome.MET, now);
         long workspace = Objects.requireNonNull(local.workspace().getId());
         var job = data.job(review);
         ReviewStepFixtures.copied(workspace, job, "[]", "[]");
@@ -297,8 +496,14 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
         membership.setRole(Membership.WorkspaceRole.MEMBER);
         memberships.save(membership);
 
-        for (String tool : List.of(QUEUE, TIMING, HEALTH)) {
-            var refused = response(call(tool, "{}")).path("result");
+        for (String tool : List.of(QUEUE, TIMING, HEALTH, RESULT, FEEDBACK, LIST)) {
+            String args = switch (tool) {
+                case RESULT -> "{\"resultId\":\"%s\"}".formatted(UUID.randomUUID());
+                case FEEDBACK -> "{\"feedbackId\":\"%s\"}".formatted(UUID.randomUUID());
+                case LIST -> "{\"signal\":\"DISAGREE\"}";
+                default -> "{}";
+            };
+            var refused = response(call(tool, args)).path("result");
             assertThat(refused.path("isError").asBoolean()).as(tool).isTrue();
             assertThat(refused.path("content").path(0).path("text").asString())
                     .isEqualTo("Your role in this workspace does not allow this tool. Only a workspace admin or owner"

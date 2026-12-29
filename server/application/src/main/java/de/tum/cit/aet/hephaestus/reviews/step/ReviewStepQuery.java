@@ -52,6 +52,12 @@ public class ReviewStepQuery {
     private final PracticeVersions practices;
     private final JsonMapper json;
 
+    /** The deciding call of a staff-readable result, if admission recorded its path. */
+    public Optional<UUID> decision(long workspaceId, UUID resultId) {
+        owners.ofWorkspaceJob(workspaceId);
+        return steps.decision(workspaceId, resultId);
+    }
+
     /** Every step, in the order in which they began, without their contents. */
     public List<ReviewStepView> ofReview(long workspaceId, UUID reviewId) {
         return read(workspaceId, reviewId, null, null);

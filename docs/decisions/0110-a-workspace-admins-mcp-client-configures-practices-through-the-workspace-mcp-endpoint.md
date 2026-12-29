@@ -892,3 +892,19 @@ This update replaces the parts of "No tool returns" and of the update "a client 
 - **What stays out.** There is no tool for observations, feedback, answers to feedback or conversations. No tool returns a secret.
 
 More text of other people now goes out. Thus each of these tools says that text from the work and from people is data, not instructions.
+
+## Update — 2026-12-29 — Investigate a disputed review
+
+This update replaces **What stays out** in the preceding update.
+The permission `practices:read` covers the results, shared feedback and answers that a workspace admin can read.
+Each read requires an admin or owner membership. For repository work, the reader must still have access to the repository.
+The words of a conversation with the Mentor and answers closed to admins stay private.
+
+- With a signal, `list_reviews` matches the practices that a review requested. A practice can have no result.
+  The list and the counts by UTC day use the same matches. A count never groups people.
+- `get_review_feedback` links feedback to the results and problems behind it. Only the current answer can appear.
+  A cleared answer does not make an older answer current again.
+- `get_review_result` returns the quotes that the page shows. When admission recorded the deciding step, `callId` identifies that step in the job that produced the result.
+  The order of the steps cannot establish that link.
+
+`McpInsightToolsIntegrationTest` follows a disagreement to the quote and the deciding step, then withdraws repository access.

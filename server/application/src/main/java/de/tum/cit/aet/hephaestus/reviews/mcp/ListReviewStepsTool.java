@@ -73,7 +73,7 @@ class ListReviewStepsTool implements McpTool {
     public McpSchema.CallToolResult call(Map<String, Object> arguments) {
         var found = steps.ofReview(
                 WorkspaceContextHolder.getContext().id(),
-                ReviewIds.of(arguments, "reviewId"),
+                McpTools.requiredId(arguments, "reviewId"),
                 SecurityUtils.getCurrentAccountId()
                         .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED)));
         return McpTools.pageResult(jsonMapper, page(found, McpTools.optionalInt(arguments, "page", 0)));

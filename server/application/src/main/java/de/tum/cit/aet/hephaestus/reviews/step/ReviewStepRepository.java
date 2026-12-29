@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.step;
 
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
+import de.tum.cit.aet.hephaestus.reviews.review.BoardAudience;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -14,6 +15,16 @@ import org.springframework.data.repository.query.Param;
 
 /** Each call needs the workspace bound ({@code OwnerScope.ofWorkspaceJob}). Without it, the table shows no row. */
 interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
+
+    /** The path admission kept for this result, within its producing job. Never infer it from step order. */
+    @Query(value = """
+        SELECT s.id FROM result r
+        JOIN review_item m ON m.workspace_id=r.workspace_id AND m.review_id=r.review_id AND m.result_id=r.id
+          AND m.practice_id=r.practice_id AND m.item_id=r.item_id
+        JOIN review_job j ON j.workspace_id=m.workspace_id AND j.id=m.job_id AND j.review_id=m.review_id
+        JOIN review_step s ON s.workspace_id=j.workspace_id AND s.job_id=j.id AND s.path=m.detail->>'stepPath'
+        WHERE r.workspace_id=:workspaceId AND r.id=:resultId AND s.status='SUCCEEDED' AND\s""" + BoardAudience.STAFF_RESULT, nativeQuery = true)
+    Optional<UUID> decision(long workspaceId, UUID resultId);
 
     /** The job of an attempt that may still store steps, with its copy of the work. */
     interface OpenJob {

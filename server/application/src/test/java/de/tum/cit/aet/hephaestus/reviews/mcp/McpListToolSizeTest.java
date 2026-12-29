@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.practices.practice.mcp.ListPracticeVersionsTool
 import de.tum.cit.aet.hephaestus.practices.practice.mcp.ListPracticesTool;
 import de.tum.cit.aet.hephaestus.practices.practice.mcp.McpVersionStatus;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.ReviewFeedbackCountsDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewSignals;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.Code;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.DeliveryEvidenceDTO;
@@ -80,8 +81,26 @@ class McpListToolSizeTest {
                 .mapToObj(index -> ListReviewsTool.row(JSON, summary(practices(PRACTICES))))
                 .toList();
 
-        assertThat(McpResultSize.bytes(new ListReviewsTool.Result(reviews, 0, true)))
+        assertThat(McpResultSize.bytes(new ListReviewsTool.Result(reviews, 0, true, List.of())))
                 .isLessThan(McpResultSize.BUDGET_BYTES);
+    }
+
+    @Test
+    void shouldFitAFullPageOfDisputesInTheBudget() {
+        var match = new ReviewSignals.Match(
+                UUID.randomUUID(),
+                AT,
+                "COMPLETE",
+                Long.toString(Long.MAX_VALUE),
+                SLUG,
+                Long.toString(Long.MAX_VALUE),
+                "DONE",
+                "JUDGED",
+                UUID.randomUUID(),
+                "COULD_NOT_DETERMINE",
+                UUID.randomUUID());
+        var page = new ReviewSignals.Page(Collections.nCopies(ListReviewsTool.PAGE_SIZE, match), List.of(), 0, true);
+        assertThat(McpResultSize.bytes(page)).isLessThan(McpResultSize.BUDGET_BYTES);
     }
 
     @Test

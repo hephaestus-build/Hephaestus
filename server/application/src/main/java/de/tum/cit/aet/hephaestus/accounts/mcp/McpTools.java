@@ -6,10 +6,12 @@ import io.modelcontextprotocol.json.jackson3.JacksonMcpJsonMapper;
 import io.modelcontextprotocol.spec.McpSchema;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validator;
+import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
@@ -164,6 +166,30 @@ public final class McpTools {
     /** The fields of a page's answer, or of one of its rows, as the page's JSON has them. */
     public static Map<String, Object> fields(JsonMapper jsonMapper, Object page) {
         return jsonMapper.convertValue(page, new TypeReference<LinkedHashMap<String, Object>>() {});
+    }
+
+    /** Keep ordinary details structured. A large detail can be read in order without losing a quote. */
+    public static McpSchema.CallToolResult detail(JsonMapper mapper, Map<String, Object> fields, int offset) {
+        var json = mapper.writeValueAsString(fields);
+        if (offset == 0 && json.getBytes(StandardCharsets.UTF_8).length <= 16 * 1024) return result(fields);
+        if (offset < 0 || offset >= json.length() || Character.isLowSurrogate(json.charAt(offset)))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Use the nextOffset from the preceding page.");
+        // Even a character that JSON escapes takes at most six bytes. Never split a surrogate pair.
+        int end = (int) Math.min(json.length(), (long) offset + 2500);
+        if (end < json.length() && Character.isLowSurrogate(json.charAt(end))) end--;
+        var page = new LinkedHashMap<String, Object>();
+        page.put("json", json.substring(offset, end));
+        if (end < json.length()) page.put("nextOffset", end);
+        return result(page);
+    }
+
+    public static UUID requiredId(Map<String, Object> arguments, String name) {
+        try {
+            return UUID.fromString(requiredString(arguments, name));
+        } catch (IllegalArgumentException malformed) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "The argument " + name + " is not an id.", malformed);
+        }
     }
 
     /** A required string argument; its absence is refused as the HTTP handler refuses a missing parameter. */
