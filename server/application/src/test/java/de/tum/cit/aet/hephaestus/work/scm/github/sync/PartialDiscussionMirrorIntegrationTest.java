@@ -1061,7 +1061,12 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         connection.setNodes(List.of(comment));
         connection.setTotalCount(3);
         connection.setPageInfo(page(more, "after-" + nativeId));
-        return valid("repository.pullRequest.comments", GHIssueCommentConnection.class, connection);
+        var response = valid("repository.pullRequest.comments", GHIssueCommentConnection.class, connection);
+        // The real client answers each field of the request, also one without a value.
+        var head = mock(ClientResponseField.class);
+        lenient().when(head.getValue()).thenReturn("a".repeat(40));
+        lenient().when(response.field("repository.pullRequest.headRefOid")).thenReturn(head);
+        return response;
     }
 
     private static GHPullRequest pullRequestWithAConversationPage() {
