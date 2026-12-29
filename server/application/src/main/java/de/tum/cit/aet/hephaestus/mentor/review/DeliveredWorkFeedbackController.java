@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentor.review;
 
-import de.tum.cit.aet.hephaestus.delivery.review.dto.DeliveredWorkFeedbackDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;

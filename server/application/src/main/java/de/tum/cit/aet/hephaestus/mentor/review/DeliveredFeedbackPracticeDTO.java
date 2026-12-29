@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.delivery.review.dto;
+package de.tum.cit.aet.hephaestus.mentor.review;
 
 import org.jspecify.annotations.NonNull;
 

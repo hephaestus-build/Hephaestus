@@ -5,8 +5,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.delivery.review.dto.DeliveredFeedbackPracticeDTO;
-import de.tum.cit.aet.hephaestus.delivery.review.dto.DeliveredWorkFeedbackItemDTO;
 import de.tum.cit.aet.hephaestus.mentor.review.DeliveredWorkFeedbackRepository.BasisRow;
 import de.tum.cit.aet.hephaestus.mentor.review.DeliveredWorkFeedbackRepository.DeliveredRow;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
