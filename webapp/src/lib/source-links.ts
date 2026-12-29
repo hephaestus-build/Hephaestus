@@ -3,8 +3,6 @@ import environment from "@/environment";
 /** The source code of Hephaestus. */
 export const REPOSITORY_URL = "https://github.com/hephaestus-build/Hephaestus";
 
-export const LICENSE_URL = `${REPOSITORY_URL}/blob/main/LICENSE`;
-export const CONTRIBUTORS_URL = `${REPOSITORY_URL}/graphs/contributors`;
 /** Where a person proposes a change before they write it. */
 export const IDEAS_URL = `${REPOSITORY_URL}/discussions/categories/ideas`;
 

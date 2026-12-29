@@ -2,7 +2,6 @@ import { Link } from "@tanstack/react-router";
 
 import { cn } from "cn";
 import { InlineLink, OutboundMark } from "@/components/ui/inline-link";
-import { DotSeparator } from "@/components/ui/separator";
 
 /** The `auth` surface renders no site footer, so sign-in and onboarding carry these themselves. */
 export function LegalLinks({ className }: { className?: string }) {
@@ -10,14 +9,12 @@ export function LegalLinks({ className }: { className?: string }) {
 		<nav
 			aria-label="Legal"
 			className={cn(
-				"flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground",
+				"flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-muted-foreground",
 				className,
 			)}
 		>
 			<LegalLink to="/privacy">Privacy</LegalLink>
-			<DotSeparator />
 			<LegalLink to="/imprint">Imprint</LegalLink>
-			<DotSeparator />
 			<LegalLink to="/accessibility">Accessibility</LegalLink>
 		</nav>
 	);

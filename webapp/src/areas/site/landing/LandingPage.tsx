@@ -1,22 +1,23 @@
-import { cn } from "cn";
-
-import { PAGE_GUTTERS } from "@/components/patterns/page/StandardPageSurface";
-
+import { LandingClosingSection } from "./LandingClosingSection";
+import { LandingExampleSection } from "./LandingExampleSection";
+import { LandingFaqSection } from "./LandingFaqSection";
+import { LandingFeedbackSection } from "./LandingFeedbackSection";
 import { LandingHeroSection } from "./LandingHeroSection";
-import { LandingSections } from "./LandingSections";
+import { LandingProjectOriginsSection } from "./LandingProjectOriginsSection";
 
-export interface LandingPageProps {
-	/** The address of this server, which a visitor compares with the one they were given. */
-	host: string;
+interface LandingPageProps {
+	onSignIn: () => void;
 }
 
-export function LandingPage({ host }: LandingPageProps) {
+export function LandingPage({ onSignIn }: LandingPageProps) {
 	return (
-		<div className={cn("pt-6 pb-16 sm:pt-10 lg:pt-20 lg:pb-24", PAGE_GUTTERS)}>
-			<div className="mx-auto flex max-w-6xl flex-col gap-16 lg:gap-24">
-				<LandingHeroSection host={host} />
-				<LandingSections />
-			</div>
+		<div className="flex flex-col">
+			<LandingHeroSection />
+			<LandingExampleSection />
+			<LandingFeedbackSection />
+			<LandingProjectOriginsSection />
+			<LandingFaqSection />
+			<LandingClosingSection onSignIn={onSignIn} />
 		</div>
 	);
 }

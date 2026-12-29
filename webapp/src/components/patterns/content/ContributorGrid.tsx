@@ -11,14 +11,11 @@ interface ContributorGridProps {
 	contributors: readonly Contributor[];
 	/** Reserve room for the first set of profiles. */
 	loading?: boolean;
-	/** `card` fits many people into a team card. `page` gives each person more room. */
+	/** `card` fits many people into a team card. `page` has one line for each person. */
 	layout?: "card" | "page";
 	/** Omit when a nested team or the surrounding page already explains an empty list. */
 	emptyState?: ReactElement | undefined;
 }
-
-/** The columns of the people on a page, for those whom the page introduces first too. */
-export const PEOPLE_GRID = "grid gap-x-4 gap-y-3 @lg:grid-cols-2";
 
 const LAYOUTS = {
 	card: {
@@ -30,10 +27,10 @@ const LAYOUTS = {
 		name: "font-medium",
 	},
 	page: {
-		grid: PEOPLE_GRID,
+		grid: "grid-cols-2 gap-x-4 gap-y-3 @2xl/surface:grid-cols-3",
 		tile: "items-center gap-3 rounded-lg",
 		link: "hover:text-highlight",
-		avatar: "size-12",
+		avatar: "size-9",
 		words: "wrap-anywhere",
 		name: "text-sm font-medium",
 	},
@@ -58,7 +55,7 @@ export function ContributorGrid({
 						<Skeleton className={cn(look.avatar, "shrink-0 rounded-full")} />
 						<div className="space-y-1.5">
 							<Skeleton className="h-3 w-16" />
-							<Skeleton className="h-2 w-12" />
+							{layout === "card" && <Skeleton className="h-2 w-12" />}
 						</div>
 					</div>
 				))}
@@ -86,7 +83,7 @@ export function ContributorGrid({
 								{name}
 								<OutboundMark wordsOnly />
 							</span>
-							<span className="text-muted-foreground">@{login}</span>
+							{layout === "card" && <span className="text-muted-foreground">@{login}</span>}
 						</span>
 					</a>
 				</li>

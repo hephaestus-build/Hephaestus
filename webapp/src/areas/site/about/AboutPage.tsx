@@ -1,21 +1,22 @@
 import { Link } from "@tanstack/react-router";
+import { GitPullRequestArrowIcon, LightbulbIcon, ServerIcon } from "lucide-react";
+import type { ReactNode } from "react";
 
 import { cn } from "cn";
+import { InstitutionalAttribution } from "@/areas/site/landing/InstitutionalAttribution";
 import type { SiteReader } from "@/areas/site/OperatorText";
-import { SiteDocument, TEXT_COLUMN } from "@/areas/site/SiteDocument";
+import { SiteDocument } from "@/areas/site/SiteDocument";
 import { HephaestusFlame } from "@/components/brand/HephaestusFlame";
-import { MetaRow } from "@/components/patterns/content/MetaRow";
+import { GitHubIcon } from "@/components/icons/brand";
 import { DocLink } from "@/components/patterns/details/DocLink";
+import { TITLE_LINE } from "@/components/patterns/page/PageHeader";
 import { Section } from "@/components/patterns/page/Section";
-import { InlineLink } from "@/components/ui/inline-link";
+import { Badge } from "@/components/ui/badge";
+import { InlineLink, OutboundMark } from "@/components/ui/inline-link";
+import { Item, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@/components/ui/item";
+import { docUrl } from "@/lib/docs-url";
 import type { RunningBuild } from "@/lib/running-build";
-import {
-	commitUrl,
-	IDEAS_URL,
-	LICENSE_URL,
-	releaseNotesUrl,
-	REPOSITORY_URL,
-} from "@/lib/source-links";
+import { commitUrl, IDEAS_URL, releaseNotesUrl, REPOSITORY_URL } from "@/lib/source-links";
 import { hasText } from "@/lib/text";
 
 import { type AboutPeopleProps, Contributors, Team } from "./AboutPeople";
@@ -39,118 +40,148 @@ export function AboutPage({
 	environmentName,
 	showPublicUsage = false,
 }: AboutPageProps) {
-	const { version, commit, branch } = build;
 	return (
 		<SiteDocument
 			page="about"
 			reader={reader}
-			// The picture has room beside the flame, so the flame itself stands on the edge of the text.
-			picture={<HephaestusFlame interactive className="-ms-2.5 w-14" />}
-			title="About Hephaestus"
-			lead="A good mentor asks questions you learn to ask yourself. We’re building Hephaestus to make that kind of mentoring available to more people."
+			width="reading"
+			header={<Introduction />}
 			facts={
-				<MetaRow
-					captions={[
-						environmentName,
-						hasText(branch) && branch,
-						<InlineLink key="version" tone="muted" external href={releaseNotesUrl(version)}>
-							Version {version}
-						</InlineLink>,
-						// A developer's commit may not be on GitHub yet.
-						hasText(commit) && hasText(branch) && (
-							<span key="commit" className="font-mono">
-								{commit.slice(0, 7)}
-							</span>
-						),
-						hasText(commit) && !hasText(branch) && (
-							<InlineLink key="commit" tone="muted" external href={commitUrl(commit)}>
-								<span className="sr-only">Commit </span>
-								<span className="font-mono">{commit.slice(0, 7)}</span>
-							</InlineLink>
-						),
-						showPublicUsage && (
-							<InlineLink key="usage" tone="muted" render={<Link to="/usage" />}>
-								Hephaestus in numbers
-							</InlineLink>
-						),
-					]}
-				/>
+				<>
+					<Build build={build} environmentName={environmentName} />
+					{showPublicUsage && (
+						<InlineLink tone="muted" render={<Link to="/usage" />}>
+							Hephaestus in numbers
+						</InlineLink>
+					)}
+				</>
 			}
 		>
-			<div className={cn("space-y-3", TEXT_COLUMN)}>
-				<p>
-					Hephaestus is an open-source AI mentor. You choose what you want to learn. For example,
-					you can rehearse asking a teammate for help and come back later to talk about how it went.
-				</p>
-				<p>
-					As your goals change, you can pick up where you left off. Hephaestus doesn’t assess your
-					performance. AI can make mistakes, so check its feedback against your work.
-				</p>
-				<p>
-					<DocLink doc="foundations">Our principles</DocLink>
-				</p>
-			</div>
 			<Section size="lg" title="Who makes Hephaestus">
-				<p>
-					The{" "}
-					<InlineLink tone="prose" external href="https://aet.cit.tum.de/">
-						Applied Education Technologies
-					</InlineLink>{" "}
-					research group at the{" "}
-					<InlineLink tone="prose" external href="https://www.tum.de/en/">
-						Technical University of Munich
-					</InlineLink>{" "}
-					(TUM) maintains Hephaestus.
-				</p>
+				<div className="flex flex-col items-start gap-x-10 gap-y-4 @2xl/surface:flex-row @2xl/surface:items-center">
+					<p className="flex-1 text-pretty">
+						The Applied Education Technologies research group at the Technical University of Munich
+						develops Hephaestus and{" "}
+						<DocLink doc="research">studies how AI can help people learn</DocLink>.
+					</p>
+					<InstitutionalAttribution />
+				</div>
 				<Team members={people.team} />
-				<p>
-					A different organization may run this server. Look for its contact details in the{" "}
-					<InlineLink tone="prose" render={<Link to="/imprint" />}>
-						Imprint
-					</InlineLink>
-					.
-				</p>
 			</Section>
-			<Section size="lg" title="What we’re studying">
-				<p>
-					Researchers at TUM study whether AI feedback helps developers apply engineering practices.
-				</p>
-				<p>
-					If this server invites you to take part in research, you decide. Saying no doesn’t change
-					your access or feedback.
-				</p>
-				<p>
-					<DocLink doc="research">The study and your choices</DocLink>
-				</p>
-			</Section>
-			<Section size="lg" title="Source code and contributions">
-				<p>
-					Hephaestus uses the{" "}
-					<InlineLink tone="prose" external href={LICENSE_URL}>
-						MIT license
-					</InlineLink>
-					. If you run it yourself, you provide the hosting and choose the AI models.
-				</p>
-				<ul className="space-y-2">
-					<li>
-						<InlineLink tone="prose" external href={REPOSITORY_URL}>
-							View source on GitHub
-						</InlineLink>
-					</li>
-					<li>
-						<DocLink doc="contributorGuide">Read the contributor guide</DocLink>
-					</li>
-					<li>
-						<InlineLink tone="prose" external href={IDEAS_URL}>
-							Share an idea
-						</InlineLink>
-					</li>
-					<li>
-						<DocLink doc="firstSteps">Host Hephaestus</DocLink>
-					</li>
+			<Section size="lg" title="Take part">
+				<ul className="grid gap-3 @xl/surface:grid-cols-2">
+					<ProjectLink
+						icon={<GitHubIcon />}
+						title="Read the source"
+						description="Free and open under the MIT license"
+						href={REPOSITORY_URL}
+					/>
+					<ProjectLink
+						icon={<GitPullRequestArrowIcon />}
+						title="Contribute"
+						description="Set up the project and make a change"
+						href={docUrl("contributorGuide")}
+					/>
+					<ProjectLink
+						icon={<LightbulbIcon />}
+						title="Share an idea"
+						description="Suggest what Hephaestus should do next"
+						href={IDEAS_URL}
+					/>
+					<ProjectLink
+						icon={<ServerIcon />}
+						title="Run your own"
+						description="Install Hephaestus for your team or course"
+						href={docUrl("firstSteps")}
+					/>
 				</ul>
 			</Section>
 			<Contributors {...people} />
 		</SiteDocument>
+	);
+}
+
+/** The purpose and the principles of `FOUNDATIONS.md`, in the words of that file. */
+function Introduction() {
+	return (
+		<header className="grid items-center gap-x-10 gap-y-5 @2xl/surface:grid-cols-[minmax(0,1fr)_auto]">
+			<div data-title-line className={cn(TITLE_LINE, "@2xl/surface:self-end")}>
+				<h1 className="font-medium text-muted-foreground">About Hephaestus</h1>
+			</div>
+			<HephaestusFlame
+				interactive
+				className="w-44 justify-self-center @2xl/surface:col-start-2 @2xl/surface:row-span-2 @2xl/surface:row-start-1 @2xl/surface:w-64"
+			/>
+			<div className="space-y-4 @2xl/surface:self-start">
+				<p className="text-2xl type-display text-balance @2xl/surface:text-4xl">
+					AI should expand what people are capable of, not just what they can get done.
+				</p>
+				<p className="text-pretty">
+					Hephaestus is an open-source AI mentor built to make mentoring available to more people.
+					You choose what you want to learn and how much mentoring you want. As your goals change,
+					the mentoring changes with them.
+				</p>
+				<p className="text-pretty">
+					It is there to help you grow, not to assess you. And it makes it easier to learn from and
+					support one another.
+				</p>
+			</div>
+		</header>
+	);
+}
+
+function ProjectLink({
+	icon,
+	title,
+	description,
+	href,
+}: {
+	icon: ReactNode;
+	title: string;
+	description: string;
+	href: string;
+}) {
+	return (
+		<li className="flex">
+			<Item variant="outline" render={<a href={href} target="_blank" rel="noopener noreferrer" />}>
+				<ItemMedia>
+					<span
+						aria-hidden
+						className="flex size-10 items-center justify-center rounded-lg bg-highlight-wash text-highlight [&_svg]:size-5"
+					>
+						{icon}
+					</span>
+				</ItemMedia>
+				<ItemContent>
+					<ItemTitle>{title}</ItemTitle>
+					<ItemDescription>{description}</ItemDescription>
+				</ItemContent>
+				<OutboundMark wordsOnly />
+			</Item>
+		</li>
+	);
+}
+
+/** What runs here, for a person who reports a problem. */
+function Build({ build, environmentName }: Pick<AboutPageProps, "build" | "environmentName">) {
+	const { version, commit, branch } = build;
+	return (
+		<>
+			{hasText(environmentName) && <Badge variant="outline">{environmentName}</Badge>}
+			<InlineLink tone="muted" external href={releaseNotesUrl(version)}>
+				Version {version}
+			</InlineLink>
+			{hasText(branch) && <span>{branch}</span>}
+			{/* A developer's commit may not be on GitHub yet. */}
+			{hasText(commit) && hasText(branch) && (
+				<span className="font-mono">{commit.slice(0, 7)}</span>
+			)}
+			{hasText(commit) && !hasText(branch) && (
+				<InlineLink tone="muted" external href={commitUrl(commit)}>
+					<span className="sr-only">Commit </span>
+					<span className="font-mono">{commit.slice(0, 7)}</span>
+				</InlineLink>
+			)}
+		</>
 	);
 }

@@ -53,8 +53,8 @@ It explains how to suppress a rule and why a hooks suppression silences a whole 
 
 - **`PascalCase.tsx`** — a file whose export is a React component. The filename is the component
   name, so `WorkspaceLlmUsagePage.tsx` exports `WorkspaceLlmUsagePage`. Its `.test.tsx` and `.stories.tsx`
-  siblings inherit the name. An acronym is a word, not a run of capitals: `AiMark`, not
-  `AIMark`.
+  siblings inherit the name. An acronym is a word, not a run of capitals: `LandingFaqSection`, not
+  `LandingFAQSection`.
 - **`kebab-case.ts`** — everything else: helpers, schemas, formatters, hooks, fixtures. A `.tsx` that
   exports a small helper component alongside its formatters is still a helper module.
 

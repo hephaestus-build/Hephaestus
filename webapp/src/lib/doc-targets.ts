@@ -24,7 +24,6 @@ export const DOC_TARGETS = {
 	adminGuide: { path: "admin/overview" },
 	contributorGuide: { path: "contributor/overview" },
 	conversationExamples: { path: "user/ask-hephaestus", anchor: "try-something-out" },
-	foundations: { path: "user/foundations" },
 	firstSteps: { path: "admin/first-steps" },
 	legalPages: { path: "admin/legal-pages" },
 	privacy: { path: "user/privacy" },
@@ -32,7 +31,6 @@ export const DOC_TARGETS = {
 	teamRequirements: { path: "admin/overview", anchor: "what-you-need" },
 	useInACourse: { path: "user/use-in-a-course" },
 	userGuide: { path: "user/overview" },
-	yourAiChoice: { path: "user/privacy", anchor: "your-ai-choice" },
 	whoCanSeeWhat: { path: "user/privacy", anchor: "who-can-see-what" },
 
 	// Setup steps that the reader finishes outside Hephaestus.

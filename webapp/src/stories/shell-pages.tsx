@@ -116,7 +116,7 @@ export function ShellExample({
 				}
 				footer={<PublicFooter showPublicUsage />}
 			>
-				<LandingPage host="hephaestus.example.org" />
+				<LandingPage onSignIn={fn()} />
 			</AppShell>
 		);
 	}
