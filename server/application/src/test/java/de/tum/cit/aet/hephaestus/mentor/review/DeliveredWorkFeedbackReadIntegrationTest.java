@@ -7,6 +7,8 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.mentor.feedback.dto.DeliveredFeedbackPracticeDTO;
+import de.tum.cit.aet.hephaestus.mentor.feedback.dto.DeliveredWorkFeedbackItemDTO;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPractices;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;

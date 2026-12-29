@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.mentor.review;
+package de.tum.cit.aet.hephaestus.mentor.feedback.dto;
 
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import java.util.List;
