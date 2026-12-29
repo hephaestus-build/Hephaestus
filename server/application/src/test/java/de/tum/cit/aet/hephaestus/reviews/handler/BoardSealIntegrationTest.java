@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWriteGuard;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
@@ -66,9 +65,6 @@ class BoardSealIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ReviewWriteGuard writeGuard;
-
-    @Autowired
-    private ReviewSnapshotQuery snapshots;
 
     @Autowired
     private ReviewJobRepository jobs;
@@ -524,7 +520,6 @@ class BoardSealIntegrationTest extends BaseIntegrationTest {
         var job =
                 jobs.findByIdAndWorkspaceIdForUpdate(sealing.job(), workspaceId).orElseThrow();
         if (ended) return false;
-        var review = snapshots.find(workspaceId, sealing.review()).orElseThrow();
         return selection.accept(job, DIGEST, hold);
     }
 

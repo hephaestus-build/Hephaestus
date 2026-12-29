@@ -28,6 +28,7 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -154,7 +155,7 @@ class FeedbackWorkflowLockOrderIntegrationTest extends BaseIntegrationTest {
 
     private WriteRound writeRound() {
         var thread = thread(data.scenario(PULL_REQUEST, DefinitionTestFixtures.definition()));
-        long person = thread.scenario().account().getId();
+        long person = Objects.requireNonNull(thread.scenario().account().getId());
         jdbc.update("""
                 WITH provider AS (INSERT INTO identity_provider(type,server_url) VALUES ('GITLAB',?) RETURNING id)
                 INSERT INTO identity(account_id,provider_id,provider_user_key,linked_via)

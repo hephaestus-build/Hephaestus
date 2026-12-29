@@ -299,9 +299,7 @@ void test("each feedback call sees just its reader and keeps its corrections the
 	const order: string[] = [];
 	server.readers = async () => {
 		assert.ok(results.has("P"));
-		return readerSchema.parse(
-			JSON.parse(JSON.stringify([privateReader, pageForAnotherPerson, publicReader])),
-		);
+		return readerSchema.parse(structuredClone([privateReader, pageForAnotherPerson, publicReader]));
 	};
 	server.checkFeedback = async (reader, answer) => {
 		requests.push({ reader, answer });
@@ -320,7 +318,7 @@ void test("each feedback call sees just its reader and keeps its corrections the
 		if (call?.reader === "page") {
 			assert.match(task.prompt, /Private source material.*Private earlier advice/su);
 			assert.match(task.prompt, /"earlier":\[.*Private history of person 41/u);
-			assert.ok(call.asked && "data" in call.asked);
+			assert.ok("data" in call.asked);
 			assert.match(JSON.stringify(call.asked.data), /"earlier":true,"onWork":true/u);
 			assert.doesNotMatch(task.prompt, /Public earlier advice|second reader|history of person 42/u);
 			assert.match(

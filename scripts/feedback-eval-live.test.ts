@@ -100,10 +100,10 @@ void test("the live adapter sends reader-specific input and keeps the served mod
 	);
 	for (const row of result.cases) {
 		for (const reader of row.readers) {
-			assert.ok(reader.input?.prompt);
+			assert.ok((reader.input?.prompt.length ?? 0) > 0);
 			assert.deepEqual(reader.model, row.case === "connection-failed" ? [] : ["fixture-model"]);
 		}
 	}
-	assert.ok(result.cases.at(-1)?.providerFailed);
+	assert.equal(result.cases.at(-1)?.providerFailed, true);
 	assert.ok(Object.values(result.privacy).every(Boolean));
 });

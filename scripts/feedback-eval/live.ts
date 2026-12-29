@@ -92,7 +92,7 @@ export async function writeSyntheticFeedback(
 		save: async () => {
 			throw new Error("This run has no practice to measure.");
 		},
-		readers: async () => readerSchema.parse(JSON.parse(JSON.stringify(readers))),
+		readers: async () => readerSchema.parse(structuredClone(readers)),
 		checkFeedback: async (id, answer) =>
 			id === failReader ? "The evaluator refuses this invented answer." : check(id, answer),
 		feedback: async (end) => {
@@ -107,7 +107,9 @@ export async function writeSyntheticFeedback(
 			inputs.set(task.call, { system: task.system, prompt: task.prompt, schema: task.schema });
 		}
 		const callTrace: NonNullable<ReturnType<typeof modelCalls.get>> = [];
-		if (options.recordInputs === true) modelCalls.set(task.call, callTrace);
+		if (options.recordInputs === true) {
+			modelCalls.set(task.call, callTrace);
+		}
 		let tokens = 0;
 		let correction = "";
 		for (let call = 0; call < task.maxModelCalls && requests < options.calls; call += 1) {
@@ -116,7 +118,9 @@ export async function writeSyntheticFeedback(
 Return a JSON object following this schema: ${JSON.stringify(task.schema)}
 ${correction}`;
 			const recorded: (typeof callTrace)[number] = { system: task.system, prompt };
-			if (options.recordInputs === true) callTrace.push(recorded);
+			if (options.recordInputs === true) {
+				callTrace.push(recorded);
+			}
 			const response = await fetch(options.url, {
 				method: "POST",
 				redirect: "error",

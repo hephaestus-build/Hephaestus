@@ -33,7 +33,30 @@ type Scope = ReturnType<Capture["scope"]>;
 const MAX_FEEDBACK_READERS = 100;
 
 const workFeedback = z.object({ text: z.string(), notes: z.array(z.object({ text: z.string() })) });
-type WorkFeedback = { text: string; notes: string[] };
+interface WorkFeedback {
+	text: string;
+	notes: string[];
+}
+
+function feedbackData(reader: Reader, onWork?: WorkFeedback) {
+	const base = { results: reader.results, said: reader.said };
+	if (reader.place === "WORK") {
+		return { input: base, asked: base };
+	}
+	const earlier = reader.earlier ?? [];
+	return {
+		input: {
+			...base,
+			earlier,
+			...(onWork === undefined ? {} : { onWork: { text: onWork.text, notes: onWork.notes } }),
+		},
+		asked: {
+			...base,
+			...(earlier.length > 0 ? { earlier: true } : {}),
+			...(onWork === undefined ? {} : { onWork: true }),
+		},
+	};
+}
 
 export const runReview: RunReview = async (input, outside) => {
 	const controller = new AbortController();
@@ -161,16 +184,7 @@ export const runReview: RunReview = async (input, outside) => {
 			contextSize(modelSpec.contextTokens).prompt -
 			(request.schema === undefined ? 0 : Buffer.byteLength(JSON.stringify(request.schema)));
 
-		const data =
-			reader === undefined
-				? request.data
-				: {
-						results: reader.results,
-						said: reader.said,
-						...(reader.place === "PAGE"
-							? { earlier: reader.earlier ?? [], ...(onWork === undefined ? {} : { onWork }) }
-							: {}),
-					};
+		const feedback = reader === undefined ? undefined : feedbackData(reader, onWork);
 		const trace = {
 			...(reader === undefined
 				? promptFor(
@@ -187,7 +201,7 @@ export const runReview: RunReview = async (input, outside) => {
 						request.prompt,
 						input.feedback.style,
 						reader.place === "WORK" ? input.feedback.work : input.feedback.page,
-						data,
+						feedback?.input,
 						maxBytes,
 					)),
 			schema: request.schema,
@@ -211,17 +225,7 @@ export const runReview: RunReview = async (input, outside) => {
 			model,
 			asked: askedFor({
 				prompt: request.prompt,
-				data:
-					reader === undefined
-						? request.data
-						: {
-								results: reader.results,
-								said: reader.said,
-								...(reader.place === "PAGE" && (reader.earlier?.length ?? 0) > 0
-									? { earlier: true }
-									: {}),
-								...(reader.place === "PAGE" && onWork !== undefined ? { onWork: true } : {}),
-							},
+				data: feedback?.asked ?? request.data,
 				parts: parts.map(({ title, sources, paths, characters }) => ({
 					title,
 					sources,
@@ -744,9 +748,10 @@ export const runReview: RunReview = async (input, outside) => {
 				if (endsAttempt(error) || signal.aborted) {
 					throw error;
 				}
-				reviewFrame.failed = measure?.aborted
-					? { reason: "TIME", message: "The review reached the time reserved for feedback." }
-					: workflowFailure(error);
+				reviewFrame.failed =
+					measure?.aborted === true
+						? { reason: "TIME", message: "The review reached the time reserved for feedback." }
+						: workflowFailure(error);
 			}
 			for (const key of open) {
 				signal.throwIfAborted();

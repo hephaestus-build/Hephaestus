@@ -68,7 +68,7 @@ if (values.set === "proof") {
 				row.readers.some(
 					(reader, person) =>
 						reader.status !== expected[index]?.[person] ||
-						(row === offline ? reader.model.length !== 0 : reader.model.length === 0),
+						(row === offline ? reader.model.length > 0 : reader.model.length === 0),
 				),
 		) ||
 		!Object.values(proof.privacy).every(Boolean)
