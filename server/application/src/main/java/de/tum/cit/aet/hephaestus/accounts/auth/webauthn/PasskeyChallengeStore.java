@@ -6,7 +6,6 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -16,7 +15,7 @@ public class PasskeyChallengeStore {
     private final PasskeyChallengeRepository challenges;
     private final Clock clock;
     /** Consumption commits even when the subsequent assertion is invalid. */
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Transactional
     public String consume(UUID id, @Nullable Long accountId, UUID tokenId, String purpose) {
         PasskeyChallenge challenge = challenges
                 .consumeCandidate(id, accountId, tokenId, purpose, clock.instant())

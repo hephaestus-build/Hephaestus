@@ -93,12 +93,13 @@ export const WithDevSignIn = meta.story({
 
 export const Loading = meta.story({ args: { options: { status: "loading" } } });
 
-/** An instance with no configured provider must not offer a button that cannot sign anyone in. */
+/** A connected provider may be unavailable while a registered passkey still works. */
 export const Empty = meta.story({
 	args: { options: { status: "ready", providers: [] } },
 	play: async () => {
-		await screen.findByText(/No sign-in options available/u);
-		await expect(screen.queryByRole("button")).toBeNull();
+		await expect(
+			await screen.findByRole("button", { name: "Sign in with a passkey" }),
+		).toBeEnabled();
 	},
 });
 
@@ -108,6 +109,7 @@ export const DiscoveryFailed = meta.story({
 		if (args.options.status !== "error") {
 			throw new Error("story misconfigured");
 		}
+		await expect(screen.getByRole("button", { name: "Sign in with a passkey" })).toBeEnabled();
 		await userEvent.click(await screen.findByRole("button", { name: "Retry" }));
 		await expect(args.options.onRetry).toHaveBeenCalled();
 		await expect(screen.queryByRole("button", { name: /continue with/iu })).toBeNull();
@@ -194,8 +196,8 @@ export const PasskeyPending = meta.story({
 	},
 });
 
-/** Closing the browser prompt returns to the choices without a message. */
-export const PasskeyCanceled = meta.story({
+/** The route also returns to this state after a canceled browser prompt. */
+export const PasskeyReady = meta.story({
 	play: async ({ args, canvas }) => {
 		if (args.passkey.status !== "ready") {
 			throw new Error("Expected a ready passkey");

@@ -120,6 +120,8 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
 
         assertThat(charged)
                 .containsExactlyInAnyOrderEntriesOf(Map.ofEntries(
+                        Map.entry("getPasskeySignInOptions", "passkey-sign-in"),
+                        Map.entry("signInWithPasskey", "passkey-sign-in"),
                         Map.entry("registerPasskey", "passkey"),
                         Map.entry("updatePasskeyProtection", "passkey"),
                         Map.entry("recoverPasskeys", "passkey"),
@@ -447,6 +449,18 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
         SecurityContextHolder.clearContext();
         limited.doFilter(request, new MockHttpServletResponse(), mock(FilterChain.class));
         assertThat(store).containsOnlyKeys("public-activity:ip:127.0.0.1");
+    }
+
+    @Test
+    void shouldChargeBothPasskeySignInStepsToOneNetworkWithoutSpendingProviderRequests() throws Exception {
+        var limited = filter(props());
+        authenticateAs("42");
+        for (String path : List.of("/api/auth/passkey/options", "/api/auth/passkey")) {
+            var request = new MockHttpServletRequest("POST", path);
+            request.setRemoteAddr("2001:db8:1:2::1");
+            limited.doFilter(request, new MockHttpServletResponse(), mock(FilterChain.class));
+        }
+        assertThat(store).containsOnlyKeys("passkey-sign-in:ip:20010db800010002::/64");
     }
 
     // One address can stand for a lecture hall, and a page that anyone opens must load while the store is down

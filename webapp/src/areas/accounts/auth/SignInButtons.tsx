@@ -1,8 +1,8 @@
-import { KeyRoundIcon } from "lucide-react";
 import { useRef } from "react";
 
 import type { IdentityProviderView } from "@/api/types.gen";
 import { DevSignInForm } from "@/areas/accounts/auth/DevSignInForm";
+import { PasskeySignInButton } from "@/components/patterns/access/PasskeySignInButton";
 import { SignInProviderButton } from "@/components/patterns/access/SignInProviderButton";
 import {
 	Alert,
@@ -31,25 +31,13 @@ export interface SignInButtonsProps {
 	onDevSignIn: (username: string) => Promise<void>;
 }
 
-/** Lists providers that can start a session. Link-only providers stay in Settings. */
+/** Offers a passkey even when the provider list is unavailable. Link-only providers stay in Settings. */
 export function SignInButtons({ options, passkey, onSignIn, onDevSignIn }: SignInButtonsProps) {
 	const buttons = useRef<HTMLDivElement>(null);
 	// A dialog that opens before the providers arrive gives its focus to the placeholder.
 	const passFocusOn = useFocusOnLeave(
 		() => buttons.current?.querySelector<HTMLElement>("button") ?? null,
 	);
-	if (options.status === "error") {
-		return (
-			<Alert variant="destructive">
-				<AlertTitle>We could not load the sign-in options</AlertTitle>
-				<AlertAction>
-					<Button variant="outline" pending={options.pending} onClick={options.onRetry}>
-						{options.pending ? "Retrying…" : "Retry"}
-					</Button>
-				</AlertAction>
-			</Alert>
-		);
-	}
 	if (options.status === "loading") {
 		// `aria-label` on a plain container is a prohibited attribute; the name has to be real text.
 		return (
@@ -65,20 +53,9 @@ export function SignInButtons({ options, passkey, onSignIn, onDevSignIn }: SignI
 			</div>
 		);
 	}
-	const { providers } = options;
+	const providers = options.status === "ready" ? options.providers : [];
 	const oauthProviders = providers.filter(isSignInProvider);
 	const hasDevSignIn = providers.some((provider) => provider.use === "DEV_SIGN_IN");
-	if (oauthProviders.length === 0 && !hasDevSignIn) {
-		return (
-			<Alert>
-				<AlertTitle>No sign-in options available</AlertTitle>
-				<AlertDescription>
-					Ask whoever shared this address how to sign in, or look for the server operator under
-					Imprint.
-				</AlertDescription>
-			</Alert>
-		);
-	}
 	// A signed-out sign-in through single sign-on creates a new account, and accounts are never joined by
 	// email, so a person who already has one connects it from Settings instead.
 	const singleSignOn = oauthProviders.filter(
@@ -87,6 +64,25 @@ export function SignInButtons({ options, passkey, onSignIn, onDevSignIn }: SignI
 	const otherWayIn = oauthProviders.length > singleSignOn.length;
 	return (
 		<div ref={buttons} className="flex flex-col gap-2">
+			{options.status === "error" && (
+				<Alert variant="destructive">
+					<AlertTitle>Couldn’t load sign-in providers</AlertTitle>
+					<AlertAction>
+						<Button variant="outline" pending={options.pending} onClick={options.onRetry}>
+							{options.pending ? "Retrying…" : "Retry"}
+						</Button>
+					</AlertAction>
+				</Alert>
+			)}
+			{options.status === "ready" && oauthProviders.length === 0 && !hasDevSignIn && (
+				<Alert>
+					<AlertTitle>No sign-in providers available</AlertTitle>
+					<AlertDescription>
+						Ask whoever shared this address how to sign in, or look for the server operator under
+						Imprint.
+					</AlertDescription>
+				</Alert>
+			)}
 			{oauthProviders.map((provider, index) => (
 				<SignInProviderButton
 					key={provider.registrationId}
@@ -95,38 +91,29 @@ export function SignInButtons({ options, passkey, onSignIn, onDevSignIn }: SignI
 					onSignIn={onSignIn}
 				/>
 			))}
-			{oauthProviders.length > 0 &&
-				(passkey.status === "unsupported" ? (
-					<p className="text-center text-sm text-muted-foreground">
-						This browser doesn’t support passkeys.
-					</p>
-				) : (
-					<>
-						<Button
-							variant="outline"
-							size="lg"
-							pending={passkey.status === "pending"}
-							onClick={passkey.onSignIn}
-						>
-							<KeyRoundIcon aria-hidden="true" />
-							{passkey.status === "pending" ? "Signing in…" : "Sign in with a passkey"}
-						</Button>
-						<AlertRegion priority="assertive">
-							{passkey.status === "refused" && (
-								<Alert variant="destructive">
-									<AlertTitle>Couldn’t sign in with a passkey</AlertTitle>
-									<AlertDescription>Try again or use a connected account.</AlertDescription>
-								</Alert>
-							)}
-							{passkey.status === "unavailable" && (
-								<Alert variant="destructive">
-									<AlertTitle>Couldn’t reach Hephaestus</AlertTitle>
-									<AlertDescription>Check your connection and try again.</AlertDescription>
-								</Alert>
-							)}
-						</AlertRegion>
-					</>
-				))}
+			{passkey.status === "unsupported" ? (
+				<p className="text-center text-sm text-muted-foreground">
+					This browser doesn’t support passkeys.
+				</p>
+			) : (
+				<>
+					<PasskeySignInButton pending={passkey.status === "pending"} onSignIn={passkey.onSignIn} />
+					<AlertRegion priority="assertive">
+						{passkey.status === "refused" && (
+							<Alert variant="destructive">
+								<AlertTitle>Couldn’t sign in with a passkey</AlertTitle>
+								<AlertDescription>Try again or use a connected account.</AlertDescription>
+							</Alert>
+						)}
+						{passkey.status === "unavailable" && (
+							<Alert variant="destructive">
+								<AlertTitle>Couldn’t reach Hephaestus</AlertTitle>
+								<AlertDescription>Check your connection and try again.</AlertDescription>
+							</Alert>
+						)}
+					</AlertRegion>
+				</>
+			)}
 			{hasDevSignIn && <DevSignInForm onSignIn={onDevSignIn} />}
 			{singleSignOn.length > 0 && otherWayIn && (
 				<p className="text-sm text-muted-foreground">

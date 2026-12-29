@@ -61,9 +61,10 @@ export async function createPasskey(optionsJson: string): Promise<string> {
 	}
 	return JSON.stringify(credential.toJSON());
 }
-export async function assertPasskey(optionsJson: string): Promise<string> {
+export async function assertPasskey(optionsJson: string, signal?: AbortSignal): Promise<string> {
 	const options = requestSchema.parse(JSON.parse(optionsJson));
 	const credential = await navigator.credentials.get({
+		signal,
 		publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(options),
 	});
 	if (!(credential instanceof PublicKeyCredential)) {

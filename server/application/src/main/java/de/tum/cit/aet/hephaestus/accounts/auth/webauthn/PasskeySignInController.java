@@ -35,17 +35,19 @@ import org.springframework.web.util.WebUtils;
 @RequiredArgsConstructor
 public class PasskeySignInController {
     private final PasskeyService passkeys;
+    private final PasskeyChallengeStore challenges;
     private final AuthProperties properties;
     private final AuthSessionService sessions;
     private final CsrfTokenRepository csrf;
     private final AuthEventLogger audit;
 
     @AuditExempt(reason = "A challenge starts no session and identifies no account")
-    @RateLimited(RateLimit.OPEN_REQUEST)
+    @RateLimited(RateLimit.PASSKEY_SIGN_IN)
     @PostMapping(PasskeySignInPaths.OPTIONS)
     @Operation(operationId = "getPasskeySignInOptions", summary = "Start sign-in with a passkey")
-    public PasskeyService.PasskeyOptionsDTO options(HttpServletResponse response) {
-        UUID browser = UUID.randomUUID();
+    public PasskeyService.PasskeyOptionsDTO options(HttpServletRequest request, HttpServletResponse response) {
+        Cookie cookie = WebUtils.getCookie(request, cookieName());
+        UUID browser = cookie == null ? UUID.randomUUID() : UUID.fromString(cookie.getValue());
         var options = passkeys.signInOptions(browser);
         response.addCookie(binding(browser.toString()));
         return options;
@@ -54,7 +56,7 @@ public class PasskeySignInController {
     public record PasskeySignInDTO(@NonNull String returnTo) {}
 
     @AuditExempt(reason = "Sign-in records LOGIN or LOGIN_FAILED in the authentication log")
-    @RateLimited(RateLimit.OPEN_REQUEST)
+    @RateLimited(RateLimit.PASSKEY_SIGN_IN)
     @PostMapping(PasskeySignInPaths.SIGN_IN)
     @Operation(operationId = "signInWithPasskey", summary = "Sign in with a passkey")
     public PasskeySignInDTO signIn(
@@ -64,15 +66,13 @@ public class PasskeySignInController {
             HttpServletResponse response) {
         Cookie cookie = WebUtils.getCookie(request, cookieName());
         if (cookie == null) throw new PasskeyRequiredException();
-        var signedIn =
-                passkeys.signIn(UUID.fromString(cookie.getValue()), body.challengeId(), body.credentialJson(), request);
-        Cookie clear = binding("");
-        clear.setMaxAge(0);
-        response.addCookie(clear);
+        String options = challenges.consume(body.challengeId(), null, UUID.fromString(cookie.getValue()), "SIGN_IN");
+        var signedIn = passkeys.signIn(options, body.credentialJson(), request);
         sessions.setCookie(response, signedIn.token());
         csrf.saveToken(null, request, response);
         audit.event(AuthEvent.EventType.LOGIN, AuthEvent.Result.SUCCESS)
                 .account(signedIn.accountId())
+                .details("{\"method\":\"passkey\"}")
                 .record();
         return new PasskeySignInDTO(ReturnToValidator.safeOrFallback(returnTo));
     }
@@ -83,6 +83,8 @@ public class PasskeySignInController {
 
     private Cookie binding(String value) {
         var cookie = new Cookie(cookieName(), value);
+        // Tabs share the binding. Completing one challenge must leave the others usable.
+        cookie.setMaxAge(Math.toIntExact(PasskeyService.CHALLENGE_LIFETIME.toSeconds()));
         cookie.setHttpOnly(true);
         cookie.setSecure(properties.cookieSecure());
         cookie.setPath("/");

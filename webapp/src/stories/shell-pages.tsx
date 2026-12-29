@@ -258,6 +258,7 @@ function SignedOutExample() {
 					session="signed-out"
 					sessionRetryPending={false}
 					onSignIn={openSignIn}
+					passkey={{ pending: false, onSignIn: fn() }}
 					onRetrySession={fn()}
 				/>
 			}

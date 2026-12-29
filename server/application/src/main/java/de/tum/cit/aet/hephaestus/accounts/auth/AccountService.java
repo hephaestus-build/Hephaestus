@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.oauth.AuthIntentCookie;
 import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProvider;
 import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.auth.provider.SignInProviders;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.event.AccountDeletionRequestedEvent;
 import de.tum.cit.aet.hephaestus.accounts.event.AccountSecurityChangedEvent;
@@ -50,6 +51,7 @@ public class AccountService implements AccountDeletion {
     private final Clock clock;
     private final GitProviderRegistry providers;
     private final LoginProviderRepository loginProviders;
+    private final SignInProviders signInProviders;
 
     private final PrivacyJournal journal;
     private final AuthIntentCookie authIntentCookie;
@@ -65,12 +67,14 @@ public class AccountService implements AccountDeletion {
             GitProviderRegistry providers,
             PrivacyJournal journal,
             LoginProviderRepository loginProviders,
+            SignInProviders signInProviders,
             AuthIntentCookie authIntentCookie,
             IssuedJwtRepository issuedTokens) {
         this.authIntentCookie = authIntentCookie;
         this.issuedTokens = issuedTokens;
         this.journal = journal;
         this.loginProviders = loginProviders;
+        this.signInProviders = signInProviders;
         this.accountRepository = accountRepository;
         this.identityRepository = identityRepository;
         this.sessionRevocation = sessionRevocation;
@@ -195,10 +199,11 @@ public class AccountService implements AccountDeletion {
                         "We could not find that connected account. It may"
                                 + " have been deleted. Reload the page to see"
                                 + " what is current."));
-        if (isSignInIdentity(target)
+        var available = signInProviders.identityProviderIds();
+        if (available.contains(target.getProviderId())
                 && active.stream()
                         .filter(identity -> !identity.getId().equals(identityId))
-                        .noneMatch(this::isSignInIdentity)) {
+                        .noneMatch(identity -> available.contains(identity.getProviderId()))) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
                     "You cannot disconnect your only sign-in method. Connect another provider"
@@ -218,13 +223,6 @@ public class AccountService implements AccountDeletion {
                 .record();
         eventPublisher.publishEvent(new AccountSecurityChangedEvent(
                 accountId, AccountSecurityChangedEvent.Kind.IDENTITY_UNLINKED, clock.instant()));
-    }
-
-    /** Counts by type, whether or not the provider is enabled now, as GitHub and GitLab always have. */
-    private boolean isSignInIdentity(Identity identity) {
-        String type = providers.providerTypeName(identity.getProviderId());
-        return LoginProvider.ProviderType.signingIn().stream()
-                .anyMatch(provider -> provider.name().equals(type));
     }
 
     public Page<Account> adminList(int page, int size) {

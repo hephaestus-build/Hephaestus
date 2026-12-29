@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.accounts.auth.webauthn;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.zaxxer.hikari.HikariDataSource;
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthSessionService;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
@@ -29,12 +30,14 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspacePasskeyPolicyController;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.dto.UpdateWorkspacePublicActivityRequestDTO;
 import java.security.GeneralSecurityException;
+import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import javax.sql.DataSource;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -55,6 +58,9 @@ import org.springframework.test.web.reactive.server.WebTestClient;
         properties = {"hephaestus.auth.dev-login-enabled=true", "hephaestus.auth.passkeys.instance-admin-required=true"
         })
 class PasskeyLifecycleIntegrationTest extends RealAuthIntegrationTest {
+    @Autowired
+    private DataSource dataSource;
+
     @Autowired
     private JwtDecoder decoder;
 
@@ -457,9 +463,13 @@ class PasskeyLifecycleIntegrationTest extends RealAuthIntegrationTest {
     }
 
     private Challenge begin(String csrf) {
-        var result = client.post()
-                .uri("/auth/passkey/options")
-                .cookie("__Host-XSRF-TOKEN", csrf)
+        return begin(csrf, null);
+    }
+
+    private Challenge begin(String csrf, @Nullable String existing) {
+        var request = client.post().uri("/auth/passkey/options");
+        if (existing != null) request.cookie("__Host-PASSKEY_SIGN_IN", existing);
+        var result = request.cookie("__Host-XSRF-TOKEN", csrf)
                 .header("X-XSRF-TOKEN", csrf)
                 .exchange()
                 .expectStatus()
@@ -469,6 +479,7 @@ class PasskeyLifecycleIntegrationTest extends RealAuthIntegrationTest {
         var binding = Objects.requireNonNull(result.getResponseCookies().getFirst("__Host-PASSKEY_SIGN_IN"));
         assertThat(binding.isHttpOnly()).isTrue();
         assertThat(binding.isSecure()).isTrue();
+        assertThat(binding.getMaxAge()).isEqualTo(Duration.ofMinutes(5));
         return new Challenge(Objects.requireNonNull(result.getResponseBody()), binding.getValue());
     }
 
@@ -491,6 +502,51 @@ class PasskeyLifecycleIntegrationTest extends RealAuthIntegrationTest {
                 .expectBody()
                 .jsonPath("$.detail")
                 .isEqualTo("Couldn’t sign in with a passkey. Try again or use a connected account.");
+    }
+
+    @Test
+    void shouldSignInAndVerifyWithOneConnection() throws GeneralSecurityException, SQLException {
+        var pool = dataSource.unwrap(HikariDataSource.class);
+        var owner = registered(account(), csrf());
+        String csrf = csrf();
+        var challenge = begin(csrf);
+        int previous = pool.getMaximumPoolSize();
+        try {
+            pool.setMaximumPoolSize(1);
+            pool.getHikariPoolMXBean().softEvictConnections();
+            var result = finish(csrf, challenge.binding(), "/")
+                    .bodyValue(challenge.assertion(owner.key(), owner.handle(), true))
+                    .exchange()
+                    .expectStatus()
+                    .isOk()
+                    .returnResult(Void.class);
+            String token = Objects.requireNonNull(result.getResponseCookies().getFirst(cookie))
+                    .getValue();
+            verify(token, csrf(), owner.account(), owner.key(), 1);
+        } finally {
+            pool.setMaximumPoolSize(previous);
+        }
+    }
+
+    @Test
+    void shouldConsumeEachTabsChallengeIndependently() throws GeneralSecurityException {
+        String csrf = csrf();
+        var owner = registered(account(), csrf);
+        var first = begin(csrf);
+        var second = begin(csrf, first.binding());
+        assertThat(second.binding()).isEqualTo(first.binding());
+        for (var tab : new Challenge[] {first, second}) {
+            String currentCsrf = csrf();
+            var assertion = tab.assertion(owner.key(), owner.handle(), true);
+            finish(currentCsrf, second.binding(), "/")
+                    .bodyValue(assertion)
+                    .exchange()
+                    .expectStatus()
+                    .isOk()
+                    .expectCookie()
+                    .doesNotExist("__Host-PASSKEY_SIGN_IN");
+            refused(currentCsrf, second.binding(), assertion);
+        }
     }
 
     @Test
@@ -540,6 +596,11 @@ class PasskeyLifecycleIntegrationTest extends RealAuthIntegrationTest {
         assertThat(jwt.hasClaim("passkey_time")).isFalse();
         assertThat(jwt.hasClaim("passkey_credential")).isFalse();
         assertThat(auditCount(owner.account(), "LOGIN", "SUCCESS", null)).isOne();
+        assertThat(jdbc.queryForObject(
+                        "SELECT details::jsonb ->> 'method' FROM auth_event WHERE event_type = 'LOGIN' AND account_id = ?",
+                        String.class,
+                        owner.account().getId()))
+                .isEqualTo("passkey");
         refused(csrf, challenge.binding(), assertion);
         client.get()
                 .uri("/admin/users")
@@ -587,7 +648,13 @@ class PasskeyLifecycleIntegrationTest extends RealAuthIntegrationTest {
                 .expectStatus()
                 .isOk()
                 .expectBody(Void.class);
-        assertThat(memberships.existsById(membership)).isFalse();
+        client.get()
+                .uri("/workspaces/{slug}/members/me", member.workspace().getWorkspaceSlug())
+                .cookie(cookie, signedIn)
+                .exchange()
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
     }
 
     @ParameterizedTest
@@ -640,14 +707,20 @@ class PasskeyLifecycleIntegrationTest extends RealAuthIntegrationTest {
         assertThat(auditCount(owner.account(), "LOGIN", "SUCCESS", null)).isZero();
     }
 
-    @Test
-    void shouldRequireCsrfAndRejectInvalidInputBeforeSignIn() {
+    @ParameterizedTest
+    @ValueSource(strings = {"/auth/passkey/options", "/auth/passkey"})
+    void shouldRequireCsrfEvenWithAnAuthorizationHeader(String path) {
         client.post()
-                .uri("/auth/passkey/options")
+                .uri(path)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer ignored")
                 .exchange()
                 .expectStatus()
                 .isForbidden()
                 .expectBody(Void.class);
+    }
+
+    @Test
+    void shouldRejectInvalidInputBeforeSignIn() {
         String csrf = csrf();
         client.post()
                 .uri("/auth/passkey")
@@ -664,6 +737,10 @@ class PasskeyLifecycleIntegrationTest extends RealAuthIntegrationTest {
                     challenge.binding(),
                     new PasskeyController.VerifyPasskeyRequestDTO(
                             challenge.options().challengeId(), credential));
+            if (credential.length() > 65536) {
+                assertThat(challenges.existsById(challenge.options().challengeId()))
+                        .isTrue();
+            }
         }
     }
 

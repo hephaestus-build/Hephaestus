@@ -2,6 +2,10 @@ import { Link } from "@tanstack/react-router";
 
 import { cn } from "cn";
 import { HephaestusLogo } from "@/components/brand/HephaestusLogo";
+import {
+	PasskeySignInButton,
+	type PasskeySignInButtonProps,
+} from "@/components/patterns/access/PasskeySignInButton";
 import { Button } from "@/components/ui/button";
 import { FOCUS_RING } from "@/components/ui/focus";
 import type { Session } from "@/runtime/auth/AuthContext";
@@ -11,6 +15,7 @@ export interface PublicHeaderProps {
 	session: Exclude<Session, "signed-in">;
 	sessionRetryPending: boolean;
 	onSignIn: () => void;
+	passkey?: Omit<PasskeySignInButtonProps, "inHeader">;
 	/** Reads the session again when the server could not answer. */
 	onRetrySession: () => void;
 }
@@ -20,6 +25,7 @@ export function PublicHeader({
 	session,
 	sessionRetryPending,
 	onSignIn,
+	passkey,
 	onRetrySession,
 }: PublicHeaderProps) {
 	return (
@@ -43,6 +49,7 @@ export function PublicHeader({
 							Open your workspace
 						</Button>
 					)}
+					{session === "signed-out" && passkey && <PasskeySignInButton {...passkey} inHeader />}
 					{(session === "signed-out" || session === "loading") && (
 						<Button variant="outline" onClick={onSignIn} disabled={session === "loading"}>
 							Sign in

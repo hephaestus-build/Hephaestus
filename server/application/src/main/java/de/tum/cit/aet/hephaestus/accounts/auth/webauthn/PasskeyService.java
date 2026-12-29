@@ -44,13 +44,14 @@ import tools.jackson.core.type.TypeReference;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class PasskeyService {
+    static final Duration CHALLENGE_LIFETIME = Duration.ofMinutes(5);
+
     private final PasskeySessionService sessionLifecycle;
     private final PasskeySecurityEvents securityEvents;
     private final AccountRepository accounts;
     private final PasskeyCredentialRepository credentials;
     private final PasskeyChallengeRepository challenges;
     private final PasskeyRecoveryCodeRepository recoveryCodes;
-    private final PasskeyChallengeStore challengeStore;
     private final WebAuthnRelyingPartyOperations operations;
     private final PasskeyJson json;
     private final PasskeyAssurancePolicy assurance;
@@ -126,8 +127,7 @@ public class PasskeyService {
     }
 
     @Transactional
-    public void register(Long accountId, UUID challengeId, String credentialJson, String label) {
-        String options = challengeStore.consume(challengeId, accountId, CurrentAccount.requireJti(), "REGISTER");
+    public void register(Long accountId, String options, String credentialJson, String label) {
         Account account = enrollmentAccount(accountId);
         PublicKeyCredential<AuthenticatorAttestationResponse> credential =
                 json.read(credentialJson, new TypeReference<>() {});
@@ -160,8 +160,7 @@ public class PasskeyService {
     record SignIn(long accountId, HephaestusJwtIssuer.Token token) {}
 
     @Transactional
-    public SignIn signIn(UUID browser, UUID challengeId, String credentialJson, HttpServletRequest request) {
-        String options = challengeStore.consume(challengeId, null, browser, "SIGN_IN");
+    public SignIn signIn(String options, String credentialJson, HttpServletRequest request) {
         var credential = assertion(credentialJson);
         var handle = credential.getResponse().getUserHandle();
         if (handle == null) throw new PasskeyRequiredException();
@@ -180,11 +179,10 @@ public class PasskeyService {
     @Transactional
     public void verify(
             Long accountId,
-            UUID challengeId,
+            String options,
             String credentialJson,
             HttpServletRequest request,
             HttpServletResponse response) {
-        String options = challengeStore.consume(challengeId, accountId, CurrentAccount.requireJti(), "VERIFY");
         Account account = sessionLifecycle.lock(accountId);
         String credentialId = authenticate(accountId, options, assertion(credentialJson));
         account.setPasskeyRecoveryRequired(false);
@@ -238,7 +236,7 @@ public class PasskeyService {
             throw new PasskeyRequiredException();
         }
         boolean last = credentials.findByAccountId(accountId).size() <= 1;
-        // The last passkey returns the account to first enrollment, which rests on a recent OAuth sign-in again.
+        // The last passkey returns the account to first enrollment, which rests on a recent sign-in again.
         // Only the owner who turned personal protection off may choose that; recovery must finish with a passkey.
         if (last && account.isPasskeyProtectionEnabled()) {
             throw new ResponseStatusException(
@@ -292,7 +290,7 @@ public class PasskeyService {
     private PasskeyOptionsDTO options(@Nullable Account account, UUID binding, String purpose, Object options) {
         challenges.deleteByExpiresAtBefore(clock.instant());
         PasskeyChallenge challenge = challenges.save(new PasskeyChallenge(
-                account, binding, purpose, json.write(options), clock.instant().plus(Duration.ofMinutes(5))));
+                account, binding, purpose, json.write(options), clock.instant().plus(CHALLENGE_LIFETIME)));
         return new PasskeyOptionsDTO(challenge.getId(), challenge.getOptionsJson());
     }
 

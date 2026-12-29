@@ -79,12 +79,14 @@ author must agree with any remaining account binding for that DM.
 
 `POST /auth/passkey/options` starts a challenge without an account or a list of credentials.
 The server binds the challenge to a random HttpOnly cookie and a separate sign-in purpose.
+Tabs share the cookie for five minutes after the latest request for a challenge. Each challenge expires independently.
 `POST /auth/passkey` consumes the challenge before Spring Security verifies the assertion.
 The credential and user handle must identify the same active account. The authenticator must verify the user.
 The account must still have a link to a provider that permits sign-in.
 
 The server issues a new browser session and checks the return path as for provider sign-in.
-The sign-in does not set `passkey_time` or `passkey_credential`. A protected action still needs a separate confirmation.
+It sets `auth_time`, so it counts as a recent sign-in. It does not set `passkey_time` or `passkey_credential`.
+A passkey policy or personal protection can still require separate confirmation.
 
 ## Key properties
 

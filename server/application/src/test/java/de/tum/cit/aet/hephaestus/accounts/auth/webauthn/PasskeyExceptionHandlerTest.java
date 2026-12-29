@@ -46,7 +46,7 @@ class PasskeyExceptionHandlerTest extends BaseUnitTest {
     @ValueSource(strings = {"{\"challengeId\":", "{\"challengeId\":\"not a UUID\",\"credentialJson\":\"{}\"}"})
     void shouldAuditAPasskeyResponseThatCannotBeRead(String body) throws Exception {
         var service = mock(PasskeyService.class);
-        var mvc = ApplicationAdvices.mvc(null, new PasskeyController(service));
+        var mvc = ApplicationAdvices.mvc(null, new PasskeyController(service, mock(PasskeyChallengeStore.class)));
         var writer = mock(AuthEventWriter.class);
         var audit = Objects.requireNonNull(mvc.getDispatcherServlet().getWebApplicationContext())
                 .getBean(AuthEventLogger.class);
