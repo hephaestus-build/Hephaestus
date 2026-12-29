@@ -1,14 +1,11 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoryQuery;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorCommands;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorQuery;
-import de.tum.cit.aet.hephaestus.work.spi.ReviewedMonitors;
-import de.tum.cit.aet.hephaestus.workspaces.spi.MemberReviewScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipReviewSelection;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries.ReviewWorkspace;
 import java.util.HashMap;
@@ -27,7 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-public class PracticeReviewCoverageService implements MemberReviewScope, ReviewedMonitors {
+public class PracticeReviewCoverageService {
     static final int ESTIMATE_WINDOW_DAYS = 30;
     private final ReviewSettingsRepository settings;
     private final ReviewRepositorySelection targets;
@@ -80,25 +77,6 @@ public class PracticeReviewCoverageService implements MemberReviewScope, Reviewe
 
     public Set<Long> eligibleAccountIds(long workspaceId) {
         return selections.eligibleAccountIds(workspaceId);
-    }
-
-    @Override
-    public Set<Long> admittedAccountIds(long workspaceId, Set<Long> accountIds) {
-        if (accountIds.isEmpty()) return Set.of();
-        var people = settings.modes(workspaceId)
-                .orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceId))
-                .people();
-        var selected =
-                people == ReviewScopeMode.ALL ? Set.<Long>of() : Set.copyOf(selections.selectedAccountIds(workspaceId));
-        return accountIds.stream()
-                .filter(id -> WorkspaceReviewScope.admitsPerson(people, selected.contains(id)))
-                .collect(Collectors.toUnmodifiableSet());
-    }
-
-    @Override
-    public Set<Long> inScope(long workspaceId, Set<Long> monitorIds) {
-        if (settings.modes(workspaceId).orElseThrow().repositories() == ReviewScopeMode.ALL) return monitorIds;
-        return targets.selectedMonitors(workspaceId, monitorIds);
     }
 
     public WorkspaceReviewScope scope(ReviewWorkspace workspace) {

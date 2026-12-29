@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorReplacement;
+import de.tum.cit.aet.hephaestus.work.contract.RepositoryMonitorReplacement;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashSet;

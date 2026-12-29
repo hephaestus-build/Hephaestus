@@ -31,14 +31,14 @@ import de.tum.cit.aet.hephaestus.reviews.spi.SharedWorkAiCheck;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.contract.RepositoryMonitorReplacement;
+import de.tum.cit.aet.hephaestus.work.contract.ReviewedMonitors;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoryQuery;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorCommands;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorQuery;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorReplacement;
-import de.tum.cit.aet.hephaestus.work.spi.ReviewedMonitors;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MemberReviewScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipReviewSelection;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
@@ -62,6 +62,8 @@ class ReviewRuntimeRoleContextTest extends BaseUnitTest {
                             OwedPractices.class,
                             ReviewOutcomeMeters.class,
                             PracticeReviewCoverageService.class,
+                            MemberReviewScopeAdapter.class,
+                            ReviewedMonitorsAdapter.class,
                             ReviewRepositorySelection.class,
                             ResultAdmissionPolicy.class,
                             ResultViewQuery.class,
