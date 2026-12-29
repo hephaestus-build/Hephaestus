@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -767,7 +768,10 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
 
     private RepositoryToMonitor monitor(Repository repository) {
         return monitorRepository
-                .findByWorkspaceIdAndNameWithOwner(workspace.getId(), repository.getNameWithOwner())
+                .findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                        workspace.getId(),
+                        WorkspaceTestFixtures.sourceId(workspace.getId()),
+                        repository.getNameWithOwner())
                 .orElseThrow();
     }
 
@@ -863,6 +867,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         repository = repositoryRepository.saveAndFlush(repository);
         RepositoryToMonitor monitor = new RepositoryToMonitor();
         monitor.setWorkspaceId(workspace.getId());
+        monitor.setConnectionId(WorkspaceTestFixtures.sourceId(workspace.getId()));
         monitor.setNativeId(nativeId);
         monitor.setNameWithOwner(name);
         monitorRepository.saveAndFlush(monitor);

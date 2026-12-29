@@ -28,6 +28,7 @@ import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /** Shared test fixtures for workspace + matching Connection rows. */
 public final class WorkspaceTestFixtures {
@@ -92,7 +93,13 @@ public final class WorkspaceTestFixtures {
         Connection connection = new Connection(workspace.getId(), IntegrationKind.GITHUB, cfg);
         connection.setDisplayName(workspace.getAccountLogin());
         ReflectionTestUtils.setField(connection, "state", ConnectionState.ACTIVE);
-        connectionRepository.save(connection);
+        long connectionId = connectionRepository.save(connection).getId();
+        if (workspace.getAccountType() == AccountType.ORG) {
+            workspace.setMembershipConnectionId(connectionId);
+            if (!TransactionSynchronizationManager.isActualTransactionActive()) {
+                designate(workspace, connectionId);
+            }
+        }
     }
 
     /**
@@ -117,7 +124,13 @@ public final class WorkspaceTestFixtures {
 
         connection.setDisplayName(workspace.getAccountLogin());
         ReflectionTestUtils.setField(connection, "state", ConnectionState.ACTIVE);
-        connectionRepository.save(connection);
+        long connectionId = connectionRepository.save(connection).getId();
+        if (workspace.getAccountType() == AccountType.ORG) {
+            workspace.setMembershipConnectionId(connectionId);
+            if (!TransactionSynchronizationManager.isActualTransactionActive()) {
+                designate(workspace, connectionId);
+            }
+        }
     }
 
     /**
@@ -181,7 +194,7 @@ public final class WorkspaceTestFixtures {
     public static final String WITH_CURRENT_ACCESS = """
             (proof_connection_id, proof_access_generation) = (
                 SELECT source.connection_id, source.repository_access_generation FROM workspace_source_provider source
-                WHERE source.workspace_id = repository_to_monitor.workspace_id)\
+                WHERE source.workspace_id = repository_to_monitor.workspace_id AND source.connection_id=repository_to_monitor.connection_id)\
             """;
 
     /**
@@ -256,12 +269,58 @@ public final class WorkspaceTestFixtures {
         });
     }
 
+    private static void designate(Workspace workspace, long connectionId) {
+        workspace.setMembershipConnectionId(connectionId);
+        PostgreSQLTestContainer.ownerJdbc()
+                .update("UPDATE workspace SET membership_connection_id=? WHERE id=?", connectionId, workspace.getId());
+    }
+
+    /** Retained monitors in a fixture that exercises no live connection still need an owner. */
+    public static long retainedSource(long workspaceId) {
+        return Objects.requireNonNull(PostgreSQLTestContainer.ownerJdbc().queryForObject("""
+                INSERT INTO connection(workspace_id,kind,credentials_associated_data,state,config,server_url,origin)
+                VALUES (?,'GITHUB',gen_random_uuid()::text,'DISCONNECTED','{"mode":"GITHUB_PAT"}',
+                        'https://github.com','https://github.com') RETURNING id
+                """, Long.class, workspaceId));
+    }
+
+    /** Seeds the exclusive link after its workspace and source have committed. */
+    public static void linkOrganization(Workspace workspace, long organizationId) {
+        var jdbc = PostgreSQLTestContainer.ownerJdbc();
+        var sources = jdbc.queryForList("""
+                SELECT id FROM connection WHERE workspace_id=? AND kind IN ('GITHUB','GITLAB')
+                ORDER BY state='ACTIVE' DESC,id DESC
+                """, Long.class, workspace.getId());
+        long connectionId = sources.isEmpty() ? retainedSource(workspace.getId()) : sources.getFirst();
+        designate(workspace, connectionId);
+        jdbc.update("""
+                INSERT INTO workspace_sync_state(workspace_id,connection_id,organization_id) VALUES (?,?,?)
+                ON CONFLICT(workspace_id,connection_id) DO UPDATE SET organization_id=excluded.organization_id
+                """, workspace.getId(), connectionId, organizationId);
+    }
+
+    public static @Nullable Long organizationOf(Workspace workspace) {
+        return PostgreSQLTestContainer.ownerJdbc().queryForObject("""
+                SELECT s.organization_id FROM workspace w LEFT JOIN workspace_sync_state s
+                  ON s.workspace_id=w.id AND s.connection_id=w.membership_connection_id WHERE w.id=?
+                """, Long.class, workspace.getId());
+    }
+
+    /** The source of a committed test workspace. Fixtures with several sources pass the ID explicitly. */
+    public static long sourceId(long workspaceId) {
+        return Objects.requireNonNull(PostgreSQLTestContainer.ownerJdbc().queryForObject("""
+                SELECT id FROM connection WHERE workspace_id=? AND kind IN ('GITHUB','GITLAB')
+                ORDER BY state='ACTIVE' DESC, id DESC LIMIT 1
+                """, Long.class, workspaceId));
+    }
+
     /** Stores which repositories a committed workspace follows. */
     public static void selectRepositories(Workspace workspace, RepositorySelection selection) {
-        PostgreSQLTestContainer.ownerJdbc().update("""
-                INSERT INTO workspace_sync_state (workspace_id, repository_selection) VALUES (?, ?)
-                ON CONFLICT (workspace_id) DO UPDATE SET repository_selection = EXCLUDED.repository_selection
-                """, workspace.getId(), selection.name());
+        PostgreSQLTestContainer.ownerJdbc()
+                .update("""
+                INSERT INTO workspace_sync_state (workspace_id, connection_id, repository_selection) VALUES (?, ?, ?)
+                ON CONFLICT (workspace_id,connection_id) DO UPDATE SET repository_selection = EXCLUDED.repository_selection
+                """, workspace.getId(), sourceId(workspace.getId()), selection.name());
     }
 
     /** The committed selection of the workspace, or null if it stored none. */
@@ -283,6 +342,10 @@ public final class WorkspaceTestFixtures {
     public static RepositoryToMonitor repositoryMonitor(Workspace workspace, String nameWithOwner, long nativeId) {
         RepositoryToMonitor monitor = new RepositoryToMonitor();
         monitor.setWorkspaceId(workspace.getId());
+        monitor.setConnectionId(
+                workspace.getMembershipConnectionId() == null
+                        ? sourceId(workspace.getId())
+                        : workspace.getMembershipConnectionId());
         monitor.setNameWithOwner(nameWithOwner);
         monitor.setNativeId(nativeId);
         return monitor;

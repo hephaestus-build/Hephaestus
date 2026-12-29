@@ -617,6 +617,7 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
                         eq(DEFAULT_INSTANCE), eq("previous-test-token"), eq(42L), eq(99L), any());
         RepositoryToMonitor monitor = new RepositoryToMonitor();
         monitor.setWorkspaceId(workspace.getId());
+        monitor.setConnectionId(WorkspaceTestFixtures.sourceId(workspace.getId()));
         monitor.setNativeId(12L);
         monitor.setNameWithOwner("my-group/test-project");
         repositoryToMonitorRepository.save(monitor);

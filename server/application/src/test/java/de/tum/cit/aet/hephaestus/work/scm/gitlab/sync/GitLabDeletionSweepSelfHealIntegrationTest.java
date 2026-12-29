@@ -291,7 +291,8 @@ class GitLabDeletionSweepSelfHealIntegrationTest extends BaseIntegrationTest {
                 null,
                 null,
                 null,
-                /* sameItemOnly= */ true);
+                /* sameItemOnly= */ true,
+                null);
     }
 
     private void upsertMergeRequest(int number) {
@@ -330,7 +331,8 @@ class GitLabDeletionSweepSelfHealIntegrationTest extends BaseIntegrationTest {
                 null,
                 null,
                 null,
-                /* sameItemOnly= */ true);
+                /* sameItemOnly= */ true,
+                null);
     }
 
     private static List<Integer> visible(List<StoredItem> stored) {

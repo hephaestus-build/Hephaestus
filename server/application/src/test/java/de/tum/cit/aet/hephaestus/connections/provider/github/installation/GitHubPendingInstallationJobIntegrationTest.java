@@ -412,7 +412,8 @@ class GitHubPendingInstallationJobIntegrationTest extends AbstractWorkspaceInteg
     }
 
     private InstallationData data() {
-        return new InstallationData(installationId, accountId, login, GitHubAccountType.ORGANIZATION, null, List.of());
+        return new InstallationData(
+                installationId, accountId, login, GitHubAccountType.ORGANIZATION, null, List.of(), null);
     }
 
     private void gitHubHasTheInstallation() {
@@ -421,7 +422,7 @@ class GitHubPendingInstallationJobIntegrationTest extends AbstractWorkspaceInteg
 
     private AppInstallation installation() {
         return new AppInstallation(
-                installationId, "Organization", new AppInstallation.Account(accountId, login, null), null);
+                installationId, "Organization", new AppInstallation.Account(accountId, login, null), null, null);
     }
 
     private void declined() {

@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionTarget;
+import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.util.ArrayList;
@@ -65,6 +66,15 @@ public class ConnectionSettings {
             if (namespaceChanged) sourceNamespaces.ensure(kind, next);
             return Optional.of(connectionRepository.save(connection));
         });
+    }
+
+    /** Records the root only if the held token connection accepted this account ID. */
+    @Transactional
+    public void recordTokenOrganization(
+            long workspaceId, long nativeId, String path, UnaryOperator<ConnectionConfig> bind) {
+        update(workspaceId, IntegrationKind.GITHUB, bind)
+                .filter(c -> Long.toString(nativeId).equals(c.getConfig().tokenAccountId()))
+                .ifPresent(c -> c.confirmRoot(new Connection.Root(nativeId, AccountType.ORG, path, null)));
     }
 
     private static boolean movesNamespace(ConnectionConfig current, ConnectionConfig next) {

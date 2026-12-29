@@ -144,8 +144,8 @@ public class GitHubInstallationEventHandler extends ProviderEventHandling<GitHub
                         .toList()
                 : Collections.emptyList();
 
-        InstallationData installationData =
-                new InstallationData(installationId, accountId, accountLogin, accountType, avatarUrl, repositories);
+        InstallationData installationData = new InstallationData(
+                installationId, accountId, accountLogin, accountType, avatarUrl, repositories, installation.htmlUrl());
 
         if (action == GitHubInstallationAction.Installation.UNSUSPEND) {
             unsuspended(installationData);

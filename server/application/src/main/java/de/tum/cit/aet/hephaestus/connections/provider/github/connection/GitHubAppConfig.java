@@ -5,6 +5,8 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
+import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -55,6 +57,20 @@ public record GitHubAppConfig(
     public Optional<SourceAccess> sourceAccess() {
         return Optional.of(
                 new SourceAccess(AuthMode.INSTALLATION_APP, Objects.requireNonNull(serverUrl), installationId));
+    }
+
+    /** The URL must be the one GitHub returned for this installation on the verified account. */
+    public @Nullable String managementUrl(AccountType type, String path, @Nullable String reported) {
+        if (reported == null
+                || installationId == null
+                || installationId <= 0
+                || !path.matches("[A-Za-z0-9][A-Za-z0-9-]*")) return null;
+        String origin = ScmOrigin.serverUrl(serverUrl)
+                .filter(url -> url.startsWith("https://"))
+                .orElse(null);
+        if (origin == null) return null;
+        String account = type == AccountType.ORG ? "/organizations/" + path : "";
+        return reported.equals(origin + account + "/settings/installations/" + installationId) ? reported : null;
     }
 
     public GitHubAppConfig {

@@ -504,6 +504,7 @@ public class GitHubPullRequestReviewCommentProcessor {
         pr.setTitle(Objects.requireNonNullElse(sanitize(dto.title()), ""));
         pr.setBody(sanitize(dto.body()));
         pr.setState(convertState(Objects.requireNonNullElse(dto.state(), "OPEN")));
+        pr.observeNativeState(dto.state(), Instant.now());
         pr.setHtmlUrl(dto.htmlUrl());
         pr.setCreatedAt(dto.createdAt());
         pr.setUpdatedAt(dto.updatedAt());

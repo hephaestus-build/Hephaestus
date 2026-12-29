@@ -156,7 +156,8 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                         any(),
                         any(),
                         any(),
-                        anyBoolean()))
+                        anyBoolean(),
+                        any()))
                 .thenReturn(1);
 
         // upsertUser is void — no stubbing needed
@@ -197,7 +198,8 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             any(),
-                            anyBoolean());
+                            anyBoolean(),
+                            any());
         }
 
         @Test
@@ -317,7 +319,8 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             any(),
-                            anyBoolean());
+                            anyBoolean(),
+                            any());
         }
     }
 
@@ -358,7 +361,8 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             any(),
-                            anyBoolean());
+                            anyBoolean(),
+                            any());
         }
 
         @Test
@@ -395,7 +399,8 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             any(),
-                            anyBoolean());
+                            anyBoolean(),
+                            any());
         }
 
         @Test
@@ -432,7 +437,8 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             any(),
-                            anyBoolean());
+                            anyBoolean(),
+                            any());
         }
     }
 
@@ -580,7 +586,8 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             any(),
-                            anyBoolean());
+                            anyBoolean(),
+                            any());
         }
 
         @Test
@@ -802,7 +809,8 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
             verify(issueRepository, times(2))
                     .upsertCore(
                             anyLong(), anyLong(), anyInt(), any(), any(), any(), any(), any(), any(), any(), any(),
-                            any(), any(), any(), any(), anyLong(), any(), any(), any(), any(), any(), any(), eq(true));
+                            any(), any(), any(), any(), anyLong(), any(), any(), any(), any(), any(), any(), eq(true),
+                            any());
         }
 
         @Test
@@ -822,7 +830,8 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
         private void whenTheGuardedWriteIsRefused() {
             when(issueRepository.upsertCore(
                             anyLong(), anyLong(), anyInt(), any(), any(), any(), any(), any(), any(), any(), any(),
-                            any(), any(), any(), any(), anyLong(), any(), any(), any(), any(), any(), any(), eq(true)))
+                            any(), any(), any(), any(), anyLong(), any(), any(), any(), any(), any(), any(), eq(true),
+                            any()))
                     .thenReturn(0);
         }
 
@@ -851,7 +860,8 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             any(),
-                            anyBoolean());
+                            anyBoolean(),
+                            any());
         }
 
         private GitLabIssueProcessor.SyncIssueData syncData(Instant updatedAt) {
@@ -949,7 +959,8 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             any(),
-                            anyBoolean());
+                            anyBoolean(),
+                            any());
         }
 
         @ParameterizedTest
@@ -1082,7 +1093,8 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             any(),
-                            anyBoolean());
+                            anyBoolean(),
+                            any());
         }
 
         @Test
@@ -1147,7 +1159,8 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             any(),
-                            anyBoolean());
+                            anyBoolean(),
+                            any());
             verify(milestoneRepository)
                     .insertIfAbsent(
                             eq(7099L),
@@ -1340,7 +1353,8 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             any(),
-                            anyBoolean());
+                            anyBoolean(),
+                            any());
         }
 
         @Test
@@ -1395,7 +1409,8 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             any(),
-                            anyBoolean());
+                            anyBoolean(),
+                            any());
         }
 
         @Test
@@ -1461,7 +1476,8 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             any(),
-                            anyBoolean());
+                            anyBoolean(),
+                            any());
         }
 
         @Test
@@ -1506,7 +1522,8 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             any(),
-                            anyBoolean());
+                            anyBoolean(),
+                            any());
         }
 
         @Test
@@ -1553,7 +1570,8 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             any(),
-                            anyBoolean());
+                            anyBoolean(),
+                            any());
         }
 
         @Test
@@ -1587,7 +1605,8 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             any(),
-                            anyBoolean());
+                            anyBoolean(),
+                            any());
         }
 
         private GitLabIssueProcessor.SyncIssueData syncDataWithType(String typeName) {

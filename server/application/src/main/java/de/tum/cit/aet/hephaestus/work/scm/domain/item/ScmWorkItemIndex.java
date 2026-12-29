@@ -54,6 +54,7 @@ class ScmWorkItemIndex {
     private List<ScmItemQueryRepository.WorkRow> unindexed(ItemRef repository, long repositoryId, ItemKind kind) {
         return queries.unindexedWork(
                 repository.workspaceId(),
+                repository.itemId(),
                 repositoryId,
                 kind.value(),
                 kind.equals(ScmItemEvents.ISSUE) ? "ISSUE" : "PULL_REQUEST");

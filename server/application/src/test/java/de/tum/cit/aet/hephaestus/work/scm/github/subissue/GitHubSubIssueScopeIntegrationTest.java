@@ -253,8 +253,9 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
         var monitor = WorkspaceTestFixtures.repositoryMonitor(workspace, path, repository.getNativeId());
         monitors.saveAndFlush(monitor);
         var parent = issue(repository, nativeId + 2, 7);
-        var holder = itemIndex.upsert(
-                new ItemRegistration(workspace.getId(), ScmItemEvents.REPOSITORY, repository.getId(), null, null));
+        var holder = itemIndex.importRoot(
+                new ItemRegistration(workspace.getId(), ScmItemEvents.REPOSITORY, repository.getId(), null, null),
+                WorkspaceTestFixtures.sourceId(workspace.getId()));
         var item = itemIndex.upsert(
                 new ItemRegistration(workspace.getId(), ScmItemEvents.ISSUE, parent.getId(), holder.itemId(), null));
         var original = itemSource.pin(item, null).version();

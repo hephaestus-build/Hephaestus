@@ -3,10 +3,13 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
+import de.tum.cit.aet.hephaestus.connections.contract.InstalledAccount;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceNamespaceErasure;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -26,11 +29,12 @@ public class ConnectionProvisioner implements ConnectionProvisioning {
     private final SourceProviderNamespaces sourceNamespaces;
     private final ProviderResourceAdoption adoption;
     private final WorkspaceNamespaceErasure namespaces;
+    private final WorkspaceRoots roots;
     private final NamespaceErasureConnectionRepository erasedAtPurge;
 
     @Override
     @Transactional
-    public void withToken(
+    public long withToken(
             long workspaceId, ConnectionConfig config, String displayName, String token, String correlationId) {
         if (token.isBlank()) throw new IllegalArgumentException("A connection by token needs the token");
         // The server also provisions workspaces at startup, without a signed-in person.
@@ -53,8 +57,16 @@ public class ConnectionProvisioner implements ConnectionProvisioning {
         adoption.requireAdoptable(new ConnectionTarget(config.kind(), workspaceId, null), config, credential);
         Connection fresh = new Connection(workspaceId, config.kind(), config);
         fresh.setDisplayName(displayName);
+        var workspace = roots.beginConnection(workspaceId);
+        String accountId = config.tokenAccountId();
+        if (accountId != null && workspace.getAccountType() != null) {
+            fresh.confirmRoot(
+                    new Connection.Root(Long.parseLong(accountId), workspace.getAccountType(), displayName, null));
+        }
         Connection connection = connectionLifecycle.connectNew(connectionRepository.save(fresh), cause);
         credentials.store(connection, credential, cause);
+        if (workspace.getAccountType() == AccountType.ORG) roots.designateRoster(workspaceId, connection.getId());
+        return connection.getId();
     }
 
     @Override
@@ -104,6 +116,23 @@ public class ConnectionProvisioner implements ConnectionProvisioning {
                         actor,
                         correlationId,
                         "Linked workspace to app installation " + installationId));
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void recordInstallationRoot(
+            long workspaceId, ConnectionConfig config, InstalledAccount account, boolean created) {
+        if (account.id() == null || account.login() == null || account.login().isBlank()) return;
+        Connection connection = connectionRepository
+                .findByProviderAccount(workspaceId, config.kind(), Objects.requireNonNull(config.providerAccountId()))
+                .filter(c -> c.getState() == ConnectionState.ACTIVE)
+                .filter(c -> Objects.equals(
+                        c.getOrigin(), config.sourceOrigin(config.kind()).orElse(null)))
+                .orElseThrow();
+        long connectionId = connectionRepository.acquireLifecycleLock(connection.getId(), workspaceId);
+        AccountType type = account.type() == InstalledAccount.Type.ORGANIZATION ? AccountType.ORG : AccountType.USER;
+        connection.confirmRoot(new Connection.Root(account.id(), type, account.login(), account.managementUrl()));
+        if (created && type == AccountType.ORG) roots.designateRoster(workspaceId, connectionId);
     }
 
     /** Makes the record of {@link ErasedNamespaces}, which only a server has, so it is written here again. */

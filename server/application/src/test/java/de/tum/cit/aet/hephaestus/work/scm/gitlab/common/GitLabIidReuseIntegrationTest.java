@@ -469,7 +469,8 @@ class GitLabIidReuseIntegrationTest extends BaseIntegrationTest {
                     null,
                     null,
                     null,
-                    sameItemOnly);
+                    sameItemOnly,
+                    null);
         }
     }
 

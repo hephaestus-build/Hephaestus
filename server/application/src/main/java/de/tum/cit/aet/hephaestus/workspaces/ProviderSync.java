@@ -15,16 +15,19 @@ import org.jspecify.annotations.Nullable;
 public final class ProviderSync {
 
     private final Workspace workspace;
+    private final @Nullable Long organizationId;
     private final Set<PersonIdentity> people;
     private final PeopleRegistry.HeldAccounts accounts;
     private final LongPredicate tryHoldUnerased;
 
     ProviderSync(
             Workspace workspace,
+            @Nullable Long organizationId,
             Set<PersonIdentity> people,
             PeopleRegistry.HeldAccounts accounts,
             LongPredicate tryHoldUnerased) {
         this.workspace = workspace;
+        this.organizationId = organizationId;
         this.people = people;
         this.accounts = accounts;
         this.tryHoldUnerased = tryHoldUnerased;
@@ -35,7 +38,7 @@ public final class ProviderSync {
     }
 
     public @Nullable Long organizationId() {
-        return workspace.getOrganizationId();
+        return organizationId;
     }
 
     public boolean hasSyncedMembers() {

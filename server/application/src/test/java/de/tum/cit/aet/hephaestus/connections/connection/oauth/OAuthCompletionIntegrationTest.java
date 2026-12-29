@@ -422,7 +422,13 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
     /** The app on the GitHub account of the workspace. */
     private static VerifiedInstallation verifiedInstallation(Workspace target, long installation) {
         return new VerifiedInstallation(new InstallationData(
-                installation, installation, target.getAccountLogin(), GitHubAccountType.ORGANIZATION, null, List.of()));
+                installation,
+                installation,
+                target.getAccountLogin(),
+                GitHubAccountType.ORGANIZATION,
+                null,
+                List.of(),
+                null));
     }
 
     /** What the state of an attempt holds when the workspace has never changed a Slack connection. */

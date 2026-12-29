@@ -31,18 +31,18 @@ class StoredWorkspaceSyncStates implements WorkspaceSyncStates, WorkspaceBoundPu
 
     @Override
     @Transactional(readOnly = true)
-    public boolean followsSelectedOnly(long workspaceId) {
+    public boolean followsSelectedOnly(long workspaceId, long connectionId) {
         owners.ofWorkspaceJob(workspaceId);
-        return states.findSelection(workspaceId)
+        return states.findSelection(workspaceId, connectionId)
                 .filter(RepositorySelection.SELECTED::equals)
                 .isPresent();
     }
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public void select(long workspaceId, RepositorySelection selection) {
+    public void select(long workspaceId, long connectionId, RepositorySelection selection) {
         owners.ofWorkspaceJob(workspaceId);
-        states.select(workspaceId, selection.name());
+        states.select(workspaceId, connectionId, selection.name());
     }
 
     @Override

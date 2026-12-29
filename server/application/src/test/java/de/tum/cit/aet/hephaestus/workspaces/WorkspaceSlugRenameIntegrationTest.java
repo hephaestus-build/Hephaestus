@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.CreateWorkspaceRequestDT
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubAccountType;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.exception.WorkspaceSlugConflictException;
@@ -216,13 +217,15 @@ class WorkspaceSlugRenameIntegrationTest extends AbstractWorkspaceIntegrationTes
         User existingOwner = persistUser("existing-owner");
         Workspace existing = createWorkspace("collision", "Collision", "collision", AccountType.ORG, existingOwner);
         ensureOwnerMembership(existing);
-        existing.setOrganizationId(organizationService
-                .upsertIdentity(
-                        1112L,
-                        "collision",
-                        Objects.requireNonNull(ensureGitHubProvider().getId()))
-                .getId());
         workspaceRepository.saveAndFlush(existing);
+        WorkspaceTestFixtures.linkOrganization(
+                existing,
+                organizationService
+                        .upsertIdentity(
+                                1112L,
+                                "collision",
+                                Objects.requireNonNull(ensureGitHubProvider().getId()))
+                        .getId());
 
         Workspace linked = installationReported(1111L, 1112L, "collision", GitHubAccountType.ORGANIZATION, null);
 

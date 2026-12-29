@@ -27,6 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(propagation = Propagation.MANDATORY)
 public class AccountWorkspacesAdapter implements AccountWorkspaces {
     private final WorkspaceRepository workspaces;
+    private final WorkspaceRoots.Organizations links;
     private final WorkspaceRoots roots;
     private final WorkspaceService creation;
     private final WorkspaceSlugService slugs;
@@ -49,14 +50,17 @@ public class AccountWorkspacesAdapter implements AccountWorkspaces {
     @Override
     @Transactional(readOnly = true)
     public Optional<State> findForOrganization(long organizationId) {
-        return workspaces.findByOrganizationId(organizationId).map(AccountWorkspacesAdapter::state);
+        return links.workspaceOf(organizationId).flatMap(workspaces::findById).map(AccountWorkspacesAdapter::state);
     }
 
     @Override
     public Optional<State> lockForOrganization(long organizationId) {
-        return workspaces
-                .findByOrganizationIdForUpdate(organizationId)
+        return links.workspaceOf(organizationId)
+                .flatMap(workspaces::findByIdForUpdate)
                 .map(this::current)
+                .filter(workspace -> links.workspaceOf(organizationId)
+                        .filter(workspace.getId()::equals)
+                        .isPresent())
                 .map(found -> {
                     if (found.getDeletionRequestedAt() == null) reopen(found);
                     return state(found);

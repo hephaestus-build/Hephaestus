@@ -268,6 +268,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         monitor.setNativeId(1L);
         monitor.setNameWithOwner(slug + "-group/my-repo");
         monitor.setWorkspaceId(workspace.getId());
+        monitor.setConnectionId(WorkspaceTestFixtures.sourceId(workspace.getId()));
         repositoryToMonitorRepository.save(monitor);
 
         // Add slug history entry
@@ -300,8 +301,8 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         org.setCreatedAt(Instant.now());
         org.setUpdatedAt(Instant.now());
         org = organizationRepository.save(org);
-        workspace.setOrganizationId(org.getId());
         workspace = workspaceRepository.save(workspace);
+        WorkspaceTestFixtures.linkOrganization(workspace, org.getId());
 
         // Ensure OWNER membership for the "admin" test user (for HTTP endpoint tests)
         ensureOwnerMembership(workspace);
@@ -471,8 +472,9 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
             jdbcTemplate.update("UPDATE workspace SET status = 'ACTIVE' WHERE id = ?", removed.getId());
         });
         owner.update(
-                "INSERT INTO stopped_repository (workspace_id, provider_id, native_id) VALUES (?, ?, 7001)",
+                "INSERT INTO stopped_repository (workspace_id, connection_id, provider_id, native_id) VALUES (?, ?, ?, 7001)",
                 removed.getId(),
+                WorkspaceTestFixtures.sourceId(removed.getId()),
                 ensureGitLabProvider().getId());
         WorkspaceTestFixtures.selectRepositories(removed, RepositorySelection.SELECTED);
         assertThat(workspaceLifecycleService.purgeAgain(removed.getId())).isTrue();
@@ -568,7 +570,8 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     || !connectionLocks.tryShare(workspaceId, source.get().fencingToken())) return false;
             assertThat(gitLabStops.find(workspaceId).orElseThrow().excludes(7002L))
                     .isFalse();
-            repositoryMonitors.add(workspaceId, "my-group/new-project", 7002L);
+            repositoryMonitors.add(
+                    workspaceId, WorkspaceTestFixtures.sourceId(workspaceId), "my-group/new-project", 7002L);
             return true;
         }));
     }
@@ -850,6 +853,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
             monitor.setNativeId(1L);
             monitor.setNameWithOwner("cleanup-group/repo");
             monitor.setWorkspaceId(workspace.getId());
+            monitor.setConnectionId(WorkspaceTestFixtures.sourceId(workspace.getId()));
             repositoryToMonitorRepository.save(monitor);
 
             // Add slug history
@@ -982,14 +986,14 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         void purgePreservesOrganization() {
             Workspace workspace = createGitLabWorkspaceWithData("org-protect");
             Long workspaceId = workspace.getId();
-            Long orgId = workspace.getOrganizationId();
+            Long orgId = WorkspaceTestFixtures.organizationOf(workspace);
             assertNotNull(orgId);
 
             workspaceLifecycleService.purgeWorkspace(workspace.getWorkspaceSlug());
 
             // Workspace org link cleared
             Workspace purged = workspaceRepository.findById(workspaceId).orElseThrow();
-            assertThat(purged.getOrganizationId()).isNull();
+            assertThat(WorkspaceTestFixtures.organizationOf(purged)).isNull();
 
             // Organization entity still exists
             assertThat(organizationRepository.findById(orgId)).isPresent();

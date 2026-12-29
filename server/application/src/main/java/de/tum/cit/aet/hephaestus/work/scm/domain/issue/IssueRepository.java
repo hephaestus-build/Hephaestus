@@ -162,7 +162,7 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
         i.deletedAt IS NULL AND EXISTS (
             SELECT 1 FROM Repository r, RepositoryToMonitor m
             WHERE r.id = i.repository.id AND m.workspaceId = :workspaceId AND m.nameWithOwner = r.nameWithOwner
-                AND monitor_covers_repository(m.workspaceId, m.nativeId, r.nativeId, r.providerId) = true
+                AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, r.nativeId, r.providerId) = true
         )
         """;
 
@@ -221,7 +221,7 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
             AND EXISTS (
                 SELECT 1 FROM RepositoryToMonitor m
                 WHERE m.workspaceId = :workspaceId AND m.nameWithOwner = i.repository.nameWithOwner
-                    AND monitor_covers_repository(m.workspaceId, m.nativeId,
+                    AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId,
                         i.repository.nativeId, i.repository.providerId) = true
             )
         """)
@@ -498,24 +498,26 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
     @Transactional
     @Query(value = """
         INSERT INTO issue (
-            native_id, provider_id, number, title, body, state, state_reason, html_url, is_locked,
+            native_id, provider_id, number, title, body, state, state_reason, html_url, is_locked, native_state, native_state_observed_at,
             closed_at, comments_count, last_sync_at, created_at, updated_at,
             author_id, repository_id, milestone_id, issue_type_id,
             parent_issue_id, sub_issues_total, sub_issues_completed, sub_issues_percent_completed,
             issue_type
         )
-        VALUES (
+        SELECT
             :nativeId, :providerId, :number, :title, :body, :state, :stateReason, :htmlUrl,
-            COALESCE(:isLocked, false),
+            COALESCE(:isLocked, false), :nativeState, CASE WHEN CAST(:nativeState AS text) IS NOT NULL THEN CAST(:lastSyncAt AS timestamptz) END,
             :closedAt, :commentsCount, :lastSyncAt, :createdAt, :updatedAt,
             :authorId, :repositoryId, :milestoneId, :issueTypeId,
             :parentIssueId, :subIssuesTotal, :subIssuesCompleted, :subIssuesPercentCompleted,
             'ISSUE'
-        )
+        WHERE EXISTS (SELECT 1 FROM repository r WHERE r.id=:repositoryId AND r.provider_id=:providerId)
         ON CONFLICT (repository_id, issue_type, number) WHERE NOT retired DO UPDATE SET
             title = EXCLUDED.title,
             body = EXCLUDED.body,
             state = EXCLUDED.state,
+            native_state = CASE WHEN issue.native_id=EXCLUDED.native_id THEN EXCLUDED.native_state END,
+            native_state_observed_at = CASE WHEN issue.native_id=EXCLUDED.native_id THEN EXCLUDED.native_state_observed_at END,
             state_reason = EXCLUDED.state_reason,
             html_url = EXCLUDED.html_url,
             is_locked = COALESCE(:isLocked, issue.is_locked),
@@ -543,7 +545,10 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
             AND (NOT issue.hidden_as_confidential OR (EXCLUDED.updated_at IS NOT NULL
                 AND (issue.updated_at IS NULL OR EXCLUDED.updated_at > issue.updated_at)))
             -- A GitLab number can name another item later, so a GitLab write updates only the row of its own item.
-            AND (NOT CAST(:sameItemOnly AS boolean) OR (issue.provider_id = EXCLUDED.provider_id AND issue.native_id = EXCLUDED.native_id))
+            AND issue.provider_id = EXCLUDED.provider_id
+            AND (NOT CAST(:sameItemOnly AS boolean) OR issue.native_id = EXCLUDED.native_id)
+            AND (issue.updated_at IS DISTINCT FROM EXCLUDED.updated_at OR issue.native_state_observed_at IS NULL
+                OR EXCLUDED.last_sync_at >= issue.native_state_observed_at)
         """, nativeQuery = true)
     int upsertCore(
             @Param("nativeId") Long nativeId,
@@ -568,5 +573,6 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
             @Param("subIssuesTotal") @Nullable Integer subIssuesTotal,
             @Param("subIssuesCompleted") @Nullable Integer subIssuesCompleted,
             @Param("subIssuesPercentCompleted") @Nullable Integer subIssuesPercentCompleted,
-            @Param("sameItemOnly") boolean sameItemOnly);
+            @Param("sameItemOnly") boolean sameItemOnly,
+            @Param("nativeState") @Nullable String nativeState);
 }

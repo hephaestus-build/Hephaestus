@@ -55,7 +55,7 @@ class GitHubInstallationAdoptionServiceTest extends BaseUnitTest {
         when(requests.findStatus(5L)).thenReturn(Optional.of(GitHubInstallationStatus.PENDING));
         when(github.read(5L))
                 .thenReturn(new GitHubInstallationReader.Installation(
-                        5L, 7L, "acme", GitHubAccountType.ORGANIZATION, null));
+                        5L, 7L, "acme", GitHubAccountType.ORGANIZATION, null, null));
         when(gate.admit(7L, GitHubAccountType.ORGANIZATION)).thenReturn(true);
         when(requests.findForUpdate(5L)).thenReturn(Optional.of(request));
         when(request.getStatus()).thenReturn(GitHubInstallationStatus.PENDING);

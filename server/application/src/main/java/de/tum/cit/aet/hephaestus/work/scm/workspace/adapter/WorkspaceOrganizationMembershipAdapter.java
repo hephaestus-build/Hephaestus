@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.workspace.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMemberRole;
@@ -35,7 +36,6 @@ public class WorkspaceOrganizationMembershipAdapter {
 
     private final WorkspaceLookup workspaceLookup;
     private final WorkspaceSyncStates states;
-    private final ProviderMembers providerMembers;
     private final ProviderSyncLocks syncLocks;
     private final OrganizationMembershipRepository organizationMembershipRepository;
     private final OrganizationRepository organizationRepository;
@@ -48,7 +48,6 @@ public class WorkspaceOrganizationMembershipAdapter {
     public WorkspaceOrganizationMembershipAdapter(
             WorkspaceLookup workspaceLookup,
             WorkspaceSyncStates states,
-            ProviderMembers providerMembers,
             ProviderSyncLocks syncLocks,
             OrganizationMembershipRepository organizationMembershipRepository,
             OrganizationRepository organizationRepository,
@@ -59,7 +58,6 @@ public class WorkspaceOrganizationMembershipAdapter {
             SyncRunFence fence) {
         this.workspaceLookup = workspaceLookup;
         this.states = states;
-        this.providerMembers = providerMembers;
         this.syncLocks = syncLocks;
         this.organizationMembershipRepository = organizationMembershipRepository;
         this.organizationRepository = organizationRepository;
@@ -92,7 +90,8 @@ public class WorkspaceOrganizationMembershipAdapter {
             return true;
         }
         long workspaceId = sync.workspaceId();
-        if (locks.holdActive(workspaceId, IntegrationKind.GITLAB).isEmpty()) {
+        var held = locks.holdActive(workspaceId, IntegrationKind.GITLAB);
+        if (held.isEmpty()) {
             return false;
         }
         // Read what the lock now guards, not what this transaction loaded before it.
@@ -109,7 +108,8 @@ public class WorkspaceOrganizationMembershipAdapter {
         Long linkedGroupId = linkedGroup != null ? linkedGroup.getNativeId() : null;
         return ownsGroup
                 && connections.matchesGroup(workspaceId, providerId, groupId, linkedGroupId)
-                && !states.followsSelectedOnly(workspaceId);
+                && !states.followsSelectedOnly(
+                        workspaceId, held.get().fencingToken().connectionId());
     }
 
     /** A whole roster decides who belongs to the workspace only while the workspace is connected to its provider. */
@@ -160,9 +160,10 @@ public class WorkspaceOrganizationMembershipAdapter {
         fence.check();
         try {
             int synced = event.rosterComplete()
-                    ? reconcileWorkspaceMembers(sync.get(), event.organizationId())
-                    : providerMembers.apply(
+                    ? reconcileWorkspaceMembers(sync.get(), event.grant(), event.organizationId())
+                    : locks.applyRoster(
                             sync.get(),
+                            event.grant(),
                             new ProviderMembers.Incomplete(
                                     grantedUsers(event.organizationId()), event.listedUserIds()));
             log.info(
@@ -223,8 +224,9 @@ public class WorkspaceOrganizationMembershipAdapter {
             // and raises no role.
             boolean onlyLowers =
                     role.isPresent() && !(sync.get().active() && holdConnection(workspaceId, organization.get()));
-            providerMembers.apply(
+            locks.applyRoster(
                     sync.get(),
+                    event.grant(),
                     onlyLowers
                             ? new ProviderMembers.AtMost(event.userId(), role.get())
                             : new ProviderMembers.One(event.userId(), role));
@@ -303,11 +305,11 @@ public class WorkspaceOrganizationMembershipAdapter {
      * @param organizationId the organization ID to sync members from
      * @return the number of members synced
      */
-    int reconcileWorkspaceMembers(ProviderSync sync, Long organizationId) {
+    int reconcileWorkspaceMembers(ProviderSync sync, ConnectionFencingToken grant, Long organizationId) {
         List<OrganizationMembership> orgMemberships =
                 organizationMembershipRepository.findByOrganizationId(organizationId);
         Map<Long, ProviderMembers.Role> desiredRoles = desiredRoles(organizationId, orgMemberships);
-        return providerMembers.apply(sync, new ProviderMembers.Complete(desiredRoles));
+        return locks.applyRoster(sync, grant, new ProviderMembers.Complete(desiredRoles));
     }
 
     /** The provider users whom the organization's roster or teams grant now. */
@@ -346,11 +348,16 @@ public class WorkspaceOrganizationMembershipAdapter {
      *                          omits, and nothing tells whether those are still members
      */
     public record OrganizationSyncedEvent(
-            Long organizationId, String organizationLogin, boolean rosterComplete, Set<Long> listedUserIds) {
+            ConnectionFencingToken grant,
+            Long organizationId,
+            String organizationLogin,
+            boolean rosterComplete,
+            Set<Long> listedUserIds) {
 
         /** The provider listed everybody, so the stored roster is what it listed. */
-        public static OrganizationSyncedEvent complete(Long organizationId, String organizationLogin) {
-            return new OrganizationSyncedEvent(organizationId, organizationLogin, true, Set.of());
+        public static OrganizationSyncedEvent complete(
+                ConnectionFencingToken grant, Long organizationId, String organizationLogin) {
+            return new OrganizationSyncedEvent(grant, organizationId, organizationLogin, true, Set.of());
         }
     }
 
@@ -364,6 +371,7 @@ public class WorkspaceOrganizationMembershipAdapter {
      * @param role              the membership role (e.g., "admin", "member"), null for removals
      */
     public record MembershipChangedEvent(
+            ConnectionFencingToken grant,
             Long organizationId,
             String organizationLogin,
             Long userId,

@@ -163,7 +163,7 @@ public class GitLabRouteWrites {
 
     /** This workspace's monitors of the exact provider project. */
     private List<RepositoryToMonitor> ownMonitors(AdmittedRoute route, long nativeId) {
-        return monitors.monitorsOf(route.workspaceId(), nativeId);
+        return monitors.monitorsOf(route.workspaceId(), route.connectionId(), nativeId);
     }
 
     private Workspace workspace(AdmittedRoute route) {
@@ -208,7 +208,7 @@ public class GitLabRouteWrites {
         Boolean monitoredKnown = transaction.execute(status -> holdActive(route, read)
                 && projectId != null
                 && projectAdmission.followed(route.workspaceId(), route.connectionId(), projectId)
-                && monitors.monitorsPath(route.workspaceId(), path)
+                && monitors.monitorsPath(route.workspaceId(), route.connectionId(), path)
                 && repositoryRepository
                         .findByNameWithOwnerAndProviderId(path, route.providerId())
                         .filter(known -> Objects.equals(projectId, known.getNativeId()))

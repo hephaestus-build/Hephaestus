@@ -183,22 +183,20 @@ public class WorkspaceRepositoryMonitorService {
         transactionTemplate.executeWithoutResult(status -> {
             SyncedWorkspace workspace = requireWorkspace(slug);
 
-            boolean gitLab =
-                    sources.findActive(workspace.id(), IntegrationKind.GITLAB).isPresent();
-            if (gitLab) {
-                // Takes the GitLab lock, so a discovery that runs at the same time finishes first.
-                if (locks.holdActive(workspace.id(), IntegrationKind.GITLAB).isEmpty()) {
-                    throw new RepositoryProviderNotConnectedException(slug);
-                }
+            var source = sources.findActive(workspace.id())
+                    .orElseThrow(() -> new RepositoryProviderNotConnectedException(slug));
+            if (locks.hold(workspace.id(), source.fencingToken()).isEmpty()) {
+                throw new RepositoryProviderNotConnectedException(slug);
             }
-
+            boolean gitLab = source.kind() == IntegrationKind.GITLAB;
             if (isGitHubAppWorkspace(workspace)) {
                 throw new RepositoryManagementNotAllowedException(slug);
             }
 
             // Read after the GitLab lock, so a monitor that a concurrent discovery added while Stop waited is seen.
-            RepositoryToMonitor repositoryToMonitor =
-                    monitors.monitorAt(workspace.id(), nameWithOwner).orElse(null);
+            RepositoryToMonitor repositoryToMonitor = monitors.monitorAt(
+                            workspace.id(), source.connectionId(), nameWithOwner)
+                    .orElse(null);
 
             if (repositoryToMonitor == null) {
                 log.debug(
@@ -242,16 +240,20 @@ public class WorkspaceRepositoryMonitorService {
     public void removeDeletedRepository(
             long workspaceId, IntegrationKind tool, @Nullable Long providerId, long nativeId) {
         // Another tool can have a repository with the same ID.
-        if (workspaceLocks.lock(workspaceId).isEmpty()
-                || locks.holdActive(workspaceId, tool).isEmpty()) return;
+        if (providerId == null || workspaceLocks.lock(workspaceId).isEmpty()) return;
+        var source = sources.findActive(workspaceId, tool)
+                .filter(active -> identityProviders
+                        .findId(tool.scmProviderType(), active.serverUrl())
+                        .filter(providerId::equals)
+                        .isPresent())
+                .orElse(null);
+        if (source == null || locks.hold(workspaceId, source.fencingToken()).isEmpty()) return;
         removeMonitors(
                 workspaceId,
-                monitors.monitorOf(workspaceId, nativeId).stream()
+                monitors.monitorOf(workspaceId, source.connectionId(), nativeId).stream()
                         .map(monitor -> removalOf(monitor, false))
                         .toList());
-        if (providerId != null) {
-            eventPublisher.publishEvent(new RepositoryDeletedInToolEvent(workspaceId, providerId, nativeId));
-        }
+        eventPublisher.publishEvent(new RepositoryDeletedInToolEvent(workspaceId, providerId, nativeId));
     }
 
     /** A removal keeps the native repository id carried by the payload; null only for a payload that omitted it. */
@@ -291,7 +293,8 @@ public class WorkspaceRepositoryMonitorService {
             return;
         }
         // The workspace may only have used this installation before, and another one may own its monitors now.
-        if (installations.fenceActiveInstallation(workspaceId, installationId).isEmpty()) {
+        var installation = installations.fenceActiveInstallation(workspaceId, installationId);
+        if (installation.isEmpty()) {
             log.info(
                     "Skipped repository removal: reason=installationNotConnected, installationId={}, workspaceId={}",
                     installationId,
@@ -299,7 +302,11 @@ public class WorkspaceRepositoryMonitorService {
             return;
         }
         List<MonitorRemoval> removals = nativeIds.stream()
-                .flatMap(nativeId -> monitors.monitorOf(workspaceId, nativeId).stream())
+                .flatMap(nativeId ->
+                        monitors
+                                .monitorOf(
+                                        workspaceId, installation.orElseThrow().connectionId(), nativeId)
+                                .stream())
                 .map(monitor -> removalOf(monitor, false))
                 .toList();
         if (removals.size() < nativeIds.size()) {
@@ -341,19 +348,14 @@ public class WorkspaceRepositoryMonitorService {
         // A workspace deleted since the caller looked keeps nothing.
         if (workspaceLocks.lock(workspaceId).isEmpty()) return;
         // Asked again under the workspace lock: the destination may have been replaced since the caller looked.
-        if (!isExcludedAtSource(workspaceId, nativeId)) return;
-        monitors.monitorOf(workspaceId, nativeId).ifPresent(monitor -> {
-            log.info("Removed an excluded repository from a workspace: workspaceId={}", workspaceId);
-            removeMonitors(workspaceId, List.of(removalOf(monitor, true)));
-        });
-    }
-
-    /** The same ID at another provider or server is another repository, also after the workspace disconnected. */
-    private boolean isExcludedAtSource(long workspaceId, long nativeId) {
-        return workspaceScopeFilter.exclusionsOf(nativeId).stream()
-                .anyMatch(excluded -> recorded.findLastActive(workspaceId)
-                        .filter(source -> source.kind() == excluded.kind() && source.isAt(excluded.serverUrl()))
-                        .isPresent());
+        var exclusions = workspaceScopeFilter.exclusionsOf(nativeId);
+        var removals = recorded.findAll(workspaceId).stream()
+                .filter(source -> exclusions.stream()
+                        .anyMatch(excluded -> source.kind() == excluded.kind() && source.isAt(excluded.serverUrl())))
+                .flatMap(source -> monitors.monitorOf(workspaceId, source.connectionId(), nativeId).stream())
+                .map(monitor -> removalOf(monitor, true))
+                .toList();
+        if (!removals.isEmpty()) removeMonitors(workspaceId, removals);
     }
 
     @Transactional
@@ -364,13 +366,19 @@ public class WorkspaceRepositoryMonitorService {
     private Optional<SyncedWorkspace> removeAllRepositoriesInTransaction(
             long installationId, boolean deleteRepositories) {
         var workspaceOpt = recorded.findInstallationWorkspaceId(installationId).flatMap(workspaceLocks::lockActive);
-        workspaceOpt.ifPresent(workspace -> removeMonitors(
-                workspace.id(),
-                monitors.monitors(workspace.id()).stream()
-                        .map(monitor -> deleteRepositories
-                                ? removalOf(monitor, false)
-                                : new MonitorRemoval(monitor.getId(), List.of(), false))
-                        .toList()));
+        workspaceOpt.ifPresent(workspace -> recorded.findAll(workspace.id()).stream()
+                .filter(source -> source.kind() == IntegrationKind.GITHUB
+                        && source.authMode() == AuthMode.INSTALLATION_APP
+                        && Long.toString(installationId).equals(source.providerAccountId()))
+                .findFirst()
+                .ifPresent(source -> removeMonitors(
+                        workspace.id(),
+                        monitors.monitors(workspace.id()).stream()
+                                .filter(monitor -> monitor.getConnectionId() == source.connectionId())
+                                .map(monitor -> deleteRepositories
+                                        ? removalOf(monitor, false)
+                                        : new MonitorRemoval(monitor.getId(), List.of(), false))
+                                .toList())));
         return workspaceOpt;
     }
 
@@ -406,7 +414,8 @@ public class WorkspaceRepositoryMonitorService {
         var read = new ReadersRead(workspaceId, null, snapshot.id(), providerId, -1L, observedAt, credential);
         if (ensureRepositoryFromSnapshot(
                 workspace, read, snapshot.nameWithOwner(), snapshot.name(), snapshot.isPrivate())) {
-            ensureRepositoryMonitorInternal(workspace, snapshot.id(), snapshot.nameWithOwner(), true);
+            ensureRepositoryMonitorInternal(
+                    workspace, credential.connectionId(), snapshot.id(), snapshot.nameWithOwner(), true);
         }
     }
 
@@ -459,7 +468,13 @@ public class WorkspaceRepositoryMonitorService {
             }
             fence.check();
             reconcileInstallationRepositories(
-                    workspace, installationId, reads, snapshots, protectedRepositories, deferSync);
+                    workspace,
+                    authority.connectionId(),
+                    installationId,
+                    reads,
+                    snapshots,
+                    protectedRepositories,
+                    deferSync);
             return true;
         }));
     }
@@ -487,12 +502,15 @@ public class WorkspaceRepositoryMonitorService {
 
     private void reconcileInstallationRepositories(
             SyncedWorkspace workspace,
+            long connectionId,
             long installationId,
             RepositoryReads reads,
             List<InstallationRepositoryListing.InstallationRepository> snapshots,
             @Nullable Collection<String> protectedRepositories,
             boolean deferSync) {
-        List<RepositoryToMonitor> stored = monitors.monitors(workspace.id());
+        List<RepositoryToMonitor> stored = monitors.monitors(workspace.id()).stream()
+                .filter(m -> m.getConnectionId() == connectionId)
+                .toList();
         Set<Long> monitoredIds =
                 stored.stream().map(RepositoryToMonitor::getNativeId).collect(Collectors.toSet());
 
@@ -550,14 +568,15 @@ public class WorkspaceRepositoryMonitorService {
                     snapshot.nameWithOwner(),
                     snapshot.name(),
                     snapshot.isPrivate())) {
-                ensureRepositoryMonitorInternal(workspace, snapshot.id(), snapshot.nameWithOwner(), deferSync);
+                ensureRepositoryMonitorInternal(
+                        workspace, connectionId, snapshot.id(), snapshot.nameWithOwner(), deferSync);
             }
         });
     }
 
     private void persistRepositoryMonitor(
-            SyncedWorkspace workspace, String nameWithOwner, long nativeId, boolean deferSync) {
-        RepositoryToMonitor monitor = monitorCommands.add(workspace.id(), nameWithOwner, nativeId);
+            SyncedWorkspace workspace, long connectionId, String nameWithOwner, long nativeId, boolean deferSync) {
+        RepositoryToMonitor monitor = monitorCommands.add(workspace.id(), connectionId, nameWithOwner, nativeId);
         eventPublisher.publishEvent(new RepositoryMonitoringChangedEvent(
                 workspace.id(), monitorSources.sourceRepositoryIds(monitor.getId())));
         announceRepositoryMonitor(workspace, monitor, deferSync);
@@ -570,7 +589,8 @@ public class WorkspaceRepositoryMonitorService {
                     LoggingUtils.sanitizeForLog(monitor.getNameWithOwner()));
             return;
         }
-        var source = sources.findActive(monitor.getWorkspaceId());
+        var source = sources.findActive(monitor.getWorkspaceId())
+                .filter(active -> active.connectionId() == monitor.getConnectionId());
         if (workspaceScopeFilter.mayMonitor(
                 workspace.accountLogin(), source.map(ActiveConnection::kind).orElse(null), monitor)) {
             source.ifPresent(connection -> {
@@ -604,24 +624,24 @@ public class WorkspaceRepositoryMonitorService {
      * provider-stable id finds the monitor. The monitor takes the installation's path when no other monitor holds it.
      */
     private void ensureRepositoryMonitorInternal(
-            SyncedWorkspace workspace, long nativeId, String nameWithOwner, boolean deferSync) {
+            SyncedWorkspace workspace, long connectionId, long nativeId, String nameWithOwner, boolean deferSync) {
         Long workspaceId = workspace.id();
-        var existing = monitors.monitorOf(workspaceId, nativeId);
+        var existing = monitors.monitorOf(workspaceId, connectionId, nativeId);
         if (existing.isEmpty()) {
-            if (monitors.monitorsPath(workspaceId, nameWithOwner)) {
+            if (monitors.monitorsPath(workspaceId, connectionId, nameWithOwner)) {
                 log.warn(
                         "Skipped repository monitor: reason=nameHeldByAnotherMonitor, workspaceId={}, nativeId={}",
                         workspaceId,
                         nativeId);
                 return;
             }
-            persistRepositoryMonitor(workspace, nameWithOwner, nativeId, deferSync);
+            persistRepositoryMonitor(workspace, connectionId, nameWithOwner, nativeId, deferSync);
             return;
         }
 
         RepositoryToMonitor monitor = existing.get();
         boolean renamed = !nameWithOwner.equals(monitor.getNameWithOwner());
-        if (renamed && monitors.monitorsPathElsewhere(workspaceId, nameWithOwner, monitor.getId())) {
+        if (renamed && monitors.monitorsPathElsewhere(workspaceId, connectionId, nameWithOwner, monitor.getId())) {
             log.warn(
                     "Skipped repository monitor re-key: reason=nameHeldByAnotherMonitor, workspaceId={},"
                             + " syncTargetId={}, nativeId={}",

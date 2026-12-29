@@ -385,7 +385,8 @@ class GitLabEventPreparationTest {
             var monitored = repository(PROJECT_A, GROUP + "/a");
             when(repositoryRepository.findByNameWithOwnerAndProviderId(GROUP + "/a", PROVIDER_ID))
                     .thenReturn(Optional.of(monitored));
-            when(monitors.monitorsPath(WORKSPACE_ID, GROUP + "/a")).thenReturn(true);
+            when(monitors.monitorsPath(WORKSPACE_ID, CONNECTION_ID, GROUP + "/a"))
+                    .thenReturn(true);
 
             when(repositoryRepository.findByNativeIdAndProviderId(PROJECT_A, PROVIDER_ID))
                     .thenReturn(Optional.of(monitored));
@@ -403,7 +404,7 @@ class GitLabEventPreparationTest {
                     .thenReturn(Optional.of(project));
             when(repositoryRepository.findByNameWithOwnerAndProviderId(path, PROVIDER_ID))
                     .thenReturn(Optional.of(project));
-            when(monitors.monitorsPath(WORKSPACE_ID, path)).thenReturn(true);
+            when(monitors.monitorsPath(WORKSPACE_ID, CONNECTION_ID, path)).thenReturn(true);
             when(teamSync.refreshGroupPath(WORKSPACE_ID)).thenAnswer(invocation -> {
                 workspace.setAccountLogin(RENAMED_GROUP);
                 return true;
@@ -508,7 +509,7 @@ class GitLabEventPreparationTest {
         void shouldStopPublicationWhenProjectEventConfirmsAccessLoss() {
             var own = monitor(60L);
             own.setNativeId(PROJECT_A);
-            when(monitors.monitorsOf(WORKSPACE_ID, PROJECT_A)).thenReturn(List.of(own));
+            when(monitors.monitorsOf(WORKSPACE_ID, CONNECTION_ID, PROJECT_A)).thenReturn(List.of(own));
             when(projectSync.fetchProjectById(WORKSPACE_ID, PROJECT_A))
                     .thenThrow(new RepositoryNotFoundOnGitProviderException("course/project"));
             assertProjectNotAdmitted(projectEvent("project_update", PROJECT_A, GROUP + "/a"));
@@ -563,7 +564,7 @@ class GitLabEventPreparationTest {
             first.setNativeId(PROJECT_A);
             RepositoryToMonitor second = monitor(61L);
             second.setNativeId(PROJECT_A);
-            when(monitors.monitorsOf(WORKSPACE_ID, PROJECT_A)).thenReturn(List.of(first, second));
+            when(monitors.monitorsOf(WORKSPACE_ID, CONNECTION_ID, PROJECT_A)).thenReturn(List.of(first, second));
             when(projectSync.fetchProjectById(WORKSPACE_ID, PROJECT_A))
                     .thenReturn(Optional.of(reported(PROJECT_A, "elsewhere/a")));
             groupIsNowAt(GROUP);
@@ -642,7 +643,7 @@ class GitLabEventPreparationTest {
         private void monitored(long nativeId) {
             var own = monitor(60L);
             own.setNativeId(nativeId);
-            when(monitors.monitorsOf(WORKSPACE_ID, nativeId)).thenReturn(List.of(own));
+            when(monitors.monitorsOf(WORKSPACE_ID, CONNECTION_ID, nativeId)).thenReturn(List.of(own));
         }
 
         private void groupIsNowAt(String path) {
@@ -660,7 +661,7 @@ class GitLabEventPreparationTest {
         void shouldOnlyStopMonitoringAProjectGitLabReportsElsewhereOrAsDeleted() {
             var own = monitor(56L, GROUP + "/a");
             own.setNativeId(PROJECT_A);
-            when(monitors.monitorsOf(WORKSPACE_ID, PROJECT_A)).thenReturn(List.of(own));
+            when(monitors.monitorsOf(WORKSPACE_ID, CONNECTION_ID, PROJECT_A)).thenReturn(List.of(own));
             when(projectSync.fetchProjectById(WORKSPACE_ID, PROJECT_A))
                     .thenReturn(Optional.of(reported(PROJECT_A, "elsewhere/a")))
                     .thenReturn(Optional.of(reported(PROJECT_A, "elsewhere/a")))
@@ -683,7 +684,7 @@ class GitLabEventPreparationTest {
             var project = repository(PROJECT_A, path);
             var own = monitor(55L, path);
             own.setNativeId(PROJECT_A);
-            when(monitors.monitorsOf(WORKSPACE_ID, PROJECT_A)).thenReturn(List.of(own));
+            when(monitors.monitorsOf(WORKSPACE_ID, CONNECTION_ID, PROJECT_A)).thenReturn(List.of(own));
             var credential = new Credential(CONNECTION_ID, 1, 1, 1L);
             var read = new ReadersRead(WORKSPACE_ID, own.getId(), PROJECT_A, PROVIDER_ID, 1, Instant.EPOCH, credential);
             when(projectAdmission.beginRepositoryReads(any()))
@@ -878,7 +879,8 @@ class GitLabEventPreparationTest {
 
         @Test
         void shouldKeepHandlingAMonitoredRepositoryTheFilterStillAllows() {
-            when(monitors.monitorsPath(WORKSPACE_ID, GROUP + "/selected")).thenReturn(true);
+            when(monitors.monitorsPath(WORKSPACE_ID, CONNECTION_ID, GROUP + "/selected"))
+                    .thenReturn(true);
             when(scopeFilter.isGroupRepositoryAllowed(GROUP, GROUP + "/selected"))
                     .thenReturn(true);
 
@@ -1023,6 +1025,7 @@ class GitLabEventPreparationTest {
 
     private RepositoryToMonitor monitor(long id) {
         RepositoryToMonitor monitor = new RepositoryToMonitor();
+        monitor.setConnectionId(CONNECTION_ID);
         monitor.setNativeId(id);
         monitor.setId(id);
         originalMonitors.add(monitor);

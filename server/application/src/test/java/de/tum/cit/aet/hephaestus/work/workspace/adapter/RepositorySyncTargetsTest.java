@@ -104,7 +104,7 @@ class RepositorySyncTargetsTest extends BaseUnitTest {
 
     private WorkspaceSyncTargetProvider scope(WorkspaceScopeFilter filter) {
         return new WorkspaceSyncTargetProvider(
-                new SyncedWorkspacesAdapter(workspaceRepository),
+                new SyncedWorkspacesAdapter(workspaceRepository, mock()),
                 mock(WorkspaceSyncStates.class),
                 repositoryToMonitorRepository,
                 mock(ResourceReaderRepository.class),
@@ -147,6 +147,7 @@ class RepositorySyncTargetsTest extends BaseUnitTest {
         monitor.setId(id * 10);
         monitor.setNameWithOwner("org-" + id + "/repo");
         monitor.setWorkspaceId(workspace.getId());
+        monitor.setConnectionId(1L);
         return monitor;
     }
 
@@ -223,7 +224,7 @@ class RepositorySyncTargetsTest extends BaseUnitTest {
         when(sources.hasToken(5, IntegrationKind.GITHUB)).thenThrow(unreadable(IntegrationKind.GITHUB));
         when(sources.hasToken(9, IntegrationKind.GITHUB)).thenReturn(true);
         // A GitHub App workspace mints installation tokens and has no stored token to read.
-        when(sources.findActive(12)).thenReturn(Optional.of(gitHubApp(2L, 4242L)));
+        when(sources.findActive(12)).thenReturn(Optional.of(gitHubApp(1L, 4242L)));
 
         List<SyncSession> sessions = provider.getSyncSessions(IntegrationKind.GITHUB);
 
@@ -244,7 +245,7 @@ class RepositorySyncTargetsTest extends BaseUnitTest {
         when(workspaceRepository.findById(5L)).thenReturn(Optional.of(workspace(5)));
         when(workspaceScopeFilter.isWorkspaceAllowed(anyString())).thenReturn(true);
         when(sources.findActive(5)).thenReturn(Optional.of(gitHubApp(1L, 4242L, problem)));
-        when(sources.findActive(9)).thenReturn(Optional.of(gitHubToken(2L, "https://github.com")));
+        when(sources.findActive(9)).thenReturn(Optional.of(gitHubToken(1L, "https://github.com")));
         when(sources.hasToken(9, IntegrationKind.GITHUB)).thenReturn(true);
 
         assertThat(provider.getSyncSessions(IntegrationKind.GITHUB))
@@ -286,6 +287,14 @@ class RepositorySyncTargetsTest extends BaseUnitTest {
         assertThat(provider.getSyncTargetsForScope(9L))
                 .extracting(SyncTarget::repositoryNameWithOwner)
                 .containsExactly("acme/platform/api");
+    }
+
+    @Test
+    void shouldLeaveAnEndedSourcesMonitorOutOfTheReplacementSync() {
+        var scope = scope(workspaceScopeFilter);
+        var workspace = new SyncedWorkspace(9, "workspace-9", "Workspace 9", "org-9", null, true, false);
+        when(sources.findActive(9)).thenReturn(Optional.of(gitHubApp(2L, 4242L)));
+        assertThat(scope.allowedMonitors(workspace)).isEmpty();
     }
 
     /** Two active sources are refused by the database. If they exist, the excluded repository still stays out. */

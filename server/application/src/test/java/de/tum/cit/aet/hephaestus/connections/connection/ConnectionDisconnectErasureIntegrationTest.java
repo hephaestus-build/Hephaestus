@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -167,6 +168,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
         monitor.setNativeId(1L);
         monitor.setNameWithOwner(workspace.getAccountLogin() + "/disconnect-erase");
         monitor.setWorkspaceId(workspace.getId());
+        monitor.setConnectionId(WorkspaceTestFixtures.sourceId(workspace.getId()));
         repositoryToMonitorRepository.save(monitor);
     }
 
@@ -747,8 +749,9 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
         organization.setLogin(Objects.requireNonNull(workspace.getAccountLogin()));
         organization.setHtmlUrl("https://github.com/" + workspace.getAccountLogin());
         organization.setProviderId(Objects.requireNonNull(ensureGitHubProvider().getId()));
-        workspace.setOrganizationId(organizations.save(organization).getId());
         workspace = workspaceRepository.save(workspace);
+        WorkspaceTestFixtures.linkOrganization(
+                workspace, organizations.save(organization).getId());
     }
 
     private void startSync() {

@@ -70,7 +70,12 @@ class NativeIdProviderBindingArchTest extends HephaestusArchitectureTest {
     // predicate cannot weaken this test's check.
     private static final String MONITOR_SCOPE = normalized(MonitoredRepositoryScope.NATIVE_RTM_R);
     private static final boolean REVIEWED_MONITOR_SCOPE =
-            fingerprint(MONITOR_SCOPE).equals("fd72d5a711244f787abbd4ba1362462dc02877280640bfc7d478aa9d2663a526");
+            fingerprint(MONITOR_SCOPE).equals("af20976c0e464639192e8cdcf8c826e332fde5aad9d793306fbba84fd0f324d1");
+
+    // The removal predicate uses the same keys, including on an ended connection.
+    private static final String RETAINED_SCOPE = normalized(MonitoredRepositoryScope.RETAINED_RTM_R);
+    private static final boolean REVIEWED_RETAINED_SCOPE =
+            fingerprint(RETAINED_SCOPE).equals("3eeea333328b90fe20464e736b4ddc8d6e56c112c4785cdc73b2c87082d09590");
 
     // The one predicate that compares a copied identity's subject binds its provider by type and origin, which
     // identity_provider holds unique together. It reads them from JSON keys, which the normalization blanks, so the
@@ -185,8 +190,16 @@ class NativeIdProviderBindingArchTest extends HephaestusArchitectureTest {
         scan(Path.of("fixture"), 1, query, violations);
         assertThat(violations).isEmpty();
 
+        String retained = query.replace(MonitoredRepositoryScope.NATIVE_RTM_R, MonitoredRepositoryScope.RETAINED_RTM_R);
+        scan(Path.of("fixture"), 1, retained, violations);
+        assertThat(violations).isEmpty();
         scan(Path.of("fixture"), 1, query.replace("monitor_source.provider_id = r.provider_id", "TRUE"), violations);
-        assertThat(violations).hasSize(1);
+        scan(
+                Path.of("fixture"),
+                1,
+                retained.replace("monitor_source.connection_id = rtm.connection_id", "TRUE"),
+                violations);
+        assertThat(violations).hasSize(2);
     }
 
     @Test
@@ -358,6 +371,7 @@ class NativeIdProviderBindingArchTest extends HephaestusArchitectureTest {
         if (!NATIVE_ID.matcher(raw).find()) return;
         String sql = normalized(raw);
         String predicates = REVIEWED_MONITOR_SCOPE ? sql.replace(MONITOR_SCOPE, "(true)") : sql;
+        if (REVIEWED_RETAINED_SCOPE) predicates = predicates.replace(RETAINED_SCOPE, "(true)");
         if (REVIEWED_COPIED_IDENTITY) predicates = predicates.replace(COPIED_IDENTITY, "(true)");
         if (REVIEWED_OUTLINE_PERSON_GUARD) predicates = predicates.replace(OUTLINE_PERSON_GUARD, "and (true)");
         var scopes = new ArrayDeque<Position>();

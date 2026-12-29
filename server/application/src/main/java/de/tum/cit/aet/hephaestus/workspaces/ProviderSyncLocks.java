@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.workspaces;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.PeopleRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import jakarta.persistence.EntityManager;
 import java.util.Collection;
 import java.util.Optional;
@@ -59,6 +60,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class ProviderSyncLocks {
 
     private final WorkspaceRepository workspaces;
+    private final WorkspaceRoots.Organizations links;
     private final EntityManager entityManager;
     private final GitProviderRegistry providers;
     // PeopleRegistryService exists in the server role only. A sync reads it only to name someone or end a membership.
@@ -89,6 +91,7 @@ public class ProviderSyncLocks {
             entityManager.refresh(workspace);
             return new ProviderSync(
                     workspace,
+                    links.organizationOf(workspace).orElse(null),
                     held,
                     held.isEmpty()
                             ? new PeopleRegistry.HeldAccounts(Set.of(), Set.of())

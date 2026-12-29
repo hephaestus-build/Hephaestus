@@ -159,7 +159,7 @@ class GitHubInstallationEventHandlerIntegrationTest extends BaseIntegrationTest 
         handle(handler, deleted);
         var old = Objects.requireNonNull(deleted.installation());
         var reinstalled = new GitHubInstallationDTO(
-                old.id() + 1, old.appId(), old.targetType(), old.permissions(), old.events(), old.account());
+                old.id() + 1, old.appId(), old.targetType(), old.permissions(), old.events(), old.account(), null);
         when(appTokens.isInstallationSuspended(reinstalled.id())).thenReturn(false);
 
         handle(handler, new GitHubInstallationEventDTO("created", reinstalled, List.of()));

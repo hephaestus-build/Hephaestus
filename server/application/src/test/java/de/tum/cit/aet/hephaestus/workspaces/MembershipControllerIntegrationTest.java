@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
@@ -371,8 +372,8 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         }
         var organization =
                 organization(Objects.requireNonNull(workspace.getAccountLogin()), owner.getProviderId(), 910_003);
-        workspace.setOrganizationId(organization.getId());
         workspaceRepository.saveAndFlush(workspace);
+        WorkspaceTestFixtures.linkOrganization(workspace, organization.getId());
         var team = memberTeam("display-order", organization, 900_003);
         for (var actor : List.of(fallback, first, last))
             teamMemberships.saveAndFlush(new TeamMembership(team, actor, TeamMembership.Role.MEMBER));
@@ -556,8 +557,8 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     private Organization linkOrganization(Workspace workspace, User owner, String login) {
         var organization = organization(login, Objects.requireNonNull(owner.getProviderId()), 910_001);
-        workspace.setOrganizationId(organization.getId());
         workspaceRepository.save(workspace);
+        WorkspaceTestFixtures.linkOrganization(workspace, organization.getId());
         return organization;
     }
 

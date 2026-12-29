@@ -194,6 +194,10 @@ public class ConnectionAdminService {
 
         connection = connectionLifecycle.connect(connection, inline, actorAccountId);
         if (inline instanceof CheckedConnect.ReconnectSource source) {
+            Connection.Root root = connection.getRoot();
+            if (root != null) {
+                connection.confirmRoot(new Connection.Root(root.nativeId(), root.type(), source.account(), null));
+            }
             connectable.reconnected(kind, workspaceId, source.account());
         }
         log.info("Initiated inline Connection id={} workspace={} kind={}", connection.getId(), workspaceId, kind);

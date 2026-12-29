@@ -111,7 +111,10 @@ class ActiveConnectionAccessDatabaseTest {
             UPDATE connection SET state = 'ACTIVE', problems = '{}', credentials_generation = 0, lifecycle_generation = 0,
                 server_url = 'https://github.com', origin = 'https://github.com' WHERE id = 981101;
             UPDATE connection SET repository_access_generation = 1 WHERE id = 981101;
-            """ + MONITORS);
+            INSERT INTO repository_to_monitor(id,workspace_id,connection_id,generated_paths,name_with_owner,
+                                              native_id,proof_generation,proof_generation_at)
+            SELECT id,id,id,'[]','group/project',981120,4,'2020-01-01' FROM generate_series(981101,981102) id;
+            """);
     }
 
     private static <T> T inTransaction(Supplier<T> operation) {

@@ -149,7 +149,7 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(connection.getConfig()).isEqualTo(new GitHubAppConfig(installationId, 1L, null));
         assertThat(connection.getCredentialsEncrypted()).isNull();
         var connected = workspaceRepository.findById(workspace.getId()).orElseThrow();
-        assertThat(connected.getOrganizationId()).isNotNull().isEqualTo(organizationId());
+        assertThat(WorkspaceTestFixtures.organizationOf(connected)).isNotNull().isEqualTo(organizationId());
         assertThat(connected.getAccountLogin()).isEqualTo(login);
         assertThat(WorkspaceTestFixtures.selectionOf(connected.getId()))
                 .as("GitHub keeps the choice")
@@ -209,7 +209,7 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
                         .queryParam("setup_action", "install"));
 
         var reported = binding.report(new InstallationData(
-                installationId, organization, login, GitHubAccountType.ORGANIZATION, null, List.of()));
+                installationId, organization, login, GitHubAccountType.ORGANIZATION, null, List.of(), null));
 
         assertThat(reported.workspaceId()).isEqualTo(workspace.getId());
         assertThat(workspaceRepository.findAllByAccountLoginIgnoreCase(login))
@@ -232,9 +232,11 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
                         .queryParam("setup_action", "install"));
 
         assertThat(location).hasParameter("status", "success");
-        assertThat(workspaceRepository.findById(workspace.getId()).orElseThrow().getOrganizationId())
+        assertThat(WorkspaceTestFixtures.organizationOf(
+                        workspaceRepository.findById(workspace.getId()).orElseThrow()))
                 .isNull();
-        assertThat(workspaceRepository.findById(other.getId()).orElseThrow().getOrganizationId())
+        assertThat(WorkspaceTestFixtures.organizationOf(
+                        workspaceRepository.findById(other.getId()).orElseThrow()))
                 .isEqualTo(organizationId());
     }
 
@@ -307,7 +309,7 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(connectionRepository.findById(held.getId()).orElseThrow().getState())
                 .isEqualTo(ConnectionState.ACTIVE);
         var refused = workspaceRepository.findById(target.getId()).orElseThrow();
-        assertThat(refused.getOrganizationId()).isNull();
+        assertThat(WorkspaceTestFixtures.organizationOf(refused)).isNull();
         assertThat(refused.getAccountLogin()).isEqualTo(target.getAccountLogin());
         assertThat(recordedWorkspace()).isEmpty();
         assertThat(recordedConnections
@@ -359,7 +361,7 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(problem.getDetail()).contains(workspace.getAccountLogin(), login);
         var unchanged = workspaceRepository.findById(workspace.getId()).orElseThrow();
         assertThat(unchanged.getAccountLogin()).isEqualTo(workspace.getAccountLogin());
-        assertThat(unchanged.getOrganizationId()).isNull();
+        assertThat(WorkspaceTestFixtures.organizationOf(unchanged)).isNull();
         assertThat(connectionRepository.findByWorkspaceId(workspace.getId()))
                 .singleElement()
                 .satisfies(connection -> {
@@ -540,7 +542,11 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
                         installationId, "Organization", new UserInstallation.Account(organization, login))));
         when(userAuthorization.ownsOrganization("ghu_user", login)).thenReturn(true);
         doReturn(new AppInstallation(
-                        installationId, "Organization", new AppInstallation.Account(organization, login, null), null))
+                        installationId,
+                        "Organization",
+                        new AppInstallation.Account(organization, login, null),
+                        null,
+                        null))
                 .when(appTokens)
                 .installation(installationId);
     }
@@ -576,13 +582,15 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
     }
 
     private void bindOrganization(Workspace workspace) {
-        workspace.setOrganizationId(organizations
-                .upsertIdentity(
-                        organization,
-                        login,
-                        Objects.requireNonNull(ensureGitHubProvider().getId()))
-                .getId());
         workspaceRepository.saveAndFlush(workspace);
+        WorkspaceTestFixtures.linkOrganization(
+                workspace,
+                organizations
+                        .upsertIdentity(
+                                organization,
+                                login,
+                                Objects.requireNonNull(ensureGitHubProvider().getId()))
+                        .getId());
     }
 
     private @Nullable Long organizationId() {

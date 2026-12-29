@@ -160,7 +160,8 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
                 installation.login(),
                 GitHubAccountType.ORGANIZATION,
                 null,
-                List.of());
+                List.of(),
+                null);
         assertThat(binding.report(reported).workspaceId())
                 .as("a returned workspace starts a synchronization")
                 .isNull();
@@ -193,7 +194,7 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
         assertThat(state(connected)).isEqualTo(ConnectionState.ACTIVE);
         assertThat(state(ended)).isEqualTo(ConnectionState.DISCONNECTED);
         assertThat(workspace(ended)).extracting(Workspace::getAccountLogin).isEqualTo(before.getAccountLogin());
-        assertThat(workspace(ended).getOrganizationId()).isNull();
+        assertThat(WorkspaceTestFixtures.organizationOf(workspace(ended))).isNull();
     }
 
     @Test
@@ -226,9 +227,14 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
                 installation.login(),
                 GitHubAccountType.ORGANIZATION,
                 null,
-                List.of())));
+                List.of(),
+                null)));
         lifecycle.handleAccountRename(
-                installation.id(), installation.login(), "renamed-" + installation.accountId(), Instant.now());
+                installation.id(),
+                installation.accountId(),
+                installation.login(),
+                "renamed-" + installation.accountId(),
+                Instant.now());
 
         assertThat(workspace(connection))
                 .extracting(Workspace::getStatus, Workspace::getAccountLogin)

@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAp
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AccountWorkspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
@@ -241,7 +242,7 @@ public class GitHubInstallationBinding {
         boolean usesToken = false;
         if (accountId != null && accountType == GitHubAccountType.ORGANIZATION) {
             var holder = installedAccounts
-                    .findHolder(accountOf(accountId, accountLogin, accountType, null), IntegrationKind.GITHUB)
+                    .findHolder(accountOf(accountId, accountLogin, accountType, null, null), IntegrationKind.GITHUB)
                     .orElse(null);
             if (holder != null
                     && (holder.workspace().purged() || holder.workspace().beingDeleted())) {
@@ -389,19 +390,34 @@ public class GitHubInstallationBinding {
     }
 
     private InstalledAccounts.Installation installationOf(InstallationData installation) {
+        var config = new GitHubAppConfig(installation.installationId(), appTokens.appId(), null);
+        String login = installation.accountLogin();
+        String management = login == null || installation.accountId() == null
+                ? null
+                : config.managementUrl(
+                        installation.accountType() == GitHubAccountType.ORGANIZATION
+                                ? AccountType.ORG
+                                : AccountType.USER,
+                        login,
+                        installation.managementUrl());
         return new InstalledAccounts.Installation(
                 installation.installationId(),
-                new GitHubAppConfig(installation.installationId(), appTokens.appId(), null),
+                config,
                 accountOf(
                         installation.accountId(),
                         installation.accountLogin(),
                         installation.accountType(),
-                        installation.avatarUrl()),
+                        installation.avatarUrl(),
+                        management),
                 installation.repositories());
     }
 
     private InstalledAccount accountOf(
-            @Nullable Long id, @Nullable String login, GitHubAccountType type, @Nullable String avatarUrl) {
+            @Nullable Long id,
+            @Nullable String login,
+            GitHubAccountType type,
+            @Nullable String avatarUrl,
+            @Nullable String managementUrl) {
         return new InstalledAccount(
                 gitHubInstallations.gitHubProviderId(),
                 id,
@@ -410,7 +426,8 @@ public class GitHubInstallationBinding {
                     case ORGANIZATION -> InstalledAccount.Type.ORGANIZATION;
                     case USER -> InstalledAccount.Type.USER;
                 },
-                avatarUrl);
+                avatarUrl,
+                managementUrl);
     }
 
     private void recordWaiting(InstallationData installation) {
