@@ -6,6 +6,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaborator.Permission;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaboratorRepository;
+import de.tum.cit.aet.hephaestus.work.spi.ItemReadRule;
+import de.tum.cit.aet.hephaestus.work.spi.ItemReadRule.Monitor;
+import de.tum.cit.aet.hephaestus.work.spi.ItemReadRule.Proof;
 import de.tum.cit.aet.hephaestus.work.spi.PublicRepositoryVisibility;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryVisibilityConfirmations;
@@ -19,14 +22,11 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -42,32 +42,10 @@ class RepositoryReadAccessAdapter implements RepositoryReadAccess {
     private final IdentityProviderLookup providers;
     private final Clock clock;
 
-    /**
-     * A repository that an available monitor of the workspace covers.
-     *
-     * @param proof what can name its readers
-     */
-    private record MonitoredRepository(long id, long monitorId, long providerId, Proof proof) {}
-
-    private enum Proof {
-        /** The monitor confirmed it public, so everyone reads it. */
-        PUBLIC,
-        /**
-         * It is private, so the workspace's own listing of its readers names them all, also a person who reads it
-         * through an invited group and whom the mirror does not store.
-         */
-        LISTED_READERS,
-        /**
-         * Its last collaborator listing completed within the bound. An internal repository has more readers than a
-         * listing can name, but each stored collaborator is one of them.
-         */
-        STORED_COLLABORATORS,
-        /** Stored collaborators may be stale, so they prove nothing about who reads it. */
-        NONE
-    }
+    private record MonitoredRepository(long id, long monitorId, Monitor monitor) {}
 
     /** The accounts' users on one provider, by the provider's own user id. */
-    private record Readers(long providerId, IdentityProviderType type, Set<Long> nativeIds) {}
+    private record Readers(ItemReadRule.Readers links, IdentityProviderType type, Set<Long> nativeIds) {}
 
     @Override
     public Set<Long> confirmedForAll(
@@ -95,71 +73,73 @@ class RepositoryReadAccessAdapter implements RepositoryReadAccess {
         for (RepositoryRepository.MonitoredRepositoryRow row : repositories.findMonitoredRepositories(workspaceId)) {
             AvailableMonitor monitor = available.get(row.getNativeId());
             if (monitor == null) continue;
-            monitored.add(new MonitoredRepository(
-                    row.getId(), monitor.id(), row.getProviderId(), proof(row, monitor, oldest, now)));
+            var facts = new Monitor(
+                    row.getProviderId(),
+                    row.getPublicOnProvider(),
+                    monitor.confirmedPublic(),
+                    row.getPrivateOnProvider(),
+                    row.getReadersListedAt(),
+                    oldest,
+                    now);
+            monitored.add(new MonitoredRepository(row.getId(), monitor.id(), facts));
         }
         return monitored;
     }
 
-    private static Proof proof(
-            RepositoryRepository.MonitoredRepositoryRow row, AvailableMonitor monitor, Instant oldest, Instant now) {
-        if (row.getPublicOnProvider() && monitor.confirmedPublic()) return Proof.PUBLIC;
-        if (row.getPrivateOnProvider()) return Proof.LISTED_READERS;
-        return within(row.getReadersListedAt(), oldest, now) ? Proof.STORED_COLLABORATORS : Proof.NONE;
-    }
-
-    private static boolean within(@Nullable Instant listedAt, Instant oldest, Instant now) {
-        return listedAt != null && listedAt.isAfter(oldest) && !listedAt.isAfter(now);
-    }
-
     private Set<Long> confirmed(
             long workspaceId, List<MonitoredRepository> monitored, Supplier<List<Long>> accountIds) {
-        Set<Long> confirmed = monitored.stream()
-                .filter(repository -> repository.proof() == Proof.PUBLIC)
-                .map(MonitoredRepository::id)
-                .collect(Collectors.toCollection(HashSet::new));
-        List<MonitoredRepository> named = monitored.stream()
-                .filter(repository ->
-                        repository.proof() == Proof.LISTED_READERS || repository.proof() == Proof.STORED_COLLABORATORS)
-                .toList();
+        Set<Long> confirmed = new HashSet<>();
+        List<MonitoredRepository> named = new ArrayList<>();
+        for (var repository : monitored) {
+            switch (ItemReadRule.proof(repository.monitor())) {
+                case PUBLIC -> {
+                    if (ItemReadRule.decide(new ItemReadRule.PublicRead(repository.monitor()))
+                            .allowed()) confirmed.add(repository.id());
+                }
+                case LISTED_READERS, STORED_COLLABORATORS -> named.add(repository);
+                case NONE -> {}
+            }
+        }
         if (!named.isEmpty()) {
             for (Readers reader : readers(Set.copyOf(accountIds.get()))) {
-                confirmed.addAll(listingAll(workspaceId, named, reader));
-                confirmed.addAll(collaboratingAll(named, reader));
+                confirm(workspaceId, named, reader, Proof.LISTED_READERS, confirmed);
+                confirm(workspaceId, named, reader, Proof.STORED_COLLABORATORS, confirmed);
             }
         }
         return confirmed;
     }
 
-    /** The private repositories whose current listing of readers names all of them. */
-    private Collection<Long> listingAll(long workspaceId, List<MonitoredRepository> named, Readers readers) {
-        Map<Long, Long> idsByMonitor = on(named, readers, Proof.LISTED_READERS)
-                .collect(Collectors.toMap(MonitoredRepository::monitorId, MonitoredRepository::id));
-        if (idsByMonitor.isEmpty()) return List.of();
-        return confirmations
-                .listingEveryReader(workspaceId, readers.providerId(), idsByMonitor.keySet(), readers.nativeIds())
-                .stream()
-                .map(idsByMonitor::get)
+    private void confirm(
+            long workspaceId, List<MonitoredRepository> named, Readers reader, Proof proof, Set<Long> confirmed) {
+        long provider = reader.links().providerId();
+        var onProvider = named.stream()
+                .filter(row -> row.monitor().providerId() == provider && ItemReadRule.proof(row.monitor()) == proof)
                 .toList();
-    }
-
-    /** The other repositories where all of them collaborate with a role that reads the work. */
-    private Collection<Long> collaboratingAll(List<MonitoredRepository> named, Readers readers) {
-        List<Long> repositoryIds = on(named, readers, Proof.STORED_COLLABORATORS)
-                .map(MonitoredRepository::id)
-                .toList();
-        if (repositoryIds.isEmpty()) return List.of();
-        return collaborators.findReadByAll(
-                repositoryIds,
-                readers.providerId(),
-                readers.nativeIds(),
-                Permission.readingWork(readers.type()),
-                readers.nativeIds().size());
-    }
-
-    private static Stream<MonitoredRepository> on(List<MonitoredRepository> named, Readers readers, Proof proof) {
-        return named.stream()
-                .filter(repository -> repository.providerId() == readers.providerId() && repository.proof() == proof);
+        if (onProvider.isEmpty()) return;
+        // The workspace listing names monitors. The collaborator mirror names repositories.
+        Set<Long> found = switch (proof) {
+            case LISTED_READERS -> {
+                var byMonitor = onProvider.stream()
+                        .collect(Collectors.toMap(MonitoredRepository::monitorId, MonitoredRepository::id));
+                yield confirmations
+                        .listingEveryReader(workspaceId, provider, byMonitor.keySet(), reader.nativeIds())
+                        .stream()
+                        .map(byMonitor::get)
+                        .collect(Collectors.toSet());
+            }
+            case STORED_COLLABORATORS ->
+                Set.copyOf(collaborators.findReadByAll(
+                        onProvider.stream().map(MonitoredRepository::id).toList(),
+                        provider,
+                        reader.nativeIds(),
+                        Permission.readingWork(reader.type()),
+                        reader.nativeIds().size()));
+            case PUBLIC, NONE -> throw new IllegalArgumentException("Expected a listing of readers");
+        };
+        for (var row : onProvider) {
+            var facts = new ItemReadRule.NamedRead(row.monitor(), reader.links(), proof, found.contains(row.id()));
+            if (ItemReadRule.decide(facts).allowed()) confirmed.add(row.id());
+        }
     }
 
     /**
@@ -171,29 +151,25 @@ class RepositoryReadAccessAdapter implements RepositoryReadAccess {
         Map<Long, Map<Long, Long>> usersByProvider = new HashMap<>();
         identities
                 .activeLinksForAccounts(accounts)
-                .forEach((account, links) -> links.stream()
-                        .filter(link -> link.providerTeamId().isEmpty())
-                        .forEach(link -> nativeId(link.providerUserKey())
+                .forEach((account, links) ->
+                        links.forEach(link -> ItemReadRule.nativeUser(link.providerTeamId(), link.providerUserKey())
                                 .ifPresent(nativeId -> usersByProvider
                                         .computeIfAbsent(link.providerId(), _ -> new HashMap<>())
                                         .put(account, nativeId))));
         return usersByProvider.entrySet().stream()
-                .filter(provider -> provider.getValue().keySet().containsAll(accounts))
+                .filter(provider -> ItemReadRule.linkRefusal(
+                                accounts, provider.getValue().keySet())
+                        .isEmpty())
                 .flatMap(provider -> providers.findById(provider.getKey()).stream()
                         .map(found -> new Readers(
-                                provider.getKey(),
+                                new ItemReadRule.Readers(
+                                        provider.getKey(),
+                                        accounts,
+                                        provider.getValue().keySet(),
+                                        !Permission.readingWork(found.type()).isEmpty()),
                                 found.type(),
                                 Set.copyOf(provider.getValue().values()))))
-                .filter(reader -> !Permission.readingWork(reader.type()).isEmpty())
+                .filter(reader -> ItemReadRule.readerRefusal(reader.links()).isEmpty())
                 .toList();
-    }
-
-    /** A git provider keys its users by a numeric id; any other key names no collaborator. */
-    private static Optional<Long> nativeId(String providerUserKey) {
-        try {
-            return Optional.of(Long.parseLong(providerUserKey));
-        } catch (NumberFormatException _) {
-            return Optional.empty();
-        }
     }
 }
