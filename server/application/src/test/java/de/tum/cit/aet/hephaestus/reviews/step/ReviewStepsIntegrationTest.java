@@ -216,7 +216,7 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
     }
 
     @Test
-    void shouldGiveFeedbackItsOwnJournalAllowance() {
+    void shouldGiveFeedbackItsOwnJournalAllowanceOnEachAttempt() {
         long workspace = pending.review().getWorkspaceId();
         int practices = ReviewCallLimits.STANDARD.calls();
         addCalls(workspace, root(), practices - 1, 0);
@@ -227,12 +227,21 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
                         ResponseStatusException.class,
                         failure -> assertThat(failure.getReason()).isEqualTo("LIMIT"));
 
-        var first = journal.begin(fence(), feedbackCall("first-feedback"), reader);
+        var call = feedbackCall("first-feedback");
+        var first = journal.begin(fence(), call, reader);
+        journal.start(fence(), first.id());
+        var answer = journal.end(fence(), first.id(), finish("Feedback for this reader"));
         addCalls(workspace, first.id(), AfterReview.MAX_READERS - 1, practices);
         assertThatThrownBy(() -> journal.begin(fence(), feedbackCall("over-feedback-limit"), reader))
                 .isInstanceOfSatisfying(
                         ResponseStatusException.class,
                         failure -> assertThat(failure.getReason()).isEqualTo("LIMIT"));
+
+        RuntimeJobTestData.reclaim(jdbc, job());
+        assertThat(journal.begin(fence(), call, reader)).isEqualTo(new ReviewSteps.Begun(first.id(), answer));
+        var next = journal.begin(fence(), feedbackCall("new-feedback"), reader);
+        assertThat(next.id()).isNotEqualTo(first.id());
+        assertThat(next.answer()).isNull();
     }
 
     private UUID pageReader(List<UUID> earlier) {
