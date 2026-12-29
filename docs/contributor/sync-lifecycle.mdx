@@ -370,9 +370,24 @@ So `OutlineDeletionSweep#tombstoneVanished` asks `documents.info` for each absen
 It also clears a document that Outline refuses to the key.
 Outline gives the same answer for a document in the trash that the user of the key cannot restore.
 
-A collection that is absent from `collections.list` can also be hidden from the key.
+A collection can be hidden from the key or move between pages while Hephaestus reads `collections.list`.
+If the list skips a collection, Hephaestus withdraws the proof that members of the Outline workspace can read it.
 Hephaestus clears its documents only if `collections.info` answers that the collection does not exist.
 This answer is a proof and not an inference, so `OutlineDeletionSweep#clearDeletedCollections` needs neither guard. It also runs in an `INITIAL` job.
+
+### Outline collection permissions
+
+For an enabled collection, Hephaestus records `PROVIDER_TEAM` only when Outline returns `read` or `read_write` and the collection is neither archived nor deleted.
+The sharing setting and the rights of the API key owner cannot establish this permission.
+The proof applies to the collection. No document reader uses it yet.
+
+Hephaestus records the time from the database clock before the request. A failed request does not renew the proof.
+When a delivery retries, it reads the catalog again. The registration ID and proof generation identify the step for each collection.
+If the new list omits a collection, an earlier step that confirmed access cannot prevent the withdrawal.
+
+Pausing the collection or replacing the key withdraws the proof.
+The next successful read can confirm access again.
+An answer from a read that started before the withdrawal cannot restore access.
 
 ### Tombstone ≠ erasure
 

@@ -230,6 +230,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         lenient().when(collectionRepository.saveAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
 
         collection = new OutlineCollection();
+        collection.setId(55L);
         collection.setWorkspaceId(WORKSPACE);
         collection.setConnectionId(CONNECTION);
         collection.setCollectionId(COLLECTION_ID);
@@ -242,6 +243,10 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
                 .when(collectionRepository.findByWorkspaceIdOrderByCreatedAtAsc(WORKSPACE))
                 .thenReturn(List.of(collection));
         // The bookkeeping write re-reads the registry row inside its own transaction.
+        lenient()
+                .when(collectionRepository.findLockedByWorkspaceIdAndConnectionIdAndCollectionId(
+                        WORKSPACE, CONNECTION, COLLECTION_ID))
+                .thenReturn(Optional.of(collection));
         lenient()
                 .when(collectionRepository.findByWorkspaceIdAndConnectionIdAndCollectionId(
                         WORKSPACE, CONNECTION, COLLECTION_ID))
@@ -1644,6 +1649,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldKeepTheDocumentsOfACollectionThatIsOnlyHidden(boolean outlineFails) {
+        collection.recordTeamAccess(collection.selection(), T1, "read");
         OutlineDocument row = vanished("doc-1");
         when(outlineApiClient.listCollections(SERVER_URL, "token", LimitWaits.JOB))
                 .thenReturn(List.of());
@@ -1656,6 +1662,20 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         assertThat(row.getBodyMarkdown()).isEqualTo("# body");
         assertThat(collection.getState()).isEqualTo(MirrorState.ENABLED);
         assertThat(collection.getLastSyncError()).isNotNull();
+        assertThat(collection.getReaders().getReadersSyncedAt()).isNull();
+    }
+
+    @Test
+    void shouldLeaveThePreviousProofToExpireAndRetryAFailedCollectionEvent() {
+        collection.recordTeamAccess(collection.selection(), T1, "read");
+        when(outlineApiClient.listCollections(SERVER_URL, "token", LimitWaits.DELIVERY))
+                .thenThrow(new OutlineApiException("Outline is down"));
+        var sync = service(10);
+
+        assertThatThrownBy(() -> sync.refreshCollectionCatalog(REF, TestEventAttempt.receivedAt(T2)))
+                .isInstanceOf(MirrorRead.Failure.class);
+        assertThat(collection.getReaders().getReadersSyncedAt()).isEqualTo(T1);
+        verify(collectionRepository, never()).saveAndFlush(any());
     }
 
     private void reconcile() {
@@ -1677,6 +1697,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
 
     private OutlineCollection registerSecondCollection() {
         OutlineCollection collectionB = new OutlineCollection();
+        collectionB.setId(56L);
         collectionB.setWorkspaceId(WORKSPACE);
         collectionB.setConnectionId(CONNECTION);
         collectionB.setCollectionId(COLLECTION_ID_B);
@@ -1687,7 +1708,11 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
                 .thenReturn(List.of(collection, collectionB));
         when(collectionRepository.findByWorkspaceIdOrderByCreatedAtAsc(WORKSPACE))
                 .thenReturn(List.of(collection, collectionB));
-        when(collectionRepository.findByWorkspaceIdAndConnectionIdAndCollectionId(
+        when(collectionRepository.findLockedByWorkspaceIdAndConnectionIdAndCollectionId(
+                        WORKSPACE, CONNECTION, COLLECTION_ID_B))
+                .thenReturn(Optional.of(collectionB));
+        lenient()
+                .when(collectionRepository.findByWorkspaceIdAndConnectionIdAndCollectionId(
                         WORKSPACE, CONNECTION, COLLECTION_ID_B))
                 .thenReturn(Optional.of(collectionB));
         when(outlineApiClient.listCollections(SERVER_URL, "token", LimitWaits.JOB))
@@ -2023,6 +2048,20 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
     }
 
     @Test
+    void shouldFailTheJobWhenItCannotStoreACollectionWithdrawal() {
+        collection.recordTeamAccess(collection.selection(), T1, "read");
+        when(outlineApiClient.listCollections(SERVER_URL, "token", LimitWaits.JOB))
+                .thenReturn(List.of());
+        when(collectionRepository.saveAndFlush(same(collection)))
+                .thenThrow(new ObjectOptimisticLockingFailureException(OutlineCollection.class, 55L));
+
+        var sync = service(10);
+        assertThatThrownBy(() -> sync.syncWorkspace(REF, null, SyncJobType.RECONCILIATION, EventSteps.untracked()))
+                .isInstanceOf(ObjectOptimisticLockingFailureException.class);
+        verify(collectionRepository, times(2)).saveAndFlush(same(collection));
+    }
+
+    @Test
     void shouldSyncTheOtherCollectionsOfAJobWhenTheStatusOfOneLosesEachWrite() {
         var other = registerSecondCollection();
         when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID, LimitWaits.JOB))
@@ -2030,6 +2069,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID_B, LimitWaits.JOB))
                 .thenReturn(List.of());
         when(collectionRepository.saveAndFlush(same(collection)))
+                .thenReturn(collection)
                 .thenThrow(new ObjectOptimisticLockingFailureException(OutlineCollection.class, 55L));
 
         service(10).syncWorkspace(REF, null, SyncJobType.RECONCILIATION, EventSteps.untracked());
@@ -2039,7 +2079,6 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
 
     @Test
     void syncWorkspace_collectionOptimisticLockConflict_retriesOnceThenSucceeds() {
-        collection.setId(55L);
         when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID, LimitWaits.JOB))
                 .thenReturn(List.of());
         when(collectionRepository.saveAndFlush(any()))
