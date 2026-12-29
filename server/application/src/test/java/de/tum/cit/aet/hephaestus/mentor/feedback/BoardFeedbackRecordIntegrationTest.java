@@ -124,7 +124,8 @@ class BoardFeedbackRecordIntegrationTest extends AbstractResultAdmissionIntegrat
                 new TreeSet<>(),
                 Set.of(),
                 Set.of(),
-                false);
+                false,
+                null);
 
         transactions.executeWithoutResult(status -> ended.reviewEnded(end));
         assertThat(recorded(review)).containsExactly("OPEN:null");

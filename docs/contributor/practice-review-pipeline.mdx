@@ -296,8 +296,9 @@ If the model becomes unavailable between files, the scan stops with a partial re
 
 A scheduled batch pauses as a whole if the review model is unavailable or the workspace has spent its AI budget.
 
-For programs in an item review, the job keeps the available review model for feedback only.
-If the job has no review model, the results remain available and the workflow makes no feedback model call.
+For programs in an item review, the job records the available review model for the feedback step.
+The feedback claim checks that this model can still read the work.
+If the job has no model or the claim refuses it, the review keeps its results, records that feedback had no model, and starts no second sandbox.
 
 The gateway refuses a model call that names a practice without models.
 For a measurement that uses no model, the gateway also refuses calls that name no practice.

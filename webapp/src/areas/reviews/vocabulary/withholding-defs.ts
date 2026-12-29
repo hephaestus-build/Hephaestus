@@ -239,6 +239,7 @@ const FEEDBACK_WORDS = {
 	NEWER_REVIEW: "A newer review took its place.",
 	WORK_CHANGED: "The work changed during the review.",
 	OBSERVATIONS_ONLY: "This review records observations only.",
+	MODEL_UNAVAILABLE: "No model was available to write your feedback.",
 	WORK_ONLY: "This review gives feedback only on the work.",
 	PERSON_ONLY: "This review gives personal feedback only.",
 	NOTHING_TO_SAY: "Hephaestus has no personal feedback to show for this review.",

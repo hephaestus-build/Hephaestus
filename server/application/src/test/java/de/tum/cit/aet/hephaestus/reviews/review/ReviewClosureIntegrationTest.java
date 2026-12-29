@@ -519,6 +519,30 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
         assertThat(counter.count()).isEqualTo(before + 1);
     }
 
+    @Test
+    void shouldRecordThatBackfillOnlyProducesObservations() {
+        var scenario = data.scenario();
+        var now = Instant.now();
+        var result = data.result(scenario, ResultOutcome.NOT_MET, now, ReviewStatus.RUNNING);
+        long workspace = result.getWorkspaceId();
+        var reviewId = result.getReviewId();
+        jdbc.update(
+                "UPDATE review SET origin='BACKFILL',requested_by_id=NULL WHERE workspace_id=? AND id=?",
+                workspace,
+                reviewId);
+
+        reviews.complete(workspace, reviewId, new ReviewCompletion(ReviewStatus.COMPLETE, null, now, now, true));
+
+        assertThat(recorded(reviewId))
+                .containsExactly("PERSON SILENT OBSERVATIONS_ONLY", "WORK SILENT OBSERVATIONS_ONLY");
+        assertThat(jdbc.queryForObject(
+                        "SELECT feedback_writing FROM review WHERE workspace_id=? AND id=?",
+                        String.class,
+                        workspace,
+                        reviewId))
+                .isNull();
+    }
+
     /** Only the practices that the review took up name the people who get a feedback record. */
     @Test
     void shouldKeepARecordOnlyForThePersonThatTheReviewTookUp() {

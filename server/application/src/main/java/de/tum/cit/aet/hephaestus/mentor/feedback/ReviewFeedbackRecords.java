@@ -104,6 +104,7 @@ public class ReviewFeedbackRecords implements ReviewEnded, ReviewSilences, Board
 
     /** Why a person with a practice that was not met has no text from a producer that writes while the review runs. */
     private static SilenceReason unwritten(End end) {
+        if (end.feedbackUnavailable() != null) return silence(end);
         if (end.stopReason() == ReviewStopReason.COMPOSITION_UNCONFIRMED) return SilenceReason.NOT_WRITTEN;
         if (end.status() == ReviewStatus.COMPLETE) return SilenceReason.NO_FEEDBACK;
         return silence(end);
@@ -120,6 +121,11 @@ public class ReviewFeedbackRecords implements ReviewEnded, ReviewSilences, Board
      * not compile until this says whether the review failed.
      */
     private static SilenceReason silence(End end) {
+        if (end.feedbackUnavailable() != null)
+            return switch (end.feedbackUnavailable()) {
+                case MODEL_UNAVAILABLE -> SilenceReason.MODEL_UNAVAILABLE;
+                case OBSERVATIONS_ONLY -> SilenceReason.OBSERVATIONS_ONLY;
+            };
         var fallback = end.completedAndSealed() && end.status() == ReviewStatus.PARTIAL
                 ? SilenceReason.NO_FEEDBACK
                 : SilenceReason.REVIEW_NOT_FINISHED;

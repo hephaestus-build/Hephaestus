@@ -344,9 +344,30 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 new TreeSet<>(List.of(developerId)),
                 Set.of(developerId),
                 Set.of(),
-                false));
+                false,
+                null));
 
         assertThat(ofPerson(developerId)).containsExactly("SILENT:NOT_WRITTEN");
+        assertThat(ofWork()).containsExactly("SILENT:NO_FEEDBACK");
+    }
+
+    @Test
+    void shouldGiveTheReasonForAnUnavailableFeedbackModelOnlyToThePerson() {
+        tell(new ReviewEnded.End(
+                workspace.getId(),
+                reviewId,
+                false,
+                new ItemKind("scm.pull_request"),
+                ReviewStatus.COMPLETE,
+                null,
+                true,
+                new TreeSet<>(List.of(developerId)),
+                Set.of(developerId),
+                Set.of(),
+                false,
+                ReviewEnded.FeedbackUnavailable.MODEL_UNAVAILABLE));
+
+        assertThat(ofPerson(developerId)).containsExactly("SILENT:MODEL_UNAVAILABLE");
         assertThat(ofWork()).containsExactly("SILENT:NO_FEEDBACK");
     }
 
@@ -433,7 +454,8 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 new TreeSet<>(List.of(developerId)),
                 Set.of(),
                 Set.of(),
-                false)));
+                false,
+                null)));
 
         assertThat(ofWork()).containsExactly("SILENT:NO_FEEDBACK").isEqualTo(ofWork(everythingMet));
     }
@@ -522,7 +544,8 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 new TreeSet<>(List.of(developerId, erased)),
                 Set.of(),
                 Set.of(),
-                false)));
+                false,
+                null)));
         assertThat(owner.queryForList(
                         "SELECT audience || coalesce(':' || account_id, '') FROM review_feedback WHERE review_id = ?",
                         String.class,
@@ -841,7 +864,8 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 new TreeSet<>(List.of(people)),
                 notMet,
                 Set.of(),
-                false);
+                false,
+                null);
     }
 
     private void tell(ReviewEnded.End end) {
