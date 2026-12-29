@@ -56,6 +56,8 @@ import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -87,8 +89,14 @@ class WorkflowFeedbackReadersTest extends BaseUnitTest {
         var page = mock(PracticePageAdmission.class);
         var support = mock(PracticePageSupportReader.class);
         var history = mock(FeedbackHistoryQuery.class);
-        var publicRow = Result.builder().id(publicResult.id()).build();
-        var privateRow = Result.builder().id(privateResult.id()).build();
+        var publicRow = Result.builder()
+                .id(publicResult.id())
+                .practiceId(publicResult.candidate().practiceId())
+                .build();
+        var privateRow = Result.builder()
+                .id(privateResult.id())
+                .practiceId(privateResult.candidate().practiceId())
+                .build();
 
         when(assignments.review(job)).thenReturn(review);
         when(assignments.load(job)).thenReturn(List.of(publicPractice, privatePractice));
@@ -126,6 +134,18 @@ class WorkflowFeedbackReadersTest extends BaseUnitTest {
                                 job.getInput().itemId(),
                                 null)));
 
+        var occurrences = mock(WorkflowFeedbackEarlier.class);
+        var earlier = new AfterReview.EarlierResult(
+                UUID.randomUUID(),
+                privatePractice.practiceSlug(),
+                "Earlier work",
+                NOW.minusSeconds(60),
+                "Earlier problem",
+                List.of());
+        when(occurrences.of(eq(publicRow), eq(publicPractice.practiceSlug()), any()))
+                .thenReturn(List.of());
+        when(occurrences.of(eq(privateRow), eq(privatePractice.practiceSlug()), any()))
+                .thenReturn(List.of(earlier));
         var readers = new WorkflowFeedbackReaders(
                 assignments,
                 admitted,
@@ -134,7 +154,7 @@ class WorkflowFeedbackReadersTest extends BaseUnitTest {
                 gate,
                 page,
                 support,
-                mock(WorkflowFeedbackEarlier.class),
+                occurrences,
                 history,
                 Clock.fixed(NOW, ZoneOffset.UTC));
         var entries = readers.read(job, true);
@@ -147,7 +167,71 @@ class WorkflowFeedbackReadersTest extends BaseUnitTest {
         assertThat(entries.getFirst().reader().said().stream().map(AfterReview.Said::text))
                 .containsExactly("Earlier public text");
         assertThat(entries.getLast().reader().results().stream().map(AfterReview.StoredResult::id))
-                .containsExactly(publicResult.id(), privateResult.id());
+                .containsExactly(privateResult.id());
+        assertThat(entries.getLast().reader().earlier()).containsExactly(earlier);
+        var checked = readers.read(job, false);
+        assertThat(checked.getLast().reader().results())
+                .isEqualTo(entries.getLast().reader().results());
+        assertThat(checked.getLast().reader().earlier()).isEmpty();
+    }
+
+    @ParameterizedTest(name = "same work = {0}, include history = {1}")
+    @CsvSource({"true,true", "true,false", "false,true", "false,false"})
+    void shouldOmitPageReaderWhenEarlierWorkIsTheSameOrNoLongerReadable(boolean sameWork, boolean includeHistory) {
+        var job = RuntimeReviewTestData.job();
+        var practice = RuntimeReviewTestData.assignment(PERSON, null);
+        var review = RuntimeReviewTestData.review(ReviewKind.ITEM, practice);
+        var snapshot = observation(practice, "Name the affected behavior.");
+        long item = job.getInput().itemId();
+        long practiceId = practice.practice().practiceId();
+        var current = Result.builder()
+                .id(snapshot.id())
+                .workspaceId(1)
+                .developerId(PERSON)
+                .practiceId(practiceId)
+                .itemId(item)
+                .build();
+        var prior = row(1, PERSON, practiceId, sameWork ? item : item + 1);
+        var window = new PracticePageSupportReader.Selection(Optional.empty(), List.of(current, prior));
+        var assignments = mock(ReviewJobAssignments.class);
+        var results = mock(ResultRepository.class);
+        var admitted = mock(AdmittedResultQuery.class);
+        var gate = mock(FeedbackGate.class);
+        var page = mock(PracticePageAdmission.class);
+        var support = mock(PracticePageSupportReader.class);
+        var history = mock(ResultHistoryQuery.class);
+        when(assignments.review(job)).thenReturn(review);
+        when(assignments.load(job)).thenReturn(List.of(practice));
+        when(admitted.forAttempt(1, job.getReviewId(), job.getId(), 0)).thenReturn(List.of(snapshot));
+        when(results.findByWorkspaceIdAndIdIn(1, List.of(snapshot.id()))).thenReturn(List.of(current));
+        var allowed = mock(FeedbackCheck.class);
+        when(allowed.allowed()).thenReturn(true);
+        when(gate.evaluateComposition(review, PERSON, List.of(current), FeedbackDestination.PRACTICE_PAGE))
+                .thenReturn(allowed);
+        when(support.select(1, PERSON, practiceId, review.id(), NOW, null)).thenReturn(window);
+        when(page.decide(current, window.evidence(), window, NOW))
+                .thenReturn(new PracticePageAdmission.Decision(PracticePageDecision.ADMIT, null));
+        var earlier = new WorkflowFeedbackEarlier(
+                history,
+                mock(ResultProofMapper.class),
+                mock(ProductReferenceQuery.class),
+                results,
+                mock(Results.class));
+        var readers = new WorkflowFeedbackReaders(
+                assignments,
+                admitted,
+                results,
+                mock(PublicReviewEligibility.class),
+                gate,
+                page,
+                support,
+                earlier,
+                mock(FeedbackHistoryQuery.class),
+                Clock.fixed(NOW, ZoneOffset.UTC));
+
+        assertThat(readers.read(job, includeHistory)).isEmpty();
+        if (sameWork) verifyNoInteractions(history);
+        else verify(history).findAll(1, List.of(prior.getId()), PERSON, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
     }
 
     @Test
