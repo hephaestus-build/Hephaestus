@@ -9,7 +9,11 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Arguments;
+import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Timeout;
+import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Waiter;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
+import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationRefusedException;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
@@ -28,6 +32,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordin
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubRepositoryNameParser;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubRepositoryNameParser.RepositoryOwnerAndName;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubReads;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestConnection;
@@ -56,6 +61,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.BiFunction;
+import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -88,6 +94,7 @@ import org.springframework.stereotype.Service;
  * 2. Stopping pagination when we encounter a PR with updatedAt older than the last sync timestamp
  */
 @Service
+@RequiredArgsConstructor
 public class GitHubPullRequestSyncService {
 
     private static final Logger log = LoggerFactory.getLogger(GitHubPullRequestSyncService.class);
@@ -107,6 +114,7 @@ public class GitHubPullRequestSyncService {
     private final SyncSchedulerProperties syncSchedulerProperties;
     private final GitHubExceptionClassifier exceptionClassifier;
     private final GitHubGraphQlSyncCoordinator graphQlSyncHelper;
+    private final GitHubReads reads;
 
     private static final int MAX_RETRY_ATTEMPTS = 3;
 
@@ -129,37 +137,6 @@ public class GitHubPullRequestSyncService {
      * reference to survive transaction rollbacks.
      */
     private record PullRequestWithCommentCursor(Long pullRequestId, String commentCursor) {}
-
-    public GitHubPullRequestSyncService(
-            RepositoryRepository repositoryRepository,
-            PullRequestRepository pullRequestRepository,
-            GitHubGraphQlClientProvider graphQlClientProvider,
-            GitHubPullRequestProcessor pullRequestProcessor,
-            GitHubClosingIssueClient closingIssueClient,
-            GitHubPullRequestReviewSyncService reviewSyncService,
-            GitHubPullRequestReviewCommentSyncService reviewCommentSyncService,
-            GitHubIssueCommentProcessor issueCommentProcessor,
-            GitHubIssueCommentSyncService issueCommentSyncService,
-            SourceWrites sourceWrites,
-            GitHubSyncProperties syncProperties,
-            SyncSchedulerProperties syncSchedulerProperties,
-            GitHubExceptionClassifier exceptionClassifier,
-            GitHubGraphQlSyncCoordinator graphQlSyncHelper) {
-        this.repositoryRepository = repositoryRepository;
-        this.pullRequestRepository = pullRequestRepository;
-        this.graphQlClientProvider = graphQlClientProvider;
-        this.pullRequestProcessor = pullRequestProcessor;
-        this.closingIssueClient = closingIssueClient;
-        this.reviewSyncService = reviewSyncService;
-        this.reviewCommentSyncService = reviewCommentSyncService;
-        this.issueCommentProcessor = issueCommentProcessor;
-        this.issueCommentSyncService = issueCommentSyncService;
-        this.sourceWrites = sourceWrites;
-        this.syncProperties = syncProperties;
-        this.syncSchedulerProperties = syncSchedulerProperties;
-        this.exceptionClassifier = exceptionClassifier;
-        this.graphQlSyncHelper = graphQlSyncHelper;
-    }
 
     /**
      * Synchronizes the pull requests of a repository that changed since the buffered watermark, or within the
@@ -634,7 +611,7 @@ public class GitHubPullRequestSyncService {
      *     again; nothing is stored
      */
     public boolean refreshPullRequest(@Nullable Long scopeId, Repository repository, int number, EventSteps attempt) {
-        return readByNumber(scopeId, repository, number, attempt, pullRequestProcessor::process);
+        return readByNumber(scopeId, repository, number, attempt, Waiter.INBOX, pullRequestProcessor::process);
     }
 
     private boolean readByNumber(
@@ -642,6 +619,7 @@ public class GitHubPullRequestSyncService {
             Repository repository,
             int number,
             EventSteps attempt,
+            Waiter waiter,
             BiFunction<GitHubPullRequestDTO, ProcessingContext, @Nullable PullRequest> store) {
         String nameWithOwner = repository.getNameWithOwner();
         String safeNameWithOwner = Objects.requireNonNullElse(sanitizeForLog(nameWithOwner), "<unknown>");
@@ -650,7 +628,7 @@ public class GitHubPullRequestSyncService {
             log.debug("Skipped pull request refresh: reason=noScopeOrName, repoName={}", safeNameWithOwner);
             return false;
         }
-        SourceGrant grant = sourceWrites.find(scopeId, IntegrationKind.GITHUB).orElse(null);
+        var grant = reads.find(scopeId).orElse(null);
         if (grant == null) {
             log.info(
                     "Skipped pull request refresh: reason=noActiveConnection, repoName={}, prNumber={}",
@@ -659,23 +637,34 @@ public class GitHubPullRequestSyncService {
             return false;
         }
         try {
-            HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId, syncProperties.extendedGraphqlTimeout());
+            var args = new Arguments(
+                    Map.of(
+                            "owner",
+                            parsedName.get().owner(),
+                            "name",
+                            parsedName.get().name()),
+                    Map.of("number", number),
+                    null,
+                    Timeout.EXTENDED);
             Instant fetchedAt = Instant.now();
-            ClientGraphQlResponse response = ScmGraphQlRead.execute(client.documentName(SINGLE_PR_DOCUMENT)
-                    .variable("owner", parsedName.get().owner())
-                    .variable("name", parsedName.get().name())
-                    .variable("number", number));
-            if (response == null || !response.isValid()) {
+            var result = reads.read(
+                    grant,
+                    SINGLE_PR_DOCUMENT,
+                    args,
+                    waiter,
+                    "repository.pullRequest",
+                    GHPullRequest.class,
+                    "repository.pullRequest.closingIssuesReferences");
+            if (result.failure() != null) {
                 log.warn(
-                        "Pull request refresh got an invalid response: repoName={}, prNumber={}, errors={}",
+                        "Pull request refresh failed: repoName={}, prNumber={}, category={}",
                         safeNameWithOwner,
                         number,
-                        response != null ? response.getErrors() : "null");
+                        result.failure().category());
                 return false;
             }
-            GHPullRequest graphQlPullRequest =
-                    response.field("repository.pullRequest").toEntity(GHPullRequest.class);
-            closingIssueClient.completeReferences(scopeId, graphQlPullRequest);
+            var graphQlPullRequest = result.value();
+            closingIssueClient.completeReferences(() -> grant, waiter, graphQlPullRequest);
             GitHubPullRequestDTO dto = GitHubPullRequestDTO.fromPullRequest(graphQlPullRequest);
             if (dto == null) {
                 log.debug(
@@ -685,7 +674,7 @@ public class GitHubPullRequestSyncService {
                 return false;
             }
             Long repositoryId = repository.getId();
-            return sourceWrites.write(grant, () -> {
+            return sourceWrites.write(GitHubReads.writeGrant(grant), () -> {
                 if (!attempt.claim("github.pull_request.refresh." + repositoryId + "." + number)) return true;
                 Repository repo = repositoryRepository.findById(repositoryId).orElse(null);
                 if (repo == null) {
@@ -699,6 +688,9 @@ public class GitHubPullRequestSyncService {
             });
         } catch (ConnectionEndedException e) {
             throw e;
+        } catch (InstallationNotFoundException | InstallationRefusedException stop) {
+            if (waiter == Waiter.SYNC) throw stop;
+            return false;
         } catch (RuntimeException e) {
             log.warn(
                     "Pull request refresh failed, the webhook's view stands: repoName={}, prNumber={}, error={}",
@@ -720,8 +712,13 @@ public class GitHubPullRequestSyncService {
         for (int number : pullRequestRepository.findNumbersWithUnknownCounts(
                 repository.getId(), Limit.of(MAX_UNKNOWN_COUNT_READS))) {
             if (graphQlClientProvider.isRateLimitCritical(scopeId)) break;
-            if (readByNumber(scopeId, repository, number, EventSteps.untracked(), pullRequestProcessor::processFill))
-                read++;
+            if (readByNumber(
+                    scopeId,
+                    repository,
+                    number,
+                    EventSteps.untracked(),
+                    Waiter.SYNC,
+                    pullRequestProcessor::processFill)) read++;
         }
         if (read > 0) {
             log.info(

@@ -49,7 +49,6 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifie
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.GraphQlPaginationHelper;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubRepositoryPagesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlConfig;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssue;
@@ -252,8 +251,8 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         var classifier = context.getBean(GitHubExceptionClassifier.class);
         var coordinator = context.getBean(GitHubGraphQlSyncCoordinator.class);
         var repositories = context.getBean(RepositoryRepository.class);
-        var closingIssues =
-                new GitHubClosingIssueClient(clients, properties, new GraphQlPaginationHelper(clients, coordinator));
+        var reads = GitHubRepositoryPagesFixture.reads(content);
+        var closingIssues = new GitHubClosingIssueClient(reads, coordinator);
         var reviews = transactional(
                 GitHubPullRequestReviewSyncService.class,
                 new GitHubPullRequestReviewSyncService(
@@ -282,7 +281,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                         coordinator,
                         repositories,
                         SourceWritesFixture.over(new TransactionTemplate(transactionManager)),
-                        GitHubRepositoryPagesFixture.reads(content)));
+                        reads));
         var transactions = new TransactionTemplate(transactionManager);
         sync = new GitHubPullRequestSyncService(
                 repositories,
@@ -298,7 +297,8 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 properties,
                 context.getBean(SyncSchedulerProperties.class),
                 classifier,
-                coordinator);
+                coordinator,
+                reads);
         backfill = new GitHubHistoricalBackfillService(
                 context.getBean(SyncTargetProvider.class),
                 context.getBean(BackfillStateProvider.class),
@@ -339,12 +339,14 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 FROM repository r CROSS JOIN generate_series(101,151) AS numbers(n) WHERE r.id=?
                 """, base + 10000, repositoryId);
         stubPage("GetRepositoryPullRequests", pullRequestWithClosingReferences());
-        var spec = mock(RequestSpec.class);
-        when(client.documentName("GetPullRequestClosingIssues")).thenReturn(spec);
-        when(spec.variable(anyString(), any())).thenReturn(spec);
-        answerRecordingTheTransaction(
-                spec,
-                valid("node.closingIssuesReferences", GHIssueConnection.class, closingReferences(151, 151, false)));
+        when(content.read(any(), eq("GetPullRequestClosingIssues"), any(), any()))
+                .thenAnswer(call -> {
+                    askedInTransaction.add(TransactionSynchronizationManager.isActualTransactionActive());
+                    return new GitHubContent.Data("""
+                    {"node":{"closingIssuesReferences":{"nodes":[{"number":151,"repository":{"nameWithOwner":"%s"}}],
+                    "pageInfo":{"hasNextPage":false}}}}
+                    """.formatted(repositoryName), List.of());
+                });
 
         SyncResult result =
                 sync.syncForRepository(workspaceId, repositoryId, null, null).result();
@@ -364,10 +366,8 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldLeaveThePullRequestPageUnwrittenWhenClosingReferencesCannotBeCompleted() {
         stubPage("GetRepositoryPullRequests", pullRequestWithClosingReferences());
-        var spec = mock(RequestSpec.class);
-        when(client.documentName("GetPullRequestClosingIssues")).thenReturn(spec);
-        when(spec.variable(anyString(), any())).thenReturn(spec);
-        when(spec.execute()).thenReturn(Mono.error(new IllegalStateException("unavailable")));
+        when(content.read(any(), eq("GetPullRequestClosingIssues"), any(), any()))
+                .thenReturn(new GitHubContent.Failed(GitHubContent.Failure.UNAVAILABLE));
 
         SyncResult result =
                 sync.syncForRepository(workspaceId, repositoryId, null, null).result();

@@ -224,7 +224,7 @@ public class GitHubIssueSyncService {
             for (IssueWithCommentCursor issueWithCursor : issuesNeedingCommentPagination) {
                 if (commentReads == SyncResult.Status.ABORTED_RATE_LIMIT) break;
                 SyncResult read = commentSyncService.syncIssueComments(
-                        grant, issueWithCursor.issue(), issueWithCursor.commentCursor());
+                        reads.next(grant), issueWithCursor.issue(), issueWithCursor.commentCursor());
                 totalCommentsSynced += read.count();
                 if (read.status().isWorseThan(commentReads)) commentReads = read.status();
             }

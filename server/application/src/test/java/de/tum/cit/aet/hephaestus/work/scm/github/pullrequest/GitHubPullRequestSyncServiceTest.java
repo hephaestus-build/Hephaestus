@@ -14,6 +14,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
@@ -28,6 +29,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifie
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubRepositoryPagesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueComment;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueCommentConnection;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPageInfo;
@@ -47,11 +49,14 @@ import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.springframework.data.domain.Limit;
@@ -115,6 +120,9 @@ class GitHubPullRequestSyncServiceTest extends BaseUnitTest {
     @Mock
     private RequestSpec requestSpec;
 
+    @Mock
+    private GitHubContent content;
+
     private GitHubPullRequestSyncService service;
 
     private static final Long SCOPE_ID = 100L;
@@ -142,12 +150,13 @@ class GitHubPullRequestSyncServiceTest extends BaseUnitTest {
             return callback.doInTransaction(mock(TransactionStatus.class));
         });
 
+        var reads = GitHubRepositoryPagesFixture.reads(content);
         service = new GitHubPullRequestSyncService(
                 repositoryRepository,
                 pullRequestRepository,
                 graphQlClientProvider,
                 pullRequestProcessor,
-                mock(GitHubClosingIssueClient.class),
+                new GitHubClosingIssueClient(reads, graphQlSyncHelper),
                 reviewSyncService,
                 reviewCommentSyncService,
                 issueCommentProcessor,
@@ -156,7 +165,8 @@ class GitHubPullRequestSyncServiceTest extends BaseUnitTest {
                 syncProperties,
                 new SyncSchedulerProperties(true, 7, "0 0 3 * * *", 15, null, null),
                 exceptionClassifier,
-                graphQlSyncHelper);
+                graphQlSyncHelper,
+                reads);
     }
 
     private Repository createRepository() {
@@ -245,78 +255,107 @@ class GitHubPullRequestSyncServiceTest extends BaseUnitTest {
         assertThat(pass.resumeCursor()).isEqualTo("next");
     }
 
+    private GitHubContent.Arguments single(int number) {
+        return new GitHubContent.Arguments(
+                Map.of("owner", "test-org", "name", "test-repo"),
+                Map.of("number", number),
+                null,
+                GitHubContent.Timeout.EXTENDED);
+    }
+
     @Nested
     class SinglePullRequestRefresh {
+        private static final String PULL = """
+                {"repository":{"pullRequest":{"id":"PR_1","number":42,"fullDatabaseId":"999","title":"Test PR",
+                "state":"OPEN","closingIssuesReferences":{"nodes":[{"number":1}],
+                "pageInfo":{"hasNextPage":true,"endCursor":"tail"}}}}}
+                """;
+        private static final String TAIL = """
+                {"node":{"closingIssuesReferences":{"nodes":[{"number":2}],"pageInfo":{"hasNextPage":false}}}}
+                """;
 
         @Test
         void shouldReadOnePullRequestAgainAndProcessItWithTheSyncContext() {
-            GHPullRequest prNode = createGHPullRequest(createCommentConnection(List.of(), 0, false, null));
-            when(graphQlClient.documentName("GetPullRequestByNumber")).thenReturn(requestSpec);
-            when(requestSpec.variable(anyString(), any())).thenReturn(requestSpec);
-            ClientGraphQlResponse response = mock(ClientGraphQlResponse.class);
-            when(response.isValid()).thenReturn(true);
-            ClientResponseField field = mock(ClientResponseField.class);
-            when(response.field("repository.pullRequest")).thenReturn(field);
-            when(field.toEntity(GHPullRequest.class)).thenReturn(prNode);
-            when(requestSpec.execute()).thenReturn(Mono.just(response));
+            var grant = GitHubRepositoryPagesFixture.grant(SCOPE_ID);
+            var tail = new GitHubContent.Arguments(
+                    Map.of("id", "PR_1", "after", "tail"), Map.of(), null, GitHubContent.Timeout.EXTENDED);
+            var waiter = GitHubContent.Waiter.INBOX;
+            var gap = new GitHubContent.Gap("repository.pullRequest.assignees", GitHubContent.Failure.FORBIDDEN);
+            when(content.read(grant, "GetPullRequestByNumber", single(PR_NUMBER), waiter))
+                    .thenReturn(new GitHubContent.Data(PULL, List.of(gap)));
+            when(content.read(grant, "GetPullRequestClosingIssues", tail, waiter))
+                    .thenReturn(new GitHubContent.Data(TAIL, List.of()));
             Repository repository = createRepository();
             when(repositoryRepository.findById(REPO_ID)).thenReturn(Optional.of(repository));
             when(pullRequestProcessor.process(any(), any())).thenReturn(createPullRequest());
 
-            boolean refreshed = service.refreshPullRequest(SCOPE_ID, repository, PR_NUMBER, EventSteps.untracked());
+            assertThat(service.refreshPullRequest(SCOPE_ID, repository, PR_NUMBER, EventSteps.untracked()))
+                    .isTrue();
 
-            assertThat(refreshed).isTrue();
-            verify(requestSpec).variable("number", PR_NUMBER);
+            verify(content).read(grant, "GetPullRequestByNumber", single(PR_NUMBER), waiter);
+            verify(content).read(grant, "GetPullRequestClosingIssues", tail, waiter);
             ArgumentCaptor<GitHubPullRequestDTO> captor = ArgumentCaptor.forClass(GitHubPullRequestDTO.class);
             verify(pullRequestProcessor).process(captor.capture(), any(ProcessingContext.class));
             assertThat(captor.getValue().number()).isEqualTo(PR_NUMBER);
+            assertThat(captor.getValue().closingIssueNumbers()).containsExactly(1, 2);
+        }
+
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        void shouldKeepStoredLinksWhenAClosingReferenceIsUnreadable(boolean embedded) {
+            var path = embedded ? "repository.pullRequest" : "node";
+            var gap = new GitHubContent.Gap(
+                    path + ".closingIssuesReferences.nodes[0].number", GitHubContent.Failure.FORBIDDEN);
+            when(content.read(any(), eq("GetPullRequestByNumber"), any(), any()))
+                    .thenReturn(new GitHubContent.Data(PULL, embedded ? List.of(gap) : List.of()));
+            if (!embedded)
+                when(content.read(any(), eq("GetPullRequestClosingIssues"), any(), any()))
+                        .thenReturn(new GitHubContent.Data(TAIL, List.of(gap)));
+
+            assertThat(service.refreshPullRequest(SCOPE_ID, createRepository(), PR_NUMBER, EventSteps.untracked()))
+                    .isFalse();
+            verify(content, times(embedded ? 1 : 2)).read(any(), any(), any(), any());
+            verify(transactionTemplate, never()).execute(any());
+            verify(pullRequestProcessor, never()).process(any(), any());
         }
 
         @Test
         void shouldLeaveTheWebhookViewStandingWhenTheRefreshFails() {
-            when(graphQlClient.documentName("GetPullRequestByNumber")).thenReturn(requestSpec);
-            when(requestSpec.variable(anyString(), any())).thenReturn(requestSpec);
-            when(requestSpec.execute()).thenReturn(Mono.error(new IllegalStateException("GitHub is away")));
+            when(content.read(any(), eq("GetPullRequestByNumber"), any(), eq(GitHubContent.Waiter.INBOX)))
+                    .thenReturn(new GitHubContent.Failed(GitHubContent.Failure.UNAVAILABLE));
 
-            boolean refreshed =
-                    service.refreshPullRequest(SCOPE_ID, createRepository(), PR_NUMBER, EventSteps.untracked());
-
-            assertThat(refreshed).isFalse();
+            assertThat(service.refreshPullRequest(SCOPE_ID, createRepository(), PR_NUMBER, EventSteps.untracked()))
+                    .isFalse();
             verify(pullRequestProcessor, never()).process(any(), any());
         }
     }
 
     @Nested
     class UnknownCounts {
-
         @BeforeEach
         void githubIsAway() {
-            when(graphQlClient.documentName("GetPullRequestByNumber")).thenReturn(requestSpec);
-            when(requestSpec.variable(anyString(), any())).thenReturn(requestSpec);
-            when(requestSpec.execute()).thenReturn(Mono.error(new IllegalStateException("GitHub is away")));
+            when(content.read(any(), eq("GetPullRequestByNumber"), any(), eq(GitHubContent.Waiter.SYNC)))
+                    .thenReturn(new GitHubContent.Failed(GitHubContent.Failure.UNAVAILABLE));
+            when(pullRequestRepository.findNumbersWithUnknownCounts(REPO_ID, Limit.of(20)))
+                    .thenReturn(List.of(7, 9));
         }
 
         @Test
         void shouldReadEachListedPullRequestByNumberAlsoAfterOneFailed() {
-            when(pullRequestRepository.findNumbersWithUnknownCounts(REPO_ID, Limit.of(20)))
-                    .thenReturn(List.of(7, 9));
-
             service.readUnknownCounts(SCOPE_ID, createRepository());
 
-            verify(requestSpec).variable("number", 7);
-            verify(requestSpec).variable("number", 9);
+            verify(content).read(any(), any(), eq(single(7)), eq(GitHubContent.Waiter.SYNC));
+            verify(content).read(any(), any(), eq(single(9)), eq(GitHubContent.Waiter.SYNC));
         }
 
         @Test
         void shouldStopWhenTheRateLimitIsCritical() {
-            when(pullRequestRepository.findNumbersWithUnknownCounts(REPO_ID, Limit.of(20)))
-                    .thenReturn(List.of(7, 9));
             when(graphQlClientProvider.isRateLimitCritical(SCOPE_ID)).thenReturn(false, true);
 
             service.readUnknownCounts(SCOPE_ID, createRepository());
 
-            verify(requestSpec).variable("number", 7);
-            verify(requestSpec, never()).variable("number", 9);
+            verify(content).read(any(), any(), eq(single(7)), eq(GitHubContent.Waiter.SYNC));
+            verify(content, never()).read(any(), any(), eq(single(9)), any());
         }
     }
 

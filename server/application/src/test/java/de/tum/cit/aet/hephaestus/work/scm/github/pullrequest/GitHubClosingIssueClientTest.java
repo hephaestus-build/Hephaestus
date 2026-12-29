@@ -3,68 +3,51 @@ package de.tum.cit.aet.hephaestus.work.scm.github.pullrequest;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.GraphQlPaginationHelper;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubRepositoryPagesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssue;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueConnection;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequest;
-import java.time.Duration;
+import java.util.List;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
-import org.springframework.graphql.client.ClientGraphQlResponse;
-import org.springframework.graphql.client.ClientResponseField;
-import org.springframework.graphql.client.GraphQlClient;
-import org.springframework.graphql.client.HttpGraphQlClient;
-import reactor.core.publisher.Mono;
 
 class GitHubClosingIssueClientTest extends BaseUnitTest {
 
     @Mock
-    private GitHubGraphQlClientProvider clients;
-
-    @Mock
-    private GitHubSyncProperties properties;
+    private GitHubContent content;
 
     @Mock
     private GitHubGraphQlSyncCoordinator coordinator;
 
-    @Mock
-    private HttpGraphQlClient graphQl;
-
-    @Mock
-    private GraphQlClient.RequestSpec request;
-
-    @Mock
-    private ClientGraphQlResponse response;
-
-    @Mock
-    private ClientResponseField field;
-
-    @Mock
-    private ClientResponseField nextPageFlag;
+    private GitHubContent.Data references(int from, int to, boolean more, String cursor) {
+        String nodes = IntStream.rangeClosed(from, to)
+                .mapToObj(n -> "{\"number\":" + n + "}")
+                .collect(Collectors.joining(","));
+        return new GitHubContent.Data("""
+                {"node":{"closingIssuesReferences":{"nodes":[%s],"pageInfo":{"hasNextPage":%b,"endCursor":"%s"}}}}
+                """.formatted(nodes, more, cursor), List.of());
+    }
 
     @Test
     void shouldReadEveryPageBeforeReplacingTheEmbeddedReferences() {
         GHPullRequest pullRequest = pullRequest();
-        GHIssueConnection second = page(51, 150, true);
-        second.getPageInfo().setEndCursor("second");
-        stubPage(second);
-        when(field.toEntity(GHIssueConnection.class)).thenReturn(second, page(151, 151, false));
-        when(response.field("node.closingIssuesReferences.pageInfo.hasNextPage"))
-                .thenReturn(nextPageFlag);
-        when(nextPageFlag.getValue()).thenReturn(true, false);
+        when(content.read(any(), eq("GetPullRequestClosingIssues"), any(), eq(GitHubContent.Waiter.SYNC)))
+                .thenReturn(references(51, 150, true, "second"), references(151, 151, false, "end"));
 
         closingIssues().completeReferences(42L, pullRequest);
 
+        verify(content, times(2)).read(any(), any(), any(), any());
         assertThat(pullRequest.getClosingIssuesReferences().getNodes())
                 .extracting(GHIssue::getNumber)
                 .containsExactlyElementsOf(IntStream.rangeClosed(1, 151).boxed().toList());
@@ -75,8 +58,8 @@ class GitHubClosingIssueClientTest extends BaseUnitTest {
     @Test
     void shouldKeepTheEmbeddedPageIncompleteWhenAFollowingPageFails() {
         GHPullRequest pullRequest = pullRequest();
-        stubTransport();
-        when(request.execute()).thenReturn(Mono.error(new IllegalStateException("unavailable")));
+        when(content.read(any(), any(), any(), any()))
+                .thenReturn(new GitHubContent.Failed(GitHubContent.Failure.UNAVAILABLE));
 
         assertThatThrownBy(() -> closingIssues().completeReferences(42L, pullRequest))
                 .isInstanceOf(IllegalStateException.class);
@@ -88,7 +71,7 @@ class GitHubClosingIssueClientTest extends BaseUnitTest {
     @Test
     void shouldStopWhenTheProviderRepeatsACursor() {
         GHPullRequest pullRequest = pullRequest();
-        stubPage(page(51, 51, true));
+        when(content.read(any(), any(), any(), any())).thenReturn(references(51, 51, true, "cursor"));
 
         assertThatThrownBy(() -> closingIssues().completeReferences(42L, pullRequest))
                 .isInstanceOf(IllegalStateException.class)
@@ -124,22 +107,7 @@ class GitHubClosingIssueClientTest extends BaseUnitTest {
     }
 
     private GitHubClosingIssueClient closingIssues() {
-        return new GitHubClosingIssueClient(clients, properties, new GraphQlPaginationHelper(clients, coordinator));
-    }
-
-    private void stubTransport() {
-        when(clients.forScope(eq(42L), any())).thenReturn(graphQl);
-        when(graphQl.documentName("GetPullRequestClosingIssues")).thenReturn(request);
-        when(request.variable(anyString(), any())).thenReturn(request);
-        when(properties.extendedGraphqlTimeout()).thenReturn(Duration.ofSeconds(1));
-    }
-
-    private void stubPage(GHIssueConnection page) {
-        stubTransport();
-        when(request.execute()).thenReturn(Mono.just(response));
-        when(response.isValid()).thenReturn(true);
-        when(response.field("node.closingIssuesReferences")).thenReturn(field);
-        when(field.toEntity(GHIssueConnection.class)).thenReturn(page);
+        return new GitHubClosingIssueClient(GitHubRepositoryPagesFixture.reads(content), coordinator);
     }
 
     private static GHPullRequest pullRequest() {

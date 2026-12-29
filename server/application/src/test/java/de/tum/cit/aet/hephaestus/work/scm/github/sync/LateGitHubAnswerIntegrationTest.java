@@ -46,7 +46,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifie
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.GraphQlPaginationHelper;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubReads;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubRepositoryPages;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlConfig;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueCommentConnection;
@@ -187,12 +187,14 @@ class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest {
         lenient().when(client.documentName(anyString())).thenAnswer(invocation -> mock(RequestSpec.class));
         var properties = context.getBean(GitHubSyncProperties.class);
         var coordinator = context.getBean(GitHubGraphQlSyncCoordinator.class);
+        var reads = new GitHubReads(
+                context.getBean(RepositorySources.class), content, context.getBean(GitHubGraphQlConfig.class));
         sync = new GitHubPullRequestSyncService(
                 repositories,
                 pullRequests,
                 clients,
                 context.getBean(GitHubPullRequestProcessor.class),
-                new GitHubClosingIssueClient(clients, properties, new GraphQlPaginationHelper(clients, coordinator)),
+                new GitHubClosingIssueClient(reads, coordinator),
                 mock(GitHubPullRequestReviewSyncService.class),
                 mock(GitHubPullRequestReviewCommentSyncService.class),
                 context.getBean(GitHubIssueCommentProcessor.class),
@@ -201,7 +203,8 @@ class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest {
                 properties,
                 context.getBean(SyncSchedulerProperties.class),
                 context.getBean(GitHubExceptionClassifier.class),
-                coordinator);
+                coordinator,
+                reads);
     }
 
     @Test
@@ -228,18 +231,19 @@ class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldStoreNoRefreshedPullRequestWhenTheWorkspaceDisconnectsDuringTheRead() {
-        answerAfter(
-                this::disconnect,
-                "GetPullRequestByNumber",
-                "repository.pullRequest",
-                GHPullRequest.class,
-                pullRequest());
+        when(content.read(any(), eq("GetPullRequestByNumber"), any(), any())).thenAnswer(call -> {
+            disconnect();
+            return new GitHubContent.Data("""
+                    {"repository":{"pullRequest":{"number":%d,"id":"PR_1","fullDatabaseId":"123","title":"Work","state":"OPEN"}}}
+                    """.formatted(NUMBER), List.of());
+        });
 
         // The inbox delivers the event again, and then the workspace has no connection to read with.
         assertThatThrownBy(() -> sync.refreshPullRequest(workspaceId, repository, NUMBER, EventSteps.untracked()))
                 .isInstanceOf(ConnectionEndedException.class);
         assertThat(sync.refreshPullRequest(workspaceId, repository, NUMBER, EventSteps.untracked()))
                 .isFalse();
+        verify(content).read(any(), eq("GetPullRequestByNumber"), any(), any());
 
         assertNothingStored();
     }

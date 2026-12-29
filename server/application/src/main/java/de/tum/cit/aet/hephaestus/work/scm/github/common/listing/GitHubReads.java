@@ -49,7 +49,14 @@ public class GitHubReads {
             @Nullable ClassificationResult failure,
             @Nullable String gap) {}
 
-    public <T> Read<T> read(Grant grant, String document, Arguments args, Waiter waiter, String field, Class<T> type) {
+    public <T> Read<T> read(
+            Grant grant,
+            String document,
+            Arguments args,
+            Waiter waiter,
+            String field,
+            Class<T> type,
+            String... completeLists) {
         var answer = content.read(grant, document, args, waiter);
         long workspace = grant.connection().workspaceId();
         if (answer instanceof GitHubContent.Failed failed)
@@ -60,7 +67,18 @@ public class GitHubReads {
             if (field.equals(gap.path()) || field.startsWith(gap.path() + "."))
                 return new Read<>(null, GitHubRepositoryPages.classify(workspace, gap.reason()), gap.path());
         }
-        var node = model.mapper().readTree(data.text()).at("/" + field.replace('.', '/'));
+        var root = model.mapper().readTree(data.text());
+        // A list that replaces stored links needs a complete answer, including its children.
+        for (String list : completeLists) {
+            for (var gap : data.unanswered()) {
+                if (gap.path().equals(list) || gap.path().startsWith(list + "."))
+                    return new Read<>(null, GitHubRepositoryPages.classify(workspace, gap.reason()), gap.path());
+            }
+            var connection = root.at("/" + list.replace('.', '/'));
+            if (connection.isObject() && !connection.at("/pageInfo/hasNextPage").isBoolean())
+                return new Read<>(null, GitHubRepositoryPages.classify(workspace, GitHubContent.Failure.INVALID), list);
+        }
+        var node = root.at("/" + field.replace('.', '/'));
         T value = node.isMissingNode() || node.isNull() ? null : model.mapper().treeToValue(node, type);
         return new Read<>(value, null, null);
     }

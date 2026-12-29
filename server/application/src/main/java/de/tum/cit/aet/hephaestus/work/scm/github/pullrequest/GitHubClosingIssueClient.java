@@ -2,76 +2,78 @@ package de.tum.cit.aet.hephaestus.work.scm.github.pullrequest;
 
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.MAX_PAGINATION_PAGES;
 
-import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.GraphQlPaginationHelper;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.GraphQlPaginationHelper.PaginationRequest;
-import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssue;
+import de.tum.cit.aet.hephaestus.connections.contract.Connection.Grant;
+import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Arguments;
+import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Timeout;
+import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Waiter;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.Category;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator.GraphQlClassificationContext;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubReads;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueConnection;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequest;
 import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Map;
-import java.util.Set;
+import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 
 /** Reads the closing references beyond a pull request's embedded first page. */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class GitHubClosingIssueClient {
 
-    private final GitHubGraphQlClientProvider clients;
-    private final GitHubSyncProperties properties;
-    private final GraphQlPaginationHelper pagination;
+    private static final String FIELD = "node.closingIssuesReferences";
+    private final GitHubReads reads;
+    private final GitHubGraphQlSyncCoordinator coordinator;
 
-    /**
-     * Completes the embedded list before the caller opens its write transaction. A failed read
-     * leaves the page checkpoint unchanged: advancing it would skip references on the next sync.
-     */
-    public void completeReferences(Long scopeId, @Nullable GHPullRequest pullRequest) {
-        if (pullRequest == null || pullRequest.getClosingIssuesReferences() == null) return;
-        GHIssueConnection first = pullRequest.getClosingIssuesReferences();
+    public void completeReferences(Long scopeId, @Nullable GHPullRequest pull) {
+        completeReferences(() -> reads.begin(scopeId), Waiter.SYNC, pull);
+    }
+
+    /** Keep the embedded page unchanged until all later pages have arrived. */
+    void completeReferences(Supplier<Grant> source, Waiter waiter, @Nullable GHPullRequest pull) {
+        if (pull == null || pull.getClosingIssuesReferences() == null) return;
+        var first = pull.getClosingIssuesReferences();
         var info = first.getPageInfo();
-        if (first.getNodes() == null || info == null) {
-            throw new IllegalStateException("Closing issue references are incomplete");
-        }
+        if (first.getNodes() == null || info == null) throw new IllegalStateException("Incomplete closing references");
         if (!info.getHasNextPage()) return;
-        String cursor = info.getEndCursor();
-        if (cursor == null) {
-            throw new IllegalStateException("Closing issue reference cursor is missing");
-        }
 
-        List<GHIssue> issues = new ArrayList<>(first.getNodes());
-        Set<String> cursors = new HashSet<>();
-        cursors.add(cursor);
-        var result = pagination.paginate(PaginationRequest.<GHIssueConnection>builder()
-                .client(clients.forScope(scopeId, properties.extendedGraphqlTimeout()))
-                .scopeId(scopeId)
-                .documentName("GetPullRequestClosingIssues")
-                .variables(Map.of("id", pullRequest.getId()))
-                .initialCursor(cursor)
-                .maxPages(MAX_PAGINATION_PAGES - 1)
-                .connectionFieldPath("node.closingIssuesReferences")
-                .connectionType(GHIssueConnection.class)
-                .pageInfoExtractor(GHIssueConnection::getPageInfo)
-                .pageProcessorWhile(page -> {
-                    var pageInfo = page.getPageInfo();
-                    if (page.getNodes() == null || pageInfo == null) return false;
-                    String next = pageInfo.getEndCursor();
-                    if (pageInfo.getHasNextPage() && (next == null || !cursors.add(next))) return false;
-                    issues.addAll(page.getNodes());
-                    return true;
-                })
-                .contextDescription("pull request closing references")
-                .build());
-        if (!result.isComplete()) {
-            throw new IllegalStateException(
-                    "Closing issue reference pagination stopped before the end: " + result.terminationReason());
+        var grant = source.get();
+        var issues = new ArrayList<>(first.getNodes());
+        var cursors = new HashSet<String>();
+        String cursor = info.getEndCursor();
+        int retries = 0;
+        for (int page = 1; page < MAX_PAGINATION_PAGES; page++) {
+            if (cursor == null || cursor.isBlank() || Thread.currentThread().isInterrupted()) break;
+            var args = new Arguments(Map.of("id", pull.getId(), "after", cursor), Map.of(), null, Timeout.EXTENDED);
+            var result = reads.read(
+                    grant, "GetPullRequestClosingIssues", args, waiter, FIELD, GHIssueConnection.class, FIELD);
+            var failure = result.failure();
+            if (failure != null) {
+                int limit = failure.category() == Category.RETRYABLE ? 3 : 0;
+                var context = new GraphQlClassificationContext(
+                        failure, retries++, limit, "closing references", "number", pull.getNumber(), log);
+                if (coordinator.handleGraphQlClassification(context)) continue;
+                break;
+            }
+            var next = result.value();
+            if (next == null || next.getNodes() == null || next.getPageInfo() == null) break;
+            issues.addAll(next.getNodes());
+            if (!next.getPageInfo().getHasNextPage()) {
+                first.setNodes(issues);
+                info.setHasNextPage(false);
+                return;
+            }
+            retries = 0;
+            cursors.add(cursor);
+            cursor = next.getPageInfo().getEndCursor();
+            if (cursors.contains(cursor)) break;
         }
-        first.setNodes(issues);
-        info.setHasNextPage(false);
+        throw new IllegalStateException("Closing issue reference pagination stopped before the end");
     }
 }

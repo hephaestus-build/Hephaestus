@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubReads;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubRepositoryPagesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestConnection;
 import de.tum.cit.aet.hephaestus.work.scm.github.issue.GitHubIssueProcessor;
@@ -265,6 +266,7 @@ class GitHubIncrementalSyncTest extends BaseUnitTest {
                 SYNC,
                 SCHEDULE,
                 mock(GitHubExceptionClassifier.class),
-                mock(GitHubGraphQlSyncCoordinator.class));
+                mock(GitHubGraphQlSyncCoordinator.class),
+                mock(GitHubReads.class));
     }
 }

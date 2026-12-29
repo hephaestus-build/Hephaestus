@@ -3,11 +3,15 @@ package de.tum.cit.aet.hephaestus.work.scm.github.issue;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.contract.Connection.Grant;
 import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
@@ -27,6 +31,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionStatus;
@@ -35,7 +40,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 class GitHubIssueSyncServiceTest extends BaseUnitTest {
 
     @Test
-    void shouldAskOnceForTheCountTheIssuePageAndTheRemainingCommentPage() {
+    void shouldUseTheRenewedKeyForTheCommentTailWithoutRepeatingTheIssuePage() {
         var repositories = mock(RepositoryRepository.class);
         var repository = new Repository();
         repository.setId(21L);
@@ -44,14 +49,18 @@ class GitHubIssueSyncServiceTest extends BaseUnitTest {
         when(repositories.findByIdWithOrganization(21L)).thenReturn(Optional.of(repository));
         var manager = mock(PlatformTransactionManager.class);
         when(manager.getTransaction(any())).thenAnswer(call -> mock(TransactionStatus.class));
-        var writes = SourceWritesFixture.over(new TransactionTemplate(manager));
+        var first = GitHubRepositoryPagesFixture.grant(42L);
+        var renewed = new Grant(first.connection(), 0L, 1L);
+        var current = new AtomicReference<>(first);
+        var writes = SourceWritesFixture.over(
+                new TransactionTemplate(manager), () -> ConnectionFencingToken.from(current.get()));
         var properties = mock(GitHubSyncProperties.class);
         var classifier = mock(GitHubExceptionClassifier.class);
         var coordinator = mock(GitHubGraphQlSyncCoordinator.class);
         var calls = new ArrayList<String>();
-        var reads = GitHubRepositoryPagesFixture.reads((grant, document, args, waiter) -> {
+        var reads = spy(GitHubRepositoryPagesFixture.reads((grant, document, args, waiter) -> {
             calls.add(document);
-            assertThat(grant).isEqualTo(GitHubRepositoryPagesFixture.grant(42L));
+            assertThat(grant).isEqualTo(document.equals("GetIssueComments") ? renewed : first);
             var body = switch (document) {
                 case "GetRepositoryIssueCount" -> """
                         {"repository":{"issues":{"totalCount":1}}}
@@ -73,12 +82,16 @@ class GitHubIssueSyncServiceTest extends BaseUnitTest {
                 default -> throw new AssertionError(document);
             };
             return new GitHubContent.Data(body, List.of());
-        });
+        }));
+        doReturn(renewed).when(reads).next(first);
         var issue = new Issue();
         issue.setNumber(1);
         issue.setRepository(repository);
         var issues = mock(GitHubIssueProcessor.class);
-        when(issues.process(any(), any())).thenReturn(issue);
+        when(issues.process(any(), any())).thenAnswer(call -> {
+            current.set(renewed);
+            return issue;
+        });
         var comments = mock(GitHubIssueCommentProcessor.class);
         var tail = new GitHubIssueCommentSyncService(comments, classifier, coordinator, repositories, writes, reads);
         var sync = new GitHubIssueSyncService(
