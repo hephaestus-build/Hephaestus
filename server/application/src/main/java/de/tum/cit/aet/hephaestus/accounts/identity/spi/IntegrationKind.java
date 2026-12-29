@@ -75,6 +75,7 @@ public enum IntegrationKind implements ProviderReference.Tool {
     }
 
     /** The name that a message to a person gives the tool. */
+    @Override
     public String displayName() {
         return providerType.displayName();
     }

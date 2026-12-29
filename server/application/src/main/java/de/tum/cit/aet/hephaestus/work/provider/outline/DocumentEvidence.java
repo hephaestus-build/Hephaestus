@@ -70,9 +70,7 @@ class DocumentEvidence implements EvidenceReader.Local {
                 || doc.collection().length() > 256
                 || !doc.collection().equals(plain(doc.collection()))) return UNAVAILABLE;
         var version = DocumentEvents.version(doc.title(), doc.hash(), doc.archived(), doc.author());
-        if (!version.value().equals(request.version()))
-            return new EvidencePiece.Quote(
-                    "QUOTE", plain(citation.quote()), List.of("The document has changed since this review."));
+        if (!version.value().equals(request.version())) return UNAVAILABLE;
         var body = doc.body();
         if (body == null || !"context/document.md".equals(citation.path()) || !citation.matches(body))
             return citation.quoteOnly();

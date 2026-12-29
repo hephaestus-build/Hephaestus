@@ -80,7 +80,7 @@ class DocumentEvidenceTest {
     }
 
     @Test
-    void shouldKeepOnlyTheQuoteForEditedOrEvictedDocuments() {
+    void shouldWithholdChangedDocumentsAndKeepOnlyTheQuoteForAnUnchangedEvictedBody() {
         when(access.permits(1, 4)).thenReturn(true);
         when(documents.findAccess(1, 4))
                 .thenReturn(Optional.of(new OutlineDocumentAccess(1, 4, 3, "a", null, null, null)));
@@ -94,7 +94,7 @@ class DocumentEvidenceTest {
                         new OutlineDocumentRepository.Passage("6", "Docs", "Title", "new", "a", false, "new text")))
                 .thenReturn(Optional.of(
                         new OutlineDocumentRepository.Passage("6", "Docs", "Title", "hash", "a", false, null)));
-        assertThat(reader.read(request)).isInstanceOf(EvidencePiece.Quote.class);
+        assertThat(reader.read(request)).isEqualTo(EvidencePiece.UNAVAILABLE);
         assertThat(reader.read(request)).isInstanceOf(EvidencePiece.Quote.class);
     }
 }

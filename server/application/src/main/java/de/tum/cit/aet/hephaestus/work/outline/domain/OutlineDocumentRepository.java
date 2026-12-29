@@ -302,6 +302,12 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
             boolean archived,
             @Nullable String body) {}
 
+    String CURRENT_COLLECTION = """
+          AND c.state='ENABLED' AND c.visibility_class='WORKSPACE' AND c.proof_state='PROVEN'
+          AND c.readers_synced_at>statement_timestamp()-make_interval(secs=>:maxAgeSeconds)
+          AND c.readers_synced_at<=statement_timestamp()
+        """;
+
     /** A team link cannot establish a collection grant. Only a current proof for the whole workspace can. */
     @NativeQuery("""
         SELECT c.collection_id,c.name,d.title,d.content_hash,d.created_by_subject,d.archived_at IS NOT NULL,
@@ -309,10 +315,8 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
         FROM outline_document d JOIN outline_collection c ON c.workspace_id=d.workspace_id
           AND c.connection_id=d.connection_id AND c.collection_id=d.collection_id
         WHERE d.workspace_id=:workspaceId AND d.id=:documentId AND d.deleted_at IS NULL
-          AND coalesce(length(d.title),0)<=512 AND coalesce(length(c.name),0)<=512 AND c.state='ENABLED' AND c.visibility_class='WORKSPACE' AND c.proof_state='PROVEN'
-          AND c.readers_synced_at>statement_timestamp()-make_interval(secs=>:maxAgeSeconds)
-          AND c.readers_synced_at<=statement_timestamp()
-        """ + PERSON_PROJECTION_GUARD)
+          AND coalesce(length(d.title),0)<=512 AND coalesce(length(c.name),0)<=512
+        """ + CURRENT_COLLECTION + PERSON_PROJECTION_GUARD)
     Optional<Passage> findPassage(
             @Param("workspaceId") long workspaceId,
             @Param("documentId") long documentId,
@@ -321,12 +325,13 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
 
     @NativeQuery("""
             SELECT d.id AS id, d.title AS title, d.archived_at IS NOT NULL AS archived
-            FROM outline_document d JOIN outline_collection col ON col.workspace_id=d.workspace_id
-              AND col.connection_id=d.connection_id AND col.collection_id=d.collection_id
-            WHERE d.workspace_id=:workspaceId AND d.id IN (:ids) AND d.deleted_at IS NULL AND col.state='ENABLED'
+            FROM outline_document d JOIN outline_collection c ON c.workspace_id=d.workspace_id
+              AND c.connection_id=d.connection_id AND c.collection_id=d.collection_id
+            WHERE d.workspace_id=:workspaceId AND d.id IN (:ids) AND d.deleted_at IS NULL
               AND (:subject IN (d.created_by_subject,d.updated_by_subject) OR jsonb_exists(d.collaborator_subjects,:subject))
-            """ + PERSON_PROJECTION_GUARD)
-    List<DocumentReference> references(long workspaceId, Server source, String subject, Collection<Long> ids);
+            """ + CURRENT_COLLECTION + PERSON_PROJECTION_GUARD)
+    List<DocumentReference> references(
+            long workspaceId, Server source, String subject, Collection<Long> ids, double maxAgeSeconds);
 
     interface DocumentReference {
         long getId();

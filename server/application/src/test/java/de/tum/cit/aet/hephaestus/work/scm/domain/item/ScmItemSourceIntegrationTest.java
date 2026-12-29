@@ -378,6 +378,28 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         assertThat(references.references(workspace, 73L, files)).isEmpty();
     }
 
+    @Test
+    void shouldWithholdAConfidentialIssueInsteadOfReportingItsRemoval() {
+        var fixture = fixture(IdentityProviderType.GITLAB);
+        long workspace = fixture.workspace().getId();
+        var issue = progressIssue(fixture, 130, null);
+        var root = writer.upsert(new ItemRegistration(
+                workspace, ScmItemEvents.REPOSITORY, fixture.repository().getId(), null, null));
+        var item =
+                writer.upsert(new ItemRegistration(workspace, ScmItemEvents.ISSUE, issue.getId(), root.itemId(), null));
+        confirmPublic(workspace);
+        assertThat(references.references(workspace, 73L, List.of(item))).containsKey(item.itemId());
+        assertThat(issues.tombstoneConfidentialIssue(
+                        fixture.repository().getId(),
+                        issue.getNumber(),
+                        issue.getProviderId(),
+                        issue.getNativeId(),
+                        null,
+                        Instant.now()))
+                .isOne();
+        assertThat(references.references(workspace, 73L, List.of(item))).isEmpty();
+    }
+
     private void confirmPublic(long workspace) {
         jdbc.update(
                 "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "

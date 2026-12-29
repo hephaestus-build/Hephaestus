@@ -32,7 +32,6 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
 @RequiredArgsConstructor
 class SlackChannelReaders implements ChannelReaders {
-    private static final int MAX_PAGES = 5;
     private static final int PAGE_SIZE = 200;
 
     private final MessageTeams teams;
@@ -115,7 +114,7 @@ class SlackChannelReaders implements ChannelReaders {
         var cursors = new HashSet<String>();
         String cursor = null;
         try {
-            for (int page = 0; page < MAX_PAGES; page++) {
+            while (true) {
                 var response = slack.memberPageOnce(grant, candidate.channel(), cursor, PAGE_SIZE);
                 if (response.members().contains(candidate.identity().providerUserKey())) return true;
                 cursor = response.nextCursor();
@@ -128,6 +127,5 @@ class SlackChannelReaders implements ChannelReaders {
         } catch (SlackSendException | CredentialUnreadableException | MissingCredentialKeyException unavailable) {
             return false;
         }
-        return false;
     }
 }

@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.registry.WorkReferences;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemReferenceSource;
+import de.tum.cit.aet.hephaestus.work.spi.PublicRepositoryVisibility;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
@@ -32,6 +33,7 @@ public class DocumentReferences implements ItemReferenceSource {
     private final IdentityProviderLookup providers;
     private final OutlineOriginPolicy origins;
     private final WorkReferences words;
+    private final PublicRepositoryVisibility freshness;
 
     @Override
     public Map<Long, ProviderReference> references(long workspaceId, long accountId, Collection<ItemRef> items) {
@@ -60,7 +62,11 @@ public class DocumentReferences implements ItemReferenceSource {
             if (matching.size() != 1) continue;
             var origin = ProviderReference.Origin.connection(server.connectionId(), IntegrationKind.OUTLINE, url);
             for (var row : documents.references(
-                    workspaceId, server, matching.getFirst().providerUserKey(), ids.keySet())) {
+                    workspaceId,
+                    server,
+                    matching.getFirst().providerUserKey(),
+                    ids.keySet(),
+                    freshness.maxAgeSeconds())) {
                 var id = ids.get(row.getId());
                 if (id == null) continue;
                 result.put(

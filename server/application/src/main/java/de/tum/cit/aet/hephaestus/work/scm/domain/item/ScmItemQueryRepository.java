@@ -153,7 +153,7 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
             JOIN repository r ON r.id=root.source_id
             WHERE i.workspace_id=:workspaceId AND i.id IN (:ids) AND (i.removed_at IS NULL OR w.deleted_at IS NOT NULL)
                 AND (i.kind=:#{#kinds.repository()} OR (i.kind=:#{#kinds.file()} AND i.path IS NOT NULL)
-                  OR (w.provider_id=r.provider_id AND w.repository_id=r.id AND (
+                  OR (w.provider_id=r.provider_id AND w.repository_id=r.id AND NOT w.hidden_as_confidential AND (
                     (i.kind=:#{#kinds.issue()} AND w.issue_type='ISSUE')
                     OR (i.kind=:#{#kinds.pullRequest()} AND w.issue_type='PULL_REQUEST')
                     OR (i.kind=:#{#kinds.review()} AND w.issue_type='PULL_REQUEST' AND w.deleted_at IS NULL

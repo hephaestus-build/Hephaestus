@@ -113,6 +113,19 @@ class SlackChannelReadersTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldFindAMemberBeyondTheFifthPage() {
+        when(slack.channelAccess(GRANT, "C1", "U1")).thenReturn(ChannelAccess.PRIVATE);
+        String cursor = null;
+        for (int page = 1; page <= 5; page++) {
+            var next = "page-" + (page + 1);
+            when(slack.memberPageOnce(GRANT, "C1", cursor, 200)).thenReturn(new MemberPage(List.of("U2"), next));
+            cursor = next;
+        }
+        when(slack.memberPageOnce(GRANT, "C1", cursor, 200)).thenReturn(new MemberPage(List.of("U1"), null));
+        assertThat(readers.check(7, 9, 8)).isPresent();
+    }
+
+    @Test
     void shouldWithholdTextWhenTheReaderCheckFailsOrTheCursorRepeats() {
         when(slack.channelAccess(GRANT, "C1", "U1")).thenReturn(ChannelAccess.UNAVAILABLE, ChannelAccess.PRIVATE);
         when(slack.memberPageOnce(GRANT, "C1", null, 200))

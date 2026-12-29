@@ -685,8 +685,18 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
         var page = List.of(item);
         assertThat(references.references(item.workspaceId(), fixture.collaboratorId(), page))
                 .isEmpty();
-        collection(item.workspaceId(), document.getConnectionId(), "collection", "Private handbook", "hidden");
+        var selected =
+                collection(item.workspaceId(), document.getConnectionId(), "collection", "Private handbook", "hidden");
         collections.flush();
+        assertThat(references.references(item.workspaceId(), fixture.collaboratorId(), page))
+                .isEmpty();
+        selected.confirmTeamAccess(selected.getReaders().getProofGeneration(), Instant.EPOCH);
+        selected = collections.saveAndFlush(selected);
+        assertThat(references.references(item.workspaceId(), fixture.collaboratorId(), page))
+                .isEmpty();
+        selected.confirmTeamAccess(
+                selected.getReaders().getProofGeneration(), Instant.now().minusSeconds(10));
+        selected = collections.saveAndFlush(selected);
         assertThat(references.references(item.workspaceId(), Long.MAX_VALUE, page))
                 .isEmpty();
         var allowed = references.references(item.workspaceId(), fixture.collaboratorId(), page);
@@ -694,6 +704,10 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
         assertThat(visible.title()).isEqualTo("Complete document");
         assertThat(visible.place()).isEqualTo(ProviderReference.UNAVAILABLE);
         assertThat(visible.toString()).doesNotContain("Private handbook", "hidden", "document body");
+        selected.withdrawTeamAccess();
+        collections.saveAndFlush(selected);
+        assertThat(references.references(item.workspaceId(), fixture.collaboratorId(), page))
+                .isEmpty();
     }
 
     @Test
@@ -733,7 +747,7 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
         return new ItemRef(workspaceId, document.getId(), DocumentEvents.DOCUMENT, document.getId(), null, null);
     }
 
-    private void collection(
+    private OutlineCollection collection(
             long workspaceId, long connectionId, String collectionId, @Nullable String name, String urlId) {
         OutlineCollection collection = new OutlineCollection();
         collection.setWorkspaceId(workspaceId);
@@ -741,7 +755,7 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
         collection.setCollectionId(collectionId);
         collection.setName(name);
         collection.setUrlId(urlId);
-        collections.save(collection);
+        return collections.save(collection);
     }
 
     private OutlineDocument document(
