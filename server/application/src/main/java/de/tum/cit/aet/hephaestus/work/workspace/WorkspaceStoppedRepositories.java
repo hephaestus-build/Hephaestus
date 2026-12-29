@@ -51,7 +51,9 @@ class WorkspaceStoppedRepositories implements StoppedRepositories, WorkspaceBoun
     public void include(
             long workspaceId, long connectionId, IdentityProviderType type, String serverUrl, long nativeId) {
         owners.ofWorkspaceJob(workspaceId);
-        repositories.include(workspaceId, provider(type, serverUrl), connectionId, nativeId);
+        long providerId = provider(type, serverUrl);
+        repositories.include(workspaceId, providerId, connectionId, nativeId);
+        repositories.overrideUnassigned(workspaceId, providerId, connectionId, nativeId);
     }
 
     /** The purge keeps the row of the workspace, so no foreign key removes its stops. */

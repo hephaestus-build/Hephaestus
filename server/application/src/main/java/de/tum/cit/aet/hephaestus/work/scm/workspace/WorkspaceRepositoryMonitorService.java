@@ -179,7 +179,7 @@ public class WorkspaceRepositoryMonitorService {
             if (locks.hold(workspace.id(), source.fencingToken()).isEmpty()) {
                 throw new RepositoryProviderNotConnectedException(slug);
             }
-            boolean gitLab = source.kind() == IntegrationKind.GITLAB;
+            boolean gitLab = IntegrationKind.GITLAB.equals(source.kind());
             if (isGitHubAppWorkspace(workspace)) {
                 throw new RepositoryManagementNotAllowedException(slug);
             }
@@ -358,7 +358,7 @@ public class WorkspaceRepositoryMonitorService {
             long installationId, boolean deleteRepositories) {
         var workspaceOpt = recorded.findInstallationWorkspaceId(installationId).flatMap(workspaceLocks::lockActive);
         workspaceOpt.ifPresent(workspace -> recorded.findAll(workspace.id()).stream()
-                .filter(source -> source.kind() == IntegrationKind.GITHUB
+                .filter(source -> IntegrationKind.GITHUB.equals(source.kind())
                         && source.authMode() == AuthMode.INSTALLATION_APP
                         && Long.toString(installationId).equals(source.providerAccountId()))
                 .findFirst()

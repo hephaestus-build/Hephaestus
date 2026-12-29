@@ -28,6 +28,10 @@ class StoppedRepository {
     private long providerId;
     private long nativeId;
 
+    /** An explicit inclusion on this connection overrides an unassigned stop. */
+    @Column(nullable = false)
+    private boolean included;
+
     /** Null when the removal of the kept work spent it, or when the stop is older than receipts. */
     @Column(name = "receipt")
     private @Nullable UUID receipt;

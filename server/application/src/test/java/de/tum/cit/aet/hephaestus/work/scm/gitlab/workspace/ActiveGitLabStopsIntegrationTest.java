@@ -29,6 +29,7 @@ import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
 class ActiveGitLabStopsIntegrationTest extends AbstractWorkspaceIntegrationTest {
@@ -66,6 +67,33 @@ class ActiveGitLabStopsIntegrationTest extends AbstractWorkspaceIntegrationTest 
 
     @Autowired
     private TransactionTemplate transactions;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Test
+    void shouldKeepAnUnassignedStopOnPeersWhenOneConnectionIncludesTheProject() {
+        var workspace = connected("unassigned");
+        long id = workspace.getId();
+        var first = disconnect(workspace);
+        connectTo(workspace, SERVER);
+        transactions.executeWithoutResult(status -> {
+            stops.stop(id, PROJECT, UUID.randomUUID());
+            jdbc.update("UPDATE stopped_repository SET connection_id=NULL WHERE workspace_id=? AND native_id=?", id, PROJECT);
+        });
+        assertThat(stopped(workspace).stops()).containsExactly(new Stop(PROJECT, null));
+        stops.include(id, PROJECT);
+        stops.include(id, PROJECT);
+        assertThat(stopped(workspace).stops()).isEmpty();
+        var second = disconnect(workspace);
+        reconnect(first);
+        assertThat(stopped(workspace).stops()).containsExactly(new Stop(PROJECT, null));
+        disconnect(workspace);
+        reconnect(second);
+        assertThat(stopped(workspace).stops()).isEmpty();
+        assertThat(stops.stopAgain(id, second.getId(), PROJECT)).isTrue();
+        assertThat(stopped(workspace).stops()).containsExactly(new Stop(PROJECT, null));
+    }
 
     @Test
     void shouldKeepOneReceiptForEachStoppedProjectOfTheWorkspaceUntilItIsIncludedAgain() {
