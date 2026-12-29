@@ -198,7 +198,7 @@ const restoreRequest: PersonDataRequest = {
 	state: "PREVIEW",
 	expiresAt: new Date("2026-10-28T09:30:00Z"),
 	dataFound: true,
-	stores: [{ name: "feedback", state: "NOT_DONE" }],
+	stores: [{ name: "feedback", records: 3, state: "NOT_DONE" }],
 	externalDeliveries: [],
 	scope: { accountId: story.people.alex.id, identities: [] },
 };
