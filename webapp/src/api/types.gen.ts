@@ -4790,6 +4790,10 @@ export type McpConsentRequest = {
 	 * The client's self-declared name, plain text
 	 */
 	clientName: string;
+	/**
+	 * Permissions of this account's active connections for the same client and workspace. Choices apply only to the new connection. Change access includes read access.
+	 */
+	currentScopes: Array<string>;
 	id: string;
 	/**
 	 * The code goes to this machine only

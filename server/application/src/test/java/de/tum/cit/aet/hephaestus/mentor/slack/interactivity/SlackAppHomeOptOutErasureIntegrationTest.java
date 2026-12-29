@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.slack.interactivity;
 
 import static de.tum.cit.aet.hephaestus.accounts.auth.oauth.VerifiedAccountClaimFixture.verifiedClaim;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
@@ -28,6 +29,8 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.StoredTeam;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
+import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRepository;
@@ -40,6 +43,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIden
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackParticipantConsentRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
+import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelEvents;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackConversationService;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackParticipantConsentGate;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackParticipantConsentService;
@@ -93,6 +97,12 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
     private static final String TEAM = "T1";
     private static final String CHANNEL = "C1";
     private static final String OPTING_OUT_SLACK_USER = "UME";
+
+    @Autowired
+    private StoredEvents storedEvents;
+
+    @Autowired
+    private ProviderEventStore eventStore;
 
     @Autowired
     private Removals removals;
@@ -253,6 +263,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
                         participantConsentRepository,
                         mock(SlackParticipantConsentGate.class),
                         journal,
+                        new SlackChannelEvents(storedEvents, mapper),
                         new SlackPersonErasureService(
                                 messageRepository,
                                 threadRepository,
@@ -619,6 +630,66 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(messageRepository.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(
                         workspaceId, CHANNEL, "me.after-opt-in"))
                 .isTrue();
+    }
+
+    @Test
+    void shouldEndOnlyThePersonsOwnChannelMessagesWhenTheyWaitOrFailed() {
+        String own = """
+                {"team_id":"T1","event":{"type":"message","channel_type":"%s","user":"UME","ts":"1793000000.000100",
+                 "text":"%s"}}""";
+        String ownEdit = """
+                {"event":{"type":"message","subtype":"message_changed","message":{"user":"UME","text":"words"},
+                 "previous_message":{"user":"UME","text":"old words"}}}""";
+        long waiting = event("QUEUED", own.formatted("channel", "words"));
+        long group = event("QUEUED", own.formatted("mpim", "words with \\u0000, \\ud800, \\\\ and \\\""));
+        long leased = event("LEASED", ownEdit);
+        long failed = event("DEAD", own.formatted("group", "words"));
+        long handled = event("DONE", "");
+        List<Long> others = List.of(
+                event("QUEUED", own.formatted("im", "words for Hephaestus")),
+                event("QUEUED", """
+                        {"event":{"type":"message","channel_type":"channel","user":"UOTHER","text":"<@UME> hello"}}"""),
+                event("QUEUED", """
+                        {"event":{"type":"message","subtype":"message_deleted","channel":"C1","deleted_ts":"1.1"}}"""),
+                event("QUEUED", "{\"event\":{\"type\":\"member_joined_channel\",\"user\":\"UME\"}}"));
+
+        handleBlockActions(optOut(OPTING_OUT_SLACK_USER));
+
+        for (long ended : List.of(waiting, group, leased, failed, handled))
+            assertThat(eventState(ended)).isEqualTo("DONE/0");
+        for (long other : others)
+            assertThat(eventState(other)).startsWith("QUEUED/").isNotEqualTo("QUEUED/0");
+        assertThatThrownBy(() -> eventStore.claimStep(leased, 1, "slack.message.edit"))
+                .hasMessageContaining("lease-lost");
+    }
+
+    private long event(String state, String payload) {
+        return Objects.requireNonNull(jdbcTemplate.queryForObject(
+                """
+                INSERT INTO provider_event
+                  (workspace_id, provider, subject, scope_key, delivery_key, about, payload, state, attempt, failures,
+                   lease_epoch, available_at, leased_until, ended_at, error_class)
+                VALUES (?, 'slack', 'slack.T1.C1.message', ?, ?, '{}', convert_to(?, 'UTF8'), ?, 0, 0, 1,
+                        now() + interval '1 day',
+                        CASE WHEN ? = 'LEASED' THEN now() + interval '5 minutes' END,
+                        CASE WHEN ? IN ('DONE', 'DEAD') THEN now() END, CASE WHEN ? = 'DEAD' THEN 'TestFailure' END)
+                RETURNING id
+                """,
+                Long.class,
+                workspaceId,
+                workspaceId + ":slack.T1.C1",
+                UUID.randomUUID().toString(),
+                payload,
+                state,
+                state,
+                state,
+                state));
+    }
+
+    /** The state of the event and the length of its payload. */
+    private String eventState(long id) {
+        return Objects.requireNonNull(jdbcTemplate.queryForObject(
+                "SELECT state || '/' || length(payload) FROM provider_event WHERE id = ?", String.class, id));
     }
 
     private void handleBlockActions(ObjectNode action) {
