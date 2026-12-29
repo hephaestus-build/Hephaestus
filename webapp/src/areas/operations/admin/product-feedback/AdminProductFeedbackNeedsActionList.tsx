@@ -1,6 +1,7 @@
 import { CircleCheck } from "lucide-react";
 import { type ReactNode, useId } from "react";
 import { definitionFor } from "@/components/patterns/status/status-def";
+import { LoadingRegion } from "@/components/ui/loading-region";
 
 import type { ProductFeedbackCleanupAction, ProductFeedbackNeedsAction } from "@/api/types.gen";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
@@ -66,14 +67,16 @@ export function AdminProductFeedbackNeedsActionList({
 	}
 	if (state.status === "loading") {
 		return (
-			<ul className="flex flex-col divide-y rounded-lg border" aria-busy>
-				{Array.from({ length: SKELETON_ROWS }, (_, index) => (
-					<li key={index} className="flex flex-col gap-2 p-3">
-						<Skeleton className="h-5 w-40" />
-						<Skeleton className="h-4 w-2/3" />
-					</li>
-				))}
-			</ul>
+			<LoadingRegion label="Loading reports that need attention…">
+				<ul className="flex flex-col divide-y rounded-lg border">
+					{Array.from({ length: SKELETON_ROWS }, (_, index) => (
+						<li key={index} className="flex flex-col gap-2 p-3">
+							<Skeleton className="h-5 w-40" />
+							<Skeleton className="h-4 w-2/3" />
+						</li>
+					))}
+				</ul>
+			</LoadingRegion>
 		);
 	}
 	if (state.items.length === 0 && state.cleanups.length === 0) {

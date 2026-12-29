@@ -1,5 +1,6 @@
 import type { ChangeDetails } from "@ui-sdk/core";
 import { type ReactNode, useId } from "react";
+import { LoadingRegion } from "@/components/ui/loading-region";
 
 import type { WorkspaceOnboarding } from "@/api/types.gen";
 import { definitionFor, statusValues } from "@/components/patterns/status/status-def";
@@ -84,12 +85,13 @@ export function AiChoiceField({
 			</p>
 			{appliesAtOnce && note}
 			{loading ? (
-				<div className="grid gap-2" aria-busy="true">
-					<span className="sr-only">Loading your AI choice…</span>
-					{choices.map((value) => (
-						<Skeleton key={value} className="h-18" />
-					))}
-				</div>
+				<LoadingRegion label="Loading your AI choice…">
+					<div className="grid gap-2">
+						{choices.map((value) => (
+							<Skeleton key={value} className="h-18" />
+						))}
+					</div>
+				</LoadingRegion>
 			) : (
 				// Only the member can make this choice (ADR 0170, decision 4).
 				<RadioGroup

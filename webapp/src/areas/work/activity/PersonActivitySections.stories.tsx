@@ -144,7 +144,7 @@ export const PublicReads = meta.story({
 export const RepositoriesLoading = meta.story({
 	args: { repositories: { status: "loading" } },
 	play: async ({ canvas }) => {
-		canvas.getByText("Loading repository counts…");
+		await canvas.findByText("Loading repository counts…");
 		await expect(canvas.queryByRole("table", { name: "Repositories" })).not.toBeInTheDocument();
 		await expect(canvas.getByRole("heading", { name: "Timeline" })).toBeVisible();
 	},

@@ -1,4 +1,5 @@
 import { CopyIcon } from "lucide-react";
+import { LoadingRegion } from "@/components/ui/loading-region";
 
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
@@ -65,10 +66,9 @@ function WorkCopyBody({ state }: Pick<CopyWorkActionProps, "state">) {
 	switch (state.status) {
 		case "loading": {
 			return (
-				<div aria-busy="true">
-					<span className="sr-only">Loading the text…</span>
+				<LoadingRegion label="Loading the text…">
 					<Skeleton className="h-64 w-full" />
-				</div>
+				</LoadingRegion>
 			);
 		}
 		case "error": {

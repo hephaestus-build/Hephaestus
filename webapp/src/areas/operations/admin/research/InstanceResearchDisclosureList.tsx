@@ -1,5 +1,6 @@
 import { ArchiveIcon } from "lucide-react";
 import { useState } from "react";
+import { LoadingRegion } from "@/components/ui/loading-region";
 
 import type { CloseResearchDisclosure, ResearchRemovalObligation } from "@/api/types.gen";
 import { lastPermittedMoment } from "@/areas/operations/lib/research-release";
@@ -135,11 +136,12 @@ export function InstanceResearchDisclosureList({
 					</p>
 				)}
 				{state.status === "loading" && (
-					<div aria-busy="true" className="space-y-3">
-						<Skeleton className="h-6 w-1/2" />
-						<Skeleton className="h-24 w-full" />
-						<span className="sr-only">Loading open datasets</span>
-					</div>
+					<LoadingRegion label="Loading open datasets">
+						<div className="space-y-3">
+							<Skeleton className="h-6 w-1/2" />
+							<Skeleton className="h-24 w-full" />
+						</div>
+					</LoadingRegion>
 				)}
 				{state.status === "error" && (
 					<QueryErrorAlert

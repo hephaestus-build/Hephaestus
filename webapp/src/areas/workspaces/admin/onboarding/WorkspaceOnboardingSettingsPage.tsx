@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { Link2Icon } from "lucide-react";
 import { useId, useRef, useState } from "react";
+import { LoadingRegion } from "@/components/ui/loading-region";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { hasText } from "@/lib/text";
@@ -69,16 +70,13 @@ export function WorkspaceOnboardingSettingsPage({
 				description="Choose what new members see after they join. These settings do not grant access."
 			/>
 			{state.status === "loading" && (
-				<div
-					role="region"
-					aria-label="Loading onboarding settings"
-					aria-busy="true"
-					className="space-y-6"
-				>
-					<Skeleton className="h-20 w-full" />
-					<Skeleton className="h-48 w-full" />
-					<Skeleton className="h-32 w-full" />
-				</div>
+				<LoadingRegion role="region" label="Loading onboarding settings">
+					<div className="space-y-6">
+						<Skeleton className="h-20 w-full" />
+						<Skeleton className="h-48 w-full" />
+						<Skeleton className="h-32 w-full" />
+					</div>
+				</LoadingRegion>
 			)}
 			{state.status === "error" && (
 				<QueryErrorAlert

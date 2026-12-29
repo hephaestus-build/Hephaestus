@@ -6,6 +6,7 @@ import {
 import { SectionLabel } from "@/components/patterns/page/SectionLabel";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { InlineLink } from "@/components/ui/inline-link";
+import { LoadingRegion } from "@/components/ui/loading-region";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useNow } from "@/hooks/use-now";
 import { formatDayTime } from "@/lib/dates";
@@ -46,10 +47,12 @@ export function CopyOnTheWork({ state, copyOnly = false }: CopyOnTheWorkProps) {
 		// Named, and with no heading of its own: the control that opened it says the same words.
 		<section aria-label={COPY_TITLE} className="flex flex-col gap-3">
 			{state.status === "loading" && (
-				<div aria-busy="true" className="flex flex-col gap-2">
-					<Skeleton className="h-4 w-2/3" />
-					<Skeleton className="h-4 w-1/3" />
-				</div>
+				<LoadingRegion label="Loading the copy on the work…">
+					<div className="flex flex-col gap-2">
+						<Skeleton className="h-4 w-2/3" />
+						<Skeleton className="h-4 w-1/3" />
+					</div>
+				</LoadingRegion>
 			)}
 			{state.status === "error" && (
 				<QueryErrorAlert
