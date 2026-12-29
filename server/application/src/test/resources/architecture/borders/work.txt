@@ -46,4 +46,3 @@ Reviews ReviewRepositoryScope
 Reviews ReviewRepositoryTarget
 Reviews ReviewService
 Reviews ReviewSnapshot
-Reviews review reads
