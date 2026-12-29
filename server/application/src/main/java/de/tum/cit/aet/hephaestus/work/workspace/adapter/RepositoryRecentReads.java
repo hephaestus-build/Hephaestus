@@ -37,16 +37,18 @@ class RepositoryRecentReads implements RecentRepositoryReads {
                 .isEmpty()) return List.of();
         return scope.syncScope(workspaceId, kind).stream()
                 .flatMap(workspace -> scope.allowedMonitors(workspace).stream())
-                .filter(monitor -> waitsForRead(monitor, jobStartedAt))
+                .filter(monitor -> waitsForRead(monitor, kind, jobStartedAt))
                 .flatMap(monitor -> SyncTargetFactory.create(monitor, sources).stream())
                 .toList();
     }
 
-    private static boolean waitsForRead(RepositoryToMonitor monitor, @Nullable Instant jobStartedAt) {
+    private static boolean waitsForRead(
+            RepositoryToMonitor monitor, IntegrationKind kind, @Nullable Instant jobStartedAt) {
         Instant completion = monitor.getRepositorySyncedAt();
         String error = monitor.getRecentSyncError();
         if (jobStartedAt != null && completion != null && !completion.isBefore(jobStartedAt)) {
-            return error != null;
+            // GitLab saves the project timestamp before it reads sub-issues and dependencies.
+            return kind == IntegrationKind.GITLAB || error != null;
         }
         if (error != null || monitor.getUnavailableSince() != null) return false;
         Instant issues = monitor.getIssuesSyncedAt();

@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -57,19 +58,22 @@ public class GitLabIntegrationSyncRunner implements IntegrationSyncRunner {
 
     @Override
     public boolean sourcesWait(long workspaceId, long connectionId) {
-        return !waitingProjects(workspaceId, connectionId, false).isEmpty();
+        return !waitingProjects(workspaceId, connectionId, null).isEmpty();
     }
 
     @Override
     public void readWaiting(WorkspaceConnectionRef ref, SyncExecutionHandle handle) {
-        scopeSync.readWaiting(ref.workspaceId(), waitingProjects(ref.workspaceId(), ref.connectionId(), true), handle);
+        scopeSync.readWaiting(
+                ref.workspaceId(), waitingProjects(ref.workspaceId(), ref.connectionId(), handle), handle);
     }
 
-    private Set<Long> waitingProjects(long workspaceId, long connectionId, boolean includeUnfinished) {
-        return recentReads.waitingRepositories(workspaceId, connectionId, kind(), null).stream()
+    private Set<Long> waitingProjects(long workspaceId, long connectionId, @Nullable SyncExecutionHandle handle) {
+        var startedAt = handle == null ? null : handle.startedAt();
+        return recentReads.waitingRepositories(workspaceId, connectionId, kind(), startedAt).stream()
                 .filter(target -> target.lastIssuesSyncedAt() == null
                         || target.lastPullRequestsSyncedAt() == null
-                        || (includeUnfinished && target.lastFullSyncAt() == null))
+                        || (handle != null && target.lastFullSyncAt() == null)
+                        || target.readSince(startedAt))
                 .map(SyncTarget::id)
                 .collect(Collectors.toUnmodifiableSet());
     }

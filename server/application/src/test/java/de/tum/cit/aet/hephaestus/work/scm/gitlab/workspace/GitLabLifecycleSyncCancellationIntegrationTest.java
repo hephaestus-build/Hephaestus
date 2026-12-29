@@ -54,6 +54,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.label.GitLabLabelSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.milestone.GitLabMilestoneSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabGroupProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabGroupSyncService;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabSelectedMembershipProjection;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabSyncResult;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.GitLabMergeRequestProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.GitLabMergeRequestSyncService;
@@ -208,6 +209,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
     private @Nullable GitLabMilestoneSyncService milestoneSync;
     private @Nullable GitLabCollaboratorSyncService collaboratorSync;
     private @Nullable GitLabSubIssueSyncService subIssueSync;
+    private @Nullable GitLabSelectedMembershipProjection selectedMembers;
     private final List<Long> processedRepositories = new ArrayList<>();
     private Workspace workspace;
     private Connection connection;
@@ -594,6 +596,54 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 null);
         var job = server(jobs).request(request, null).orElseThrow();
         return jobRepository.findById(job.getId()).orElseThrow();
+    }
+
+    @Test
+    void shouldResumeSubIssuesWithoutReadingIssuesAgainWhenTheServerStopsAfterTheProjectRead() {
+        monitorRepository.delete(monitor(second));
+        var previous = new SyncJobService(jobRepository, runs, connections, requests, transactions);
+        var subIssues = mock(GitLabSubIssueSyncService.class);
+        when(subIssues.syncSubIssuesForRepository(anyLong(), eq(first), any()))
+                .thenAnswer(call -> {
+                    previous.stop();
+                    Thread.currentThread().interrupt();
+                    return SyncResult.abortedError(0);
+                })
+                .thenReturn(SyncResult.completed(1));
+        subIssueSync = subIssues;
+        initialization = initializationWith(syncTargetProvider, discoveryConfig);
+
+        var job = startNewProjectRead(previous);
+        assertThat(job.getStatus()).isEqualTo(SyncJobStatus.PENDING);
+        assertThat(monitor(first).getRepositorySyncedAt()).isNotNull();
+        assertThat(runner().sourcesWait(workspace.getId(), connection.getId())).isFalse();
+
+        server(jobService).tick();
+
+        assertThat(lastJob().getId()).isEqualTo(job.getId());
+        assertSuccessfulJob();
+        verify(subIssues, times(2)).syncSubIssuesForRepository(anyLong(), eq(first), any());
+        assertThat(processedRepositories).containsExactly(first.getId());
+    }
+
+    @Test
+    void shouldKeepTheInitialJobPendingWhenShutdownInterruptsSelectedProjectGrants() {
+        var previous = new SyncJobService(jobRepository, runs, connections, requests, transactions);
+        var members = mock(GitLabSelectedMembershipProjection.class);
+        when(members.project(workspace.getId())).thenAnswer(call -> {
+            previous.stop();
+            Thread.currentThread().interrupt();
+            return GitLabSelectedMembershipProjection.Outcome.UNKNOWN;
+        });
+        selectedMembers = members;
+        groupSync = groups;
+        initialization = initializationWith(syncTargetProvider, activeDiscoveryConfig());
+
+        var job = server(previous).request(initialRequest(), null).orElseThrow();
+
+        verify(members).project(workspace.getId());
+        assertThat(jobRepository.findById(job.getId()).orElseThrow().getStatus())
+                .isEqualTo(SyncJobStatus.PENDING);
     }
 
     @Test
@@ -1304,7 +1354,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 null,
                 null,
                 teams,
-                null);
+                selectedMembers);
         var beans = new StaticListableBeanFactory();
         beans.addBean("scope", scopeSync);
         return new GitLabInitializationService(

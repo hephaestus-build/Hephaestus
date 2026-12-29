@@ -236,8 +236,7 @@ public class GitLabScopeSync {
                 // Last, deliberately: the sweep's set difference is only meaningful against a mirror that
                 // has already had this run's upserts applied. Sweeping first would race the fetch and
                 // tombstone rows that were about to arrive.
-                // A cancel that the member projection consumed skips the sweep without a second report, and nothing
-                // after the sweep checks again, so the sweep's own checkpoints report a cancel at most once.
+                // A cancel that the member projection consumed skips the sweep without a second report.
                 if (type == SyncJobType.RECONCILIATION && !cancellation.stopsHere()) {
                     GitLabDeletionSweepService.SweepOutcome sweep = deletionSweepService.sweepScope(scopeId, handle);
                     if (sweep.skipped()) {
@@ -254,6 +253,7 @@ public class GitLabScopeSync {
                 }
             }
 
+            if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
             log.info("Completed GitLab workspace sync: scopeId={}", scopeId);
         } catch (InterruptedException stopped) {
             Thread.interrupted();
