@@ -292,4 +292,30 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
             @Param("workspaceId") long workspaceId,
             @Param("connectionId") long connectionId,
             @Param("subject") String subject);
+
+    record Passage(
+            long collection,
+            @Nullable String name,
+            @Nullable String title,
+            @Nullable String hash,
+            @Nullable String author,
+            boolean archived,
+            @Nullable String body) {}
+
+    /** A team link cannot establish a collection grant. Only a current proof for the whole workspace can. */
+    @NativeQuery("""
+        SELECT c.id,c.name,d.title,d.content_hash,d.created_by_subject,d.archived_at IS NOT NULL,
+            CASE WHEN octet_length(d.body_markdown)<=131072 THEN d.body_markdown END
+        FROM outline_document d JOIN outline_collection c ON c.workspace_id=d.workspace_id
+          AND c.connection_id=d.connection_id AND c.collection_id=d.collection_id
+        WHERE d.workspace_id=:workspaceId AND d.id=:documentId AND d.deleted_at IS NULL
+          AND coalesce(length(d.title),0)<=512 AND coalesce(length(c.name),0)<=512 AND c.state='ENABLED' AND c.visibility_class='WORKSPACE' AND c.proof_state='PROVEN'
+          AND c.readers_synced_at>statement_timestamp()-make_interval(secs=>:maxAgeSeconds)
+          AND c.readers_synced_at<=statement_timestamp()
+        """ + PERSON_PROJECTION_GUARD)
+    Optional<Passage> findPassage(
+            @Param("workspaceId") long workspaceId,
+            @Param("documentId") long documentId,
+            @Param("source") DocumentServer source,
+            @Param("maxAgeSeconds") double maxAgeSeconds);
 }

@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmCaptureConsent;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
 import de.tum.cit.aet.hephaestus.work.spi.EvidencePieceDTO;
 import de.tum.cit.aet.hephaestus.work.spi.EvidenceReader;
@@ -29,12 +30,14 @@ import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.work.spi.SourceReadAudience;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -68,7 +71,8 @@ class ChangeEvidence implements EvidenceReader {
                         item.itemId(),
                         ScmItemEvents.PULL_REQUEST_REVIEW.value(),
                         ScmItemEvents.PULL_REQUEST.value(),
-                        ScmItemEvents.REPOSITORY.value())
+                        ScmItemEvents.REPOSITORY.value(),
+                        request.citation() == null)
                 .orElse(null);
         if (work == null
                 || !access.confirmedForAll(ws, List.of(work.repositoryId()), () -> List.of(request.reader()))
@@ -78,7 +82,21 @@ class ChangeEvidence implements EvidenceReader {
         if (!(place instanceof Visible)) return UNAVAILABLE;
         var kind = ScmItemEvents.ISSUE.equals(item.kind()) ? item.kind() : ScmItemEvents.PULL_REQUEST;
         var citation = request.citation();
-        if (citation == null || kind.equals(ScmItemEvents.ISSUE)) return UNAVAILABLE;
+        if (citation == null) {
+            if (!kind.equals(item.kind())
+                    || !(page.work(
+                                    work.providerId(),
+                                    work.id(),
+                                    kind,
+                                    work.number(),
+                                    plain(work.title()),
+                                    null,
+                                    work.draft(),
+                                    place)
+                            instanceof Visible source)) return UNAVAILABLE;
+            return header(source, work);
+        }
+        if (kind.equals(ScmItemEvents.ISSUE)) return UNAVAILABLE;
         if (!(page.work(work.providerId(), work.id(), kind, work.number(), null, null, false, place)
                 instanceof Visible source)) return UNAVAILABLE;
         if (PullRequestContentSource.DIFF.equals(citation.source())) {
@@ -94,6 +112,78 @@ class ChangeEvidence implements EvidenceReader {
         }
         if (!PullRequestContentSource.COMMENTS.equals(citation.source())) return UNAVAILABLE;
         return discussion(request, work, source, citation);
+    }
+
+    private EvidencePieceDTO.Header header(Visible source, ScmEvidenceStore.Work work) {
+        var omissions = new ArrayList<String>();
+        omissions.add("The stored header can differ from the version reviewed.");
+        omissions.add("The current state isn’t available.");
+        var checks = new ArrayList<ProviderReference>();
+        String sha = work.sha();
+        if (sha != null && !sha.matches("[0-9a-f]{40}|[0-9a-f]{64}")) sha = null;
+        if (ScmItemEvents.PULL_REQUEST.value().equals(source.kind())) {
+            var runs = checks(work.checks());
+            if (runs == null || !runs.sha().equals(sha)) omissions.add("Checks for this commit aren’t available.");
+            else {
+                for (var run : runs.runs()) {
+                    if (checks.size() == 8) break;
+                    checks.add(new Visible(
+                            "AVAILABLE",
+                            source.id() + "/" + sha + "/" + runs.observedAt() + "/" + checks.size(),
+                            "check",
+                            source.origin(),
+                            new ProviderReference.Noun("check", "checks"),
+                            null,
+                            plain(run.name()),
+                            null,
+                            null,
+                            null,
+                            new ProviderReference.State(plain(run.state()), plain(run.state()), runs.observedAt()),
+                            run.group() == null
+                                    ? null
+                                    : List.of(new ProviderReference.Fact("GROUP", plain(run.group()))),
+                            source.asPlace()));
+                }
+                if (!runs.complete() || checks.size() < runs.runs().size()) omissions.add("Some checks are missing.");
+            }
+        }
+        return new EvidencePieceDTO.Header(
+                "HEADER",
+                source,
+                sha,
+                work.observedAt(),
+                omissions,
+                branch(source, work.base(), "base"),
+                branch(source, work.head(), "head"),
+                checks);
+    }
+
+    private @Nullable HeadCheckRuns checks(@Nullable String value) {
+        if (value == null) return null;
+        try {
+            var runs = json.readValue(value, HeadCheckRuns.class);
+            return runs == null || runs.sha() == null || runs.observedAt() == null ? null : runs;
+        } catch (JacksonException malformed) {
+            return null;
+        }
+    }
+
+    private static ProviderReference.@Nullable Visible branch(Visible source, @Nullable String name, String role) {
+        if (name == null || name.isBlank() || name.length() > 256 || !name.equals(plain(name))) return null;
+        return new Visible(
+                "AVAILABLE",
+                source.id() + "/" + role + "/" + name,
+                "branch",
+                source.origin(),
+                new ProviderReference.Noun("branch", "branches"),
+                name,
+                name,
+                null,
+                null,
+                null,
+                null,
+                null,
+                source.asPlace());
     }
 
     private EvidencePieceDTO diff(
@@ -119,14 +209,19 @@ class ChangeEvidence implements EvidenceReader {
         var provider = providers.findById(work.providerId()).orElse(null);
         var kind = provider == null ? null : IntegrationKind.of(provider.type());
         String notes = work.notes();
-        if (provider == null
+        if ((notes != null && !"NONE".equals(notes))
+                || provider == null
                 || kind == null
                 || ScmDiscussionSource.limitation(
                                 kind, work.whole(), notes == null ? null : Issue.UnstoredNotes.valueOf(notes))
                         != null
                 || !store.boundedComments(ws, work.id(), ScmItemEvents.PULL_REQUEST.value())) return UNAVAILABLE;
-        var record =
-                comments.commentsForRead(ws, work.id(), kind, user -> user == null || !consent.mayRead(user, provider));
+        var writers = new HashMap<Long, Long>();
+        var record = comments.commentsForRead(ws, work.id(), kind, user -> {
+            if (user == null || user.getId() == null || !consent.mayRead(user, provider)) return true;
+            writers.put(user.getNativeId(), user.getId());
+            return false;
+        });
         var state = new SourceCaptureState.Available(
                 SourceContentState.NON_EMPTY,
                 SourceCompleteness.COMPLETE,
@@ -141,7 +236,7 @@ class ChangeEvidence implements EvidenceReader {
         var path = BODY.matcher(citation.path());
         if (!path.matches()) return citation.quoteOnly();
         var row = record.path(Integer.parseInt(path.group(1)));
-        var comment = turn(source, row);
+        var comment = turn(source, row, writers);
         if (comment == null || !citation.matches(row.path("body").asString(""))) return UNAVAILABLE;
         long threadId = row.path("thread").asLong(0);
         var thread = store.thread(
@@ -179,9 +274,9 @@ class ChangeEvidence implements EvidenceReader {
         int selected = -1;
         for (var entry : record) {
             if (entry.path("thread").asLong(0) != threadId) continue;
-            var turn = turn(source, entry);
+            var turn = turn(source, entry, writers);
             if (turn == null) continue;
-            if (row == entry) selected = turns.size();
+            if (row.equals(entry)) selected = turns.size();
             turns.add(turn);
         }
         if (selected < 0) return UNAVAILABLE;
@@ -198,7 +293,7 @@ class ChangeEvidence implements EvidenceReader {
                 observed == null ? null : "RESOLVED".equals(thread.state()));
     }
 
-    private static EvidencePieceDTO.@Nullable Turn turn(Visible source, JsonNode row) {
+    private static EvidencePieceDTO.@Nullable Turn turn(Visible source, JsonNode row, Map<Long, Long> writers) {
         String body = row.path("body").asString("");
         String login = row.path("author").asString("");
         if (body.isBlank()
@@ -221,7 +316,9 @@ class ChangeEvidence implements EvidenceReader {
                 null,
                 null,
                 source.asPlace());
-        var author = source.origin().person(row.path("author_id").asString(), plain(login), null, null);
+        var writer = writers.get(row.path("author_id").asLong(0));
+        if (writer == null) return null;
+        var author = source.origin().person(writer.toString(), plain(login), null, null);
         var sent = row.hasNonNull("created_at")
                 ? Instant.parse(row.path("created_at").asString())
                 : null;

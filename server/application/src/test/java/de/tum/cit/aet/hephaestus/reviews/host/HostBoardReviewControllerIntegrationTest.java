@@ -547,6 +547,10 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
         UUID otherBoard = UUID.randomUUID();
         submitted(asker, draft(otherBoard, "Another board"), UUID.randomUUID(), HttpStatus.CREATED);
         var unknownReview = stable(problem(get(asker, board(source, UUID.randomUUID())), HttpStatus.NOT_FOUND));
+        var result = read(asker, board(source, review), HostBoardReviewDTO.class)
+                .observations()
+                .getFirst()
+                .observationId();
         var unknownVersion = refusal(ask(asker, UUID.randomUUID(), practice));
 
         for (var role : List.of(WorkspaceRole.MEMBER, WorkspaceRole.ADMIN)) {
@@ -559,6 +563,14 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
                     .hasSize(1);
             for (UUID wrongKey : List.of(UUID.randomUUID(), otherBoard)) {
                 assertThat(reviewsOfBoard(other, wrongKey)).as("%s", role).isEmpty();
+                get(other, board(wrongKey, review) + "/results/" + result + "/evidence/0")
+                        .expectStatus()
+                        .isOk()
+                        .expectHeader()
+                        .valueEquals(HttpHeaders.CACHE_CONTROL, "no-store")
+                        .expectBody()
+                        .jsonPath("$.kind")
+                        .isEqualTo("UNAVAILABLE");
                 assertThat(stable(problem(get(other, board(wrongKey, review)), HttpStatus.NOT_FOUND)))
                         .as("%s", role)
                         .isEqualTo(unknownReview);
@@ -584,6 +596,16 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
 
         assertThat(read(outsider, there, JsonNode.class)).isEmpty();
         problem(get(outsider, there + "/" + review), HttpStatus.NOT_FOUND);
+        var result = read(asker, board(source, review), HostBoardReviewDTO.class)
+                .observations()
+                .getFirst()
+                .observationId();
+        get(outsider, there + "/" + review + "/results/" + result + "/evidence/0")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.kind")
+                .isEqualTo("UNAVAILABLE");
         for (var route : List.of(path("/boards/" + source + REVIEWS), board(source, review)))
             assertThat(problem(get(outsider, route), HttpStatus.NOT_FOUND))
                     .containsEntry("type", ProblemType.UNKNOWN_WORKSPACE.uri().toString());
@@ -866,6 +888,8 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
                         path("/boards/" + UUID.randomUUID() + REVIEWS),
                         "GET",
                         board(UUID.randomUUID(), UUID.randomUUID()),
+                        "GET",
+                        board(UUID.randomUUID(), UUID.randomUUID()) + "/results/" + UUID.randomUUID() + "/evidence/0",
                         "GET")
                 .entrySet()) {
             http.options()

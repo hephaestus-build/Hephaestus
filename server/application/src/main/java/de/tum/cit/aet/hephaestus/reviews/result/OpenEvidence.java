@@ -47,6 +47,7 @@ public class OpenEvidence {
     private final ReviewPracticeRepository practices;
     private final List<EvidenceReader> readers;
     private final JsonMapper json;
+    private final ResultComment feedback;
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = PageReadSnapshot.TIMEOUT_SECONDS)
     public EvidencePieceDTO own(
@@ -64,6 +65,8 @@ public class OpenEvidence {
         var item = items.find(workspaceId, result.getItemId()).orElse(null);
         var version = result.getItemVersion();
         if (item == null
+                || item.workspaceId() != workspaceId
+                || item.itemId() != result.getItemId()
                 || item.kind().isCapturedWork()
                 || !item.kind().value().equals(result.getItemKind())
                 || version == null
@@ -72,7 +75,8 @@ public class OpenEvidence {
         var owners = readers.stream().filter(r -> r.supports(item.kind())).toList();
         if (owners.size() != 1) return UNAVAILABLE;
         var citation = citation(result, piece, index, problemId);
-        if (citation == null && (piece != Piece.HEADER || index != 0 || discussion)) return UNAVAILABLE;
+        if (citation == null && ((piece != Piece.HEADER && piece != Piece.COMMENT) || index != 0 || discussion))
+            return UNAVAILABLE;
         var capture =
                 practices
                         .sourceCaptures(workspaceId, new UUID[] {result.getReviewId()}, new Long[] {item.itemId()})
@@ -82,7 +86,7 @@ public class OpenEvidence {
                         .filter(Objects::nonNull)
                         .findFirst()
                         .orElse(null);
-        return owners.getFirst()
+        var opened = owners.getFirst()
                 .read(new EvidenceReader.Request(
                         item,
                         reader,
@@ -91,6 +95,19 @@ public class OpenEvidence {
                         ResultFreshness.fingerprints(capture),
                         citation,
                         discussion));
+        if (piece != Piece.COMMENT) return opened;
+        if (!(opened instanceof EvidencePieceDTO.Header header)) return UNAVAILABLE;
+        var copy = feedback.summary(workspaceId, reader, result.getReviewId(), item.itemId(), id)
+                .orElse(null);
+        if (copy == null) return UNAVAILABLE;
+        return new EvidencePieceDTO.Comment(
+                "COMMENT",
+                header.source(),
+                version,
+                copy.createdAt(),
+                List.of("This preview omits the delivery footer. The comment on the work may have changed."),
+                copy.text(),
+                copy.sentAt());
     }
 
     private EvidenceReader.@Nullable Citation citation(

@@ -28,12 +28,12 @@ interface ScmEvidenceStore extends Repository<Issue, Long> {
     @NativeQuery("""
         SELECT w.id,w.provider_id,r.id AS repository_id,r.name_with_owner,w.number,
                w.title,coalesce(w.is_draft,false),w.base_ref_name,w.head_ref_name,w.head_ref_oid,
-               w.read_whole_at,CAST(w.head_check_runs AS text),w.discussion_read_whole,w.discussion_unstored_notes,w.discussions_observed_at
+               w.read_whole_at,CASE WHEN :header AND octet_length(CAST(w.head_check_runs AS text))<=131072 THEN CAST(w.head_check_runs AS text) END,w.discussion_read_whole,w.discussion_unstored_notes,w.discussions_observed_at
         FROM item i
         JOIN item p ON p.workspace_id=i.workspace_id AND p.removed_at IS NULL
           AND p.id=CASE WHEN i.kind=:review THEN i.parent_id ELSE i.id END
           AND p.kind=CASE WHEN i.kind=:review THEN :pull ELSE i.kind END
-        JOIN issue w ON w.id=p.source_id AND w.deleted_at IS NULL AND NOT w.authored_text_erased
+        JOIN issue w ON w.id=p.source_id AND w.deleted_at IS NULL AND NOT w.authored_text_erased AND NOT w.hidden_as_confidential
           AND w.issue_type=CASE WHEN p.kind=:pull THEN 'PULL_REQUEST' ELSE 'ISSUE' END
         JOIN item parent ON parent.workspace_id=p.workspace_id AND parent.id=p.parent_id
           AND parent.source_id=w.repository_id AND parent.kind=:repo AND parent.removed_at IS NULL
@@ -43,7 +43,7 @@ interface ScmEvidenceStore extends Repository<Issue, Long> {
           AND (i.kind<>:review OR EXISTS (SELECT 1 FROM pull_request_review pr WHERE pr.id=i.source_id
              AND pr.provider_id=w.provider_id AND pr.pull_request_id=w.id))
         """)
-    Optional<Work> work(long workspaceId, long itemId, String review, String pull, String repo);
+    Optional<Work> work(long workspaceId, long itemId, String review, String pull, String repo, boolean header);
 
     /** No partial index can establish an occurrence in the ordered comment record. */
     @NativeQuery("""

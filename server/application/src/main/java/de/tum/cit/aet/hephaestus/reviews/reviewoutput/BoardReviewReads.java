@@ -11,7 +11,9 @@ import de.tum.cit.aet.hephaestus.reviews.spi.BoardFeedbackReads;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.spi.BoardCaptures;
+import de.tum.cit.aet.hephaestus.work.spi.BoardSectionReader;
 import de.tum.cit.aet.hephaestus.work.spi.Boards;
+import de.tum.cit.aet.hephaestus.work.spi.EvidencePieceDTO;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.time.Instant;
 import java.util.HashSet;
@@ -19,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -44,6 +47,7 @@ public class BoardReviewReads {
     private final BoardReviewAvailability availability;
     private final BoardCaptures captures;
     private final Boards boards;
+    private final BoardSectionReader sections;
     private final ItemIndexService items;
     private final BoardReviewOutputRepository output;
     private final ReviewResultQueryService presentation;
@@ -92,6 +96,32 @@ public class BoardReviewReads {
         return present(workspaceId, board, List.of(review)).stream()
                 .findFirst()
                 .map(shown -> new Detail(shown, results));
+    }
+
+    @Transactional(readOnly = true)
+    public EvidencePieceDTO evidence(
+            PersonAct act, long workspaceId, UUID boardKey, UUID reviewId, UUID resultId, int index) {
+        var board = board(act, workspaceId, boardKey).orElse(null);
+        if (board == null || index < 0) return EvidencePieceDTO.UNAVAILABLE;
+        var review = reviews.findOfBoard(workspaceId, board.itemId(), reviewId).orElse(null);
+        if (review == null || review.getItemVersion() == null) return EvidencePieceDTO.UNAVAILABLE;
+        var result = output.findByWorkspaceIdAndReviewIdAndId(workspaceId, reviewId, resultId)
+                .orElse(null);
+        if (result == null
+                || result.getItemId() != board.itemId()
+                || !review.getItemVersion().equals(result.getItemVersion())
+                || !presentation.readableOnBoard(workspaceId, Set.of(resultId)).contains(resultId))
+            return EvidencePieceDTO.UNAVAILABLE;
+        var elements = presentation.citedElements(workspaceId, List.of(result)).getOrDefault(resultId, List.of());
+        if (index >= elements.size()) return EvidencePieceDTO.UNAVAILABLE;
+        UUID version;
+        try {
+            version = UUID.fromString(review.getItemVersion());
+        } catch (IllegalArgumentException invalid) {
+            return EvidencePieceDTO.UNAVAILABLE;
+        }
+        var piece = sections.section(workspaceId, board.id(), version, elements.get(index));
+        return availability.unavailable(workspaceId, List.of(review)).isEmpty() ? piece : EvidencePieceDTO.UNAVAILABLE;
     }
 
     private Optional<Board> board(PersonAct act, long workspaceId, UUID boardKey) {
