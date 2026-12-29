@@ -180,10 +180,11 @@ class ReviewSteps {
                     return new Begun(found.getId(), null);
                 if (State.RUNNING.name().equals(found.getStatus())) interrupted.add(found.getKind());
             }
-            if (reader == null
-                    ? found == null && steps.countCalls(workspace, job.getReviewId()) >= STANDARD.calls()
-                    : steps.countFeedbackCalls(workspace, claim) >= AfterReview.MAX_READERS)
-                throw refused(FailureReason.LIMIT.name());
+            if (found == null
+                    && (reader == null
+                            ? steps.countCalls(workspace, job.getReviewId()) >= STANDARD.calls()
+                            : steps.countFeedbackCalls(workspace, job.getId(), job.getEvidenceCopyId())
+                                    >= AfterReview.MAX_READERS)) throw refused(FailureReason.LIMIT.name());
             var parent = call.parent();
             if (parent != null
                     && steps.parent(workspace, claim, job.getEvidenceCopyId(), parent)

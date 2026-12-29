@@ -272,32 +272,44 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
     }
 
     @Test
-    void shouldGiveFeedbackItsOwnJournalAllowanceOnEachAttempt() {
+    void shouldGiveFeedbackItsOwnJournalAllowanceOnEachCopy() {
         long workspace = pending.review().getWorkspaceId();
         int practices = ReviewCallLimits.STANDARD.calls();
         addCalls(workspace, root(), practices - 1, 0);
         var reader = pageReader(List.of());
 
+        int readersPerCopy = 60;
+        var call = feedbackCall("first-feedback");
+        var first = journal.begin(fence(), call, reader);
+        journal.start(fence(), first.id());
+        var answer = journal.end(fence(), first.id(), finish("Feedback for this reader"));
+        addCalls(workspace, first.id(), readersPerCopy - 1, practices);
+
+        RuntimeJobTestData.reclaim(jdbc, job());
+        assertThat(journal.begin(fence(), call, reader)).isEqualTo(new ReviewSteps.Begun(first.id(), answer));
+        copy();
         assertThatThrownBy(() -> journal.begin(fence(), feedbackCall("over-practice-limit")))
                 .isInstanceOfSatisfying(
                         ResponseStatusException.class,
                         failure -> assertThat(failure.getReason()).isEqualTo("LIMIT"));
 
-        var call = feedbackCall("first-feedback");
-        var first = journal.begin(fence(), call, reader);
-        journal.start(fence(), first.id());
-        var answer = journal.end(fence(), first.id(), finish("Feedback for this reader"));
-        addCalls(workspace, first.id(), AfterReview.MAX_READERS - 1, practices);
-        assertThatThrownBy(() -> journal.begin(fence(), feedbackCall("over-feedback-limit"), reader))
+        addCalls(workspace, first.id(), readersPerCopy - 1, 0);
+        var next = journal.begin(fence(), call, reader);
+        assertThat(next.id()).isNotEqualTo(first.id());
+        assertThat(next.answer()).isNull();
+        addCalls(workspace, next.id(), AfterReview.MAX_READERS - readersPerCopy, readersPerCopy);
+
+        var overLimit = feedbackCall("over-feedback-limit");
+        assertThatThrownBy(() -> journal.begin(fence(), overLimit, reader))
                 .isInstanceOfSatisfying(
                         ResponseStatusException.class,
                         failure -> assertThat(failure.getReason()).isEqualTo("LIMIT"));
-
         RuntimeJobTestData.reclaim(jdbc, job());
-        assertThat(journal.begin(fence(), call, reader)).isEqualTo(new ReviewSteps.Begun(first.id(), answer));
-        var next = journal.begin(fence(), feedbackCall("new-feedback"), reader);
-        assertThat(next.id()).isNotEqualTo(first.id());
-        assertThat(next.answer()).isNull();
+        assertThat(journal.begin(fence(), call, reader)).isEqualTo(next);
+        assertThatThrownBy(() -> journal.begin(fence(), overLimit, reader))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        failure -> assertThat(failure.getReason()).isEqualTo("LIMIT"));
     }
 
     @Test
@@ -356,10 +368,13 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
         PostgreSQLTestContainer.ownerJdbc().update("""
                 INSERT INTO review_step(id,workspace_id,job_id,call_key,kind,model,evidence_copy_id,job_attempt,
                     run_id,lease_epoch,status,asked_at,started_at,ended_at,content_bytes,reader_id,reader_key)
-                SELECT gen_random_uuid(),s.workspace_id,s.job_id,lpad((n+?)::text,64,'0'),s.kind,s.model,
-                    s.evidence_copy_id,s.job_attempt,s.run_id,s.lease_epoch,'SUCCEEDED',now(),now(),now(),
+                SELECT gen_random_uuid(),j.workspace_id,j.id,lpad((n+?)::text,64,'0'),s.kind,s.model,
+                    j.evidence_copy_id,j.attempt,j.run_id,r.lease_epoch,'SUCCEEDED',now(),now(),now(),
                     2,s.reader_id,CASE WHEN s.reader_key IS NOT NULL THEN gen_random_uuid() END
-                FROM review_step s CROSS JOIN generate_series(1,?) calls(n) WHERE s.workspace_id=? AND s.id=?
+                FROM review_step s
+                JOIN review_job j ON j.workspace_id=s.workspace_id AND j.id=s.job_id
+                JOIN agent_run r ON r.workspace_id=j.workspace_id AND r.id=j.run_id
+                CROSS JOIN generate_series(1,?) calls(n) WHERE s.workspace_id=? AND s.id=?
                 """, offset, count, workspace, sample);
     }
 

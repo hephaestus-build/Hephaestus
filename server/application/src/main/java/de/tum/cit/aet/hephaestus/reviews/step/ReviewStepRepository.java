@@ -150,8 +150,12 @@ interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
         """)
     long countCalls(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
 
-    @NativeQuery("SELECT count(*) FROM review_step WHERE " + CURRENT + " AND reader_key IS NOT NULL")
-    long countFeedbackCalls(@Param("workspaceId") long workspaceId, @Param("claim") Claim claim);
+    @NativeQuery("""
+        SELECT count(*) FROM review_step
+        WHERE workspace_id=:workspaceId AND job_id=:jobId AND evidence_copy_id=:copyId AND reader_key IS NOT NULL
+        """)
+    long countFeedbackCalls(
+            @Param("workspaceId") long workspaceId, @Param("jobId") UUID jobId, @Param("copyId") UUID copyId);
 
     interface PrivateFeedbackPlan {
         UUID getId();
