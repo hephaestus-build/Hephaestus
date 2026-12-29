@@ -185,18 +185,13 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
         long workspace = pending.review().getWorkspaceId();
         var reviewId = pending.review().getId();
         long person = Objects.requireNonNull(pending.scenario().account().getId());
-        var reader = AfterReview.readerId(reviewId, person, AfterReview.Place.PAGE);
         var earlier = UUID.randomUUID();
         var owner = PostgreSQLTestContainer.ownerJdbc();
         owner.update("""
                 INSERT INTO feedback(id,workspace_id,review_id,person_account_id,destination,state,body)
                 VALUES (?,?,?,?,'PRACTICE_PAGE','READY','Earlier private text')
                 """, earlier, workspace, reviewId, person);
-        owner.update("""
-                UPDATE review_job SET capture=coalesce(capture,'{}'::jsonb)||jsonb_build_object('feedbackReaders',
-                    jsonb_build_object(?::text,jsonb_build_object('person',?::bigint,'place','PAGE',
-                        'history',jsonb_build_array(?::text)))) WHERE workspace_id=? AND id=?
-                """, reader, person, earlier, workspace, pending.jobId());
+        var reader = pageReader(List.of(earlier));
         owner.update("DELETE FROM feedback WHERE workspace_id=? AND id=?", workspace, earlier);
 
         var call = new ReviewSteps.Begin(
@@ -218,6 +213,68 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
                 SELECT count(*) FROM review_step WHERE workspace_id=? AND job_id=? AND reader_key=?
                 """, Long.class, workspace, pending.jobId(), reader))
                 .isZero();
+    }
+
+    @Test
+    void shouldGiveFeedbackItsOwnJournalAllowance() {
+        long workspace = pending.review().getWorkspaceId();
+        int practices = ReviewCallLimits.STANDARD.calls();
+        addCalls(workspace, root(), practices - 1, 0);
+        var reader = pageReader(List.of());
+
+        assertThatThrownBy(() -> journal.begin(fence(), feedbackCall("over-practice-limit")))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        failure -> assertThat(failure.getReason()).isEqualTo("LIMIT"));
+
+        var first = journal.begin(fence(), feedbackCall("first-feedback"), reader);
+        addCalls(workspace, first.id(), AfterReview.MAX_READERS - 1, practices);
+        assertThatThrownBy(() -> journal.begin(fence(), feedbackCall("over-feedback-limit"), reader))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        failure -> assertThat(failure.getReason()).isEqualTo("LIMIT"));
+    }
+
+    private UUID pageReader(List<UUID> earlier) {
+        long workspace = pending.review().getWorkspaceId();
+        long person = Objects.requireNonNull(pending.scenario().account().getId());
+        var reader = AfterReview.readerId(pending.review().getId(), person, AfterReview.Place.PAGE);
+        var capture = JSON.createObjectNode();
+        capture.putObject("feedbackReaders")
+                .putObject(reader.toString())
+                .put("person", person)
+                .put("place", "PAGE")
+                .set("history", JSON.valueToTree(earlier));
+        PostgreSQLTestContainer.ownerJdbc().update("""
+                UPDATE review_job SET capture=coalesce(capture,'{}'::jsonb)||CAST(? AS jsonb)
+                 WHERE workspace_id=? AND id=?
+                """, JSON.writeValueAsString(capture), workspace, pending.jobId());
+        return reader;
+    }
+
+    private static ReviewSteps.Begin feedbackCall(String key) {
+        return new ReviewSteps.Begin(
+                CanonicalDigest.sha256Hex(key),
+                null,
+                ReviewStepKind.AGENT,
+                null,
+                null,
+                ReviewStepView.Model.STRONG,
+                ReviewStepView.Effort.MEDIUM,
+                JSON.readTree("""
+                        {"prompt":"Write feedback","parts":[]}
+                        """));
+    }
+
+    private static void addCalls(long workspace, UUID sample, int count, int offset) {
+        PostgreSQLTestContainer.ownerJdbc().update("""
+                INSERT INTO review_step(id,workspace_id,job_id,call_key,kind,model,evidence_copy_id,job_attempt,
+                    run_id,lease_epoch,status,asked_at,started_at,ended_at,content_bytes,reader_id,reader_key)
+                SELECT gen_random_uuid(),s.workspace_id,s.job_id,lpad((n+?)::text,64,'0'),s.kind,s.model,
+                    s.evidence_copy_id,s.job_attempt,s.run_id,s.lease_epoch,'SUCCEEDED',now(),now(),now(),
+                    2,s.reader_id,CASE WHEN s.reader_key IS NOT NULL THEN gen_random_uuid() END
+                FROM review_step s CROSS JOIN generate_series(1,?) calls(n) WHERE s.workspace_id=? AND s.id=?
+                """, offset, count, workspace, sample);
     }
 
     @Test

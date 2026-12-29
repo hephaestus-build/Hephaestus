@@ -49,6 +49,19 @@ By default, the parts come from the practice declarations and omit the repositor
 Use `work.as(kind)` to read typed records, such as a document body or the files in a change.
 Where a typed record identifies a writer in the review, `by` gives that person's ID.
 
+| `work.as(…)` | What it reads |
+| --- | --- |
+| `scm.pull_request`, `scm.pull_request_review` | `record`, `change`, `file`, `grep`, `commits`, `linkedIssues`, `reviews`, `comments`, `checks` |
+| `scm.issue` | `record` |
+| `scm.file` | `record`, `file`, `grep` |
+| `docs.document` | `record`, `body` |
+| `chat.thread` | `record` with its messages |
+| `design.board` | `record`, `elements`, `tree`, `tables`, `connections`, `limitations`, `linkedTo`, `sameSection` |
+
+The kind of work decides these records, not the provider.
+A pull request from GitHub and a merge request from GitLab give the same record.
+Items such as a changed line, a comment or a message carry their `evidence`, which you can put in a result as it is.
+
 A workflow can decide from records in ordinary TypeScript.
 Set `models: []` in `meta` when it uses code alone.
 The runtime checks whether it has captured the required sources before it starts a practice.

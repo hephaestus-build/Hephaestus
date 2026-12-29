@@ -119,7 +119,7 @@ export const RunningWithCalls = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("heading", { name: "Review calls" })).toBeVisible();
+		await expect(await canvas.findByRole("heading", { name: "Review calls" })).toBeVisible();
 		await expect(canvas.getByRole("list", { name: "Review calls" })).toHaveTextContent(
 			/Check issue link/u,
 		);
@@ -164,7 +164,7 @@ export const NoObservation = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByText("The reason for withholding this practice is private."),
+			canvas.getByText("It was not reviewed. This says nothing about the work."),
 		).toBeVisible();
 	},
 });

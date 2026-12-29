@@ -45,7 +45,7 @@ This is a gate. Record DOES_NOT_APPLY, name which case, and stop when there was 
 ## Sources
 1. The commits (`context/commits.json`): each subject, full body, `parents` and the `files` it touched against its first parent, with status and line counts. They establish the author's partition — what each commit says it holds and what it actually touched. A commit whose files carry a second piece of work its subject does not name — a whole source-tree rename or a new view under a README subject, a user-story rewrite under a diagram subject — is a tangle the subject hides; the supporting files of the work it does name never are. If a commit’s patch is available, read it when the file list does not settle what the commit holds.
 2. The per-file changed-line spread of the whole change: the overall breadth the commits together cover.
-Read subjects, bodies and each commit's files together and judge conservatively. If `context/commits.json` is unavailable, report a collection gap and record no result; uncollected subjects are never authored silence and never COULD_NOT_DETERMINE.
+Read subjects, bodies and each commit's files together and judge conservatively: joined clauses are punctuation, not a count of concerns. If `context/commits.json` is unavailable, report a collection gap and record no result; uncollected subjects are never authored silence and never COULD_NOT_DETERMINE.
 
 ## Judge
 Assess conformance to the standard in this context.

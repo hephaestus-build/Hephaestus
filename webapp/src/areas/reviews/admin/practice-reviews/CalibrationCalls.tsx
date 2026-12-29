@@ -1,8 +1,8 @@
+import { Suspense } from "react";
 import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
 
 import { callsContentMessage } from "./review-calls";
-import { ReviewCallList } from "./ReviewCallList";
-import type { ReviewCallsProps } from "./ReviewCalls";
+import { LazyReviewCallList, type ReviewCallsProps } from "./ReviewCalls";
 
 interface Props {
 	open: boolean;
@@ -26,8 +26,9 @@ function Calls({ state, detail }: Pick<Props, "state" | "detail">) {
 	if (state.status === "error") {
 		return <p role="status">These review calls are unavailable.</p>;
 	}
+	const loading = <p role="status">Loading review calls…</p>;
 	if (state.status === "loading") {
-		return <p role="status">Loading review calls…</p>;
+		return loading;
 	}
 	const { calls, contentState } = state.journal;
 	const contentMessage = callsContentMessage(contentState);
@@ -37,5 +38,9 @@ function Calls({ state, detail }: Pick<Props, "state" | "detail">) {
 	if (calls.length === 0) {
 		return <p>No calls were recorded for this run.</p>;
 	}
-	return <ReviewCallList calls={calls} detail={detail} />;
+	return (
+		<Suspense fallback={loading}>
+			<LazyReviewCallList calls={calls} detail={detail} />
+		</Suspense>
+	);
 }

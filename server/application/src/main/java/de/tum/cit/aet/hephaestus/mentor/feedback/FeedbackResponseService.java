@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponse;
 import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponseRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponses;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.errors.MentoringProblems;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.FeedbackResponseDTO;
@@ -21,6 +22,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.ErrorResponseException;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
@@ -41,25 +43,19 @@ public class FeedbackResponseService {
             WorkspaceContext workspace, UUID feedbackId, FeedbackResponseRequestDTO request) {
         long developerId = currentDeveloperLookup.currentDeveloperIdElseThrow();
         if (!Boolean.TRUE.equals(request.removeComment()))
-            return respond(
-                    workspace.id(),
-                    feedbackId,
-                    developerId,
-                    request.resolution(),
-                    request.usefulness(),
-                    request.comment());
+            return respond(workspace.id(), feedbackId, developerId, request);
         if (request.resolution() != FeedbackResolution.DISAGREE)
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST, "Hephaestus removes its comment only when you disagree.");
         requireWritable(developerId);
         requireShown(workspace.id(), feedbackId, developerId, false);
         removal.lock(workspace.id(), feedbackId, developerId);
-        var response = respond(
-                workspace.id(), feedbackId, developerId, request.resolution(), request.usefulness(), request.comment());
+        var response = respond(workspace.id(), feedbackId, developerId, request);
         removal.ask(workspace.id(), feedbackId, developerId);
         return response;
     }
 
+    /** For an answer that no page took: one that begins here stays closed to admins. */
     public FeedbackResponseDTO respond(
             long workspaceId,
             UUID feedbackId,
@@ -67,6 +63,18 @@ public class FeedbackResponseService {
             @Nullable FeedbackResolution resolution,
             @Nullable FeedbackUsefulness usefulness,
             @Nullable String comment) {
+        return respond(
+                workspaceId,
+                feedbackId,
+                developerId,
+                new FeedbackResponseRequestDTO(usefulness, resolution, comment, null, null, null));
+    }
+
+    public FeedbackResponseDTO respond(
+            long workspaceId, UUID feedbackId, long developerId, FeedbackResponseRequestDTO request) {
+        var resolution = request.resolution();
+        var usefulness = request.usefulness();
+        var comment = request.comment();
         validate(resolution, usefulness, comment);
         requireWritable(developerId);
         requireShown(workspaceId, feedbackId, developerId, true);
@@ -80,11 +88,20 @@ public class FeedbackResponseService {
                 .isPresent()) {
             return FeedbackResponses.dto(current.get());
         }
+        var replaced = current.filter(row -> !isCleared(row));
+        // A page from before the mark sends neither, so it names no answer. Its own answer is closed to admins below.
+        if (request.adminsMayRead() != null
+                && !Objects.equals(replaced.map(FeedbackResponse::getId).orElse(null), request.replacesId())) {
+            throw new ErrorResponseException(HttpStatus.CONFLICT, MentoringProblems.changedSinceShown("answer"), null);
+        }
         // A new comment or usefulness on the same resolution is no new answer.
         if (resolution != null && current.map(FeedbackResponse::getResolution).orElse(null) != resolution) {
             TransactionCallbacks.afterCommit(() -> trust.responded(resolution));
         }
-        return append(workspaceId, feedbackId, resolution, usefulness, comment);
+        // Admins read only what the page said that they read, and a change of an answer that was closed opens nothing.
+        boolean adminsMayRead = Boolean.TRUE.equals(request.adminsMayRead())
+                && replaced.map(FeedbackResponse::isAdminsMayRead).orElse(true);
+        return append(workspaceId, feedbackId, resolution, usefulness, comment, adminsMayRead);
     }
 
     public FeedbackResponseDTO deleteResponse(WorkspaceContext workspace, UUID feedbackId) {
@@ -92,12 +109,10 @@ public class FeedbackResponseService {
         requireWritable(developerId);
         requireShown(workspace.id(), feedbackId, developerId, true);
         var current = responses.findCurrent(workspace.id(), feedbackId);
-        if (current.filter(
-                        row -> row.getResolution() == null && row.getUsefulness() == null && row.getComment() == null)
-                .isPresent()) {
+        if (current.filter(FeedbackResponseService::isCleared).isPresent()) {
             return FeedbackResponses.dto(current.get());
         }
-        return append(workspace.id(), feedbackId, null, null, null);
+        return append(workspace.id(), feedbackId, null, null, null, false);
     }
 
     @Transactional(readOnly = true)
@@ -109,12 +124,17 @@ public class FeedbackResponseService {
                 .orElseGet(FeedbackResponseDTO::empty);
     }
 
+    private static boolean isCleared(FeedbackResponse row) {
+        return row.getResolution() == null && row.getUsefulness() == null && row.getComment() == null;
+    }
+
     private FeedbackResponseDTO append(
             long workspaceId,
             UUID feedbackId,
             @Nullable FeedbackResolution resolution,
             @Nullable FeedbackUsefulness usefulness,
-            @Nullable String comment) {
+            @Nullable String comment,
+            boolean adminsMayRead) {
         var id = UUID.randomUUID();
         responses.append(
                 id,
@@ -122,7 +142,8 @@ public class FeedbackResponseService {
                 feedbackId,
                 resolution == null ? null : resolution.name(),
                 usefulness == null ? null : usefulness.name(),
-                comment);
+                comment,
+                adminsMayRead);
         return FeedbackResponses.dto(
                 responses.findByIdAndWorkspaceId(id, workspaceId).orElseThrow());
     }

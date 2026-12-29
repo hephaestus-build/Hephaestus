@@ -633,7 +633,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         asDeveloper(() -> answers.replaceResponse(
                 WorkspaceContext.fromWorkspace(workspace, null, null),
                 card,
-                new FeedbackResponseRequestDTO(null, FeedbackResolution.DISAGREE, null, removeComment)));
+                new FeedbackResponseRequestDTO(null, FeedbackResolution.DISAGREE, null, removeComment, null, null)));
     }
 
     private void undo(UUID card) {

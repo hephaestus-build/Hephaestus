@@ -1,10 +1,16 @@
+import { lazy, Suspense } from "react";
 import type { ReviewCalls as Calls } from "@/api/types.gen";
 import { Section } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import type { PanelState } from "@/lib/panel-state";
 
 import { callsContentMessage } from "./review-calls";
-import { ReviewCallList, type ReviewCallListProps } from "./ReviewCallList";
+import type { ReviewCallListProps } from "./ReviewCallList";
+
+export const LazyReviewCallList = lazy(async () => {
+	const { ReviewCallList } = await import("./ReviewCallList");
+	return { default: ReviewCallList };
+});
 
 export const CALLS_DESCRIPTION = "What the review recorded about its calls.";
 
@@ -26,28 +32,30 @@ export function ReviewCalls({ state, foldKey, ...options }: ReviewCallsProps) {
 	const accessMessage =
 		state.status === "ready" ? callsContentMessage(state.journal.contentState) : undefined;
 	return (
-		<Section
-			level={3}
-			size="lg"
-			title="Review calls"
-			description={CALLS_DESCRIPTION}
-			foldKey={state.status === "error" ? undefined : foldKey}
-			className="min-w-0"
-		>
-			{state.status === "error" && (
-				<QueryErrorAlert
-					error={state.error}
-					title="We could not load the review calls"
-					pending={state.pending}
-					onRetry={state.onRetry}
-				/>
-			)}
-			{state.status === "ready" &&
-				(accessMessage === undefined ? (
-					<ReviewCallList calls={state.journal.calls} {...options} />
-				) : (
-					<p className="text-muted-foreground">{accessMessage}</p>
-				))}
-		</Section>
+		<Suspense fallback={null}>
+			<Section
+				level={3}
+				size="lg"
+				title="Review calls"
+				description={CALLS_DESCRIPTION}
+				foldKey={state.status === "error" ? undefined : foldKey}
+				className="min-w-0"
+			>
+				{state.status === "error" && (
+					<QueryErrorAlert
+						error={state.error}
+						title="We could not load the review calls"
+						pending={state.pending}
+						onRetry={state.onRetry}
+					/>
+				)}
+				{state.status === "ready" &&
+					(accessMessage === undefined ? (
+						<LazyReviewCallList calls={state.journal.calls} {...options} />
+					) : (
+						<p className="text-muted-foreground">{accessMessage}</p>
+					))}
+			</Section>
+		</Suspense>
 	);
 }

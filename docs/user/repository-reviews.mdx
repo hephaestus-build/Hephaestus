@@ -118,15 +118,9 @@ A problem of the repository itself has no file, so the export counts it and does
 A running review cannot export.
 The export of a partial review says that the review did not complete.
 
-SARIF export covers only repositories that are public on GitHub or GitLab.
-Hephaestus judges this from what it last recorded, not from the provider at the moment you export.
-If Hephaestus last recorded the repository as not public, **Export SARIF** is unavailable and says why.
-A sync, or on GitLab a system hook, must have confirmed in the last 48 hours that the repository is public.
-Otherwise, **Export SARIF** is unavailable until one confirms it.
-Your admin can change that period.
-
-GitHub usually tells Hephaestus at once when a repository becomes private.
-On GitLab, Hephaestus usually records the change at the next sync, or at once if your admin set up a system hook.
+You can export a review of a private repository too.
+Hephaestus must be able to confirm that you may read the repository on GitHub or GitLab.
+If it cannot, the export fails and says so. Link your GitHub or GitLab account, then try again.
 
 After the feedback retention period, the review's details expire, and the report shows **Details no longer kept**.
 Its totals stay readable, but SARIF export is no longer available.

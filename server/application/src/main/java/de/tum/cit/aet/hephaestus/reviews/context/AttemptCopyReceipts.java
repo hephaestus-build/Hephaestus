@@ -148,7 +148,7 @@ public class AttemptCopyReceipts {
         return choices.anyRefusesAi(receipts.writers(jobId, workspaceId, attempt));
     }
 
-    /** Checks the writers while a journal write holds the copy. */
+    /** Asks the same and holds each writer's choice until the transaction ends. A choice that is being written refuses the lock. */
     public boolean writerRefusesAiHeld(UUID jobId, long workspaceId, int attempt) {
         return choices.anyRefusesAiHeld(receipts.writers(jobId, workspaceId, attempt));
     }

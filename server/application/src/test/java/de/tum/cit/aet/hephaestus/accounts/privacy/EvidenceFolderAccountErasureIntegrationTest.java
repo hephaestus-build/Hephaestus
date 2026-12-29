@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.agentruns.context.HistoryCopy;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
@@ -197,6 +198,7 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
                         namedJdbc,
                         mapper,
                         recordedWork,
+                        mock(Removals.class),
                         runtime.getBeanProvider(ReviewAttemptCustody.class),
                         runtime.getBeanProvider(AgentSandboxes.class),
                         runtime.getBeanProvider(SandboxGatewaySessions.class),

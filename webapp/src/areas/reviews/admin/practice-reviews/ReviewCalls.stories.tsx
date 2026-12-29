@@ -16,7 +16,7 @@ const meta = preview.meta({
 
 export const Default = meta.story({
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText(CALLS_DESCRIPTION)).toBeVisible();
+		await expect(await canvas.findByText(CALLS_DESCRIPTION)).toBeVisible();
 		await expect(canvas.getByRole("list", { name: "Review calls" })).toBeVisible();
 	},
 });

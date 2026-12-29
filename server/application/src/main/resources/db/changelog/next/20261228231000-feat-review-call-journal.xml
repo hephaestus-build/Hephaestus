@@ -150,7 +150,8 @@ WHERE e.workspace_id=j.workspace_id AND e.source_type='REVIEW_JOB' AND e.source_
 
 -- End the run and its job in one transaction. The agreement check is deferred.
 UPDATE public.agent_run a SET state='ENDED', ended_at=now(), stop_reason='CANCELLED',
-    leased_until=NULL, hold_reason=NULL, deferred_until=NULL
+    leased_until=NULL, hold_reason=NULL, deferred_until=NULL,
+    reap_failures=0, reap_failed_at=NULL, reap_retry_at=NULL
 FROM public.review_job j JOIN public.review v ON v.workspace_id=j.workspace_id AND v.id=j.review_id
 WHERE a.workspace_id=j.workspace_id AND a.id=j.run_id AND v.completed_at IS NULL
   AND a.state IN ('QUEUED','LEASED');
@@ -186,9 +187,10 @@ ALTER TABLE public.review_practice ADD CONSTRAINT ck_review_practice_about
 CREATE TABLE public.review_person (
     workspace_id bigint NOT NULL,
     review_id uuid NOT NULL,
-    account_id bigint NOT NULL REFERENCES public.account(id) ON DELETE CASCADE,
+    account_id bigint NOT NULL,
     role varchar(16) NOT NULL CHECK (role IN ('AUTHOR','REVIEWER','ASSIGNEE','MERGER')),
     PRIMARY KEY (workspace_id,review_id,account_id,role),
+    CONSTRAINT sfk_review_person_account FOREIGN KEY (account_id) REFERENCES public.account(id) ON DELETE CASCADE,
     CONSTRAINT sfk_review_person_review FOREIGN KEY (review_id,workspace_id)
         REFERENCES public.review(id,workspace_id) ON DELETE CASCADE
 );
@@ -198,7 +200,7 @@ INSERT INTO public.review_person(workspace_id,review_id,account_id,role)
 SELECT m.workspace_id,m.review_id,a.id,p.about
 FROM public.review_item m
 JOIN public.review_practice p ON p.workspace_id=m.workspace_id AND p.review_id=m.review_id AND p.practice_id=m.practice_id
-JOIN public.account a ON a.id::text=m.detail->>'developerId'
+JOIN public.account a ON a.id::text=m.detail->>'developerId' AND a.status NOT IN ('DELETING','DELETED')
 WHERE m.detail->>'developerId' IS NOT NULL AND p.about IS NOT NULL
 ON CONFLICT DO NOTHING;
 
@@ -207,10 +209,13 @@ REVOKE ALL ON public.review_person FROM hephaestus_app;
 GRANT SELECT, INSERT, DELETE ON public.review_person TO hephaestus_app;
 CREATE POLICY review_person_read ON public.review_person FOR SELECT TO hephaestus_app
     USING (workspace_id=public.current_owner_workspace() OR account_id=public.current_owner_account());
--- An admin's comparison of saved work records its trials in a transaction that the admin's account owns.
+-- An admin's comparison of saved work records its trials in a transaction that the admin's account owns. That account
+-- may name people only in the trials that it asked for.
 CREATE POLICY review_person_plan ON public.review_person FOR INSERT TO hephaestus_app
     WITH CHECK (workspace_id=public.current_owner_workspace()
-        OR (public.current_owner_workspace() IS NULL AND public.current_owner_account() IS NOT NULL));
+        OR (public.current_owner_workspace() IS NULL AND EXISTS (
+            SELECT FROM public.review v WHERE v.workspace_id=review_person.workspace_id AND v.id=review_person.review_id
+              AND v.kind='TRIAL' AND v.requested_by_id=public.current_owner_account())));
 CREATE POLICY review_person_erase ON public.review_person FOR DELETE TO hephaestus_app
     USING (account_id=public.current_owner_account());
 

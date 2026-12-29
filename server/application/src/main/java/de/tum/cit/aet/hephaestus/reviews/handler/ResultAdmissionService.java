@@ -106,7 +106,7 @@ public class ResultAdmissionService {
             // The review keeps nothing of a version that ended. The attempt goes on to its end, which withholds.
             if (opened.ended()) return;
             if (!receipts.vouchesForLiveAttempt(identity)
-                    || receipts.writerRefusesAi(job.getId(), job.getWorkspaceId(), job.getAttempt()))
+                    || receipts.writerRefusesAiHeld(job.getId(), job.getWorkspaceId(), job.getAttempt()))
                 throw new StaleAttemptException();
             var assignment = assignments.admissible(job).stream()
                     .filter(value -> value.practiceSlug().equals(practice))
@@ -127,7 +127,7 @@ public class ResultAdmissionService {
         withSeal(identity, open -> {
             var job = open.job();
             requireAuthority.run();
-            if (receipts.writerRefusesAi(job.getId(), job.getWorkspaceId(), job.getAttempt()))
+            if (receipts.writerRefusesAiHeld(job.getId(), job.getWorkspaceId(), job.getAttempt()))
                 throw new StaleAttemptException();
             var sealed = seal(
                     open, identity, SealResultsRequestDTO.ofServer(job.getReviewId(), job.getId(), job.getAttempt()));

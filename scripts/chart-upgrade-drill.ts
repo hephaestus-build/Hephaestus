@@ -320,9 +320,11 @@ async function previousReleaseClaims(release: string, previousRevision: number) 
 	try {
 		await psql(await readFile(path.join(ROOT, FIXTURE), "utf8"));
 		// The developer whose work the review is about, as the candidate's request path records it.
-		await psql(
-			`UPDATE review_item SET detail = jsonb_build_object('developerId', 978003) WHERE review_id = '${REVIEW}'`,
-		);
+		await psql(`BEGIN;
+			UPDATE review_practice SET about = 'AUTHOR' WHERE workspace_id = 978001 AND review_id = '${REVIEW}';
+			INSERT INTO review_person (workspace_id, review_id, account_id, role)
+			VALUES (978001, '${REVIEW}', 978003, 'AUTHOR');
+			COMMIT;`);
 	} catch (error) {
 		throw new Error(
 			`The candidate's fixture ${FIXTURE} does not fit the migrated schema: ${error instanceof Error ? error.message : String(error)}`,

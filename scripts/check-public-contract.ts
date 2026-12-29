@@ -33,13 +33,14 @@ const ROOT = path.resolve(import.meta.dirname, "..");
 const CHART_SCHEMA = "deploy/chart/hephaestus/values.schema.json";
 const ALERT_RULES = "deploy/chart/hephaestus/files/hephaestus-alerts.yml";
 const API_SPEC = "server/openapi.yaml";
+const SHIPPED = "server/application/src/test/resources/practices/shipped-definitions.txt";
 const CATALOG = "server/application/src/main/resources/practices/catalog.yaml";
 const PROBLEM_TYPES =
 	"server/application/src/main/java/de/tum/cit/aet/hephaestus/platform/errors/ProblemType.java";
 /** The chart templates: each key of the release Secret that they read. */
 const CHART_TEMPLATES = "deploy/chart/hephaestus/templates/";
 
-const CONTRACT_FILES = [CHART_SCHEMA, ALERT_RULES, API_SPEC, CATALOG, PROBLEM_TYPES];
+const CONTRACT_FILES = [CHART_SCHEMA, ALERT_RULES, API_SPEC, CATALOG, SHIPPED, PROBLEM_TYPES];
 
 /** Identifiers in PromQL that are not metrics. */
 const PROMQL_WORDS = new Set([
@@ -89,6 +90,16 @@ const definitionSchema = (spec: string) => ({
 	$ref: "#/$defs/PracticeDefinition",
 	$defs: asRecord(asRecord(parse(spec), API_SPEC).components, "components").schemas,
 });
+
+function practiceKinds(text: string) {
+	const rows = text.trim().split("\n");
+	return new Map(
+		rows.map((line) => {
+			const fields = line.split(" ");
+			return [fields[0] ?? "", fields[4]] as const;
+		}),
+	);
+}
 
 /** Each group and practice slug of the bundled catalog. */
 export function catalogSlugs(catalog: string): Set<string> {
@@ -195,6 +206,7 @@ export function findings(
 ): string[] {
 	const baseOf = (file: string) => contentOf(base, file);
 	const headOf = (file: string) => contentOf(head, file);
+	const kinds = practiceKinds(headOf(SHIPPED));
 	const chartBase = parseJson(baseOf(CHART_SCHEMA));
 	const chartHead = parseJson(headOf(CHART_SCHEMA));
 	return [
@@ -219,6 +231,9 @@ export function findings(
 		),
 		...lost(catalogSlugs(baseOf(CATALOG)), catalogSlugs(headOf(CATALOG))).map(
 			(name) => `The catalog lost ${name}`,
+		),
+		...[...practiceKinds(baseOf(SHIPPED))].flatMap(([slug, kind]) =>
+			kinds.has(slug) && kinds.get(slug) !== kind ? [`Practice ${slug} changed item kind`] : [],
 		),
 		...workflowBreaks(base, head),
 	];

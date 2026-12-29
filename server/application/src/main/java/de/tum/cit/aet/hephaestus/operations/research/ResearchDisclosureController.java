@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AdminPasskeyAccess;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.operations.research.ResearchDisclosure.Closure;
 import de.tum.cit.aet.hephaestus.operations.research.ResearchDisclosureSubject.RemovalReason;
-import de.tum.cit.aet.hephaestus.platform.counts.PeopleCount;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextResolver;
 import io.swagger.v3.oas.annotations.Operation;
@@ -97,7 +96,6 @@ public class ResearchDisclosureController {
             @NonNull List<ResearchRemovalObligationDTO> removals) {}
 
     public record ResearchRemovalReceiptDTO(
-            @PeopleCount(exactBecause = "Participant keys that the caller just submitted")
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
             int recorded) {}
 

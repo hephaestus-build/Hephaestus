@@ -7,7 +7,12 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.privacy.ExportRunner;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Current;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardStorageData;
 import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
@@ -22,9 +27,11 @@ import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
+import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -78,6 +85,12 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private TransactionTemplate transactions;
+
+    @Autowired
+    private EntityManager entities;
+
+    @Autowired
+    private ExportRunner export;
 
     private Scenario scenario;
     private String admin;
@@ -176,6 +189,61 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest {
                 .valueStream()
                 .map(call -> call.path("id").asString())
                 .toList();
+    }
+
+    @Test
+    void shouldLeaveAPrivateCallOutOfTheExportWhileItsJobIsHeld() {
+        var review = about(scenario, ReviewAudience.OPERATIONAL);
+        long reader = Objects.requireNonNull(scenario.account().getId());
+        long erased = Objects.requireNonNull(data.member(workspace(scenario)).getId());
+        var call = feedbackCall(review, reader, AfterReview.Place.PAGE, succeeded(review, "root"));
+        assertThat(portableFeedbackCalls(reader).toString()).contains("Quote for reader " + reader);
+
+        holdForErasure(erased, "review_job", review.jobId());
+
+        assertThat(portableFeedbackCalls(reader).isEmpty()).isTrue();
+        notFound(ownStep(review, call));
+    }
+
+    @Test
+    void shouldLeaveAPrivateCallOutOfTheExportWhileItsEarlierFeedbackIsHeld() {
+        var review = about(scenario, ReviewAudience.OPERATIONAL);
+        long reader = Objects.requireNonNull(scenario.account().getId());
+        long erased = Objects.requireNonNull(data.member(workspace(scenario)).getId());
+        var call = feedbackCall(review, reader, AfterReview.Place.PAGE, succeeded(review, "root"));
+        var earlier = UUID.randomUUID();
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        owner.update("""
+                INSERT INTO feedback(id,workspace_id,review_id,person_account_id,destination,state,body)
+                VALUES (?,?,?,?,'PRACTICE_PAGE','READY','Earlier private text')
+                """, earlier, workspace(scenario), review.review().getId(), reader);
+        owner.update("""
+                UPDATE review_step SET content=jsonb_set(content,'{feedbackReader,history}',jsonb_build_array(?::text))
+                WHERE workspace_id=? AND id=?
+                """, earlier, workspace(scenario), call);
+        assertThat(portableFeedbackCalls(reader).toString()).contains("Quote for reader " + reader);
+
+        holdForErasure(erased, "feedback", earlier);
+
+        assertThat(portableFeedbackCalls(reader).isEmpty()).isTrue();
+        notFound(ownStep(review, call));
+    }
+
+    private void holdForErasure(long erased, String store, UUID id) {
+        var request = new PersonDataRequest();
+        request.setScopeJson(json.writeValueAsString(new PersonScope(erased, List.of(), List.of())));
+        var selected = new PersonDataSelection(List.of(new PersonDataSelection.RowKey(
+                Map.of("id", id.toString(), "workspace_id", Long.toString(workspace(scenario))))));
+        request.setSelectionsJson(json.writeValueAsString(Map.of(store, selected)));
+        request.startErasure(null);
+        transactions.executeWithoutResult(status -> entities.persist(request));
+    }
+
+    private JsonNode portableFeedbackCalls(long reader) {
+        return Objects.requireNonNull(transactions.execute(status -> {
+            owners.ofJob(reader);
+            return export.render(new Current(reader), null).path("feedbackCalls");
+        }));
     }
 
     private static UUID feedbackCall(

@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.answers;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
@@ -21,12 +22,15 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.JobDeliveryException;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.ReviewEvidence;
 import de.tum.cit.aet.hephaestus.reviews.scm.domain.item.ScmCitationVerifier;
+import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
+import de.tum.cit.aet.hephaestus.reviews.spi.CitationRefusal;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerdict;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerifier;
 import de.tum.cit.aet.hephaestus.reviews.spi.PinnedPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadItemDescriptor;
@@ -63,14 +67,17 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 class ReviewAnswersTest extends BaseUnitTest {
     private static final SourceKind DOC = new SourceKind("docs.document.core");
@@ -115,6 +122,89 @@ class ReviewAnswersTest extends BaseUnitTest {
         assertThatThrownBy(() -> captured.candidate(answer, WorkflowFacts.empty()))
                 .isInstanceOf(JobDeliveryException.class)
                 .hasMessageContaining("person");
+    }
+
+    @Test
+    void namesNobodyWhenTwoPeopleWroteTheSameWordsAndTheLineIsUnknown() throws IOException {
+        var assignment = document(DOC);
+        register(DOC, "doc.txt", "doc.txt", "I agree.\nNo.\nI agree.\n");
+        var verifier = documents();
+        when(verifier.writer(any(), anyInt(), any())).thenReturn("identity-7");
+        var answers = captured(assignment.item().kind(), List.of(), verifier);
+        var input = json.createObjectNode();
+        input.putArray("people")
+                .addObject()
+                .put("id", "7")
+                .putArray("identities")
+                .add("identity-7");
+        var capture = files.capture().deepCopy();
+        ((ObjectNode) capture)
+                .putObject("program")
+                .putObject("files")
+                .put("review.json", Base64.getEncoder().encodeToString(json.writeValueAsBytes(input)));
+        when(files.capture()).thenReturn(capture);
+        var captured = answers.new Capture(files, assignment);
+
+        assertThat(captured.locate(new Answer.Evidence("doc.txt", 3, "I agree.", null))
+                        .by())
+                .isEqualTo("7");
+        assertThat(captured.locate(new Answer.Evidence("doc.txt", 2, "I agree.", null))
+                        .by())
+                .isNull();
+    }
+
+    @Test
+    void refusesAQuoteThatTheVerifierOfTheWorkRefuses() throws IOException {
+        var assignment = document(DOC);
+        register(DOC, "doc.txt", "doc.txt", "A line of an older version.\n");
+        var verifier = documents();
+        when(verifier.verify(any()))
+                .thenReturn(CitationVerdict.refused(
+                        List.of(new CitationRefusal(0, CandidateRefusal.values()[0], "Quote the reviewed version."))));
+        var captured = captured(assignment.item().kind(), List.of(), verifier).new Capture(files, assignment);
+
+        assertThatThrownBy(
+                        () -> captured.locate(new Answer.Evidence("doc.txt", 1, "A line of an older version.", null)))
+                .isInstanceOf(JobDeliveryException.class)
+                .hasMessage("Quote the reviewed version.");
+    }
+
+    @Test
+    void keepsALongProblemWholeInItsExplanation() throws IOException {
+        var assignment = document(DOC);
+        register(DOC, "doc.txt", "doc.txt", "The plan has no owner.\n");
+        var captured = captured(assignment.item().kind(), List.of()).new Capture(files, assignment);
+        var what = "a".repeat(161);
+
+        var problem = captured.candidate(problem(what), WorkflowFacts.empty())
+                .problems()
+                .getFirst();
+
+        assertThat(problem.summary()).hasSize(160).endsWith("…");
+        assertThat(problem.explanation()).isEqualTo(what + "\n\nNobody will do it.");
+        assertThatThrownBy(() -> captured.candidate(problem("a".repeat(1_001)), WorkflowFacts.empty()))
+                .isInstanceOf(JobDeliveryException.class)
+                .hasMessageContaining("1000");
+    }
+
+    private static Answer.Result problem(String what) {
+        var evidence = List.of(new Answer.Evidence("doc.txt", 1, "The plan has no owner.", null));
+        return new Answer.Result(
+                "clear-names",
+                null,
+                ResultOutcome.NOT_MET,
+                "The plan names nobody.",
+                null,
+                List.of(new Answer.Problem(what, "Nobody will do it.", Severity.MINOR, evidence, null)),
+                null,
+                null);
+    }
+
+    private static CitationVerifier documents() {
+        var verifier = mock(CitationVerifier.class);
+        when(verifier.kinds()).thenReturn(Set.of(new ItemKind("docs.document")));
+        lenient().when(verifier.verify(any())).thenReturn(new CitationVerdict(List.of(), Map.of()));
+        return verifier;
     }
 
     @Test

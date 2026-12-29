@@ -117,9 +117,6 @@ final class LiveRunnerWorkspace {
         Path toolkit = workspace.resolve(SandboxLayout.PRACTICE_SCRIPT_LIBRARY_LINK);
         Files.createDirectories(toolkit.getParent());
         link(toolkit, Path.of(SandboxLayout.PRACTICE_SCRIPT_LIBRARY_TARGET));
-        link(
-                workspace.resolve(SandboxLayout.PRACTICE_SCRIPT_KITS_LINK),
-                Path.of(SandboxLayout.PRACTICE_SCRIPT_KITS_TARGET));
     }
 
     static final Path CART_CHANGE = Path.of("..", "..", "docker", "agents", "practice-scripts", "fixtures")

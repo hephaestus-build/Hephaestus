@@ -14,6 +14,8 @@ import tools.jackson.databind.JsonNode;
 
 /** Writes feedback from the results a review has already saved. */
 public interface AfterReview {
+    int MAX_READERS = 100;
+
     List<Reader> readers(AdmissionIdentity attempt, Runnable requireAuthority);
 
     void check(AdmissionIdentity attempt, UUID reader, JsonNode answer, Runnable requireAuthority);

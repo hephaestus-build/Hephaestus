@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonEvidenceErasure;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.reviews.context.EvidenceErasureNotifications;
 import de.tum.cit.aet.hephaestus.reviews.context.EvidenceFolderLease;
@@ -18,6 +19,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobLifecycleService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobStateConflictException;
 import de.tum.cit.aet.hephaestus.reviews.job.SandboxGatewaySessions;
 import de.tum.cit.aet.hephaestus.reviews.result.UnattributedResults;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepContent;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeContributor;
@@ -89,6 +91,7 @@ public class EvidenceFolderPersonDataCatalog implements PersonEvidenceErasure, W
     private final NamedParameterJdbcTemplate namedJdbc;
     private final ObjectMapper mapper;
     private final RecordedScmWork recordedWork;
+    private final Removals removals;
     private final ObjectProvider<ReviewAttemptCustody> custody;
     private final ObjectProvider<AgentSandboxes> sandboxes;
     private final ObjectProvider<SandboxGatewaySessions> sessions;
@@ -101,6 +104,7 @@ public class EvidenceFolderPersonDataCatalog implements PersonEvidenceErasure, W
             NamedParameterJdbcTemplate namedJdbc,
             ObjectMapper mapper,
             RecordedScmWork recordedWork,
+            Removals removals,
             ObjectProvider<ReviewAttemptCustody> custody,
             ObjectProvider<AgentSandboxes> sandboxes,
             ObjectProvider<SandboxGatewaySessions> sessions,
@@ -111,6 +115,7 @@ public class EvidenceFolderPersonDataCatalog implements PersonEvidenceErasure, W
         this.namedJdbc = namedJdbc;
         this.mapper = mapper;
         this.recordedWork = recordedWork;
+        this.removals = removals;
         this.custody = custody;
         this.sandboxes = sandboxes;
         this.sessions = sessions;
@@ -302,11 +307,26 @@ public class EvidenceFolderPersonDataCatalog implements PersonEvidenceErasure, W
     }
 
     List<JsonNode> ownFeedbackCalls() {
-        return jdbc.query("""
-                SELECT jsonb_build_object('id',id,'workspaceId',workspace_id,'jobId',job_id,
-                                         'askedAt',asked_at,'content',content)::text
+        record ExportedCall(UUID jobId, JsonNode content, Set<UUID> earlier) {}
+        var calls = jdbc.query(
+                """
+                SELECT job_id,jsonb_build_object('id',id,'workspaceId',workspace_id,'jobId',job_id,
+                                         'askedAt',asked_at,'content',content)::text,earlier_feedback::text
                 FROM public.person_review_feedback_calls() ORDER BY asked_at,id
-                """, (rs, row) -> mapper.readTree(Objects.requireNonNull(rs.getString(1))));
+                """,
+                (rs, row) -> new ExportedCall(
+                        rs.getObject(1, UUID.class),
+                        mapper.readTree(Objects.requireNonNull(rs.getString(2))),
+                        ReviewStepContent.earlierFeedback(mapper.readTree(Objects.requireNonNull(rs.getString(3))))));
+        var jobs = calls.stream().map(ExportedCall::jobId).collect(Collectors.toSet());
+        var held = removals.heldInSnapshot(Removals.Held.REVIEW_JOB, jobs);
+        var earlier = calls.stream().flatMap(call -> call.earlier().stream()).collect(Collectors.toSet());
+        var heldFeedback = removals.heldInSnapshot(Removals.Held.FEEDBACK, earlier);
+        return calls.stream()
+                .filter(call ->
+                        !held.contains(call.jobId()) && call.earlier().stream().noneMatch(heldFeedback::contains))
+                .map(ExportedCall::content)
+                .toList();
     }
 
     void eraseOwnedCases(long account) {

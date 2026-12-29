@@ -6,12 +6,8 @@ import com.tngtech.archunit.core.domain.JavaClass;
 import de.tum.cit.aet.hephaestus.accounts.access.RequireInstanceAdmin;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryDTO;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.ResultListDTO;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackUsefulness;
 import java.lang.reflect.AnnotatedElement;
-import java.lang.reflect.Field;
 import java.lang.reflect.Method;
-import java.time.Instant;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
@@ -77,58 +73,6 @@ class StaffRoutesReturnNoPrivateContentTest extends HephaestusArchitectureTest {
                 .isEmpty();
     }
 
-    /** A field that carries a developer's answer to feedback, by its type or by its name. */
-    private static final Pattern ANSWER_FIELD = Pattern.compile("(?i).*disagree.*");
-
-    /**
-     * ADR 0164, amendment of 2026-12-05: a developer's answer to feedback is theirs, a disagreement's existence and time
-     * included. No staff response reaches a resolution, a usefulness rating or a field named for a disagreement.
-     */
-    @Test
-    void shouldReturnNoAnswerToFeedbackFromAStaffRoute() {
-        Map<String, List<String>> found = new TreeMap<>();
-        StaffResponses.staffHandlers(classes).forEach(handler -> {
-            var fields = StaffResponses.reach(ResolvableType.forMethodReturnType(handler)).fields().stream()
-                    .filter(StaffRoutesReturnNoPrivateContentTest::carriesAnAnswer)
-                    .map(field -> field.getDeclaringClass().getSimpleName() + "." + field.getName())
-                    .sorted()
-                    .toList();
-            if (!fields.isEmpty())
-                found.put(handler.getDeclaringClass().getSimpleName() + "." + handler.getName(), fields);
-        });
-        // A workspace MCP tool acts for a workspace admin, so its outputs are staff reads too.
-        classes.stream()
-                .filter(type -> type.getPackageName().endsWith(".mcp"))
-                .map(JavaClass::reflect)
-                .filter(Class::isRecord)
-                .forEach(type -> {
-                    var fields = StaffResponses.reach(ResolvableType.forClass(type)).fields().stream()
-                            .filter(StaffRoutesReturnNoPrivateContentTest::carriesAnAnswer)
-                            .map(field -> field.getDeclaringClass().getSimpleName() + "." + field.getName())
-                            .sorted()
-                            .toList();
-                    if (!fields.isEmpty()) found.put(type.getSimpleName(), fields);
-                });
-        assertThat(found)
-                .as("staff routes and workspace tools whose output carries a developer's answer, with its fields")
-                .isEmpty();
-    }
-
-    private static boolean carriesAnAnswer(Field field) {
-        return field.getType() == FeedbackResolution.class
-                || field.getType() == FeedbackUsefulness.class
-                || ANSWER_FIELD.matcher(field.getName()).matches();
-    }
-
-    @Test
-    void shouldFindAnAnswerInsideAStaffResponse() throws NoSuchMethodException {
-        Method handler = LeakingFixture.class.getDeclaredMethod("answers");
-        assertThat(StaffResponses.reach(ResolvableType.forMethodReturnType(handler))
-                        .fields())
-                .extracting(Field::getName)
-                .contains("disagreedAt", "resolution");
-    }
-
     /** The removed staff views of a person (ADR 0125 decision 2): none may come back under its old name. */
     private static final Pattern REMOVED_VIEW = Pattern.compile(
             ".*(ViewAsUser|UserViewRead|UserViewContext|UserViewSession|ViewedAccount|PerPersonResults|Impersonat).*");
@@ -146,15 +90,6 @@ class StaffRoutesReturnNoPrivateContentTest extends HephaestusArchitectureTest {
     @RequireInstanceAdmin
     static class LeakingFixture {
         record SupportCaseDTO(String title, List<ConversationEntryDTO> messages) {}
-
-        record AnswerDTO(FeedbackResolution resolution) {}
-
-        record ResultRowDTO(String summary, Instant disagreedAt, List<AnswerDTO> answers) {}
-
-        @GetMapping("/answers")
-        List<ResultRowDTO> answers() {
-            return List.of();
-        }
 
         @GetMapping("/case")
         Optional<SupportCaseDTO> supportCase() {

@@ -1,16 +1,105 @@
 package de.tum.cit.aet.hephaestus.platform.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.TestDatabaseCleanup;
+import java.nio.charset.StandardCharsets;
+import java.sql.DriverManager;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+import liquibase.Contexts;
+import liquibase.LabelExpression;
+import liquibase.Liquibase;
+import liquibase.database.DatabaseFactory;
+import liquibase.database.jvm.JdbcConnection;
+import liquibase.resource.ClassLoaderResourceAccessor;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 @Tag("database")
 class ReviewPeopleMigrationTest {
+    private static final String CHANGELOG = "-feat-review-call-journal.xml";
+
+    /** The upgrade floor predates workflow packages. Only the schema just before this change has the old manifest. */
+    @ParameterizedTest
+    @ValueSource(strings = {"baseline", "before", "after"})
+    void shouldConvertTheSeededReviewsAndPracticeFromEachRelease(String release) throws Exception {
+        var name = "review_people_" + UUID.randomUUID().toString().replace("-", "");
+        var database = TestDatabaseCleanup.createDatabase(name);
+        PostgreSQLTestContainer.applyDatabaseRoles(name);
+        var owner = PostgreSQLTestContainer.asOwner(database);
+        switch (release) {
+            case "baseline" -> {
+                try (var connection = DriverManager.getConnection(owner.jdbcUrl(), owner.username(), owner.password());
+                        var liquibase = new Liquibase(
+                                "db/master.xml",
+                                new ClassLoaderResourceAccessor(),
+                                DatabaseFactory.getInstance()
+                                        .findCorrectDatabaseImplementation(new JdbcConnection(connection)))) {
+                    liquibase.update("1.0.0-baseline", new Contexts("prod"), new LabelExpression());
+                }
+            }
+            case "before" -> PracticeMigrationFixture.upgradeBefore(owner, "prod", CHANGELOG);
+            default -> PostgreSQLTestContainer.migrateDatabase(owner, "prod");
+        }
+        PracticeMigrationFixture.execute(database, seed("seed"));
+
+        PostgreSQLTestContainer.migrateDatabase(owner, "prod");
+
+        PracticeMigrationFixture.execute(database, seed("expect"));
+    }
+
+    @Test
+    void shouldOnlyNamePeopleInTheRequestersOwnTrialsWhenNoWorkspaceIsBound() {
+        var name = "review_access_" + UUID.randomUUID().toString().replace("-", "");
+        var database = TestDatabaseCleanup.createDatabase(name);
+        PostgreSQLTestContainer.applyDatabaseRoles(name);
+        PostgreSQLTestContainer.migrateDatabase(PostgreSQLTestContainer.asOwner(database), "prod");
+        NativePracticeFixture.seed(database, "result-parent.sql");
+        PracticeMigrationFixture.execute(database, """
+                INSERT INTO account(id,display_name,status) VALUES(978007,'Requester','ACTIVE');
+                UPDATE review SET requested_by_id=978007 WHERE workspace_id=978001;
+                INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,requested_by_id,
+                                   ordered_at,version_kind,audience)
+                SELECT ('00000000-0000-0000-0000-0000009780' || n)::uuid,978001,978006,'scm.pull_request',
+                       'TRIAL','native-v1','TRIAL',requester,now(),'ITEM_REVISION','OPERATIONAL'
+                FROM (VALUES (12,978003),(13,978007)) trials(n,requester)
+                """);
+        var app = PostgreSQLTestContainer.asApplication(database);
+        var insert = """
+                BEGIN;
+                SET LOCAL hephaestus.owner_account = '978007';
+                INSERT INTO review_person(workspace_id,review_id,account_id,role)
+                VALUES(978001,'00000000-0000-0000-0000-0000009780%d',978003,'AUTHOR');
+                COMMIT;
+                """;
+        for (int refused : List.of(11, 12)) {
+            assertThatThrownBy(() -> PracticeMigrationFixture.execute(app, insert.formatted(refused)))
+                    .as("own item review or another account's trial: %s", refused)
+                    .rootCause()
+                    .hasMessageContaining("row-level security policy for table \"review_person\"");
+        }
+        PracticeMigrationFixture.execute(app, insert.formatted(13));
+        assertThat(PracticeMigrationFixture.column(database, """
+                SELECT right(review_id::text,2) FROM review_person WHERE workspace_id=978001 AND account_id=978003
+                """)).containsExactly("13");
+    }
+
+    private static String seed(String suffix) throws Exception {
+        try (var input = Objects.requireNonNull(ReviewPeopleMigrationTest.class.getResourceAsStream(
+                "/db/cutover-seeds/review-engine." + suffix + ".sql"))) {
+            return new String(input.readAllBytes(), StandardCharsets.UTF_8);
+        }
+    }
+
     @Test
     void shouldEndAnOpenReviewWithoutDiscardingItsSavedResultOrInventingWorkflowFacts() throws Exception {
-        String changelog = "-feat-review-call-journal.xml";
-        var database = PracticeMigrationFixture.historyBefore("prod", changelog);
+        var database = PracticeMigrationFixture.historyBefore("prod", CHANGELOG);
         NativePracticeFixture.seed(database, "result-parent.sql");
         PracticeMigrationFixture.execute(
                 database,
@@ -33,17 +122,19 @@ class ReviewPeopleMigrationTest {
                 CASE WHEN id::text LIKE '%14' THEN 'WITHHELD' WHEN status='COMPLETE' THEN 'DONE' ELSE status END,
                 CASE WHEN id::text LIKE '%14' THEN 'VERSION_UNAVAILABLE' END,'ITEM'
             FROM review WHERE workspace_id=978001 AND id::text NOT LIKE '%11';
+            INSERT INTO account(id,display_name,status) VALUES(978009,'Gone','DELETED');
             INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_kind,item_version,state,result_id,detail)
             SELECT id,workspace_id,978004,item_id,item_kind,item_version,
                 CASE WHEN id::text LIKE '%12' THEN 'REUSED' ELSE 'STAGED' END,
                 CASE WHEN id::text LIKE '%12' THEN '00000000-0000-0000-0000-000000978021'::uuid END,
-                '{"developerId":978003}'::jsonb
+                jsonb_build_object('developerId',CASE WHEN id::text LIKE '%15' THEN 978009 ELSE 978003 END)
             FROM review WHERE workspace_id=978001 AND id::text NOT LIKE '%11';
             UPDATE review_item SET state='JUDGED',result_id='00000000-0000-0000-0000-000000978021',
                 detail='{"developerId":978003}' WHERE workspace_id=978001 AND state='LISTED';
-            INSERT INTO agent_run(id,workspace_id,kind,band,concurrency_key,state,attempt,started_at,leased_until,lease_epoch)
+            INSERT INTO agent_run(id,workspace_id,kind,band,concurrency_key,state,attempt,started_at,leased_until,lease_epoch,
+                reap_failures,reap_failed_at,reap_retry_at)
             VALUES('00000000-0000-0000-0000-000000978031',978001,'REVIEW','BACKGROUND','review:978013','LEASED',1,
-                now(),now()+interval '1 hour',1);
+                now(),now()+interval '1 hour',1,1,now(),now()+interval '1 minute');
             INSERT INTO agent_run(id,workspace_id,kind,band,concurrency_key,state,attempt,ended_at,stop_reason,lease_epoch)
             VALUES('00000000-0000-0000-0000-000000978035',978001,'REVIEW','BACKGROUND','review:978013','ENDED',1,
                 now(),'DEADLINE',1);
@@ -57,7 +148,7 @@ class ReviewPeopleMigrationTest {
                 ('00000000-0000-0000-0000-000000978034',978001,'REVIEW','REVIEW_JOB',
                 '00000000-0000-0000-0000-000000978032','00000000-0000-0000-0000-000000978035',1,'CHAT','OPEN',now(),now());
             """);
-        PracticeMigrationFixture.execute(database, PracticeMigrationFixture.statement(changelog, 4));
+        PracticeMigrationFixture.execute(database, PracticeMigrationFixture.statement(CHANGELOG, 4));
         assertThat(PracticeMigrationFixture.column(database, """
             SELECT r.state || '|' || j.status || '|' || e.call_state || '|' || e.pricing_state || '|' || e.unreported_calls
             FROM agent_run r JOIN review_job j ON j.run_id=r.id JOIN llm_usage_event e ON e.run_id=r.id
@@ -86,7 +177,9 @@ class ReviewPeopleMigrationTest {
                 .containsExactly("11|AUTHOR", "12|AUTHOR", "13|AUTHOR", "14|nobody", "15|AUTHOR");
         assertThat(PracticeMigrationFixture.column(database, """
             SELECT right(review_id::text,2) FROM review_person WHERE workspace_id=978001 ORDER BY review_id
-            """)).containsExactly("11", "12", "13", "15");
+            """))
+                .as("no account that is gone")
+                .containsExactly("11", "12", "13");
         assertThat(PracticeMigrationFixture.column(database, """
             SELECT v.status || '|' || v.stop_reason || '|' || r.outcome || '|' || (r.facts IS NULL)::text
                 || '|' || p.role || '|' || p.account_id

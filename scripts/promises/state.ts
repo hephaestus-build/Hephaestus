@@ -441,12 +441,11 @@ async function endReview(
 	await query(
 		`WITH found AS (
 			INSERT INTO result (id, workspace_id, review_id, practice_id, practice_version_id, item_id, item_kind, item_version,
-				person_account_id, outcome, summary, explanation, evidence, coverage, source_kinds,
+				person_account_id, outcome, summary, explanation, evidence, source_kinds,
 				recorded_at)
 			SELECT $1::uuid, r.workspace_id, r.id, p.practice_id, p.practice_version_id, r.item_id, r.item_kind, r.item_version,
 				$3::bigint, 'NOT_MET', $4::text, $4::text,
 				jsonb_build_object('citations', $5::jsonb, 'openQuestions', '[]'::jsonb),
-				'{"source":"host","complete":true,"reads":1,"truncatedReads":0,"failedReads":0,"receipts":[]}'::jsonb,
 				ARRAY[$7::text], now()
 			FROM review r JOIN review_practice p ON p.review_id = r.id WHERE r.id = $2
 			RETURNING id, workspace_id
@@ -458,11 +457,11 @@ async function endReview(
 		[resultId, reviewId, person, summary, citations, problemId, source],
 	);
 	await query(
-		`UPDATE review_item SET state = 'JUDGED', result_id = $1, attempted_at = now(),
+		`UPDATE review_item SET state = 'JUDGED', attempted_at = now(),
 			detail = coalesce(detail, '{}'::jsonb)
 				|| '{"custody":{"complete":true,"copiedIdentities":[],"repositoryIds":[],"sourceJobIds":[]}}'::jsonb
-		WHERE review_id = $2`,
-		[resultId, reviewId],
+		WHERE review_id = $1`,
+		[reviewId],
 	);
 	return { resultId, problemId };
 }
@@ -495,7 +494,7 @@ export async function finishedWorkReview(
 	);
 	await query(
 		`INSERT INTO review_item SELECT later.* FROM review_item i, jsonb_populate_record(i,
-			jsonb_build_object('review_id', $1::text, 'state', 'LISTED', 'result_id', NULL, 'job_id', NULL,
+			jsonb_build_object('review_id', $1::text, 'state', 'LISTED', 'job_id', NULL,
 				'evidence_copy_id', NULL, 'attempted_at', NULL, 'detail', NULL)) later WHERE i.review_id = $2`,
 		[id, reviewId],
 	);

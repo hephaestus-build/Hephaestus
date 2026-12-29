@@ -11,9 +11,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.capture.JobFolderIndex;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import java.io.IOException;
 import java.io.InputStreamReader;
-import java.io.Reader;
 import java.io.UncheckedIOException;
-import java.io.Writer;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharsetDecoder;
 import java.nio.charset.CodingErrorAction;
@@ -50,11 +48,6 @@ public class EvidenceFileReads {
         this.json = json;
     }
 
-    @FunctionalInterface
-    public interface TextInspection<T> {
-        T inspect(Reader reader) throws IOException;
-    }
-
     public EvidenceDirectory verificationDirectory(ReviewJob job) {
         folders.requireAttemptFolder(job);
         return new EvidenceDirectory("inputs/", directory(layout.jobsRoot(), job));
@@ -72,24 +65,6 @@ public class EvidenceFileReads {
             return Optional.empty();
         } catch (IOException failure) {
             throw new UncheckedIOException(failure);
-        }
-    }
-
-    public <T> Optional<T> inspect(ReviewJob job, String filePath, String sha, TextInspection<T> inspection) {
-        try {
-            MessageDigest digest = ProvenanceDigest.sha256();
-            T result;
-            try (var reader = new InputStreamReader(
-                    new DigestInputStream(Files.newInputStream(sourceFile(job, filePath)), digest), decoder())) {
-                result = inspection.inspect(reader);
-                reader.transferTo(Writer.nullWriter());
-            }
-            requireDigest(sha, ProvenanceDigest.hex(digest));
-            return Optional.of(result);
-        } catch (NoSuchFileException exception) {
-            return Optional.empty();
-        } catch (IOException exception) {
-            throw new UncheckedIOException(exception);
         }
     }
 
