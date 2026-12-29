@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, beforeAll, expect, it } from "vitest";
 
 import type { EvidenceThread } from "@/api/types.gen";
 import {
@@ -18,6 +18,10 @@ import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";
 import { toWire } from "@/test/to-wire";
 
+// Load the renderer before timing the two separate evidence requests.
+beforeAll(async () => {
+	await import("@/integrations/citations/EvidenceExcerpt");
+});
 afterEach(cleanup);
 
 const resultId = "e62ccf79-d064-4ad0-9c2a-a3683f8fc904";
