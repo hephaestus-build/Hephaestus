@@ -51,7 +51,7 @@ class PasskeyExceptionHandlerTest extends BaseUnitTest {
         var audit = Objects.requireNonNull(mvc.getDispatcherServlet().getWebApplicationContext())
                 .getBean(AuthEventLogger.class);
         when(audit.event(AuthEvent.EventType.PASSKEY_VERIFIED, AuthEvent.Result.FAILURE))
-                .thenReturn(new AuthEventLogger(writer)
+                .thenReturn(new AuthEventLogger(writer, _ -> false)
                         .event(AuthEvent.EventType.PASSKEY_VERIFIED, AuthEvent.Result.FAILURE));
 
         mvc.perform(post("/user/passkeys/verification")

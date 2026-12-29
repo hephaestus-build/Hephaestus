@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.sync;
 
+import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.StaleRepositoryMetadataException;
@@ -35,7 +36,6 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncTarget;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncType;
 import de.tum.cit.aet.hephaestus.work.sync.RecentWindows;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -76,7 +76,7 @@ public class GitLabRepositorySync {
     private final SyncTargetProvider syncTargetProvider;
     private final RepositoryRepository repositoryRepository;
     private final GitLabGraphQlClientProvider graphQl;
-    private final WorkspaceActorSelector actorSelector;
+    private final RepositorySources repositorySources;
     private final GitLabProjectSyncService projectSyncService;
     private final GitLabProjectAdmission admission;
     private final @Nullable GitLabLabelSyncService labelSync;
@@ -94,7 +94,7 @@ public class GitLabRepositorySync {
             SyncTargetProvider syncTargetProvider,
             RepositoryRepository repositoryRepository,
             GitLabGraphQlClientProvider graphQl,
-            WorkspaceActorSelector actorSelector,
+            RepositorySources repositorySources,
             GitLabProjectSyncService projectSyncService,
             ActivityLedgerRepair activityLedgerRepair,
             GitLabProjectAdmission admission,
@@ -111,7 +111,7 @@ public class GitLabRepositorySync {
         this.syncTargetProvider = syncTargetProvider;
         this.repositoryRepository = repositoryRepository;
         this.graphQl = graphQl;
-        this.actorSelector = actorSelector;
+        this.repositorySources = repositorySources;
         this.projectSyncService = projectSyncService;
         this.activityLedgerRepair = activityLedgerRepair;
         this.admission = admission;
@@ -971,6 +971,6 @@ public class GitLabRepositorySync {
 
     /** The instance the scope's active connection is on; the same group path can exist on another one. */
     private @Nullable Long getGitLabProviderId(Long scopeId) {
-        return actorSelector.connectedProviderId(scopeId).orElse(null);
+        return repositorySources.providerId(scopeId).orElse(null);
     }
 }
