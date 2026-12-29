@@ -65,9 +65,10 @@ class TableScopeIntegrationTest extends BaseIntegrationTest {
                     AND child.relnamespace = 'public'::regnamespace
                 GROUP BY child.relname, c.oid
                 """, String.class);
-        assertThat(links).containsExactlyInAnyOrder(
-                "mentor_attempt:board_id=board_id,workspace_id=workspace_id,request_id=id",
-                "mentor_event:board_id=board_id,workspace_id=workspace_id,request_id=id");
+        assertThat(links)
+                .containsExactlyInAnyOrder(
+                        "mentor_attempt:board_id=board_id,workspace_id=workspace_id,request_id=id",
+                        "mentor_event:board_id=board_id,workspace_id=workspace_id,request_id=id");
     }
 
     @Test

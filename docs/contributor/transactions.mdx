@@ -445,6 +445,7 @@ Each of these takes a pair of locks against the table. Do not add one without it
   The fence takes the attempt row `FOR SHARE`, and a renew takes it `FOR NO KEY UPDATE`.
   Each lock names only the lease epoch and token, and the time is read after the last lock.
   A control pass reads its overdue requests without a lock, and then reads each request's rule again after it holds the request.
+
 #### Erasure and the context fence
 
 - An eraser that changes what a workspace's turns read takes the context fence exclusively before it selects.
