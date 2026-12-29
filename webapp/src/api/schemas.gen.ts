@@ -7452,10 +7452,16 @@ export const IdentityProviderTypeSchema = {
 	examples: ["GITHUB", "GITLAB", "SLACK", "OUTLINE", "FIGMA", "OIDC"],
 } as const;
 
+export const IdentityProviderUseSchema = {
+	type: "string",
+	description: "Extensible enum: a client accepts a value that the examples do not name.",
+	examples: ["SIGN_IN", "LINK_ONLY", "DEV_SIGN_IN"],
+} as const;
+
 export const IdentityProviderViewSchema = {
 	type: "object",
 	description:
-		"One row per sign-in option. <code>providerType</code> drives the SPA's icon choice. <code>baseUrl</code> is the OAuth\n instance origin (scheme + host[:port]) of the authorization endpoint, so the workspace-creation wizard can match a\n target instance to its login. For an OpenID Connect provider it is the exact issuer, path included, so Connected\n accounts can match it to a linked identity's provider.\n\n <p><b>baseUrl is the OAuth origin, not the SCM API origin.</b> For GitLab rows the OAuth origin and the API origin\n coincide (e.g. <code>https://gitlab.example.com</code>). For a GitHub row it is <code>https://github.com</code> (the OAuth\n host), NOT <code>https://api.github.com</code>; the workspace wizard matches GitLab self-hosted origins only and never\n relies on the GitHub value. Do not treat this as an SCM API base URL.",
+		"One row per provider. <code>use</code> distinguishes sign-in from account linking. <code>providerType</code> drives the SPA's icon choice. <code>baseUrl</code> is the OAuth\n instance origin (scheme + host[:port]) of the authorization endpoint, so the workspace-creation wizard can match a\n target instance to its login. For an OpenID Connect provider it is the exact issuer, path included, so Connected\n accounts can match it to a linked identity's provider.\n\n <p><b>baseUrl is the OAuth origin, not the SCM API origin.</b> For GitLab rows the OAuth origin and the API origin\n coincide (e.g. <code>https://gitlab.example.com</code>). For a GitHub row it is <code>https://github.com</code> (the OAuth\n host), NOT <code>https://api.github.com</code>; the workspace wizard matches GitLab self-hosted origins only and never\n relies on the GitHub value. Do not treat this as an SCM API base URL.",
 	properties: {
 		baseUrl: {
 			type: "string",
@@ -7469,7 +7475,11 @@ export const IdentityProviderViewSchema = {
 		registrationId: {
 			type: "string",
 		},
+		use: {
+			$ref: "#/components/schemas/IdentityProviderUse",
+		},
 	},
+	required: ["use"],
 } as const;
 
 export const IdentityViewSchema = {
@@ -7501,6 +7511,9 @@ export const IdentityViewSchema = {
 		},
 		subject: {
 			type: "string",
+		},
+		use: {
+			$ref: "#/components/schemas/IdentityProviderUse",
 		},
 		username: {
 			type: "string",
@@ -8944,6 +8957,9 @@ export const LoginProviderViewSchema = {
 			type: "string",
 			format: "date-time",
 		},
+		use: {
+			$ref: "#/components/schemas/IdentityProviderUse",
+		},
 	},
 	required: [
 		"baseUrl",
@@ -8954,6 +8970,7 @@ export const LoginProviderViewSchema = {
 		"scopes",
 		"type",
 		"updatedAt",
+		"use",
 	],
 } as const;
 

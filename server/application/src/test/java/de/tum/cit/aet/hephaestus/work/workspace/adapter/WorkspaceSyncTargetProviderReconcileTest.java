@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.contract.RepositoryMonitorReplacement;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoriesConfirmedEvent;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitoringChangedEvent;
@@ -26,7 +27,6 @@ import de.tum.cit.aet.hephaestus.work.workspace.WorkspaceScopeFilter;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.adapter.SyncedWorkspacesAdapter;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceCommands;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.TypedQuery;
@@ -87,7 +87,7 @@ class WorkspaceSyncTargetProviderReconcileTest extends BaseUnitTest {
                 mock(Removals.class),
                 workspaceScopeFilter,
                 sources,
-                mock(WorkspaceCommands.class),
+                mock(RepositoryMonitorReplacement.class),
                 eventPublisher,
                 new SimpleMeterRegistry(),
                 mock(PrivacyJournal.class),

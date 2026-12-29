@@ -29134,10 +29134,18 @@ components:
       - OUTLINE
       - FIGMA
       - OIDC
+    IdentityProviderUse:
+      type: string
+      description: "Extensible enum: a client accepts a value that the examples do\
+        \ not name."
+      examples:
+      - SIGN_IN
+      - LINK_ONLY
+      - DEV_SIGN_IN
     IdentityProviderView:
       type: object
       description: |-
-        One row per sign-in option. <code>providerType</code> drives the SPA's icon choice. <code>baseUrl</code> is the OAuth
+        One row per provider. <code>use</code> distinguishes sign-in from account linking. <code>providerType</code> drives the SPA's icon choice. <code>baseUrl</code> is the OAuth
          instance origin (scheme + host[:port]) of the authorization endpoint, so the workspace-creation wizard can match a
          target instance to its login. For an OpenID Connect provider it is the exact issuer, path included, so Connected
          accounts can match it to a linked identity's provider.
@@ -29155,6 +29163,10 @@ components:
           type: string
         registrationId:
           type: string
+        use:
+          $ref: "#/components/schemas/IdentityProviderUse"
+      required:
+      - use
     IdentityView:
       type: object
       properties:
@@ -29177,6 +29189,8 @@ components:
           type: string
         subject:
           type: string
+        use:
+          $ref: "#/components/schemas/IdentityProviderUse"
         username:
           type: string
       required:
@@ -30404,6 +30418,8 @@ components:
         updatedAt:
           type: string
           format: date-time
+        use:
+          $ref: "#/components/schemas/IdentityProviderUse"
       required:
       - baseUrl
       - createdAt
@@ -30413,6 +30429,7 @@ components:
       - scopes
       - type
       - updatedAt
+      - use
     MarkedCommentState:
       type: string
       enum:

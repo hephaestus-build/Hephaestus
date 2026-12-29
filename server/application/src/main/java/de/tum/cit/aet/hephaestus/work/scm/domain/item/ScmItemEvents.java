@@ -1,7 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
+import de.tum.cit.aet.hephaestus.work.spi.ItemEventDefinition;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemVersionScheme;
+import de.tum.cit.aet.hephaestus.work.spi.OccasionKind;
 import java.util.Set;
 
 public final class ScmItemEvents {
@@ -47,6 +50,24 @@ public final class ScmItemEvents {
             Set.of("title", "body", "state", "createdAt", "closedAt");
     public static final Set<String> LINKED_PULL_REQUEST_MATERIAL_FIELDS =
             Set.of("headRefOid", "title", "body", CLOSING_ISSUES_FIELD);
+
+    private static final Set<ItemEventName> MILESTONES = Set.of(PULL_REQUEST_OPENED, PULL_REQUEST_READY, ISSUE_OPENED);
+    // An outcome or a reviewer's own review is its own moment: a later push never joins it.
+    private static final Set<ItemEventName> AT_ONCE = Set.of(
+            PULL_REQUEST_MERGED, PULL_REQUEST_CLOSED, PULL_REQUEST_REVIEW_SUBMITTED, ISSUE_CLOSED, ISSUE_DELETED);
+
+    static ItemEventDefinition declare(ItemEventName name, String label, boolean recommended, boolean bindable) {
+        ItemVersionScheme scheme = name.value().startsWith("scm.pull_request.")
+                ? ItemVersionScheme.HEAD_COMMIT
+                : ItemVersionScheme.CONTENT_DIGEST;
+        return new ItemEventDefinition(
+                name, label, ItemEventDefinition.Trigger.PROVIDER, scheme, recommended, bindable, occasion(name));
+    }
+
+    private static OccasionKind occasion(ItemEventName name) {
+        if (MILESTONES.contains(name)) return OccasionKind.MILESTONE;
+        return AT_ONCE.contains(name) ? OccasionKind.IMMEDIATE : OccasionKind.CONTINUING;
+    }
 
     private ScmItemEvents() {}
 }

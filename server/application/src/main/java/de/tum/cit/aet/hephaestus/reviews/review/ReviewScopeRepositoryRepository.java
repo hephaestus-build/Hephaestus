@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.workspaces.settings;
+package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.util.List;
