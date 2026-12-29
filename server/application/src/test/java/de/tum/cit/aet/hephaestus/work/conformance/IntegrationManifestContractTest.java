@@ -11,8 +11,6 @@ import de.tum.cit.aet.hephaestus.work.registry.ReviewContractValidator;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
-import de.tum.cit.aet.hephaestus.work.spi.ItemEventDefinition;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -76,16 +74,12 @@ abstract class IntegrationManifestContractTest extends BaseUnitTest {
     }
 
     final ReviewContractValidator validator() {
-        List<ItemDescriptor> descriptors = descriptors();
-        Set<EventTypeKey> producers = new LinkedHashSet<>();
-        for (ItemDescriptor descriptor : descriptors) {
-            for (ItemEventDefinition event : descriptor.events()) {
-                producers.addAll(event.producedBy());
-            }
-        }
-        List<EventHandler> handlers = producers.stream()
-                .<EventHandler>map(FixtureIntegration::handler)
+        var manifest = manifest();
+        List<EventHandler> handlers = manifest.reviewContribution().raises().values().stream()
+                .flatMap(Set::stream)
+                .distinct()
+                .map(name -> FixtureIntegration.handler(new EventTypeKey(manifest.kind(), name)))
                 .toList();
-        return new ReviewContractValidator(new ItemDescriptorRegistry(descriptors), handlers);
+        return new ReviewContractValidator(new ItemDescriptorRegistry(descriptors()), handlers);
     }
 }

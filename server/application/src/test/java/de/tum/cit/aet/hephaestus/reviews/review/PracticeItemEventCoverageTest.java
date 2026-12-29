@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
@@ -40,7 +39,7 @@ class PracticeItemEventCoverageTest {
         var definition = mock(ItemEventDefinition.class);
         when(definition.name()).thenReturn(name);
         when(definition.bindableForAuthoring()).thenReturn(true);
-        when(definition.producedBy()).thenReturn(Set.of(mock(EventTypeKey.class)));
+        when(definition.trigger()).thenReturn(ItemEventDefinition.Trigger.PROVIDER);
         when(descriptor.events()).thenReturn(List.of(definition));
         when(coverage.compiledCoverage()).thenReturn(Set.of());
         assertThatThrownBy(policy::validateAuthoringVocabulary)
@@ -53,7 +52,7 @@ class PracticeItemEventCoverageTest {
         var definition = mock(ItemEventDefinition.class);
         when(definition.name()).thenReturn(new ItemEventName("chat.thread.settled"));
         when(definition.bindableForAuthoring()).thenReturn(true);
-        when(definition.producedBy()).thenReturn(Set.of());
+        when(definition.trigger()).thenReturn(ItemEventDefinition.Trigger.SCHEDULED);
         when(descriptor.events()).thenReturn(List.of(definition));
         when(coverage.compiledCoverage()).thenReturn(Set.of());
         assertThatCode(policy::validateAuthoringVocabulary).doesNotThrowAnyException();
@@ -63,7 +62,7 @@ class PracticeItemEventCoverageTest {
     void reportsADormantBindingOfAnActivePracticeAndNoneOfAStoppedOne() {
         var definition = mock(ItemEventDefinition.class);
         when(definition.name()).thenReturn(new ItemEventName("scm.pull_request.opened"));
-        when(definition.producedBy()).thenReturn(Set.of(mock(EventTypeKey.class)));
+        when(definition.trigger()).thenReturn(ItemEventDefinition.Trigger.PROVIDER);
         when(descriptor.events()).thenReturn(List.of(definition));
         when(coverage.connectedCoverage(1)).thenReturn(Set.of());
         when(practices.inUse(1))
