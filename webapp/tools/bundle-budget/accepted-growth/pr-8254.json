@@ -2,7 +2,7 @@
 	"accepted": [
 		{
 			"load": "entry",
-			"growthBytes": 2410,
+			"growthBytes": 2720,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8254",
 			"reason": "Workspace settings keeps old addresses as redirects and loads each new settings page on demand. Overview and Usage share the activity charts and date ranges."
 		},
@@ -14,103 +14,103 @@
 		},
 		{
 			"load": "src/routes/_authenticated/admin.audit.tsx?tsr-split=component",
-			"growthBytes": 1188,
+			"growthBytes": 1185,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8254",
 			"reason": "Workspace settings keeps old addresses as redirects and loads each new settings page on demand. Overview and Usage share the activity charts and date ranges."
 		},
 		{
 			"load": "src/routes/_authenticated/admin.usage.tsx?tsr-split=component",
-			"growthBytes": 1111,
+			"growthBytes": 1115,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8254",
 			"reason": "Workspace settings keeps old addresses as redirects and loads each new settings page on demand. Overview and Usage share the activity charts and date ranges."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/-WorkspaceActivity.tsx",
-			"growthBytes": 16272,
+			"growthBytes": 17518,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8254",
 			"reason": "Workspace settings keeps old addresses as redirects and loads each new settings page on demand. Overview and Usage share the activity charts and date ranges."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/-WorkspacePractices.tsx",
-			"growthBytes": 1771,
+			"growthBytes": 1777,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8254",
 			"reason": "Workspace settings keeps old addresses as redirects and loads each new settings page on demand. Overview and Usage share the activity charts and date ranges."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/-YourActivity.tsx",
-			"growthBytes": 16306,
+			"growthBytes": 17551,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8254",
 			"reason": "Workspace settings keeps old addresses as redirects and loads each new settings page on demand. Overview and Usage share the activity charts and date ranges."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/-YourPractices.tsx",
-			"growthBytes": 2091,
+			"growthBytes": 2111,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8254",
 			"reason": "Workspace settings keeps old addresses as redirects and loads each new settings page on demand. Overview and Usage share the activity charts and date ranges."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-PracticeReviewDrawer.tsx",
-			"growthBytes": 226903,
+			"growthBytes": 228845,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8254",
 			"reason": "Workspace settings keeps old addresses as redirects and loads each new settings page on demand. Overview and Usage share the activity charts and date ranges."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/feedback.tsx?tsr-split=component",
-			"growthBytes": 1381,
+			"growthBytes": 1382,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8254",
 			"reason": "Workspace settings keeps old addresses as redirects and loads each new settings page on demand. Overview and Usage share the activity charts and date ranges."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/problems.tsx?tsr-split=component",
-			"growthBytes": 1351,
+			"growthBytes": 1353,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8254",
 			"reason": "Workspace settings keeps old addresses as redirects and loads each new settings page on demand. Overview and Usage share the activity charts and date ranges."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/results.tsx?tsr-split=component",
-			"growthBytes": 1469,
+			"growthBytes": 1470,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8254",
 			"reason": "Workspace settings keeps old addresses as redirects and loads each new settings page on demand. Overview and Usage share the activity charts and date ranges."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/conversation.tsx?tsr-split=component",
-			"growthBytes": 2258,
+			"growthBytes": 2260,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8254",
 			"reason": "Workspace settings keeps old addresses as redirects and loads each new settings page on demand. Overview and Usage share the activity charts and date ranges."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/example.tsx?tsr-split=component",
-			"growthBytes": 1398,
+			"growthBytes": 1414,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8254",
 			"reason": "Workspace settings keeps old addresses as redirects and loads each new settings page on demand. Overview and Usage share the activity charts and date ranges."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/integrations/failed-events.tsx?tsr-split=component",
-			"growthBytes": 17209,
+			"growthBytes": 17216,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8254",
 			"reason": "Workspace settings keeps old addresses as redirects and loads each new settings page on demand. Overview and Usage share the activity charts and date ranges."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/integrations/github.tsx?tsr-split=component",
-			"growthBytes": 129038,
+			"growthBytes": 129042,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8254",
 			"reason": "Workspace settings keeps old addresses as redirects and loads each new settings page on demand. Overview and Usage share the activity charts and date ranges."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/integrations/gitlab.tsx?tsr-split=component",
-			"growthBytes": 129037,
+			"growthBytes": 129042,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8254",
 			"reason": "Workspace settings keeps old addresses as redirects and loads each new settings page on demand. Overview and Usage share the activity charts and date ranges."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/integrations/index.tsx?tsr-split=component",
-			"growthBytes": 66813,
+			"growthBytes": 68052,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8254",
 			"reason": "Workspace settings keeps old addresses as redirects and loads each new settings page on demand. Overview and Usage share the activity charts and date ranges."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/integrations/outline.tsx?tsr-split=component",
-			"growthBytes": 137395,
+			"growthBytes": 137402,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8254",
 			"reason": "Workspace settings keeps old addresses as redirects and loads each new settings page on demand. Overview and Usage share the activity charts and date ranges."
 		},
@@ -122,31 +122,37 @@
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/integrations/slack.tsx?tsr-split=component",
-			"growthBytes": 140799,
+			"growthBytes": 140813,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8254",
 			"reason": "Workspace settings keeps old addresses as redirects and loads each new settings page on demand. Overview and Usage share the activity charts and date ranges."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/models/index.tsx?tsr-split=component",
-			"growthBytes": 142930,
+			"growthBytes": 144167,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8254",
 			"reason": "Workspace settings keeps old addresses as redirects and loads each new settings page on demand. Overview and Usage share the activity charts and date ranges."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/models/usage.tsx?tsr-split=component",
-			"growthBytes": 103561,
+			"growthBytes": 104846,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8254",
+			"reason": "Workspace settings keeps old addresses as redirects and loads each new settings page on demand. Overview and Usage share the activity charts and date ranges."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/overview_.activity.tsx?tsr-split=component",
+			"growthBytes": 96301,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8254",
 			"reason": "Workspace settings keeps old addresses as redirects and loads each new settings page on demand. Overview and Usage share the activity charts and date ranges."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/overview.tsx?tsr-split=component",
-			"growthBytes": 135170,
+			"growthBytes": 139347,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8254",
 			"reason": "Workspace settings keeps old addresses as redirects and loads each new settings page on demand. Overview and Usage share the activity charts and date ranges."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/settings/audit.tsx?tsr-split=component",
-			"growthBytes": 69805,
+			"growthBytes": 69804,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8254",
 			"reason": "Workspace settings keeps old addresses as redirects and loads each new settings page on demand. Overview and Usage share the activity charts and date ranges."
 		},
@@ -158,25 +164,25 @@
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/settings/security.tsx?tsr-split=component",
-			"growthBytes": 27103,
+			"growthBytes": 27104,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8254",
 			"reason": "Workspace settings keeps old addresses as redirects and loads each new settings page on demand. Overview and Usage share the activity charts and date ranges."
 		},
 		{
 			"load": "src/routes/-GlobalConversationPanel.tsx",
-			"growthBytes": 1500,
+			"growthBytes": 1499,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8254",
 			"reason": "Workspace settings keeps old addresses as redirects and loads each new settings page on demand. Overview and Usage share the activity charts and date ranges."
 		},
 		{
 			"load": "src/routes/example.tsx?tsr-split=component",
-			"growthBytes": 1398,
+			"growthBytes": 1412,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8254",
 			"reason": "Workspace settings keeps old addresses as redirects and loads each new settings page on demand. Overview and Usage share the activity charts and date ranges."
 		},
 		{
 			"load": "src/routes/w.$workspaceSlug.index.tsx?tsr-split=component",
-			"growthBytes": 16285,
+			"growthBytes": 17516,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8254",
 			"reason": "Workspace settings keeps old addresses as redirects and loads each new settings page on demand. Overview and Usage share the activity charts and date ranges."
 		}
