@@ -23,6 +23,13 @@ If a withdrawn figure must stay out of the public page, turn the page off before
 
 The page then stays off after the upgrade, until an instance admin turns it on.
 
-Before upgrading, correct your statement or works agreement if it says admins cannot see missing consent to read work or who opted out in Slack.
+Before the upgrade, check your statement or works agreement.
+If it says workspace admins cannot see any of the following facts, correct it:
+
+- A review reason can show that an AI choice stopped the review.
+- It can also show that consent to read the work was missing.
+- Workspace admins can see who opted out of Slack message use.
+
+The review reason does not name the person.
 
 **To go back.** Restore the database from the restore point of this window before you start the previous release.
