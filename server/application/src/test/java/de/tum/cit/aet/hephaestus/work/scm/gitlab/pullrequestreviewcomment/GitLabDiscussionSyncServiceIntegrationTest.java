@@ -526,6 +526,8 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
                 Map.of(
                         "project",
                         Map.of(
+                                "id",
+                                "gid://gitlab/Project/" + repository.getNativeId(),
                                 "mergeRequests",
                                 Map.of("nodes", List.of(node), "pageInfo", Map.of("hasNextPage", false)))),
                 List.of());
@@ -591,7 +593,11 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
                 false,
                 "userNotesCount",
                 0);
-        var listing = Map.of("issues", Map.of("nodes", List.of(node), "pageInfo", end, "count", 1));
+        var listing = Map.of(
+                "id",
+                "gid://gitlab/Project/" + parent.requireRepository().getNativeId(),
+                "issues",
+                Map.of("nodes", List.of(node), "pageInfo", end, "count", 1));
         var empty = Map.of(
                 "issue",
                 Map.of("id", "gid://gitlab/Issue/1", "notes", Map.of("nodes", List.of(), "pageInfo", end, "count", 0)));

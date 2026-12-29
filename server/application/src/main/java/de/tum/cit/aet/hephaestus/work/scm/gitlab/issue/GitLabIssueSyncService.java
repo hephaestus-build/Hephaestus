@@ -181,7 +181,7 @@ public class GitLabIssueSyncService {
                         | ConcurrencyFailureException stop) {
                     throw stop;
                 } catch (RuntimeException failure) {
-                    if (!retry) throw failure;
+                    if (!retry || Thread.currentThread().isInterrupted()) throw failure;
                     log.warn(
                             "Could not read the previous failures: projectPath={}, error={}",
                             safeProjectPath,
@@ -190,13 +190,12 @@ public class GitLabIssueSyncService {
                 }
 
                 var handleResult = responseHandler.handle(response, "issues for " + safeProjectPath, log);
-                if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.ABORT) {
+                if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.ABORT
+                        || !retries.accept(Objects.requireNonNull(response), pageRead, numbers, responseHandler)) {
                     if (retry) continue;
                     errorAborted = true;
                     break;
                 }
-                if (retry && !retries.accept(Objects.requireNonNull(response), pageRead, numbers, responseHandler))
-                    continue;
 
                 // Extract reported total count on first page for post-sync verification
                 if (!retry && page == 0) {
@@ -249,6 +248,7 @@ public class GitLabIssueSyncService {
                     } catch (ConcurrencyFailureException | SyncRunLostException conflict) {
                         throw conflict;
                     } catch (Exception e) {
+                        if (Thread.currentThread().isInterrupted()) throw e;
                         retries.failed(pageRead, issueNode);
                         totalSkipped++;
                         log.warn(
@@ -325,6 +325,8 @@ public class GitLabIssueSyncService {
         }
 
         SyncResult result;
+        if (Thread.currentThread().isInterrupted())
+            return new RecentSyncResult(SyncResult.abortedError(totalSynced), null);
         if (!admission.current(read)) return new RecentSyncResult(SyncResult.completed(0), null);
         if (errorAborted) {
             result = SyncResult.abortedError(totalSynced);

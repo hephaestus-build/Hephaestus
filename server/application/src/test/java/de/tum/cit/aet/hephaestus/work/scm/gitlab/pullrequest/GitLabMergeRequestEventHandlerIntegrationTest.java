@@ -2367,7 +2367,13 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
         List<Map<String, @Nullable Object>> nodes = List.of(node);
         assertVendorCouldReturn(GITLAB, "GetProjectMergeRequests", "project.mergeRequests.nodes", nodes);
         ClientGraphQlResponse response = GraphQlResponses.of(
-                Map.of("project", Map.of("mergeRequests", Map.of("count", 1, "pageInfo", pageInfo, "nodes", nodes))),
+                Map.of(
+                        "project",
+                        Map.of(
+                                "id",
+                                "gid://gitlab/Project/" + savedRepo.getNativeId(),
+                                "mergeRequests",
+                                Map.of("count", 1, "pageInfo", pageInfo, "nodes", nodes))),
                 errors);
         GitLabGraphQlClientProvider provider = mock(GitLabGraphQlClientProvider.class);
         when(provider.forScope(any(), any())).thenReturn(ScriptedGraphQlClient.of(request -> Mono.just(response)));

@@ -23,6 +23,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
@@ -125,6 +126,12 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
 
     @Autowired
     private GitLabReadProgress progress;
+
+    @Autowired
+    private OwnerScope owners;
+
+    @Autowired
+    private GitLabItemRetryRepository retries;
 
     @Autowired
     private RepositoryRepository repositoryRepository;
@@ -425,7 +432,10 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         progress.retryLater(a, SyncCursorKind.PULL_REQUEST, 3);
         progress.retryLater(b, SyncCursorKind.ISSUE, 3);
         assertThat(progress.waitingItems(id)).isEqualTo(4);
-        assertThat(progress.waitingItems(other.getId())).isZero();
+        transactions.executeWithoutResult(status -> {
+            owners.ofWorkspaceJob(other.getId());
+            assertThat(retries.countByWorkspaceId(id)).isZero();
+        });
         assertThat(progress.retryPage(a, SyncCursorKind.ISSUE, 1)).containsExactly(3);
         assertThat(progress.retryPage(a, SyncCursorKind.ISSUE, 1)).containsExactly(4);
         progress.resolved(a, SyncCursorKind.ISSUE, List.of(3));
@@ -574,6 +584,75 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         assertThat(jobRepository.findById(jobId).orElseThrow().getStatus()).isEqualTo(SyncJobStatus.SUCCEEDED);
     }
 
+    private SyncJob startNewProjectRead(SyncJobService jobs) {
+        var request = new SyncJobRequest(
+                workspace.getId(),
+                connection.getId(),
+                IntegrationKind.GITLAB,
+                SyncJobType.RECONCILIATION,
+                SyncJobTrigger.SYSTEM,
+                null);
+        var job = server(jobs).request(request, null).orElseThrow();
+        return jobRepository.findById(job.getId()).orElseThrow();
+    }
+
+    @Test
+    void shouldFinishANewProjectWhenThePreviousServerStoppedAfterBothItemReads() {
+        monitorRepository.delete(monitor(second));
+        var previous = new SyncJobService(jobRepository, runs, connections, requests, transactions);
+        var collaborators = mock(GitLabCollaboratorSyncService.class);
+        when(collaborators.syncCollaboratorsForRepository(anyLong(), any(), any()))
+                .thenAnswer(call -> {
+                    previous.stop();
+                    Thread.currentThread().interrupt();
+                    return SyncResult.abortedError(0);
+                })
+                .thenReturn(SyncResult.completed(1));
+        collaboratorSync = collaborators;
+        initialization = initializationWith(syncTargetProvider, discoveryConfig);
+
+        var job = startNewProjectRead(previous);
+        assertThat(job.getStatus()).isEqualTo(SyncJobStatus.PENDING);
+        var partial = monitor(first);
+        assertThat(partial.getIssuesSyncedAt()).isNotNull();
+        assertThat(partial.getPullRequestsSyncedAt()).isNotNull();
+        assertThat(partial.getRepositorySyncedAt()).isNull();
+        assertThat(runner().sourcesWait(workspace.getId(), connection.getId())).isFalse();
+
+        server(jobService).tick();
+
+        assertThat(lastJob().getId()).isEqualTo(job.getId());
+        assertSuccessfulJob();
+        assertRepositoryCompleted(first);
+        verify(collaborators, times(2)).syncCollaboratorsForRepository(anyLong(), any(), any());
+    }
+
+    @Test
+    void shouldKeepTheCursorWithoutAnErrorWhenShutdownInterruptsTheSecondPage() {
+        long id = workspace.getId();
+        var previous = new SyncJobService(jobRepository, runs, connections, requests, transactions);
+        var read = projectAdmission.capture(id, first).orElseThrow();
+        progress.checkpoint(read, SyncCursorKind.ISSUE, new RecentWindow("second", progress.databaseTime()));
+        var client = mock(GitLabGraphQlClientProvider.class);
+        when(client.getRateLimitRemaining(id)).thenReturn(100);
+        when(client.forScope(eq(id), any())).thenReturn(ScriptedGraphQlClient.of(request -> {
+            assertThat(request.variables().get("after")).isEqualTo("second");
+            previous.stop();
+            Thread.currentThread().interrupt();
+            return Mono.error(new IllegalStateException("Server stopped"));
+        }));
+        var listing = new GitLabIssueSyncService(
+                client, graphQlResponseHandler, issueWriter, mock(), gitLabProperties, projectAdmission, progress);
+        doAnswer(call -> listing.syncIssues(id, first, null, call.getArgument(3), call.getArgument(4)))
+                .when(issues)
+                .syncIssues(eq(id), eq(first), any(), any(), any());
+
+        assertThat(startNewProjectRead(previous).getStatus()).isEqualTo(SyncJobStatus.PENDING);
+        assertThat(monitor(first).getIssueRecentCursor()).isEqualTo("second");
+        assertThat(monitor(first).getRecentSyncError()).isNull();
+        verifyNoInteractions(mergeRequests);
+    }
+
     @Test
     void shouldLeaveAProjectWithoutARepositoryForTheScheduledSync() {
         var monitor = new RepositoryToMonitor();
@@ -590,6 +669,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 .anyMatch(target -> target.id() == monitorId);
         server.sourceAdded(workspaceId, connectionId, IntegrationKind.GITLAB);
 
+        assertThat(lastJob().getStatus()).isEqualTo(SyncJobStatus.SUCCEEDED_WITH_WARNINGS);
         assertThat(monitorRepository.findById(monitorId).orElseThrow().getRecentSyncError())
                 .isNotBlank();
         assertThat(recentReads.waitingRepositories(workspaceId, connectionId, IntegrationKind.GITLAB, null))

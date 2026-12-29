@@ -57,17 +57,19 @@ public class GitLabIntegrationSyncRunner implements IntegrationSyncRunner {
 
     @Override
     public boolean sourcesWait(long workspaceId, long connectionId) {
-        return !waitingProjects(workspaceId, connectionId).isEmpty();
+        return !waitingProjects(workspaceId, connectionId, false).isEmpty();
     }
 
     @Override
     public void readWaiting(WorkspaceConnectionRef ref, SyncExecutionHandle handle) {
-        scopeSync.readWaiting(ref.workspaceId(), waitingProjects(ref.workspaceId(), ref.connectionId()), handle);
+        scopeSync.readWaiting(ref.workspaceId(), waitingProjects(ref.workspaceId(), ref.connectionId(), true), handle);
     }
 
-    private Set<Long> waitingProjects(long workspaceId, long connectionId) {
+    private Set<Long> waitingProjects(long workspaceId, long connectionId, boolean includeUnfinished) {
         return recentReads.waitingRepositories(workspaceId, connectionId, kind(), null).stream()
-                .filter(target -> target.lastIssuesSyncedAt() == null || target.lastPullRequestsSyncedAt() == null)
+                .filter(target -> target.lastIssuesSyncedAt() == null
+                        || target.lastPullRequestsSyncedAt() == null
+                        || (includeUnfinished && target.lastFullSyncAt() == null))
                 .map(SyncTarget::id)
                 .collect(Collectors.toUnmodifiableSet());
     }

@@ -228,6 +228,45 @@ class GitLabIssueSyncServiceTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldKeepTheRetryWhenThePathNowNamesAnotherProject() {
+        when(progress.retryPage(any(), eq(SyncCursorKind.ISSUE), anyInt())).thenReturn(List.of(3));
+        var page = GraphQlResponses.of(
+                Map.of(
+                        "project",
+                        Map.of(
+                                "id",
+                                "gid://gitlab/Project/8",
+                                "issues",
+                                Map.of(
+                                        "nodes",
+                                        List.of(Map.of(
+                                                "id",
+                                                "gid://gitlab/Issue/8003",
+                                                "iid",
+                                                "3",
+                                                "title",
+                                                "Issue #3",
+                                                "state",
+                                                "opened",
+                                                "userNotesCount",
+                                                0)),
+                                        "count",
+                                        1,
+                                        "pageInfo",
+                                        Map.of("hasNextPage", true, "endCursor", "foreign")))),
+                List.of());
+        scriptedResponses.add(page);
+        scriptedResponses.add(page);
+
+        assertThat(service.syncIssues(SCOPE_ID, repository(), null)).isEqualTo(SyncResult.abortedError(0));
+        assertThat(scriptedResponses).isEmpty();
+        verify(issueProcessor, never()).processFromSync(any(), any());
+        verify(progress, never()).retryLater(any(), any(), anyInt());
+        verify(progress, never()).resolved(any(), any(), any());
+        verify(progress, never()).checkpoint(any(), any(), any());
+    }
+
+    @Test
     void shouldForgetOnlyNumbersProvedAbsentByAWholeAnswer() {
         Repository project = repository();
         when(progress.retryPage(any(), eq(SyncCursorKind.ISSUE), anyInt())).thenReturn(List.of(3));
@@ -414,7 +453,13 @@ class GitLabIssueSyncServiceTest extends BaseUnitTest {
                         "groupMilestone", true)));
         assertVendorCouldReturn(GITLAB, document, "project.issues.nodes", nodes);
         scriptedResponses.add(GraphQlResponses.of(
-                Map.of("project", Map.of("issues", Map.of("nodes", nodes, "pageInfo", Map.of("hasNextPage", false)))),
+                Map.of(
+                        "project",
+                        Map.of(
+                                "id",
+                                "gid://gitlab/Project/7",
+                                "issues",
+                                Map.of("nodes", nodes, "pageInfo", Map.of("hasNextPage", false)))),
                 List.of()));
         when(issueProcessor.processFromSync(any(), any())).thenReturn(new GitLabItemWrite.Stored<>(new Issue()));
 
@@ -495,6 +540,8 @@ class GitLabIssueSyncServiceTest extends BaseUnitTest {
                 Map.of(
                         "project",
                         Map.of(
+                                "id",
+                                "gid://gitlab/Project/7",
                                 "issues",
                                 Map.of(
                                         "nodes",
@@ -518,6 +565,9 @@ class GitLabIssueSyncServiceTest extends BaseUnitTest {
         pageInfo.put("hasNextPage", hasNextPage);
         pageInfo.put("endCursor", hasNextPage ? "next-page" : null);
         return GraphQlResponses.of(
-                Map.of("project", Map.of("issues", Map.of("nodes", nodes, "pageInfo", pageInfo))), List.of());
+                Map.of(
+                        "project",
+                        Map.of("id", "gid://gitlab/Project/7", "issues", Map.of("nodes", nodes, "pageInfo", pageInfo))),
+                List.of());
     }
 }

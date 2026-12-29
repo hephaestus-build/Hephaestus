@@ -33,6 +33,7 @@ public final class GitLabRetryPage {
             ProjectRead read,
             List<String> requested,
             GitLabGraphQlResponseHandler handler) {
+        if (requested.isEmpty()) return handler.isProject(response, read.nativeId());
         String path = kind == SyncCursorKind.ISSUE ? "project.issues" : "project.mergeRequests";
         if (!handler.isWholePageOf(response, read.nativeId(), path)
                 || !Boolean.FALSE.equals(

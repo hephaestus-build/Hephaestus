@@ -864,6 +864,8 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
                     Map.of(
                             "project",
                             Map.of(
+                                    "id",
+                                    "gid://gitlab/Project/7",
                                     "mergeRequests",
                                     Map.of(
                                             "nodes",
@@ -943,7 +945,14 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
         pageInfo.put("hasNextPage", hasNextPage);
         pageInfo.put("endCursor", hasNextPage ? "next-page" : null);
         return GraphQlResponses.of(
-                Map.of("project", Map.of("mergeRequests", Map.of("nodes", nodes, "pageInfo", pageInfo))), errors);
+                Map.of(
+                        "project",
+                        Map.of(
+                                "id",
+                                "gid://gitlab/Project/7",
+                                "mergeRequests",
+                                Map.of("nodes", nodes, "pageInfo", pageInfo))),
+                errors);
     }
 
     /**
@@ -955,7 +964,15 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
         pageInfo.put("hasNextPage", false);
         pageInfo.put("endCursor", null);
         Map<String, Object> body = new HashMap<>();
-        body.put("data", Map.of("project", Map.of("mergeRequests", Map.of("nodes", nodes, "pageInfo", pageInfo))));
+        body.put(
+                "data",
+                Map.of(
+                        "project",
+                        Map.of(
+                                "id",
+                                "gid://gitlab/Project/7",
+                                "mergeRequests",
+                                Map.of("nodes", nodes, "pageInfo", pageInfo))));
         if (!errors.isEmpty()) {
             body.put("errors", errors);
         }

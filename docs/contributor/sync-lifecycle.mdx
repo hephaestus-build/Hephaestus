@@ -80,7 +80,7 @@ It does this also when no pull request changed since the last sync.
 It chooses them at random, so those whose read always fails do not keep the others out. A critical rate limit stops it.
 
 After a page of issues or merge requests, a GitLab sync saves the cursor of the next page on the monitor.
-If it cannot store an item, it first saves its number in `gitlab_item_retry` and reports how many items still wait.
+If it cannot store an item, it first saves its number in `gitlab_item_retry` and reports a warning.
 The next sync retries one page per project and kind, with the oldest attempt first.
 
 A GitLab merge request sync fills in the counts of each merge request that it reads.
@@ -447,7 +447,7 @@ For each tool that the server can connect, startup requires at least one owner o
 
 ### A sync job continues after a restart
 
-A tool whose `IntegrationSyncRunner` names a `schedule()` gives the start of its jobs to `SyncRuns`. GitHub and Outline use `SyncRuns`.
+A tool whose `IntegrationSyncRunner` names a `schedule()` gives the start of its jobs to `SyncRuns`. GitHub, GitLab and Outline use `SyncRuns`.
 The jobs of the other tools start in their own schedulers and in `SyncStatusService`, and a stopped server ends them.
 
 A `PENDING` row of `sync_job` is a request. Every start only stores it: the schedule, **Sync now**, the first read of a connection, and a new or resumed source.
@@ -468,6 +468,8 @@ Each claim writes a new value to `held_by`. Only the holder of this value stores
 
 A continued Outline job skips each collection that it read completely since its first start.
 A continued GitHub job skips a repository if it saved the result of the read since the job first started. It keeps any warning from that read.
+A continued GitLab job skips the project read if it saved the full project timestamp since the job started.
+
 An open window of recent issues or pull requests keeps its cursor. The next read starts at that cursor.
 A repository added while a job runs gets its first read after that job.
 

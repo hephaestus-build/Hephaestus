@@ -203,7 +203,7 @@ public class GitLabMergeRequestSyncService {
                         | ConcurrencyFailureException stop) {
                     throw stop;
                 } catch (RuntimeException failure) {
-                    if (!retry) throw failure;
+                    if (!retry || Thread.currentThread().isInterrupted()) throw failure;
                     log.warn(
                             "Could not read the previous failures: projectPath={}, error={}",
                             safeProjectPath,
@@ -212,13 +212,12 @@ public class GitLabMergeRequestSyncService {
                 }
 
                 var handleResult = responseHandler.handle(response, "merge requests for " + safeProjectPath, log);
-                if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.ABORT) {
+                if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.ABORT
+                        || !retries.accept(Objects.requireNonNull(response), pageRead, numbers, responseHandler)) {
                     if (retry) continue;
                     errorAborted = true;
                     break;
                 }
-                if (retry && !retries.accept(Objects.requireNonNull(response), pageRead, numbers, responseHandler))
-                    continue;
 
                 if (!retry && page == 0) {
                     try {
@@ -270,6 +269,7 @@ public class GitLabMergeRequestSyncService {
                     } catch (ConcurrencyFailureException | SyncRunLostException conflict) {
                         throw conflict;
                     } catch (Exception e) {
+                        if (Thread.currentThread().isInterrupted()) throw e;
                         if (e instanceof RefusedReviewRetry.Failed) retryFailed = true;
                         else retries.failed(pageRead, mrNode);
                         if (RefusedReviewRetry.refused(e)) {
@@ -353,6 +353,8 @@ public class GitLabMergeRequestSyncService {
 
         SyncResult result;
         String resumeAt = null;
+        if (Thread.currentThread().isInterrupted())
+            return new RecentSyncResult(SyncResult.abortedError(totalSynced), null);
         if (!admission.current(read)) return new RecentSyncResult(SyncResult.completed(0), null);
         boolean unfinishedDiscussion = discussionSyncService.hasUnfinishedReadSince(scopeId, repository, runStart);
         if (errorAborted) {
