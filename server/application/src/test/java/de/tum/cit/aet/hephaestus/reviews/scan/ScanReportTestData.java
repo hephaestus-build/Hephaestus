@@ -49,6 +49,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.reviews.spi.StateBasis;
 import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.item.Item;
@@ -56,7 +57,9 @@ import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -76,6 +79,7 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 public class ScanReportTestData {
     private final ReviewIntegrationData data;
+    private final ItemIndexService index;
     private final ItemRepository items;
     private final ReviewRepository reviews;
     private final ReviewPracticeRepository assignments;
@@ -110,18 +114,14 @@ public class ScanReportTestData {
         row.setHtmlUrl("https://github.com/" + nameWithOwner);
         row.setDefaultBranch("main");
         row.setVisibility(Repository.Visibility.PUBLIC);
-        var repository = repositories.saveAndFlush(row);
-        var scenario = scenario(repository.getId());
-        confirmPublic(scenario, repository);
-        return scenario;
+        return scenario(repositories.saveAndFlush(row));
     }
 
     /**
      * The workspace's monitor of the repository, whose last sync confirmed it public now: the repository counts as public
      * on the provider ({@code PublicRepositoryVisibility}).
      */
-    private void confirmPublic(Scenario scenario, Repository repository) {
-        var workspace = scenario.owner().workspace();
+    private long confirmPublic(Workspace workspace, Repository repository) {
         // Only an active connection can give a proof.
         WorkspaceTestFixtures.connectGitHubApp(
                 connections, workspace, ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
@@ -133,9 +133,10 @@ public class ScanReportTestData {
                                 + WITH_CURRENT_ACCESS + " WHERE id=:id")
                 .param("id", monitor.getId())
                 .update();
+        return monitor.getConnectionId();
     }
 
-    private Scenario scenario(@Nullable Long repositorySource) {
+    private Scenario scenario(@Nullable Repository source) {
         var original = DefinitionTestFixtures.definition();
         var definition = new PracticeDefinition(
                 original.name(),
@@ -156,10 +157,23 @@ public class ScanReportTestData {
                 false,
                 original.guidance());
         var owner = data.scenario(definition);
+        if (source != null) {
+            long workspace = owner.workspace().getId();
+            long connectionId = confirmPublic(owner.workspace(), source);
+            var root = index.importRoot(
+                    new ItemRegistration(workspace, new ItemKind("scm.repository"), source.getId(), null, null),
+                    connectionId);
+            var child = index.upsert(
+                    new ItemRegistration(workspace, new ItemKind("scm.file"), null, root.itemId(), "src/Main.java"));
+            return new Scenario(
+                    owner,
+                    items.findByIdAndWorkspaceId(root.itemId(), workspace).orElseThrow(),
+                    items.findByIdAndWorkspaceId(child.itemId(), workspace).orElseThrow());
+        }
         var repository = new Item();
         repository.setWorkspaceId(owner.workspace().getId());
         repository.setKind(new ItemKind("scm.repository"));
-        repository.setSourceId(repositorySource == null ? owner.item().getSourceId() : repositorySource);
+        repository.setSourceId(owner.item().getSourceId());
         repository.setCreatedAt(Instant.now().minusSeconds(7200));
         items.saveAndFlush(repository);
         var file = new Item();
