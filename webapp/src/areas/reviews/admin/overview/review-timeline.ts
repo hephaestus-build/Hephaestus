@@ -2,7 +2,7 @@ import { millisecondsInDay } from "date-fns/constants";
 import type { ReviewOverview, MentoringActivity, PeriodUsage, ReviewBucket } from "@/api/types.gen";
 import { utcBucketWindow } from "@/components/patterns/metrics/time-buckets";
 
-export type Timeline = Pick<ReviewOverview, "bucket" | "from" | "to"> & {
+type Timeline = Pick<ReviewOverview, "bucket" | "from" | "to"> & {
 	buckets: { start: Date }[];
 };
 
@@ -50,20 +50,6 @@ export function runTimeline(
 	return timeline;
 }
 
-export function byDate<T extends { day: Date }>(
-	timeline: Timeline,
-	rows: T[],
-	measure: (rows: T[]) => { count: number | null; summary?: string; detail?: string },
-) {
-	return timeline.buckets.map(({ start }) => {
-		const { from, to } = utcBucketWindow(start, timeline.bucket, timeline);
-		return {
-			start: start.getTime(),
-			...measure(rows.filter(({ day }) => day >= from && day < to)),
-		};
-	});
-}
-
 export function mergeBreakdowns(rows: ReviewOverview["buckets"]) {
 	const combined: NonNullable<ReviewOverview["buckets"][number]["breakdown"]> = {};
 	for (const key of ["reviews", "results", "feedback", "workKinds"] as const) {
@@ -80,8 +66,25 @@ export function mergeBreakdowns(rows: ReviewOverview["buckets"]) {
 
 /** A conversation can precede the first review. Keep those dates at the same position in every chart. */
 export function alignReviewDates(overview: ReviewOverview, timeline?: Timeline): ReviewOverview {
-	if (!timeline || timeline.from >= overview.from || overview.buckets.length === 0) {
+	if (!timeline || timeline.from >= overview.from) {
 		return overview;
+	}
+	if (timeline.bucket === "DAY" && overview.bucket === "DAY") {
+		const rows = new Map(overview.buckets.map((row) => [row.start.getTime(), row]));
+		return {
+			...overview,
+			...timeline,
+			buckets: timeline.buckets.map(
+				({ start }) =>
+					rows.get(start.getTime()) ?? {
+						start,
+						reviews: 0,
+						results: 0,
+						feedback: 0,
+						breakdown: {},
+					},
+			),
+		};
 	}
 	const buckets = timeline.buckets.map(({ start }) => {
 		const { to } = utcBucketWindow(start, timeline.bucket, timeline);

@@ -127,6 +127,10 @@ export const OVERVIEW_ROUTES = {
 		url: "/w/acme/overview",
 		heading: "Overview",
 	},
+	"/_authenticated/w/$workspaceSlug/overview_/activity": {
+		url: "/w/acme/overview/activity",
+		heading: "Activity",
+	},
 } satisfies Partial<Record<RouteId, SweptRoute>>;
 
 export const WORKSPACE_ADMIN_ROUTES = {

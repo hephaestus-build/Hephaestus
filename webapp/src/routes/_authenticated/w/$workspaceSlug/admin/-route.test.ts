@@ -50,7 +50,8 @@ const routePaths = Object.values(newRouter().routesById)
 const adminUrls = routePaths
 	.filter(
 		(fullPath) =>
-			fullPath.startsWith("/w/$workspaceSlug/admin/") || fullPath === "/w/$workspaceSlug/overview",
+			fullPath.startsWith("/w/$workspaceSlug/admin/") ||
+			fullPath.startsWith("/w/$workspaceSlug/overview"),
 	)
 	.map((fullPath) => fullPath.replace("$workspaceSlug", "acme"));
 
