@@ -15,7 +15,6 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 class ThreadEvidenceService implements ThreadEvidence {
     private final ResultRepository results;
-    private final ProblemLineageRepository lineage;
     private final ProblemStandings standings;
 
     @Override
@@ -39,11 +38,6 @@ class ThreadEvidenceService implements ThreadEvidence {
         return results.findByWorkspaceIdAndIdIn(workspaceId, resultIds).stream()
                 .map(Result::facts)
                 .toList();
-    }
-
-    @Override
-    public boolean namesAny(long workspaceId, UUID resultId, Collection<UUID> problemIds) {
-        return lineage.namesAny(workspaceId, resultId, problemIds);
     }
 
     @Override

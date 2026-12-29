@@ -22,7 +22,7 @@ import {
 import { contextSize, packParts } from "./host/parts.ts";
 
 import { runReview } from "./host/review.ts";
-import { json } from "./lib/core/ipc.ts";
+import { json, workflowMessageSchema } from "./lib/core/ipc.ts";
 import { SOURCES, type Json } from "./lib/workflow.ts";
 
 const SOURCE = "docs.document.core";
@@ -1030,6 +1030,73 @@ void test("an agent that fails does not read its part and its reason ends only t
 	const failure = s.local.results.get("Q");
 	assert.ok(failure && "failure" in failure);
 	assert.equal(failure.failure.message, "failed part");
+});
+
+void test("workflows can ask for catalog sources only", () => {
+	const message = { kind: "request", id: 1 };
+	const paths = (sources: string[]) =>
+		workflowMessageSchema.safeParse({ ...message, request: { op: "paths", sources } });
+	assert.ok(paths([...SOURCES]).success);
+	assert.equal(paths(["docs.document.unknown"]).success, false);
+});
+
+void test("the repository record is separate from the files in the checkout", async (t) => {
+	const source = "scm.repository.tree";
+	const text = JSON.stringify({ repositoryId: "8", providerId: "15", commitId: "a".repeat(40) });
+	const capture = await openCapture(
+		await folder(t, [
+			{ source, path: "context/item.json", text },
+			{ source, path: "item.json", stagedPath: "repos/reviewed/item.json", text: "checked in" },
+		]),
+	);
+	const scope = capture.scope([source], "scm.repository", {}, contextSize(14_000).part, {});
+	const { primary } = await scope.initial();
+	assert.deepEqual(primary, { path: "context/item.json", text });
+	assert.equal(await scope.file("context/item.json"), null);
+	const checkedIn = await scope.file("item.json");
+	assert.equal(checkedIn?.lines[0]?.text, "checked in");
+});
+
+void test("a chapter and a document use the same record reader and quote the same line", async (t) => {
+	const workflow = workflowCode(
+		'const document = work.as("docs.document");',
+		"const lines = await document.body();",
+		'return { outcome: "MET", reason: document.record.title, evidence: [lines[1].evidence] };',
+	);
+	for (const title of ["Methods", "Release checklist"]) {
+		const record = JSON.stringify({
+			id: "8",
+			sourceId: "17",
+			title,
+			collection: null,
+			collectionSlug: null,
+			slug: null,
+			createdBy: null,
+			createdByAccountId: null,
+			updatedBy: null,
+			updatedByAccountId: null,
+			archived: false,
+		});
+		const scenario = await setup(t, workflow, captured, undefined, [
+			{ source: "scm.issue.core", path: "context/document.json", text: "{}" },
+			{ source: SOURCE, path: "inputs/context/document.json", text: record },
+			{ source: SOURCE, path: CAPTURED_PATH, text: captured },
+		]);
+		const verify = scenario.local.server.evidence;
+		scenario.local.server.evidence = async (call, values) => {
+			assert.equal(values[0]?.line, 2);
+			return verify(call, values);
+		};
+		await scenario.run(never);
+		const saved = scenario.local.results.get("P");
+		assert.ok(saved && "results" in saved, JSON.stringify(saved));
+		const result = saved.results[0];
+		assert.ok(result?.outcome === "MET");
+		assert.equal(result.reason, title);
+		assert.equal(result.evidence?.[0]?.path, CAPTURED_PATH);
+		assert.equal(result.evidence[0].line, 2);
+		assert.equal(result.evidence[0].quote, "Run the verified check.");
+	}
 });
 
 void test("typed messages map account ids before logins and never display names", async (t) => {

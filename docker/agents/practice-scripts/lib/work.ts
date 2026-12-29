@@ -3,16 +3,9 @@ import { findNodeAtLocation, parseTree } from "jsonc-parser";
 import { z } from "zod";
 
 import { readBoard, type Board } from "../kits/board/index.ts";
-import { boardRecordSchema } from "../kits/board/records.ts";
-import { threadRecordSchema } from "../kits/chat/records.ts";
-import { documentRecordSchema } from "../kits/docs/records.ts";
+import { records } from "../kits/contract.gen.ts";
 import { readCapturedCommits } from "../kits/scm/change.ts";
 import { parseDiff } from "../kits/scm/diff-parser.ts";
-import {
-	fileRecordSchema,
-	issueRecordSchema,
-	pullRequestRecordSchema,
-} from "../kits/scm/records.ts";
 import {
 	readGeneralComments,
 	readLinkedWorkItemCapture,
@@ -24,6 +17,8 @@ import type { DiffFile } from "../kits/scm/types.ts";
 import type { RecordReader } from "./core/record.ts";
 import type { Evidence } from "./result.ts";
 import type { Json, Part, Source, Work } from "./workflow.ts";
+
+type RecordFields<K extends keyof typeof records> = keyof z.output<(typeof records)[K]["schema"]>;
 
 export interface CapturedRecord {
 	path: string;
@@ -48,18 +43,8 @@ export interface WorkMatch extends WorkLine {
 	path: string;
 }
 
-const recordFiles = {
-	"scm.pull_request": "metadata.json",
-	"scm.pull_request_review": "metadata.json",
-	"scm.issue": "metadata.json",
-	"scm.file": "file.json",
-	"docs.document": "document.json",
-	"chat.thread": "conversation_thread.json",
-	"design.board": "board.json",
-} as const;
-
 export function primaryRecord(kind: string) {
-	return Object.entries(recordFiles).find(([name]) => name === kind)?.[1];
+	return Object.entries(records).find(([name]) => name === kind)?.[1];
 }
 
 export interface ChangePath {
@@ -235,14 +220,14 @@ function viewOf(port: WorkPort, people: Readonly<Record<string, string>>) {
 	})();
 	const pr = {
 		get record() {
-			const value = record(pullRequestRecordSchema, "author", "author_id");
+			const value = record(records["scm.pull_request"].schema, "author", "author_id");
 			return {
 				...value,
 				state: value.is_merged ? ("MERGED" as const) : value.state,
 				mergedAt: value.merged_at,
 			};
 		},
-		evidence: (field: keyof z.output<typeof pullRequestRecordSchema>) => {
+		evidence: (field: RecordFields<"scm.pull_request">) => {
 			const captured = primary();
 			port.mark(captured.path);
 			return quote(captured, undefined, [field]);
@@ -398,9 +383,9 @@ function viewOf(port: WorkPort, people: Readonly<Record<string, string>>) {
 	};
 	const issue = {
 		get record() {
-			return record(issueRecordSchema, "author", "author_id");
+			return record(records["scm.issue"].schema, "author", "author_id");
 		},
-		evidence: (field: keyof z.output<typeof issueRecordSchema>) => {
+		evidence: (field: RecordFields<"scm.issue">) => {
 			const captured = primary();
 			port.mark(captured.path);
 			return quote(captured, undefined, [field]);
@@ -408,14 +393,14 @@ function viewOf(port: WorkPort, people: Readonly<Record<string, string>>) {
 	};
 	const scan = {
 		get record() {
-			return record(fileRecordSchema);
+			return record(records["scm.file"].schema);
 		},
 		file,
 		grep,
 	};
 	const doc = {
 		get record() {
-			return record(documentRecordSchema, undefined, "createdByAccountId");
+			return record(records["docs.document"].schema, undefined, "createdByAccountId");
 		},
 		body: async () =>
 			read(async (reader, captured) => {
@@ -427,7 +412,7 @@ function viewOf(port: WorkPort, people: Readonly<Record<string, string>>) {
 	const chat = {
 		get record() {
 			const captured = primary();
-			const value = record(threadRecordSchema);
+			const value = record(records["chat.thread"].schema);
 			return {
 				...value,
 				messages: value.messages.map((item, index) => {
@@ -455,7 +440,7 @@ function viewOf(port: WorkPort, people: Readonly<Record<string, string>>) {
 	};
 	const board = {
 		get record() {
-			return record(boardRecordSchema);
+			return record(records["design.board"].schema);
 		},
 		elements: async () => boardField("elements"),
 		tree: async () => boardField("tree"),
@@ -520,10 +505,17 @@ function viewOf(port: WorkPort, people: Readonly<Record<string, string>>) {
 		"scm.pull_request_review": pr,
 		"scm.issue": issue,
 		"scm.file": scan,
+		"scm.repository": {
+			get record() {
+				return record(records["scm.repository"].schema);
+			},
+			file,
+			grep,
+		},
 		"docs.document": doc,
 		"chat.thread": chat,
 		"design.board": board,
-	};
+	} satisfies Record<keyof typeof records, object>;
 }
 
 export type WorkViews = ReturnType<typeof viewOf>;

@@ -23,7 +23,6 @@ import de.tum.cit.aet.hephaestus.reviews.handler.spi.JobPreparationException;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.PreparedJobInputs;
 import de.tum.cit.aet.hephaestus.reviews.practice.PracticePiAdapter;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
-import de.tum.cit.aet.hephaestus.work.evidence.capture.EvidenceDirectory;
 import de.tum.cit.aet.hephaestus.work.spi.CheckoutUnverifiedException;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityBoundary;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityRefusedException;
@@ -221,7 +220,7 @@ public class ReviewAttemptPreparation {
             SandboxSpec sandboxSpec = buildSandboxSpec(
                     jobId,
                     preparedInputs.filesOnDisk(),
-                    preparedInputs.directories(),
+                    preparedInputs.directoryPaths(),
                     agentSpec,
                     model,
                     workDeadline,
@@ -232,6 +231,7 @@ public class ReviewAttemptPreparation {
                         owned(jobId, fence),
                         fence,
                         preparedInputs,
+                        sandboxSpec.inputDirectories(),
                         new AttemptProvenance.Program(
                                 sandboxSpec.inputFiles(),
                                 agentSpec.promptDigest(),
@@ -327,7 +327,7 @@ public class ReviewAttemptPreparation {
     private SandboxSpec buildSandboxSpec(
             UUID jobId,
             Map<String, Path> handlerFilesOnDisk,
-            List<EvidenceDirectory> handlerDirectories,
+            Map<String, Path> handlerDirectories,
             PracticeSandboxSpec agentSpec,
             @Nullable FrozenRunModel model,
             Instant workDeadline,

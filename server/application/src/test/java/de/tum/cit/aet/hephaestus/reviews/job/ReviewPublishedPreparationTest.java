@@ -329,7 +329,7 @@ class ReviewPublishedPreparationTest extends BaseUnitTest {
                         .isEqualTo("Original repository\n");
                 SandboxSpec spec = Objects.requireNonNull(next.spec());
                 assertThat(ProvenanceDigest.inputsDigestHex(
-                                spec.inputFiles(), restored.filesOnDisk(), restored.directories(), job.getId()))
+                                spec.inputFiles(), restored.filesOnDisk(), spec.inputDirectories(), job.getId()))
                         .as("physical Git metadata differs while the portable snapshot is unchanged")
                         .isNotEqualTo(published.path("inputsDigest").asString());
                 assertThat(job.getCapture()).isEqualTo(published);

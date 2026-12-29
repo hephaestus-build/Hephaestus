@@ -1030,7 +1030,7 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
                                 server.files.archiveDirectory(job, false),
                                 Map.of(),
                                 captured.filesOnDisk(),
-                                captured.directories());
+                                captured.directoryPaths());
                 archive = input.path();
                 assertThat(archive).startsWith(server.folder(job));
                 var session = sessions.register(job.getId(), input);
