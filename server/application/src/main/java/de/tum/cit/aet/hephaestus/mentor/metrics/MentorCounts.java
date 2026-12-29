@@ -1,16 +1,20 @@
 package de.tum.cit.aet.hephaestus.mentor.metrics;
 
 import de.tum.cit.aet.hephaestus.mentor.runtime.ReplyShape;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.EnumMap;
 import java.util.Map;
 import java.util.Objects;
+import org.springframework.stereotype.Component;
 
 /**
  * The Mentor's counters. It binds every {@link MentorCount} and every part and rule of a
  * {@link ReplyShape} when it is built, so each series reads 0 from start.
  */
+@Component
+@ConditionalOnServerRole
 public final class MentorCounts {
     private final Map<MentorCount, Counter> counters = new EnumMap<>(MentorCount.class);
     private final Map<ReplyShape.Part, Map<ReplyShape.Rule, Counter>> replyShapes =

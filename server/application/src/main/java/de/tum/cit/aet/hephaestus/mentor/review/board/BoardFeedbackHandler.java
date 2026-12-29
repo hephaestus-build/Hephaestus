@@ -20,7 +20,6 @@ import de.tum.cit.aet.hephaestus.mentor.spi.BoardReviewPrompt;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
-import io.micrometer.core.instrument.MeterRegistry;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -79,13 +78,13 @@ public class BoardFeedbackHandler implements BoardReviewWork {
             ReviewModelCalls calls,
             ObjectMapper mapper,
             Clock clock,
-            MeterRegistry meters) {
+            MentorCounts counts) {
         this.attempts = attempts;
         this.reads = reads;
         this.calls = calls;
         this.mapper = mapper;
         this.clock = clock;
-        this.counts = new MentorCounts(meters);
+        this.counts = counts;
         this.refusals = new ReviewCallRefusals(counts);
     }
 

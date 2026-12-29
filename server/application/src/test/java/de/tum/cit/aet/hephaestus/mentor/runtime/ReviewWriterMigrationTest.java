@@ -21,6 +21,7 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 @Tag("database")
 class ReviewWriterMigrationTest {
     private static final String CHANGELOG = "-refactor-mentor-team-review-runner.xml";
+    private static final String INBOX_CHANGELOG = "-refactor-one-inbox-for-questions.xml";
 
     @Test
     void shouldWaitForUnfinishedReviewsAndKeepTheirHistoryWhenTheyFinish() throws Exception {
@@ -84,7 +85,7 @@ class ReviewWriterMigrationTest {
             openRequest(jdbc, opened.review());
         }
 
-        assertThatThrownBy(() -> upgrade(database))
+        assertThatThrownBy(() -> PracticeMigrationFixture.upgradeBefore(database, "prod", INBOX_CHANGELOG))
                 .hasStackTraceContaining("2 reviews, 4 jobs, 2 events, 2 requests, 2 attempts, 2 open records");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM work_place_handoff", Integer.class))
                 .isEqualTo(3);
@@ -109,7 +110,7 @@ class ReviewWriterMigrationTest {
                 "UPDATE mentor_request SET state = 'FAILED', settled_at = now(), end_reason = 'PROVIDER_REFUSED', work_outcome = 'NOT_RUN'");
         jdbc.update("UPDATE review_feedback SET state = 'SILENT', reason = 'NO_FEEDBACK' WHERE state = 'OPEN'");
 
-        upgrade(database);
+        PracticeMigrationFixture.upgradeBefore(database, "prod", INBOX_CHANGELOG);
 
         assertThat(jdbc.queryForList("""
                 SELECT state FROM person_data_request
@@ -135,12 +136,19 @@ class ReviewWriterMigrationTest {
                 JOIN mentor_attempt a ON a.request_id = m.id
                 WHERE m.state = 'FAILED' AND a.state = 'ENDED'
                 """, String.class)).containsExactlyInAnyOrder("MENTOR", "WORK_PLACE");
+        assertCancelledByEngineChange(jdbc, withoutJob, ordinary.review());
+
+        applyInboxMigration(database);
+
+        assertCancelledByEngineChange(jdbc, withoutJob, ordinary.review());
+    }
+
+    private static void assertCancelledByEngineChange(JdbcTemplate jdbc, UUID withoutJob, UUID ordinary) {
         assertThat(jdbc.queryForList(
                         "SELECT status || '/' || stop_reason FROM review WHERE id IN (?, ?)",
                         String.class,
                         withoutJob,
-                        ordinary.review()))
-                .as("the reviews that this upgrade leaves open end with the review engine")
+                        ordinary))
                 .containsExactly("CANCELLED/ENGINE_CHANGED", "CANCELLED/ENGINE_CHANGED");
     }
 
@@ -165,7 +173,7 @@ class ReviewWriterMigrationTest {
                 """, request);
     }
 
-    private static void upgrade(PostgreSQLTestContainer.TestDatabase database) throws Exception {
+    private static void applyInboxMigration(PostgreSQLTestContainer.TestDatabase database) throws Exception {
         try (var connection =
                         DriverManager.getConnection(database.jdbcUrl(), database.username(), database.password());
                 var liquibase = new Liquibase(
@@ -173,7 +181,7 @@ class ReviewWriterMigrationTest {
                         new ClassLoaderResourceAccessor(),
                         DatabaseFactory.getInstance()
                                 .findCorrectDatabaseImplementation(new JdbcConnection(connection)))) {
-            PracticeMigrationFixture.upgradeOnly(liquibase, "prod", CHANGELOG);
+            PracticeMigrationFixture.upgradeOnly(liquibase, "prod", INBOX_CHANGELOG);
         }
     }
 }
