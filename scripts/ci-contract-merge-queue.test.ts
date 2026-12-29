@@ -3655,7 +3655,7 @@ void test("a merge group stacked behind another detects changes from where the g
 	);
 	assert.match(
 		await readFile(".github/workflows/ci-quality-gates.yml", "utf8"),
-		/BUNDLE_BASE: \$\{\{ inputs\.merge_group_base \}\}/u,
+		/BUNDLE_BASE: \$\{\{ inputs\.merge_group_base \|\| steps\.pr_base\.outputs\.sha \}\}/u,
 	);
 });
 
