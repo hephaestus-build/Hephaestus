@@ -257,7 +257,8 @@ The sweep's summary counts these repositories, because a nightly warning for a s
 list, and a budget-exhausted pass tombstones nothing.
 
 The GitHub syncs of labels, milestones, teams, organization members and issue types also remove what a list omits.
-They check on every page the ID of the repository, organization or team that holds the list (`GitHubListedPage`).
+For labels and milestones, `GitHubReads` checks the repository ID on each page.
+For teams, organization members and issue types, `GitHubListedPage` checks the organization or team ID.
 The first page of the members is different: it also names the organization that they belong to.
 A page with another ID, or without `pageInfo.hasNextPage`, ends the list as incomplete.
 An incomplete list removes nothing.
