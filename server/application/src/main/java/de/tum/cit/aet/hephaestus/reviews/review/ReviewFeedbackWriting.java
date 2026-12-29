@@ -5,6 +5,9 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackWriting;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
@@ -58,6 +61,13 @@ public class ReviewFeedbackWriting {
         this.clock = clock;
     }
 
+    public static boolean isOpen(Review review) {
+        return review.getFeedbackWriting() == null
+                && review.getKind() == ReviewKind.ITEM
+                && review.getOrigin() != ReviewOrigin.BACKFILL
+                && !new ItemKind(review.getItemKind()).isCapturedWork();
+    }
+
     public void record(Review review, FeedbackWriting outcome, boolean workAnswered) {
         record(
                 review,
@@ -73,7 +83,7 @@ public class ReviewFeedbackWriting {
             boolean workAnswered,
             boolean workFailed,
             @Nullable Failure reason) {
-        if (review.getFeedbackWriting() != null) return;
+        if (!isOpen(review)) return;
         if (workAnswered && review.getWorkFeedbackAt() == null) review.setWorkFeedbackAt(clock.instant());
         review.setFeedbackWriting(outcome);
         if (workFailed) {
@@ -93,7 +103,7 @@ public class ReviewFeedbackWriting {
 
     /** Ends feedback when the review can keep its observations but its frozen model cannot write. */
     public void modelUnavailable(Review review) {
-        if (review.getFeedbackWriting() != null) return;
+        if (!isOpen(review)) return;
         var checks = (ObjectNode) review.getChecks().deepCopy();
         checks.put(MODEL_UNAVAILABLE, true);
         review.setChecks(checks);

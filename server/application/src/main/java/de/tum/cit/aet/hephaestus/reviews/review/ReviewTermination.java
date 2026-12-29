@@ -7,11 +7,9 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCancellationRequested;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompletion;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.time.Clock;
 import java.util.HashSet;
 import java.util.List;
@@ -79,10 +77,7 @@ public class ReviewTermination {
             reason = ReviewStopReason.EXECUTION_INCOMPLETE;
         if ((status == ReviewStatus.COMPLETE || status == ReviewStatus.PARTIAL)
                 && completion.completedAndSealed()
-                && review.getFeedbackWriting() == null
-                && review.getKind() == ReviewKind.ITEM
-                && review.getOrigin() != ReviewOrigin.BACKFILL
-                && !new ItemKind(review.getItemKind()).isCapturedWork()
+                && ReviewFeedbackWriting.isOpen(review)
                 && memberships.existsByWorkspaceIdAndReviewIdAndStateIn(
                         workspaceId, reviewId, List.of(ReviewItemState.JUDGED))) {
             if (completion.reason() == ReviewStopReason.AUTHORITY_CHANGED

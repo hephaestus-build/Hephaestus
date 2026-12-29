@@ -18,9 +18,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.AfterReview;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackWriting;
 import de.tum.cit.aet.hephaestus.reviews.spi.Results;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -67,7 +64,7 @@ public class WorkflowFeedback implements AfterReview {
     public boolean wantsHandoff(Attempt attempt) {
         var job = own(attempt, () -> {});
         var review = review(job);
-        if (!open(review)) return false;
+        if (!ReviewFeedbackWriting.isOpen(review)) return false;
         if (!readers.read(job, false).isEmpty()) return true;
         writing.record(review, FeedbackWriting.NOTHING_TO_SAY, false);
         return false;
@@ -85,7 +82,7 @@ public class WorkflowFeedback implements AfterReview {
     public List<Reader> readers(Attempt attempt, Runnable requireAuthority) {
         var job = own(attempt, requireAuthority);
         var review = review(job);
-        if (!open(review)) return List.of();
+        if (!ReviewFeedbackWriting.isOpen(review)) return List.of();
         var entries = readers.read(job, true);
         var capture = job.getCapture() instanceof ObjectNode stored ? stored.deepCopy() : json.createObjectNode();
         var planned = capture.putObject("feedbackReaders");
@@ -149,7 +146,7 @@ public class WorkflowFeedback implements AfterReview {
     public void check(Attempt attempt, UUID reader, JsonNode answer, Runnable requireAuthority) {
         var job = own(attempt, requireAuthority);
         var plan = planned(job, reader);
-        if (!open(review(job)) || plan.isMissingNode()) throw unknownReader();
+        if (!ReviewFeedbackWriting.isOpen(review(job)) || plan.isMissingNode()) throw unknownReader();
         var entry = readers.read(job, false).stream()
                 .filter(next -> next.reader().id().equals(reader))
                 .findFirst()
@@ -171,7 +168,7 @@ public class WorkflowFeedback implements AfterReview {
             Runnable requireAuthority) {
         var job = own(attempt, requireAuthority);
         var review = review(job);
-        if (!open(review)) return;
+        if (!ReviewFeedbackWriting.isOpen(review)) return;
         var submitted = submission.get();
         var capture = job.getCapture() instanceof ObjectNode kept ? kept.deepCopy() : json.createObjectNode();
         var planned = capture.path("feedbackReaders");
@@ -283,13 +280,6 @@ public class WorkflowFeedback implements AfterReview {
     private Review review(ReviewJob job) {
         return reviews.findByIdAndWorkspaceId(job.getReviewId(), job.getWorkspaceId())
                 .orElseThrow();
-    }
-
-    private static boolean open(Review review) {
-        return review.getKind() == ReviewKind.ITEM
-                && review.getOrigin() != ReviewOrigin.BACKFILL
-                && !new ItemKind(review.getItemKind()).isCapturedWork()
-                && review.getFeedbackWriting() == null;
     }
 
     private static JsonNode planned(ReviewJob job, UUID reader) {

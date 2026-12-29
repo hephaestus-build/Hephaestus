@@ -316,8 +316,15 @@ class WorkflowFeedbackTest extends BaseUnitTest {
     }
 
     private static ObjectNode pageAnswer(UUID id) {
-        return JSON.valueToTree(new AfterReview.PageCards(List.of(new AfterReview.Card(
-                "clear-names", "Name the outcome", "Both changes hide the retry outcome.", null, List.of(id)))));
+        var answer = JSON.createObjectNode();
+        answer.putArray("cards")
+                .addObject()
+                .put("practice", "clear-names")
+                .put("title", "Name the outcome")
+                .put("text", "Both changes hide the retry outcome.")
+                .putArray("results")
+                .add(id.toString());
+        return answer;
     }
 
     private WorkflowFeedbackReaders.Entry workReader(long person, UUID id) {
