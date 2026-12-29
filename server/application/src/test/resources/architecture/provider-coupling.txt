@@ -88,8 +88,6 @@ de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java GITHUB | Na
 de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java GITLAB | Names the provider type of GitLab sign-ins, which no longer names its kind.
 de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java OUTLINE | Names the provider type of Outline links, which no longer names its kind.
 de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java SLACK | Names the provider type of Slack sign-ins, which no longer names its kind.
-de/tum/cit/aet/hephaestus/mentor/adapter/LocalMentorAuthorization.java SLACK
-de/tum/cit/aet/hephaestus/mentor/runtime/MentorRequest.java SLACK
 de/tum/cit/aet/hephaestus/mentor/spi/Transport.java SLACK
 de/tum/cit/aet/hephaestus/delivery/notification/WorkspaceAlertEmailListener.java FIGMA | Name the provider in the existing exhaustive alert labels.
 de/tum/cit/aet/hephaestus/delivery/notification/WorkspaceAlertEmailListener.java GITHUB
