@@ -8,7 +8,7 @@ import { z } from "zod";
 import { LEFT_OUT_MESSAGE } from "../../lib/core/left-out.ts";
 import { captureFailure, type RecordReader } from "../../lib/core/record.ts";
 import type { SubIssueSource } from "./issue-classification.ts";
-import { pullRequestChecksRecordSchema } from "./records.ts";
+import { issueRecordSchema, pullRequestChecksRecordSchema } from "./records.ts";
 
 export interface LinkedWorkItem {
 	number: number;
@@ -107,7 +107,7 @@ const linkedWorkItemSchema = z.object({
 	closedAt: z.string().optional(),
 	subIssuesTotal: z.int().nonnegative().optional(),
 	subIssuesCompleted: z.int().nonnegative().optional(),
-	subIssuesSource: z.enum(["provider", "children"]).optional(),
+	subIssuesSource: issueRecordSchema.shape.sub_issues_source,
 });
 const linkedWorkItemCaptureSchema = z.object({
 	workItems: z.array(linkedWorkItemSchema),
@@ -370,36 +370,4 @@ export async function readReviewThreads(evidence: RecordReader): Promise<{
 export async function readPullRequestChecks(evidence: RecordReader) {
 	const record = await readReviewRecord(evidence, "checks.json", pullRequestChecksRecordSchema);
 	return record?.data ?? null;
-}
-
-interface CheckableItem {
-	line: number;
-	text: string;
-	checked: boolean;
-}
-
-/** The task-list items (`- [ ]`, `* [x]`, `1. [ ]`) of a body, by line number. */
-export function checkableItems(body: string): CheckableItem[] {
-	const items: CheckableItem[] = [];
-	for (const [index, line] of body.split(/\r?\n/u).entries()) {
-		const match = /^\s*(?:[-*+]|\d+[.)])\s+\[(?<mark>[ xX])\]\s*(?<text>.*)$/u.exec(line);
-		if (match?.groups) {
-			items.push({
-				line: index + 1,
-				text: match.groups.text ?? "",
-				checked: match.groups.mark !== " ",
-			});
-		}
-	}
-	return items;
-}
-
-/** Whether instant `a` is strictly after instant `b`; false when either is missing. */
-export function later(a: string | undefined, b: string | undefined): boolean {
-	return a !== undefined && b !== undefined && Date.parse(a) > Date.parse(b);
-}
-
-// Missing or invalid timestamps cannot establish event order.
-export function dated(time: string | undefined): boolean {
-	return !Number.isNaN(Date.parse(time ?? ""));
 }
