@@ -1575,7 +1575,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     void shouldRefuseTheMeasuringSandboxTokenAfterItHandsOnToTheFeedbackSandbox() {
-        var work = work(IdentityProviderType.GITHUB);
+        var work = work(ensureGitHubProvider(), true);
         var practice = practice(work.workspace(), Reads.THE_WORK);
         sandbox.prepare(() -> {});
         sandbox.checkHandoff();

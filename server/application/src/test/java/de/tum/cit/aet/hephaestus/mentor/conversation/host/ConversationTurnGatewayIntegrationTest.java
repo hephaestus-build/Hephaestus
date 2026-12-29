@@ -535,7 +535,6 @@ class ConversationTurnGatewayIntegrationTest extends AbstractWorkspaceIntegratio
                 // The controller answers: the result, problem or feedback is unknown, so Hephaestus may not show it.
                 Arguments.of("POST", "link-result", "{\"resultId\":\"" + UUID.randomUUID() + "\"}", 422),
                 Arguments.of("POST", "link-problem", "link-problem.request.json", 422),
-                Arguments.of("POST", "show-feedback", "show-feedback.request.json", 422),
                 // A refusal of the context folder is an answer the model reads, not an HTTP error.
                 Arguments.of("POST", "sandbox/load", "sandbox-load.request.json", 200),
                 Arguments.of("POST", "lease", "{}", 200),

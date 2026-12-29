@@ -61,7 +61,8 @@ class AgentRunSamplerIntegrationTest extends BaseIntegrationTest {
         // Held runs: not due, whatever their available_at says.
         AgentRunRef budget = enqueue(AgentRunKind.REVIEW, AgentRunBand.BATCH, "review:budget");
         hold(budget, AgentRunHold.BUDGET);
-        AgentRunRef room = enqueue(AgentRunKind.DRAFT_REPORT, AgentRunBand.BACKGROUND, "review:room");
+        AgentRunRef room = Objects.requireNonNull(
+                transactions.execute(status -> runs.enqueueReportDraft("report:room", Duration.ofHours(1))));
         hold(room, AgentRunHold.SANDBOX_ROOM);
         // A turn that waits 30 seconds, and a turn that a sandbox holds.
         dueSince(enqueue(AgentRunKind.TURN, AgentRunBand.INTERACTIVE, "conversation:waits"), "30 seconds");

@@ -65,9 +65,10 @@ public class WorkflowFeedback implements AfterReview {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean wantsHandoff(Attempt attempt) {
-        var job = own(attempt, () -> {});
+        var job = held(attempt);
         var review = review(job);
         if (!ReviewFeedbackWriting.isOpen(review)) return false;
+        owners.ofWorkspaceJob(attempt.workspaceId());
         if (!readers.read(job, false).isEmpty()) return true;
         writing.record(review, FeedbackWriting.NOTHING_TO_SAY, false);
         return false;
@@ -274,11 +275,15 @@ public class WorkflowFeedback implements AfterReview {
 
     private ReviewJob own(Attempt attempt, Runnable requireAuthority) {
         owners.ofWorkspaceJob(attempt.workspaceId());
-        receipts.holdCopyAdmission();
-        var job = admission.ownedJob(
-                new AdmissionIdentity(attempt.jobId(), attempt.workspaceId(), attempt.attempt(), attempt.runId()));
+        var job = held(attempt);
         requireAuthority.run();
         return job;
+    }
+
+    private ReviewJob held(Attempt attempt) {
+        receipts.holdCopyAdmission();
+        return admission.ownedJob(
+                new AdmissionIdentity(attempt.jobId(), attempt.workspaceId(), attempt.attempt(), attempt.runId()));
     }
 
     private Review review(ReviewJob job) {

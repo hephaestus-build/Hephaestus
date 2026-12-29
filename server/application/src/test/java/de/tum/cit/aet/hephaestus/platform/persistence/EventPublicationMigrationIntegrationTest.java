@@ -58,6 +58,10 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
     /** The last names of listeners that a later release removed. Their moves stay in the fixtures, their handlers do not. */
     private static final Set<String> REMOVED = Set.of(
             READBACK_LISTENER.listener(),
+            Identity.of(
+                            "mentor.conversation.turn.ConversationTurnCompletion.settle",
+                            "mentor.conversation.turn.ConversationReceiptsDue")
+                    .listener(),
             "de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabConnectionStateListener.onDeactivated("
                     + "de.tum.cit.aet.hephaestus.connections.api" + ".ConnectionLifecycleEvent$Deactivated)",
             "de.tum.cit.aet.hephaestus.work.activity" + ".ActivityFactDelivery.on("

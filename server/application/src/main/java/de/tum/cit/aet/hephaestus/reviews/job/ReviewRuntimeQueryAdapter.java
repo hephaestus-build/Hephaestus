@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRuntimeRepository.JobRow;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewRuntimeRepository.RunOfJob;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
@@ -144,14 +145,48 @@ public class ReviewRuntimeQueryAdapter implements ReviewRuntimeQuery {
                 .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, entry -> summarizeUsage(entry.getValue())));
     }
 
+    /**
+     * Each review's attempts with their model calls, and its last claim even when it has no call. The
+     * claims are read before the ledger: a call that commits between the two reads is then counted, and no attempt is
+     * missing or listed twice. When a newer claim starts in between, the older one can stay as an attempt without calls.
+     */
     private Map<UUID, List<ReviewUsageAttempt>> attempts(long workspaceId, Set<UUID> reviewIds) {
+        var claims = currentClaims(workspaceId, reviewIds);
+        var called = modelUsage.reviewUsage(workspaceId, reviewIds);
+        var calledClaims = called.stream()
+                .map(usage -> new ClaimedAttempt(usage.reviewId(), usage.sourceId(), usage.sourceAttempt()))
+                .collect(Collectors.toSet());
         Map<UUID, List<ReviewUsageAttempt>> attempts = new HashMap<>();
-        for (var usage : modelUsage.reviewUsage(workspaceId, reviewIds))
+        for (var usage : called)
             attempts.computeIfAbsent(usage.reviewId(), ignored -> new ArrayList<>())
                     .add(attempt(usage));
+        for (var claim : claims) {
+            if (calledClaims.contains(claim)) continue;
+            attempts.computeIfAbsent(claim.reviewId(), ignored -> new ArrayList<>())
+                    .add(withoutCalls(claim));
+        }
         attempts.values().forEach(list -> list.sort(BY_JOB_AND_ATTEMPT));
         return attempts;
     }
+
+    /**
+     * The last claim of each review's current run, whether or not it called a model. Its attempt is numbered
+     * as the ledger numbers a job's attempts.
+     */
+    private List<ClaimedAttempt> currentClaims(long workspaceId, Set<UUID> reviewIds) {
+        var jobRuns = runtime.currentRuns(workspaceId, reviewIds.toArray(UUID[]::new));
+        var facts =
+                runs.facts(workspaceId, jobRuns.stream().map(RunOfJob::runId).toList());
+        return jobRuns.stream()
+                .flatMap(job -> Optional.ofNullable(facts.get(job.runId())).stream()
+                        .filter(run ->
+                                run.kind() == AgentRunKind.REVIEW && run.startedAt() != null && run.leaseEpoch() > 0)
+                        .map(run -> new ClaimedAttempt(
+                                job.reviewId(), job.jobId(), ReviewRunKind.attempt(run.leaseEpoch()))))
+                .toList();
+    }
+
+    private record ClaimedAttempt(UUID reviewId, UUID jobId, int attempt) {}
 
     private static ReviewUsageAttempt attempt(ReviewCallUsage usage) {
         return new ReviewUsageAttempt(
@@ -166,6 +201,11 @@ public class ReviewRuntimeQueryAdapter implements ReviewRuntimeQuery {
                 usage.costUsd(),
                 usage.pricingState(),
                 usage.includesUpperBound());
+    }
+
+    private static ReviewUsageAttempt withoutCalls(ClaimedAttempt claim) {
+        return new ReviewUsageAttempt(
+                claim.jobId(), claim.attempt(), 0, 0, 0, 0, 0, 0, NO_COST, UsagePricingState.NO_CHARGE, false);
     }
 
     private static ReviewUsageSnapshot summarizeUsage(List<ReviewUsageAttempt> attempts) {

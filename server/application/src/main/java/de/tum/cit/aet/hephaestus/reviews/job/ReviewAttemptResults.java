@@ -324,7 +324,8 @@ public class ReviewAttemptResults {
                     failure.getClass().getSimpleName());
             return false;
         }
-        return endUnmeasured(job.getId(), fence);
+        return ResultAdmissionService.isAdmitted(preparation.owned(job.getId(), fence))
+                && endUnmeasured(job.getId(), fence);
     }
 
     /**

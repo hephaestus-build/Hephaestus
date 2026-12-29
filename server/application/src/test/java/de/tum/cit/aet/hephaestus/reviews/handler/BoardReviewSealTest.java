@@ -13,6 +13,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.reviews.handler.BoardReviewSeal.BoardHold;
 import de.tum.cit.aet.hephaestus.reviews.job.FeedbackProducerReason;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
@@ -183,6 +184,15 @@ class BoardReviewSealTest {
     }
 
     private BoardReviewSeal selection() {
-        return new BoardReviewSeal(pins, events, reviews, workspaces, boards, handoff, boardFeedback, sharedWorkAi);
+        return new BoardReviewSeal(
+                pins,
+                mock(OwnerScope.class),
+                events,
+                reviews,
+                workspaces,
+                boards,
+                handoff,
+                boardFeedback,
+                sharedWorkAi);
     }
 }

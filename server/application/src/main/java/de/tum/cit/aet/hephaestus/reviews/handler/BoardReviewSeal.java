@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.handler;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope.StoredOwnerOperation;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.job.FeedbackProducerReason;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
@@ -25,6 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Component
 @ConditionalOnServerRole
+@StoredOwnerOperation
 public class BoardReviewSeal {
 
     /** What a seal holds for a board before it holds the submitted version. */
@@ -42,6 +45,7 @@ public class BoardReviewSeal {
     }
 
     private final ReviewProducerPin pins;
+    private final OwnerScope owners;
     private final ApplicationEventPublisher events;
     private final ReviewSnapshotQuery reviews;
     private final WorkspaceLocks workspaceLocks;
@@ -58,18 +62,19 @@ public class BoardReviewSeal {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public BoardHold holdBoard(long workspaceId, UUID reviewId) {
-        if (resolved(workspaceId, reviewId)) return BoardHold.NONE;
         // A projection, never the entity: the seal's first load of the review must be the one under its lock.
         var review = reviews.audienceFacts(workspaceId, reviewId).orElse(null);
         if (review == null
                 || review.kind() != ReviewKind.ITEM
                 || !review.item().kind().isCapturedWork()) return BoardHold.NONE;
+        var boardId = review.item().sourceId();
+        if (boardId != null) owners.ofBoardJob(workspaceId, boardId);
+        if (resolved(workspaceId, reviewId)) return BoardHold.NONE;
         if (!workspaceLocks.holdActive(workspaceId))
             return new BoardHold.Refused(FeedbackProducerReason.WORKSPACE_INACTIVE);
         if (review.origin() != ReviewOrigin.REQUEST) return new BoardHold.Refused(FeedbackProducerReason.NOT_REQUESTED);
         if (!sharedWorkAi.permitsSharedWork(workspaceId))
             return new BoardHold.Refused(FeedbackProducerReason.BOARD_REVIEWS_OFF);
-        var boardId = review.item().sourceId();
         return boardId != null && boards.hold(workspaceId, boardId)
                 ? new BoardHold.Locked(boardId)
                 : new BoardHold.Refused(FeedbackProducerReason.NO_CURRENT_BOARD);

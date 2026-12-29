@@ -74,7 +74,7 @@ import tools.jackson.databind.node.ObjectNode;
     "calibration_capture",
     "calibration_file"
 })
-@ErasesColumns("calibration_capture.account_id")
+@ErasesColumns({"calibration_capture.account_id", "review_step.reader_id"})
 public class EvidenceFolderPersonDataCatalog implements PersonEvidenceErasure, WorkspacePurgeContributor {
     public static final String COPY_AUTHORITY_UNAVAILABLE = "COPY_AUTHORITY_UNAVAILABLE";
 

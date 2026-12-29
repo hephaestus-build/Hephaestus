@@ -383,6 +383,7 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 reviewId,
                 List.of(withheld(
                         FeedbackDestination.ON_WORK, supportingResult.getId(), FeedbackStopReason.INSTANCE_SILENCED)));
+        jdbc.update("UPDATE review SET feedback_writing = 'WRITTEN' WHERE id = ?", reviewId);
         var now = Instant.now();
         inTransaction(() -> reviews.complete(
                 workspace.getId(),
