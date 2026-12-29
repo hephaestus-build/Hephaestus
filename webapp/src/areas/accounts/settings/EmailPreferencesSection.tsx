@@ -54,7 +54,14 @@ export function EmailPreferencesSection({ state, isAppAdmin }: EmailPreferencesS
 			isAppAdmin ||
 			(state.status === "ready" && state.preferences[choice.key]),
 	);
-	const canSend = state.status !== "ready" || state.preferences.deliveryConfigured;
+	const canSend = state.status === "ready" && state.preferences.deliveryConfigured;
+	let description: string | undefined;
+	if (state.status === "ready" && !canSend) {
+		description = "This server does not send emails.";
+	} else if (state.status === "ready" && state.preferences.emailAvailable) {
+		description =
+			"Emails about account security, role changes and closed workspaces are not optional.";
+	}
 
 	return (
 		<SettingsGroup
@@ -72,19 +79,13 @@ export function EmailPreferencesSection({ state, isAppAdmin }: EmailPreferencesS
 					)}
 				</p>
 			}
-			description={
-				canSend
-					? "You always get essential emails about your account, such as the confirmation when you delete it."
-					: "This server does not send emails."
-			}
+			description={description}
 			notice={
 				<>
 					{state.status === "error" && (
 						<QueryErrorAlert title="We could not load your email choices" {...state} />
 					)}
-					{state.status === "ready" && canSend && (
-						<EmailLimits preferences={state.preferences} isAppAdmin={isAppAdmin} />
-					)}
+					{canSend && <EmailLimits preferences={state.preferences} isAppAdmin={isAppAdmin} />}
 				</>
 			}
 		>

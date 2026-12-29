@@ -635,7 +635,9 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         // The other tools start a waiting job without a look at the workspace, so it blocks the purge as one that runs.
         jdbc.update("UPDATE sync_job SET kind = 'GITHUB' WHERE workspace_id = ?", workspace.getId());
         assertThatThrownBy(() -> guard.verifyQuiescent(workspace.getId()))
-                .isInstanceOf(WorkspacePurgeBlockedException.class);
+                .isInstanceOf(WorkspacePurgeBlockedException.class)
+                .hasMessage(
+                        "This workspace has an active integration sync. Cancel the sync, wait for it to stop, then try again.");
         jdbc.update("UPDATE sync_job SET kind = 'OUTLINE' WHERE workspace_id = ?", workspace.getId());
 
         assertThat(workspaceLifecycle.purgeAgain(workspace.getId())).isTrue();

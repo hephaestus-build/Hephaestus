@@ -130,9 +130,11 @@ export const ExplainsTheCards = meta.story({
 		const explanation = await screen.findByRole("dialog", { name: "About feedback cards" });
 		await expectSettledVisible(explanation);
 		const panel = within(explanation);
-		await expect(panel.getByText(/at least two pieces of your work/u)).toBeVisible();
 		await expect(
-			panel.getByText(/no repeat of the problem in several pieces of work in a row/u),
+			panel.getByText(/problems with the same practice in at least two pieces of your work/u),
+		).toBeVisible();
+		await expect(
+			panel.getByText(/no problems with the practice in several pieces of work in a row/u),
 		).toBeVisible();
 		await expect(panel.getByText(GROUP_COLORS_NOTE)).toBeVisible();
 		await userEvent.keyboard("{Escape}");
@@ -258,7 +260,7 @@ export const ColdStart = meta.story({
 		await expect(canvas.getByText("No open feedback yet")).toBeVisible();
 		await expect(
 			canvas.getByText(
-				"A card appears when reviews find the same problem in at least two pieces of your work. Comments stay on the original work.",
+				"A card appears when reviews find problems with the same practice in at least two pieces of your work. Comments stay on the original work.",
 			),
 		).toBeVisible();
 		await expect(canvas.queryByRole("article")).toBeNull();

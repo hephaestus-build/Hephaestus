@@ -988,7 +988,11 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
                         write(() -> recorder.recordRemoved(dataset, List.of(withdrawnKey), withdrawing, Instant.now())))
                 .isInstanceOf(ResponseStatusException.class);
         var purge = new ResearchDisclosureWorkspacePurge(disclosures);
-        assertThatThrownBy(() -> purge.verifyQuiescent(workspace)).isInstanceOf(WorkspacePurgeBlockedException.class);
+        assertThatThrownBy(() -> purge.verifyQuiescent(workspace))
+                .isInstanceOf(WorkspacePurgeBlockedException.class)
+                .hasMessage(
+                        "This workspace has a released research dataset that is not closed. Record that the researchers"
+                                + " deleted or anonymized it, then try again.");
 
         var closedAt = Instant.now();
         write(() -> {

@@ -782,7 +782,7 @@ export const FeedbackOnTheWorkOnly = meta.story({
 		await expectSettledVisible(await screen.findByText("No feedback yet"));
 		await expect(
 			screen.getByText(
-				"A card appears when reviews find the same problem in at least two pieces of your work. Comments stay on the original work. Open an observation to find links to comments.",
+				"A card appears when reviews find problems with the same practice in at least two pieces of your work. Comments stay on the original work. Open an observation to find links to comments.",
 			),
 		).toBeVisible();
 		await expect(screen.queryByText("Current feedback")).not.toBeInTheDocument();

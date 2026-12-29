@@ -1,4 +1,4 @@
-import { expect, fn } from "storybook/test";
+import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { WhoCanHelp } from "./WhoCanHelp";
@@ -7,7 +7,6 @@ const meta = preview.meta({
 	component: WhoCanHelp,
 	args: {
 		contact: "Our support channel: https://chat.example.org/support",
-		onLeave: fn(),
 	},
 });
 
@@ -18,11 +17,13 @@ export const Default = meta.story({
 	},
 });
 
-/** Neither the workspace nor the server names a contact. */
+/** The server names no contact. The imprint opens in a new tab, so an unsent report stays. */
 export const NoContact = meta.story({
 	args: { contact: undefined },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("link", { name: "imprint" })).toHaveAttribute("href", "/imprint");
+		const imprint = canvas.getByRole("link", { name: /^imprint/u });
+		await expect(imprint).toHaveAttribute("href", "/imprint");
+		await expect(imprint).toHaveAttribute("target", "_blank");
 	},
 });
 

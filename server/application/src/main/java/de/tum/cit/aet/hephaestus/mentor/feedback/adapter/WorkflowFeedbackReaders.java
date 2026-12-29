@@ -25,7 +25,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -100,38 +99,37 @@ class WorkflowFeedbackReaders {
                     .toList();
             if (!work.isEmpty())
                 entries.add(entry(job, person, AfterReview.Place.WORK, work, practice, answered, includeHistory, null));
-            var windows = new HashMap<UUID, PracticePageSupportReader.Selection>();
-            var cards = fresh.stream()
-                    .filter(row -> canWrite(review, person, entities.get(row.id()), FeedbackDestination.PRACTICE_PAGE))
-                    .filter(row -> {
-                        var entity = Objects.requireNonNull(entities.get(row.id()));
-                        var window =
-                                pageSupport.select(workspace, person, entity.getPracticeId(), review.id(), now, null);
-                        if (page.decide(entity, window.evidence(), window, now).decision()
-                                != PracticePageDecision.ADMIT) return false;
-                        windows.put(row.id(), window);
-                        return true;
-                    })
-                    .toList();
+            var cards = new ArrayList<AdmittedResultSnapshot>();
+            var earlier = new ArrayList<AfterReview.EarlierResult>();
+            for (var row : fresh) {
+                var entity = entities.get(row.id());
+                if (!canWrite(review, person, entity, FeedbackDestination.PRACTICE_PAGE)) continue;
+                long practiceId = Objects.requireNonNull(entity).getPracticeId();
+                var window = pageSupport.select(workspace, person, practiceId, review.id(), now, null);
+                if (page.decide(entity, window.evidence(), window, now).decision() != PracticePageDecision.ADMIT)
+                    continue;
+                var slug = Objects.requireNonNull(practice.get(practiceId)).practiceSlug();
+                var matches = occurrences.of(entity, slug, window);
+                if (matches.isEmpty()) continue;
+                cards.add(row);
+                if (includeHistory) earlier.addAll(matches);
+            }
             if (!cards.isEmpty()) {
-                var earlier = includeHistory
-                        ? cards.stream()
-                                .flatMap(row -> occurrences
-                                        .of(
-                                                Objects.requireNonNull(entities.get(row.id())),
-                                                Objects.requireNonNull(practice.get(
-                                                                row.candidate().practiceId()))
-                                                        .practiceSlug(),
-                                                Objects.requireNonNull(windows.get(row.id())))
-                                        .stream())
-                                .distinct()
-                                .sorted(Comparator.comparing(AfterReview.EarlierResult::at)
-                                        .thenComparing(AfterReview.EarlierResult::id)
-                                        .reversed())
-                                .toList()
-                        : List.<AfterReview.EarlierResult>of();
-                entries.add(
-                        entry(job, person, AfterReview.Place.PAGE, cards, practice, answered, includeHistory, earlier));
+                var shown = earlier.stream()
+                        .distinct()
+                        .sorted(Comparator.comparing(AfterReview.EarlierResult::at)
+                                .thenComparing(AfterReview.EarlierResult::id)
+                                .reversed())
+                        .toList();
+                entries.add(entry(
+                        job,
+                        person,
+                        AfterReview.Place.PAGE,
+                        List.copyOf(cards),
+                        practice,
+                        answered,
+                        includeHistory,
+                        shown));
             }
         });
         return List.copyOf(entries);

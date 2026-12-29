@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.workspaces.spi;
+package de.tum.cit.aet.hephaestus.workspaces.contract;
 
 /**
  * Ends the work of a closed workspace that nothing else ends, at the workspace's erasure date. The erasure waits for

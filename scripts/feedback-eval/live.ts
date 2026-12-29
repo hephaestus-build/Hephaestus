@@ -205,7 +205,7 @@ ${correction}`;
 		answers,
 		refused: refusals,
 		providerFailed,
-		readers: readers.map(({ id, place }) => {
+		readers: readers.map(({ id, place, results, earlier, said }) => {
 			const answer = pieces.find((piece) => piece.reader === id)?.answer ?? null;
 			let status = "FAILED";
 			if (answer !== null) {
@@ -218,6 +218,7 @@ ${correction}`;
 				input: inputs.get(id),
 				modelCalls: modelCalls.get(id),
 				answer,
+				...(options.recordInputs === true ? { results, earlier, said } : {}),
 				status,
 			};
 		}),

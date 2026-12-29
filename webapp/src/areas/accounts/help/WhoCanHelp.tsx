@@ -1,20 +1,16 @@
-import { Link } from "@tanstack/react-router";
-
+import { LegalLink } from "@/components/patterns/access/LegalLinks";
 import { PlainTextWithLinks } from "@/components/patterns/content/PlainTextWithLinks";
 import { DocLink } from "@/components/patterns/details/DocLink";
-import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export interface WhoCanHelpProps {
 	/** Whom to ask, in the words of who runs the server. */
 	contact?: string;
 	loading?: boolean;
-	/** Runs when a link leaves this page, so that what holds the text can close. */
-	onLeave: () => void;
 }
 
 /** Where a question gets an answer. It always ends in someone the reader can reach. */
-export function WhoCanHelp({ contact, loading = false, onLeave }: WhoCanHelpProps) {
+export function WhoCanHelp({ contact, loading = false }: WhoCanHelpProps) {
 	const userGuide = <DocLink doc="userGuide">user guide</DocLink>;
 	if (loading) {
 		return (
@@ -29,10 +25,7 @@ export function WhoCanHelp({ contact, loading = false, onLeave }: WhoCanHelpProp
 		return (
 			<p>
 				Look in the {userGuide}, or write to the address in the{" "}
-				<InlineLink tone="prose" render={<Link to="/imprint" onClick={onLeave} />}>
-					imprint
-				</InlineLink>
-				.
+				<LegalLink to="/imprint">imprint</LegalLink>.
 			</p>
 		);
 	}
