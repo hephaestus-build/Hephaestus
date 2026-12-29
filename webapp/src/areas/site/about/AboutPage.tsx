@@ -143,7 +143,7 @@ export function AboutPage({
 					{reader !== "signed-out" && (
 						<>
 							{" "}
-							For a private report,{" "}
+							Without a GitHub account, you can{" "}
 							<InlineLink
 								tone="prose"
 								render={
@@ -156,8 +156,8 @@ export function AboutPage({
 								}
 							>
 								send feedback
-							</InlineLink>
-							.
+							</InlineLink>{" "}
+							here.
 						</>
 					)}
 				</p>

@@ -14,6 +14,7 @@ import {
 	recordAccountDeleted,
 } from "@/runtime/auth/account-deleted-notice";
 import { authClient } from "@/runtime/auth/auth-client";
+import { deferred } from "@/test/async";
 import { captureNavigation, restoreNavigation } from "@/test/navigation";
 import { expectPendingRetry, holdReadRetry } from "@/test/read-retry";
 import { ROUTE_RENDER_WAIT, loadRouteCode, renderRouteAtWithRouter } from "@/test/router-harness";
@@ -112,6 +113,33 @@ describe("contextual sign-in", () => {
 		);
 		const dialog = await screen.findByRole("dialog");
 		within(dialog).getByRole("button", { name: "Continue with GitHub" });
+	});
+
+	it("moves focus to the first provider when the providers arrive after the window opened", async () => {
+		const providers = deferred();
+		server.use(
+			http.get("*/identity-providers", async () => {
+				await providers.promise;
+				return HttpResponse.json([
+					{
+						registrationId: "github",
+						displayName: "GitHub",
+						providerType: "GITHUB",
+						use: "SIGN_IN",
+					},
+				]);
+			}),
+		);
+		renderRouteAtWithRouter("/about?login=true");
+		const dialog = await screen.findByRole("dialog", {}, ROUTE_RENDER_WAIT);
+		await waitFor(() =>
+			expect(document.activeElement?.textContent).toBe("Loading sign-in options…"),
+		);
+
+		providers.resolve();
+
+		const first = await within(dialog).findByRole("button", { name: "Continue with GitHub" });
+		await waitFor(() => expect(document.activeElement).toBe(first));
 	});
 
 	it("renders a standalone login for a shared URL without a background page", async () => {

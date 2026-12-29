@@ -20,7 +20,6 @@ const meta = preview.meta({
 		view: "account",
 		available: ALL_SETTINGS,
 		linkTo: settingsLink,
-		onChoose: fn(),
 		onBack: fn(),
 		onClose: fn(),
 		children: null,
@@ -113,6 +112,16 @@ export const SearchByAnotherWord = meta.story({
 			"page",
 		);
 		await expect(dialog.getByRole("combobox", { name: "Search settings" })).toHaveValue("");
+	},
+});
+
+/** The whole name, as the list writes it, opens the setting too. */
+export const SearchByWholeName = meta.story({
+	parameters: { router: { initialUrl: "/?settings=account" } },
+	play: async () => {
+		const dialog = await search("Theme");
+		await userEvent.keyboard("{Enter}");
+		await expect(await dialog.findByRole("region", { name: "General" })).toBeVisible();
 	},
 });
 

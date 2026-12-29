@@ -317,9 +317,6 @@ export function SettingsExample({
 			view={view}
 			available={available}
 			linkTo={(next, setting) => settingsLink(next, setting, depth)}
-			onChoose={(next, setting) => {
-				void navigate(settingsLink(next, setting, depth));
-			}}
 			onBack={() => {
 				void navigate({ ...settingsLink("menu", undefined, depth) });
 			}}

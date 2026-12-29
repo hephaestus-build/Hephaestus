@@ -116,7 +116,8 @@ export function GetStartedList({ state }: { state: GetStartedState }) {
 	const current = state.next?.rowId;
 	return (
 		<div className="flex flex-col gap-3">
-			{getStartedDone(state) && (
+			{/* A step that is open on this page, but not in this list, still counts. */}
+			{getStartedDone(state) && state.next === undefined && (
 				<p className="text-muted-foreground">
 					{setup.length === 0 ? "Nothing to set up here." : "Every step is done."}
 				</p>

@@ -1,3 +1,4 @@
+import { Link, type LinkOptions } from "@tanstack/react-router";
 import { matchSegments } from "@ui-sdk/core/text-match";
 import { SearchIcon } from "lucide-react";
 import { useState } from "react";
@@ -19,15 +20,15 @@ import { SECTION_ICONS } from "./section-icons";
 export interface SettingsSearchProps {
 	/** The settings that this account has. Search finds no others. */
 	available: readonly SettingId[];
-	/** Opens a section, or one setting in it. */
-	onChoose: (section: SettingsSectionId, setting?: SettingId) => void;
+	/** Where a section opens, or one setting in it. */
+	linkTo: (section: SettingsSectionId, setting?: SettingId) => LinkOptions;
 }
 
 /**
  * Finds a setting by its name or by the words that people use for it. The results lie over the list of
  * sections, so nothing behind them changes until the person chooses one.
  */
-export function SettingsSearch({ available, onChoose }: SettingsSearchProps) {
+export function SettingsSearch({ available, linkTo }: SettingsSearchProps) {
 	const [query, setQuery] = useState("");
 	const [open, setOpen] = useState(false);
 	const [field, setField] = useState<HTMLElement | null>(null);
@@ -36,15 +37,11 @@ export function SettingsSearch({ available, onChoose }: SettingsSearchProps) {
 		<Autocomplete
 			value={query}
 			onValueChange={(next, details) => {
-				if (details.reason !== "item-press") {
+				if (details.reason === "item-press") {
+					// The field is for the next search, not for the name of this result.
+					details.cancel();
+				} else {
 					setQuery(next);
-					return;
-				}
-				// A result opens its setting. The field is for the next search, not for the name of this one.
-				details.cancel();
-				const chosen = results.find(({ value }) => value === details.item?.value);
-				if (chosen !== undefined) {
-					onChoose(chosen.section, chosen.setting);
 				}
 			}}
 			open={open && query.trim() !== ""}
@@ -72,7 +69,7 @@ export function SettingsSearch({ available, onChoose }: SettingsSearchProps) {
 			<AutocompleteContent anchor={field} className="md:w-72">
 				<AutocompleteList>
 					{results.map((result) => (
-						<Result key={result.value} result={result} query={query} />
+						<Result key={result.value} result={result} query={query} linkTo={linkTo} />
 					))}
 				</AutocompleteList>
 				<AutocompleteEmpty>No settings match “{query.trim()}”</AutocompleteEmpty>
@@ -81,10 +78,18 @@ export function SettingsSearch({ available, onChoose }: SettingsSearchProps) {
 	);
 }
 
-function Result({ result, query }: { result: SettingsResult; query: string }) {
+function Result({
+	result,
+	query,
+	linkTo,
+}: { result: SettingsResult; query: string } & Pick<SettingsSearchProps, "linkTo">) {
 	const Icon = SECTION_ICONS[result.section];
 	return (
-		<AutocompleteItem value={result.value} label={result.label}>
+		<AutocompleteItem
+			value={result.value}
+			label={result.label}
+			render={<Link {...linkTo(result.section, result.setting)} />}
+		>
 			<Icon aria-hidden className="self-start text-muted-foreground" />
 			<span className="grid min-w-0 leading-snug">
 				<span className="truncate">

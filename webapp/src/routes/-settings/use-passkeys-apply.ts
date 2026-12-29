@@ -25,6 +25,8 @@ export function usePasskeysApply() {
 		isAppAdmin ||
 		administers ||
 		status.data?.recoveryRequired === true ||
-		(status.data?.credentials.length ?? 0) > 0
+		(status.data?.credentials.length ?? 0) > 0 ||
+		// The section shows the failed read with its Retry.
+		(status.isError && status.data === undefined)
 	);
 }

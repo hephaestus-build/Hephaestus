@@ -1,9 +1,12 @@
+import { useRef } from "react";
+
 import type { IdentityProviderView } from "@/api/types.gen";
 import { DevSignInForm } from "@/areas/accounts/auth/DevSignInForm";
 import { SignInProviderButton } from "@/components/patterns/access/SignInProviderButton";
 import { Alert, AlertTitle, AlertDescription, AlertAction } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import { isSignInProvider } from "@/lib/sign-in-providers";
 
 export type SignInOptions =
@@ -20,6 +23,11 @@ export interface SignInButtonsProps {
 
 /** Lists providers that can start a session. Link-only providers stay in Settings. */
 export function SignInButtons({ options, onSignIn, onDevSignIn }: SignInButtonsProps) {
+	const buttons = useRef<HTMLDivElement>(null);
+	// A dialog that opens before the providers arrive gives its focus to the placeholder.
+	const passFocusOn = useFocusOnLeave(
+		() => buttons.current?.querySelector<HTMLElement>("button") ?? null,
+	);
 	if (options.status === "error") {
 		return (
 			<Alert variant="destructive">
@@ -35,7 +43,12 @@ export function SignInButtons({ options, onSignIn, onDevSignIn }: SignInButtonsP
 	if (options.status === "loading") {
 		// `aria-label` on a plain container is a prohibited attribute; the name has to be real text.
 		return (
-			<div className="flex flex-col gap-2" aria-busy="true">
+			<div
+				ref={passFocusOn}
+				tabIndex={-1}
+				className="flex flex-col gap-2 focus-visible:outline-hidden"
+				aria-busy="true"
+			>
 				<span className="sr-only">Loading sign-in options…</span>
 				<Skeleton className="h-10 w-full" />
 				<Skeleton className="h-10 w-full" />
@@ -63,7 +76,7 @@ export function SignInButtons({ options, onSignIn, onDevSignIn }: SignInButtonsP
 	);
 	const otherWayIn = oauthProviders.length > singleSignOn.length;
 	return (
-		<div className="flex flex-col gap-2">
+		<div ref={buttons} className="flex flex-col gap-2">
 			{oauthProviders.map((provider, index) => (
 				<SignInProviderButton
 					key={provider.registrationId}

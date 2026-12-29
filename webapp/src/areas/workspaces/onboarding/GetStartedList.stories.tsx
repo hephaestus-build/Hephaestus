@@ -186,6 +186,22 @@ export const SetupToDo = meta.story({
 	play: async ({ canvas }) => expect(canvas.getByText("Cannot start yet")).toBeVisible(),
 });
 
+/** The setup page shows the AI choice in its form, so its row is not in the list and the setup is not done. */
+export const StepElsewhereOnThePage = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			setup: [],
+			learn: LEARN,
+			next: { rowId: "ai-choice", about: "Choose which AI may answer your questions" },
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("list", { name: "Learn" })).toBeVisible();
+		await expect(canvas.queryByText("Nothing to set up here.")).toBeNull();
+	},
+});
+
 /** The AI choice and the linked account belong to the person, so in a second workspace they are done. */
 export const SecondWorkspace = meta.story({
 	args: {

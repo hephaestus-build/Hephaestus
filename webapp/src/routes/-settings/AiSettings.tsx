@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import {
 	getAccountAiChoiceOptions,
@@ -12,8 +12,10 @@ import { AiChoiceSection } from "@/areas/accounts/settings/AiChoiceSection";
 import { BrowserAssistantSetting } from "@/areas/accounts/settings/BrowserAssistantSetting";
 import { PracticeFeedbackSetting } from "@/areas/accounts/settings/PracticeFeedbackSetting";
 import { SettingsGroup } from "@/areas/accounts/settings/SettingsGroup";
+import { practiceProfileOverviewQueryScope } from "@/areas/mentor/hooks/practice-profile-overview-scope";
 import { memberOnboardingQueryScope } from "@/areas/workspaces/hooks/use-member-onboarding";
 import { AI_CHOICE_WORDING_VERSION } from "@/components/practice-vocabulary/data-handling-defs";
+import { filedUnder } from "@/hooks/use-pending-mutation-ids";
 import { panelState } from "@/lib/panel-state";
 import { isProblemType } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
@@ -21,6 +23,8 @@ import { toast } from "@/lib/toast";
 import { RecentSignInConfirmAccess } from "./RecentSignInConfirmAccess";
 import type { SettingsPaneProps } from "./settings-pane";
 import { useUserSettings } from "./use-user-settings";
+
+const SAVE_KEY = ["updateAccountAiChoice"];
 
 export function AiSettings({ returnTo }: SettingsPaneProps) {
 	const queryClient = useQueryClient();
@@ -30,9 +34,11 @@ export function AiSettings({ returnTo }: SettingsPaneProps) {
 		void queryClient.invalidateQueries({ queryKey: memberOnboardingQueryScope() });
 		// The choice decides whether Hephaestus can answer outside a workspace.
 		void queryClient.invalidateQueries({ queryKey: getPersonalAiReadinessQueryKey({}) });
+		// Practices says whether a review waits for the choice, and Get started reads it.
+		void queryClient.invalidateQueries({ queryKey: practiceProfileOverviewQueryScope() });
 	};
 	const aiChoiceMutation = useMutation({
-		...updateAccountAiChoiceMutation(),
+		...filedUnder(SAVE_KEY, updateAccountAiChoiceMutation()),
 		onSuccess: (data) => {
 			queryClient.setQueryData(getAccountAiChoiceQueryKey({}), data);
 			rereadAiChoiceUses();
@@ -47,6 +53,9 @@ export function AiSettings({ returnTo }: SettingsPaneProps) {
 			toast.error("We could not save your AI choice. Try again.");
 		},
 	});
+
+	// A save goes on when the reader opens another section, so the choice stays locked when they return.
+	const saving = useIsMutating({ mutationKey: SAVE_KEY }) > 0;
 
 	const personalAiScope = usePersonalAiScope(aiChoiceQuery.data);
 
@@ -65,7 +74,7 @@ export function AiSettings({ returnTo }: SettingsPaneProps) {
 						body: { choice, wordingVersion: AI_CHOICE_WORDING_VERSION },
 					})
 				}
-				pending={aiChoiceMutation.isPending}
+				pending={saving}
 				personalUse={personalAiScope.control}
 			/>
 			<SettingsGroup title="Where AI can act">

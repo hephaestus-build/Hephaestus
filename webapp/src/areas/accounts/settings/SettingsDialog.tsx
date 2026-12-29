@@ -29,8 +29,6 @@ export interface SettingsDialogProps {
 	available: readonly SettingId[];
 	/** Where a section opens, or one setting in it. */
 	linkTo: (section: SettingsSectionId, setting?: SettingId) => LinkOptions;
-	/** Goes where `linkTo` leads, for a result of the search. */
-	onChoose: (section: SettingsSectionId, setting?: SettingId) => void;
 	/** From a section to the list, on a phone. */
 	onBack: () => void;
 	onClose: () => void;
@@ -49,7 +47,6 @@ export function SettingsDialog({
 	view,
 	available,
 	linkTo,
-	onChoose,
 	onBack,
 	onClose,
 	finalFocus,
@@ -106,7 +103,7 @@ export function SettingsDialog({
 							aria-label="Settings"
 							className="relative flex w-full flex-col gap-3 overflow-y-auto overscroll-contain bg-sidebar p-4 focus-visible:outline-hidden md:w-56 md:shrink-0 md:border-e md:p-3"
 						>
-							<SettingsSearch available={available} onChoose={onChoose} />
+							<SettingsSearch available={available} linkTo={linkTo} />
 							<Sections
 								current={section}
 								linkTo={linkTo}

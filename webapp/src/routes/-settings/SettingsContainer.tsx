@@ -124,9 +124,6 @@ export default function SettingsContainer({
 				view={view}
 				available={available}
 				linkTo={linkTo}
-				onChoose={(next, setting) => {
-					void navigate(linkTo(next, setting));
-				}}
 				onBack={back}
 				onClose={close}
 				finalFocus={finalFocus}

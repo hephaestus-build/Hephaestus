@@ -4,8 +4,8 @@ import { cn } from "cn";
 export function SignInNotice({ className }: { className?: string }) {
 	return (
 		<p className={cn("text-xs text-pretty text-muted-foreground", className)}>
-			Hephaestus is an AI mentor and can make mistakes. It receives your name, username and email
-			address when you sign in.
+			Hephaestus is an AI mentor and can make mistakes. When you sign in, it receives your name,
+			username and, if your provider shares it, your email address.
 		</p>
 	);
 }

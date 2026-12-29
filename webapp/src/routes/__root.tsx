@@ -241,7 +241,10 @@ function AppLayout({
 					{isAuthenticated && (
 						<ShellOverlays ref={actions} searchButton={searchButton} menuButton={menuButton} />
 					)}
-					{isAuthenticated && <SettingsOverlay menuButton={menuButton} />}
+					{/* The settings page is the same dialog on its own. */}
+					{isAuthenticated && !isSettingsRoute(pathname) && (
+						<SettingsOverlay menuButton={menuButton} />
+					)}
 					{isAuthenticated && <RestoreNotice showBanner={!isAdminConsoleRoute(pathname)} />}
 					{surface === "standard" ? (
 						<StandardPageSurface className="flex-1">
@@ -337,6 +340,11 @@ function SettingsOverlay({ menuButton }: { menuButton: RefObject<HTMLButtonEleme
 	);
 }
 
+/** The settings page, whose address has a section but no `settings` parameter of its own. */
+function isSettingsRoute(pathname: string): boolean {
+	return /^\/settings(?:\/|$)/u.test(pathname);
+}
+
 /** The instance console and a workspace's console: the notice of a restore is for everyone else. */
 function isAdminConsoleRoute(pathname: string): boolean {
 	return /^\/admin(?:\/|$)/u.test(pathname) || /^\/w\/[^/]+\/admin(?:\/|$)/u.test(pathname);
@@ -393,10 +401,13 @@ function showFeedbackUnavailable() {
 }
 
 function ProductFeedbackControls({
+	ready,
 	workspaceSlug,
 	returnFocus,
 	ref,
 }: {
+	/** The workspace is known. Until then a link to the form waits, because the form starts again with the workspace. */
+	ready: boolean;
 	workspaceSlug?: string;
 	returnFocus: RefObject<HTMLElement | null>;
 	/** Help and Search run the same action as the keyboard shortcut. */
@@ -429,10 +440,10 @@ function ProductFeedbackControls({
 		});
 	});
 	useEffect(() => {
-		if (asked === true) {
+		if (asked === true && ready) {
 			answer();
 		}
-	}, [asked]);
+	}, [asked, ready]);
 	useShellShortcut(FEEDBACK_SHORTCUT, (event) => {
 		if (!isInModalDialog(event)) {
 			openComposer();
@@ -639,7 +650,7 @@ function ShellOverlays({
 	menuButton: RefObject<HTMLButtonElement | null>;
 }) {
 	const { getUserId } = useAuth();
-	const { chromeWorkspaceSlug } = useWorkspaceAccess();
+	const { chromeWorkspaceSlug, isLoading: workspaceLoading } = useActiveWorkspaceSlug();
 	const pageWorkspaceSlug = usePageConversation();
 	const navigate = useNavigate();
 	const location = useLocation();
@@ -692,6 +703,7 @@ function ShellOverlays({
 			/>
 			<ProductFeedbackControls
 				key={`${getUserId() ?? ""}:${chromeWorkspaceSlug ?? ""}`}
+				ready={!workspaceLoading}
 				workspaceSlug={chromeWorkspaceSlug}
 				returnFocus={menuButton}
 				ref={openFeedback}
