@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
-import de.tum.cit.aet.hephaestus.work.sync.activity.ConnectionActivityRecorder;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.net.SocketException;
 import java.sql.SQLException;
@@ -91,7 +90,6 @@ class ProviderEventConsumerLoggingTest extends BaseUnitTest {
                 failures,
                 EventTraceContexts.none(),
                 EventTraceContexts.messageMeters(),
-                mock(ConnectionActivityRecorder.class),
                 new ProviderEventNotifications(null),
                 ProviderEventConsumerPropertiesFixture.defaults(),
                 mock(ApplicationEventPublisher.class),
@@ -169,7 +167,6 @@ class ProviderEventConsumerLoggingTest extends BaseUnitTest {
                 failures,
                 EventTraceContexts.none(),
                 EventTraceContexts.messageMeters(),
-                mock(ConnectionActivityRecorder.class),
                 new ProviderEventNotifications(null),
                 ProviderEventConsumerPropertiesFixture.defaults(),
                 mock(ApplicationEventPublisher.class),
@@ -234,7 +231,6 @@ class ProviderEventConsumerLoggingTest extends BaseUnitTest {
                 new ProviderEventErrorHandler(properties, registry, store, Clock.systemUTC()),
                 EventTraceContexts.none(),
                 EventTraceContexts.messageMeters(),
-                mock(ConnectionActivityRecorder.class),
                 new ProviderEventNotifications(null),
                 properties,
                 mock(ApplicationEventPublisher.class),

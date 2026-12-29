@@ -18,11 +18,13 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
 @Component
 @RequiredArgsConstructor
+@NamedInterface(name = "admission", propagate = false)
 public class ResultProofMapper {
     private final ProblemRepository problems;
     private final JsonMapper json;

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceResumedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.OrganizationFilter;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSyncStart;
@@ -126,7 +127,7 @@ public class WorkspaceActivationService {
             return;
         }
 
-        if (!organizations.allows(workspace.getAccountLogin())) {
+        if (workspace.getAccountLogin() == null || !organizations.allows(workspace.getAccountLogin())) {
             log.info("Skipped workspace activation: reason=filteredByScope, workspaceId={}", workspace.getId());
             return;
         }

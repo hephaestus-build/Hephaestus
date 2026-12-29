@@ -89,7 +89,7 @@ export const Revoking = meta.story({
 	play: async ({ canvas }) => {
 		const revoking = canvas.getByRole("listitem", { name: "Firefox on Linux" });
 		await expect(
-			within(revoking).getByRole("button", { name: "Signing out Firefox on Linux" }),
+			within(revoking).getByRole("button", { name: "Sign out Firefox on Linux" }),
 		).toHaveAttribute("aria-disabled", "true");
 		const other = canvas.getByRole("listitem", { name: "Safari on iOS" });
 		await expect(
@@ -200,7 +200,7 @@ export const SignOutOthersByKeyboard = meta.story({
 
 		await waitFor(async () => expect(screen.queryByRole("alertdialog")).toBeNull());
 		await waitFor(async () =>
-			expect(canvas.getByRole("heading", { name: "Active sessions" })).toHaveFocus(),
+			expect(canvas.getByRole("heading", { name: "Sessions" })).toHaveFocus(),
 		);
 		await expect(canvas.getAllByRole("listitem")).toHaveLength(1);
 	},
@@ -222,14 +222,15 @@ export const SignOutOneByKeyboard = meta.story({
 		await waitFor(async () =>
 			expect(canvas.queryByRole("listitem", { name: "Firefox on Linux" })).toBeNull(),
 		);
-		await expect(canvas.getByRole("heading", { name: "Active sessions" })).toHaveFocus();
+		await expect(canvas.getByRole("heading", { name: "Sessions" })).toHaveFocus();
 	},
 });
 
 export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("list", { name: "Loading sessions…" })).toHaveAttribute(
+		await expect(canvas.getByRole("list", { name: "Loading sessions…" })).toBeVisible();
+		await expect(canvas.getByRole("region", { name: "Sessions" })).toHaveAttribute(
 			"aria-busy",
 			"true",
 		);

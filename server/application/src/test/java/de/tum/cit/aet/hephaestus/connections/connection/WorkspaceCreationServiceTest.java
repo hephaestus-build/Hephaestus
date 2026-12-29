@@ -21,9 +21,11 @@ import de.tum.cit.aet.hephaestus.accounts.auth.web.AccountPrincipal;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.connections.connection.WorkspaceProvidersDTO.AvailableWorkspaceProviderDTO;
 import de.tum.cit.aet.hephaestus.connections.connection.WorkspaceTokens.Attachment;
 import de.tum.cit.aet.hephaestus.connections.connection.WorkspaceTokens.Confirmed;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectedRepositories;
+import de.tum.cit.aet.hephaestus.connections.contract.RepositorySelection;
 import de.tum.cit.aet.hephaestus.connections.contract.SelectedRepository;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -33,8 +35,6 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceProperties;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceService;
 import de.tum.cit.aet.hephaestus.workspaces.adapter.NewWorkspacesAdapter;
-import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceProvidersDTO;
-import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceProvidersDTO.AvailableWorkspaceProviderDTO;
 import java.util.List;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
@@ -69,8 +69,12 @@ class WorkspaceCreationServiceTest extends BaseUnitTest {
     private static final List<SelectedRepository> PROJECTS =
             List.of(new SelectedRepository(5L, "my-group/five"), new SelectedRepository(6L, "my-group/six"));
 
-    private static final Confirmed CONFIRMED =
-            new Confirmed(GITLAB, "my-group", AccountType.ORG, new WorkspaceTokens.Choice(false, PROJECTS), CONNECTION);
+    private static final Confirmed CONFIRMED = new Confirmed(
+            GITLAB,
+            "my-group",
+            AccountType.ORG,
+            new WorkspaceTokens.Choice(RepositorySelection.SELECTED, PROJECTS),
+            CONNECTION);
 
     @Mock
     private WorkspaceService workspaces;
@@ -120,6 +124,33 @@ class WorkspaceCreationServiceTest extends BaseUnitTest {
         assertThat(service(policy).providers()).isEqualTo(new WorkspaceProvidersDTO(List.of(gitlab), policy));
     }
 
+    @Test
+    void shouldCreateForTheCallerWithoutAnyProviderOperation() {
+        when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+        when(removals.holdForAccount(3L, Removals.AccountWrite.RECORD)).thenReturn(true);
+        when(workspaces.createForAccount("design", "Design", null, null, 3L))
+                .thenReturn(TestEntities.workspace(11L, "design"));
+        assertThat(service.createWithoutSource(new CreateWorkspaceWithoutSourceRequestDTO("design", "Design")))
+                .isEqualTo(11L);
+        InOrder order = inOrder(copies, removals, workspaces);
+        order.verify(copies).holdForCapture();
+        order.verify(removals).holdForAccount(3L, Removals.AccountWrite.RECORD);
+        order.verify(workspaces).createForAccount("design", "Design", null, null, 3L);
+        verifyNoInteractions(source, followed);
+    }
+
+    @Test
+    void shouldRecheckAdminOnlyWithoutASource() {
+        service = service(WorkspaceProperties.CreationPolicy.ADMIN_ONLY);
+        when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+        when(removals.holdForAccount(3L, Removals.AccountWrite.RECORD)).thenReturn(true);
+        when(roles.hold(3L)).thenReturn(HeldRole.USER);
+        assertThatThrownBy(() ->
+                        service.createWithoutSource(new CreateWorkspaceWithoutSourceRequestDTO("design", "Design")))
+                .isInstanceOf(AccessForbiddenException.class);
+        verifyNoInteractions(source, followed, workspaces);
+    }
+
     @AfterEach
     void signOut() {
         SecurityContextHolder.clearContext();
@@ -160,7 +191,7 @@ class WorkspaceCreationServiceTest extends BaseUnitTest {
         order.verify(copies).holdForCapture();
         order.verify(removals).holdForAccount(3L, Removals.AccountWrite.CONTENT);
         order.verify(workspaces).createForAccount("first-source", "First source", "my-group", AccountType.ORG, 3L);
-        order.verify(followed).followFirst(11L, false, PROJECTS);
+        order.verify(followed).followFirst(11L, RepositorySelection.SELECTED, PROJECTS);
         order.verify(CONNECTION).attach(11L);
         order.verify(transactionManager).commit(any());
     }

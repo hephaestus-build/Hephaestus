@@ -114,7 +114,18 @@ class BoardFeedbackRecordIntegrationTest extends AbstractResultAdmissionIntegrat
     void shouldEndAnOpenRecordOnceAndKeepItsEndWhenTheReviewsEndIsToldAgain() {
         UUID review = review("BOARD");
         var end = new ReviewEnded.End(
-                workspace, review, true, null, ReviewStatus.COMPLETE, null, true, new TreeSet<>(), Set.of());
+                workspace,
+                review,
+                true,
+                null,
+                ReviewStatus.COMPLETE,
+                null,
+                true,
+                new TreeSet<>(),
+                Set.of(),
+                Set.of(),
+                false,
+                null);
 
         transactions.executeWithoutResult(status -> ended.reviewEnded(end));
         assertThat(recorded(review)).containsExactly("OPEN:null");

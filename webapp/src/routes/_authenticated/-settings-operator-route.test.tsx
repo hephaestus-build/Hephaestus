@@ -5,17 +5,17 @@ import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { server } from "@/mocks/server";
 import { ROUTE_RENDER_WAIT, loadRouteCode, renderRouteAt } from "@/test/router-harness";
 
-beforeAll(async () => loadRouteCode("/settings"), ROUTE_RENDER_WAIT.timeout);
+beforeAll(async () => loadRouteCode("/settings/privacy"), ROUTE_RENDER_WAIT.timeout);
 
 // The page is not workspace-scoped, so the reader belongs to no workspace here.
 beforeEach(() => {
 	server.use(http.get("*/workspaces", () => HttpResponse.json([])));
 });
 
-const promise = /Your employer sees nothing about you/u;
+const declaration = /They say that they are not your employer/u;
 
 describe("who runs this server on the settings page", () => {
-	it("shows the operator's words, and the promise only when the operator declares it", async () => {
+	it("shows who runs the server, and the declaration only when the operator made it", async () => {
 		server.use(
 			http.get("*/operator", () =>
 				HttpResponse.json({
@@ -27,13 +27,9 @@ describe("who runs this server on the settings page", () => {
 			),
 		);
 
-		renderRouteAt("/settings");
-		const region = await screen.findByRole(
-			"region",
-			{ name: "Who runs this server" },
-			ROUTE_RENDER_WAIT,
-		);
-		await within(region).findByText(promise, undefined, ROUTE_RENDER_WAIT);
+		renderRouteAt("/settings/privacy");
+		const region = await screen.findByRole("region", { name: "This server" }, ROUTE_RENDER_WAIT);
+		await within(region).findByText(declaration, undefined, ROUTE_RENDER_WAIT);
 		expect(within(region).getByRole("link", { name: /Read their statement/u })).toHaveProperty(
 			"href",
 			"https://example.org/operator",
@@ -44,58 +40,46 @@ describe("who runs this server on the settings page", () => {
 		);
 	});
 
-	it("never shows the promise when the operator has not declared it", async () => {
+	it("leaves the declaration out when the operator has not made it", async () => {
 		server.use(
 			http.get("*/operator", () =>
 				HttpResponse.json({ name: "Example University", notEmployer: false }),
 			),
 		);
 
-		renderRouteAt("/settings");
-		const region = await screen.findByRole(
-			"region",
-			{ name: "Who runs this server" },
-			ROUTE_RENDER_WAIT,
-		);
+		renderRouteAt("/settings/privacy");
+		const region = await screen.findByRole("region", { name: "This server" }, ROUTE_RENDER_WAIT);
 		await within(region).findByText(/Example University/u, undefined, ROUTE_RENDER_WAIT);
-		expect(within(region).queryByText(promise)).toBeNull();
+		expect(within(region).queryByText(declaration)).toBeNull();
 	});
 
-	it("never shows the promise for a declaration without a name", async () => {
+	it("never shows a declaration that has no name", async () => {
 		server.use(http.get("*/operator", () => HttpResponse.json({ notEmployer: true })));
 
-		renderRouteAt("/settings");
-		const region = await screen.findByRole(
-			"region",
-			{ name: "Who runs this server" },
-			ROUTE_RENDER_WAIT,
-		);
+		renderRouteAt("/settings/privacy");
+		const region = await screen.findByRole("region", { name: "This server" }, ROUTE_RENDER_WAIT);
 		await within(region).findByText(
 			/No operator details are available/u,
 			undefined,
 			ROUTE_RENDER_WAIT,
 		);
-		expect(within(region).queryByText(promise)).toBeNull();
+		expect(within(region).queryByText(declaration)).toBeNull();
 	});
 
-	it("never shows the promise when the statement cannot be read", async () => {
+	it("never shows the declaration when the statement cannot be read", async () => {
 		server.use(
 			http.get("*/operator", () =>
 				HttpResponse.json({ status: 404, title: "Not Found" }, { status: 404 }),
 			),
 		);
 
-		renderRouteAt("/settings");
-		const region = await screen.findByRole(
-			"region",
-			{ name: "Who runs this server" },
-			ROUTE_RENDER_WAIT,
-		);
+		renderRouteAt("/settings/privacy");
+		const region = await screen.findByRole("region", { name: "This server" }, ROUTE_RENDER_WAIT);
 		await within(region).findByText(
 			/We could not find who runs this server/u,
 			undefined,
 			ROUTE_RENDER_WAIT,
 		);
-		expect(within(region).queryByText(promise)).toBeNull();
+		expect(within(region).queryByText(declaration)).toBeNull();
 	});
 });

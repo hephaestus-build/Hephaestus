@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { PasskeySection } from "./PasskeySection";
@@ -57,13 +57,11 @@ describe("PasskeySection", () => {
 	});
 	it("asks for a confirmation before a second passkey is added, and says why", async () => {
 		render(<PasskeySection {...props} state={{ status: "ready", passkeys: status }} />);
-		await userEvent.setup().click(screen.getByRole("button", { name: "Register passkey" }));
-		expect(unavailable("Register passkey")).toBe(true);
+		await userEvent.setup().click(screen.getByRole("button", { name: "Add passkey" }));
+		expect(unavailable("Add passkey")).toBe(true);
 		expect(props.onRegister).not.toHaveBeenCalled();
-		expect(reasonOf("Register passkey")).toContain("Confirm it’s you with one of your passkeys");
-		expect(reasonOf("Register passkey")).toContain(
-			"turns on personal admin protection and signs you out of your other sessions",
-		);
+		expect(reasonOf("Add passkey")).toContain("Confirm it’s you with one of your passkeys");
+		expect(screen.queryByRole("dialog")).toBeNull();
 	});
 	it("adds a first passkey without a confirmation, also during recovery", async () => {
 		render(
@@ -76,7 +74,10 @@ describe("PasskeySection", () => {
 			/>,
 		);
 		expect(screen.queryByRole("button", { name: "Verify passkey" })).toBeNull();
-		await userEvent.setup().click(screen.getByRole("button", { name: "Register passkey" }));
+		const user = userEvent.setup();
+		await user.click(screen.getByRole("button", { name: "Add passkey" }));
+		const dialog = await screen.findByRole("dialog", { name: "Add a passkey" });
+		await user.click(within(dialog).getByRole("button", { name: "Add passkey" }));
 		expect(props.onRegister).toHaveBeenCalledWith("");
 	});
 	it("names each confirmed change by what it does", async () => {
@@ -91,7 +92,7 @@ describe("PasskeySection", () => {
 			/>,
 		);
 		expect(screen.queryByRole("button", { name: "Verify passkey" })).toBeNull();
-		expect(unavailable("Register passkey")).toBe(false);
+		expect(unavailable("Add passkey")).toBe(false);
 		await user.click(screen.getByRole("button", { name: "Remove Phone" }));
 		await user.click(await screen.findByRole("button", { name: "Remove passkey" }));
 		expect(props.onRemove).toHaveBeenCalledWith("two");
@@ -184,7 +185,7 @@ describe("PasskeySection", () => {
 		expect(retry.textContent).toBe("Retry");
 		expect(retry.disabled).toBe(false);
 	});
-	it("does not permit enrollment in an unsupported browser", async () => {
+	it("does not permit enrollment in an unsupported browser", () => {
 		render(
 			<PasskeySection
 				{...props}
@@ -192,8 +193,7 @@ describe("PasskeySection", () => {
 				state={{ status: "ready", passkeys: { ...status, credentials: [] } }}
 			/>,
 		);
-		await userEvent.setup().type(screen.getByLabelText("Passkey name"), "Device");
-		expect(unavailable("Register passkey")).toBe(true);
+		expect(unavailable("Add passkey")).toBe(true);
 		expect(screen.getByText(/This browser cannot use passkeys/u).getAttribute("role")).toBe(
 			"alert",
 		);
@@ -210,16 +210,14 @@ describe("PasskeySection", () => {
 		);
 		expect(screen.queryByRole("button", { name: "Verify passkey" })).toBeNull();
 		expect(screen.queryByText("Recently confirmed.")).toBeNull();
-		expect(unavailable("Register passkey")).toBe(false);
+		expect(unavailable("Add passkey")).toBe(false);
 		expect(unavailable("Create new recovery codes")).toBe(false);
 		expect(
 			screen
 				.getByRole("switch", { name: "Personal admin protection" })
 				.getAttribute("aria-disabled"),
 		).not.toBe("true");
-		expect(screen.getByText(/Your preference is saved/u).textContent).toContain(
-			"checks are disabled",
-		);
+		screen.getByText("This server does not ask for passkeys now. Your choice is kept.");
 	});
 
 	it("describes actual removal and recovery effects without inventing a disabled admin lock", async () => {

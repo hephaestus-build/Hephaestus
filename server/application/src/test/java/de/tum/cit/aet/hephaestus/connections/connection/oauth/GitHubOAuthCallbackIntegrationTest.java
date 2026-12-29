@@ -350,7 +350,7 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
         installationId++;
         organization++;
         // With a stored ID, the other account has the login that the account of the workspace had.
-        login = accountIdRecorded ? workspace.getAccountLogin() : "other-" + organization;
+        login = accountIdRecorded ? Objects.requireNonNull(workspace.getAccountLogin()) : "other-" + organization;
         givenOwnedByTheAuthorizingPerson();
 
         ProblemDetail problem = jsonCallback(workspace, admin, 400);
@@ -478,7 +478,7 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
         Workspace workspace = workspaceOwnedBy(admin, "Acme");
         connectInstallation(workspace, ConnectionState.DISCONNECTED);
         installationId++;
-        login = workspace.getAccountLogin().toUpperCase(Locale.ROOT);
+        login = Objects.requireNonNull(workspace.getAccountLogin()).toUpperCase(Locale.ROOT);
         givenOwnedByTheAuthorizingPerson();
 
         URI location = browserCallback(

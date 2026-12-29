@@ -11,7 +11,7 @@ import type {
 } from "../types.gen.js";
 
 /**
- * Read the released half-years of Hephaestus in numbers
+ * Read the released half-years of the Statistics page
  */
 export const getPublicUsage = <ThrowOnError extends boolean = false>(
 	options?: Options<GetPublicUsageData, ThrowOnError>,

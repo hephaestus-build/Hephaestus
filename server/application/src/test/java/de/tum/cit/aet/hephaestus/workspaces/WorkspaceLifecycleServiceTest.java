@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceProviderResourceCleanup;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspacePurgeContributor;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceResumedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.exception.InsufficientWorkspacePermissionsException;
 import de.tum.cit.aet.hephaestus.workspaces.exception.WorkspaceLifecycleViolationException;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeGuard;

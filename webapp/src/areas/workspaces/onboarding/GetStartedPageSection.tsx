@@ -1,39 +1,41 @@
 import { focusOnArrival } from "@/lib/focus-on-arrival";
+import { GET_STARTED_ID } from "@/lib/get-started-id";
 
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Button } from "@/components/ui/button";
 
-import { GetStartedList, type GetStartedState } from "./GetStarted";
+import { GetStartedList, type GetStartedState } from "./GetStartedList";
 
 export interface GetStartedPageSectionProps {
-	/** Fragment target for the account menu link. */
+	/** The fragment that leads here. A docs page with several sections gives each its own. */
 	id?: string;
 	state: GetStartedState;
-	/** The reader hid the offer on their pages. */
+	/** The reader hid the card in the sidebar. */
 	hidden: boolean;
-	/** Shows the offer on the reader's pages again. */
+	/** Shows the card again. */
 	onShow: () => void;
-	/** The address named this section (`#get-started`), as the account menu's link does. */
+	/** The address named this section (`#get-started`), as the links in the sidebar and in Help do. */
 	asked?: boolean;
 }
 
 /**
  * Get started on the page that also holds the AI choice and the accounts: the first review, for an
- * admin the workspace's setup, and the ways to learn, in the page's own flow. The account menu's Get started leads here (`#get-started`).
+ * admin the workspace's setup, and the ways to learn, in the page's own flow.
  */
 export function GetStartedPageSection({
-	id = "get-started",
+	id = GET_STARTED_ID,
 	state,
 	hidden,
 	onShow,
 	asked = false,
 }: GetStartedPageSectionProps) {
+	const titleId = `${id}-title`;
 	return (
 		<PageLayout width="focused" className="mt-8">
-			<section id={id} aria-labelledby={`${id}-title`} className="flex flex-col gap-3">
+			<section id={id} aria-labelledby={titleId} className="flex flex-col gap-3">
 				<h2
 					ref={asked ? focusOnArrival : undefined}
-					id={`${id}-title`}
+					id={titleId}
 					tabIndex={-1}
 					className="text-lg font-semibold focus-visible:outline-hidden"
 				>

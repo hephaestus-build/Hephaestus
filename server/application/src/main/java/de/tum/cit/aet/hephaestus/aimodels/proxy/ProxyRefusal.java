@@ -42,8 +42,6 @@ public enum ProxyRefusal {
     CAPACITY,
     /** The attempt already had its most model calls in flight, or the gateway its most request bodies: ask again. */
     CALLS_IN_FLIGHT,
-    /** A compose run's request holds a part that the server did not issue or serve to its claim. */
-    NOT_COMPOSER_REQUEST,
     /** Another transaction holds what the owner of the call must read or lock before the send, such as an erasure: ask again. */
     CONTEXT_BUSY,
     /** A sandbox's chat call does not stream, so the proxy could not tell a long generation from a stalled one. */

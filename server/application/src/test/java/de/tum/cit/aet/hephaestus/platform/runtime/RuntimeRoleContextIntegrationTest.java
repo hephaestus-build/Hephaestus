@@ -32,7 +32,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.InstalledAccounts;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventAdmission;
+import de.tum.cit.aet.hephaestus.connections.contract.EventAdmission;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver;
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationReconciler;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
@@ -345,7 +345,7 @@ class RuntimeRoleContextIntegrationTest {
      */
     private static void assertSlackIngress(AssertableWebApplicationContext application) throws Exception {
         assertThat(application).hasSingleBean(MessageTeams.class);
-        assertThat(application.getBeansOfType(ProviderEventAdmission.class))
+        assertThat(application.getBeansOfType(EventAdmission.class))
                 .as("one admission for the messages, one for the clicks")
                 .hasSize(2);
         assertThat(application).hasSingleBean(SlackBotTokenRevocationService.class);

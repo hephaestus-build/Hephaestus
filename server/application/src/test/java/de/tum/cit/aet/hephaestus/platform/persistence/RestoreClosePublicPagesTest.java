@@ -158,7 +158,7 @@ class RestoreClosePublicPagesTest {
         assertThat(release.usage(database)).containsExactly("false");
     }
 
-    /** Releases before Hephaestus in numbers have no column for its choice. */
+    /** Releases before the Statistics page have no column for its choice. */
     @Test
     void shouldCloseThePagesOfAReleaseWithoutHephaestusInNumbers() throws Exception {
         var release = Release.BOTH_IN_INSTANCE_SETTINGS;

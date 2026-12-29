@@ -1,5 +1,6 @@
-import { KeyRoundIcon, type LucideIcon, ServerIcon } from "lucide-react";
+import { KeyRoundIcon, type LucideIcon } from "lucide-react";
 
+import { InstanceIcon } from "@/components/icons/concept-icons";
 import { statusValues } from "@/components/patterns/status/status-def";
 
 export type Purse = "SHARED" | "OWN_PROVIDER";
@@ -13,7 +14,7 @@ interface PurseDef {
 export const PURSE_DEFS = {
 	SHARED: {
 		label: "Shared models",
-		icon: ServerIcon,
+		icon: InstanceIcon,
 		description: "Set by an instance admin",
 	},
 	OWN_PROVIDER: {

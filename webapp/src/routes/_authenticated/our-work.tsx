@@ -122,7 +122,7 @@ function OurWorkPage() {
 
 	return (
 		<PageLayout>
-			<PageHeader title={PAGE_LABELS["personal-goal"]} />
+			<PageHeader title="Personal goal" />
 			<GoalEditor
 				state={state}
 				onSave={(revision, words, workspaceSlug) => {

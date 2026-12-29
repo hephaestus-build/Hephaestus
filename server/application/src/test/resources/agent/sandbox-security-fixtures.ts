@@ -125,6 +125,14 @@ export function stageSecurityReview(
 				},
 			],
 			review: { digest: "a".repeat(64), files: { "workflow.ts": rootWorkflow } },
+			feedback: {
+				enabled: true,
+				measuring: true,
+				code: "export default () => undefined;",
+				style: "Feedback style",
+				work: "Feedback on the work",
+				page: "Feedback on the Practice profile",
+			},
 			workflows: {
 				default: { digest: "b".repeat(64), files: { "workflow.ts": practiceWorkflow } },
 			},

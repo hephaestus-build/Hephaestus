@@ -9,7 +9,7 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.connection.RepositorySelection;
+import de.tum.cit.aet.hephaestus.connections.contract.RepositorySelection;
 import de.tum.cit.aet.hephaestus.connections.contract.SelectedRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorCommands;
@@ -98,9 +98,11 @@ class ConnectedRepositoriesAdapterTest extends BaseUnitTest {
         });
         var repositories = repositories(Set.of(), Set.of());
 
-        repositories.followFirst(7L, true, List.of());
+        repositories.followFirst(7L, RepositorySelection.ALL, List.of());
         repositories.followFirst(
-                9L, false, List.of(new SelectedRepository(5L, "acme/app"), new SelectedRepository(6L, "acme/docs")));
+                9L,
+                RepositorySelection.SELECTED,
+                List.of(new SelectedRepository(5L, "acme/app"), new SelectedRepository(6L, "acme/docs")));
 
         assertThat(stored)
                 .containsExactly(

@@ -276,7 +276,8 @@ class ReviewPublishedPreparationTest extends BaseUnitTest {
                         fence,
                         RunModelPortFixtures.frozenModels(mapper)
                                 .read(snapshot().toJson(mapper)),
-                        new AtomicReference<>(PreparationFailure.Stage.INPUTS));
+                        new AtomicReference<>(PreparationFailure.Stage.INPUTS),
+                        ignored -> false);
     }
 
     @Test
@@ -320,12 +321,10 @@ class ReviewPublishedPreparationTest extends BaseUnitTest {
     void shouldSealAReviewWithoutOpenPracticesWhoseClaimReservedNoSession() {
         job.setConfigSnapshot(mapper.valueToTree(snapshot()));
         when(handler.endedEveryPractice(job)).thenReturn(true);
-        when(admission.sealUnmeasured(any(), any())).thenReturn(true);
 
         var prepared = prepare(first);
 
         assertThat(prepared.spec()).isNull();
-        assertThat(prepared.savedResults()).isTrue();
         assertThat(captures).hasValue(0);
         assertThat(tokenDeadlines).isEmpty();
     }

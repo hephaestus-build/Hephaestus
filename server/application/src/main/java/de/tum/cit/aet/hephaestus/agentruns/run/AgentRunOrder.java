@@ -166,7 +166,7 @@ public final class AgentRunOrder {
     private static Instant orderAge(Entry run) {
         return switch (run.life().kind()) {
             case REVIEW, DRAFT_REPORT -> dueSince(run);
-            case REVIEW_COMPOSE, TURN, ANSWER, FEEDBACK -> run.createdAt();
+            case TURN, ANSWER, FEEDBACK -> run.createdAt();
         };
     }
 

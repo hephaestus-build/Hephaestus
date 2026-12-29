@@ -17,18 +17,15 @@ const ACTIVITY = "/w/acme/work?view=yours";
 const CONVERSATION = "/w/acme/conversation";
 const LINKED_MESSAGE = `${CONVERSATION}?entry=e0000000-0000-4000-8000-000000000001`;
 const SETTINGS = "/w/acme/admin/settings";
-const ORIGIN = "/about?source=standalone#about-team-heading";
+const ORIGIN = "/about?source=standalone#top";
 
-const destinations = [PROFILE, "/settings#preferences", "/our-work", "/product-feedback"];
+const destinations = [PROFILE, "/our-work", "/product-feedback"];
 const adminDestinations = [
 	SETTINGS,
 	"/w/acme/admin/audit",
 	"/w/acme/admin/practices/reviews/overview",
 ];
 const pages = [
-	{ page: "/privacy", origin: ORIGIN, parent: "Home", target: PROFILE },
-	{ page: "/imprint", origin: ORIGIN, parent: "Home", target: PROFILE },
-	{ page: "/about", origin: "/privacy#notice", parent: "Home", target: PROFILE },
 	{ page: LINKED_MESSAGE, origin: ORIGIN, parent: "Practices", target: PROFILE },
 	{ page: "/usage", origin: ORIGIN, parent: "Home", target: PROFILE },
 	{ page: "/unsubscribe?token=t0", origin: ORIGIN, parent: "Home", target: PROFILE },

@@ -54,7 +54,7 @@ class ReviewCaptureMigrationTest {
     @ValueSource(strings = {"REVIEW", "REVIEW_COMPOSE"})
     void shouldDateASealedReviewWhoseJobIsStillOpen(String kind) throws Exception {
         var owner = database();
-        PracticeMigrationFixture.upgradeBefore(owner, "prod", CHANGELOG);
+        PracticeMigrationFixture.upgradeBefore(owner, "prod", "-feat-feedback-workflow.xml");
         PracticeMigrationFixture.execute(owner, seed("review-capture.seed.sql"));
         PracticeMigrationFixture.execute(owner, """
             DO $$
@@ -87,7 +87,7 @@ class ReviewCaptureMigrationTest {
                 THEN RAISE EXCEPTION 'A sealed review lost its capture time or kept the index';
                 END IF;
             END $$;
-            """.formatted(kind.equals("REVIEW") ? "RUNNING" : "QUEUED"));
+            """.formatted(kind.equals("REVIEW") ? "RUNNING" : "COMPLETED"));
     }
 
     @Test

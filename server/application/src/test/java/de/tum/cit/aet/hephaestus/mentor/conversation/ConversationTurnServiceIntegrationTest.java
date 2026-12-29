@@ -106,7 +106,6 @@ class ConversationTurnServiceIntegrationTest extends AbstractWorkspaceIntegratio
                         ConversationTurn.Status.DONE,
                         List.of(ConversationLedgerFixtures.answer(
                                 ConversationLedgerFixtures.piId(), "Words about the developer")),
-                        null,
                         null));
 
         assertThat(ConversationLedgerFixtures.turnEntries(entityManager, workspace.getId(), running.getId()))
@@ -208,7 +207,7 @@ class ConversationTurnServiceIntegrationTest extends AbstractWorkspaceIntegratio
                 running.getId(),
                 running.getAttempt(),
                 Objects.requireNonNull(running.getRunId()),
-                new ConversationTurnService.Ending(ConversationTurn.Status.DONE, List.of(), null, null));
+                new ConversationTurnService.Ending(ConversationTurn.Status.DONE, List.of(), null));
 
         var retry = turns.submit(workspace.getId(), main.getId(), question);
 
@@ -284,7 +283,7 @@ class ConversationTurnServiceIntegrationTest extends AbstractWorkspaceIntegratio
                 running.getId(),
                 running.getAttempt(),
                 Objects.requireNonNull(running.getRunId()),
-                new ConversationTurnService.Ending(ConversationTurn.Status.DONE, List.of(), null, null));
+                new ConversationTurnService.Ending(ConversationTurn.Status.DONE, List.of(), null));
 
         assertThat(claims.claimNext())
                 .hasValueSatisfying(next ->
@@ -456,7 +455,7 @@ class ConversationTurnServiceIntegrationTest extends AbstractWorkspaceIntegratio
                 running.getId(),
                 running.getAttempt(),
                 Objects.requireNonNull(running.getRunId()),
-                new ConversationTurnService.Ending(ConversationTurn.Status.DONE, List.of(), null, null));
+                new ConversationTurnService.Ending(ConversationTurn.Status.DONE, List.of(), null));
 
         assertThat(publishedQueued(followUp))
                 .as("the follow-up is now the one its conversation starts next")
@@ -475,7 +474,7 @@ class ConversationTurnServiceIntegrationTest extends AbstractWorkspaceIntegratio
                 running.getId(),
                 running.getAttempt(),
                 Objects.requireNonNull(running.getRunId()),
-                new ConversationTurnService.Ending(ConversationTurn.Status.DONE, List.of(), null, null));
+                new ConversationTurnService.Ending(ConversationTurn.Status.DONE, List.of(), null));
 
         assertThat(publishedQueued(elsewhere))
                 .as("every workspace shares the Hephaestus slot that the end gave back")
@@ -520,7 +519,7 @@ class ConversationTurnServiceIntegrationTest extends AbstractWorkspaceIntegratio
                         running.getId(),
                         running.getAttempt() + 1,
                         Objects.requireNonNull(running.getRunId()),
-                        new ConversationTurnService.Ending(ConversationTurn.Status.DONE, List.of(), null, null)))
+                        new ConversationTurnService.Ending(ConversationTurn.Status.DONE, List.of(), null)))
                 .isInstanceOf(ConversationLeaseLostException.class);
     }
 
@@ -548,7 +547,7 @@ class ConversationTurnServiceIntegrationTest extends AbstractWorkspaceIntegratio
                         turnId,
                         attempt,
                         leaseId,
-                        new ConversationTurnService.Ending(ConversationTurn.Status.DONE, List.of(), null, null)))
+                        new ConversationTurnService.Ending(ConversationTurn.Status.DONE, List.of(), null)))
                 .isInstanceOf(ConversationLeaseLostException.class);
         assertThat(stored(expired).getStatus()).isEqualTo(ConversationTurn.Status.RUNNING);
     }
@@ -609,7 +608,6 @@ class ConversationTurnServiceIntegrationTest extends AbstractWorkspaceIntegratio
                                 ConversationLedgerFixtures.thinkingLevel(ConversationLedgerFixtures.piId()),
                                 ConversationLedgerFixtures.user(userPiId, "rendered prompt"),
                                 ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "Answer")),
-                        null,
                         null));
 
         List<ConversationEntry> stored =
@@ -650,7 +648,6 @@ class ConversationTurnServiceIntegrationTest extends AbstractWorkspaceIntegratio
                                 ConversationLedgerFixtures.user(ConversationLedgerFixtures.piId(), "rendered prompt"),
                                 ConversationLedgerFixtures.answer(
                                         ConversationLedgerFixtures.piId(), "PARTIAL-ANSWER-NOT-STORED")),
-                        null,
                         "its Hephaestus host reported ERROR"));
 
         List<ConversationEntry> stored =
@@ -684,7 +681,6 @@ class ConversationTurnServiceIntegrationTest extends AbstractWorkspaceIntegratio
                                 ConversationLedgerFixtures.compaction(
                                         ConversationLedgerFixtures.piId(), "After the question.", kept),
                                 ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "Answer")),
-                        null,
                         null));
 
         assertThat(stored(running).getStatus()).isEqualTo(outcome);
@@ -708,7 +704,6 @@ class ConversationTurnServiceIntegrationTest extends AbstractWorkspaceIntegratio
                         new ConversationTurnService.Ending(
                                 ConversationTurn.Status.STOPPED,
                                 answerThatReadContext("Half an answer about the secret"),
-                                null,
                                 null)))
                 .isInstanceOf(ConversationLeaseLostException.class);
 
@@ -741,7 +736,7 @@ class ConversationTurnServiceIntegrationTest extends AbstractWorkspaceIntegratio
                 running.getAttempt(),
                 Objects.requireNonNull(running.getRunId()),
                 new ConversationTurnService.Ending(
-                        ConversationTurn.Status.DONE, answerThatReadContext("An answer for Slack"), null, null));
+                        ConversationTurn.Status.DONE, answerThatReadContext("An answer for Slack"), null));
 
         assertThat(storedFor(running))
                 .extracting(ConversationEntry::getId)
@@ -832,7 +827,6 @@ class ConversationTurnServiceIntegrationTest extends AbstractWorkspaceIntegratio
                 new ConversationTurnService.Ending(
                         ConversationTurn.Status.DONE,
                         List.of(ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "Partial answer")),
-                        null,
                         null));
 
         ConversationTurn ended = stored(running);
@@ -950,7 +944,6 @@ class ConversationTurnServiceIntegrationTest extends AbstractWorkspaceIntegratio
                                 ConversationLedgerFixtures.toolResult(
                                         ConversationLedgerFixtures.piId(), "call-2", "show_feedback", "Refused", true),
                                 ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "Done")),
-                        null,
                         null));
 
         ConversationTurnService.Answer answer =

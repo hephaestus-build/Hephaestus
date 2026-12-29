@@ -39,7 +39,7 @@ export function usePublicActivityOnboarding({
 		...answerPublicActivityOnboardingMutation(),
 		onSuccess: async (data, { body }) => {
 			queryClient.setQueryData(getPublicActivityOnboardingQueryKey({ path }), data);
-			// One answer for the account: User settings reads the same choice.
+			// One answer for the account: the settings read the same choice.
 			void queryClient.invalidateQueries({ queryKey: getPublicActivityChoiceQueryKey({}) });
 			announcePublicActivityChoice(body.visible);
 			// A public page open now still lists this person until it reads again.

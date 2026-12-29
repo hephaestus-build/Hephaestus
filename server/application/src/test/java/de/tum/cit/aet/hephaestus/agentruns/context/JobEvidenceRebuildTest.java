@@ -355,9 +355,6 @@ class JobEvidenceRebuildTest {
                 .isInstanceOf(AttemptFolderBusyException.class);
         assertThatThrownBy(() -> reads(files()).verificationDirectory(job))
                 .isInstanceOf(AttemptFolderBusyException.class);
-        assertThatThrownBy(() -> reads(files()).originalCompositionInputs(job))
-                .as("never an empty basis, which admission refuses as a conflict")
-                .isInstanceOf(AttemptFolderBusyException.class);
         assertThat(root.resolve("jobs")).doesNotExist();
     }
 

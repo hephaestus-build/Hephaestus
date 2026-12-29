@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.aimodels.config;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.PiRuntimeFactory;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.ModelBindingSource;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.ResolvedLlmModel;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmPriceSnapshot;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
@@ -25,8 +26,12 @@ public record ConfigSnapshot(
     }
 
     public static ConfigSnapshot from(ModelBindingSource source, LlmModelResolver resolver) {
-        var resolved = resolver.resolve(source);
-        var model = FrozenModel.from(source, resolved, resolver.connectionRef(source));
+        return from(source, resolver.resolve(source), resolver.connectionRef(source));
+    }
+
+    static ConfigSnapshot from(
+            ModelBindingSource source, ResolvedLlmModel resolved, LlmModelResolver.ConnectionRef connection) {
+        var model = FrozenModel.from(source, resolved, connection);
         return new ConfigSnapshot(
                 SCHEMA_VERSION,
                 model,

@@ -357,20 +357,6 @@ class LlmProxyServiceTest extends BaseUnitTest {
         verifyNoInteractions(resolver, budgetGate, callLedger);
     }
 
-    @Test
-    void shouldRefuseTheReplayOfARecordedAnswerToTeamWork() {
-        var routing = routing("openai-completions");
-        authenticate(routing);
-        when(requestPolicy.refusal(routing)).thenReturn(null, ProxyRefusal.BOARD_REVIEWS_OFF);
-
-        assertThat(controller.replayRefusal()).isNull();
-        var refused = Objects.requireNonNull(controller.replayRefusal());
-
-        assertThat(refused.getStatusCode().value()).isEqualTo(409);
-        assertThat(refused.getHeaders().getFirst(LlmProxyService.REFUSAL_HEADER))
-                .isEqualTo("BOARD_REVIEWS_OFF");
-    }
-
     @AfterEach
     void clearAuthentication() {
         SecurityContextHolder.clearContext();
@@ -814,11 +800,6 @@ class LlmProxyServiceTest extends BaseUnitTest {
             }
 
             void start(ProxyRouting routing) {
-                start(routing, null);
-            }
-
-            /** As above, and {@code capture} reads what the proxy relayed, as the feedback composer does. */
-            void start(ProxyRouting routing, @Nullable Consumer<byte[]> capture) {
                 stubStreamCredential(routing);
                 caller.execute(() -> {
                     authenticate(routing);
@@ -827,11 +808,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
                         if (routing.attempt().sourceType() == UsageSourceType.PRODUCT_FEEDBACK_DRAFT)
                             headers.set(ProxyRouting.DRAFT_MODEL_HEADER, Objects.toString(routing.modelId()));
                         answer.complete(streamingController.proxy(
-                                request("POST", "/internal/llm/chat/completions"),
-                                response,
-                                headers,
-                                STREAM_REQUEST,
-                                capture));
+                                request("POST", "/internal/llm/chat/completions"), response, headers, STREAM_REQUEST));
                     } catch (RuntimeException | Error failure) {
                         answer.completeExceptionally(failure);
                     } finally {
@@ -1331,9 +1308,8 @@ class LlmProxyServiceTest extends BaseUnitTest {
         }
 
         @Test
-        @DisplayName(
-                "a composer stream that keeps sending runs many times past the idle bound and keeps its whole answer")
-        void aLongComposerStreamCompletesWithItsAnswer() throws Exception {
+        @DisplayName("a stream that keeps sending runs many times past the idle bound")
+        void aLongStreamCompletesWithItsAnswer() throws Exception {
             // Each piece comes 100 ms inside the idle bound; together they span many idle bounds.
             List<String> pieces = new ArrayList<>();
             pieces.add("data: {\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\"}}]}\n\n");
@@ -1345,10 +1321,9 @@ class LlmProxyServiceTest extends BaseUnitTest {
                     + "\"arguments\":\"{}\"}}]}}]}\n\n");
             pieces.add("data: {\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\n");
             Sinks.Many<DataBuffer> provider = Sinks.many().unicast().onBackpressureBuffer();
-            var answer = new ComposerStreamAnswer(LlmApiProtocol.OPENAI_COMPLETIONS, OBJECT_MAPPER);
             MockHttpServletResponse response;
             try (VirtualCall call = new VirtualCall(streaming(provider.asFlux()), IDLE_ONLY)) {
-                call.start(streamingRouting(), answer);
+                call.start(streamingRouting());
                 for (String piece : pieces) {
                     provider.emitNext(sse(piece), Sinks.EmitFailureHandler.FAIL_FAST);
                     call.relayed();
@@ -1360,20 +1335,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
                 response = call.response;
             }
 
-            assertThat(response.getContentAsString()).doesNotContain(ModelCallFailure.UPSTREAM_STALLED);
-            JsonNode message = Objects.requireNonNull(answer.answer())
-                    .path("choices")
-                    .path(0)
-                    .path("message");
-            assertThat(message.path("reasoning_content").asString())
-                    .startsWith("step 0. ")
-                    .endsWith("step 11. ");
-            assertThat(message.path("tool_calls")
-                            .path(0)
-                            .path("function")
-                            .path("name")
-                            .asString())
-                    .isEqualTo("check_package");
+            assertThat(response.getContentAsString()).isEqualTo(String.join("", pieces) + "data: [DONE]\n\n");
         }
 
         @Test

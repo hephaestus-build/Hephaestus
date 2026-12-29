@@ -113,11 +113,12 @@ export function testQueryClient(queries: DefaultOptions["queries"] = {}): QueryC
  */
 export async function loadRouteCode(...paths: string[]): Promise<void> {
 	// These React.lazy modules load outside the router's split route chunks: the root layout mounts
-	// the conversation panel, Get started, the restore notice and the shortcuts, any page that shows
+	// the conversation panel, Get started, the settings, the restore notice and the shortcuts, any page that shows
 	// Markdown mounts the renderers, Practice setup mounts the proposals, and a review sheet mounts its
 	// files tree.
 	await import("@/routes/-GlobalConversationPanel");
-	await import("@/routes/-GetStartedOfferContainer");
+	await import("@/routes/-GetStartedContainer");
+	await import("@/routes/-settings/SettingsContainer");
 	await import("@/routes/-RestoreNoticeContainer");
 	await import("@/routes/-KeyboardShortcutsContainer");
 	await import("@/routes/_authenticated/w/$workspaceSlug/admin/practices/-PracticeProposals");
@@ -152,8 +153,10 @@ export function renderRouteAtWithRouter(
 				? createMemoryHistory({ initialEntries: Array.isArray(path) ? path : [path] })
 				: path,
 		context: { queryClient, auth: undefined },
-		// As `main.tsx` sets it, so a test sees what a slow navigation shows.
+		// As `main.tsx` sets them, so a test sees what a slow navigation shows and where a page scrolls.
 		defaultPendingComponent: PageSkeleton,
+		scrollRestoration: true,
+		scrollRestorationBehavior: "instant",
 	});
 	rendered.add(router);
 	render(

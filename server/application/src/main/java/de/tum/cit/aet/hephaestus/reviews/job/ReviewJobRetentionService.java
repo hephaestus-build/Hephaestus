@@ -31,7 +31,6 @@ public class ReviewJobRetentionService {
 
     private final ReviewJobRepository jobRepository;
     private final AgentRuns runs;
-    private final ReviewCompositionBasisRepository basisRepository;
     private final EvidenceFolderPersonDataCatalog evidenceCopies;
     private final ReviewRetentionProperties retention;
     private final Clock clock;
@@ -42,7 +41,6 @@ public class ReviewJobRetentionService {
 
     public ReviewJobRetentionService(
             ReviewJobRepository jobRepository,
-            ReviewCompositionBasisRepository basisRepository,
             EvidenceFolderPersonDataCatalog evidenceCopies,
             ReviewRetentionProperties retention,
             Clock clock,
@@ -51,7 +49,6 @@ public class ReviewJobRetentionService {
             AgentRuns runs) {
         this.jobRepository = jobRepository;
         this.runs = runs;
-        this.basisRepository = basisRepository;
         this.evidenceCopies = evidenceCopies;
         this.retention = retention;
         this.clock = clock;
@@ -68,28 +65,15 @@ public class ReviewJobRetentionService {
     /**
      * {@code @SchedulerLock} single-flights this across replicas: concurrent passes cannot go faster (the
      * batches serialize on row-level contention anyway) and only multiply lock/WAL pressure.
-     * {@code lockAtMostFor} must stay above the seven passes' combined {@link BoundedBatchPass#DEFAULT_BUDGET}.
+     * {@code lockAtMostFor} must stay above the passes' combined {@link BoundedBatchPass#DEFAULT_BUDGET}.
      */
     @Scheduled(fixedDelay = 6, initialDelay = 1, timeUnit = TimeUnit.HOURS)
     @SchedulerLock(name = "agent-job-retention", lockAtMostFor = "PT40M", lockAtLeastFor = "PT10S")
     public void runRetention() {
-        deleteUnusableCompositionInputs();
         stripPayloads();
         expireSteps();
         deleteOldRows();
         retireReceiptsOfDeletedJobs();
-    }
-
-    private void deleteUnusableCompositionInputs() {
-        Instant now = clock.instant();
-        BoundedBatchPass.Result result = pass.run(log, "composition-inputs", () -> {
-            Integer removed =
-                    transactionTemplate.execute(status -> basisRepository.deleteUnusable(now, pass.batchSize()));
-            return removed != null ? removed : 0;
-        });
-        if (result.affected() > 0) {
-            log.info("Retention: deleted original composition inputs of {} review(s)", result.affected());
-        }
     }
 
     private void stripPayloads() {

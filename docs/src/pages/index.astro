@@ -12,12 +12,12 @@ const guides = [
 	{
 		title: "User guide",
 		audience: "You use Hephaestus",
-		description: "Set a goal, start a conversation and learn from your work.",
+		description: "Set a personal goal, talk with Hephaestus, and review your feedback.",
 		to: "/user/overview",
 		links: [
 			{ label: "Getting started", to: "/user/getting-started" },
 			{ label: "Personal goal", to: "/user/our-work" },
-			{ label: "Practice profile", to: "/user/practice-profile" },
+			{ label: "Your Practices page", to: "/user/practice-profile" },
 			{ label: "Activity", to: "/user/activity" },
 			{ label: "Practice feedback", to: "/user/ai-code-review" },
 			{ label: "Ask Hephaestus", to: "/user/ask-hephaestus" },
@@ -50,40 +50,40 @@ const guides = [
 
 const features = [
 	{
-		title: "Your Goal",
+		title: "Your goal",
 		description:
-			"Choose what to get better at. You decide which workspace can use your goal in private answers in the app.",
+			"Choose what you want to get better at. You can let private answers in one workspace use that goal.",
 		cta: { label: "Set a goal", to: "/user/our-work#your-goal" },
 	},
 	{
 		title: "Ask Hephaestus",
 		description:
-			"Practice a conversation or weigh two options. Come back after the meeting and talk through what happened.",
+			"Ask about your work or feedback. You can return to the same conversation as your goals change.",
 		cta: { label: "Start a conversation", to: "/user/ask-hephaestus" },
 	},
 	{
 		title: "Mentoring plans",
 		description:
-			"If your workspace publishes a plan for you, see your next milestone and adjust the date to fit your work.",
+			"A workspace admin can publish a plan with a shared goal. You can adapt your own milestones.",
 		cta: { label: "Track milestones", to: "/user/your-mentoring-plans" },
 	},
 	{
-		title: "Your Team’s Practices",
+		title: "Your team’s practices",
 		description:
-			"A practice is a way of working your team agrees on, such as testing a change. Choose practices from the catalog or write your own.",
-		cta: { label: "Practice catalog", to: "/admin/practice-catalog" },
+			"A practice is a way of working your team agrees on. Workspace admins can choose, write, and test practices.",
+		cta: { label: "Set up practices", to: "/user/practices" },
 	},
 	{
-		title: "Feedback on Your Work",
+		title: "Practice reviews",
 		description:
-			"See what Hephaestus noticed in a change and check the evidence. Ask why, suggest another explanation or request a new review after you make a change.",
+			"See what a review found in your work. You can ask why, disagree with feedback, or try a suggestion.",
 		cta: { label: "See an example of feedback", to: "/user/practice-feedback-example" },
 	},
 	{
-		title: "Practice Profile",
+		title: "Your Practices page",
 		description:
-			"When your workspace reviews practices, your Practice profile shows recurring feedback and what is going well in your reviewed work.",
-		cta: { label: "Practice profile", to: "/user/practice-profile" },
+			"Compare examples of the same practice over time. See what’s going well and which problems keep coming up.",
+		cta: { label: "Read about your Practices page", to: "/user/practice-profile" },
 	},
 ];
 ---
@@ -95,11 +95,17 @@ const features = [
 				<div>
 					<p class="text-fd-primary mb-3 text-sm font-medium">Open source · from TUM</p>
 					<h1 class="mb-5 text-4xl font-semibold tracking-tight text-balance sm:text-5xl">
-						Your personal AI mentor.
+						Hephaestus documentation
 					</h1>
-					<p class="mb-2 text-xl font-medium">Hephaestus gets to know you and helps you grow.</p>
+					<p class="mb-2 text-xl font-medium">
+						AI should expand what people are capable of, not just what they can get done.
+					</p>
+					<p class="mb-2 text-xl font-medium">
+						Hephaestus is an open-source AI mentor built to make mentoring available to more people.
+					</p>
 					<p class="text-fd-muted-foreground mb-8 text-lg">
-						Set a goal, talk through a decision, or practice a difficult conversation.
+						You can talk with Hephaestus about the skills you want to develop. It can use examples
+						from your work to explain what you’re doing well and where you can improve.
 					</p>
 					<div class="flex flex-wrap gap-3">
 						<a
@@ -177,7 +183,7 @@ const features = [
 				aria-labelledby="homepage-features-heading"
 			>
 				<h2 id="homepage-features-heading" class="mb-6 text-2xl font-semibold">
-					Features
+					How mentoring works
 				</h2>
 				<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
 					{features.map((feature) => (

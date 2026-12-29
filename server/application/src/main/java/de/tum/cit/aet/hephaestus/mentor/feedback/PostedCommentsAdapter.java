@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
+import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -7,6 +8,7 @@ import de.tum.cit.aet.hephaestus.work.spi.DeliveredIssueCommentLookup.DeliveredC
 import de.tum.cit.aet.hephaestus.work.spi.PostedComments;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Predicate;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -46,6 +48,11 @@ public class PostedCommentsAdapter implements PostedComments {
         return queries.pullRequestReceipts(workspaceId, itemId, CONFIRMED_STATES).stream()
                 .map(PostedCommentsAdapter::comment)
                 .toList();
+    }
+
+    @Override
+    public Predicate<String> commandAnswers(long workspaceId, String tool, List<Long> commentIds) {
+        return DeliveryKeys.commandAnswers(workspaceId, tool, commentIds);
     }
 
     private static DeliveredComment comment(FeedbackQueryRepository.Receipt row) {

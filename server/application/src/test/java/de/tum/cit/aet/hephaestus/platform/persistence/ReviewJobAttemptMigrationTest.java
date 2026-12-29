@@ -50,7 +50,8 @@ class ReviewJobAttemptMigrationTest {
             case "before" -> PracticeMigrationFixture.upgradeBefore(owner, "prod", CHANGELOG);
             default -> PostgreSQLTestContainer.migrateDatabase(owner, "prod");
         }
-        PracticeMigrationFixture.execute(owner, seed("review-job-attempt.seed.sql"));
+        PracticeMigrationFixture.execute(
+                owner, "after".equals(release) ? seedCurrentAttempt() : seed("review-job-attempt.seed.sql"));
 
         PostgreSQLTestContainer.migrateDatabase(owner, "prod");
         // A second run of each change set, as after a run that stopped before Liquibase recorded it, changes nothing.
@@ -87,7 +88,7 @@ class ReviewJobAttemptMigrationTest {
     void shouldRefuseANumberBelowTheOneBeforeTheFirstClaim() throws Exception {
         var owner = database();
         PostgreSQLTestContainer.migrateDatabase(owner, "prod");
-        PracticeMigrationFixture.execute(owner, seed("review-job-attempt.seed.sql"));
+        PracticeMigrationFixture.execute(owner, seedCurrentAttempt());
 
         assertThatThrownBy(() -> PracticeMigrationFixture.execute(
                         owner, "UPDATE review_job SET attempt = -2 WHERE workspace_id = 976001"))
@@ -107,6 +108,10 @@ class ReviewJobAttemptMigrationTest {
                 "db/master.xml",
                 new ClassLoaderResourceAccessor(),
                 DatabaseFactory.getInstance().findCorrectDatabaseImplementation(new JdbcConnection(connection)));
+    }
+
+    private static String seedCurrentAttempt() throws Exception {
+        return seed("review-job-attempt.seed.sql").replace("'REVIEW_COMPOSE'", "'REVIEW'");
     }
 
     private static String seed(String filename) throws Exception {

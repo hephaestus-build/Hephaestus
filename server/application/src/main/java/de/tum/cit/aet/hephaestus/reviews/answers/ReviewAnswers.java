@@ -56,6 +56,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
@@ -225,8 +226,12 @@ public class ReviewAnswers {
         });
     }
 
-    void end(AdmissionIdentity identity, Runnable requireAuthority, Consumer<ReviewJob> complete) {
-        admission.finishAnswers(identity, requireAuthority, complete);
+    void end(
+            AdmissionIdentity identity,
+            Runnable requireAuthority,
+            Predicate<ReviewJob> handOn,
+            Consumer<ReviewJob> complete) {
+        admission.finishAnswers(identity, requireAuthority, handOn, complete);
     }
 
     private ReviewStopReason stop(ReviewJob job, ReviewAssignmentSnapshot assignment, Answer.FailureReason reason) {

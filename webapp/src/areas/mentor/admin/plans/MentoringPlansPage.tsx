@@ -1,9 +1,9 @@
 import { Link } from "@tanstack/react-router";
-import { MilestoneIcon } from "lucide-react";
 import { type SubmitEvent, useState } from "react";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 
 import type { MentoringPlanSummary } from "@/api/types.gen";
+import { MentoringIcon } from "@/components/icons/concept-icons";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
@@ -66,7 +66,7 @@ export function MentoringPlansPage({
 					<CreatePlan creating={creating} onCreate={onCreate} />
 					{state.plans.length === 0 ? (
 						<EmptyState
-							icon={<MilestoneIcon />}
+							icon={<MentoringIcon />}
 							title="No mentoring plans yet"
 							headingLevel={2}
 							description="Only workspace admins can see drafts."

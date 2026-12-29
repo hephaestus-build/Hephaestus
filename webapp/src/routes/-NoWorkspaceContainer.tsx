@@ -1,8 +1,8 @@
 import { useWorkspaceCreation } from "@/areas/workspaces/hooks/use-workspace-creation";
-import { NoWorkspace, type NoWorkspaceProps } from "@/components/patterns/status/NoWorkspace";
+import { NoWorkspace } from "@/components/patterns/status/NoWorkspace";
 
 /** "No workspace" with the step the creation policy lets this person take. */
-export function NoWorkspaceContainer(props: Omit<NoWorkspaceProps, "creation">) {
+export function NoWorkspaceContainer() {
 	const creation = useWorkspaceCreation();
-	return <NoWorkspace {...props} creation={creation} />;
+	return <NoWorkspace creation={creation} />;
 }
