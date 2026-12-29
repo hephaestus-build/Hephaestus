@@ -79,12 +79,12 @@ class WorkspaceAdminControllerIntegrationTest extends AbstractWorkspaceIntegrati
                 .orElseThrow(() -> new AssertionError("seeded workspace not in the admin overview"));
         assertThat(acme.displayName()).isEqualTo("Acme");
         assertThat(acme.ownerLogin()).isEqualTo(owner.getName());
-        assertThat(acme.memberCount()).hasToString("5");
+        assertThat(acme.memberCount()).isEqualTo(5);
         assertThat(acme.status()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
     }
 
     @Test
-    void shouldWithholdASmallMemberCount() {
+    void shouldCountTheMembersOfASmallSuspendedWorkspace() {
         User owner = persistUser("quiet-owner");
         Workspace ws = createWorkspace("quiet-space", "Quiet", "quiet", AccountType.ORG, owner);
         ensureMembership(ws, owner, WorkspaceRole.OWNER);
@@ -96,8 +96,7 @@ class WorkspaceAdminControllerIntegrationTest extends AbstractWorkspaceIntegrati
                 .findFirst()
                 .orElseThrow(() -> new AssertionError("seeded workspace not in the admin overview"));
 
-        // Two members are fewer than 5. A suspended workspace's member list cannot even be opened.
-        assertThat(quiet.memberCount()).isNull();
+        assertThat(quiet.memberCount()).isEqualTo(2);
     }
 
     @Test

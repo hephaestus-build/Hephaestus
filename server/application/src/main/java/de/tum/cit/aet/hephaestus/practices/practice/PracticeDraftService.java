@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.practices.practice;
 
-import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
@@ -131,8 +130,7 @@ public class PracticeDraftService {
     }
 
     private Map<Long, PracticeTrials.Tried> tried(WorkspaceContext ctx, Set<Long> versionIds) {
-        return trials.tried(
-                ctx.id(), versionIds, SecurityUtils.getCurrentAccountId().orElseThrow());
+        return trials.tried(ctx.id(), versionIds);
     }
 
     private PracticeProposalDTO proposal(
@@ -151,7 +149,7 @@ public class PracticeDraftService {
                 row.getNumber(),
                 Long.toString(row.getCurrentId()),
                 tried.state(),
-                tried.ownTrialId());
+                tried.trialId());
     }
 
     /**

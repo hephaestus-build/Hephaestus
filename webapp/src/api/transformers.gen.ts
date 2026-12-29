@@ -3498,6 +3498,9 @@ const reviewFeedbackDetailSchemaResponseTransformer = (data: any) => {
 	if (data.item) {
 		data.item = itemRefSchemaResponseTransformer(data.item);
 	}
+	if (data.response) {
+		data.response = feedbackResponseSchemaResponseTransformer(data.response);
+	}
 	data.sends = data.sends.map((item: any) => feedbackSendSchemaResponseTransformer(item));
 	return data;
 };

@@ -14,7 +14,6 @@ import {
 	ONE_DEVELOPER_TILES,
 	ONE_DEVELOPER_WORKSPACE,
 	READER_NOT_COUNTED_WORKSPACE,
-	TWO_DEVELOPERS_WORKSPACE,
 } from "@/stories/practices-across-the-workspace-story-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
@@ -82,12 +81,9 @@ export const Default = meta.story({
 		const about = within(await openTip(canvas, "About this page"));
 		await expect(about.getByText(/can be wrong/u)).toBeVisible();
 		await closeTip();
-		// The legend's (i) says each developer counts once, and what a dotted bar means.
+		// The legend's (i) says each developer counts once.
 		const bars = within(await openTip(canvas, "About the bars"));
 		await expect(bars.getByText(/each once\./u)).toBeVisible();
-		await expect(
-			bars.getByText(/split hidden\. Shown from 5 people, to protect individuals\./u),
-		).toBeVisible();
 		await closeTip();
 		const table = groupsTable(canvas);
 		await expect(
@@ -95,10 +91,10 @@ export const Default = meta.story({
 				name: "28 developers in this workspace: 7 Needs attention, 6 Mixed feedback, 8 Going well, 7 none yet. You are in the Needs attention part.",
 			}),
 		).toBeVisible();
-		// A group with a part under 3 shows its total only.
+		// A part of one or two developers shows as it is.
 		await expect(
 			table.getByRole("img", {
-				name: "28 developers in this workspace. Their split stays hidden to protect small counts.",
+				name: "28 developers in this workspace: 2 Needs attention, 1 Mixed feedback, 4 Going well, 21 none yet. You are in the part with no standing yet.",
 			}),
 		).toBeVisible();
 		// Only the tiles read the window: the toggle sits in their section, and the bars name none.
@@ -136,34 +132,18 @@ export const GroupOpen = meta.story({
 	},
 });
 
-/** The reader is the only developer: fewer than 5, so the split, the count and the band stay hidden. */
+/** The reader is the only developer: the bar and the count are theirs, and no tile has a typical range. */
 export const OneDeveloper = meta.story({
 	args: {
 		state: { status: "ready", overview: ONE_DEVELOPER_WORKSPACE },
 		tiles: { status: "ready", tiles: ONE_DEVELOPER_TILES },
 	},
 	play: async ({ canvas }) => {
-		await expect(groupsTable(canvas).queryByRole("img")).toBeNull();
 		await expect(
-			groupsTable(canvas).getByText(
-				"Fewer than 5 developers have a standing here, so the split stays hidden.",
-			),
+			groupsTable(canvas).getByRole("img", { name: /^1 developer in this workspace:/u }),
 		).toBeVisible();
-		await expect(canvas.getByText(/Fewer than 5 developers with a standing/u)).toBeVisible();
+		await expect(canvas.getByText(/1 developer with a standing/u)).toBeVisible();
 		await expect(canvas.queryByText(/Typical range:/u)).toBeNull();
-	},
-});
-
-/** Two developers, the reader one of them: still fewer than 5, so the split stays hidden. */
-export const TwoDevelopers = meta.story({
-	args: { state: { status: "ready", overview: TWO_DEVELOPERS_WORKSPACE } },
-	play: async ({ canvas }) => {
-		await expect(groupsTable(canvas).queryByRole("img")).toBeNull();
-		await expect(
-			groupsTable(canvas).getByText(
-				"Fewer than 5 developers have a standing here, so the split stays hidden.",
-			),
-		).toBeVisible();
 	},
 });
 

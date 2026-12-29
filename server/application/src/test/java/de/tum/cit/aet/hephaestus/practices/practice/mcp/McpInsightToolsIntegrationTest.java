@@ -26,14 +26,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import tools.jackson.databind.JsonNode;
 
 @TestPropertySource(properties = "hephaestus.auth.dev-login-enabled=true")
-@Import(MonitoredPullRequestData.class)
 class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
 
     private static final String QUEUE = "get_review_queue";
@@ -86,7 +84,7 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
-    void shouldReturnOnlyThisWorkspacesQueueFactsAndNoProgressOrPersonFields() {
+    void shouldReturnOnlyThisWorkspacesQueueFacts() {
         Instant since = now.minusSeconds(900);
         UUID waiting = waiting(local, since);
         var held = data.result(data.onOtherWork(local), ResultOutcome.MET, now.minusSeconds(800), ReviewStatus.QUEUED);
@@ -128,8 +126,9 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
                 .isEqualTo(Long.toString(local.item().getId()));
         for (JsonNode row : head) {
             assertThat(row.propertyNames())
-                    .containsExactlyInAnyOrder("reviewId", "status", "heldForBudget", "item", "since");
-            assertThat(row.path("item").propertyNames()).containsExactlyInAnyOrder("id", "kind", "provider", "label");
+                    .containsExactlyInAnyOrder(
+                            "jobId", "reviewId", "status", "heldForBudget", "item", "since", "progress");
+            assertThat(row.path("item").path("label").asString()).isNotBlank();
             assertThat(row.path("heldForBudget").asBoolean())
                     .isEqualTo(row.path("reviewId")
                             .asString()
@@ -188,7 +187,7 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
-    void shouldGiveTheStepsOfAReviewWithoutWhatTheyGaveBack() {
+    void shouldGiveTheStepsOfAReviewAndWhatOneStepGaveBack() {
         String words = "SENTINEL_WORDS_OF_THE_WORK";
         var review = data.operationalResult(pulls.of(local), ResultOutcome.MET, now);
         long workspace = Objects.requireNonNull(local.workspace().getId());
@@ -210,25 +209,10 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
         assertThat(list.path("steps").valueStream().map(row -> row.path("path").asString()))
                 .containsExactly("read[1]", "read[2]");
         assertThat(list.path("steps").path(1)).isEqualTo(one.path("step"));
-        assertThat(one.path("step").propertyNames())
-                .containsExactlyInAnyOrder(
-                        "id",
-                        "jobId",
-                        "attempt",
-                        "path",
-                        "name",
-                        "kind",
-                        "practiceSlug",
-                        "practiceName",
-                        "state",
-                        "reasonCode",
-                        "startedAt",
-                        "endedAt",
-                        "contents");
         assertThat(one.path("step").path("id").asString()).isEqualTo(step.toString());
-        assertThat(one.path("step").path("contents").asString()).isEqualTo("STORED");
-        assertThat(one.propertyNames()).containsExactly("step");
-        assertThat(list.toString() + one).doesNotContain(words);
+        assertThat(one.path("loopKey").asString()).isEqualTo(words);
+        assertThat(one.path("output").asString()).isEqualTo(words);
+        assertThat(list.toString()).doesNotContain(words);
 
         var foreign = data.operationalResult(data.inAnotherWorkspace(local), ResultOutcome.MET, now);
         assertRefused(STEPS, "{\"reviewId\":\"%s\"}".formatted(foreign.getReviewId()));
