@@ -97,13 +97,14 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
                         "llm_usage_event",
                         "llm_usage_event",
                         // Only the payer's call-id path reaches a personal call. Turns and drafts supply
-                        // their own keys, including sources with no call yet.
+                        // their own keys, including sources with no call yet. No foreign key binds
+                        // an event to the turn's workspace. Select by turn ID and keep the event's workspace.
                         """
                         t.source_type <> 'PERSONAL_CONVERSATION' AND (
                             t.source_id IN (SELECT id FROM jobs)
                             OR t.review_id IN (SELECT review_id FROM jobs)
-                            OR (t.source_type='CONVERSATION_TURN' AND (t.source_id,t.workspace_id) IN
-                                (SELECT source_id,workspace_id FROM sources))
+                            OR (t.source_type='CONVERSATION_TURN' AND t.source_id IN
+                                (SELECT source_id FROM sources WHERE workspace_id IS NOT NULL))
                             OR (t.source_type='PRODUCT_FEEDBACK_DRAFT' AND t.workspace_id IS NULL
                                 AND t.source_id IN (SELECT source_id FROM sources WHERE workspace_id IS NULL)))
                         """,

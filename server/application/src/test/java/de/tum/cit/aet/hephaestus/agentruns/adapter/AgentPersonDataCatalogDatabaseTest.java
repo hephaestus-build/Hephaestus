@@ -335,10 +335,11 @@ class AgentPersonDataCatalogDatabaseTest {
             VALUES (gen_random_uuid(),NULL,'REPORT_DRAFT','PRODUCT_FEEDBACK_DRAFT',?,'CHAT','SETTLED',NULL,now(),now()),
                    (gen_random_uuid(),NULL,'REPORT_DRAFT','PRODUCT_FEEDBACK_DRAFT',?,'CHAT','SETTLED',NULL,now(),now()),
                    (gen_random_uuid(),992101,'CONVERSATION_TURN','CONVERSATION_TURN',?,'CHAT','ENDED',NULL,now(),now()),
+                   (gen_random_uuid(),992201,'CONVERSATION_TURN','CONVERSATION_TURN',?,'CHAT','ENDED',NULL,now(),now()),
                    (gen_random_uuid(),992101,'PRACTICE_REVIEW','REVIEW_JOB',?,'CHAT','ENDED',NULL,now(),now()),
                    (?,NULL,'PERSONAL_CONVERSATION','PERSONAL_CONVERSATION',gen_random_uuid(),'CHAT','ENDED',992106,now(),now()),
                    (?,NULL,'PERSONAL_CONVERSATION','PERSONAL_CONVERSATION',?,'CHAT','ENDED',992107,now(),now())
-            """, settled, other, turn, copiedJob, personal, otherCall, report);
+            """, settled, other, turn, turn, copiedJob, personal, otherCall, report);
         var ledger = catalog.contributors().stream()
                 .filter(store -> store.store().equals("llm_usage_event"))
                 .findFirst()
@@ -355,6 +356,7 @@ class AgentPersonDataCatalogDatabaseTest {
                         Map.of("source_id", settled.toString()),
                         Map.of("source_id", unused.toString()),
                         Map.of("source_id", turn.toString(), "workspace_id", "992101"),
+                        Map.of("source_id", turn.toString(), "workspace_id", "992201"),
                         Map.of("source_id", waiting.toString(), "workspace_id", "992101"),
                         Map.of("personal_call_id", personal.toString()));
         UUID run = UUID.randomUUID();
@@ -375,7 +377,7 @@ class AgentPersonDataCatalogDatabaseTest {
             assertThat(row.path("calls").get(0).path("id").asString()).isEqualTo(call.toString());
         });
         assertThat(ledger.select(person)).isEqualTo(preview);
-        assertThat(ledger.erase(preview, person)).isEqualTo(7);
+        assertThat(ledger.erase(preview, person)).isEqualTo(8);
         assertThat(plain.queryForList(
                         "SELECT source_id FROM llm_usage_event WHERE source_id IN (?,?,?,?,?)",
                         UUID.class,
