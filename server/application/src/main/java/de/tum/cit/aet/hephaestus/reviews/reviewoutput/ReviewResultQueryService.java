@@ -164,7 +164,7 @@ public class ReviewResultQueryService {
                             summaries.getOrDefault(r.id(), List.of()),
                             notRead.get(r.id()),
                             Math.toIntExact(counts.getOrDefault(r.id(), 0L)),
-                            feedback.getOrDefault(r.id(), ReviewFeedbackCountsDTO.NONE));
+                            ReviewFeedbackCountsDTO.from(feedback.get(r.id())));
                 })
                 .toList();
     }
