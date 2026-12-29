@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.aimodels.usage;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics;
-import de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics.Job;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.CleanupRuns;
 import de.tum.cit.aet.hephaestus.agentruns.BoundedBatchPass;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -31,20 +30,20 @@ public class LlmUsageRetentionSweeper {
     private final Clock clock;
     private final BoundedBatchPass pass;
     private final TransactionTemplate transactionTemplate;
-    private final PrivacyJobMetrics metrics;
+    private final CleanupRuns.Cleanup cleanup;
 
     public LlmUsageRetentionSweeper(
             LlmUsageEventRepository repository,
             LlmUsageProperties properties,
             Clock clock,
             TransactionTemplate transactionTemplate,
-            PrivacyJobMetrics metrics) {
+            CleanupRuns runs) {
         this.repository = repository;
         this.properties = properties;
         this.clock = clock;
         this.pass = new BoundedBatchPass(clock);
         this.transactionTemplate = transactionTemplate;
-        this.metrics = metrics;
+        this.cleanup = runs.cleanup("llm_usage_retention");
     }
 
     /**
@@ -61,13 +60,10 @@ public class LlmUsageRetentionSweeper {
     public long sweepNow() {
         try {
             BoundedBatchPass.Result result = deleteExpiredInBatches();
-            metrics.record(
-                    Job.LLM_USAGE_RETENTION,
-                    result.truncated() ? PrivacyJobMetrics.Outcome.INCOMPLETE : PrivacyJobMetrics.Outcome.SUCCESS);
-            metrics.recordAffected(Job.LLM_USAGE_RETENTION, result.affected());
+            cleanup.ended(result.affected(), !result.truncated());
             return result.affected();
         } catch (RuntimeException e) {
-            metrics.record(Job.LLM_USAGE_RETENTION, PrivacyJobMetrics.Outcome.FAILURE);
+            cleanup.failed(0);
             throw e;
         }
     }
