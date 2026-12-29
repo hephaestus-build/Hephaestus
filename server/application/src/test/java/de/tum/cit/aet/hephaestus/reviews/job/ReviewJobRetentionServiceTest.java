@@ -43,9 +43,6 @@ class ReviewJobRetentionServiceTest extends BaseUnitTest {
     private ReviewJobRepository jobRepository;
 
     @Mock
-    private ReviewCompositionBasisRepository basisRepository;
-
-    @Mock
     private EvidenceFolderPersonDataCatalog evidenceCopies;
 
     @Mock
@@ -68,25 +65,12 @@ class ReviewJobRetentionServiceTest extends BaseUnitTest {
         });
         service = new ReviewJobRetentionService(
                 jobRepository,
-                basisRepository,
                 evidenceCopies,
                 AGENT_PROPS,
                 Clock.fixed(NOW, ZoneOffset.UTC),
                 transactionTemplate,
                 meterRegistry,
                 runs);
-    }
-
-    @Test
-    @DisplayName("original composition inputs are removed first, batch by batch, before any job payload pass")
-    void removesUnusableCompositionInputsBeforeJobPayloads() {
-        when(basisRepository.deleteUnusable(any(), anyInt())).thenReturn(BATCH_SIZE, 3);
-
-        service.runRetention();
-
-        var order = inOrder(basisRepository, jobRepository);
-        order.verify(basisRepository, times(2)).deleteUnusable(any(), eq(BATCH_SIZE));
-        order.verify(jobRepository).stripTerminalPayloads(any(), eq(BATCH_SIZE));
     }
 
     @Test

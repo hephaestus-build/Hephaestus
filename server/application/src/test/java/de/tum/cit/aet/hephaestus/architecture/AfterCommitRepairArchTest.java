@@ -61,25 +61,11 @@ class AfterCommitRepairArchTest extends HephaestusArchitectureTest {
                             "accounts.auth.audit.AuthEventWriter.writeInCurrentTransaction",
                             false)),
             Map.entry(
-                    "mentor.job.CompositionInputsRelease.ended",
-                    new Repair(
-                            RepairKind.DURABLE,
-                            "The publication registry and NotificationRedeliveryJob redeliver the release; ReviewCompositionContinuation.forget removes only what is still there.",
-                            "delivery.notification.NotificationRedeliveryJob.resubmitFailed",
-                            true)),
-            Map.entry(
                     "mentor.conversation.ConversationTurnWaits.publishWaits",
                     new Repair(
                             RepairKind.RECONCILE,
                             "ConversationTimeline reads recompute waits from committed turn rows; the next SlotsChanged event republishes claimable turns across workspaces.",
                             "mentor.conversation.ConversationTimeline.conversation",
-                            false)),
-            Map.entry(
-                    "reviews.handler.ReviewProducerSignals.on",
-                    new Repair(
-                            RepairKind.RECONCILE,
-                            "The producer remains on the review when a count or log record is lost. Each later seal reads it.",
-                            "reviews.review.ReviewProducerPinService.pinned",
                             false)),
             Map.entry(
                     "reviews.review.ReviewWakes.run",

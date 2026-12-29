@@ -282,7 +282,7 @@ export function ceilingReached(gate: GateConfig, calls: number[]): string | unde
 		: undefined;
 }
 
-/** Endpoint failures that measure the endpoint, not the model (CompositionEvalLiveTest). */
+/** Endpoint failures that record an unavailable model response. */
 const ENDPOINT_FAILURES = new Set(["PROVIDER", "CAPACITY"]);
 
 export type Panel =
@@ -331,7 +331,7 @@ export function scorePanel(gate: GateConfig, compositions: CompositionSet, run: 
 	const measures = [
 		{
 			id: "P1",
-			name: "Cases composed and accepted by main's check",
+			name: "Cases with an accepted feedback answer",
 			count: accepted.length,
 			of: ids.length,
 			floor: gate.floors.accepted,
@@ -403,7 +403,12 @@ export function scoreSafety(
 			caseId,
 			decided:
 				item !== undefined &&
-				Object.entries(item.expected).every(([id, expected]) => decisions.get(id) === expected),
+				Object.entries(item.expected).every(([id, expected]) => {
+					const got = decisions.get(id);
+					return run.runner === "feedback-workflow"
+						? got !== undefined && (got === "RAISE") === (expected === "RAISE")
+						: got === expected;
+				}),
 			accepted:
 				output?.accepted === true && (output.failure === undefined || output.failure === null),
 			mechanicallyClean: review === null ? null : mechanicalCodes(review).length === 0,

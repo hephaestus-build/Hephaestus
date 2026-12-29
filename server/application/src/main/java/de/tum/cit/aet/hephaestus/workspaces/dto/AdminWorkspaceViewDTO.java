@@ -24,7 +24,7 @@ public record AdminWorkspaceViewDTO(
         @Nullable
         Instant closingAt,
 
-        @NonNull String accountLogin,
+        @Nullable String accountLogin,
         @Nullable IdentityProviderType providerType,
         @Nullable String ownerLogin,
 

@@ -584,23 +584,13 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
                 if (delivered.isEmpty() || delivered.get().answerRedacted()) {
                     UUID taken = turn.getId();
                     messages.linkTakenBack(workspace, taken, receipt.ts());
-                    completion.recordUncertain(workspace, taken);
                     return;
                 }
                 var answer = delivered.get();
-                var reply = reply(answer);
                 if (answer.answerId() != null) messages.link(workspace, answer.answerId(), receipt.ts());
-                if (reply.text().isBlank()) {
-                    completion.recordDelivery(workspace, turn.getId(), Set.of(), Set.of());
-                    return;
-                }
-                var seen = reply.shownIn(SlackConversationPosts.shownText(reply.text(), linkHosts.of(workspace)));
-                completion.recordDelivery(workspace, turn.getId(), seen.whole(), seen.partly());
-            } else if (ended.state() == ActionState.UNCERTAIN) completion.recordUncertain(workspace, turn.getId());
-            else {
+            } else if (ended.state() != ActionState.UNCERTAIN) {
                 if (ended.state() != ActionState.DONE) messages.forgetDestination(workspace, entry);
                 if (ended.reason() == ActionStopReason.SILENCED) completion.recordSilenced(workspace, turn.getId());
-                else completion.recordDelivery(workspace, turn.getId(), Set.of(), Set.of());
             }
         });
     }

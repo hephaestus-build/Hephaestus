@@ -33,17 +33,6 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
     /** A saved trial belongs to its comparison, whose routes check the access to the case: Review.isSavedTrial. */
     String IN_REVIEW_HISTORY = "q.checks->>'savedTrial' IS DISTINCT FROM 'true'";
 
-    /** With a later review, only an earlier review whose queued feedback that personal review can replace. */
-    @Query(value = """
-        SELECT r.* FROM review r
-        WHERE r.workspace_id = :workspaceId AND r.id = :reviewId
-          AND (CAST(:laterReview AS uuid) IS NULL OR EXISTS (
-            SELECT 1 FROM review later WHERE later.workspace_id = :workspaceId
-              AND later.id = :laterReview AND later.audience = 'PERSONAL'
-              AND (r.ordered_at, r.created_at, r.id) < (later.ordered_at, later.created_at, later.id)))
-        """, nativeQuery = true)
-    Optional<Review> findBefore(long workspaceId, UUID reviewId, @Nullable UUID laterReview);
-
     /** The review's pinned producer, NULL until its first seal chooses one. */
     @Query(
             value = "SELECT feedback_producer FROM review WHERE workspace_id = :workspaceId AND id = :reviewId",
@@ -74,16 +63,13 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
             nativeQuery = true)
     Set<UUID> findIdsReadAsContext(@Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
 
-    /** Pins the first producer: the column is never written again, and the entity never writes it. */
+    /** Pins the board writer. The entity never writes the column. */
     @Modifying
     @Query(value = """
-        UPDATE review SET feedback_producer = :producer
+        UPDATE review SET feedback_producer = 'BOARD'
         WHERE workspace_id = :workspaceId AND id = :reviewId AND feedback_producer IS NULL
         """, nativeQuery = true)
-    int pinFeedbackProducer(
-            @Param("workspaceId") long workspaceId,
-            @Param("reviewId") UUID reviewId,
-            @Param("producer") String producer);
+    int pinBoardFeedback(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
 
     /**
      * Writes the review's first seal once: its earliest result, or {@code at}. A review whose first results the

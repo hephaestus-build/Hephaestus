@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponseReposi
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryEntry;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryQuery;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
-import de.tum.cit.aet.hephaestus.mentor.spi.PreparedConversationFeedback;
 import de.tum.cit.aet.hephaestus.mentor.spi.PrivateFeedbackHistory;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -52,7 +51,7 @@ import tools.jackson.databind.JsonNode;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-public class FeedbackHistoryQueryService implements FeedbackHistoryQuery, PreparedConversationFeedback {
+public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
     private final FeedbackRepository feedback;
     private final FeedbackBasisRepository basis;
     private final FeedbackCopyRepository copies;
@@ -97,21 +96,6 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery, Prepar
                                         cb.greaterThanOrEqualTo(row.get("deliveredAt"), since)))),
                 developerAccountId,
                 limit);
-    }
-
-    @Override
-    public List<FeedbackHistoryEntry> readyForConversation(
-            long workspaceId, long developerAccountId, Instant since, int limit) {
-        if (!memberships.isActiveVisibleMember(workspaceId, developerAccountId)) return List.of();
-        return readOwn(
-                workspaceId,
-                ownSince(workspaceId, developerAccountId, since)
-                        .and((row, query, cb) -> cb.and(
-                                cb.equal(row.get("destination"), FeedbackDestination.CONVERSATION),
-                                cb.equal(row.get("state"), FeedbackState.READY))),
-                developerAccountId,
-                limit,
-                ready -> conversationHistory.showable(workspaceId, ready));
     }
 
     private static Specification<Feedback> ownSince(long workspaceId, long developerAccountId, Instant since) {

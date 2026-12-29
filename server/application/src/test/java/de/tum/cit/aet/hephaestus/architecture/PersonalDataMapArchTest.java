@@ -103,10 +103,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             // The feedback written from a board's reviews and the rows that it rests on: no account.
             "board_feedback",
             "board_feedback_source",
-            // When the Mentor accepted a review's public composition, the digest of its package and when it prepared
-            // the private pieces: ids, a hash and times, no account and no text. The digest and private times go
-            // with the job. Only the time of acceptance stays with the review.
-            "composition_record",
             // A Mentoring Plan and its published versions: what the admins of a workspace wrote for everybody, no
             // account.
             // The people beside a plan are in the mentoring_plan_person store.
@@ -194,6 +190,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "attempt_public_key",
             "workspace_model_assignment",
             "workspace_llm_connection",
+            // The shared link has no recipient, creator or record of who used it.
+            "workspace_join_link",
             "workspace_llm_model",
             "workspace_slug_history",
             // Namespace labels with no account or contributor reference; erasure replaces a person's with a token.

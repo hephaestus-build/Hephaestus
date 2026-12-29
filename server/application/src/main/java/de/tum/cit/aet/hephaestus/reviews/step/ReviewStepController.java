@@ -10,6 +10,8 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.ReadsContext;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewSandboxBinding;
+import de.tum.cit.aet.hephaestus.reviews.review.admission.JobDeliveryException;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView.Effort;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView.FailureReason;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView.Model;
@@ -36,6 +38,7 @@ import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.BooleanNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /** The journal of a running review. */
@@ -57,6 +60,7 @@ public class ReviewStepController {
 
     private final ReviewSteps steps;
     private final JsonMapper json;
+    private final ReviewSandboxBinding binding;
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     record BegunCall(UUID id, ReviewSteps.@Nullable Answer answer) {}
@@ -90,17 +94,19 @@ public class ReviewStepController {
             default -> throw refused("Set reasoning effort to low, medium, or high.");
         };
         if (model == null && effort != null) throw refused("Only an agent has reasoning effort.");
-        var begun = steps.begin(
-                run.fence(),
-                new ReviewSteps.Begin(
-                        key,
-                        uuid(string(request, "parent", 36)),
-                        kind,
-                        string(request, "phase", 128),
-                        string(request, "label", 512),
-                        model,
-                        effort,
-                        asked(kind, request.path("asked"))));
+        UUID reader = reader(request);
+        if (reader != null && kind != ReviewStepKind.AGENT) throw refused("Only an agent call can name a reader.");
+        binding.require(run, reader != null);
+        var call = new ReviewSteps.Begin(
+                key,
+                uuid(string(request, "parent", 36)),
+                kind,
+                string(request, "phase", 128),
+                string(request, "label", 512),
+                model,
+                effort,
+                asked(kind, request.path("asked")));
+        var begun = reader == null ? steps.begin(run.fence(), call) : steps.begin(run.fence(), call, reader);
         return new BegunCall(begun.id(), begun.answer());
     }
 
@@ -110,6 +116,7 @@ public class ReviewStepController {
     @ReadsContext
     void start(SandboxRun run, @PathVariable UUID id) {
         requireReview(run);
+        binding.require(run);
         steps.start(run.fence(), id);
     }
 
@@ -122,6 +129,7 @@ public class ReviewStepController {
     @ReadsContext
     ResponseEntity<ReviewSteps.Answer> end(SandboxRun run, @PathVariable UUID id, @RequestBody JsonNode request) {
         requireReview(run);
+        binding.require(run);
         if (!request.isObject() || request.has("answer") == request.has("failure"))
             throw refused("Give either an answer or a failure.");
         var content = json.createObjectNode();
@@ -177,6 +185,7 @@ public class ReviewStepController {
     @ReadsContext
     void log(SandboxRun run, @PathVariable UUID id, @RequestBody JsonNode lines) {
         requireReview(run);
+        binding.require(run);
         var kept = json.createArrayNode();
         for (var line : list(lines, "log")) {
             var at = line.path("at");
@@ -208,8 +217,10 @@ public class ReviewStepController {
             one.set("sources", words(part.path("sources"), "part sources"));
         }
         if (bytes(kept) <= TRACE_BYTES) return kept;
-        // The prompt is text. Keep a prefix and show that the remaining trace fields were omitted.
-        kept.remove("data");
+        // Keep the dependency on the work answer even when the remaining trace fields are too large.
+        if (BooleanNode.TRUE.equals(kept.path("data").path("onWork")))
+            kept.putObject("data").put("onWork", true);
+        else kept.remove("data");
         kept.putArray("parts");
         kept.put("truncated", true);
         String masked = ReviewStepContent.masked(prompt);
@@ -310,6 +321,18 @@ public class ReviewStepController {
         var node = value.path(field);
         if (!node.isString() || node.asString().length() > max) throw refused("Invalid " + field + ".");
         return node.asString();
+    }
+
+    private static @Nullable UUID reader(JsonNode request) {
+        var value = string(request, "reader", 36);
+        if (value == null) return null;
+        try {
+            var id = UUID.fromString(value);
+            if (id.toString().equals(value)) return id;
+        } catch (IllegalArgumentException invalid) {
+            throw new JobDeliveryException("Give reader as an entry id.", invalid);
+        }
+        throw refused("Give reader as an entry id.");
     }
 
     @SuppressWarnings("PMD.PreserveStackTrace") // UUID parsing can quote the submitted parent id.

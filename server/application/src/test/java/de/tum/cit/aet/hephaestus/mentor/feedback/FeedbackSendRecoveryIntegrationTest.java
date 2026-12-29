@@ -332,7 +332,7 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
                 4,
                 CitationSide.NEW,
                 second.toString()));
-        store.prepareAll(workspace.getId(), reviewId, List.of(copiesOf(base, planned)));
+        workflowStore.write(workspace.getId(), reviewId, List.of(copiesOf(base, planned)));
     }
 
     /** The send that a recheck queued to reconcile {@code uncertain}. */

@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
-import de.tum.cit.aet.hephaestus.mentor.basis.PrivateSources;
 import de.tum.cit.aet.hephaestus.mentor.provenance.ProvenanceRecord;
 import de.tum.cit.aet.hephaestus.mentor.provenance.ProvenanceSigner;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackBasisInput;
@@ -10,9 +9,7 @@ import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.work.contract.ItemOrigins;
 import java.time.Instant;
-import java.util.Collections;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -38,23 +35,16 @@ public class FeedbackLedgerRecorder {
     private final ReviewFeedbackRecords records;
     private final ItemOrigins origins;
 
-    /** Read once before the composer locks the results. A practice page has no item. */
+    /** Read once before the store locks the results. A practice page has no item. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public ItemOrigins.@Nullable Origin originForPackage(long workspaceId, long itemId, List<FeedbackDraft> drafts) {
+    public ItemOrigins.@Nullable Origin origin(long workspaceId, long itemId, List<FeedbackDraft> drafts) {
         return drafts.stream().anyMatch(draft -> draft.destination() != FeedbackDestination.PRACTICE_PAGE)
                 ? origins.origin(workspaceId, itemId)
                 : null;
     }
 
-    /** Read custody before any piece holds the recipient's identity. All pieces of a private call share one read. */
-    List<FeedbackCopiedIdentities.CopiedPeople> copiedPeople(
-            List<FeedbackDraft> drafts, @Nullable PrivateSources read, Set<UUID> resultIds) {
-        if (read != null && !drafts.isEmpty()) {
-            var first = drafts.getFirst();
-            var people = copiedIdentities.privateCall(
-                    first.workspaceId(), first.reviewId(), first.developerId(), read, resultIds);
-            return Collections.nCopies(drafts.size(), people);
-        }
+    /** Read the source custody before a piece holds its recipient's identity. */
+    List<FeedbackCopiedIdentities.CopiedPeople> copiedPeople(List<FeedbackDraft> drafts) {
         return drafts.stream()
                 .map(draft -> copiedIdentities.of(
                         draft.workspaceId(),

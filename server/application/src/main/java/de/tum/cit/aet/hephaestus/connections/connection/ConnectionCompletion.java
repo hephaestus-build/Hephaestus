@@ -11,8 +11,8 @@ import de.tum.cit.aet.hephaestus.platform.errors.DataIntegrityViolationConstrain
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.workspaces.contract.MemberLocks;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceAdmins;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import java.util.List;
 import java.util.Map;
@@ -46,7 +46,7 @@ public class ConnectionCompletion {
     private final SourceProviderNamespaces sourceNamespaces;
     private final Workspaces workspaces;
     private final WorkspaceRoots workspaceRoots;
-    private final WorkspaceAdmins workspaceAdmins;
+    private final MemberLocks memberLocks;
     private final StoreCredential storedCredentials;
     private final ConnectedElsewhere connectedElsewhere;
     private final ConnectAttempts attempts;
@@ -65,7 +65,7 @@ public class ConnectionCompletion {
             ConnectionLifecycle connectionLifecycle,
             Workspaces workspaces,
             WorkspaceRoots workspaceRoots,
-            WorkspaceAdmins workspaceAdmins,
+            MemberLocks memberLocks,
             StoreCredential storedCredentials,
             ConnectedElsewhere connectedElsewhere,
             ConnectAttempts attempts,
@@ -81,7 +81,7 @@ public class ConnectionCompletion {
         this.connectionLifecycle = connectionLifecycle;
         this.workspaces = workspaces;
         this.workspaceRoots = workspaceRoots;
-        this.workspaceAdmins = workspaceAdmins;
+        this.memberLocks = memberLocks;
         this.storedCredentials = storedCredentials;
         this.connectedElsewhere = connectedElsewhere;
         this.attempts = attempts;
@@ -100,7 +100,7 @@ public class ConnectionCompletion {
     /** Locks the workspace, then the account. A removed workspace, which may have no connection to show it, is refused. */
     private void holdAdmin(long workspaceId, long actorAccountId) {
         workspaceRoots.beginConnection(workspaceId);
-        workspaceAdmins.require(workspaceId, actorAccountId);
+        ConnectionAdminService.requireAdmin(memberLocks.holdAdmin(workspaceId, actorAccountId));
     }
 
     private RedirectConnectionStrategy strategy(IntegrationKind kind) {

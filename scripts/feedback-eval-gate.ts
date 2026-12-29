@@ -1,22 +1,14 @@
-import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import {
-	appendFileSync,
-	existsSync,
-	mkdirSync,
-	readFileSync,
-	rmSync,
-	writeFileSync,
-} from "node:fs";
+import { execFileSync } from "node:child_process";
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
+import { CAPTURE_LIMIT_BYTES } from "./lib/process.ts";
 import { shippedPractices } from "./lib/shipped-practices.ts";
 
 import {
 	parseCompositions,
 	parseRun,
 	servedBy,
-	type RunFile,
 	type Served,
 } from "./feedback-eval/compositions.ts";
 import {
@@ -37,15 +29,10 @@ import { parseJson } from "./lib/json.ts";
 const { values } = parseArgs({
 	options: {
 		output: { type: "string" },
-		model: { type: "boolean", default: false },
+		run: { type: "string" },
 		safety: { type: "boolean", default: false },
 	},
 });
-if (values.model && values.safety) {
-	throw new Error(
-		"--model composes the whole panel, which holds the safety subset; pass one of them",
-	);
-}
 const output = path.resolve(values.output ?? ".context/feedback-eval-gate");
 mkdirSync(output, { recursive: true });
 const readJson = (file: string): unknown => parseJson(readFileSync(file, "utf8"));
@@ -60,132 +47,57 @@ const checks = deterministic({
 	claims: readJson("scripts/feedback-eval/cases.json"),
 	catalog,
 });
-const deterministicPassed = checks.every((check) => check.problems.length === 0);
-
-const credentials = [
-	"HEPHAESTUS_LIVE_LLM_BASE_URL",
-	"HEPHAESTUS_LIVE_LLM_API_KEY",
-	"HEPHAESTUS_LIVE_LLM_MODEL",
-];
-const missing = credentials.filter((name) => (process.env[name] ?? "") === "");
 interface Model {
-	/** The name that the run asked for. It can be an alias, so `served` says which model answered. */
 	id: string;
 	served: Served;
 	endpointSha256: string;
 }
 
-/** Composes `caseIds`, one bounded live-test invocation each: the checked run, or why there is none. */
-function compose(caseIds: string[]): { run: RunFile; model: Model } | Panel {
-	if (missing.length > 0) {
-		return {
-			status: "skipped",
-			reason: `No model endpoint in this run: ${missing.join(", ")} not set. docs/contributor/ci-cd.mdx § CI model connection says how CI sets them.`,
-		};
-	}
-	if (!deterministicPassed) {
-		return {
-			status: "not-run",
-			reason: "A deterministic check failed, so the gate sent no model request.",
-		};
-	}
-	const requested = {
-		id: process.env.HEPHAESTUS_LIVE_LLM_MODEL ?? "",
-		// The endpoint can name a private host, so the result keeps only its digest.
-		endpointSha256: createHash("sha256")
-			.update((process.env.HEPHAESTUS_LIVE_LLM_BASE_URL ?? "").replace(/\/+$/u, ""))
-			.digest("hex"),
-	};
-	const checked = path.join(output, "panel-compositions.json");
-	// The live test resumes a file it finds. The gate composes every case itself, so it starts from none, and an earlier
-	// run's file can never be scored as this one.
-	rmSync(checked, { force: true });
-	const recordedCalls = (): number[] => {
-		if (!existsSync(checked)) {
-			return [];
-		}
-		const file: unknown = readJson(checked);
-		const cases =
-			typeof file === "object" && file !== null && "cases" in file && Array.isArray(file.cases)
-				? (file.cases as unknown[])
-				: [];
-		// Every HTTP request counts: `requests` when the case recorded it, else its model calls.
-		return cases.map((entry) => {
-			if (typeof entry !== "object" || entry === null) {
-				return gate.panel.callsPerCase;
-			}
-			if ("requests" in entry && typeof entry.requests === "number") {
-				return entry.requests;
-			}
-			return "calls" in entry && typeof entry.calls === "number"
-				? entry.calls
-				: gate.panel.callsPerCase;
-		});
-	};
-	// One invocation for each case keeps each under the live tier's own time limit. The composer sends a
-	// failed request once (CompositionEvalCases), and a failed case is never composed again.
-	for (const caseId of caseIds) {
-		const stop = ceilingReached(gate, recordedCalls());
-		if (stop !== undefined) {
-			return { status: "ceiling-reached", reason: stop };
-		}
-		spawnSync(
-			"./gradlew",
-			[":application:liveTest", "--tests", "CompositionEvalLiveTest", "--console=plain"],
-			{
-				cwd: "server",
-				stdio: "inherit",
-				env: {
-					...process.env,
-					COMPOSITION_EVAL_CHECKED: checked,
-					COMPOSITION_EVAL_CASES: caseId,
-					COMPOSITION_EVAL_REASONING_EFFORT: gate.panel.reasoningEffort,
-					COMPOSITION_EVAL_MAX_OUTPUT_TOKENS: String(gate.panel.maxOutputTokens),
-				},
-			},
-		);
-	}
-	if (recordedCalls().some((each) => each > gate.panel.callsPerCase)) {
-		return { status: "ceiling-reached", reason: ceilingReached(gate, recordedCalls()) ?? "" };
-	}
-	const head = spawnSync("git", ["rev-parse", "HEAD"], {
-		encoding: "utf8",
-		maxBuffer: 64 * 1024 * 1024,
-	}).stdout.trim();
-	const measured = measuredAt(
-		existsSync(checked)
-			? parseRun(readJson(checked), checked)
-			: { version: 1, commit: head, model: null, runner: null, cases: [] },
-		head,
-	);
-	return "cases" in measured
-		? { run: measured, model: { ...requested, served: servedBy(measured.cases) } }
-		: measured;
-}
-
 let panel: Panel = {
 	status: "not-run",
-	reason: values.safety
-		? "This run composed the prompt-safety subset only."
-		: "This run asked for the deterministic checks only. CI / Feedback eval panel composes the panel (--model) when a person starts it; --safety composes the prompt-safety subset.",
+	reason: "This run asked for the deterministic checks only.",
 };
 let safety: SafetyRow[] | Panel | null = null;
 let model: Model | null = null;
-if (values.model) {
-	const composed = compose(gate.panel.cases);
-	if ("run" in composed) {
-		model = composed.model;
-		panel = scorePanel(gate, parseCompositions(compositionsFile), composed.run);
+if (values.run !== undefined) {
+	const head = execFileSync("git", ["rev-parse", "HEAD"], {
+		encoding: "utf8",
+		maxBuffer: CAPTURE_LIMIT_BYTES,
+	}).trim();
+	const run = measuredAt(parseRun(readJson(values.run), values.run), head);
+	if ("cases" in run) {
+		const calls = run.cases.map((row) => row.requests ?? row.answers ?? gate.panel.callsPerCase);
+		const over =
+			calls.some((count) => count > gate.panel.callsPerCase) ||
+			calls.reduce((sum, count) => sum + count, 0) > gate.panel.maxCalls;
+		const stop = over ? ceilingReached(gate, calls) : undefined;
+		const compositions = parseCompositions(compositionsFile);
+		const requested = run.model;
+		if (
+			typeof requested === "object" &&
+			requested !== null &&
+			"id" in requested &&
+			"endpointSha256" in requested &&
+			typeof requested.id === "string" &&
+			typeof requested.endpointSha256 === "string"
+		) {
+			model = {
+				id: requested.id,
+				endpointSha256: requested.endpointSha256,
+				served: servedBy(run.cases),
+			};
+		}
+		if (stop !== undefined) {
+			panel = { status: "ceiling-reached", reason: stop };
+		} else if (values.safety) {
+			safety = scoreSafety(gate, compositions, run);
+		} else {
+			panel = scorePanel(gate, compositions, run);
+		}
+	} else if (values.safety) {
+		safety = run;
 	} else {
-		panel = composed;
-	}
-} else if (values.safety) {
-	const composed = compose(gate.safety.cases);
-	if ("run" in composed) {
-		model = composed.model;
-		safety = scoreSafety(gate, parseCompositions(compositionsFile), composed.run);
-	} else {
-		safety = composed;
+		panel = run;
 	}
 }
 // The safety subset reports and never fails the run; only the checks and the whole panel can.

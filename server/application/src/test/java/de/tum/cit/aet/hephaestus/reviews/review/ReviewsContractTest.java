@@ -464,7 +464,8 @@ class ReviewsContractTest {
                                                 + p.itemCounts().withheld()
                                                 + p.itemCounts().notReviewed()
                                         : null))
-                        .toList());
+                        .toList(),
+                null);
     }
 
     /** A practice whose every reviewed pair is Met. */

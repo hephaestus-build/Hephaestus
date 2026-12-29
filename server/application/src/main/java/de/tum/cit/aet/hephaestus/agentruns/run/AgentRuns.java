@@ -15,8 +15,6 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.PersistenceContext;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -102,9 +100,6 @@ public class AgentRuns {
         this.removals = removals;
     }
 
-    @PersistenceContext
-    private @Nullable EntityManager entityManager;
-
     /**
      * @param handlers resolved on first use, because each handler writes its runs through this bean; a write of a
      *     server run asks its handler whether the owner lock is held
@@ -140,7 +135,7 @@ public class AgentRuns {
     @Transactional(readOnly = true)
     @WorkspaceAgnostic("Single-server shutdown counts leased reviews across workspaces")
     public int leasedReviews() {
-        return runs.countLeased(AgentRunKind.REVIEW.name()) + runs.countLeased(AgentRunKind.REVIEW_COMPOSE.name());
+        return runs.countLeased(AgentRunKind.REVIEW.name());
     }
 
     /**
@@ -275,142 +270,6 @@ public class AgentRuns {
         Long account = stamped.getAccountId();
         OptionalLong current = account != null && accounts != null ? accounts.active(account) : OptionalLong.empty();
         return current.isPresent() && current.getAsLong() == requested;
-    }
-
-    /**
-     * Queues the run that continues work whose earlier run ended. Its epochs go on from {@code lastEpoch}, so the
-     * claims of a piece of work keep distinct numbers across its runs. A charged continuation spends one attempt more
-     * than the ended run had spent: it is a retry of the same work, so the work's retry limit bounds how often it
-     * continues. A free one continues work that a cause outside it stopped, such as a provider outage. Every
-     * continuation keeps the ended run's authorization stamp: it is the same work, under the same authority.
-     *
-     * @param startWithin how long the successor may wait for its first claim; null keeps the ended run's bound
-     */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public AgentRunRef continueAfter(
-            AgentRunRef ended,
-            int lastEpoch,
-            Charge charge,
-            Duration delay,
-            @Nullable Duration executionWindow,
-            @Nullable Duration startWithin) {
-        AgentRun previous = ended(ended);
-        return insert(
-                previous.getWorkspaceId(),
-                previous.getKind(),
-                previous.getBand(),
-                previous.getConcurrencyKey(),
-                previous.getAuthorizationStamp(),
-                Math.max(lastEpoch, previous.getLeaseEpoch()),
-                previous.getAttempt() + AgentRunLife.spent(charge),
-                startWithin(previous, startWithin),
-                delay,
-                executionWindow,
-                null);
-    }
-
-    /**
-     * Queues the next step of work whose earlier run ended, as a run of another kind: a review's composition after its
-     * measurement. Its epochs go on from {@code lastEpoch}, as a continuation's do. It is no retry, so it spends no
-     * attempt: the work's attempts count across both steps.
-     *
-     * @param startWithin how long the run may wait for its first claim; null for no bound
-     */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public AgentRunRef continueAs(
-            AgentRunRef ended,
-            int lastEpoch,
-            AgentRunKind kind,
-            @Nullable Duration executionWindow,
-            @Nullable Duration startWithin) {
-        AgentRun previous = ended(ended);
-        if (previous.getKind() == kind) throw new IllegalArgumentException("A run of the same kind continues it");
-        return insert(
-                previous.getWorkspaceId(),
-                kind,
-                previous.getBand(),
-                previous.getConcurrencyKey(),
-                previous.getAuthorizationStamp(),
-                Math.max(lastEpoch, previous.getLeaseEpoch()),
-                previous.getAttempt(),
-                startWithin,
-                Duration.ZERO,
-                executionWindow,
-                null);
-    }
-
-    /**
-     * Replaces an expired lease and settles its open calls. The caller relinks the domain in this same transaction.
-     * The conditional end is the fence winner; a renewal or another reaper rolls the whole continuation back.
-     *
-     * @param startWithin how long the successor may wait for its first claim; null keeps the ended run's bound
-     */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public AgentRunRef continueExpired(
-            AgentRunFence fence, Duration delay, @Nullable Duration executionWindow, @Nullable Duration startWithin) {
-        if (runs.endExpiredForContinuation(fence.runId(), fence.workspaceId(), fence.epoch(), timing.read()) != 1)
-            throw new StaleRunException(fence);
-        return continueEnded(fence, delay, executionWindow, startWithin);
-    }
-
-    /**
-     * {@link #continueExpired} for a run whose deadline passed: it ends as {@link AgentRunStopReason#DEADLINE}, spends
-     * its attempt, and its successor continues the work under a deadline of its own.
-     */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public AgentRunRef continueOverdue(
-            AgentRunFence fence, Duration delay, @Nullable Duration executionWindow, @Nullable Duration startWithin) {
-        if (runs.endExpired(
-                        fence.runId(),
-                        fence.workspaceId(),
-                        fence.epoch(),
-                        AgentRunStopReason.DEADLINE.name(),
-                        timing.read())
-                != 1) throw new StaleRunException(fence);
-        return continueEnded(fence, delay, executionWindow, startWithin);
-    }
-
-    private AgentRunRef continueEnded(
-            AgentRunFence fence, Duration delay, @Nullable Duration executionWindow, @Nullable Duration startWithin) {
-        int calls = runs.settleOpenCalls(fence.runId(), fence.workspaceId(), fence.epoch());
-        TransactionCallbacks.afterCommit(() -> settled(calls));
-        AgentRun previous = ended(fence.run());
-        observeRun(fence, EvaluationObservations.RunState.ENDED, previous.getStopReason());
-        return insert(
-                previous.getWorkspaceId(),
-                previous.getKind(),
-                previous.getBand(),
-                previous.getConcurrencyKey(),
-                previous.getAuthorizationStamp(),
-                previous.getLeaseEpoch(),
-                previous.getAttempt(),
-                startWithin(previous, startWithin),
-                delay,
-                executionWindow,
-                previous.getKind() == AgentRunKind.REVIEW_COMPOSE ? previous.getStartedAt() : null);
-    }
-
-    /** A change to public history ends the current plan. The same lease can now start a new one. */
-    @Transactional
-    public void restartCompositionPlan(AgentRunFence fence) {
-        if (runs.restartCompositionPlan(fence.runId(), fence.workspaceId(), fence.epoch()) != 1)
-            throw new StaleRunException(fence);
-    }
-
-    /** The successor's start bound: the one given, or else the ended run's. */
-    private static @Nullable Duration startWithin(AgentRun previous, @Nullable Duration given) {
-        if (given != null) return given;
-        return previous.getStartWithinSeconds() == null ? null : Duration.ofSeconds(previous.getStartWithinSeconds());
-    }
-
-    private AgentRun ended(AgentRunRef ended) {
-        AgentRun previous = runs.findByRef(ended.id(), ended.workspaceId())
-                .orElseThrow(() -> new IllegalStateException("The run to continue does not exist"));
-        // The native end keeps domain entities managed. Refresh only this run before inspecting its state.
-        Objects.requireNonNull(entityManager).refresh(previous);
-        if (previous.getState() != AgentRunState.ENDED)
-            throw new IllegalStateException("Only an ended run is continued");
-        return previous;
     }
 
     private AgentRunRef insert(
@@ -935,16 +794,6 @@ public class AgentRuns {
         Instant now = runs.databaseClock();
         Instant workNow = Objects.requireNonNullElse(timing.replayNow(), now);
         return AgentRunLife.holds(run.getLeasedUntil(), run.getDeadline(), now, workNow);
-    }
-
-    /**
-     * Deletes an ended run that no domain row points to any more, as after {@link #continueAfter}. A server run is
-     * deleted only under its owner lock.
-     */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void retire(AgentRunRef ended) {
-        requireOwnerLock(ended);
-        runs.deleteEnded(ended.id(), ended.workspaceId());
     }
 
     /**

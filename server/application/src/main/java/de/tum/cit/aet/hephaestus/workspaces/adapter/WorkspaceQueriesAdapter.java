@@ -66,17 +66,6 @@ public class WorkspaceQueriesAdapter implements WorkspaceQueries, WorkspaceProvi
     }
 
     @Override
-    public Optional<PublishedWorkspace> publicActivityWorkspace(String slug) {
-        return workspaces
-                .findPublicActivityWorkspace(slug)
-                .map(workspace -> new PublishedWorkspace(
-                        workspace.getId(),
-                        workspace.getDisplayName(),
-                        workspace.isPublicActivityContributorsWithoutAccount(),
-                        workspace.isPublicActivitySearchEngines()));
-    }
-
-    @Override
     public Optional<Long> organizationId(long workspaceId) {
         return workspaces.findOrganizationId(workspaceId);
     }

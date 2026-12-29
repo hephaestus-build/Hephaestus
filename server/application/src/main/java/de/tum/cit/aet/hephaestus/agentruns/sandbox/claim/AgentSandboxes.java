@@ -119,8 +119,8 @@ public class AgentSandboxes {
          */
         RUN_HELD,
         /**
-         * A conversation turn received context or repository content in it. A later attempt could read that content from a
-         * file or a process that the tool user left, with no record of the source, so the next run gets a new sandbox.
+         * A turn received context or a review claimed the sandbox. The next claim gets a new sandbox so it cannot
+         * reuse files or processes from this claim.
          */
         CARRIES_SOURCE;
 
@@ -528,6 +528,11 @@ public class AgentSandboxes {
                             .addKeyValue("sandbox.reason", reason.value())
                             .log("Sandbox revoked; its claim is deleted next");
                 }));
+    }
+
+    /** Takes back a sandbox after it served the source of a run. */
+    public void revokeSourceCarrier(LiveSandbox sandbox) {
+        revoke(sandbox, Revocation.CARRIES_SOURCE);
     }
 
     /** Frees a revoked sandbox's slot after commit. The reaper retries any deletion the claim API fails. */

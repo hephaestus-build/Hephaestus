@@ -30,7 +30,7 @@ public interface ReviewTimingRepository extends Repository<Review, UUID> {
             long workspaceId, Instant from, Instant to, @Nullable Instant afterTime, @Nullable UUID afterId);
 
     @Query(value = """
-        SELECT r.id,r.origin,r.created_at AS createdAt,r.completed_at AS completedAt,
+        SELECT r.id,r.origin,r.created_at AS createdAt,r.completed_at AS completedAt,r.work_feedback_at AS workFeedbackAt,
                r.status,
                r.item_id AS itemId, r.event_id AS eventId
         FROM review r
@@ -53,6 +53,9 @@ public interface ReviewTimingRepository extends Repository<Review, UUID> {
 
         @Nullable
         Instant getCompletedAt();
+
+        @Nullable
+        Instant getWorkFeedbackAt();
 
         String getStatus();
 

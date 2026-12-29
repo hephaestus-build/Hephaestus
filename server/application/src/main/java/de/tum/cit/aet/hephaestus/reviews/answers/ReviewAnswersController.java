@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.reviews.context.ReviewAttemptCustody;
 import de.tum.cit.aet.hephaestus.reviews.job.AttemptServerErrors.Request;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewEnd;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewFeedbackHandoff;
 import jakarta.validation.Valid;
 import java.util.List;
 import java.util.Objects;
@@ -35,10 +36,12 @@ public class ReviewAnswersController {
     private final ReviewAnswers answers;
     private final ReviewEnd ending;
     private final ReviewAttemptCustody custody;
+    private final ReviewFeedbackHandoff handoff;
 
     @PostMapping("/evidence")
     @ReadsContext
     public List<Answer.CheckedEvidence> evidence(SandboxRun run, @Valid @RequestBody Answer.EvidenceRequest request) {
+        gate.requirePhase(run, false);
         return Objects.requireNonNull(gate.checked(run, null, identity -> answers.evidence(identity, request)));
     }
 
@@ -47,7 +50,7 @@ public class ReviewAnswersController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void save(SandboxRun run, @PathVariable String practice, @RequestBody JsonNode request) {
         gate.checked(run, Request.SAVE, identity -> {
-            answers.save(identity, practice, request, () -> gate.requireAuthority(run));
+            answers.save(identity, practice, request, () -> gate.requirePhase(run, false));
             return null;
         });
     }
@@ -57,7 +60,7 @@ public class ReviewAnswersController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void end(SandboxRun run) {
         gate.checked(run, Request.ADMIT, identity -> {
-            answers.end(identity, () -> gate.requireAuthority(run), job -> {
+            answers.end(identity, () -> gate.requireAuthority(run), job -> handoff.handOn(run, job), job -> {
                 ending.recordExecution(job);
                 ending.complete(job, run.fence());
             });

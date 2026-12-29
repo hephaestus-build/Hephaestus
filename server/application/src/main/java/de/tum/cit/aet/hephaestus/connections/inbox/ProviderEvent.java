@@ -18,9 +18,13 @@ import org.jspecify.annotations.Nullable;
 @SuppressWarnings("ArrayRecordComponent") // The handler reads the payload once. No caller compares events.
 public record ProviderEvent(String subject, Details details, byte[] payload, Instant receivedAt) {
     /** Reads the stored UTF-8 content and skips a leading byte order mark. */
+    public String contentAsText() {
+        return contentAsText(payload);
+    }
+
     @SuppressWarnings(
             "PMD.PreserveStackTrace") // A cause would replace the inbox failure class in the failed events list.
-    public String contentAsText() {
+    static String contentAsText(byte[] payload) {
         try {
             String content = StandardCharsets.UTF_8
                     .newDecoder()

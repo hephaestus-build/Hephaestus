@@ -27,7 +27,6 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.sandbox.TurnContextLoads;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationAccess;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationTurnAccess;
-import de.tum.cit.aet.hephaestus.mentor.spi.ConversationClaims;
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.work.spi.ContextLoader;
@@ -65,20 +64,19 @@ final class ConversationTurnFixtures {
     }
 
     static ConversationTurnContexts contexts(ApplicationContext beans) {
-        return contexts(beans, beans.getBean(AssessmentPort.class), beans.getBean(ConversationClaims.class));
+        return contexts(beans, beans.getBean(AssessmentPort.class));
     }
 
-    static ConversationTurnContexts contexts(
-            ApplicationContext beans, AssessmentPort results, ConversationClaims feedback) {
-        return contexts(beans, results, feedback, folder(beans));
+    static ConversationTurnContexts contexts(ApplicationContext beans, AssessmentPort results) {
+        return contexts(beans, results, folder(beans));
     }
 
     static ConversationTurnContexts contexts(ApplicationContext beans, TurnContextLoads folder) {
-        return contexts(beans, beans.getBean(AssessmentPort.class), beans.getBean(ConversationClaims.class), folder);
+        return contexts(beans, beans.getBean(AssessmentPort.class), folder);
     }
 
     private static ConversationTurnContexts contexts(
-            ApplicationContext beans, AssessmentPort results, ConversationClaims feedback, TurnContextLoads folder) {
+            ApplicationContext beans, AssessmentPort results, TurnContextLoads folder) {
         return new ConversationTurnContexts(
                 beans.getBean(ConversationContextPathBuilder.class),
                 // Created through the factory, so its transaction proxy applies as on a worker.
@@ -88,7 +86,6 @@ final class ConversationTurnFixtures {
                 beans.getBean(ConversationService.class),
                 beans.getBean(WorkspaceContextBuilder.class),
                 results,
-                feedback,
                 beans.getBean(ObjectMapper.class),
                 beans.getBean(Clock.class),
                 folder,

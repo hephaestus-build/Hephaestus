@@ -33,22 +33,23 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
         WITH target AS (
             SELECT source_id FROM item WHERE workspace_id=:workspaceId AND id=:itemId
         )
-        SELECT 'general' AS kind, native_id AS nativeId
+        SELECT 'general' AS kind, native_id AS nativeId, CASE WHEN strpos(body, :marker) > 0 THEN body END AS body
         FROM issue_comment WHERE issue_id=(SELECT source_id FROM target) AND provider_id=:providerId
-          AND native_id=ANY(CAST(:general AS bigint[]))
         UNION ALL
-        SELECT 'inline', native_id
+        SELECT 'inline', native_id, CASE WHEN strpos(body, :marker) > 0 THEN body END
         FROM pull_request_review_comment WHERE pull_request_id=(SELECT source_id FROM target) AND provider_id=:providerId
-          AND native_id=ANY(CAST(:inline AS bigint[]))
         UNION ALL
-        SELECT 'review', native_id
+        SELECT 'review', native_id, NULL
         FROM pull_request_review WHERE pull_request_id=(SELECT source_id FROM target) AND provider_id=:providerId
           AND native_id=ANY(CAST(:reviews AS bigint[]))
         """, nativeQuery = true)
-    List<RecordedComment> recordedComments(
-            long workspaceId, long itemId, long providerId, Long[] general, Long[] inline, Long[] reviews);
+    List<PullRequestComment> pullRequestComments(
+            long workspaceId, long itemId, long providerId, String marker, Long[] reviews);
 
-    interface RecordedComment {
+    interface PullRequestComment {
+        @Nullable
+        String getBody();
+
         String getKind();
 
         long getNativeId();

@@ -127,7 +127,7 @@ public class WorkspaceActivationService {
             return;
         }
 
-        if (!organizations.allows(workspace.getAccountLogin())) {
+        if (workspace.getAccountLogin() == null || !organizations.allows(workspace.getAccountLogin())) {
             log.info("Skipped workspace activation: reason=filteredByScope, workspaceId={}", workspace.getId());
             return;
         }

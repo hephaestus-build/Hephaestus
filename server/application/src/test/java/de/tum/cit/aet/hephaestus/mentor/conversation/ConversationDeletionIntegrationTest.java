@@ -822,7 +822,7 @@ class ConversationDeletionIntegrationTest extends AbstractWorkspaceIntegrationTe
                 turn.getId(),
                 turn.getAttempt(),
                 Objects.requireNonNull(turn.getRunId()),
-                new ConversationTurnService.Ending(ConversationTurn.Status.DONE, List.of(piEntry), null, null));
+                new ConversationTurnService.Ending(ConversationTurn.Status.DONE, List.of(piEntry), null));
         return ConversationLedgerFixtures.turnEntries(entityManager, in.getId(), turn.getId())
                 .getLast();
     }

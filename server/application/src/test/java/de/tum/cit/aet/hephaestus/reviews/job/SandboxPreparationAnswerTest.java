@@ -94,7 +94,8 @@ class SandboxPreparationAnswerTest extends BaseUnitTest {
                         mock(TransactionTemplate.class),
                         List.of(reviews),
                         mock(SourceCarrierSandboxes.class)),
-                new ReviewSandboxController(reviews, runs, mock(AgentRunAuthority.class)));
+                new ReviewSandboxController(
+                        reviews, runs, mock(AgentRunAuthority.class), mock(ReviewSandboxBinding.class)));
     }
 
     private ResultActions answerTo(String path, RuntimeException failure) throws Exception {
