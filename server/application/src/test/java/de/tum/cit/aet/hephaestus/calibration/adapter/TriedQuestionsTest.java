@@ -95,11 +95,13 @@ class TriedQuestionsTest extends BaseUnitTest {
 
         assertThat(TriedQuestions.of(
                         Map.of(
+                                VERSION, Set.of(VERSION, SAME_QUESTION),
                                 SAME_QUESTION, Set.of(VERSION, SAME_QUESTION),
                                 OTHER_QUESTION, Set.of(OTHER_QUESTION)),
                         List.of(trial),
                         READER))
                 .containsOnly(
+                        Map.entry(VERSION, new Tried(PracticeTrialState.ANSWERED, trial.reviewId())),
                         Map.entry(SAME_QUESTION, new Tried(PracticeTrialState.ANSWERED, trial.reviewId())),
                         Map.entry(OTHER_QUESTION, new Tried(PracticeTrialState.NOT_TRIED, null)));
     }

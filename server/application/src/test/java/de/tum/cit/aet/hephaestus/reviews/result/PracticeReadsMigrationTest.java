@@ -1,19 +1,32 @@
-package de.tum.cit.aet.hephaestus.platform.persistence;
+package de.tum.cit.aet.hephaestus.reviews.result;
 
 import static de.tum.cit.aet.hephaestus.platform.persistence.PracticeMigrationFixture.column;
 import static de.tum.cit.aet.hephaestus.platform.persistence.PracticeMigrationFixture.execute;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.platform.persistence.PracticeMigrationFixture;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.UncapturableReads;
+import de.tum.cit.aet.hephaestus.reviews.result.trend.PracticeTrendService;
+import de.tum.cit.aet.hephaestus.reviews.result.trend.TrendProperties;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewTestData;
+import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStanding;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.TrendDirection;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
+import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 @Tag("database")
@@ -32,13 +45,38 @@ class PracticeReadsMigrationTest {
             """;
 
     @Test
+    void shouldAlsoAcceptTheUpgradeSeedAfterTheRelease() throws Exception {
+        var database = PracticeMigrationFixture.migratedDatabase("prod");
+        execute(database, resource("seed"));
+        execute(database, resource("expect"));
+    }
+
+    private static String resource(String part) throws Exception {
+        return new ClassPathResource("db/cutover-seeds/practice-reads." + part + ".sql")
+                .getContentAsString(StandardCharsets.UTF_8);
+    }
+
+    @Test
     void shouldKeepHistoryAndRefreshBothSetsOfReadsOnlyOnce() throws Exception {
         var database = PracticeMigrationFixture.historyBefore("prod", CHANGELOG);
-        var seed = new ClassPathResource("db/cutover-seeds/practice-reads.seed.sql")
-                .getContentAsString(StandardCharsets.UTF_8);
-        var expect = new ClassPathResource("db/cutover-seeds/practice-reads.expect.sql")
-                .getContentAsString(StandardCharsets.UTF_8);
-        execute(database, seed);
+        execute(database, resource("seed"));
+        var expect = resource("expect");
+        // Give three released results different contexts. Only the fixture setup bypasses the version guard.
+        execute(database, """
+                BEGIN;
+                SET LOCAL session_replication_role = replica;
+                UPDATE practice_version SET definition = jsonb_set(definition, '{scan}',
+                    (SELECT definition->'scan' FROM practice_version WHERE id = 978864)) WHERE id = 992511;
+                UPDATE practice p SET catalog_slug = p.slug,
+                    catalog_base = jsonb_build_object('kind', p.kind, 'definition', v.definition, 'groupSlug', NULL)
+                    FROM practice_version v WHERE p.id = 992506 AND v.id = 992516;
+                COMMIT;
+                """);
+        var standings = standings(database);
+        assertThat(standings).extracting(Reading::context).containsExactly("scan", "item", "catalog");
+        assertThat(standings)
+                .extracting(Reading::standing)
+                .containsExactly(PracticeStanding.STRENGTH, PracticeStanding.MIXED, PracticeStanding.MIXED);
         assertThatThrownBy(() -> execute(database, expect)).hasStackTraceContaining("kept a contract");
         var before = column(database, HISTORY);
         assertThat(before).anyMatch(row -> row != null && row.startsWith("[\"result\""));
@@ -50,6 +88,7 @@ class PracticeReadsMigrationTest {
         var migration = "BEGIN;\n" + PracticeMigrationFixture.statement(CHANGELOG, 1) + "\nCOMMIT;";
         execute(database, migration);
         execute(database, expect);
+        assertThat(standings(database)).isEqualTo(standings);
         assertThat(column(database, HISTORY)).isEqualTo(before);
         assertThat(column(database, """
                 SELECT id FROM practice_version WHERE workspace_id = 992101 AND
@@ -79,6 +118,46 @@ class PracticeReadsMigrationTest {
         assertThatThrownBy(() -> execute(database, """
                 UPDATE practice_version SET definition = definition || '{"criteria":"Changed."}' WHERE id = 978864
                 """)).hasStackTraceContaining("practice versions are immutable");
+    }
+
+    private record Reading(
+            String context,
+            long meaningKey,
+            PracticeStanding standing,
+            TrendDirection trend,
+            @org.jspecify.annotations.Nullable String goingWell,
+            ResultOutcome outcome) {}
+
+    private static List<Reading> standings(TestDatabase database) {
+        var trends = new PracticeTrendService(new TrendProperties(), Clock.systemUTC());
+        return new JdbcTemplate(PracticeMigrationFixture.dataSource(database)).query("""
+                SELECT CASE WHEN p.catalog_base IS NOT NULL THEN 'catalog'
+                            WHEN v.definition->'scan' = 'null' THEN 'item' ELSE 'scan' END AS context,
+                       v.meaning_key, v.definition #>> '{guidance,goingWell}' AS going_well,
+                       r.item_id, r.item_kind, r.review_id, r.recorded_at, r.outcome
+                FROM result r JOIN practice_version v ON v.workspace_id = r.workspace_id AND v.id = r.practice_version_id
+                JOIN practice p ON p.workspace_id = v.workspace_id AND p.id = v.practice_id
+                WHERE r.workspace_id = 992101 AND r.id IN ('00000000-0000-0000-0000-000000992521',
+                    '00000000-0000-0000-0000-000000992524', '00000000-0000-0000-0000-000000992526')
+                ORDER BY v.id
+                """, (row, index) -> {
+            var outcome = ResultOutcome.valueOf(row.getString("outcome"));
+            var view = ReviewTestData.view(
+                    row.getLong("item_id"),
+                    row.getObject("review_id", UUID.class),
+                    row.getTimestamp("recorded_at").toInstant(),
+                    new ItemKind(row.getString("item_kind")),
+                    outcome);
+            var trend = trends.calculateSelectedPractice(List.of(view), Instant.EPOCH);
+            var share = trend.recentMetShare(trends.standingWindow(), 0.4).orElseThrow();
+            return new Reading(
+                    row.getString("context"),
+                    row.getLong("meaning_key"),
+                    StandingScale.classify(share),
+                    trend.direction(),
+                    row.getString("going_well"),
+                    outcome);
+        });
     }
 
     private static String stored(TestDatabase database, long id) {

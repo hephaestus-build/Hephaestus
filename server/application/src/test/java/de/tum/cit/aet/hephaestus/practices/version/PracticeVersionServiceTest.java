@@ -62,6 +62,25 @@ class PracticeVersionServiceTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldShowBothVersionsAndKeepTheirSeparateMeaningsWhenTheDefinitionsNowMatch() {
+        var digest = "v7:" + "b".repeat(64);
+        var earlier = TestEntities.practiceVersion(978863L, 2, definition(), digest);
+        var current = TestEntities.practiceVersion(978864L, 3, definition(), digest);
+        var previous = new PracticeVersionRepository.PreviousDefinition(
+                978864L, earlier.getDefinition(), earlier.getMeaningKey());
+        var first = service.view(earlier, null, null, null);
+        var second = service.view(current, previous, null, null);
+
+        assertThat(first.number()).isEqualTo(2);
+        assertThat(second.number()).isEqualTo(3);
+        assertThat(second.id()).isNotEqualTo(first.id());
+        assertThat(second.definition()).isNotNull().isEqualTo(first.definition());
+        assertThat(second.reviewDigest()).isEqualTo(first.reviewDigest());
+        assertThat(second.changed()).isEmpty();
+        assertThat(second.reviewChanged()).isTrue();
+    }
+
+    @Test
     void shouldNameForEachVersionTheVersionsOfItsPracticeWithTheSameQuestionAndWorkflow() {
         var current = DefinitionTestFixtures.definition();
         var changed = DefinitionTestFixtures.withCriteria(current, "Name the risk.");

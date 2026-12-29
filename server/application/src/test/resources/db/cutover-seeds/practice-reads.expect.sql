@@ -1,11 +1,12 @@
 DO $$
 BEGIN
     IF (SELECT count(*) FROM practice_version v WHERE workspace_id = 978860
+        AND v.meaning_key = v.id
         AND public.practice_definition_complete(v.definition)
         AND v.review_digest = public.practice_review_digest(v.definition)
         AND NOT (v.definition->'reads' ? 'contract')
         AND v.definition #> '{scan,reads,contract}' IS NULL) <> 4 THEN
-        RAISE EXCEPTION 'A version lost its definition or kept a contract or an old digest.';
+        RAISE EXCEPTION 'A version lost its definition or meaning key or kept a contract or an old digest.';
     END IF;
     IF NOT EXISTS (SELECT FROM practice_version v WHERE v.id = 978862 AND v.definition->'scan' = 'null'
         AND v.definition #>> '{reads,sources,0,source}' = 'workspace.project-inventory')
