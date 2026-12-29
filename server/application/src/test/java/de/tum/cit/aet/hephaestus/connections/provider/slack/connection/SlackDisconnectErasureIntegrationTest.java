@@ -56,6 +56,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackThreadTestSupport.BoundConversation;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
+import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
@@ -69,6 +70,7 @@ import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.SharedTestDoubles;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
@@ -82,6 +84,7 @@ import java.time.Instant;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -159,6 +162,9 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private SlackOAuthClient slackOAuthClient;
+
+    @Autowired
+    private SlackMessageService slackMessageService;
 
     @Autowired
     private CredentialBundleConverter credentialConverter;
@@ -259,7 +265,8 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
 
     @AfterEach
     void resetSlack() {
-        reset(slackOAuthClient);
+        reset(slackOAuthClient, slackMessageService);
+        SharedTestDoubles.declareSlackMessaging(slackMessageService);
     }
 
     @Test
@@ -405,10 +412,11 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
                 UPDATE slack_monitored_channel SET consent_announced_at = now(), ingest_after = to_timestamp(1699999999)
                 WHERE workspace_id = ?
                 """, workspaceId);
+        when(slackMessageService.humanDisplayName(workspaceId, TEAM, "U1")).thenReturn(Optional.of("Ada"));
         String envelope = """
                 {"type":"event_callback","team_id":"TERASE","event_id":"EvNew",
                  "event":{"type":"message","channel_type":"channel","channel":"CERASE",
-                          "ts":"1700000000.000100","text":"new words"}}
+                          "ts":"1700000000.000100","user":"U1","text":"new words"}}
                 """;
         assertThat(receiver.receive(
                         IntegrationKind.SLACK,
@@ -421,8 +429,10 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
 
         assertThat(eventState("EvNew")).isEqualTo("DONE");
         assertThat(jdbcTemplate.queryForList(
-                        "SELECT text FROM slack_message WHERE workspace_id = ?", String.class, workspaceId))
-                .containsExactly("new words");
+                        "SELECT author_slack_user_id || ':' || text FROM slack_message WHERE workspace_id = ?",
+                        String.class,
+                        workspaceId))
+                .containsExactly("U1:new words");
     }
 
     @ParameterizedTest
