@@ -40,7 +40,7 @@ export interface CoverageTree {
 /**
  * The mark of a set of pairs (REVIEWS-CONTRACT § Coverage by file). The mark is computed over the pairs
  * that were not withheld, and withheld pairs are counted apart: Planned while any pair is still listed,
- * Reviewed when every pair was judged or reused, Not reviewed when none was, and Partly reviewed
+ * Reviewed when every pair was judged, Not reviewed when none was, and Partly reviewed
  * otherwise.
  */
 export function coverageOf(pairs: readonly ReviewPair[]): NodeCoverage {
@@ -57,8 +57,7 @@ export function coverageOf(pairs: readonly ReviewPair[]): NodeCoverage {
 				listed += 1;
 				break;
 			}
-			case "JUDGED":
-			case "REUSED": {
+			case "JUDGED": {
 				reviewed += 1;
 				break;
 			}

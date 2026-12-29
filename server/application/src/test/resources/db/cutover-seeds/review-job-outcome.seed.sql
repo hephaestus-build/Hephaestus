@@ -32,32 +32,40 @@ BEGIN
            lpad(n::text, 32, '0'), '{}', '{}'
     FROM generate_series(1, 19) AS n;
     IF EXISTS (SELECT FROM information_schema.columns
-               WHERE table_schema = 'public' AND table_name = 'review_job' AND column_name = 'measured_status') THEN
+               WHERE table_schema = 'public' AND table_name = 'review_job' AND column_name = 'outcome') THEN
         -- A release that already has the columns wrote them itself.
         UPDATE review_job j SET output = stored.output::jsonb,
                                 outcome = CASE WHEN EXISTS (SELECT FROM information_schema.columns
                                         WHERE table_schema = 'public' AND table_name = 'review'
                                           AND column_name = 'audience_team_id')
-                                    THEN stored.outcome ELSE replace(stored.outcome, 'TEAM_AI_NOT_PERMITTED', 'BOARD_REVIEWS_OFF') END,
-                                measured_status = stored.status, measured_error = stored.error
+                                    THEN stored.outcome ELSE replace(stored.outcome, 'TEAM_AI_NOT_PERMITTED', 'BOARD_REVIEWS_OFF') END
         FROM (VALUES
-            (1, '{"reasonCode": "WORKSPACE_BUDGET_EXCEEDED", "details": {"limit": 1024}}', 'WORKSPACE_REFUSED', NULL, NULL),
-            (2, NULL, 'INSUFFICIENT_EVIDENCE', NULL, NULL),
-            (3, NULL, 'COMPOSITION_UNCONFIRMED', NULL, NULL),
-            (4, NULL, 'PROVIDER_UNAVAILABLE', NULL, NULL),
-            (5, NULL, 'AUTHORITY_CHANGED', NULL, NULL),
-            (6, '{"rawOutput": "a report"}', NULL, 'TIMED_OUT', 'The container timed out.'),
-            (7, '{"rawOutput": "a report"}', NULL, 'FAILED', 'The container exited with code 1.'),
-            (8, '{"rawOutput": "a report", "exitCode": 124}', 'COMPOSITION_UNCONFIRMED', 'TIMED_OUT',
-             'The container timed out.'),
-            (9, '{"rawOutput": "a report", "exitCode": 0}', NULL, NULL, NULL),
-            (11, '{"rawOutput": "a report"}', NULL, NULL, NULL),
-            (14, '{"rawOutput": "a report"}', NULL, 'FAILED', 'It stopped.'),
-            (15, NULL, NULL, 'FAILED', NULL),
-            (17, '{}', NULL, NULL, NULL),
-            (18, NULL, 'PRACTICES_DISABLED', NULL, NULL),
-            (19, NULL, 'TEAM_AI_NOT_PERMITTED', NULL, NULL)) AS stored(n, output, outcome, status, error)
+            (1, '{"reasonCode": "WORKSPACE_BUDGET_EXCEEDED", "details": {"limit": 1024}}', 'WORKSPACE_REFUSED'),
+            (2, NULL, 'INSUFFICIENT_EVIDENCE'),
+            (3, NULL, 'COMPOSITION_UNCONFIRMED'),
+            (4, NULL, 'PROVIDER_UNAVAILABLE'),
+            (5, NULL, 'AUTHORITY_CHANGED'),
+            (6, '{"rawOutput": "a report"}', NULL),
+            (7, '{"rawOutput": "a report"}', NULL),
+            (8, '{"rawOutput": "a report", "exitCode": 124}', 'COMPOSITION_UNCONFIRMED'),
+            (9, '{"rawOutput": "a report", "exitCode": 0}', NULL),
+            (11, '{"rawOutput": "a report"}', NULL),
+            (14, '{"rawOutput": "a report"}', NULL),
+            (15, NULL, NULL),
+            (17, '{}', NULL),
+            (18, NULL, 'PRACTICES_DISABLED'),
+            (19, NULL, 'TEAM_AI_NOT_PERMITTED')) AS stored(n, output, outcome)
         WHERE j.id = ('00000000-0000-4000-8000-0000009751' || lpad(stored.n::text, 2, '0'))::uuid;
+        IF EXISTS (SELECT FROM information_schema.columns
+                   WHERE table_schema = 'public' AND table_name = 'review_job' AND column_name = 'measured_status') THEN
+            UPDATE review_job j SET measured_status = stored.status, measured_error = stored.error
+            FROM (VALUES (6, 'TIMED_OUT', 'The container timed out.'),
+                         (7, 'FAILED', 'The container exited with code 1.'),
+                         (8, 'TIMED_OUT', 'The container timed out.'),
+                         (14, 'FAILED', 'It stopped.'),
+                         (15, 'FAILED', NULL)) AS stored(n, status, error)
+            WHERE j.id = ('00000000-0000-4000-8000-0000009751' || lpad(stored.n::text, 2, '0'))::uuid;
+        END IF;
     ELSE
         UPDATE review_job j SET output = stored.output::jsonb
         FROM (VALUES

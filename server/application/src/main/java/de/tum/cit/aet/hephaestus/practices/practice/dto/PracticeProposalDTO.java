@@ -13,7 +13,7 @@ import org.jspecify.annotations.Nullable;
  *
  * @param trialState whether the question of this definition was tried in this practice, whoever tried it, and whether
  *     a trial gave an answer. A change that leaves the question the same keeps it
- * @param ownTrialId the caller's newest trial in that state; absent when only other admins started one
+ * @param trialId the newest trial in that state, whoever started it
  */
 public record PracticeProposalDTO(
         @Schema(
@@ -30,4 +30,4 @@ public record PracticeProposalDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int versionNumber,
         @NonNull String expectedVersionId,
         @NonNull PracticeTrialState trialState,
-        @Nullable UUID ownTrialId) {}
+        @Nullable UUID trialId) {}

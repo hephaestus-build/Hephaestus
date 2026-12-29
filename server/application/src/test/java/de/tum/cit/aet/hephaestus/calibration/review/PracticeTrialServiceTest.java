@@ -48,13 +48,11 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import tools.jackson.databind.json.JsonMapper;
-import tools.jackson.databind.node.JsonNodeFactory;
 
 /** Trial access and version checks at the time of the request and each read (ADR 0118). */
 @Tag("unit")
@@ -92,8 +90,8 @@ class PracticeTrialServiceTest {
     }
 
     @Test
-    void shouldHideTheTrialWhenAnotherAccountRequestsIt() {
-        when(trials.find(WORKSPACE, TRIAL)).thenReturn(Optional.of(individualWorkTrial()));
+    void shouldHideTheTrialFromAnotherAdminWithoutAccessToTheRepository() {
+        when(trials.find(WORKSPACE, TRIAL, REQUESTER + 1)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.get(WORKSPACE, TRIAL, REQUESTER + 1))
                 .isInstanceOf(EntityNotFoundException.class);
@@ -103,9 +101,17 @@ class PracticeTrialServiceTest {
     }
 
     @Test
+    void shouldShowTheTrialToAnotherAdminWhoMayReadTheRepository() {
+        when(trials.find(WORKSPACE, TRIAL, REQUESTER + 1)).thenReturn(Optional.of(individualWorkTrial()));
+        givenPracticeVersion();
+
+        assertThat(service.get(WORKSPACE, TRIAL, REQUESTER + 1).id()).isEqualTo(TRIAL);
+    }
+
+    @Test
     void shouldShowARemovedOutcomeWhenErasureClearsTheReportAndMembership() {
         var trial = individualWorkTrial();
-        when(trials.find(WORKSPACE, TRIAL)).thenReturn(Optional.of(trial));
+        when(trials.find(WORKSPACE, TRIAL, REQUESTER)).thenReturn(Optional.of(trial));
         givenPracticeVersion();
         when(trials.items(WORKSPACE, TRIAL)).thenReturn(List.of());
 
@@ -126,17 +132,12 @@ class PracticeTrialServiceTest {
     @Test
     void shouldRecheckTheErasureAndAudienceWhenBuildingTheClientResponse() {
         var trial = individualWorkTrial();
-        when(trials.find(WORKSPACE, TRIAL)).thenReturn(Optional.of(trial));
+        when(trials.find(WORKSPACE, TRIAL, REQUESTER)).thenReturn(Optional.of(trial));
         givenPracticeVersion();
         long person = REQUESTER + 1;
         long colleague = person + 1;
-        when(trials.items(WORKSPACE, TRIAL))
-                .thenReturn(Stream.of(colleague, person)
-                        .map(developer -> new TrialItem(
-                                ReviewItemState.TRIED,
-                                null,
-                                JsonNodeFactory.instance.objectNode().put("developerId", developer)))
-                        .toList());
+        when(trials.items(WORKSPACE, TRIAL)).thenReturn(List.of(new TrialItem(ReviewItemState.TRIED, null, null)));
+        when(trials.people(WORKSPACE, TRIAL)).thenReturn(List.of(colleague, person));
         when(items.findAlsoRemoved(WORKSPACE, ITEM))
                 .thenReturn(
                         Optional.of(new ItemRef(WORKSPACE, ITEM, new ItemKind("scm.pull_request"), 9L, null, null)));

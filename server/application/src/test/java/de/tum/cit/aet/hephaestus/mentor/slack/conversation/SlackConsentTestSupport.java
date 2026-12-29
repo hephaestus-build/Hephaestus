@@ -13,7 +13,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelActivation;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.slack.onboarding.SlackOnboardingService;
 import de.tum.cit.aet.hephaestus.workspaces.ModelLinkHosts;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.util.Map;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import tools.jackson.databind.ObjectMapper;
@@ -23,10 +23,7 @@ public final class SlackConsentTestSupport {
     private SlackConsentTestSupport() {}
 
     public static ActionAdapter adapter(
-            SlackMessageService client,
-            SlackChannelActivation activation,
-            WorkspaceSummaryQuery workspaces,
-            ObjectMapper mapper) {
+            SlackMessageService client, SlackChannelActivation activation, Workspaces workspaces, ObjectMapper mapper) {
         var beans = new StaticListableBeanFactory(Map.of("slack", client));
         return new SlackMessageContent(
                         beans.getBeanProvider(SlackMessageService.class),

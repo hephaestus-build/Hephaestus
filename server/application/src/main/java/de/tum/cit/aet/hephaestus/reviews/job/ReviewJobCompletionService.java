@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.job;
 
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
-import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -146,6 +145,7 @@ public class ReviewJobCompletionService {
                 || job.getStatus() == ReviewJobStatus.RUNNING
                 || (job.getProcessingStatus() != ProcessingStatus.NONE
                         && job.getProcessingStatus() != ProcessingStatus.PENDING)) return;
+        telemetry.countStoppedAfterCommit(jobs.closeCalls(workspaceId, jobId));
         // Settlement reads no item, so a review whose item was removed ends too.
         var kind = assignments.kindAndOrigin(job).kind();
         if (failOnly) {
@@ -175,8 +175,8 @@ public class ReviewJobCompletionService {
     private void settle(ReviewJob job, ReviewKind kind) {
         boolean admitted = ResultAdmissionService.isAdmitted(job);
         var outcome = job.getOutcome();
-        // The composition claim clears the attempt clock. The measuring run's recorded end still proves it ran.
-        boolean executionStarted = job.getExecutionStartedAt() != null || (admitted && job.getMeasuredStatus() != null);
+        // A composition claim clears the attempt clock. Admission still proves that the review ran.
+        boolean executionStarted = admitted || job.getExecutionStartedAt() != null;
         boolean completed = job.getStatus() == ReviewJobStatus.COMPLETED;
         // A review that the board review switch stopped ends with its reason, taken only from what a stage recorded:
         // the cancel of its claim, its scan step or the proxy, a recheck's refusal, or a withhold that a seal or
@@ -200,11 +200,21 @@ public class ReviewJobCompletionService {
                                         : outcome == RefusalOutcome.PRACTICES_DISABLED
                                                 ? ReviewStopReason.PRACTICES_DISABLED
                                                 : !executionStarted
-                                                                || Objects.equals(
-                                                                        job.getExitCode(),
-                                                                        SandboxLayout.EXIT_WORKSPACE_UNPREPARED)
                                                         ? ReviewStopReason.PREPARATION_FAILED
                                                         : ReviewStopReason.EXECUTION_FAILED;
+        var prepared = job.getCapture();
+        if (job.getStatus() == ReviewJobStatus.FAILED
+                && prepared != null
+                && "WORKSPACE"
+                        .equals(prepared.path("preparationFailure")
+                                .path("stage")
+                                .asString(""))) ended = ReviewStopReason.PREPARATION_FAILED;
+        if (job.getStatus() == ReviewJobStatus.FAILED
+                && ReviewStopReason.TIMED_OUT
+                        .name()
+                        .equals(job.getConfigSnapshot()
+                                .path(ReviewJob.MEASUREMENT_STOP)
+                                .asString(""))) ended = ReviewStopReason.TIMED_OUT;
         var reason = boardRefused ? ReviewStopReason.BOARD_REVIEWS_OFF : ended;
         // A refusal before measuring has its own reason: too little evidence, or more than a sandbox holds. The review
         // and each practice that the job leaves open take it, so the next edge selects that practice again.
@@ -212,7 +222,7 @@ public class ReviewJobCompletionService {
                 ? ReviewStopReason.READINESS_REFUSED
                 : outcome == RefusalOutcome.WORKSPACE_REFUSED ? ReviewStopReason.EVIDENCE_TOO_LARGE : null;
         // A preparation that no attempt could pass gives its open practices the reason that its capture code names, as
-        // when an earlier attempt's staged work is sealed (ReviewAttemptResults.keptStaged). A carried one leaves them
+        // when an earlier attempt's saved work is sealed (ReviewAttemptResults.keptResults). A carried one leaves them
         // owed.
         var carried = reason == ReviewStopReason.PREPARATION_FAILED
                 ? PreparationFailure.carriedReason(job.getCapture())
@@ -226,7 +236,7 @@ public class ReviewJobCompletionService {
                         || job.getStartedAt() != null
                         || reason == ReviewStopReason.NO_SANDBOX_ROOM
                         || reason == ReviewStopReason.BOARD_REVIEWS_OFF
-                        || assignments.hasStaged(job)))
+                        || assignments.hasSavedResults(job)))
             for (var assignment : job.getInput().assignments())
                 members.fail(
                         job.getWorkspaceId(),
@@ -254,7 +264,8 @@ public class ReviewJobCompletionService {
                         ReviewWithholdings.unmeasured(runtimeReason),
                         "Runtime execution ended without a result for this practice (" + runtimeReason.name() + ").");
             }
-            // The seal also lists staged non-results as withheld, there with the reason that the practice keeps.
+            // The seal also lists practices without a result as withheld, there with the reason that the practice
+            // keeps.
             for (var withheld : capture.path("withheld"))
                 if (!stopped.contains(withheld.path("practiceSlug").asString()))
                     reasons.add(withheld.path("reason").asString());
@@ -284,9 +295,7 @@ public class ReviewJobCompletionService {
                                 ? ReviewStatus.PARTIAL
                                 : completed
                                         ? runtimeStop != null ? ReviewStatus.PARTIAL : ReviewStatus.COMPLETE
-                                        : admitted || job.getExecutionStartedAt() != null
-                                                ? ReviewStatus.PARTIAL
-                                                : ReviewStatus.FAILED;
+                                        : executionStarted ? ReviewStatus.PARTIAL : ReviewStatus.FAILED;
         boolean unconfirmed = outcome == RefusalOutcome.COMPOSITION_UNCONFIRMED;
         var stop = boardRefused
                 ? ReviewStopReason.BOARD_REVIEWS_OFF
@@ -325,12 +334,8 @@ public class ReviewJobCompletionService {
             outputs.clearSettled(job.getWorkspaceId(), List.of(job.getReviewId()));
     }
 
-    /** Whether the job keeps a result for its review: one that its seal wrote, or one that capture reused. */
     private boolean keptResults(ReviewJob job) {
-        var capture = job.getCapture();
-        return (capture != null && !capture.path("admission").path("resultIds").isEmpty())
-                || !members.reusedPractices(job.getWorkspaceId(), job.getReviewId(), job.getId())
-                        .isEmpty();
+        return assignments.hasSavedResults(job);
     }
 
     /**

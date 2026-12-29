@@ -121,7 +121,8 @@ public class PracticesPersonDataCatalog
     private static final String COPIED_THE_PERSON = hasCopiedIdentity(" WHERE NOT copy.only_named");
 
     private static String resultsOfItems(String condition) {
-        return "id IN(SELECT m.result_id FROM review_item m WHERE m.result_id IS NOT NULL AND " + condition + ")";
+        return "id IN(SELECT r.id FROM review_item m JOIN result r ON r.workspace_id=m.workspace_id AND r.review_id=m.review_id AND r.practice_id=m.practice_id AND r.item_id=m.item_id WHERE "
+                + condition + ")";
     }
 
     /**
@@ -207,7 +208,7 @@ public class PracticesPersonDataCatalog
     static final String WITHHELD_EVIDENCE = EvidenceVersion.CLEARED_EVIDENCE;
 
     private static final String MIGRATED_RESULT_TEXT = "summary=CASE WHEN summary IS NULL THEN NULL ELSE " + ERASED
-            + " END,explanation=NULL,example=NULL,coverage=NULL,evidence=CASE WHEN source_kinds IS NULL THEN "
+            + " END,explanation=NULL,example=NULL,facts=NULL,evidence=CASE WHEN source_kinds IS NULL THEN "
             + WITHHELD_EVIDENCE + " END";
 
     /**
@@ -231,7 +232,7 @@ public class PracticesPersonDataCatalog
 
     /** A migrated result {@code t} that still holds text, in itself, a problem or a mark. */
     private static final String HOLDS_TEXT = "(t.summary<>" + ERASED
-            + " OR t.explanation IS NOT NULL OR t.example IS NOT NULL OR t.coverage IS NOT NULL"
+            + " OR t.explanation IS NOT NULL OR t.example IS NOT NULL OR t.facts IS NOT NULL"
             + " OR t.evidence IS DISTINCT FROM (CASE WHEN t.source_kinds IS NULL THEN " + WITHHELD_EVIDENCE + " END)"
             + " OR "
             + aProblemOf(
@@ -345,7 +346,7 @@ public class PracticesPersonDataCatalog
                                 "review",
                                 "t.origin='TRIAL' AND t.report IS NOT NULL AND EXISTS(SELECT 1 FROM review_item m WHERE"
                                         + " m.workspace_id=t.workspace_id AND m.review_id=t.id"
-                                        + " AND (m.detail->>'developerId'=CAST(:account AS text) OR "
+                                        + " AND (EXISTS(SELECT 1 FROM review_person rp WHERE rp.workspace_id=m.workspace_id AND rp.review_id=m.review_id AND rp.account_id=:account) OR "
                                         + NAMED_THE_PERSON + "))",
                                 "id,workspace_id,status,created_at,completed_at",
                                 "id,workspace_id",
@@ -391,7 +392,7 @@ public class PracticesPersonDataCatalog
                                 "feedback_response",
                                 "t.feedback_id",
                                 FEEDBACK_IDS,
-                                "id,workspace_id,feedback_id,resolution,usefulness,comment,created_at",
+                                "id,workspace_id,feedback_id,resolution,usefulness,comment,admins_may_read,created_at",
                                 -220),
                         new CardCommandPersonDataStore(jdbc, mapper, bindings, LINEAGE_IDS),
                         // A thread resolution goes with the developer's copy.
@@ -522,13 +523,17 @@ public class PracticesPersonDataCatalog
                                 bindings,
                                 "review_item",
                                 "review_item",
-                                "t." + OF_BOARD_REVIEW + " OR t.result_id IN(" + RESULT_IDS
-                                        + ") OR EXISTS(SELECT 1 FROM review_item m WHERE"
+                                "t." + OF_BOARD_REVIEW + " OR EXISTS(SELECT 1 FROM result r"
+                                        + " WHERE (r.workspace_id,r.review_id,r.practice_id,r.item_id)="
+                                        + "(t.workspace_id,t.review_id,t.practice_id,t.item_id)"
+                                        + " GROUP BY r.review_id HAVING bool_and(r.id IN(" + RESULT_IDS + ")))"
+                                        + " OR EXISTS(SELECT 1 FROM review_item m WHERE"
                                         + " (m.workspace_id,m.review_id,m.practice_id,m.item_id)="
                                         + "(t.workspace_id,t.review_id,t.practice_id,t.item_id) AND "
-                                        + "(" + COPIED_THE_PERSON + " OR (m.result_id IS NULL AND "
-                                        + NAMED_THE_PERSON + ")))",
-                                "workspace_id,review_id,practice_id,item_id,item_kind,item_path,item_version,state,result_id,job_id,attempted_at,reason,detail,staged_attempt",
+                                        + NAMED_THE_PERSON + " AND NOT EXISTS(SELECT FROM result r WHERE"
+                                        + " (r.workspace_id,r.review_id,r.practice_id,r.item_id)="
+                                        + "(m.workspace_id,m.review_id,m.practice_id,m.item_id)))",
+                                "workspace_id,review_id,practice_id,item_id,item_kind,item_path,item_version,state,job_id,attempted_at,reason,detail",
                                 "workspace_id,review_id,practice_id,item_id",
                                 "",
                                 -175),
@@ -557,7 +562,7 @@ public class PracticesPersonDataCatalog
                                 "result",
                                 "result",
                                 "t.id IN(" + RESULT_IDS + ")",
-                                "id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,item_path,item_version,person_account_id,outcome,summary,explanation,severity,evidence,example,coverage,evidence_version,recorded_at,ended_at,end_reason",
+                                "id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,item_path,item_version,person_account_id,outcome,summary,explanation,severity,evidence,example,facts,evidence_version,recorded_at,ended_at,end_reason",
                                 "id,workspace_id",
                                 "",
                                 -150) {

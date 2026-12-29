@@ -8,12 +8,10 @@ import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.reviews.context.ReviewAttemptCustody.Retained;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.PreparedJobInputs;
-import de.tum.cit.aet.hephaestus.reviews.job.KeptCompositionInputs;
 import de.tum.cit.aet.hephaestus.reviews.job.RefusalOutcome;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasis;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasisRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.JobFolderIndex;
 import java.io.Serial;
@@ -25,6 +23,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
 import java.util.UUID;
+import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,29 +33,12 @@ import tools.jackson.databind.ObjectMapper;
 /** Restores the original composition inputs of an admitted review without asking an item source to capture again. */
 @Component
 @ConditionalOnServerRole
-public class ReviewCompositionContinuation implements KeptCompositionInputs {
+@RequiredArgsConstructor
+public class ReviewCompositionContinuation {
     private final ReviewCompositionBasisRepository bases;
     private final JobEvidenceFiles files;
     private final AttemptCopyReceipts receipts;
     private final ObjectMapper mapper;
-    private final ReviewAssignmentStore membership;
-
-    public ReviewCompositionContinuation(
-            ReviewCompositionBasisRepository bases,
-            JobEvidenceFiles files,
-            AttemptCopyReceipts receipts,
-            ObjectMapper mapper,
-            ReviewAssignmentStore membership) {
-        this.bases = bases;
-        this.files = files;
-        this.receipts = receipts;
-        this.mapper = mapper;
-        this.membership = membership;
-    }
-
-    public boolean hasStaged(ReviewJob job) {
-        return membership.hasStaged(job.getWorkspaceId(), job.getReviewId(), job.getId());
-    }
 
     public void holdRecoveryCustody() {
         receipts.holdCopyAdmission();
@@ -241,7 +223,6 @@ public class ReviewCompositionContinuation implements KeptCompositionInputs {
      * cannot resume. After other outcomes a readable tool trace retains the inputs.
      */
     @Transactional
-    @Override
     public void forget(ReviewJob job) {
         if (job.compositionUnrecorded() || job.getOutcome() == RefusalOutcome.PROVIDER_UNAVAILABLE) {
             bases.deleteForJob(job.getWorkspaceId(), job.getId());

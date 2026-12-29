@@ -4,9 +4,11 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -24,6 +26,7 @@ class TrialReviewsService implements TrialReviews {
     private final ReviewPracticeRepository practices;
     private final ReviewItemRepository items;
     private final SavedTrialInputs saved;
+    private final WorkReadAccess access;
 
     @Override
     public Optional<UUID> replay(long workspaceId, UUID key, String digest) {
@@ -31,11 +34,14 @@ class TrialReviewsService implements TrialReviews {
     }
 
     @Override
-    public Optional<Trial> find(long workspaceId, UUID reviewId) {
+    public Optional<Trial> find(long workspaceId, UUID reviewId, long accountId) {
         return reviews.findByIdAndWorkspaceId(reviewId, workspaceId)
                 .filter(row -> !row.isSavedTrial()
                         || (!row.isTrialOfAnother(PersonAct.fromPrincipal().requireSelf())
                                 && saved.available(workspaceId, reviewId)))
+                .filter(row -> row.getOrigin() == ReviewOrigin.TRIAL)
+                .filter(row -> Objects.equals(row.getRequestedById(), accountId)
+                        || access.permits(workspaceId, row.getItemId(), accountId))
                 .map(review -> new Trial(
                         review.getId(),
                         review.getOrigin(),
@@ -57,6 +63,11 @@ class TrialReviewsService implements TrialReviews {
                 .map(practice -> new TrialPractice(
                         practice.getPracticeId(), practice.getPracticeVersionId(), practice.getCaptureDecision()))
                 .toList();
+    }
+
+    @Override
+    public List<Long> people(long workspaceId, UUID reviewId) {
+        return items.people(workspaceId, reviewId);
     }
 
     @Override

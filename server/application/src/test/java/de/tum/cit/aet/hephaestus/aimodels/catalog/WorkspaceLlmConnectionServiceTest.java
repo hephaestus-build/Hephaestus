@@ -23,10 +23,9 @@ import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestSystemSecrets;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSummaryFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceFacts;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.LlmConnectionPlatform;
 import java.util.List;
 import java.util.Optional;
@@ -52,7 +51,7 @@ class WorkspaceLlmConnectionServiceTest extends BaseUnitTest {
     private WorkspaceLlmModelRepository modelRepository;
 
     @Mock
-    private WorkspaceRepository workspaceRepository;
+    private Workspaces workspaces;
 
     @Mock
     private EgressPolicy egressPolicy;
@@ -72,17 +71,15 @@ class WorkspaceLlmConnectionServiceTest extends BaseUnitTest {
     private WorkspaceLlmConnectionService connectionService;
 
     private WorkspaceContext workspaceContext;
-    private Workspace workspace;
+    private WorkspaceFacts workspace;
 
     @BeforeEach
     void setUp() {
-        workspace = new Workspace();
-        workspace.setId(1L);
-        workspace.setWorkspaceSlug("test-workspace");
+        workspace = new WorkspaceFacts(1L, "test-workspace", "Test Workspace", false, WorkspaceFacts.State.ACTIVE);
         connectionService = new WorkspaceLlmConnectionService(
                 connectionRepository,
                 modelRepository,
-                WorkspaceSummaryFixtures.summaries(workspaceRepository),
+                workspaces,
                 egressPolicy,
                 instanceLlmSettingsService,
                 limitDiscovery,
@@ -172,7 +169,7 @@ class WorkspaceLlmConnectionServiceTest extends BaseUnitTest {
             byoEnabled(true);
             when(connectionRepository.findByWorkspaceIdAndSlug(1L, "openai-prod"))
                     .thenReturn(Optional.empty());
-            when(workspaceRepository.findById(1L)).thenReturn(Optional.of(workspace));
+            when(workspaces.find(1L)).thenReturn(Optional.of(workspace));
             when(connectionRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
             WorkspaceLlmConnection result = connectionService.create(workspaceContext, createRequest());
@@ -186,7 +183,7 @@ class WorkspaceLlmConnectionServiceTest extends BaseUnitTest {
             byoEnabled(true);
             when(connectionRepository.findByWorkspaceIdAndSlug(1L, "openai-prod"))
                     .thenReturn(Optional.empty());
-            when(workspaceRepository.findById(1L)).thenReturn(Optional.of(workspace));
+            when(workspaces.find(1L)).thenReturn(Optional.of(workspace));
             when(connectionRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
             connectionService.create(workspaceContext, createRequest());
@@ -239,7 +236,7 @@ class WorkspaceLlmConnectionServiceTest extends BaseUnitTest {
             // told was deleted.
             WorkspaceLlmConnection connection = new WorkspaceLlmConnection();
             connection.setId(5L);
-            connection.setWorkspaceId(workspace.getId());
+            connection.setWorkspaceId(workspace.id());
             connection.setSlug("openai-prod");
             connection.replaceApiKey("sk-abc", SECRETS);
             connection.setEnabled(true);

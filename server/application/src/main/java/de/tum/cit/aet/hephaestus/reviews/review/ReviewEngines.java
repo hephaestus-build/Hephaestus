@@ -42,17 +42,18 @@ public class ReviewEngines {
         BUSY
     }
 
-    /** The first real start, including the inventory of a scan, under the parent lock. */
-    boolean pin(Review review) {
-        var started = review.getEngineBuild();
-        if (started != null) return started.equals(BUILD);
+    /**
+     * Records the build at the first real start, including the inventory of a scan, under the parent lock. A later start
+     * keeps it: {@link #check} ended a review of another build before, and a sealed one composes on any build.
+     */
+    void pin(Review review) {
+        if (review.getEngineBuild() != null) return;
         review.setEngineBuild(BUILD);
         for (var practice : practices.lockAssignments(review.getWorkspaceId(), review.getId())) {
             var method = practice.getMethod();
             if (method != null)
                 practice.setMethod(new ReviewMethod(method.epoch(), method.modelDigest(), method.models(), BUILD));
         }
-        return true;
     }
 
     /** Ends the review if another build started it. The caller holds the review, so this does not wait for an erasure. */

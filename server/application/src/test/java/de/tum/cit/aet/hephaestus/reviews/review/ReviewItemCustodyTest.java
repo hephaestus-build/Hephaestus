@@ -33,7 +33,7 @@ class ReviewItemCustodyTest {
                 .containsExactly(copy("row"));
     }
 
-    /** Rows that a reused result copied verbatim, and one row that says the same, are one custody. */
+    /** Several rows of one person, and one row that says the same, are one custody. */
     @Test
     void shouldReadOnePersonOfSeveralRowsAsOnePerson() {
         var stored = json.createObjectNode().put("complete", true).put("refused", false);

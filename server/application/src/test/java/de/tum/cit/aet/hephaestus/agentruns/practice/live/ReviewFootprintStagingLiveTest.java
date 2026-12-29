@@ -13,7 +13,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
@@ -86,9 +85,7 @@ class ReviewFootprintStagingLiveTest {
         Path context = workspace.resolve(SandboxLayout.CONTEXT_PREFIX);
         Files.createDirectories(context.resolve("docs"));
         Files.writeString(context.resolve("description.md"), "");
-        Files.write(
-                context.resolve("change.json"),
-                MAPPER.writeValueAsBytes(Map.of("base_sha", baseSha, "head_sha", headSha)));
+        LiveCapturedTexts.writeChange(workspace, baseSha, headSha);
         ObjectNode record = LiveWorkRecords.pullRequest(headSha, title, "", additions);
         Files.write(context.resolve("metadata.json"), LiveWorkRecords.staged(record));
         Files.copy(PracticeCriteriaCaseFixtures.FIXTURE_DIR.resolve("comments.json"), context.resolve("comments.json"));
@@ -126,22 +123,12 @@ class ReviewFootprintStagingLiveTest {
             definitions.put(entry.slug(), MAPPER.valueToTree(definition));
         }
         Files.write(practices.resolve("index.json"), MAPPER.writeValueAsBytes(index));
-        LiveRunnerWorkspace.stageTask(
-                workspace,
-                "Review merge request #1 in footprint/benchmark against "
-                        + String.join(", ", definitions.keySet()) + ". Follow " + SandboxLayout.ORCHESTRATOR_PATH
-                        + ".",
-                UUID.randomUUID(),
-                UUID.randomUUID(),
-                0,
-                1L);
         LiveRunnerWorkspace.stageFixtureInputs(workspace, KIND, definitions);
 
         Files.write(
                 workspace.resolveSibling(workspace.getFileName() + ".spec.json"),
                 MAPPER.writerWithDefaultPrettyPrinter()
                         .writeValueAsBytes(Map.of(
-                                "command", spec.command(),
                                 "environment", spec.environment(),
                                 "practices", List.copyOf(definitions.keySet()))));
         assertThat(definitions).isNotEmpty();

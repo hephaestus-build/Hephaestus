@@ -27,7 +27,6 @@ import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewProperties;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewEngines;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
@@ -73,8 +72,7 @@ public final class CompositionEndFixture {
                 events,
                 mock(ReviewJobLifecycleService.class),
                 mock(ReviewPermission.class));
-        var continuation = new ReviewCompositionContinuation(
-                bases, mock(JobEvidenceFiles.class), receipts, mapper, mock(ReviewAssignmentStore.class));
+        var continuation = new ReviewCompositionContinuation(bases, mock(JobEvidenceFiles.class), receipts, mapper);
         var release = new CompositionInputsRelease(jobs, continuation);
         doAnswer(call -> {
                     release.ended(call.getArgument(0));
@@ -82,7 +80,7 @@ public final class CompositionEndFixture {
                 })
                 .when(events)
                 .publishEvent(any(CompositionAttemptEnded.class));
-        terminal = new ReviewJobTerminal(jobs, runs, continuation, events);
+        terminal = new ReviewJobTerminal(jobs, runs, events);
         outages = new ProviderOutages(reviewRuns, usage, capacity, meters);
 
         when(runs.requireFacts(fence.run())).thenReturn(RuntimeJobTestData.facts(job, 0));

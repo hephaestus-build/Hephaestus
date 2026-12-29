@@ -26,7 +26,7 @@ public class DeclaredItemEventCoverage implements ItemEventCoverage {
     public Set<ItemEventName> compiledCoverage() {
         Set<ItemEventName> covered = new HashSet<>();
         for (IntegrationKind kind : manifests.registeredKinds()) {
-            covered.addAll(contributionOf(kind).allRaisedEvents());
+            covered.addAll(contributionOf(kind).raises().keySet());
         }
         return Set.copyOf(covered);
     }
@@ -36,7 +36,7 @@ public class DeclaredItemEventCoverage implements ItemEventCoverage {
         Set<ItemEventName> covered = new HashSet<>();
         for (IntegrationKind kind : manifests.registeredKinds()) {
             if (connections.findActiveId(workspaceId, kind).isPresent()) {
-                covered.addAll(contributionOf(kind).allRaisedEvents());
+                covered.addAll(contributionOf(kind).raises().keySet());
             }
         }
         return Set.copyOf(covered);
@@ -45,7 +45,7 @@ public class DeclaredItemEventCoverage implements ItemEventCoverage {
     @Override
     public Set<IntegrationKind> raisedBy(ItemEventName event) {
         return manifests.registeredKinds().stream()
-                .filter(kind -> contributionOf(kind).allRaisedEvents().contains(event))
+                .filter(kind -> contributionOf(kind).raises().containsKey(event))
                 .collect(Collectors.toUnmodifiableSet());
     }
 

@@ -101,6 +101,7 @@ import de.tum.cit.aet.hephaestus.reviews.model.ResultMark;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultMarkRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.UnattributedResults;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewPeopleFixtures;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
@@ -109,6 +110,7 @@ import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
+import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
@@ -2974,12 +2976,10 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                         """, trial.toString(), source)).isPositive();
         assertThat(jdbc.update("""
                         INSERT INTO review_item SELECT (jsonb_populate_record(NULL::review_item, to_jsonb(m)
-                          || jsonb_build_object('review_id', ?::text, 'state', 'TRIED', 'result_id', NULL, 'job_id', NULL,
-                                                'staged_payload', NULL, 'staged_attempt', NULL,
-                                                'detail', jsonb_build_object('developerId', ?::bigint)))).*
-                          FROM review_item m WHERE m.review_id = ?
-                        """, trial.toString(), targetAccount.getId(), source))
-                .isPositive();
+                          || jsonb_build_object('review_id', ?::text, 'state', 'TRIED', 'job_id', NULL, 'detail', NULL))).*
+                    FROM review_item m WHERE m.review_id = ?
+                    """, trial.toString(), source)).isPositive();
+        ReviewPeopleFixtures.author(jdbc, trial, Objects.requireNonNull(targetAccount.getId()));
         correction(
                 Objects.requireNonNull(jdbc.queryForObject("""
                         SELECT v.id FROM practice_version v WHERE v.workspace_id = ? AND NOT EXISTS (
@@ -3035,6 +3035,23 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         UUID requestId = preview.request().getId();
         PersonScope frozen =
                 mapper.readValue(Objects.requireNonNull(preview.request().getScopeJson()), PersonScope.class);
+        var journal = registry.stores().stream()
+                .filter(store -> store.store().equals("review_step"))
+                .findFirst()
+                .orElseThrow();
+        var jobWithOnlyPrivateCalls = targetDerived.getFirst().jobId().toString();
+        transactions.executeWithoutResult(status -> {
+            ownerScope.ofJob(targetId);
+            var selected = journal.select(frozen).rows().stream()
+                    .filter(row -> jobWithOnlyPrivateCalls.equals(row.columns().get("job_id")))
+                    .toList();
+            assertThat(selected).hasSize(1);
+            assertThat(journal.erase(new PersonDataSelection(selected), frozen)).isOne();
+            assertThat(journal.select(frozen).rows())
+                    .noneMatch(
+                            row -> jobWithOnlyPrivateCalls.equals(row.columns().get("job_id")));
+            status.setRollbackOnly();
+        });
         var export = PersonDataBundles.of(
                 exportRunner, personData, Objects.requireNonNull(transactions.getTransactionManager()), requestId);
         Map<String, Long> counts = mapper.readValue(preview.request().getCountsJson(), new TypeReference<>() {});
@@ -3939,10 +3956,10 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
             assertThat(prepared.filesOnDisk()).isNotEmpty();
         }
         PostgreSQLTestContainer.ownerJdbc().update("""
-                INSERT INTO review_step(id,workspace_id,job_id,path,kind,evidence_copy_id,job_attempt,run_id,lease_epoch,
-                  workflow_digest,input_digest,lost_calls,status,started_at,ended_at,content,content_bytes)
-                SELECT gen_random_uuid(),c.workspace_id,c.job_id,'read','READ',c.id,0,gen_random_uuid(),1,
-                  'digest','digest',0,'SUCCEEDED',now(),now(),'{"output":"STEP-PROFILE-CANARY"}',32
+                INSERT INTO review_step(id,workspace_id,job_id,call_key,kind,model,evidence_copy_id,
+                  job_attempt,run_id,lease_epoch,status,asked_at,content,content_bytes)
+                SELECT gen_random_uuid(),c.workspace_id,c.job_id,repeat('a',64),'AGENT','STRONG',
+                  c.id,0,gen_random_uuid(),1,'RUNNING',now(),'{"answer":"STEP-PROFILE-CANARY"}',32
                 FROM person_evidence_copy c WHERE c.job_id=?
                 """, job.getId());
         return evidenceRoot
@@ -4165,7 +4182,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 "credential-canary",
                 "sourceText",
                 "unrelated-profile-canary")));
-        job.keepReport(mapper.valueToTree(Map.of("sourceText", "unrelated-profile-canary")));
+        ReviewJobFixtures.storedReport(job, mapper.valueToTree(Map.of("sourceText", "unrelated-profile-canary")));
         agentJobRepository.save(job);
         var first = withProblem
                 ? modelFixtures.resultWithProblem(

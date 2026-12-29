@@ -16,6 +16,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueComment;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
@@ -327,7 +328,8 @@ class GitHubPullRequestSyncServiceTest extends BaseUnitTest {
         void shouldPersistPullRequestConversationCommentsViaIssueCommentProcessor() {
             PullRequest entity = createPullRequest();
             when(pullRequestProcessor.process(any(), any())).thenReturn(entity);
-            when(issueCommentProcessor.process(any(), eq(PR_NUMBER), any())).thenReturn(new IssueComment());
+            when(issueCommentProcessor.process(any(), eq(PR_NUMBER), any(), any()))
+                    .thenReturn(new IssueComment());
 
             GHIssueCommentConnection comments = createCommentConnection(
                     List.of(createGHComment(1001L, "first conversation comment"), createGHComment(1002L, "second")),
@@ -342,7 +344,7 @@ class GitHubPullRequestSyncServiceTest extends BaseUnitTest {
             // comments use, keyed by the PR's number.
             ArgumentCaptor<GitHubCommentDTO> captor = ArgumentCaptor.forClass(GitHubCommentDTO.class);
             verify(issueCommentProcessor, times(2))
-                    .process(captor.capture(), eq(PR_NUMBER), any(ProcessingContext.class));
+                    .process(captor.capture(), eq(PR_NUMBER), any(ProcessingContext.class), any());
             assertThat(captor.getAllValues()).extracting(GitHubCommentDTO::id).containsExactly(1001L, 1002L);
             assertThat(captor.getAllValues())
                     .extracting(GitHubCommentDTO::body)
@@ -350,10 +352,30 @@ class GitHubPullRequestSyncServiceTest extends BaseUnitTest {
         }
 
         @Test
+        void shouldStoreAnEmbeddedCommandWithItsOwnHead() {
+            PullRequest entity = createPullRequest();
+            when(pullRequestProcessor.process(any(), any())).thenReturn(entity);
+            when(pullRequestRepository.findByIdWithRepository(PR_ID)).thenReturn(Optional.of(entity));
+            var pr = createGHPullRequest(
+                    createCommentConnection(List.of(createGHComment(1001L, "/hephaestus review")), 2, true, "next"));
+            String head = "b".repeat(40);
+            pr.setHeadRefOid(head);
+            stubSinglePrPage(pr);
+            when(issueCommentSyncService.syncRemainingComments(SCOPE_ID, entity, "next"))
+                    .thenReturn(SyncResult.completed(1));
+
+            service.syncForRepository(SCOPE_ID, REPO_ID, null, null);
+
+            verify(issueCommentProcessor).process(any(), eq(PR_NUMBER), any(), eq(new CommentRead(head, true)));
+            verify(issueCommentSyncService).syncRemainingComments(SCOPE_ID, entity, "next");
+        }
+
+        @Test
         void shouldFetchRemainingCommentsWhenPullRequestHasMoreThanEmbeddedPage() {
             PullRequest entity = createPullRequest();
             when(pullRequestProcessor.process(any(), any())).thenReturn(entity);
-            when(issueCommentProcessor.process(any(), eq(PR_NUMBER), any())).thenReturn(new IssueComment());
+            when(issueCommentProcessor.process(any(), eq(PR_NUMBER), any(), any()))
+                    .thenReturn(new IssueComment());
             when(pullRequestRepository.findByIdWithRepository(PR_ID)).thenReturn(Optional.of(entity));
 
             GHIssueCommentConnection comments = createCommentConnection(
@@ -380,7 +402,8 @@ class GitHubPullRequestSyncServiceTest extends BaseUnitTest {
         void shouldReportARateLimitAndLeaveTheReadOpenWhenItEndsTheCommentPager() {
             PullRequest entity = createPullRequest();
             when(pullRequestProcessor.process(any(), any())).thenReturn(entity);
-            when(issueCommentProcessor.process(any(), eq(PR_NUMBER), any())).thenReturn(new IssueComment());
+            when(issueCommentProcessor.process(any(), eq(PR_NUMBER), any(), any()))
+                    .thenReturn(new IssueComment());
             when(pullRequestRepository.findByIdWithRepository(PR_ID)).thenReturn(Optional.of(entity));
             stubSinglePrPage(createGHPullRequest(
                     createCommentConnection(List.of(createGHComment(1001L, "embedded")), 25, true, "cursor-page-1")));
@@ -399,7 +422,8 @@ class GitHubPullRequestSyncServiceTest extends BaseUnitTest {
         void shouldReportAWarningWhenAProviderErrorEndsTheCommentPager() {
             PullRequest entity = createPullRequest();
             when(pullRequestProcessor.process(any(), any())).thenReturn(entity);
-            when(issueCommentProcessor.process(any(), eq(PR_NUMBER), any())).thenReturn(new IssueComment());
+            when(issueCommentProcessor.process(any(), eq(PR_NUMBER), any(), any()))
+                    .thenReturn(new IssueComment());
             when(pullRequestRepository.findByIdWithRepository(PR_ID)).thenReturn(Optional.of(entity));
             stubSinglePrPage(createGHPullRequest(
                     createCommentConnection(List.of(createGHComment(1001L, "embedded")), 25, true, "cursor-page-1")));
@@ -417,7 +441,8 @@ class GitHubPullRequestSyncServiceTest extends BaseUnitTest {
         void shouldNotPaginateWhenEmbeddedCommentsAreComplete() {
             PullRequest entity = createPullRequest();
             when(pullRequestProcessor.process(any(), any())).thenReturn(entity);
-            when(issueCommentProcessor.process(any(), eq(PR_NUMBER), any())).thenReturn(new IssueComment());
+            when(issueCommentProcessor.process(any(), eq(PR_NUMBER), any(), any()))
+                    .thenReturn(new IssueComment());
 
             GHIssueCommentConnection comments =
                     createCommentConnection(List.of(createGHComment(1001L, "only comment")), 1, false, "cursor-end");
@@ -437,7 +462,7 @@ class GitHubPullRequestSyncServiceTest extends BaseUnitTest {
 
             service.syncForRepository(SCOPE_ID, REPO_ID, null, null);
 
-            verify(issueCommentProcessor, never()).process(any(), anyInt(), any());
+            verify(issueCommentProcessor, never()).process(any(), anyInt(), any(), any());
             verify(issueCommentSyncService, never()).syncRemainingComments(any(), any(), any());
         }
     }

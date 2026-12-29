@@ -9,9 +9,12 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackCopyDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackSendDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.ReviewFeedbackDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.ReviewFeedbackDetailDTO;
+import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponse;
+import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponseRepository;
+import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponses;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.reviews.feedback.dto.FeedbackResponseDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReasonCountDTO;
@@ -24,6 +27,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -44,6 +48,7 @@ public class FeedbackReadService {
     private final FeedbackReviews reviews;
     private final FeedbackQueryRepository queries;
     private final FeedbackListReadQuery listRead;
+    private final FeedbackResponseRepository responses;
 
     public Page<ReviewFeedbackDTO> list(long workspaceId, FeedbackQueryFilter filter, Pageable pageable) {
         return listRead.list(workspaceId, filter, pageable);
@@ -78,7 +83,7 @@ public class FeedbackReadService {
                 row, queries.locations(workspaceId, List.of(id)).getFirst().getLocation());
         var selected = basisRead.read(workspaceId, id);
         var bound = basisRead.bound(workspaceId, selected);
-        boolean readable = row.getDestination() == FeedbackDestination.ON_WORK && selected.readable();
+        boolean readable = FeedbackListReadQuery.staffRead(row) && selected.readable();
         var comments = markedComments.read(row);
         var stored = comments.copies();
         var actualCopies = stored.stream()
@@ -131,11 +136,20 @@ public class FeedbackReadService {
                 summary.withdrawn(),
                 summary.withdrawn() ? null : comments.state(),
                 readable && !StaffStopReasons.folded(row.getStopReason()) ? row.getBody() : null,
+                readable ? response(row) : null,
                 bound,
                 actualCopies,
                 activeSend,
                 history(workspaceId, id),
                 checks(row));
+    }
+
+    private @Nullable FeedbackResponseDTO response(Feedback row) {
+        return responses
+                .findCurrent(row.getWorkspaceId(), row.getId())
+                .filter(FeedbackResponse::isAdminsMayRead)
+                .map(FeedbackResponses::dto)
+                .orElse(null);
     }
 
     public List<FeedbackDecisionDTO> decisionHistory(long workspaceId, UUID id) {
