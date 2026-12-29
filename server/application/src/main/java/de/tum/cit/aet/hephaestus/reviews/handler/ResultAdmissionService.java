@@ -131,7 +131,7 @@ public class ResultAdmissionService {
             requireAuthority.run();
             if (receipts.writerRefusesAiHeld(job.getId(), job.getWorkspaceId(), job.getAttempt()))
                 throw new StaleAttemptException();
-            if (handOn.test(job)) return job;
+            if (!open.ended() && handOn.test(job)) return job;
             var sealed = seal(
                     open, identity, SealResultsRequestDTO.ofServer(job.getReviewId(), job.getId(), job.getAttempt()));
             complete.accept(sealed.job());
@@ -205,6 +205,8 @@ public class ResultAdmissionService {
         var retained = (ObjectNode) Objects.requireNonNull(owned.getCapture()).deepCopy();
         retained.set("admission", mapper.valueToTree(receipt));
         retained.remove("program");
+        if (retained.path(ReviewJob.FEEDBACK_ATTEMPT) instanceof ObjectNode feedbackAttempt)
+            feedbackAttempt.remove("program");
         var slugs = assignments.load(owned).stream()
                 .collect(Collectors.toMap(value -> value.id(), value -> value.practiceSlug()));
         var reasons = new LinkedHashMap<ReviewAssignmentId, String>();

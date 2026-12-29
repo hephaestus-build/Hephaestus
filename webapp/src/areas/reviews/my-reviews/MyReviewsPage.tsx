@@ -70,9 +70,9 @@ function progress({
 	const running = isActiveReview(live.status);
 	const results = running ? [] : trace.results;
 	const feedback = review.feedbackAfterReview;
-	const outcomes = [feedback?.work, feedback?.personal];
-	const hasPlaceFailure = outcomes.includes("NOT_WRITTEN");
-	const hasWrittenFeedback = outcomes.includes("FEEDBACK") || outcomes.includes("PENDING");
+	const outcomes = new Set([feedback?.work, feedback?.personal]);
+	const hasPlaceFailure = outcomes.has("NOT_WRITTEN");
+	const hasWrittenFeedback = outcomes.has("FEEDBACK") || outcomes.has("PENDING");
 	const failed = live.feedbackWriting === "FAILED";
 	const feedbackContent = (
 		<>
@@ -130,7 +130,7 @@ function progress({
 			{!running && results.length === 0 && live.practices.length === 0 && (
 				<p>There is no observation to show.</p>
 			)}
-			{!running && feedbackContent && (
+			{!running && (failed || feedback != null) && (
 				<Section level={3} size="sm" title="Feedback">
 					{feedbackContent}
 				</Section>

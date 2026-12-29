@@ -11,12 +11,15 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.FrozenRunModelCheck;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.reviews.spi.AfterReview;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Duration;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -27,8 +30,10 @@ class ReviewFeedbackHandoffTest extends BaseUnitTest {
     private final AfterReview feedback = mock(AfterReview.class);
     private final ReviewRunKind runs = mock(ReviewRunKind.class);
     private final AgentSandboxes owner = mock(AgentSandboxes.class);
-    private final ReviewFeedbackHandoff handoff =
-            new ReviewFeedbackHandoff(assignments, feedback, runs, owner, mock(ReviewSandboxBinding.class));
+    private final ReviewMemberAiPolicy memberAi = mock(ReviewMemberAiPolicy.class);
+    private final FrozenRunModelCheck models = mock(FrozenRunModelCheck.class);
+    private final ReviewFeedbackHandoff handoff = new ReviewFeedbackHandoff(
+            assignments, feedback, runs, owner, mock(ReviewSandboxBinding.class), memberAi, models);
     private final AgentRunFence fence = new AgentRunFence(UUID.randomUUID(), 1, 1);
     private final AgentSandboxes.LiveSandbox sandbox = new AgentSandboxes.LiveSandbox(
             UUID.randomUUID(), 1, "review:" + UUID.randomUUID(), AgentSandboxKind.REVIEW);
@@ -70,9 +75,26 @@ class ReviewFeedbackHandoffTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldKeepTheObservationsWhenThePinnedModelIsNoLongerAvailable() {
+        when(assignments.readyToSeal(job, List.of())).thenReturn(true);
+        when(feedback.wantsHandoff(job)).thenReturn(true);
+        var route = mock(ModelRoute.class);
+        when(memberAi.route(job, List.of())).thenReturn(Optional.of(route));
+
+        assertThat(handoff.handOn(request, job)).isFalse();
+
+        verify(models).stillResolvesTo(route, job.getConfigSnapshot());
+        verify(feedback).modelUnavailable(job);
+        verifyNoInteractions(runs, owner);
+    }
+
+    @Test
     void shouldRequeueOnlyOnceAndTakeBackTheMeasuringSandbox() {
         when(assignments.readyToSeal(job, List.of())).thenReturn(true);
         when(feedback.wantsHandoff(job)).thenReturn(true);
+        var route = mock(ModelRoute.class);
+        when(memberAi.route(job, List.of())).thenReturn(Optional.of(route));
+        when(models.stillResolvesTo(route, job.getConfigSnapshot())).thenReturn(true);
         when(runs.requeue(job.getId(), fence, AgentRuns.Charge.FREE, Duration.ZERO, AgentRunHold.SANDBOX_ROOM))
                 .thenReturn(true);
 

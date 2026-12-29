@@ -173,9 +173,8 @@ public class ReviewAttemptMeasurements {
                     }
                     try {
                         var input = workspaces.createInputArchive(
-                                ReviewSandboxBinding.feedback(job.getConfigSnapshot())
-                                        ? evidenceFiles.feedbackArchiveDirectory(job)
-                                        : evidenceFiles.archiveDirectory(job),
+                                evidenceFiles.archiveDirectory(
+                                        job, ReviewSandboxBinding.feedback(job.getConfigSnapshot())),
                                 spec.inputFiles(),
                                 spec.inputFilesOnDisk(),
                                 spec.inputDirectories());

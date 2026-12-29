@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRun;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.FrozenRunModelCheck;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.reviews.spi.AfterReview;
@@ -22,14 +23,20 @@ public class ReviewFeedbackHandoff {
     private final ReviewRunKind runs;
     private final AgentSandboxes sandboxes;
     private final ReviewSandboxBinding binding;
+    private final ReviewMemberAiPolicy memberAi;
+    private final FrozenRunModelCheck models;
 
     public boolean handOn(SandboxRun run, ReviewJob job) {
         var config = job.getConfigSnapshot();
         binding.require(run, config);
-        if (ReviewSandboxBinding.feedback(config)
-                || !assignments.readyToSeal(job, assignments.load(job))
-                || !feedback.wantsHandoff(job)) return false;
-        if (ReviewJob.feedbackModelConfig(config) == null) {
+        if (ReviewSandboxBinding.feedback(config)) return false;
+        var assigned = assignments.load(job);
+        if (!assignments.readyToSeal(job, assigned) || !feedback.wantsHandoff(job)) return false;
+        var pinned = ReviewJob.feedbackModelConfig(config);
+        if (pinned == null
+                || memberAi.route(job, assigned)
+                        .filter(route -> models.stillResolvesTo(route, pinned))
+                        .isEmpty()) {
             feedback.modelUnavailable(job);
             return false;
         }

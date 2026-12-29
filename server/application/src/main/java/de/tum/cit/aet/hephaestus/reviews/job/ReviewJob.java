@@ -147,6 +147,7 @@ public class ReviewJob {
     @Column(name = "config_snapshot", nullable = false, columnDefinition = "jsonb")
     private JsonNode configSnapshot;
 
+    public static final String FEEDBACK_ATTEMPT = "feedbackAttempt";
     public static final String PLANNING_BUDGET = "planningBudgetTokens";
     static final String MEASUREMENT_STOP = "measurementStop";
 
