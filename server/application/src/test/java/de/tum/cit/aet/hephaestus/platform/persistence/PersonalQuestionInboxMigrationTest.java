@@ -19,8 +19,15 @@ class PersonalQuestionInboxMigrationTest {
     @ParameterizedTest
     @ValueSource(strings = {"dev", "prod"})
     void shouldRemoveThePersonalInboxAndKeepTheBoardRequestAndGoal(String context) throws Exception {
-        var database = PostgreSQLTestContainer.createDatabase("personal_question_inbox_" + context);
-        PracticeMigrationFixture.upgradeBefore(database, context, CHANGELOG);
+        String databaseName = "personal_question_inbox_" + context;
+        var database = PostgreSQLTestContainer.createDatabase(databaseName);
+        PostgreSQLTestContainer.applyDatabaseRoles(databaseName);
+        var owner = PostgreSQLTestContainer.asOwner(database);
+        PracticeMigrationFixture.upgradeBefore(owner, context, CHANGELOG);
+        PostgreSQLTestContainer.applyDatabaseRoles(databaseName);
+        assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT has_database_privilege(current_user, current_database(), 'TEMPORARY')::text
+                """)).containsExactly("false");
         // The parent rows outside Mentor do not affect this cutover.
         PracticeMigrationFixture.execute(database, """
                 SET session_replication_role = replica;
@@ -50,8 +57,7 @@ class PersonalQuestionInboxMigrationTest {
                 VALUES (gen_random_uuid(), 979902, gen_random_uuid(), '00000000-0000-4000-8000-000000000004',
                     'MONDAY', '09:00', 'Europe/Berlin', 'ACTIVE', 1, now(), now());
                 """);
-        try (var connection =
-                        DriverManager.getConnection(database.jdbcUrl(), database.username(), database.password());
+        try (var connection = DriverManager.getConnection(owner.jdbcUrl(), owner.username(), owner.password());
                 var liquibase = new Liquibase(
                         "db/master.xml",
                         new ClassLoaderResourceAccessor(),

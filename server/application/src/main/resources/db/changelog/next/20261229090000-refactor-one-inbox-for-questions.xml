@@ -31,6 +31,7 @@ DELETE FROM public.mentor_request WHERE owner_kind <> 'BOARD';
 
 ALTER TABLE public.mentor_event
     DROP CONSTRAINT sfk_mentor_event_request,
+    DROP CONSTRAINT sfk_mentor_event_request_work_place,
     DROP CONSTRAINT ck_mentor_event_kind_shape,
     DROP CONSTRAINT ck_mentor_event_kind,
     ADD CONSTRAINT ck_mentor_event_kind CHECK (kind = 'REVIEW_SEALED'),
@@ -42,7 +43,8 @@ ALTER TABLE public.mentor_attempt_basis_edge
 ALTER TABLE public.mentor_attempt_basis
     DROP CONSTRAINT sfk_mentor_attempt_basis_attempt;
 ALTER TABLE public.mentor_attempt
-    DROP CONSTRAINT sfk_mentor_attempt_request;
+    DROP CONSTRAINT sfk_mentor_attempt_request,
+    DROP CONSTRAINT sfk_mentor_attempt_request_work_place;
 ALTER TABLE public.mentor_request
     DROP CONSTRAINT ck_mentor_request_kind_shape,
     DROP CONSTRAINT ck_mentor_request_kind,
