@@ -1,29 +1,29 @@
 package de.tum.cit.aet.hephaestus.work.sync.api;
 
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.SyncConnections;
 import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncStateProvider;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationSyncRunner;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobService;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRequests;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunRepository;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRuns;
 import de.tum.cit.aet.hephaestus.work.sync.activity.ConnectionActivityRepository;
-import java.util.List;
-import static org.mockito.Mockito.when;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.work.sync.SyncRunRepository;
-import de.tum.cit.aet.hephaestus.work.sync.SyncRequests;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
-import org.springframework.core.task.support.TaskExecutorAdapter;
-import org.springframework.transaction.support.TransactionTemplate;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.core.task.AsyncTaskExecutor;
+import org.springframework.core.task.support.TaskExecutorAdapter;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @TestConfiguration(proxyBeanMethods = false)
 public class SyncControllerTestConfiguration {
@@ -48,8 +48,16 @@ public class SyncControllerTestConfiguration {
         // The controller and the worker must see the same runner. Run the worker on the request thread.
         when(driver.runner().kind()).thenReturn(IntegrationKind.GITHUB);
         when(driver.runner().schedule()).thenReturn(Optional.of("-"));
-        var syncRuns = new SyncRuns(syncJobService, rows, syncJobRepository, syncConnections, requests, transactions,
-                new TaskExecutorAdapter(Runnable::run), List.of(driver.runner()), new SimpleMeterRegistry());
+        var syncRuns = new SyncRuns(
+                syncJobService,
+                rows,
+                syncJobRepository,
+                syncConnections,
+                requests,
+                transactions,
+                new TaskExecutorAdapter(Runnable::run),
+                List.of(driver.runner()),
+                new SimpleMeterRegistry());
         return new SyncStatusService(
                 syncConnections,
                 syncJobService,
