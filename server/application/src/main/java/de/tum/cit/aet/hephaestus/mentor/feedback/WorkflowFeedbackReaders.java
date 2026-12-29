@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
-import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackCompositionContextService;
+import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.PracticePageAdmission;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.PracticePageSupportReader;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryEntry;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryQuery;
@@ -47,7 +47,7 @@ class WorkflowFeedbackReaders {
     private final ResultRepository results;
     private final PublicReviewEligibility publication;
     private final FeedbackGate gate;
-    private final FeedbackCompositionContextService page;
+    private final PracticePageAdmission page;
     private final PracticePageSupportReader pageSupport;
     private final FeedbackHistoryQuery history;
     private final Clock clock;
@@ -122,7 +122,7 @@ class WorkflowFeedbackReaders {
     private boolean canWritePage(ReviewJob job, long person, Result row, Instant now) {
         var window =
                 pageSupport.select(job.getWorkspaceId(), person, row.getPracticeId(), job.getReviewId(), now, null);
-        return page.pageDecision(row, window.evidence(), window, now).decision() == PracticePageDecision.ADMIT;
+        return page.decide(row, window.evidence(), window, now).decision() == PracticePageDecision.ADMIT;
     }
 
     private Entry entry(
@@ -142,7 +142,7 @@ class WorkflowFeedbackReaders {
                         job.getWorkspaceId(), job.getInput().itemId(), job.getReviewId(), List.of(person))
                 : null;
         var candidates = includeHistory ? earlier(job, person, place, practiceIds) : List.<FeedbackHistoryEntry>of();
-        var sameItem = place == AfterReview.Place.PAGE
+        var sameItem = place == AfterReview.Place.PAGE && !candidates.isEmpty()
                 ? results
                         .findByWorkspaceIdAndIdIn(
                                 job.getWorkspaceId(),
@@ -212,8 +212,8 @@ class WorkflowFeedbackReaders {
     private static AfterReview.StoredResult result(
             AdmittedResultSnapshot row, ReviewAssignmentSnapshot practice, Set<UUID> answered) {
         var candidate = row.candidate();
-        var definition = practice.practice().definition();
-        var named = new AfterReview.Practice(practice.practiceSlug(), definition.name(), definition.criteria());
+        var pinned = practice.practice();
+        var named = new AfterReview.Practice(practice.practiceSlug(), pinned.name(), pinned.criteria());
         var problems = new ArrayList<AfterReview.Problem>();
         int index = 0;
         for (var problem : row.problems()) {

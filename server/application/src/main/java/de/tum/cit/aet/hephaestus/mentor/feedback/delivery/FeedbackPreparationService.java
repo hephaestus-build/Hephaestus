@@ -62,6 +62,7 @@ public class FeedbackPreparationService {
     private final FeedbackSupersession replacements;
     private final PracticePageSupportReader pageSupport;
     private final FeedbackCompositionContextService composition;
+    private final PracticePageAdmission pageAdmission;
 
     public record Preparation(FeedbackDraft draft, @Nullable UUID replacesId, List<Integer> omittedEvidenceOrdinals) {}
 
@@ -169,7 +170,7 @@ public class FeedbackPreparationService {
                         .map(row -> fall(held.get(row.id())))
                         .filter(Objects::nonNull)
                         .collect(Collectors.toSet());
-                var decision = composition.pageDecision(primary, support, selection, card.at());
+                var decision = pageAdmission.decide(primary, support, selection, card.at());
                 if (!fallen.isEmpty() && lacksSupport(decision.decision(), support))
                     reason = fallen.contains(FeedbackStopReason.RESULT_MARKED_INCORRECT)
                             ? FeedbackStopReason.RESULT_MARKED_INCORRECT

@@ -199,6 +199,7 @@ export { getMemberOnboardingLinkOptions } from "./sdk/getMemberOnboardingLinkOpt
 export { getMemberOnboardingSettings } from "./sdk/getMemberOnboardingSettings.gen.js";
 export { getMentoringPlan } from "./sdk/getMentoringPlan.gen.js";
 export { getMentoringPlanVersion } from "./sdk/getMentoringPlanVersion.gen.js";
+export { getMyReviewCall } from "./sdk/getMyReviewCall.gen.js";
 export { getNotificationPreferences } from "./sdk/getNotificationPreferences.gen.js";
 export { getOpenWork } from "./sdk/getOpenWork.gen.js";
 export { getOperatorStatement } from "./sdk/getOperatorStatement.gen.js";

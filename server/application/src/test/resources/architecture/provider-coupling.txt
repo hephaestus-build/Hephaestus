@@ -24,8 +24,8 @@ de/tum/cit/aet/hephaestus/mentor/conversation/turn/ConversationTurnCompletion.ja
 de/tum/cit/aet/hephaestus/reviews/handler/FeedbackProducerSelection.java scm.issue
 de/tum/cit/aet/hephaestus/reviews/handler/FeedbackProducerSelection.java scm.pull_request | The review chooses a producer for each supported kind of work.
 de/tum/cit/aet/hephaestus/reviews/handler/FeedbackProducerSelection.java scm.pull_request_review
-de/tum/cit/aet/hephaestus/mentor/handler/composition/PinnedInlineAnchors.java scm.pull
-de/tum/cit/aet/hephaestus/mentor/handler/composition/PinnedInlineAnchors.java scm.repository
+de/tum/cit/aet/hephaestus/mentor/feedback/PinnedInlineAnchors.java scm.pull
+de/tum/cit/aet/hephaestus/mentor/feedback/PinnedInlineAnchors.java scm.repository
 de/tum/cit/aet/hephaestus/mentor/conversation/ConversationContextPathBuilder.java SLACK
 de/tum/cit/aet/hephaestus/mentor/conversation/ConversationEntry.java SLACK
 de/tum/cit/aet/hephaestus/mentor/conversation/ConversationEntryRepository.java SLACK

@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.admission.JobDeliveryException;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.AfterReview;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackWriting;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryQuery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
@@ -56,6 +57,7 @@ class WorkflowFeedbackTest extends BaseUnitTest {
             mock(EvidenceFileReads.class),
             readers,
             mock(FeedbackHistoryQuery.class),
+            mock(ResultHistoryQuery.class),
             feedback,
             JSON,
             Clock.fixed(NOW, ZoneOffset.UTC),

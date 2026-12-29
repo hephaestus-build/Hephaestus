@@ -8475,6 +8475,8 @@ export type ReviewFeedbackOutcome = string;
 
 export type ReviewFeedbackSort = "NEWEST" | "OLDEST";
 
+export type ReviewFeedbackWriting = "WRITTEN" | "NOTHING_TO_SAY" | "FAILED";
+
 /**
  * Which files a review covered, practice by practice. Files and excluded files
  * each list at most 10,000 entries in path order.
@@ -8618,9 +8620,10 @@ export type ReviewListOrder = "NEWEST" | "OLDEST";
 export type ReviewListSort = "NEWEST" | "OLDEST";
 
 /**
- * What a page shows of a review while it runs, for this reader only. Repeat the read to follow the review. Feedback that is written after the review ended does not change this part
+ * What a page shows of a review while it runs, for this reader only. Repeat the read to follow the review and its feedback outcome.
  */
 export type ReviewLive = {
+	feedbackWriting?: ReviewFeedbackWriting;
 	/**
 	 * The practices that the reader may see. A person sees those that review their own work
 	 */
@@ -23966,6 +23969,44 @@ export type ListMyReviewCallsResponses = {
 
 export type ListMyReviewCallsResponse =
 	ListMyReviewCallsResponses[keyof ListMyReviewCallsResponses];
+
+export type GetMyReviewCallData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		reviewId: string;
+		callId: string;
+	};
+	query: {
+		itemId: string;
+	};
+	url: "/workspaces/{workspaceSlug}/my-reviews/{reviewId}/calls/{callId}";
+};
+
+export type GetMyReviewCallErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetMyReviewCallError = GetMyReviewCallErrors[keyof GetMyReviewCallErrors];
+
+export type GetMyReviewCallResponses = {
+	/**
+	 * OK
+	 */
+	200: ReviewCallDetail;
+};
+
+export type GetMyReviewCallResponse = GetMyReviewCallResponses[keyof GetMyReviewCallResponses];
 
 export type ListWorkspaceNoticesData = {
 	body?: never;

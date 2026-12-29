@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.mentor.handler.composition.PinnedInlineAnchors;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryEntry;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryQuery;
@@ -17,7 +17,10 @@ import de.tum.cit.aet.hephaestus.reviews.review.admission.JobDeliveryException;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.AfterReview;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackWriting;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryEntry;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.time.Clock;
 import java.util.ArrayList;
@@ -27,6 +30,7 @@ import java.util.UUID;
 import java.util.function.BiPredicate;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -48,6 +52,7 @@ public class WorkflowFeedback implements AfterReview {
     private final EvidenceFileReads files;
     private final WorkflowFeedbackReaders readers;
     private final FeedbackHistoryQuery history;
+    private final ResultHistoryQuery results;
     private final FeedbackPreparationStore feedback;
     private final JsonMapper json;
     private final Clock clock;
@@ -139,8 +144,11 @@ public class WorkflowFeedback implements AfterReview {
                 throw new JobDeliveryException("Use the answer of the journal call for this reader.");
             var retained = recordedHistory(job, entry, plan);
             if (retained == null) continue;
-            drafts.addAll(
-                    WorkflowFeedbackAnswers.drafts(job, retained, piece.answer(), placement(job, piece.answer())));
+            var copied = copiedPeople(job, retained, plan);
+            if (copied == null) continue;
+            WorkflowFeedbackAnswers.drafts(job, retained, piece.answer(), placement(job, piece.answer())).stream()
+                    .map(draft -> draft.withCopiedPeople(copied))
+                    .forEach(drafts::add);
             workAnswered |= entry.reader().place() == Place.WORK;
         }
         requireAuthority.run();
@@ -242,6 +250,24 @@ public class WorkflowFeedback implements AfterReview {
                 entry.answeredProblems(),
                 earlier,
                 plan.path("publicationContext").asString(null));
+    }
+
+    private @Nullable List<PersonCopyIdentity> copiedPeople(
+            ReviewJob job, WorkflowFeedbackReaders.Entry entry, JsonNode plan) {
+        var ids = plan.path("results")
+                .valueStream()
+                .map(id -> UUID.fromString(id.asString()))
+                .toList();
+        var authorized =
+                results.findAll(job.getWorkspaceId(), ids, entry.person(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
+        if (!authorized.keySet().containsAll(ids)) return null;
+        return Stream.concat(
+                        entry.copiedPeople().stream(),
+                        authorized.values().stream()
+                                .map(ResultHistoryEntry::copiedIdentities)
+                                .flatMap(List::stream))
+                .distinct()
+                .toList();
     }
 
     private @Nullable PinnedInlineAnchors placement(ReviewJob job, JsonNode answer) {

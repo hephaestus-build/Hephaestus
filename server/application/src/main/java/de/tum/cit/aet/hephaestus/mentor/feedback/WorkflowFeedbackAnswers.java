@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.CommentAnchor;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyInput;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.FeedbackTextPolicy;
-import de.tum.cit.aet.hephaestus.mentor.handler.composition.PinnedInlineAnchors;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackBasisInput;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
@@ -196,7 +195,7 @@ final class WorkflowFeedbackAnswers {
                         .withPublicationContext(entry.publicationContext()),
                 page,
                 null,
-                entry.copiedPeople());
+                null);
     }
 
     private static void safe(Map<UUID, AfterReview.StoredResult> shown, List<UUID> results, Map<String, String> texts) {

@@ -9,6 +9,7 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import type { CursorPageDtoMyReview, FollowedItemTrace } from "@/api/types.gen";
 import { reviewRefetchInterval } from "@/areas/reviews/hooks/review-refetch-interval";
+import { useMyReviewCallDetail } from "@/areas/reviews/hooks/use-review-call-detail";
 import { MyReviewsPage } from "@/areas/reviews/my-reviews/MyReviewsPage";
 import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { reviewLevel } from "@/components/practice-vocabulary/practice-profile-address";
@@ -91,6 +92,12 @@ function MyReviewsRoute() {
 		refetchInterval: reviewRefetchInterval(() => active),
 	});
 	useQueryReadRefusal(callsOptions.queryKey, calls.isError, calls.error);
+	const callDetail = useMyReviewCallDetail(
+		{ workspaceSlug, reviewId: reviewId ?? "", itemId: itemId ?? "" },
+		calls.data?.reviewId === reviewId && !refused(detail) && !refused(list)
+			? calls.data?.calls
+			: undefined,
+	);
 	useInvalidateOnSettle(reviewId, active, [listOptions.queryKey, callsOptions.queryKey]);
 	return (
 		<MyReviewsPage
@@ -104,6 +111,7 @@ function MyReviewsRoute() {
 			onSelect={(key) => patch({ review: key })}
 			onPage={(next) => patch({ after: next, review: undefined })}
 			detail={lastRead(detail)}
+			callDetail={callDetail}
 			calls={lastReadState(calls, (journal) =>
 				journal.reviewId === reviewId
 					? { status: "ready" as const, journal }

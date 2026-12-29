@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.handler.composition;
 
+import de.tum.cit.aet.hephaestus.mentor.feedback.PinnedInlineAnchors;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasisRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;

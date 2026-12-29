@@ -77,6 +77,7 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.dao.TransientDataAccessResourceException;
 import org.springframework.scheduling.config.ScheduledTask;
 import org.springframework.scheduling.config.ScheduledTaskHolder;
+import tools.jackson.databind.json.JsonMapper;
 
 class JobEvidenceFilesTest extends BaseUnitTest {
     private static final UUID LEASE = UUID.fromString("fafb277e-9c90-58ff-9167-1f1b3b0dce88");
@@ -115,7 +116,7 @@ class JobEvidenceFilesTest extends BaseUnitTest {
     private final Clock clock = Clock.fixed(Instant.parse("2026-09-11T12:00:00Z"), ZoneOffset.UTC);
 
     private EvidenceFileReads reads(JobEvidenceFiles files) {
-        return new EvidenceFileReads(files, new FabricLayout(root.toString()), jobs);
+        return new EvidenceFileReads(files, new FabricLayout(root.toString()), new JsonMapper());
     }
 
     private Optional<byte[]> read(JobEvidenceFiles files, ReviewJob job, String path, String sha) {
