@@ -44,7 +44,7 @@ export function WorkspaceLlmModelsTable({
 
 	return (
 		<>
-			<Table bordered className="min-w-200 table-fixed">
+			<Table bordered stacked className="min-w-200 table-fixed">
 				<TableCaption className="sr-only">Models on {providerName}</TableCaption>
 				<TableHeader>
 					<TableRow variant="static">
@@ -86,15 +86,15 @@ export function WorkspaceLlmModelsTable({
 										<span className="min-w-0 wrap-anywhere">{model.displayName}</span>
 									</span>
 								</TableHead>
-								<TableCell>
+								<TableCell label="Data handling">
 									<DataHandlingBadge tier={model.dataHandlingTier} />
 								</TableCell>
 								{/* Left-aligned: `priceLabel` is a sentence, not a figure; `tabular-nums` only
 								    aligns the digits inside it. It wraps inside its fixed column. */}
-								<TableCell className="whitespace-normal tabular-nums">
+								<TableCell label="Price" className="whitespace-normal tabular-nums">
 									{priceLabel(model, "workspace")}
 								</TableCell>
-								<TableCell>
+								<TableCell label="Status">
 									<div className="flex flex-col items-start gap-1">
 										<ModelReadinessStatus readiness={model.readiness} />
 										<LlmModelToolChoiceStatus
@@ -103,7 +103,7 @@ export function WorkspaceLlmModelsTable({
 										/>
 									</div>
 								</TableCell>
-								<TableCell className="text-end">
+								<TableCell actions>
 									<EditDeleteActions
 										name={model.displayName}
 										disabled={busy}

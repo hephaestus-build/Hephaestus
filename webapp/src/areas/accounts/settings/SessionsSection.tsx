@@ -173,7 +173,7 @@ export function SessionsSection({ state }: SessionsSectionProps) {
 			title={SETTINGS.sessions.label}
 			headingRef={headingRef}
 			list={state.status === "loading" ? "Loading sessions…" : sessions.length > 0}
-			busy={state.status === "loading"}
+			aria-busy={state.status === "loading"}
 			actions={
 				state.status === "ready" && otherSessionCount > 0 ? (
 					<AlertDialog>
@@ -222,7 +222,7 @@ export function SessionsSection({ state }: SessionsSectionProps) {
 					<SettingsRow
 						key={index}
 						role="listitem"
-						icon={<Skeleton className="size-4" />}
+						media={<Skeleton className="size-4" />}
 						label={<Skeleton className="h-4 w-40 max-w-full" />}
 						description={<Skeleton className="h-4 w-72 max-w-full" />}
 					>
@@ -251,7 +251,7 @@ export function SessionsSection({ state }: SessionsSectionProps) {
 							key={session.sessionId}
 							role="listitem"
 							aria-label={name}
-							icon={<SessionIcon aria-hidden />}
+							media={<SessionIcon aria-hidden />}
 							label={<span title={session.userAgent ?? undefined}>{label}</span>}
 							badge={session.current && <Badge variant="secondary">This device</Badge>}
 							description={

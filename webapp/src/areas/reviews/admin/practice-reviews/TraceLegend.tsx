@@ -224,7 +224,7 @@ export function TraceLegend({ open, onOpenChange }: TraceLegendProps) {
 							</LegendGroup>
 						</div>
 					</div>
-					<div className="space-y-2 border-t bg-muted/40 px-4 py-3 text-muted-foreground">
+					<div className="space-y-2 border-t bg-muted/50 px-4 py-3 text-muted-foreground">
 						<p>
 							<span className="font-medium text-foreground">Terms:</span>{" "}
 							{TERMS.map((term, index) => (

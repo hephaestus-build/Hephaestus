@@ -91,7 +91,7 @@ function Result({
 			render={<Link {...linkTo(result.section, result.setting)} />}
 		>
 			<Icon aria-hidden className="self-start text-muted-foreground" />
-			<span className="grid min-w-0 leading-snug">
+			<span className="grid min-w-0">
 				<span className="truncate">
 					<Marked text={result.label} query={query} />
 				</span>

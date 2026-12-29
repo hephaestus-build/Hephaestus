@@ -54,7 +54,7 @@ export function SuspendedWorkspaceCard({
 					</CardTitle>
 				</CardHeader>
 				<CardContent>
-					<p className="text-sm leading-relaxed text-muted-foreground">
+					<p className="text-sm text-muted-foreground">
 						An owner deleted this workspace. The deletion finishes by itself, and nobody can stop
 						it. Until then, members cannot open the workspace.
 					</p>
@@ -71,7 +71,7 @@ export function SuspendedWorkspaceCard({
 				</CardTitle>
 			</CardHeader>
 			<CardContent className="space-y-3">
-				<div className="space-y-2 text-sm leading-relaxed text-muted-foreground">
+				<div className="space-y-2 text-sm text-muted-foreground">
 					<p>
 						While it is {closed ? "closed" : "suspended"}, it syncs nothing, runs no practice
 						reviews, and sends no feedback. Its members cannot open it. Its data stays.
