@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { type DefaultBodyType, HttpResponse, http } from "msw";
 import { afterEach, assert, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { refText } from "@/integrations/items/sentence";
+import { articleRef } from "@/integrations/items/token-examples";
 import { exampleReference } from "@/stories/integrations/test-data";
 
 import type {
@@ -286,6 +287,59 @@ const feedback: PracticePageFeedback = {
  * its stories, and what each hook does with an answer is in its own tests.
  */
 describe("practice profile route", () => {
+	it("opens the document from the review's stored source beside an identically numbered Outline document", async () => {
+		const item = { id: "42", kind: articleRef.kind, reference: articleRef };
+		const review = { ...openProfileReview.review, item };
+		const peer = {
+			...earlier.review,
+			item: {
+				id: "41",
+				kind: item.kind,
+				reference: exampleReference({
+					provider: "OUTLINE",
+					id: articleRef.id,
+					kind: item.kind,
+					title: articleRef.title,
+					path: articleRef.path,
+					host: "other.example.org",
+					url: "https://other.example.org/page",
+				}),
+			},
+		};
+		const entry = { ...openProfileReview, review, results: [], feedback: [] };
+		const detail: ProfileReviewDetail = {
+			...openProfileReviewDetail,
+			...entry,
+			practiceOutcomes: { met: 0, notMet: 0, doesNotApply: 0, couldNotDetermine: 0 },
+			trace: { review, item, events: [], results: [] },
+		};
+		server.use(
+			http.get(REVIEWS, () => HttpResponse.json(pageOf([{ ...entry, review: peer }, entry]))),
+			http.get(`*/workspaces/:workspaceSlug/practice-profile/reviews/${review.id}`, () =>
+				HttpResponse.json(detail),
+			),
+		);
+		const { router } = await renderProfile(pageWith(["reviews:all"]));
+		const open = await screen.findByRole(
+			"button",
+			{
+				name: /^See the reviewed practices for .*seminar\.example\.org/u,
+			},
+			ROUTE_RENDER_WAIT,
+		);
+		screen.getByRole("button", { name: /^See the reviewed practices for .*other\.example\.org/u });
+		fireEvent.click(open);
+		await waitFor(() =>
+			expect(stack(router)).toStrictEqual(["reviews:all", `review:${review.id}`]),
+		);
+		const title = await screen.findByRole(
+			"heading",
+			{ name: /Whose names appear on a map.*Quillroom.*seminar\.example\.org/u },
+			ROUTE_RENDER_WAIT,
+		);
+		expect(within(title).getByRole("link").getAttribute("href")).toBe(articleRef.url);
+	});
+
 	it("sends a reader away when this workspace does not review practices, without delivering feedback", async () => {
 		const practicePage = vi.fn(() => HttpResponse.json([]));
 		server.use(
