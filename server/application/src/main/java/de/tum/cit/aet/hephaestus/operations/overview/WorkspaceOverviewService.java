@@ -61,7 +61,7 @@ class WorkspaceOverviewService {
                 check("silent_mode", silentMode::isSilentModeEngaged),
                 check("comment_delivery", () -> commentDelivery(id, now)),
                 check("practices", () -> practices.hasPractices(id)),
-                check("first_review", () -> reviewChecks.hasFirst(id, reader)),
+                check("first_review", () -> reviewChecks.hasFirst(id)),
                 check("runs", () -> runs.hasOverviewRuns(id)),
                 check("practice_updates", () -> practices.practiceUpdates(id)));
     }

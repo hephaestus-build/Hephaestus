@@ -68,9 +68,8 @@ export function GoalEditor({ state, onSave, onForget }: GoalEditorProps) {
 					Your goal
 				</h2>
 				<p className="text-sm text-muted-foreground">
-					What you want to get better at, in your own words. Only you can see it. In the workspace
-					that you choose, the AI model that answers your private questions in the app reads it. No
-					review or answer to a team contains it.
+					What you want to get better at, in your own words. In the workspace that you choose, the
+					AI model that answers your private questions in the app reads it.
 				</p>
 			</div>
 			{state.status === "loading" && (

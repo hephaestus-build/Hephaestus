@@ -51,9 +51,9 @@ public class ItemTraceQueryService {
     private final JsonMapper json;
     private final ItemTraceRepository ledger;
 
-    public ItemTraceDTO trace(long ws, long itemId, long readerAccountId) {
+    public ItemTraceDTO trace(long ws, long itemId) {
         var item = requireItem(ws, itemId);
-        var history = reviewsForItem(ws, itemId, readerAccountId);
+        var history = reviewsForItem(ws, itemId);
         var resultRows = results.findOfItemForStaff(ws, itemId);
         var practiceRows = practices.inUseForKind(ws, new ItemKind(item.kind()));
         // Each review's assignments, the versions they pinned and each review's reference are read once for the trace.
@@ -144,8 +144,8 @@ public class ItemTraceQueryService {
         return item;
     }
 
-    public List<Review> reviewsForItem(long workspaceId, long itemId, long readerAccountId) {
-        return ledger.reviewsForItem(workspaceId, itemId, readerAccountId);
+    public List<Review> reviewsForItem(long workspaceId, long itemId) {
+        return ledger.reviewsForItem(workspaceId, itemId);
     }
 
     public Page<ItemEventDTO> events(long workspaceId, long itemId, Pageable page) {

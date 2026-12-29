@@ -117,9 +117,9 @@ it("puts the published version of a draft in use by ID", async () => {
 
 it("shows the outcome for the selected proposal and pins the version it replaces", async () => {
 	server.use(
-		http.get("*/workspaces/acme/practice-trials/own", () =>
+		http.get("*/workspaces/acme/practice-trials/latest", () =>
 			HttpResponse.json({
-				id: "own",
+				id: "latest",
 				status: "COMPLETE",
 				practiceVersionId: "505",
 				practiceVersionNumber: 5,
@@ -140,8 +140,8 @@ it("shows the outcome for the selected proposal and pins the version it replaces
 			}),
 		),
 	);
-	const writes = await review({ ...proposal, trialState: "ANSWERED", ownTrialId: "own" });
-	await screen.findByText("Your latest trial · Met", {}, ROUTE_RENDER_WAIT);
+	const writes = await review({ ...proposal, trialState: "ANSWERED", trialId: "latest" });
+	await screen.findByText("Latest trial · Met", {}, ROUTE_RENDER_WAIT);
 	screen.getByText("Images were not read.");
 	screen.getByText(definitionOf().criteria);
 	expect(writes).toStrictEqual([]);
@@ -152,15 +152,29 @@ it("shows the outcome for the selected proposal and pins the version it replaces
 	]);
 });
 
+it("says that the outcome needs access to the repository when the server refuses the trial", async () => {
+	server.use(
+		http.get("*/workspaces/acme/practice-trials/latest", () =>
+			HttpResponse.json({ status: 404 }, { status: 404 }),
+		),
+	);
+	await review({ ...proposal, trialState: "ANSWERED", trialId: "latest" });
+	await screen.findByText(
+		"Trial complete. You need access to the repository to see the outcome.",
+		{},
+		ROUTE_RENDER_WAIT,
+	);
+});
+
 it("does not open a trial that gave no answer", async () => {
 	let opened = 0;
 	server.use(
-		http.get("*/workspaces/acme/practice-trials/own", () => {
+		http.get("*/workspaces/acme/practice-trials/latest", () => {
 			opened += 1;
 			return HttpResponse.json({}, { status: 500 });
 		}),
 	);
-	await review({ ...proposal, trialState: "NO_ANSWER", ownTrialId: "own" });
+	await review({ ...proposal, trialState: "NO_ANSWER", trialId: "latest" });
 	screen.getByText("This was tried on real work, but no trial gave an answer.");
 	// A read of the trial would start before this write and its new list.
 	fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));

@@ -24,7 +24,7 @@ class FrozenScanReportTest extends BaseUnitTest {
     private final JsonMapper json = new JsonMapper();
 
     @Test
-    void separatesRestrictedWorkFromMissingRoles() {
+    void countsAPersonsChoiceWithTheRolesThatNobodyHolds() {
         var report = report(
                 new ReasonCountDTO("CONSENT_WITHHELD", "consent withheld", 2),
                 new ReasonCountDTO("ROLE_UNAVAILABLE", "role unavailable", 3),
@@ -32,9 +32,8 @@ class FrozenScanReportTest extends BaseUnitTest {
 
         assertThat(report.withheldReasons())
                 .containsExactly(
-                        new ReasonCountDTO("ROLE_UNAVAILABLE", "role unavailable", 3),
-                        new ReasonCountDTO("VERSION_UNAVAILABLE", "version unavailable", 1),
-                        new ReasonCountDTO("WORK_NOT_PERMITTED", "work not permitted", 2));
+                        new ReasonCountDTO("ROLE_UNAVAILABLE", "role unavailable", 5),
+                        new ReasonCountDTO("VERSION_UNAVAILABLE", "version unavailable", 1));
         assertThat(report.notReviewedReasons()).isEqualTo(report.withheldReasons());
     }
 
@@ -45,7 +44,7 @@ class FrozenScanReportTest extends BaseUnitTest {
                 .replace("role unavailable", "consent withheld");
 
         assertThat(json.readValue(stored, FrozenScanReport.class))
-                .isEqualTo(report(new ReasonCountDTO("WORK_NOT_PERMITTED", "work not permitted", 2)));
+                .isEqualTo(report(new ReasonCountDTO("ROLE_UNAVAILABLE", "role unavailable", 2)));
     }
 
     @ParameterizedTest(name = "from version {0} with {1} to 2 with v7:two, {2}")

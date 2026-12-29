@@ -113,7 +113,7 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
             var checked = preparation.prepare(draft, existing, window);
             if (draft.state() != FeedbackState.WITHHELD && checked.draft().state() == FeedbackState.WITHHELD)
                 throw conflict("This package is no longer publishable: "
-                        + checked.draft().stopReason());
+                        + StaffStopReasons.shown(checked.draft().stopReason()));
         }
         String key = existingDigests.size() == drafts.size()
                 ? digests.orderedPackageDigest(existingDigests)

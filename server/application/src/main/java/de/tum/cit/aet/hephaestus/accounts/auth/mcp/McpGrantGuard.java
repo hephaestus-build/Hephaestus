@@ -84,7 +84,7 @@ public class McpGrantGuard implements McpRequestGuard, McpWriteAccess {
                         && entry.workspaceId() == workspaceId
                         && workspaceId == grant.getWorkspaceId()
                         && accountId == grant.getAccountId());
-        // Only trial output asks again, and its tools need this scope.
+        // Only the output of a trial asks again, and reading it needs this scope.
         var refusal = challenge(slug, current, McpScope.PRACTICES_WRITE);
         if (refusal != null) {
             RequestContextHolder.currentRequestAttributes()
