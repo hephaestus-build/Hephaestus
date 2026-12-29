@@ -305,40 +305,43 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldEraseOnePersonsFeedbackAndCallsFromASharedReview() {
-        var review = about(scenario, ReviewAudience.OPERATIONAL);
+    void shouldEraseOnePersonsFeedbackAndCallsFromTheSameWork() {
         long workspace = workspace(scenario);
         long owner = Objects.requireNonNull(scenario.account().getId());
         long removed = Objects.requireNonNull(data.member(workspace).getId());
         long other = Objects.requireNonNull(data.member(workspace).getId());
-        var root = succeeded(review, "read");
-        var participants = List.of(owner, removed, other);
         var database = PostgreSQLTestContainer.ownerJdbc();
-        var calls = participants.stream()
-                .map(person -> feedbackCall(review, person, AfterReview.Place.PAGE, root))
+        var calls = List.of(owner, removed, other).stream()
+                .map(person -> {
+                    var review = admissions.about(scenario, person, ReviewAudience.OPERATIONAL);
+                    ReviewStepFixtures.copied(workspace, review.jobId(), "[]", "[]");
+                    database.update("""
+                        INSERT INTO feedback(id,workspace_id,review_id,person_account_id,destination,state,body)
+                        VALUES (gen_random_uuid(),?,?,?,'PRACTICE_PAGE','READY','Feedback for this person')
+                        """, workspace, review.review().getId(), person);
+                    return feedbackCall(review, person, AfterReview.Place.PAGE, succeeded(review, "read"));
+                })
                 .toList();
-        participants.forEach(
-                person -> database.update("""
-                INSERT INTO feedback(id,workspace_id,review_id,person_account_id,destination,state,body)
-                VALUES (gen_random_uuid(),?,?,?,'PRACTICE_PAGE','READY','Feedback for this person')
-                """, workspace, review.review().getId(), person));
 
         personData.eraseForAccount(removed);
 
         assertThat(database.queryForList(
                         """
-                SELECT person_account_id FROM feedback WHERE workspace_id=? AND review_id=?
-                """, Long.class, workspace, review.review().getId()))
+                SELECT f.person_account_id FROM feedback f JOIN review r ON (r.workspace_id,r.id)=(f.workspace_id,f.review_id)
+                WHERE r.workspace_id=? AND r.item_id=?
+                """, Long.class, workspace, scenario.item().getId()))
                 .containsExactlyInAnyOrder(owner, other);
-        assertThat(database.queryForList("""
-                SELECT id FROM review_step WHERE workspace_id=? AND job_id=? AND reader_key IS NOT NULL
-                """, UUID.class, workspace, review.jobId()))
-                .containsExactlyInAnyOrder(calls.getFirst(), calls.getLast());
-        assertThat(database.queryForObject("""
-                SELECT count(*) FROM review_step WHERE workspace_id=? AND job_id=?
-                 AND reader_key IS NOT NULL AND content IS NOT NULL
-                """, Long.class, workspace, review.jobId()))
-                .isEqualTo(2L);
+        var remaining = database.query(
+                """
+                SELECT id,content IS NOT NULL AS kept FROM review_step WHERE workspace_id=? AND id=ANY(?)
+                """,
+                (row, index) -> {
+                    assertThat(row.getBoolean("kept")).isTrue();
+                    return row.getObject("id", UUID.class);
+                },
+                workspace,
+                new SqlArrayValue("uuid", calls.toArray()));
+        assertThat(remaining).containsExactlyInAnyOrder(calls.getFirst(), calls.getLast());
     }
 
     @Test
