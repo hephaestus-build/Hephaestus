@@ -574,7 +574,9 @@ void test("the message limit refuses oversized requests and the deadline stops a
 	const stopped = big.local.results.get("P");
 	assert.ok(stopped && "failure" in stopped);
 	assert.equal(stopped.failure.reason, "LIMIT");
-	const endless = await setup(t, workflowCode("while (true) {}"));
+	const endless = await setup(t, workflowCode("while (true) {}"), captured, (input) => {
+		input.feedback.measuring = true;
+	});
 	await assert.rejects(endless.run(never, Date.now() + 400), AttemptEndedError);
 	assert.equal(endless.local.results.size, 0);
 });

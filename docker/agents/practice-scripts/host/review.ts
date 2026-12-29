@@ -764,6 +764,7 @@ export const runReview: RunReview = async (input, outside) => {
 		if (!input.feedback.measuring) {
 			await writeFeedback(AbortSignal.any([signal, AbortSignal.timeout(feedbackTime)]));
 		}
+		signal.throwIfAborted();
 		await server.finish();
 	} catch (error) {
 		if (signal.aborted) {
