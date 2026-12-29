@@ -9,5 +9,8 @@ import java.util.UUID;
  * acknowledgement stops the erasure.
  */
 public interface JobEvidence {
+    /** Jobs of reviews about this account, even when no evidence copy contains the person's words. */
+    Set<UUID> jobsNaming(long accountId);
+
     void eraseJobEvidence(Set<UUID> jobIds);
 }
