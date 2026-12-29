@@ -24,11 +24,13 @@ const slackProvider: IdentityProviderView = {
 	registrationId: "slack",
 	displayName: "Slack",
 	providerType: "SLACK",
+	use: "LINK_ONLY",
 };
 
 const slackIdentity: Wire<IdentityView> = {
 	id: 3,
 	providerType: "SLACK",
+	use: "LINK_ONLY",
 	subject: "U0OCTO",
 	displayName: "Octo in Slack",
 };

@@ -7,9 +7,9 @@ import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.workspace.GitLabCommentReplySink;
 import de.tum.cit.aet.hephaestus.mentor.handler.events.MentorEventHandling;
-import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
+import de.tum.cit.aet.hephaestus.mentor.scm.ReviewCommandPublisher;
+import de.tum.cit.aet.hephaestus.mentor.scm.ReviewCommandPublisher.Command;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmPullRequestItems;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.BaseGitLabProcessor;
@@ -22,13 +22,15 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreview.GitLabReviewR
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreviewcomment.GitLabDiffNoteWebhookProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewCommand;
+import de.tum.cit.aet.hephaestus.work.spi.SyncedReviewCommand;
 import java.time.Instant;
 import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
 
 /** Handles GitLab note webhook events, routing to the appropriate processor by noteable type. */
 @Component
@@ -43,8 +45,7 @@ public class GitLabNoteEventHandler extends MentorEventHandling<GitLabNoteEventD
     private final GitLabWebhookContextResolver contextResolver;
     private final GitLabUserService userService;
     private final GitLabReviewReconciler reviewReconciler;
-    private final ApplicationEventPublisher eventPublisher;
-    private final ScmPullRequestItems pullRequestItems;
+    private final ReviewCommandPublisher commands;
 
     GitLabNoteEventHandler(
             GitLabIssueCommentProcessor issueCommentProcessor,
@@ -53,16 +54,31 @@ public class GitLabNoteEventHandler extends MentorEventHandling<GitLabNoteEventD
             GitLabWebhookContextResolver contextResolver,
             GitLabUserService userService,
             GitLabReviewReconciler reviewReconciler,
-            ApplicationEventPublisher eventPublisher,
-            ScmPullRequestItems pullRequestItems) {
+            ReviewCommandPublisher commands) {
         this.issueCommentProcessor = issueCommentProcessor;
         this.diffNoteProcessor = diffNoteProcessor;
         this.mergeRequestReadiness = mergeRequestReadiness;
         this.contextResolver = contextResolver;
         this.userService = userService;
         this.reviewReconciler = reviewReconciler;
-        this.eventPublisher = eventPublisher;
-        this.pullRequestItems = pullRequestItems;
+        this.commands = commands;
+    }
+
+    // The merge request can be indexed in this transaction. Register the command before the note commits.
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void onSyncedCommand(SyncedReviewCommand command) {
+        if (command.kind() != IntegrationKind.GITLAB || !commands.canRecover(command)) return;
+        String gid = command.discussionId();
+        String prefix = "gid://gitlab/Discussion/";
+        String discussion = gid != null && gid.startsWith(prefix) ? gid.substring(prefix.length()) : null;
+        commands.publish(new Command(
+                command.kind(),
+                command.workspaceId(),
+                command.providerId(),
+                command.pullRequestId(),
+                command.authorId(),
+                command.commentId(),
+                GitLabCommentReplySink.address(command.pullRequestNativeId(), discussion)));
     }
 
     @Override
@@ -216,36 +232,14 @@ public class GitLabNoteEventHandler extends MentorEventHandling<GitLabNoteEventD
             return;
         }
 
-        // An erased person's note is stored nowhere, so their command publishes nothing either.
-        if (BaseGitLabProcessor.skipped(userService.erased(providerId, user.id()))) return;
-
-        log.debug("Review command detected: scopeId={}, mrIid={}, noteId={}", scopeId, pull.getNumber(), attrs.id());
-
-        String username = user.username();
-        if (username == null) {
-            log.warn(
-                    "Bot command: note author has no username, projectPath={}, mrIid={}",
-                    safeProjectPath,
-                    pull.getNumber());
-            return;
-        }
-
-        // The scope is the workspace whose connection received the note; only its own item may be reviewed.
-        var item = pullRequestItems.find(scopeId, pull.getId()).orElse(null);
-        if (item == null) {
-            log.warn(
-                    "Bot command: the workspace has no item for this merge request, projectPath={}, mrIid={}",
-                    safeProjectPath,
-                    pull.getNumber());
-            return;
-        }
-
-        eventPublisher.publishEvent(new BotCommandReceivedEvent(
+        Long authorId = user.id();
+        if (user.username() == null || userService.erased(providerId, authorId)) return;
+        commands.publish(new Command(
                 IntegrationKind.GITLAB,
                 scopeId,
-                item.itemId(),
                 providerId,
-                user.id().longValue(),
+                pull.getId(),
+                authorId,
                 attrs.id(),
                 GitLabCommentReplySink.address(pull.getNativeId(), attrs.discussionId())));
     }

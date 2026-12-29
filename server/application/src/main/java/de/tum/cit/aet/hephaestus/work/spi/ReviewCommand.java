@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.spi;
 
 import de.tum.cit.aet.hephaestus.platform.provider.SourceControlContract;
+import java.time.Instant;
 import java.util.Locale;
 import org.jspecify.annotations.Nullable;
 
@@ -11,6 +12,11 @@ import org.jspecify.annotations.Nullable;
  */
 @SourceControlContract
 public interface ReviewCommand {
+    static boolean matchesNewlySynced(
+            @Nullable String comment, @Nullable Instant createdAt, @Nullable Instant updatedAt) {
+        return matches(comment) && updatedAt != null && updatedAt.equals(createdAt);
+    }
+
     static boolean matches(@Nullable String comment) {
         return comment != null && comment.strip().toLowerCase(Locale.ROOT).equals("/hephaestus review");
     }

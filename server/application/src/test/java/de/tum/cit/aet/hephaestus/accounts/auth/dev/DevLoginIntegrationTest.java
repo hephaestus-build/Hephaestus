@@ -163,7 +163,9 @@ class DevLoginIntegrationTest extends RealAuthIntegrationTest {
                 .isOk()
                 .expectBody()
                 .jsonPath("$[?(@.registrationId == 'dev')].providerType")
-                .isEqualTo("DEV");
+                .isEqualTo("DEV")
+                .jsonPath("$[?(@.registrationId == 'dev')].use")
+                .isEqualTo("DEV_SIGN_IN");
     }
 
     private String devLogin(String json) {

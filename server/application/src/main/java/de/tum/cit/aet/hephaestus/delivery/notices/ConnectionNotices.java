@@ -5,7 +5,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemQuery.AnnouncedConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemQuery.Report;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ActiveWorkspaceIds;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.time.Clock;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -26,11 +26,14 @@ class ConnectionNotices {
     private final NoticeRepository notices;
     private final OwnerScope owners;
     private final Clock clock;
-    private final ActiveWorkspaceIds workspaces;
+    private final Workspaces workspaces;
 
     @Transactional
     public void refresh(long workspaceId) {
-        if (!workspaces.isActiveTeam(workspaceId)) return;
+        if (workspaces
+                .find(workspaceId)
+                .filter(workspace -> workspace.active() && !workspace.personal())
+                .isEmpty()) return;
         problems.holdAnnounced(workspaceId).ifPresent(current -> reconcile(workspaceId, current));
     }
 
