@@ -51,6 +51,7 @@ import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.resource.VisibilityClass;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -203,7 +204,7 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
         for (var document : expectedErasure(fixture, cell)) {
             // The document is the team's: a running erasure does not hide it.
             if (cell.target() == Target.DOCUMENT) assertReadable(document);
-            if (cell.target() == Target.ITEM_DIRECTORY) assertDirectoryTitle(document);
+            if (cell.target() == Target.ITEM_DIRECTORY) assertDirectoryReferenceUnavailable(document);
         }
         assertThat(service.get(request).request().getState()).isEqualTo(PersonDataRequest.State.ERASING);
 
@@ -635,7 +636,7 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
                 assertThat(erased.getCollaboratorSubjects()).isNullOrEmpty();
                 assertReadable(example);
             }
-            case ITEM_DIRECTORY -> assertDirectoryTitle(example);
+            case ITEM_DIRECTORY -> assertDirectoryReferenceUnavailable(example);
             case TOOL_RESULT -> assertCopy(example, example.toolResult(), true);
             case ANSWER -> assertCopy(example, example.answer(), true);
             case CONVERSATION_COPY -> assertCopy(example, example.quote(), true);
@@ -651,7 +652,7 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
                                 example.document().getId()))
                         .hasValueSatisfying(document ->
                                 assertThat(document.getBodyMarkdown()).isEqualTo(COPIED_WORDS));
-            case ITEM_DIRECTORY -> assertDirectoryTitle(example);
+            case ITEM_DIRECTORY -> assertDirectoryReferenceUnavailable(example);
             case TOOL_RESULT -> assertCopy(example, example.toolResult(), false);
             case ANSWER -> assertCopy(example, example.answer(), false);
             case CONVERSATION_COPY -> assertCopy(example, example.quote(), false);
@@ -675,7 +676,7 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
                 .contains(document.getId());
     }
 
-    /** A second collaborator keeps independent access when the first person's attribution goes. */
+    /** The linked collaborator and the collection permission do not prove current team membership. */
     private void addDirectoryReader(Example example, String subject) {
         var document = example.document();
         var server = source(document);
@@ -691,12 +692,15 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
         collection.setWorkspaceId(workspace.getId());
         collection.setConnectionId(server.connectionId());
         collection.setCollectionId(document.getCollectionId());
-        collections.saveAndFlush(collection);
+        var saved = collections.saveAndFlush(collection);
+        saved.recordTeamAccess(saved.selection(), collections.databaseNow(), "read");
+        collections.saveAndFlush(saved);
+        assertThat(saved.getReaders().getVisibilityClass()).isEqualTo(VisibilityClass.PROVIDER_TEAM);
         document.setCollaboratorSubjects(List.of(subject, colleague));
         documents.saveAndFlush(document);
     }
 
-    private void assertDirectoryTitle(Example example) {
+    private void assertDirectoryReferenceUnavailable(Example example) {
         var workspace = workspaces.findById(example.document().getWorkspaceId()).orElseThrow();
         WorkspaceRequest.run(
                 Objects.requireNonNull(directoryReaders.get(workspace.getId())),
@@ -707,8 +711,7 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
                             .filter(item -> item.id().equals(Long.toString(example.itemId())))
                             .findFirst()
                             .orElseThrow();
-                    assertThat(((ProviderReference.Visible) found.reference()).title())
-                            .isEqualTo(COPIED_WORDS);
+                    assertThat(found.reference()).isEqualTo(ProviderReference.UNAVAILABLE);
                 });
     }
 

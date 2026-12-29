@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.privacy.IdentityRestriction;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAiChoices;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
@@ -36,6 +35,7 @@ import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineTestFixtures;
+import de.tum.cit.aet.hephaestus.work.spi.EvidenceReader;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
@@ -80,6 +80,9 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
     private DocumentItemSource resolver;
 
     @Autowired
+    private List<EvidenceReader> evidenceReaders;
+
+    @Autowired
     private PersonDataCopyRecorder recorder;
 
     @Autowired
@@ -120,6 +123,11 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private PlatformTransactionManager transactions;
+
+    @Test
+    void shouldNotOfferDocumentPassagesWithoutCurrentOutlineTeamMembership() {
+        assertThat(evidenceReaders).noneMatch(reader -> reader.supports(DocumentEvents.DOCUMENT));
+    }
 
     @Test
     void shouldKeepTheTransactionUsableWhenThePinnedSourceChanged() {
@@ -673,43 +681,6 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
                 .isFalse();
     }
 
-    @Autowired
-    private DocumentReferences references;
-
-    @Test
-    void shouldRequireTheSameServerTeamAndASelectedCollectionButWithholdItsName() {
-        var fixture = readableDocument("https://wiki.example.com");
-        var item = fixture.item();
-        var document =
-                documents.findById(Objects.requireNonNull(item.sourceId())).orElseThrow();
-        var page = List.of(item);
-        assertThat(references.references(item.workspaceId(), fixture.collaboratorId(), page))
-                .isEmpty();
-        var selected =
-                collection(item.workspaceId(), document.getConnectionId(), "collection", "Private handbook", "hidden");
-        collections.flush();
-        assertThat(references.references(item.workspaceId(), fixture.collaboratorId(), page))
-                .isEmpty();
-        selected.confirmTeamAccess(selected.getReaders().getProofGeneration(), Instant.EPOCH);
-        selected = collections.saveAndFlush(selected);
-        assertThat(references.references(item.workspaceId(), fixture.collaboratorId(), page))
-                .isEmpty();
-        selected.confirmTeamAccess(
-                selected.getReaders().getProofGeneration(), Instant.now().minusSeconds(10));
-        selected = collections.saveAndFlush(selected);
-        assertThat(references.references(item.workspaceId(), Long.MAX_VALUE, page))
-                .isEmpty();
-        var allowed = references.references(item.workspaceId(), fixture.collaboratorId(), page);
-        var visible = (ProviderReference.Visible) Objects.requireNonNull(allowed.get(item.itemId()));
-        assertThat(visible.title()).isEqualTo("Complete document");
-        assertThat(visible.place()).isEqualTo(ProviderReference.UNAVAILABLE);
-        assertThat(visible.toString()).doesNotContain("Private handbook", "hidden", "document body");
-        selected.withdrawTeamAccess();
-        collections.saveAndFlush(selected);
-        assertThat(references.references(item.workspaceId(), fixture.collaboratorId(), page))
-                .isEmpty();
-    }
-
     @Test
     void shouldNameADocumentsCollectionByItsNameAndNeverByItsUrlId() {
         var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("document-identity"));
@@ -747,7 +718,7 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
         return new ItemRef(workspaceId, document.getId(), DocumentEvents.DOCUMENT, document.getId(), null, null);
     }
 
-    private OutlineCollection collection(
+    private void collection(
             long workspaceId, long connectionId, String collectionId, @Nullable String name, String urlId) {
         OutlineCollection collection = new OutlineCollection();
         collection.setWorkspaceId(workspaceId);
@@ -755,7 +726,7 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
         collection.setCollectionId(collectionId);
         collection.setName(name);
         collection.setUrlId(urlId);
-        return collections.save(collection);
+        collections.save(collection);
     }
 
     private OutlineDocument document(
