@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.trace.OwnItemTraceQueryService;
+import de.tum.cit.aet.hephaestus.work.contract.ItemOrigins;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
@@ -60,6 +61,7 @@ public class PracticeProfileReviewService {
     private final OwnItemTraceQueryService traces;
     private final EvidenceAuthorization authorization;
     private final WorkItems items;
+    private final ItemOrigins origins;
 
     private static final Comparator<List<ResultView>> OLDEST_FIRST = Comparator.comparing(
                     (List<ResultView> v) -> v.getFirst().review().getCreatedAt())
@@ -167,11 +169,12 @@ public class PracticeProfileReviewService {
                 .filter(Objects::nonNull)
                 .filter(id -> !itemIds.contains(id))
                 .collect(Collectors.toSet());
+        var activityKinds = origins.activityKinds();
         var work = Stream.concat(stored.stream(), items.items(workspaceId, parentIds).stream())
                 .filter(item -> item.removedAt() == null
                         && item.sourceId() != null
                         && sourceIds.contains(item.sourceId())
-                        && item.hasActivitySource())
+                        && activityKinds.contains(item.kind()))
                 .collect(Collectors.toMap(WorkItems.Stored::id, Function.identity()));
         if (work.isEmpty()) return List.of();
 

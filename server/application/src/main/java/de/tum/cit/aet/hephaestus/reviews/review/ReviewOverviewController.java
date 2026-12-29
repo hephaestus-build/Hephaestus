@@ -78,10 +78,9 @@ public class ReviewOverviewController {
             @Parameter(description = "Exclude Calibration tests from the review counts")
                     @RequestParam(defaultValue = "false")
                     boolean liveOnly) {
-        Long reader = liveOnly ? null : SecurityUtils.getCurrentAccountId().orElseThrow();
         TimeRange counted =
-                allTime ? overviewService.allTime(workspaceContext.id(), reader, range.to()) : range.toRange(clock);
-        return ResponseEntity.ok(overviewService.overview(workspaceContext.id(), reader, counted));
+                allTime ? overviewService.allTime(workspaceContext.id(), liveOnly, range.to()) : range.toRange(clock);
+        return ResponseEntity.ok(overviewService.overview(workspaceContext.id(), liveOnly, counted));
     }
 
     @GetMapping("/timing")
@@ -104,12 +103,8 @@ public class ReviewOverviewController {
             WorkspaceContext workspaceContext,
             @ParameterObject TimeRangeFilterParams range,
             @Parameter(description = ALL_TIME_DESCRIPTION) @RequestParam(defaultValue = "false") boolean allTime) {
-        TimeRange measured = allTime
-                ? overviewService.allTime(
-                        workspaceContext.id(),
-                        SecurityUtils.getCurrentAccountId().orElseThrow(),
-                        range.to())
-                : range.toRange(clock);
+        TimeRange measured =
+                allTime ? overviewService.allTime(workspaceContext.id(), true, range.to()) : range.toRange(clock);
         return ResponseEntity.ok(timingService.timing(workspaceContext.id(), measured));
     }
 

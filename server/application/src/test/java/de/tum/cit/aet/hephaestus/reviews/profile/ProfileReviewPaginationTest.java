@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.trace.OwnItemTraceQueryService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.contract.ItemOrigins;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -66,7 +67,8 @@ class ProfileReviewPaginationTest extends BaseUnitTest {
             reviews,
             mock(OwnItemTraceQueryService.class),
             authorization,
-            mock(WorkItems.class));
+            mock(WorkItems.class),
+            mock(ItemOrigins.class));
 
     @Test
     void shouldKeepReviewsWithHiddenTextInsidePageBoundaries() {

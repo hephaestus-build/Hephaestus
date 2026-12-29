@@ -50,16 +50,16 @@ public class ReviewOverviewService {
     private final ReviewPracticeQueries practices;
     private final Clock clock;
 
-    public TimeRange allTime(long ws, @Nullable Long reader, @Nullable Instant to) {
+    public TimeRange allTime(long ws, boolean liveOnly, @Nullable Instant to) {
         var now = clock.instant();
         var end = to == null || to.isAfter(now) ? now : to;
-        var first = counts.first(ws, reader);
+        var first = counts.first(ws, liveOnly);
         return new TimeRange(first.filter(t -> t.isBefore(end)).orElse(end), end);
     }
 
     /** The counts over the whole UTC days of {@code requested}, with the buckets in UTC (ADR 0125 decision 14). */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public ReviewOverviewDTO overview(long ws, @Nullable Long reader, TimeRange requested) {
+    public ReviewOverviewDTO overview(long ws, boolean liveOnly, TimeRange requested) {
         var buckets = TimeBuckets.of(requested.utcDays(), ZoneOffset.UTC);
         var range = buckets.range();
         // Run totals count the rows that All reviews shows, including a hidden review on its UTC day.
@@ -68,11 +68,11 @@ public class ReviewOverviewService {
         var feedback = counts.feedback(ws, range.from(), range.to());
         var incorrect = counts.incorrect(ws, range.from(), range.to());
         var cells = counts.cellReviews(ws, range.from(), range.to());
-        var status = counts.statuses(ws, reader, range.from(), range.to()).stream()
+        var status = counts.statuses(ws, liveOnly, range.from(), range.to()).stream()
                 .collect(Collectors.toMap(
                         ReviewOverviewRepository.StatusCount::getStatus,
                         ReviewOverviewRepository.StatusCount::getCount));
-        var groupedBuckets = counts.buckets(ws, reader, range.from(), range.to(), buckets.epochSeconds()).stream()
+        var groupedBuckets = counts.buckets(ws, liveOnly, range.from(), range.to(), buckets.epochSeconds()).stream()
                 .collect(Collectors.groupingBy(ReviewOverviewRepository.BucketCount::getBucket));
         var timeline = IntStream.range(0, buckets.starts().size())
                 .mapToObj(i -> bucket(buckets.starts().get(i), groupedBuckets.getOrDefault(i + 1, List.of())))
@@ -96,7 +96,7 @@ public class ReviewOverviewService {
                 .sorted(PRACTICE_ORDER)
                 .map(RankedRow::row)
                 .toList();
-        var stops = counts.stops(ws, reader, range.from(), range.to()).stream()
+        var stops = counts.stops(ws, liveOnly, range.from(), range.to()).stream()
                 .collect(Collectors.groupingBy(
                         ReviewOverviewRepository.StopCount::getStage,
                         Collectors.toMap(
@@ -112,7 +112,7 @@ public class ReviewOverviewService {
                 feedback(feedback, null),
                 timeline,
                 byPractice,
-                counts.workKinds(ws, reader, range.from(), range.to()).stream()
+                counts.workKinds(ws, liveOnly, range.from(), range.to()).stream()
                         .collect(Collectors.toMap(
                                 ReviewOverviewRepository.WorkKindCount::getKind,
                                 ReviewOverviewRepository.WorkKindCount::getCount)),
