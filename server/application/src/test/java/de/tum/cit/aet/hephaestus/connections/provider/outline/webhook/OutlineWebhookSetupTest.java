@@ -31,12 +31,11 @@ import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineApiClient;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientFixture;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientModels;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineKeys;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineWebhookSubscription;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConnectionResolver;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineHeldResources;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookClient.Subscription;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.InstanceWebhooksFixture;
@@ -110,7 +109,7 @@ class OutlineWebhookSetupTest extends BaseUnitTest {
                 List.of(new Hook(UUID.randomUUID(), null, subscriptionId, null)));
     }
 
-    private void outlineHas(OutlineWebhookSubscription... subscriptions) {
+    private void outlineHas(Subscription... subscriptions) {
         when(outline.listWebhookSubscriptions(SERVER_URL, "tok")).thenReturn(List.of(subscriptions));
     }
 
@@ -124,8 +123,8 @@ class OutlineWebhookSetupTest extends BaseUnitTest {
         verify(outline, never()).createWebhookSubscription(any(), any(), any(), any(), any(), any());
     }
 
-    private static OutlineWebhookSubscription listed(String id, boolean enabled, String url) {
-        return OutlineClientModels.webhookSubscription(id, "Hephaestus", url, enabled, List.of());
+    private static Subscription listed(String id, boolean enabled, String url) {
+        return new Subscription(id, "Hephaestus", url, enabled);
     }
 
     private @Nullable String storedId() {
@@ -198,8 +197,7 @@ class OutlineWebhookSetupTest extends BaseUnitTest {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("unusable")
-    void shouldReplaceASubscriptionThatDeliversNothing(
-            String name, @Nullable String route, List<OutlineWebhookSubscription> listed) {
+    void shouldReplaceASubscriptionThatDeliversNothing(String name, @Nullable String route, List<Subscription> listed) {
         store("sub-1", route);
         when(outline.listWebhookSubscriptions(SERVER_URL, "tok")).thenReturn(listed);
         outlineCreates("sub-2");

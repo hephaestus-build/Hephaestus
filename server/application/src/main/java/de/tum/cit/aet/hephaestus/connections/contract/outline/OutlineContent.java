@@ -7,7 +7,10 @@ import org.jspecify.annotations.Nullable;
 
 /** Reads with the grant of one server. Only a job waits for a short limit inside a call. */
 public interface OutlineContent {
-    /** Lists include all pages or fail, except for the bounded collection picker. */
+    /**
+     * Reads each page or fails, except for the bounded picker. A collection can move past the offset during the read.
+     * Its absence does not prove a deletion.
+     */
     Catalog catalog(Access access, CatalogMode mode);
 
     Deletion collectionDeleted(Access access, String id, Mode mode);
@@ -52,8 +55,13 @@ public interface OutlineContent {
             @Nullable String permission,
             @Nullable Instant archivedAt,
             @Nullable Instant deletedAt) {}
-    /** A missing document or export has no text. A failure is never an absence. */
-    record Text(String value) implements Content {}
+    /** A missing document is absent. A missing export is a failure. */
+    record Text(String value) implements Content {
+        @Override
+        public String toString() {
+            return "Text[redacted]";
+        }
+    }
 
     enum Absent implements Content {
         INSTANCE

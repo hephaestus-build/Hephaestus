@@ -14,18 +14,24 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Access;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Entries;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Failed;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Mode;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Part;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Person;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Text;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.reactive.function.client.ClientResponse;
@@ -80,8 +86,54 @@ class GrantedOutlineContentTest extends BaseUnitTest {
         assertThat(sent).isEmpty();
     }
 
+    @Test
+    void shouldKeepTextOutOfLogs() {
+        assertThat(new Text("private content")).hasToString("Text[redacted]");
+    }
+
     @ParameterizedTest
-    @CsvSource({"'',''", "'null',''", "read,read", "read_write,read_write"})
+    @EnumSource(Person.class)
+    void shouldReturnALimitToThePersonWithoutASecondRequest(Person person) {
+        var calls = new AtomicInteger();
+        var reader = refusing(HttpStatus.TOO_MANY_REQUESTS, calls);
+        assertThatThrownBy(() -> reader.catalog(GRANT, person)).isInstanceOf(ThrottleException.class);
+        assertThat(calls).hasValue(1);
+    }
+
+    @ParameterizedTest
+    @EnumSource(Person.class)
+    void shouldMakeOneAttemptForAPersonDuringAnOutage(Person person) {
+        var calls = new AtomicInteger();
+        assertThat(refusing(HttpStatus.SERVICE_UNAVAILABLE, calls).catalog(GRANT, person))
+                .isInstanceOf(Failed.class);
+        assertThat(calls).hasValue(1);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"503,true", "401,false"})
+    void shouldClassifyTheFailureWithoutPassingOnTheStatus(int status, boolean temporary) {
+        var reader = refusing(HttpStatus.valueOf(status), new AtomicInteger());
+        var failed = (Failed) reader.catalog(GRANT, Mode.DELIVERY);
+        assertThat(failed.temporary()).isEqualTo(temporary);
+        assertThat(failed.reason()).doesNotContain("HTTP", String.valueOf(status));
+    }
+
+    private GrantedOutlineContent refusing(HttpStatus status, AtomicInteger calls) {
+        when(keys.keyOf(GRANT)).thenReturn(Optional.of(new BearerToken("stored", null)));
+        return new GrantedOutlineContent(
+                keys,
+                OutlineClientFixture.client(
+                        request -> {
+                            calls.incrementAndGet();
+                            return Mono.just(ClientResponse.create(status)
+                                    .header(HttpHeaders.RETRY_AFTER, "2")
+                                    .build());
+                        },
+                        SERVER));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"'',''", "'null',''", "admin,''", "read,read", "read_write,read_write"})
     void shouldPreserveThePermissionOfTheCollectionWithoutGuessing(String permission, String expected) {
         String field = permission.isEmpty()
                 ? ""

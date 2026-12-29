@@ -47,6 +47,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineApiC
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientModels;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.credential.OutlineApiKeyClient;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookClient;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookClient.Subscription;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookSigningSecret;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookTestFixtures;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
@@ -560,8 +561,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
 
         lenient()
                 .when(outlineWebhookClient.listWebhookSubscriptions(SERVER_URL, "outline-token"))
-                .thenReturn(List.of(OutlineClientModels.webhookSubscription(
-                        "late-subscription", "Hephaestus", url, true, List.of())));
+                .thenReturn(List.of(new Subscription("late-subscription", "Hephaestus", url, true)));
         lenient()
                 .when(outlineWebhookClient.deleteWebhookSubscription(SERVER_URL, "outline-token", "late-subscription"))
                 .thenReturn(true);
@@ -705,8 +705,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
         assertThat(removalsAtTheOldAddress()).containsExactly("subscription-1 AWAITING_CONFIRMATION");
         lenient()
                 .when(outlineWebhookClient.listWebhookSubscriptions(SERVER_URL, "outline-new-token"))
-                .thenReturn(List.of(
-                        OutlineClientModels.webhookSubscription("subscription-1", "Hephaestus", url, true, List.of())));
+                .thenReturn(List.of(new Subscription("subscription-1", "Hephaestus", url, true)));
         lenient()
                 .when(outlineWebhookClient.deleteWebhookSubscription(SERVER_URL, "outline-new-token", "subscription-1"))
                 .thenReturn(true);

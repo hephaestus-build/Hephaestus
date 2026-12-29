@@ -70,9 +70,12 @@ public class OutlineConnectionResolver implements OutlineKeys {
 
     @Override
     public Optional<BearerToken> keyOf(Access grant) {
-        return Optional.ofNullable(credentials
-                .require(grant.workspaceId(), ConnectionFencingToken.from(grant.grant()), ConnectionPurpose.WORK)
-                .token());
+        if (!IntegrationKind.OUTLINE.path().equals(grant.grant().connection().tool()))
+            throw new ConnectionEndedException(grant.workspaceId());
+        var stored = credentials.require(
+                grant.workspaceId(), ConnectionFencingToken.from(grant.grant()), ConnectionPurpose.WORK);
+        if (!grant.equals(grantOf(stored.connection()))) throw new ConnectionEndedException(grant.workspaceId());
+        return Optional.ofNullable(stored.token());
     }
 
     public boolean isUsable(Access grant) {

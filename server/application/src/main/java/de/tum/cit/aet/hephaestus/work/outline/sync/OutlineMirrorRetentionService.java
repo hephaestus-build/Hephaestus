@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.outline.sync;
 
-import de.tum.cit.aet.hephaestus.connections.contract.Connection;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Access;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Delivery;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Removal;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Resource;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -97,13 +97,12 @@ public class OutlineMirrorRetentionService {
      * or Outline refuses the key. A copy of a document that is newer than the deletion of the document stays.
      */
     public void applyDeletion(Removal deletion, EventSteps attempt) {
-        Connection source = deletion.source();
         if (deletion.type() == Resource.DOCUMENT) {
-            mirrorWriter.endEvents(source, Resource.DOCUMENT.key(deletion.id()), deletion.id(), attempt);
-            mirrorWriter.clearDocument(source, deletion.id(), deletion.at(), null, attempt);
+            mirrorWriter.endEvents(deletion, Resource.DOCUMENT.key(deletion.id()), deletion.id(), attempt);
+            mirrorWriter.clearDocument(deletion, deletion.id(), deletion.at(), null, attempt);
             return;
         }
-        clearDeletedCollection(source, deletion.id(), attempt);
+        clearDeletedCollection(deletion, deletion.id(), attempt);
     }
 
     /**
@@ -111,12 +110,13 @@ public class OutlineMirrorRetentionService {
      * new for this. The mark comes first, because it is what stops a sync that already read a document. A second call
      * clears what an interrupted one left.
      */
-    public void clearDeletedCollection(Connection source, String collectionId, EventSteps attempt) {
-        mirrorWriter.markCollectionDeleted(source, collectionId, attempt);
-        mirrorWriter.endEvents(source, Resource.COLLECTION.key(collectionId), collectionId, attempt);
+    public void clearDeletedCollection(Delivery proof, String collectionId, EventSteps attempt) {
+        mirrorWriter.markCollectionDeleted(proof, collectionId, attempt);
+        mirrorWriter.endEvents(proof, Resource.COLLECTION.key(collectionId), collectionId, attempt);
+        var source = proof.source();
         for (OutlineDocumentSnapshot doc : documentRepository.findSnapshotsByCollectionId(
                 source.workspaceId(), source.connectionId(), collectionId)) {
-            if (!doc.isDeleted()) mirrorWriter.clearDocument(source, doc.documentId(), null, collectionId, attempt);
+            if (!doc.isDeleted()) mirrorWriter.clearDocument(proof, doc.documentId(), null, collectionId, attempt);
         }
     }
 

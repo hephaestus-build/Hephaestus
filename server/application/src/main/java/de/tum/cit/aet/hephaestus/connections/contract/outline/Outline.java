@@ -53,15 +53,22 @@ public interface Outline {
     /** Only the adapter can resolve the proof. A dated removal needs no key. */
     Delivery delivery(Event.Connection proof);
 
-    sealed interface Delivery permits Access, Removal {}
+    sealed interface Delivery permits Access, Removal {
+        Connection source();
+    }
 
     record Access(Connection.Grant grant, String teamId, String serverUrl) implements Delivery {
+        @Override
+        public Connection source() {
+            return grant.connection();
+        }
+
         public long workspaceId() {
-            return grant.connection().workspaceId();
+            return source().workspaceId();
         }
 
         public long connectionId() {
-            return grant.connection().connectionId();
+            return source().connectionId();
         }
     }
 

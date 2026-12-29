@@ -9,6 +9,7 @@ import com.jayway.jsonpath.JsonPath;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Person;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineApiClient.PageReader;
@@ -30,6 +31,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.http.client.reactive.MockClientHttpRequest;
 import org.springframework.web.reactive.function.client.ClientRequest;
@@ -139,6 +141,43 @@ class OutlineApiClientPagingTest extends BaseUnitTest {
         assertThat(client.listDocuments(SERVER_URL, TOKEN, COLLECTION_ID, Supplier::get))
                 .isEmpty();
         assertThat(calls).hasValue(1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{}", "{\"data\":null}", "{\"data\":[{}]}", "{\"data\":[{\"id\":\" \"}]}"})
+    void shouldRejectAnIncompleteCollectionPage(String second) {
+        var client = clientAnswering(page -> page == 0 ? fullPage(0) : second, new AtomicInteger());
+        assertThatThrownBy(() -> client.listCollections(SERVER_URL, TOKEN, Person.REGISTRATION))
+                .isInstanceOf(OutlineApiException.class);
+    }
+
+    @Test
+    void shouldRejectAMissingDocumentTree() {
+        var client = clientAnswering(page -> "{}", new AtomicInteger());
+        assertThatThrownBy(() -> client.listCollectionDocuments(SERVER_URL, TOKEN, COLLECTION_ID))
+                .isInstanceOf(OutlineApiException.class);
+    }
+
+    @Test
+    void shouldKeepTheLastAnswerForACollectionThatMovesToTheNextPage() {
+        var client = clientAnswering(
+                page -> page == 0 ? fullPage(0) : "{\"data\":[{\"id\":\"doc-0-99\",\"name\":\"updated\"}]}",
+                new AtomicInteger());
+        var rows = client.listCollections(SERVER_URL, TOKEN, Supplier::get);
+        assertThat(rows).hasSize(PAGE_LIMIT);
+        assertThat(rows.getLast().getName()).isEqualTo("updated");
+    }
+
+    @Test
+    void shouldStopAtThePageCapOnlyForThePicker() {
+        var calls = new AtomicInteger();
+        var full = fullPage(0);
+        var client = clientAnswering(page -> full, calls);
+        assertThat(client.listCollections(SERVER_URL, TOKEN, Person.PICKER)).hasSize(PAGE_LIMIT);
+        assertThat(calls).hasValue(5);
+        assertThatThrownBy(() -> client.listCollections(SERVER_URL, TOKEN, Supplier::get))
+                .isInstanceOf(OutlineApiException.class)
+                .hasMessageContaining("page limit");
     }
 
     @Test

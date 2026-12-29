@@ -33,8 +33,7 @@ class OutlineApiDtoIsolationTest extends HephaestusArchitectureTest {
         noClasses()
                 .that()
                 .resideOutsideOfPackage(MODELS)
-                .and(not(nameMatching(
-                        ".*\\.(GrantedOutlineContent|OutlineApiClient|OutlineResponse|OutlineWebhookClient)(\\$.*)?")))
+                .and(not(nameMatching(".*\\.(GrantedOutlineContent|OutlineApiClient|OutlineResponse)(\\$.*)?")))
                 .should()
                 .dependOnClassesThat()
                 .resideInAPackage(MODELS)

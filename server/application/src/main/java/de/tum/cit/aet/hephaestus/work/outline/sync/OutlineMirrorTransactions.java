@@ -3,10 +3,10 @@ package de.tum.cit.aet.hephaestus.work.outline.sync;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
-import de.tum.cit.aet.hephaestus.connections.contract.Connection;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Access;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Delivery;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
@@ -165,14 +165,13 @@ public class OutlineMirrorTransactions {
      * before it or not at all.
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void endEvents(Connection source, String resource, String id, EventSteps attempt) {
-        if (sharesStored(source) && attempt.claim("outline.deletion.end-events." + id))
-            inbox.endAbout(source.workspaceId(), IntegrationKind.OUTLINE, resource);
+    public void endEvents(Delivery proof, String resource, String id, EventSteps attempt) {
+        if (shares(proof) && attempt.claim("outline.deletion.end-events." + id))
+            inbox.endAbout(proof.source().workspaceId(), IntegrationKind.OUTLINE, resource);
     }
 
     /**
-     * Clears our copy of a deleted document. It needs no grant, because it stores nothing new: the workspace can be
-     * suspended, and Outline can refuse the key.
+     * Clears our copy of a deleted document. A deletion reported by Outline needs no key.
      *
      * @param deletedAt when it was deleted: a newer copy stays. A copy with the same time is cleared,
      *     because an earlier notice that Outline sent late already has the time of the deletion. {@code null} clears every
@@ -182,12 +181,13 @@ public class OutlineMirrorTransactions {
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void clearDocument(
-            Connection source,
+            Delivery proof,
             String documentId,
             @Nullable Instant deletedAt,
             @Nullable String collectionId,
             EventSteps attempt) {
-        if (!sharesStored(source)) return;
+        if (!shares(proof)) return;
+        var source = proof.source();
         change(
                 source.workspaceId(),
                 source.connectionId(),
@@ -202,11 +202,12 @@ public class OutlineMirrorTransactions {
     /**
      * Marks the registered collection as deleted in Outline. From the commit on, no write can put a document in it: this
      * waits for the writes that share the registration, and a later one finds it deleted. So the caller clears the
-     * documents after it. Like {@link #clearDocument}, it needs no grant.
+     * documents after it.
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void markCollectionDeleted(Connection source, String collectionId, EventSteps attempt) {
-        if (!sharesStored(source)
+    public void markCollectionDeleted(Delivery proof, String collectionId, EventSteps attempt) {
+        var source = proof.source();
+        if (!shares(proof)
                 || !attempt.claim("outline.collection.deleted." + source.connectionId() + "." + collectionId)) return;
         collectionRepository
                 .findByWorkspaceIdAndConnectionIdAndCollectionId(
@@ -301,7 +302,10 @@ public class OutlineMirrorTransactions {
         return documentRepository.deleteByWorkspaceIdAndDeletedAtBefore(workspaceId, cutoff);
     }
 
-    private boolean sharesStored(Connection source) {
+    /** Only a removal from the delivery itself can clear data without a current grant. */
+    private boolean shares(Delivery proof) {
+        if (proof instanceof Access grant) return shares(grant);
+        var source = proof.source();
         if (!locks.shareStored(
                 source.workspaceId(), IntegrationKind.OUTLINE, Objects.requireNonNull(source.providerAccountId())))
             return false;

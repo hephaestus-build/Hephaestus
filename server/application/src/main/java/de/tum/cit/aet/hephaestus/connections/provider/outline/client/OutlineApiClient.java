@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.provider.outline.client;
 
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Deletion;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Person;
 import de.tum.cit.aet.hephaestus.connections.provider.calls.ProviderReads;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException.Reason;
@@ -24,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -157,42 +159,38 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
                         key.getName(), key.getLast4(), key.getExpiresAt(), key.getLastActiveAt()));
     }
 
-    /** Lists the collections the token can see ({@code collections.list}); the catalog pass refreshes mirrored-collection metadata. */
     public List<OutlineCollectionModel> listCollections(String serverUrl, String token, PageReader pages) {
-        return listCollections(serverUrl, token, MAX_PAGES, pages);
+        String url = resolveAndValidateServerUrl(serverUrl);
+        return listCollections(
+                false,
+                request -> pages.read(() -> post(url, token, "/api/collections.list", request, COLLECTION_LIST)));
     }
 
-    /**
-     * {@link #listCollections(String, String, PageReader)} under an explicit page cap — interactive admin paths pass a
-     * small cap so a pathological instance cannot stall a request thread; a hit cap logs and returns partial.
-     */
-    public List<OutlineCollectionModel> listCollections(String serverUrl, String token, int maxPages) {
-        return listCollections(serverUrl, token, maxPages, Supplier::get);
+    /** A person gets one short attempt per page. Only the picker can use part of the list. */
+    public List<OutlineCollectionModel> listCollections(String serverUrl, String token, Person person) {
+        String url = resolveAndValidateServerUrl(serverUrl);
+        return listCollections(
+                person == Person.PICKER,
+                request -> once(url, token, "/api/collections.list", request, COLLECTION_LIST, Duration.ofSeconds(3)));
     }
 
     private List<OutlineCollectionModel> listCollections(
-            String serverUrl, String token, int maxPages, PageReader pages) {
-        String resolvedUrl = resolveAndValidateServerUrl(serverUrl);
-        List<OutlineCollectionModel> all = new ArrayList<>();
-        for (int page = 0, offset = 0; page < maxPages; page++, offset += PAGE_LIMIT) {
-            Map<String, Object> request = Map.of("offset", offset, "limit", PAGE_LIMIT);
-            OutlineResponse<List<OutlineCollectionModel>> body =
-                    pages.read(() -> post(resolvedUrl, token, "/api/collections.list", request, COLLECTION_LIST));
-            List<OutlineCollectionModel> pageData = body == null ? null : body.data();
-            if (pageData == null || pageData.isEmpty()) {
-                return all;
+            boolean picker, Function<Map<String, Object>, OutlineResponse<List<OutlineCollectionModel>>> read) {
+        Map<String, OutlineCollectionModel> all = new LinkedHashMap<>();
+        for (int page = 0; page < (picker ? 5 : MAX_PAGES); page++) {
+            var body = read.apply(Map.of("offset", page * PAGE_LIMIT, "limit", PAGE_LIMIT));
+            var rows = requirePage(body, "collections.list");
+            // An insertion before the offset can repeat a row. Keep its latest permission.
+            for (var row : rows) {
+                String id = row == null ? null : row.getId();
+                if (id == null || id.isBlank())
+                    throw new OutlineApiException("Outline returned a collection without an ID");
+                all.put(id, row);
             }
-            all.addAll(pageData);
-            if (pageData.size() < PAGE_LIMIT) {
-                return all;
-            }
+            if (rows.size() < PAGE_LIMIT) return List.copyOf(all.values());
         }
-        log.info(
-                "outline.client: collections.list stopped at the {}-page cap ({} collections) for {} — result may be truncated",
-                maxPages,
-                all.size(),
-                resolvedUrl);
-        return all;
+        if (picker) return List.copyOf(all.values());
+        throw new OutlineApiException("Outline collection listing exceeded its page limit");
     }
 
     /**
@@ -203,8 +201,7 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
         String resolvedUrl = resolveAndValidateServerUrl(serverUrl);
         OutlineResponse<List<OutlineNavigationNode>> body = post(
                 resolvedUrl, token, "/api/collections.documents", Map.of("id", collectionId), COLLECTION_DOCUMENTS);
-        List<OutlineNavigationNode> data = body == null ? null : body.data();
-        return data == null ? List.of() : data;
+        return requirePage(body, "collections.documents");
     }
 
     /**
@@ -229,7 +226,7 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
                     "DESC");
             OutlineResponse<List<OutlineDocumentModel>> body =
                     pages.read(() -> post(resolvedUrl, token, "/api/documents.list", request, DOCUMENT_LIST));
-            List<OutlineDocumentModel> pageData = requirePage(body, "documents.list", collectionId);
+            List<OutlineDocumentModel> pageData = requirePage(body, "documents.list for collection " + collectionId);
             if (pageData.isEmpty()) {
                 return all;
             }
@@ -324,7 +321,8 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
                     List.of("archived"));
             OutlineResponse<List<OutlineDocumentModel>> body =
                     pages.read(() -> post(resolvedUrl, token, "/api/documents.list", request, DOCUMENT_LIST));
-            List<OutlineDocumentModel> pageData = requirePage(body, "documents.list[archived]", collectionId);
+            List<OutlineDocumentModel> pageData =
+                    requirePage(body, "documents.list[archived] for collection " + collectionId);
             if (lastRead != null && (pageData.isEmpty() || !isNewer(pageData.getFirst(), lastRead))) {
                 throw new OutlineApiException("The archived documents of collection "
                         + collectionId
@@ -368,16 +366,9 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
      * the tombstone-by-absence sweep then deletes every mirrored document past the truncated tail. Failing the
      * call skips the sweep, leaving the mirror intact.
      */
-    private static List<OutlineDocumentModel> requirePage(
-            OutlineResponse<List<OutlineDocumentModel>> body, String call, String collectionId) {
-        List<OutlineDocumentModel> pageData = body == null ? null : body.data();
-        if (pageData == null) {
-            throw new OutlineApiException("Outline " + call
-                    + " returned no data for collection "
-                    + collectionId
-                    + ". Hephaestus does not treat a malformed page as the end of the list.");
-        }
-        return pageData;
+    private static <T> List<T> requirePage(@Nullable OutlineResponse<List<T>> body, String call) {
+        if (body == null || body.data() == null) throw new OutlineApiException("Outline " + call + " returned no data");
+        return body.data();
     }
 
     /** Same contract as {@link #requirePage}: an enumeration that hits the page cap is truncated, i.e. wrong. */
@@ -397,9 +388,9 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
      * registrar's self-heal pass diffs its stored subscription id against this.
      */
     @Override
-    public List<OutlineWebhookSubscription> listWebhookSubscriptions(String serverUrl, String token) {
+    public List<Subscription> listWebhookSubscriptions(String serverUrl, String token) {
         String resolvedUrl = resolveAndValidateServerUrl(serverUrl);
-        List<OutlineWebhookSubscription> all = new ArrayList<>();
+        List<Subscription> all = new ArrayList<>();
         for (int page = 0, offset = 0; page < MAX_PAGES; page++, offset += PAGE_LIMIT) {
             OutlineResponse<List<OutlineWebhookSubscription>> body = post(
                     resolvedUrl,
@@ -407,11 +398,9 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
                     "/api/webhookSubscriptions.list",
                     Map.of("offset", offset, "limit", PAGE_LIMIT),
                     WEBHOOK_SUBSCRIPTION_LIST);
-            List<OutlineWebhookSubscription> pageData = body == null ? null : body.data();
-            if (pageData == null) {
-                throw new OutlineApiException("Outline returned no subscription listing");
-            }
-            all.addAll(pageData);
+            var pageData = requirePage(body, "webhookSubscriptions.list");
+            for (var row : pageData)
+                all.add(new Subscription(row.getId(), row.getName(), row.getUrl(), row.getEnabled()));
             if (pageData.size() < PAGE_LIMIT) {
                 return all;
             }
@@ -477,12 +466,13 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
             String signingSecret,
             List<String> events) {
         String resolvedUrl = resolveAndValidateServerUrl(serverUrl);
-        OutlineResponse<OutlineWebhookSubscription> body = writeOnce(
+        OutlineResponse<OutlineWebhookSubscription> body = once(
                 resolvedUrl,
                 token,
                 "/api/webhookSubscriptions.create",
                 Map.of("name", name, "url", deliveryUrl, "secret", signingSecret, "events", events),
-                WEBHOOK_SUBSCRIPTION);
+                WEBHOOK_SUBSCRIPTION,
+                REQUEST_TIMEOUT);
         return body == null || body.data() == null ? null : body.data().getId();
     }
 
@@ -528,15 +518,16 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
                         left.compareTo(REQUEST_TIMEOUT) < 0 ? left : REQUEST_TIMEOUT));
     }
 
-    /** For a write, which may have arrived although no answer did. Only its caller can find out. */
-    private <T> T writeOnce(
+    /** A write may have arrived even if the answer did not. Only its caller can decide to retry it. */
+    private <T> T once(
             String resolvedUrl,
             String token,
             String path,
             Object requestBody,
-            ParameterizedTypeReference<T> responseType) {
+            ParameterizedTypeReference<T> responseType,
+            Duration timeout) {
         requireSendable(resolvedUrl, path);
-        return exchange(resolvedUrl, token, path, requestBody, responseType, REQUEST_TIMEOUT);
+        return exchange(resolvedUrl, token, path, requestBody, responseType, timeout);
     }
 
     private void requireSendable(String resolvedUrl, String path) {
@@ -568,9 +559,8 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
             T answer = call.get();
             OutlineKeys.Attempt.observeKey(askedAt, false);
             return answer;
-        } catch (WebClientResponseException.TooManyRequests e) {
-            throw limits.refused(resolvedUrl, path, e);
         } catch (WebClientResponseException e) {
+            limits.refused(resolvedUrl, path, e);
             int status = e.getStatusCode().value();
             if (refusesKey(e)) OutlineKeys.Attempt.observeKey(askedAt, true);
             log.atDebug()

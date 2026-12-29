@@ -52,7 +52,7 @@ class OutlineDeletionSweep {
             try {
                 if (row.getState() == MirrorState.DELETED
                         || outline.collectionDeleted(grant, collectionId, mode) == Deletion.YES) {
-                    retention.clearDeletedCollection(grant.grant().connection(), collectionId, attempt);
+                    retention.clearDeletedCollection(grant, collectionId, attempt);
                 }
             } catch (ObjectOptimisticLockingFailureException e) {
                 // The other collections still sync, and the next reconcile asks again.

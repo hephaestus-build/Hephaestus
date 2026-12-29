@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.outline.sync;
 
-import de.tum.cit.aet.hephaestus.connections.contract.Connection;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Access;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Delivery;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
@@ -104,8 +104,8 @@ public class OutlineMirrorWriter {
     }
 
     /** See {@link OutlineMirrorTransactions#endEvents}. */
-    public void endEvents(Connection source, String resource, String id, EventSteps attempt) {
-        transactions.endEvents(source, resource, id, attempt);
+    public void endEvents(Delivery proof, String resource, String id, EventSteps attempt) {
+        transactions.endEvents(proof, resource, id, attempt);
     }
 
     /**
@@ -114,14 +114,14 @@ public class OutlineMirrorWriter {
      * @throws ObjectOptimisticLockingFailureException if the write lost the race twice
      */
     public void clearDocument(
-            Connection source,
+            Delivery proof,
             String documentId,
             @Nullable Instant deletedAt,
             @Nullable String collectionId,
             EventSteps attempt) {
         retryOnce(
                 () -> {
-                    transactions.clearDocument(source, documentId, deletedAt, collectionId, attempt);
+                    transactions.clearDocument(proof, documentId, deletedAt, collectionId, attempt);
                     return null;
                 },
                 documentId);
@@ -132,10 +132,10 @@ public class OutlineMirrorWriter {
      *
      * @throws ObjectOptimisticLockingFailureException if the write lost the race twice
      */
-    public void markCollectionDeleted(Connection source, String collectionId, EventSteps attempt) {
+    public void markCollectionDeleted(Delivery proof, String collectionId, EventSteps attempt) {
         retryOnce(
                 () -> {
-                    transactions.markCollectionDeleted(source, collectionId, attempt);
+                    transactions.markCollectionDeleted(proof, collectionId, attempt);
                     return null;
                 },
                 collectionId);

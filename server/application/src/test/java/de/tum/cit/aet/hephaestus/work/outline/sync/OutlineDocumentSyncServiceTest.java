@@ -57,10 +57,12 @@ import de.tum.cit.aet.hephaestus.work.outline.identity.OutlineRosterIdentityReso
 import de.tum.cit.aet.hephaestus.work.outline.item.OutlineDocumentEventRecorder;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
+import de.tum.cit.aet.hephaestus.work.sync.MutableClock;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -1062,33 +1064,73 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
                 .saveAndFlush(argThat(d -> "doc-1".equals(d.getDocumentId()) && "# fresh".equals(d.getBodyMarkdown())));
     }
 
-    /** Outline allows 25 exports a minute, so a pass over more changed documents meets the limit each time. */
     @Test
-    void shouldWaitForAShortLimitAndFinishTheCollection() {
+    void shouldKeepStoredTextWhenAnExportHasNoData() {
+        var saved = mirrored("doc-1");
+        saved.setBodyMarkdown("keep this body");
+        saved.setOutlineUpdatedAt(T1);
+        inMirror(saved);
         when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID, LimitWaits.JOB))
                 .thenReturn(List.of(meta("doc-1", T2)));
+        var client = OutlineClientFixture.client(request -> answer(HttpStatus.OK, "{}"), SERVER_URL);
         when(outlineApiClient.exportDocument(SERVER_URL, "token", "doc-1"))
-                .thenThrow(new ThrottleException(Instant.now().plusMillis(50)))
-                .thenReturn("# body");
+                .thenAnswer(call -> client.exportDocument(SERVER_URL, "token", "doc-1"));
+
+        service(10).syncWorkspace(REF, null, SyncJobType.RECONCILIATION, EventSteps.untracked());
+
+        assertThat(saved.getBodyMarkdown()).isEqualTo("keep this body");
+        assertThat(saved.getOutlineUpdatedAt()).isEqualTo(T1);
+        assertThat(collection.getLastSyncError()).contains("no document text");
+    }
+
+    /** The job waits for a short limit. Move the provider clock forward before its second request. */
+    @ParameterizedTest
+    @ValueSource(ints = {403, 429})
+    void shouldWaitForAShortLimitAndFinishTheCollection(int status) {
+        when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID, LimitWaits.JOB))
+                .thenReturn(List.of(meta("doc-1", T2)));
+        var clock = new MutableClock(T1, ZoneOffset.UTC);
+        var calls = new AtomicInteger();
+        var client = OutlineClientFixture.client(
+                request ->
+                        calls.getAndIncrement() == 0 ? limited(status) : answer(HttpStatus.OK, "{\"data\":\"# body\"}"),
+                clock,
+                SERVER_URL);
+        when(outlineApiClient.exportDocument(SERVER_URL, "token", "doc-1")).thenAnswer(call -> {
+            clock.advance(Duration.ofSeconds(30));
+            return client.exportDocument(SERVER_URL, "token", "doc-1");
+        });
 
         service(10).syncWorkspace(REF, null, SyncJobType.RECONCILIATION, EventSteps.untracked());
 
         assertThat(collection.getSyncStatus()).isEqualTo(SyncStatus.COMPLETE);
-        verify(outlineApiClient, times(2)).exportDocument(SERVER_URL, "token", "doc-1");
+        assertThat(calls).hasValue(2);
     }
 
-    /** The inbox waits until the limit ends. A delivery that returned normally would be lost until the next full sync. */
-    @Test
-    void shouldGiveALimitedDeliveryBackToTheInbox() {
+    private static Mono<ClientResponse> limited(int status) {
+        return Mono.just(ClientResponse.create(HttpStatus.valueOf(status))
+                .header("Retry-After", "30")
+                .build());
+    }
+
+    /** The exception returned to the inbox carries the time from the provider. */
+    @ParameterizedTest
+    @ValueSource(ints = {403, 429})
+    void shouldGiveALimitedDeliveryBackToTheInbox(int status) {
         when(documentRepository.findSnapshotByDocumentId(WORKSPACE, CONNECTION, "doc-1"))
                 .thenReturn(Optional.empty());
         when(outlineApiClient.getDocumentInfo(SERVER_URL, "token", "doc-1")).thenReturn(Optional.of(meta("doc-1", T2)));
-        var limited = new ThrottleException(Instant.now().plusSeconds(1));
-        when(outlineApiClient.exportDocument(SERVER_URL, "token", "doc-1")).thenThrow(limited);
+        var now = Instant.now();
+        var client = OutlineClientFixture.client(
+                request -> limited(status), new MutableClock(now, ZoneOffset.UTC), SERVER_URL);
+        when(outlineApiClient.exportDocument(SERVER_URL, "token", "doc-1"))
+                .thenAnswer(call -> client.exportDocument(SERVER_URL, "token", "doc-1"));
 
         assertThatThrownBy(() ->
                         service(10).refreshDocument(REF, "documents.update", "doc-1", UNDATED, EventSteps.untracked()))
-                .isSameAs(limited);
+                .isInstanceOfSatisfying(
+                        ThrottleException.class,
+                        limit -> assertThat(limit.until()).isEqualTo(now.plusSeconds(30)));
 
         verify(outlineApiClient).exportDocument(SERVER_URL, "token", "doc-1");
     }

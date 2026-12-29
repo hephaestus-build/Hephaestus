@@ -22,8 +22,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Access;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Person;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineApiClient;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineApiClient.PageReader;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientModels;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineCollectionModel;
@@ -151,13 +151,13 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
     }
 
     private void stubLiveCollections(OutlineCollectionModel... collections) {
-        when(outlineApiClient.listCollections(eq(SERVER_URL), eq(TOKEN), any(PageReader.class)))
+        when(outlineApiClient.listCollections(SERVER_URL, TOKEN, Person.REGISTRATION))
                 .thenReturn(List.of(collections));
     }
 
     /** The candidates path runs under the bounded interactive page budget (5 pages), not the sync cap. */
     private void stubCandidateCollections(OutlineCollectionModel... collections) {
-        when(outlineApiClient.listCollections(SERVER_URL, TOKEN, 5)).thenReturn(List.of(collections));
+        when(outlineApiClient.listCollections(SERVER_URL, TOKEN, Person.PICKER)).thenReturn(List.of(collections));
     }
 
     @Test
@@ -193,7 +193,7 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
     @Test
     void shouldDiscardTheCatalogAfterDisconnectDuringRegistration() {
         var service = service();
-        when(outlineApiClient.listCollections(eq(SERVER_URL), eq(TOKEN), any(PageReader.class)))
+        when(outlineApiClient.listCollections(SERVER_URL, TOKEN, Person.REGISTRATION))
                 .thenAnswer(call -> {
                     when(locks.share(WS, ConnectionFencingToken.from(REF.grant())))
                             .thenReturn(false);
@@ -220,7 +220,7 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
         assertThat(outcome.created()).isFalse();
         assertThat(outcome.collection().documentCount()).isEqualTo(5L);
         assertThat(workspaces.tokenReads()).isZero();
-        verify(outlineApiClient, never()).listCollections(anyString(), anyString(), any(PageReader.class));
+        verify(outlineApiClient, never()).listCollections(anyString(), anyString(), eq(Person.REGISTRATION));
         verify(collectionRepository, never()).save(any());
         verifyNoInteractions(syncRuns);
     }
@@ -395,7 +395,7 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
         assertThat(candidates).hasSize(1);
         // The interactive proxy must request exactly the 5-page budget (500 collections), never the
         // sync path's unbounded-ish safety cap.
-        verify(outlineApiClient).listCollections(SERVER_URL, TOKEN, 5);
-        verify(outlineApiClient, never()).listCollections(anyString(), anyString(), any(PageReader.class));
+        verify(outlineApiClient).listCollections(SERVER_URL, TOKEN, Person.PICKER);
+        verify(outlineApiClient, never()).listCollections(anyString(), anyString(), eq(Person.REGISTRATION));
     }
 }

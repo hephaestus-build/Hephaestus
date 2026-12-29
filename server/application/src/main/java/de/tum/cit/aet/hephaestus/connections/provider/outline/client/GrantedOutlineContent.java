@@ -14,6 +14,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Reads with the key of the grant, and tells the connection whether Outline accepted that key. */
@@ -30,8 +31,8 @@ class GrantedOutlineContent implements OutlineContent {
         try {
             return read(access, key -> {
                 String url = access.serverUrl();
-                var rows = mode == Person.PICKER
-                        ? client.listCollections(url, key, 5)
+                var rows = mode instanceof Person person
+                        ? client.listCollections(url, key, person)
                         : client.listCollections(url, key, waits(mode));
                 String origin = OutlineOriginPolicy.originOf(url);
                 return new Entries(rows.stream()
@@ -43,9 +44,10 @@ class GrantedOutlineContent implements OutlineContent {
                                 row.getColor(),
                                 row.getIcon(),
                                 row.getDescription(),
-                                row.getPermission() == null
-                                        ? null
-                                        : row.getPermission().getValue(),
+                                switch (row.getPermission()) {
+                                    case READ, READ_WRITE -> row.getPermission().getValue();
+                                    case null, default -> null;
+                                },
                                 row.getArchivedAt(),
                                 row.getDeletedAt()))
                         .toList());
@@ -90,8 +92,8 @@ class GrantedOutlineContent implements OutlineContent {
                     waits.read(() -> read(
                             access,
                             key -> Optional.ofNullable(client.exportDocument(url, key, id))
-                                    .<Content>map(Text::new)
-                                    .orElse(Absent.INSTANCE)));
+                                    .map(Text::new)
+                                    .orElseThrow(() -> new OutlineApiException("Outline returned no document text"))));
             };
         } catch (OutlineApiException failure) {
             return failed(failure);
@@ -113,7 +115,9 @@ class GrantedOutlineContent implements OutlineContent {
 
     private static Failed failed(OutlineApiException failure) {
         return new Failed(
-                Objects.requireNonNullElse(failure.getMessage(), "Outline API call failed"),
+                failure.getCause() instanceof WebClientResponseException
+                        ? "Outline refused the request"
+                        : Objects.requireNonNullElse(failure.getMessage(), "Outline API call failed"),
                 TransientFailures.isTransient(failure));
     }
 

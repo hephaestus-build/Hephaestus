@@ -225,6 +225,19 @@ class OutlineConnectionResolverTest extends BaseUnitTest {
         var admitted = resolver.require(WORKSPACE_ID);
         assertThat(admitted.toString()).doesNotContain("ol_key");
         assertThat(credentials.tokenReads()).isZero();
+        var otherAddress = new Access(admitted.grant(), admitted.teamId(), "https://other.example.com");
+        var otherTool = OutlineClientFixture.access(
+                WORKSPACE_ID,
+                admitted.teamId(),
+                SERVER_URL,
+                new ConnectionFencingToken(
+                        CONNECTION_ID,
+                        IntegrationKind.GITHUB,
+                        admitted.grant().lifecycleGeneration(),
+                        admitted.grant().credentialGeneration()));
+        assertThatThrownBy(() -> resolver.keyOf(otherTool)).isInstanceOf(ConnectionEndedException.class);
+        assertThat(credentials.tokenReads()).isZero();
+        assertThatThrownBy(() -> resolver.keyOf(otherAddress)).isInstanceOf(ConnectionEndedException.class);
         assertThat(resolver.keyOf(admitted)).contains(new BearerToken("ol_key", null));
         assertThat(resolver.isUsable(admitted)).isTrue();
 

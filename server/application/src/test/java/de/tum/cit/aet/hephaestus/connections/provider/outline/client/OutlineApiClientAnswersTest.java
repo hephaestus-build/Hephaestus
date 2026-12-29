@@ -6,7 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Deletion;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineApiClient.OutlineIdentity;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineWebhookSubscription;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookClient.Subscription;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -63,7 +63,7 @@ class OutlineApiClientAnswersTest extends BaseUnitTest {
 
         assertThat(client.listWebhookSubscriptions(SERVER_URL, KEY))
                 .hasSize(101)
-                .extracting(OutlineWebhookSubscription::getId)
+                .extracting(Subscription::id)
                 .contains("sub-1");
     }
 

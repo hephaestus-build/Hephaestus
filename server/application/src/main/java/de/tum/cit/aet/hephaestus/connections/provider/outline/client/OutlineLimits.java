@@ -47,15 +47,12 @@ public class OutlineLimits {
         limits.check(name(serverUrl, route));
     }
 
-    /** Remembers a 429 and gives the failure that carries its deadline. */
-    ProviderReply.ThrottleException refused(
-            String serverUrl, String route, WebClientResponseException.TooManyRequests refusal) {
+    /** All routes use the same deadline as the inbox, also for a 403 with Retry-After. */
+    void refused(String serverUrl, String route, WebClientResponseException refusal) {
         Instant now = clock.instant();
-        // RateLimit-Reset is the text of a JavaScript date, which the classification does not read. Retry-After counts.
-        Instant until = ProviderReply.classify(ProviderReply.signalOf(refusal), now)
-                        instanceof ProviderReply.Throttled throttled
-                ? throttled.until()
-                : now.plus(ProviderReply.UNNAMED_WAIT);
+        if (!(ProviderReply.classify(ProviderReply.signalOf(refusal), now)
+                instanceof ProviderReply.Throttled throttled)) return;
+        Instant until = throttled.until();
         HttpHeaders headers = refusal.getHeaders();
         limits.observed(
                 name(serverUrl, route),
@@ -64,7 +61,7 @@ public class OutlineLimits {
         meters.counter(OutlineMetricNames.OUTLINE_API_RATELIMIT_THROTTLES, "route", route)
                 .increment();
         log.warn("Outline limits our calls: route={}, until={}", route, until);
-        return new ProviderReply.ThrottleException(until);
+        throw new ProviderReply.ThrottleException(until);
     }
 
     /** The refusal of this server with the longest wait, on any route; empty while Outline refused nothing since the start. */

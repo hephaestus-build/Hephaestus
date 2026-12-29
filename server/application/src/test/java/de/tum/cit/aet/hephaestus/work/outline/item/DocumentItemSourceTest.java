@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CitableText;
+import de.tum.cit.aet.hephaestus.work.outline.documentation.OutlineDocumentAccess;
 import de.tum.cit.aet.hephaestus.work.outline.documentation.OutlineDocumentPermission;
 import de.tum.cit.aet.hephaestus.work.outline.documentation.OutlineDocumentProjector;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
@@ -198,7 +199,12 @@ class DocumentItemSourceTest extends BaseUnitTest {
     @Test
     void shouldSayADocumentOfADisconnectedOutlineIsNotVisible() {
         readyDocument();
-        when(activeServers.recorded(7L, 21L)).thenReturn(Optional.empty());
+        var inactive = new Server(connection.connection(), false, connection.serverUrl(), connection.origin(), null);
+        when(activeServers.recorded(7L, 21L)).thenReturn(Optional.of(inactive));
+        when(documents.findAccess(7L, 19L))
+                .thenReturn(Optional.of(new OutlineDocumentAccess(7L, 19L, 21L, null, null, null, null)));
+        assertThat(catchThrowableOfType(ItemCaptureException.class, () -> source.currentState(item)))
+                .returns(ItemCaptureCode.ITEM_NOT_VISIBLE, ItemCaptureException::code);
         assertCode(item, ItemCaptureCode.ITEM_NOT_VISIBLE);
     }
 

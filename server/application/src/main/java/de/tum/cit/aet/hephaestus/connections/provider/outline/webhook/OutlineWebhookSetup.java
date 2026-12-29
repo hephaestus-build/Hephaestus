@@ -79,15 +79,15 @@ public class OutlineWebhookSetup implements WebhookSetup {
         var live =
                 OutlineKeys.Attempt.call(keys, grant, () -> client.listWebhookSubscriptions(grant.serverUrl(), token))
                         .stream()
-                        .filter(subscription -> stored.nativeId().equals(subscription.getId()))
+                        .filter(subscription -> stored.nativeId().equals(subscription.id()))
                         .findFirst();
         Set<UUID> delivering = Set.of();
         if (live.isPresent()) {
-            String url = live.get().getUrl();
+            String url = live.get().url();
             instanceWebhooks.decideBy(url);
             if (!instanceWebhooks.recognizes(url)) return new Plan.Keep(Reason.OTHER_PUBLIC_ADDRESS);
             String route = binding.stored().route();
-            if (!Boolean.FALSE.equals(live.get().getEnabled()) && route != null && postsTo(route, url)) {
+            if (!Boolean.FALSE.equals(live.get().enabled()) && route != null && postsTo(route, url)) {
                 if (secret.isCurrent(route)) return Plan.Change.nothing(WebhookSet.Target.SUBSCRIPTION);
                 if (secret.isAccepted(route)) delivering = Set.of(stored.id());
             }

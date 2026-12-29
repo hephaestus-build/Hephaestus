@@ -425,6 +425,27 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldKeepTheCollectionWhenItsDeletionWasConfirmedWithAnEarlierKey() {
+        var queued = grant();
+        saveBody(connectionId, COLLECTION_ID, "keep this body");
+        when(outlineApiClient.catalog(eq(queued), any())).thenReturn(new Entries(List.of()));
+        when(outlineApiClient.collectionDeleted(eq(queued), eq(COLLECTION_ID), any()))
+                .thenAnswer(call -> {
+                    var current = storedConnection(connectionId);
+                    current.setCredentials(new BearerToken("replacement", null), credentialConverter);
+                    connectionRepository.saveAndFlush(current);
+                    return OutlineContent.Deletion.YES;
+                });
+
+        syncService.syncWorkspace(queued, EventSteps.untracked());
+
+        assertThat(grant().grant().credentialGeneration())
+                .isGreaterThan(queued.grant().credentialGeneration());
+        assertThat(onlyCollection().getState()).isEqualTo(MirrorState.ENABLED);
+        assertThat(documentById(DOC_ONE).getBodyMarkdown()).isEqualTo("keep this body");
+    }
+
+    @Test
     void shouldRecheckTheGrantWhenAnUndatedDeletionReturnsAfterKeyRotation() {
         var queued = grant();
         saveBody(connectionId, COLLECTION_ID, "keep this body");
