@@ -333,7 +333,7 @@ export const ThinkingWithoutComposer = meta.story({
 	},
 });
 
-/** A follow-up written while Hephaestus answers waits under its question. Its Stop is not the running answer's. */
+/** Cancel acts on the queued follow-up. Stop response acts on the answer in progress. */
 export const QueuedFollowUp = meta.story({
 	args: {
 		composer: BUSY_COMPOSER,
@@ -377,7 +377,7 @@ const THIRD_FOLLOW_UP = entry({
 	createdAt: earlierToday(2),
 });
 
-/** Only the first follow-up in the queue says Hephaestus answers it next. Each Stop names its own message. */
+/** Only the first follow-up says Next in queue. Each Cancel button names its message. */
 export const FollowUpsQueued = meta.story({
 	args: {
 		state: ready({
@@ -392,8 +392,8 @@ export const FollowUpsQueued = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getAllByText("Next in queue")).toHaveLength(1);
 		await expect(canvas.getAllByText("Queued")).toHaveLength(1);
-		const stops = canvas.getAllByRole("button", { name: /^Cancel queued message \(/u });
-		const names = stops.map((button) => button.getAttribute("aria-label"));
+		const cancelButtons = canvas.getAllByRole("button", { name: /^Cancel queued message \(/u });
+		const names = cancelButtons.map((button) => button.getAttribute("aria-label"));
 		await expect(new Set(names).size).toBe(2);
 	},
 });
