@@ -10,7 +10,7 @@ class WorkspaceAddressAdapter implements WorkspaceAddress {
     private final String webappUrl;
 
     WorkspaceAddressAdapter(@Value("${hephaestus.webapp.url}") String webappUrl) {
-        this.webappUrl = webappUrl.replaceAll("/+$", "");
+        this.webappUrl = webappUrl.trim().replaceAll("/+$", "");
     }
 
     @Override
