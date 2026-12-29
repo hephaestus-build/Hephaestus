@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.capture;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.GitCredential;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmManifest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitCloneUrl;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitCredentials;
@@ -17,7 +19,6 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CancellationException;
 import java.util.function.BooleanSupplier;
@@ -45,7 +46,6 @@ public class ScmRepositoryCheckouts implements RepositoryCheckouts {
     static final String NOT_VISIBLE = "Repository is not visible to this workspace";
 
     private static final Pattern COMMIT = Pattern.compile("[0-9a-f]{40}|[0-9a-f]{64}");
-    private static final Pattern REVIEW = Pattern.compile("(pull|merge-request)/([1-9][0-9]{0,8})");
 
     private final GitRepositoryManager git;
     private final GitTreeSnapshots snapshots;
@@ -53,6 +53,7 @@ public class ScmRepositoryCheckouts implements RepositoryCheckouts {
     private final GitCredentials credentials;
     private final PullRequestRepository pullRequests;
     private final WorkspaceTeamRepositorySettingsRepository teamRepositorySettings;
+    private final IntegrationManifestRegistry manifests;
 
     /** What the Git calls need. */
     private record Remote(RepositoryKey key, String cloneUrl, IntegrationKind kind, GitCredential credential) {}
@@ -128,10 +129,8 @@ public class ScmRepositoryCheckouts implements RepositoryCheckouts {
             if (git.commitExists(remote.key(), sha)) return sha;
             throw refNotFound();
         }
-        var review = REVIEW.matcher(ref);
-        if (review.matches() && Objects.equals(review.group(1), reviewPrefix(remote.kind()))) {
-            return reviewHead(remote, Integer.parseInt(review.group(2)));
-        }
+        var review = ScmManifest.find(manifests, remote.kind()).flatMap(adapter -> adapter.reviewNumber(ref));
+        if (review.isPresent()) return reviewHead(remote, review.get());
         String branch = git.resolveBranchHead(remote.key(), ref);
         if (branch != null) return branch;
         String tag = git.resolveTag(remote.key(), ref);
@@ -154,14 +153,6 @@ public class ScmRepositoryCheckouts implements RepositoryCheckouts {
         }
         if (!git.commitExists(remote.key(), head)) throw refNotFound();
         return head;
-    }
-
-    private static @Nullable String reviewPrefix(IntegrationKind kind) {
-        return switch (kind) {
-            case GITHUB -> "pull";
-            case GITLAB -> "merge-request";
-            default -> null;
-        };
     }
 
     /**

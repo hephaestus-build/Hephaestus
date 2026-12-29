@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmLabelFixtures;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmManifest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workurl.ReviewedWorkUrls.Page;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workurl.ReviewedWorkUrls.WorkAddress;
 import java.util.List;
@@ -17,32 +19,21 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 class ReviewedWorkUrlsTest extends BaseUnitTest {
 
-    @Test
-    void shouldReadNumericCommentIdentityOnlyForTheMatchingProvider() {
-        assertThat(ReviewedWorkUrls.commentNativeId(IntegrationKind.GITLAB, "gid://gitlab/Note/123"))
-                .contains(123L);
-        assertThat(ReviewedWorkUrls.commentNativeId(IntegrationKind.GITHUB, "gid://gitlab/Note/123"))
-                .isEmpty();
-        assertThat(ReviewedWorkUrls.commentNativeId(null, "gid://gitlab/Note/123"))
-                .isEmpty();
-        assertThat(ReviewedWorkUrls.commentNativeId(IntegrationKind.GITLAB, null))
-                .isEmpty();
+    private static Optional<WorkAddress> address(IntegrationKind kind, Page page) {
+        return ScmManifest.find(ScmLabelFixtures.manifests(), kind).flatMap(adapter -> adapter.workAddress(page));
     }
 
-    @ParameterizedTest
-    @ValueSource(
-            strings = {
-                "123",
-                "opaque-node-id",
-                "gid://gitlab/Note/0",
-                "gid://gitlab/Note/01",
-                "gid://gitlab/Note/-1",
-                "gid://gitlab/Note/9223372036854775808",
-                "gid://gitlab/Note/123/456"
-            })
-    void shouldRejectMalformedOrUnrepresentableCommentIdentities(String ref) {
-        assertThat(ReviewedWorkUrls.commentNativeId(IntegrationKind.GITLAB, ref))
-                .isEmpty();
+    @Test
+    void shouldInterpretReviewRefsOnlyWithTheOwningAdapter() {
+        var manifests = ScmLabelFixtures.manifests();
+        var first = ScmManifest.find(manifests, IntegrationKind.GITHUB).orElseThrow();
+        var second = ScmManifest.find(manifests, IntegrationKind.GITLAB).orElseThrow();
+        assertThat(first.reviewNumber("pull/18")).contains(18);
+        assertThat(second.reviewNumber("merge-request/18")).contains(18);
+        assertThat(first.reviewNumber("merge-request/18")).isEmpty();
+        assertThat(second.reviewNumber("pull/18")).isEmpty();
+        assertThat(first.reviewNumber("pull/018")).isEmpty();
+        assertThat(second.reviewNumber("merge-request/1234567890")).isEmpty();
     }
 
     @Nested
@@ -223,8 +214,7 @@ class ReviewedWorkUrlsTest extends BaseUnitTest {
         }
 
         private Optional<WorkAddress> gitHub(String url) {
-            return ReviewedWorkUrls.workAddress(
-                    IntegrationKind.GITHUB, ReviewedWorkUrls.page(url).orElseThrow());
+            return address(IntegrationKind.GITHUB, ReviewedWorkUrls.page(url).orElseThrow());
         }
     }
 
@@ -292,8 +282,7 @@ class ReviewedWorkUrlsTest extends BaseUnitTest {
         }
 
         private Optional<WorkAddress> gitLab(String url) {
-            return ReviewedWorkUrls.workAddress(
-                    IntegrationKind.GITLAB, ReviewedWorkUrls.page(url).orElseThrow());
+            return address(IntegrationKind.GITLAB, ReviewedWorkUrls.page(url).orElseThrow());
         }
     }
 
@@ -301,6 +290,6 @@ class ReviewedWorkUrlsTest extends BaseUnitTest {
     void shouldReadNothingWhenTheProviderHasNoPageGrammar() {
         Page page = new Page("https://slack.com", List.of("octo", "repo", "pull", "5"));
 
-        assertThat(ReviewedWorkUrls.workAddress(IntegrationKind.SLACK, page)).isEmpty();
+        assertThat(address(IntegrationKind.SLACK, page)).isEmpty();
     }
 }

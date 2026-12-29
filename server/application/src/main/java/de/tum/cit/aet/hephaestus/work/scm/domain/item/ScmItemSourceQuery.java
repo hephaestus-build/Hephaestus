@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
+import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
@@ -12,12 +13,16 @@ import org.springframework.transaction.annotation.Transactional;
 
 @WorkspaceAgnostic("SCM mirror changes fan out to each explicitly registered workspace item")
 public interface ScmItemSourceQuery extends Repository<Issue, Long> {
-    @Query(value = """
-        SELECT i.id FROM item i
+    @NativeQuery("""
+        SELECT i.id, p.type AS tool FROM item i
         JOIN item parent ON parent.id=i.parent_id AND parent.workspace_id=i.workspace_id
+        JOIN issue w ON w.id=i.source_id AND w.repository_id=parent.source_id
+        JOIN identity_provider_view p ON p.id=w.provider_id
         WHERE i.kind=:kind AND i.source_id=:issueId
-        """, nativeQuery = true)
-    List<Long> issueItems(String kind, long issueId);
+        """)
+    List<IssueItem> issueItems(String kind, long issueId);
+
+    record IssueItem(long id, String tool) {}
 
     @Query(
             value =
