@@ -14,4 +14,7 @@ public record WorkspaceNoticeDTO(
         @NonNull ConnectionProblemType cause,
         @NonNull ConnectionProblemAction action,
         @NonNull Instant openedAt,
-        @Nullable Instant closedAt) {}
+        @Nullable Instant closedAt,
+
+        @Schema(description = "What an admin can do about the problem. Absent for a closed notice") @Nullable
+        String repair) {}

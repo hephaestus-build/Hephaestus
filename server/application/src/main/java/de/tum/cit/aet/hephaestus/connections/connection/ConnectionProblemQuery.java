@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
@@ -19,13 +20,23 @@ public interface ConnectionProblemQuery {
             ConnectionProblemType type,
             ConnectionProblemAction action,
             long revision,
-            @Nullable Instant since) {}
+            @Nullable Instant since) {
+        /** Match Notice.report in Delivery. Only an unreadable credential uses its timestamp in place of a revision. */
+        public Report repairKey() {
+            return type == ConnectionProblemType.CREDENTIAL_UNREADABLE
+                    ? this
+                    : new Report(type, action, revision, null);
+        }
+    }
 
     /**
      * Shares the active workspace and its connections until commit. Empty for an inactive workspace.
      * Call from a fresh transaction, before taking any connection lock.
      */
     Optional<List<AnnouncedConnection>> holdAnnounced(long workspaceId);
+
+    /** Current instructions by connection and {@link Report#repairKey()}. A stored notice can outlive its repair. */
+    Map<Long, Map<Report, String>> repairs(long workspaceId);
 
     /**
      * Whether the connection still has the reported problem, or still does not have it after its end. For a connection

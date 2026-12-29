@@ -62,24 +62,18 @@ public class ReviewContractValidator {
         var contribution = manifest.reviewContribution();
         for (var kind : contribution.observes())
             if (descriptors.descriptorFor(kind).isEmpty()) violations.add("Unknown item kind: " + kind);
-        contribution.raises().forEach((kind, events) -> {
-            if (!contribution.observes().contains(kind))
-                violations.add("Integration raises events without observing " + kind);
-            for (var name : events) {
-                var declaration = descriptors.descriptorFor(kind).stream()
-                        .flatMap(d -> d.events().stream())
-                        .filter(e -> e.name().equals(name))
-                        .findFirst();
-                if (declaration.isEmpty()) {
-                    violations.add("Undeclared item event: " + name);
-                    continue;
-                }
-                var provenance = declaration.get().producedBy().stream()
-                        .filter(k -> k.kind() == manifest.kind())
-                        .toList();
-                if (provenance.isEmpty()) violations.add("Missing event provenance: " + name);
-                for (var key : provenance)
-                    if (!handledEvents.contains(key)) violations.add("Missing event handler: " + key);
+        var providerEvents = descriptors.all().stream()
+                .filter(descriptor -> contribution.observes().contains(descriptor.kind()))
+                .flatMap(descriptor -> descriptor.events().stream())
+                .filter(event -> event.trigger() == ItemEventDefinition.Trigger.PROVIDER)
+                .map(ItemEventDefinition::name)
+                .collect(Collectors.toSet());
+        contribution.raises().forEach((name, producers) -> {
+            if (!providerEvents.contains(name)) violations.add("Undeclared item event: " + name);
+            if (producers.isEmpty()) violations.add("Missing event provenance: " + name);
+            for (var producer : producers) {
+                var key = new EventTypeKey(manifest.kind(), producer);
+                if (!handledEvents.contains(key)) violations.add("Missing event handler: " + key);
             }
         });
         contribution.delivers().forEach((kind, copies) -> {

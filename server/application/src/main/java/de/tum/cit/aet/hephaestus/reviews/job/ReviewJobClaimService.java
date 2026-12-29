@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmModelUnavailableException;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunLease;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunStopReason;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.FrozenRunModel;
@@ -32,6 +33,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -43,6 +45,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 
 @Component
 @ConditionalOnAgentRuntime
@@ -290,12 +293,12 @@ public class ReviewJobClaimService {
         }
 
         // The board review switch comes before every other refusal but erasure: no member's choice, budget or model may
-        // answer for a
-        // review that no model may read. A refused job is cancelled, also with staged results, because an attempt that
+        // answer for a review that no model may read. A refused job is cancelled, also with saved results, because an
+        // attempt that
         // only withholds still prepares its sandbox for an open practice. Only a composition, which reads no work, is
         // claimed to withhold.
         if (may == null) {
-            if (!reviewRuns.retriesExhausted(job, assignments.hasStaged(job))) return ClaimOutcome.BOARD_CHECK_FAILED;
+            if (!retriesExhausted(job, assignments.hasSavedResults(job))) return ClaimOutcome.BOARD_CHECK_FAILED;
             job.fail(Instant.now());
             job.setErrorMessage(
                     RunnerEnd.retriesExhausted(job, runs.requireFacts(job.run()).spentAttempts()));
@@ -345,18 +348,20 @@ public class ReviewJobClaimService {
         if (sourceHold != null)
             return sourceHold == AgentRunHold.SOURCE_PAUSED ? ClaimOutcome.SOURCE_PAUSED : ClaimOutcome.SOURCE_HELD;
 
-        boolean retained = assignments.hasStaged(job);
-        // Past the retry limit, the run still offers a lost attempt a few times, so that a review with staged results
+        boolean retained = assignments.hasSavedResults(job);
+        // Past the retry limit, the run still offers a lost attempt a few times, so that a review with saved results
         // can withhold what it has open. Anything else past the limit ends here.
-        if (reviewRuns.retriesExhausted(job, retained)) {
+        if (retriesExhausted(job, retained)) {
             job.fail(Instant.now());
             if (ResultAdmissionService.isAdmitted(job)) {
                 // Its results stay. Settlement closes the review as partial: nothing confirms each destination.
                 job.dropReport(RefusalOutcome.COMPOSITION_UNCONFIRMED);
                 TransactionCallbacks.afterCommit(() -> jobTelemetry.compositionUnconfirmed(job, fence));
-            } else
+            } else {
+                stopMeasurement(job, ReviewStopReason.TIMED_OUT);
                 job.setErrorMessage(RunnerEnd.retriesExhausted(
                         job, runs.requireFacts(job.run()).spentAttempts()));
+            }
             jobRepository.save(job);
             return new TerminalClaim(job, ReviewJobStatus.FAILED);
         }
@@ -367,8 +372,11 @@ public class ReviewJobClaimService {
                 && ReviewJob.feedbackConfig(job.getConfigSnapshot()) == null)
             return claimToWithhold(job, fence, assigned, CompositionStop.NO_MODEL);
 
-        // Past the retry limit, a composition and a review with staged results withhold what is open, without a model.
-        if (runs.requireFacts(job.run()).spentAttempts() > maxRetries && (composing || retained))
+        // Past the retry limit, a composition and a review with saved results withhold what is open, without a model.
+        int spent = composing
+                ? spentOnComposition(job)
+                : runs.requireFacts(job.run()).spentAttempts();
+        if (spent > maxRetries && (composing || retained))
             return claimToWithhold(job, fence, assigned, CompositionStop.RETRIES_EXHAUSTED);
 
         boolean programsOnly = !composing && ReviewJob.withoutModel(job.getConfigSnapshot());
@@ -380,6 +388,16 @@ public class ReviewJobClaimService {
         if (blockReason != LlmBudgetBlockReason.NONE) {
             if (composing || assignments.readyToSeal(job, assigned))
                 return claimToWithhold(job, fence, assigned, CompositionStop.BUDGET);
+            var since = Objects.requireNonNullElse(job.getAdmittedAt(), job.getSubmittedAt());
+            if (blockReason != LlmBudgetBlockReason.NOT_CHOSEN
+                    && !Instant.now().isBefore(since.plus(runs.capacity().modelOutageWindow()))) {
+                if (retained) return claimToWithhold(job, fence, assigned, CompositionStop.DEADLINE);
+                job.fail(Instant.now());
+                stopMeasurement(job, ReviewStopReason.TIMED_OUT);
+                job.setErrorMessage("The review's waiting window ended.");
+                jobRepository.save(job);
+                return new TerminalClaim(job, ReviewJobStatus.FAILED);
+            }
             return holdOrCancelOverBudget(job, blockReason, budgetRoute);
         }
 
@@ -419,6 +437,17 @@ public class ReviewJobClaimService {
             // if a practice opens after this claim.
             job.setCallPoolId(null);
             if (!programsOnly) config = models.withSessionLimit(config, 0);
+        }
+        if (!composing) {
+            var frozen = (ObjectNode) config.deepCopy();
+            var planningBudget = job.getConfigSnapshot().get(ReviewJob.PLANNING_BUDGET);
+            if (planningBudget != null) frozen.set(ReviewJob.PLANNING_BUDGET, planningBudget);
+            else if (model != null) {
+                var tokens = budgets.planningTokens(job.getWorkspaceId(), model.json());
+                if (tokens == null) frozen.putNull(ReviewJob.PLANNING_BUDGET);
+                else frozen.put(ReviewJob.PLANNING_BUDGET, tokens.longValue());
+            } else frozen.putNull(ReviewJob.PLANNING_BUDGET);
+            config = frozen;
         }
         job.start(Instant.now());
         job.setConfigSnapshot(config);
@@ -472,8 +501,21 @@ public class ReviewJobClaimService {
         if (!programsOnly && !ResultAdmissionService.isContinuation(job))
             job.setConfigSnapshot(models.withSessionLimit(
                     job.getConfigSnapshot(), assignments.nothingOpen(job, assigned) ? 0 : assigned.size()));
+        if (!ResultAdmissionService.isAdmitted(job))
+            stopMeasurement(
+                    job,
+                    switch (cause) {
+                        case BUDGET, DEADLINE, RETRIES_EXHAUSTED -> ReviewStopReason.TIMED_OUT;
+                        case MODEL_UNAVAILABLE, NO_MODEL -> ReviewStopReason.MODEL_UNAVAILABLE;
+                        default -> ReviewStopReason.EXECUTION_FAILED;
+                    });
         jobRepository.save(job);
         return new ClaimResult(job, fence, programsOnly ? null : models.read(job.getConfigSnapshot()), itemKind, cause);
+    }
+
+    private static void stopMeasurement(ReviewJob job, ReviewStopReason reason) {
+        var config = (ObjectNode) job.getConfigSnapshot().deepCopy();
+        job.setConfigSnapshot(config.put(ReviewJob.MEASUREMENT_STOP, reason.name()));
     }
 
     // Readmission refuses a changed tier slot, an unavailable model and one that no longer resolves to the frozen model
@@ -594,5 +636,27 @@ public class ReviewJobClaimService {
         jobRepository.save(job);
         jobTelemetry.claimRefused("person_attribution_unknown");
         return new TerminalClaim(job, ReviewJobStatus.CANCELLED);
+    }
+
+    /**
+     * Whether a queued job spent every attempt its retry limit gives it. A review with saved results can still seal
+     * them. An admitted review gets {@link ReviewRunKind#WITHHOLD_ATTEMPTS} more to withhold what it has open.
+     */
+    private boolean retriesExhausted(ReviewJob job, boolean saved) {
+        int limit = runs.capacity().reviewRetries();
+        int spent = runs.requireFacts(job.run()).spentAttempts();
+        return ResultAdmissionService.isAdmitted(job)
+                ? spentOnComposition(job) >= limit + ReviewRunKind.WITHHOLD_ATTEMPTS
+                : !saved && spent > limit;
+    }
+
+    /** Measurement retries do not spend a composition's chance to deliver admitted results. */
+    private int spentOnComposition(ReviewJob job) {
+        int spent = runs.requireFacts(job.run()).spentAttempts();
+        var measurement = job.getHandedOffRunId();
+        if (measurement == null) return spent;
+        return runs.facts(new AgentRunRef(measurement, job.getWorkspaceId()))
+                .map(before -> Math.max(0, spent - before.spentAttempts()))
+                .orElse(spent);
     }
 }

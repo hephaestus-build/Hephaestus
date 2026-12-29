@@ -1,70 +1,39 @@
 ---
 title: Practice workflows
-description: Model requirements, imports and limits for workflows that check practices.
+description: Model requirements and operating limits for workflows that check practices.
 page_type: reference
 ---
 
-A workflow can check captured work with code alone or ask an agent to review it.
-Check the model requirements of each practice before you configure **AI models**.
+A practice workflow checks captured work with code or asks an agent.
+Check the model requirements before you configure **AI models**.
 
 ## Model requirements
 
 | Check | What the workspace needs |
 | --- | --- |
-| Standard | A model for **Practice reviews**. A workspace admin can change the instructions without a program. |
-| Package with `review-agent` | A review model for the agent step. A missing model blocks the practices that need it. |
-| Package with an empty `modelPurposes` list | No model for this check. The program still needs access to its sources and a sandbox. |
+| Standard | A model for **Practice reviews**. A workspace admin can change the instructions in the practice. |
+| Workflow that asks an agent | A review model that the workspace can use for the practice. |
+| Workflow with an empty `models` list | A sandbox and access to its sources. The workflow makes no model calls. |
 
-A check that uses only code makes no model call. Other steps, such as feedback composition, can still use a model.
-A release can repair the engine without replacing local instructions.
-If the engine cannot run a version, [choose a compatible version](/user/practices#review-drafts).
+Workflows can request the strong or quick model.
+When the review has no quick model, it uses the strong model.
+Feedback composition has its own model requirements.
 
-## Workflow imports [#the-script-api]
+## Workflow files [#the-script-api]
 
-A [workflow program](/user/practice-files#the-folder) can use these imports and its own package files.
-
-| Import | Names |
-| --- | --- |
-| `@hephaestus/practice-scripts` | `defineWorkflow`, `UnratedError`, `listWithin` |
-| `@hephaestus/practice-scripts/scm` | `scm`, `isTestPath`, `languageOf`, `checkableItems`, `issueReferences`, `branchIssueReferences`, `issueShape`, `subIssueRollup`, `later`, `dated` |
-| `@hephaestus/practice-scripts/chat` | `chat` |
-| `@hephaestus/practice-scripts/docs` | `docs` |
-| `@hephaestus/practice-scripts/board` | `board` |
-
-Inside `ctx.read`, use `scm(from, kind)` for the work or `board(from)` for a board.
-
-| Object | Members |
-| --- | --- |
-| Work | `kind`, `item`, `head`, `change`, `changedFiles`, `sources`, `sites`, `commits`, `linkedIssues`, `inlineComments`, `conversationComments`, `reviewRecord`, `checks` |
-| Board | `kind`, `item`, `elements`, `tree`, `table`, `connectors`, `limitations`, `cite` |
-
-### Read issue references
-
-Use `issueReferences(text, work.item)` for a pull request or merge request.
-The fields `mentioned`, `closing` and `related` give local issue numbers. The field `urls` gives the local numbers from issue URLs.
-The field `elsewhere` keeps the repository in each reference, for example `{ reference: "team/docs#12", closing: true }`.
-The kit ignores URLs on other hosts.
-
-If the text contains a name and a number such as `docs#7` without a group, `ambiguous` holds the first such name and number. This text does not establish whether the author named an issue.
-
-The result of `await work.linkedIssues()` includes `otherRepositories`.
-It holds up to 20 references from the title, description and commit messages. The field `otherRepositoriesOmitted` counts the rest.
-Hephaestus does not open these issues. A reference alone cannot establish that the issue exists or that the change implements it.
+The [practice folder](/user/practice-files#the-folder) contains the workflow source.
+Use the [workflow guide](/contributor/write-a-workflow) for the author API and examples.
+The upgrade deletes packages that contain `workflow.json`. Their practice versions use the default workflow.
 
 ## Interpret the work [#keep-the-meaning-of-a-course-in-the-practice]
 
-Keep the meaning of a label or color in the practice.
-For example, two adjacent notes on a board do not prove that the author linked them.
-A lead tells the agent where to read. It gives no verdict.
-If the table has unplaced notes, do not conclude that a cell is empty.
-
-When a source read returns `null`, the capture lacks that record. An empty record has a different meaning.
-For example, `commits()` can return `null` if the capture has no commit history.
-For a decision in code, read each required and cited record in full.
-Incomplete coverage supports neither **Met** nor **Does not apply**.
+Keep the meaning of labels and colors in the practice criteria.
+The position of two notes on a board does not establish a connection between them.
+An unavailable source and a captured source with no entries have different meanings.
+Use the workflow facts to see which sources it read.
 
 ## Limits
 
 The [folder limits](/user/practice-files#the-folder) apply when you save a practice.
-The [review limits](./practice-review-operations.mdx#fixed-settings) apply when the workflow runs.
-If a practice gets no result, check [why the workflow stopped](./practice-review-operations.mdx#the-trace-line).
+The [review limits](./practice-review-operations.mdx#fixed-settings) apply when it runs.
+If it has no result, check [why the workflow stopped](./practice-review-operations.mdx#the-trace-line).

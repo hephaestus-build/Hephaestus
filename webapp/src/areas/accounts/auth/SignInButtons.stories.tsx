@@ -11,8 +11,8 @@ const meta = preview.meta({
 		options: {
 			status: "ready",
 			providers: [
-				{ registrationId: "github", displayName: "GitHub", providerType: "GITHUB" },
-				{ registrationId: "gitlab", displayName: "GitLab", providerType: "GITLAB" },
+				{ registrationId: "github", displayName: "GitHub", providerType: "GITHUB", use: "SIGN_IN" },
+				{ registrationId: "gitlab", displayName: "GitLab", providerType: "GITLAB", use: "SIGN_IN" },
 			],
 		},
 	},
@@ -23,7 +23,9 @@ export const Figma = meta.story({
 	args: {
 		options: {
 			status: "ready",
-			providers: [{ registrationId: "figma", providerType: "FIGMA", displayName: "Figma" }],
+			providers: [
+				{ registrationId: "figma", providerType: "FIGMA", use: "SIGN_IN", displayName: "Figma" },
+			],
 		},
 	},
 	play: async ({ args, canvas }) => {
@@ -49,9 +51,14 @@ export const LinkOnlyProvidersHidden = meta.story({
 		options: {
 			status: "ready",
 			providers: [
-				{ registrationId: "github", displayName: "GitHub", providerType: "GITHUB" },
-				{ registrationId: "slack", displayName: "Slack", providerType: "SLACK" },
-				{ registrationId: "outline", displayName: "Outline", providerType: "OUTLINE" },
+				{ registrationId: "github", displayName: "GitHub", providerType: "GITHUB", use: "SIGN_IN" },
+				{ registrationId: "slack", displayName: "Slack", providerType: "SLACK", use: "LINK_ONLY" },
+				{
+					registrationId: "outline",
+					displayName: "Outline",
+					providerType: "OUTLINE",
+					use: "LINK_ONLY",
+				},
 			],
 		},
 	},
@@ -67,8 +74,13 @@ export const WithDevSignIn = meta.story({
 		options: {
 			status: "ready",
 			providers: [
-				{ registrationId: "github", displayName: "GitHub", providerType: "GITHUB" },
-				{ registrationId: "dev", displayName: "Dev sign-in", providerType: "DEV" },
+				{ registrationId: "github", displayName: "GitHub", providerType: "GITHUB", use: "SIGN_IN" },
+				{
+					registrationId: "dev",
+					displayName: "Dev sign-in",
+					providerType: "DEV",
+					use: "DEV_SIGN_IN",
+				},
 			],
 		},
 	},
@@ -121,6 +133,7 @@ export const LongProviderName = meta.story({
 					registrationId: "university-gitlab",
 					displayName: "Technical University of Munich — Research GitLab",
 					providerType: "GITLAB",
+					use: "SIGN_IN",
 				},
 			],
 		},
@@ -139,11 +152,12 @@ export const SingleSignOn = meta.story({
 		options: {
 			status: "ready",
 			providers: [
-				{ registrationId: "github", displayName: "GitHub", providerType: "GITHUB" },
+				{ registrationId: "github", displayName: "GitHub", providerType: "GITHUB", use: "SIGN_IN" },
 				{
 					registrationId: "school",
 					displayName: "School Login",
 					providerType: "OIDC",
+					use: "SIGN_IN",
 					baseUrl: "https://login.school.test/realms/students",
 				},
 			],

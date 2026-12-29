@@ -16,6 +16,7 @@ query GetPullRequestComments($owner: String!, $name: String!, $number: Int!, $fi
     }
     repository(owner: $owner, name: $name) {
         pullRequest(number: $number) {
+            headRefOid
             comments(first: $first, after: $after) {
                 pageInfo {
                     hasNextPage

@@ -13,12 +13,13 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
+import de.tum.cit.aet.hephaestus.mentor.scm.ReviewCommandPublisher;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmPullRequestItems;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubWaitingEvents;
@@ -29,6 +30,9 @@ import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.dto.GitHubIssueCom
 import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.dto.GitHubIssueCommentEventDTO.GitHubCommentDTO;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.PullRequestItems;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorQuery;
+import de.tum.cit.aet.hephaestus.work.spi.ReviewCommand;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -51,17 +55,26 @@ class GitHubReviewCommandTest extends BaseUnitTest {
     private final ProcessingContextFactory contexts = mock(ProcessingContextFactory.class);
     private final GitHubIssueCommentProcessor comments = mock(GitHubIssueCommentProcessor.class);
     private final PullRequestRepository pullRequests = mock(PullRequestRepository.class);
-    private final ScmPullRequestItems items = mock(ScmPullRequestItems.class);
+    private final PullRequestItems items = mock(PullRequestItems.class);
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     private final GitHubIssueCommentEventHandler handler = new GitHubIssueCommentEventHandler(
             contexts,
             mock(GitHubIssueProcessor.class),
             comments,
             pullRequests,
-            items,
-            events,
-            mock(GitHubWaitingEvents.class),
-            mock(Removals.class));
+            new ReviewCommandPublisher(
+                    Optional.of(mock(StoredEvents.class)),
+                    mock(Removals.class),
+                    items,
+                    events,
+                    mock(RepositoryMonitorQuery.class)),
+            mock(GitHubWaitingEvents.class));
+
+    @Test
+    void shouldRequireBothTimesWhenSyncFindsACommand() {
+        assertThat(ReviewCommand.matchesNewlySynced("/hephaestus review", Instant.now(), null))
+                .isFalse();
+    }
 
     @BeforeEach
     void workspaceItem() {

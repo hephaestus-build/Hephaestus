@@ -199,7 +199,7 @@ class AttemptKeyringTest extends BaseUnitTest {
     void shouldKeepAKeyLongerThanAReviewAtItsLongestTimeout() {
         assertThat(AttemptKeyring.KEPT_FOR)
                 .isGreaterThan(Duration.ofSeconds(ModelAssignmentLimits.MAX_TIMEOUT_SECONDS)
-                        .plus(SandboxLayout.RESULT_UPLOAD_GRACE));
+                        .plus(SandboxLayout.GATEWAY_GRACE));
     }
 
     @Test

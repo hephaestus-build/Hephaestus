@@ -2,10 +2,9 @@ package de.tum.cit.aet.hephaestus.workspaces.context;
 
 import de.tum.cit.aet.hephaestus.accounts.access.CurrentScmIdentityHolder;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
-import de.tum.cit.aet.hephaestus.accounts.access.WorkspaceElevationContext;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AdminPasskeyAccess;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry.ActorProfile;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceElevationAudit;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.AccountPrincipal;
 import de.tum.cit.aet.hephaestus.platform.errors.RefusalProblem;
 import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
@@ -81,7 +80,7 @@ public class WorkspaceContextFilter implements Filter {
     private final CurrentAccountUsers currentAccountUsers;
     private final WorkspaceSlugHistoryRepository workspaceSlugHistoryRepository;
     private final ObjectMapper objectMapper;
-    private final WorkspaceElevationAudit elevationAudit;
+    private final AuditLog auditLog;
     private final WorkspaceActorSelector actorSelector;
     private final AdminPasskeyAccess passkeyAccess;
     private final ElevationRefusingRoutes elevationRefusingRoutes;
@@ -92,7 +91,7 @@ public class WorkspaceContextFilter implements Filter {
             CurrentAccountUsers currentAccountUsers,
             WorkspaceSlugHistoryRepository workspaceSlugHistoryRepository,
             ObjectMapper objectMapper,
-            WorkspaceElevationAudit elevationAudit,
+            AuditLog auditLog,
             WorkspaceActorSelector actorSelector,
             AdminPasskeyAccess passkeyAccess,
             ElevationRefusingRoutes elevationRefusingRoutes) {
@@ -101,7 +100,7 @@ public class WorkspaceContextFilter implements Filter {
         this.currentAccountUsers = currentAccountUsers;
         this.workspaceSlugHistoryRepository = workspaceSlugHistoryRepository;
         this.objectMapper = objectMapper;
-        this.elevationAudit = elevationAudit;
+        this.auditLog = auditLog;
         this.actorSelector = actorSelector;
         this.passkeyAccess = passkeyAccess;
         this.elevationRefusingRoutes = elevationRefusingRoutes;
@@ -240,7 +239,7 @@ public class WorkspaceContextFilter implements Filter {
                 // Both audit trails read this elevation marker.
                 WorkspaceElevationContext.set(workspace.getId());
                 SecurityUtils.getCurrentAccountId()
-                        .ifPresent(accountId -> elevationAudit.recordElevatedAccess(accountId, workspace.getId()));
+                        .ifPresent(accountId -> auditLog.elevatedAccess(accountId, workspace.getId()));
             }
 
             if (roles.isEmpty()) {

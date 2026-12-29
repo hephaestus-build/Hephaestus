@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -37,13 +36,11 @@ public class ReviewScanStoreService implements ReviewScanStore {
     private final ReviewEngines engines;
     private final ReviewPracticeRepository practices;
     private final ReviewItemRepository items;
-    private final ReuseCandidateQuery reuseCandidates;
     private final ReviewAssignmentQuery assignments;
     private final ReviewScanInventory inventory;
     private final ItemIndexService writer;
     private final ReviewSnapshotQueryService snapshots;
     private final ReviewRuntimeQuery runtime;
-    private final ReviewItemCustody custodies;
 
     @Override
     @Transactional(readOnly = true)
@@ -111,7 +108,6 @@ public class ReviewScanStoreService implements ReviewScanStore {
                 listedPractices,
                 counts.getListed(),
                 counts.getJudged(),
-                counts.getReused(),
                 counts.getWithheld());
     }
 
@@ -198,39 +194,12 @@ public class ReviewScanStoreService implements ReviewScanStore {
                     .itemVersion(member.version().value())
                     .state(withheld == null ? ReviewItemState.LISTED : ReviewItemState.WITHHELD)
                     .reason(withheld)
-                    .detail(JsonNodeFactory.instance.objectNode().putNull("developerId"))
                     .build());
         }
         practice.setItemsListed(
                 Math.toIntExact(items.countByWorkspaceIdAndReviewIdAndPracticeId(workspaceId, reviewId, practiceId)));
         practice.setListingComplete(complete);
         if (withheld == null && complete && Integer.valueOf(0).equals(practice.getItemsListed())) practice.finish();
-    }
-
-    @Override
-    @Transactional
-    public Optional<UUID> reuse(long workspaceId, ReviewAssignmentId id) {
-        var review = active(workspaceId, id.reviewId());
-        if (!engines.pin(review)) return Optional.empty();
-        var member = items.lockAssignment(workspaceId, id.reviewId(), id.practiceId(), id.itemId())
-                .orElseThrow();
-        if (member.getState() == ReviewItemState.REUSED) return Optional.ofNullable(member.getResultId());
-        if (member.getState() != ReviewItemState.LISTED || member.getJobId() != null) return Optional.empty();
-        var detail = member.getDetail() == null
-                ? JsonNodeFactory.instance.objectNode()
-                : (ObjectNode) member.getDetail().deepCopy();
-        if (detail.path("reuseAttempted").asBoolean()) return Optional.empty();
-        detail.put("reuseAttempted", true);
-        member.setDetail(detail);
-        if (!review.getChecks().path("reuse").asBoolean(true)) return Optional.empty();
-        var candidate = reuseCandidates.find(workspaceId, id);
-        if (candidate.isEmpty()) return Optional.empty();
-        var result = candidate.orElseThrow().result();
-        var captured = candidate.orElseThrow().custody();
-        custodies.record(member, detail, captured);
-        member.setDetail(detail);
-        member.reuse(result.getId());
-        return Optional.of(result.getId());
     }
 
     private Review active(long workspaceId, UUID reviewId) {

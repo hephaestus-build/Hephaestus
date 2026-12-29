@@ -1,104 +1,65 @@
 ---
 title: Practice review runtime
-description: Runtime roles, execution boundaries, and safe extension points for practice reviews.
+description: Who owns a review attempt, when it resumes, and how the server ends it.
+page_type: explanation
 ---
 
-The practices module owns reviews, assignments, results and feedback history.
-The runtime owns job claims, attempts, preparation, scripts and transient evidence.
-A review can outlive every execution job that produced it.
+The server owns reviews, assignments, results and feedback.
+The review host runs the open practices against captured work.
+An attempt can end while the review still has open practices.
 
 ## Execution ownership
 
-The server selects and persists a review before runtime execution.
-The review's sandbox claims its job through the PostgreSQL queue ([Agent runs § A review in its sandbox](./agent-runs.mdx#a-review-in-its-sandbox)).
-The servers share no other channel.
-Only a server with the agent runtime owns sandbox access.
+The server selects the practices and freezes their versions for the review.
+The sandbox claims the run through the server.
+Each claim has a lease epoch.
+The server checks the current claim and authority before model calls and writes.
 
-An ITEM review executes its assigned item.
-A SCAN review can own many bounded file jobs, with one active job at a time.
-Each job has an independent UUID and a workspace-scoped review reference.
-A database index also permits only one active scan per workspace.
+An item review checks its assigned work.
+A repository review can contain many file jobs, with one active job at a time.
+The [agent runs guide](./agent-runs.mdx#reviews) owns claims and lease recovery.
 
-Claims carry an attempt fence.
-A requeue after preparation always moves the job to the next attempt number.
-Thus, no evidence folder is used twice.
+## Workflows and models [#scripts-and-models]
 
-An attempt that ended a practice and then ran out of time spends no retry.
-It counts in `progressed_attempts`, and its next attempt starts at once and skips the ended practices.
-A slow provider can thus take many attempts to finish a review.
-The practices of the review bound these attempts, because each one must end a new practice.
-An attempt that ends no practice spends a retry.
+The host runs the workflow of each open practice.
+A practice with no custom workflow uses the release's default.
+The host uses the model assignment and limits of the review.
+A workflow can select the strong or quick model from that assignment.
+A workflow that uses code alone needs no agent.
 
-The run counts the attempts that spent a retry (`AgentRunFacts.spentAttempts`), and every retry-budget check reads that count.
-
-Admission locks the review before its job and assignment rows.
-Cancellation follows the same order and prevents later admission from publishing through the old attempt.
-Classified preparation reasons describe work, source access, pinned versions and capture failures without raw exception text.
-
-## Scripts and models
-
-Each assigned practice runs its custom script or the built-in script.
-The host stages one `<slug>.inputs.json` file under the script input directory.
-The script returns one candidate result.
-A custom child process has no provider credential.
-It calls host capabilities through typed IPC.
-
-The host owns the attempt credential, governed model requests, deadline and usage limits.
-Its model assignment follows [the model rule for the people of a review](./practice-review-pipeline.mdx#a-model-for-the-people-of-a-review) and source-person authorization.
-The method snapshot retains all model slots and an epoch after job cleanup.
-No second runtime serializer computes the method digest.
-
-The [workflow runner](./practice-script-runner.mdx) owns the executable contract.
-The [AI provider guide](/admin/ai-providers) owns model assignment, prices and ceilings.
+The [workspace ABI](./agent/agent-workspace-abi.mdx) owns execution boundaries.
+The [workflow guide](./write-a-workflow.mdx) owns the author API.
+The [AI provider guide](/admin/ai-providers) owns model configuration.
 
 ## Admission and composition
 
-The server submits candidates and trusted receipts for its owned attempt.
-The server returns allocated result and problem identities with verified citations.
-Composition can refer only to those admitted records.
-An ids-only admission response cannot authorize an invented problem reference.
+The host sends the practice result and its reads to the server.
+The server checks both before it stores a result.
+After the review has no open practice, the server can proceed to feedback composition.
+Delivery recovery uses the stored copies and their write records.
 
-The [workspace ABI](./agent/agent-workspace-abi.mdx) owns the exact result and history paths.
-A history refusal is not an empty result list.
-Source custody is checked before confirmed historical words enter the sandbox.
-
-Preparation commits exact feedback and physical copy records before egress.
-Runtime completion and feedback delivery have separate states.
-A stopped private composition does not erase admitted results or a prepared public proposal.
-The [pipeline](./practice-review-pipeline.mdx) owns these stage boundaries.
+The [pipeline](./practice-review-pipeline.mdx) owns the admission and delivery rules.
 
 ## Recovery
 
-A failed attempt cannot overwrite its original admitted results.
-A retry runs under a new fence and reuses durable assignment state.
+A later attempt resumes the open practices on the captured copy while that copy is available and permitted.
+The [call journal](./practice-script-runner.mdx#call-identity-and-replay) lets it reuse eligible agent answers.
+Each completed practice keeps its result.
 
-Each review job points to one agent run (`agent_run`), which holds the job's lease.
-[Agent runs](./agent-runs.mdx) owns the run model: the claim, the epoch fence and the reaper.
-The sandbox that claims the run is the only writer of its lease, and its driver renews the lease while the run works.
+The host retries short connection errors, broken streams and empty replies inside a model call.
+Waiting for the gateway call pool does not count as a provider failure.
+An accepted call can be silent while the gateway waits for the provider.
+When calls have failed for two minutes without tokens and no accepted call is open, the attempt hands on.
+The sandbox becomes available for other work while the review waits.
 
-The number of an attempt is the epoch of its claim less one (`ReviewRunKind.attempt`). The claim stores it on the job.
-Every fenced write of the attempt names the attempt, and the run where the writer knows it.
-[Agent runs](./agent-runs.mdx#reviews) says when an attempt holds its job.
+The attempt deadline bounds time spent in one attempt.
+The review window and retry limit bound how long the review continues.
+When those limits end, the server closes open practices with their reason and keeps the results it admitted.
+An erasure or loss of authority stops the attempt.
 
-`AgentRunReaper` takes back a run whose lease expired, on every server replica.
-`ReviewRunKind` moves the job in the same transaction, before the run is written.
-It bills the lost attempt, and it queues the job again or fails it at the retry limit.
-The database refuses a commit where a job and its run disagree: queued with queued, running with leased, ended with ended.
-
-Delivery recovery reads persisted copies rather than re-running a writer from raw result text.
-Unknown visibility permits readback, not automatic reposting.
-
-An upgrade to a different runtime contract cancels retained queued or running work with CONTRACT_CHANGED.
-The migration keeps prior proof and physical write receipts.
-A fresh review has new identity and current practice versions.
-No decoder for the previous runtime contract remains.
+The [operations reference](/admin/practice-review-operations) gives the limits and the steps to diagnose a stopped practice.
 
 ## Retention
 
-Transient job payloads expire after 14 days by default.
-Terminal jobs expire after 90 days independently of reviews, results and feedback.
-Evidence-copy receipts keep pending sandbox cleanup identities after job deletion.
-Usage keeps a durable review reference after job deletion.
-
-The [operations reference](/admin/practice-review-operations) owns configurable limits and metrics.
-The [data map](/admin/dsms/personal-data-map) owns personal-data retention and erasure.
+A review can outlive its jobs.
+The [personal data map](/admin/dsms/personal-data-map) owns retention and erasure of the capture, results and call contents.

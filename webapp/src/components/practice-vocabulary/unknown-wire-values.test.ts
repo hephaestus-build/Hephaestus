@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { itemKindLabel, itemKindNoun, itemName } from "@/lib/item-kinds";
+import type { WorkOption } from "@/api/types.gen";
+import { itemKindLabel, itemKindNoun, itemName, workKindChoices } from "@/lib/item-kinds";
 
 import { isKnownValue, UNKNOWN_STATUS_DEF } from "@/components/patterns/status/status-def";
 
 import { claimCurrentnessNote, currentnessCopy, UNKNOWN_CURRENTNESS } from "./claim-currentness";
 import { evidenceSourceDef } from "./evidence-source-defs";
 import { copyKindsPhrase } from "./feedback-copy-defs";
-import { adminWithheldText } from "./feedback-destination-defs";
 import { itemEventReasonSentence } from "./item-event-defs";
 import {
 	partialReviewScope,
@@ -34,6 +34,30 @@ describe("a value this build has no words for", () => {
 });
 
 describe("the words for a kind of work", () => {
+	it("uses the document tool on the row even when two tools share a filter", () => {
+		const document = {
+			kind: "docs.document",
+			provider: "OUTLINE",
+			name: { one: "document", many: "documents" },
+			part: { one: "section", many: "sections" },
+			events: [],
+			roles: ["AUTHOR"],
+			onWork: [],
+		} satisfies WorkOption;
+		const chapter = {
+			...document,
+			provider: "QUILLROOM",
+			name: { one: "chapter", many: "chapters" },
+		} satisfies WorkOption;
+		const options = [document, chapter];
+		const row = { kind: document.kind, label: "Methods" };
+
+		expect(workKindChoices(options)).toStrictEqual(["docs.document"]);
+		expect(itemName({ ...row, provider: chapter.provider }, options)).toBe("Chapter");
+		expect(itemName({ ...row, provider: document.provider }, options)).toBe("Document");
+		expect(itemName(row, options)).toBe("Document");
+	});
+
 	it("says pull or merge request until the provider decides", () => {
 		expect(itemKindNoun("scm.pull_request", 1)).toBe("pull or merge request");
 		expect(itemKindNoun("scm.pull_request", 2, "GITHUB")).toBe("pull requests");
@@ -121,16 +145,6 @@ describe("an open enum value that this build does not know", () => {
 		expect(claimCurrentnessNote({ currentness: value })).toBe(
 			"This version of Hephaestus cannot tell whether this observation is current.",
 		);
-	});
-
-	it("keeps the text of feedback for an unknown destination withheld from admins", () => {
-		expect(adminWithheldText(value)).toStrictEqual({
-			title: "Text is withheld",
-			detail:
-				"This version of Hephaestus does not recognize where this feedback goes, so it does not show the text.",
-		});
-		expect(adminWithheldText("ON_WORK")).toBeUndefined();
-		expect(adminWithheldText("PRACTICE_PAGE")?.title).toBe("Text is private to the developer");
 	});
 
 	it("counts a copy of an unknown kind as a copy of another kind", () => {

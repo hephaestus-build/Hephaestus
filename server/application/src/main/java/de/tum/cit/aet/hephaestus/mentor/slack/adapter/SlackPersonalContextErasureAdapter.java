@@ -7,7 +7,8 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasesColumns;
 import de.tum.cit.aet.hephaestus.mentor.export.MentorContent;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackPersonalContextGrantRepository;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceFacts;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.time.Instant;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -23,7 +24,7 @@ import tools.jackson.databind.ObjectMapper;
 @ErasesColumns({"slack_personal_context_grant.account_id", "slack_personal_context_grant.slack_user_id"})
 public class SlackPersonalContextErasureAdapter implements AccountErasureContributor, MentorContent {
     private final SlackPersonalContextGrantRepository grants;
-    private final WorkspaceSummaryQuery workspaces;
+    private final Workspaces workspaces;
 
     @Override
     @Transactional
@@ -41,8 +42,8 @@ public class SlackPersonalContextErasureAdapter implements AccountErasureContrib
         return grants.findByAccountId(accountId).stream()
                 .map(grant -> new Grant(
                         workspaces
-                                .findById(grant.getWorkspaceId())
-                                .map(WorkspaceSummaryQuery.WorkspaceSummary::displayName)
+                                .find(grant.getWorkspaceId())
+                                .map(WorkspaceFacts::displayName)
                                 .orElse(null),
                         grant.getTeamId(),
                         grant.getTermsVersion(),

@@ -25,7 +25,7 @@ public record SavePracticeDraftRequestDTO(
 
         @Schema(
                 description = "File contents by path, such as practice.md, guide.md, visual.svg,"
-                        + " figures/<name>.svg and workflow/workflow.json. Without a workflow package, Hephaestus"
+                        + " figures/<name>.svg and workflow.ts and its TypeScript imports. Without a workflow package, Hephaestus"
                         + " follows the instructions in practice.md")
         @Size(min = 1, max = PracticeFileCheckRequestDTO.MAX_FILES)
         @Nullable

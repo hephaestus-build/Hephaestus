@@ -69,7 +69,8 @@ class ReviewEstimatesIntegrationTest extends BaseIntegrationTest {
         assertThat(overview.statuses(workspace, from, to))
                 .extracting(ReviewOverviewRepository.StatusCount::getCount)
                 .containsExactly(1);
-        assertThat(overview.buckets(workspace, from, to, new Long[] {from.getEpochSecond()}))
+        assertThat(overview.buckets(
+                        workspace, from, to, new Long[] {from.getEpochSecond()}, new UUID[0], new Integer[0]))
                 .extracting(ReviewOverviewRepository.BucketCount::getReviews)
                 .containsExactly(1);
         assertThat(timing.window(workspace, from, to, null, null))

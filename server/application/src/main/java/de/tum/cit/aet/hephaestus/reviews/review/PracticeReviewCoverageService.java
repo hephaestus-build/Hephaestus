@@ -6,13 +6,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoryQuery;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorCommands;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorQuery;
-import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewRepositoryTarget;
-import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeMode;
-import de.tum.cit.aet.hephaestus.workspaces.settings.WorkspaceReviewScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipReviewSelection;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewRepositoryScope;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewScopeModes;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceCommands;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries.ReviewWorkspace;
 import java.util.HashMap;
 import java.util.List;
@@ -32,19 +26,22 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class PracticeReviewCoverageService {
     static final int ESTIMATE_WINDOW_DAYS = 30;
-    private final ReviewScopeModes modes;
-    private final WorkspaceCommands workspaceCommands;
+    private final ReviewSettingsRepository settings;
+    private final ReviewRepositorySelection targets;
     private final RepositoryMonitorQuery monitorQuery;
     private final RepositoryMonitorCommands monitorCommands;
     private final WorkItems items;
     private final MonitoredRepositoryQuery monitored;
     private final MembershipReviewSelection selections;
-    private final ReviewRepositoryScope reviewRepositories;
     private final ProductItemQuery productItems;
 
-    public Map<String, List<String>> generatedPaths(ReviewWorkspace workspace) {
-        var indexed = monitored.repositories(workspace.id()).values().stream()
+    private Map<Long, Long> indexedByMonitor(long workspaceId) {
+        return monitored.repositories(workspaceId).values().stream()
                 .collect(Collectors.toMap(ref -> ref.monitorId(), ref -> ref.repositoryItemId()));
+    }
+
+    public Map<String, List<String>> generatedPaths(ReviewWorkspace workspace) {
+        var indexed = indexedByMonitor(workspace.id());
         return monitorQuery.repositorySettings(workspace.id()).stream()
                 .filter(m -> indexed.containsKey(m.id()) && !m.generatedPaths().isEmpty())
                 .collect(Collectors.toUnmodifiableMap(
@@ -83,9 +80,9 @@ public class PracticeReviewCoverageService {
     }
 
     public WorkspaceReviewScope scope(ReviewWorkspace workspace) {
-        var repositories = reviewRepositories.selected(workspace.id());
+        var repositories = targets.indexedTargets(workspace.id(), indexedByMonitor(workspace.id()));
         List<Long> selected = selections.selectedAccountIds(workspace.id());
-        var s = modes.modes(workspace.id()).orElseThrow();
+        var s = settings.modes(workspace.id()).orElseThrow();
         return new WorkspaceReviewScope(s.repositories(), s.people(), repositories, selected);
     }
 
@@ -136,10 +133,9 @@ public class PracticeReviewCoverageService {
         // Every person the scope can hold, as the members list marks them. Their own settings are private.
         var selectable = selections.selectableAccountIds(workspace.id());
         return new PracticeReviewScopeSummaryDTO(
-                ReviewRepositoryScope.countInScope(
-                        scope.repositoryMode(),
-                        () -> monitored,
-                        () -> scope.repositories().size()),
+                scope.repositoryMode() == ReviewScopeMode.ALL
+                        ? monitored
+                        : scope.repositories().size(),
                 monitored,
                 // The people Members marks as in scope: a selected person whom the scope can no longer hold is not
                 // counted.
@@ -238,7 +234,7 @@ public class PracticeReviewCoverageService {
                             Objects.requireNonNull(indexed.get(t.repositoryItemId()))
                                     .monitorId(),
                             t.baseBranches()));
-        workspaceCommands.replaceReviewScope(workspace.id(), desired);
+        targets.replace(workspace.id(), desired);
         selections.replaceSelection(
                 workspace.id(),
                 requested.personMode() == ReviewScopeMode.SELECTED ? requested.accountIds() : List.of());

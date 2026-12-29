@@ -50,6 +50,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -74,7 +75,8 @@ class GitHubSyncCallCountTest extends BaseUnitTest {
     /** One count of the changed issues, then the pages. */
     private static final int CALLS = 4;
 
-    private static final Duration READ_TIMEOUT = Duration.ofSeconds(1);
+    /** For the test that lets a read run out of time. */
+    private static final Duration SHORT_TIMEOUT = Duration.ofSeconds(2);
 
     private final GitHub github = new GitHub();
     private final MeterRegistry metrics = new SimpleMeterRegistry();
@@ -82,6 +84,9 @@ class GitHubSyncCallCountTest extends BaseUnitTest {
     private final List<Integer> stored = new ArrayList<>();
     private ConnectionFencingToken connection = new ConnectionFencingToken(1L, IntegrationKind.GITHUB, 0L, 0L);
     private ConnectionFencingToken connectionAfterTheFirstPage = connection;
+    private Instant syncStartedAt = Instant.MAX;
+    // Long, because the first call of a test run also loads the client. No answer may run out of this time.
+    private Duration timeout = Duration.ofSeconds(30);
 
     @BeforeEach
     void start() throws Exception {
@@ -134,15 +139,22 @@ class GitHubSyncCallCountTest extends BaseUnitTest {
     }
 
     @Test
+    // Without a timeout the sync waits for this answer without end.
+    @Timeout(10)
     void shouldGiveUpAReadWithoutAnAnswerAtItsTimeoutAndSendItOnce() {
+        timeout = SHORT_TIMEOUT;
         github.silentAtCall = 1;
 
         assertThat(sync()).isEqualTo(SyncResult.Status.COMPLETED);
 
         assertEveryIssueStoredOnce();
         assertThat(github.askedAt).hasSize(CALLS);
-        assertThat(Duration.between(github.askedAt.get(0), github.askedAt.get(1)))
-                .isBetween(READ_TIMEOUT.minusMillis(200), READ_TIMEOUT.multipliedBy(2));
+        // The next call leaves only after the client gave up the first one. The time of a call starts before GitHub
+        // receives it, so this counts from the start of the sync. The client counts in whole milliseconds.
+        assertThat(github.askedAt.get(1))
+                .isAfterOrEqualTo(syncStartedAt.plus(SHORT_TIMEOUT).minusMillis(10))
+                // A slow first connection only makes this gap shorter.
+                .isBefore(github.askedAt.get(0).plus(SHORT_TIMEOUT.multipliedBy(2)));
     }
 
     @Test
@@ -218,12 +230,12 @@ class GitHubSyncCallCountTest extends BaseUnitTest {
                 mock(GitHubIssueCommentProcessor.class),
                 mock(GitHubIssueCommentSyncService.class),
                 SourceWritesFixture.over(new TransactionTemplate(manager), () -> connection),
-                new GitHubSyncProperties(
-                        READ_TIMEOUT, READ_TIMEOUT, READ_TIMEOUT, Duration.ZERO, Duration.ofMinutes(5), 10),
+                new GitHubSyncProperties(timeout, timeout, timeout, Duration.ZERO, Duration.ofMinutes(5), 10),
                 new SyncSchedulerProperties(true, 7, "0 0 3 * * *", 15, null, null),
                 classifier,
                 new GitHubGraphQlSyncCoordinator(clients, classifier));
 
+        syncStartedAt = Instant.now();
         return service.syncForRepository(42L, 21L, null, null).result().status();
     }
 

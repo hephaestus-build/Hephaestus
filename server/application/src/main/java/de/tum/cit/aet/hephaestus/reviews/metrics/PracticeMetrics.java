@@ -5,6 +5,7 @@ import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
 public final class PracticeMetrics {
+    public static final String AGENT_JOB_SERVER_ERROR = "agent.job.server.error";
 
     public static final String REVIEW_OCCASION_FAILURES = "practice.review.occasion.failures";
     public static final String REVIEW_WAKE_AGE = "practice.review.wake.age_seconds";
@@ -20,7 +21,6 @@ public final class PracticeMetrics {
     public static final String REVIEW_ENDED = "practice.review.ended";
     public static final String REVIEW_ITEMS_ENDED = "practice.review.items.ended";
     public static final String TRIAL_ENDED = "practice.trial.ended";
-    public static final String FEEDBACK_RESPONSE = "practice.feedback.response";
     public static final String RESULT_RECORDED = "practice.result.recorded";
     public static final String RESULT_MARKED = "practice.result.marked";
 

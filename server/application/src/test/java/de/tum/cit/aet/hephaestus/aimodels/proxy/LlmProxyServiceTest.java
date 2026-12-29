@@ -118,7 +118,6 @@ import org.reactivestreams.Publisher;
 import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.core.io.buffer.DefaultDataBufferFactory;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -229,44 +228,16 @@ class LlmProxyServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldTakeOneStepAndItsPractice() {
+    void shouldTakeOnlyTheStepForAReviewWorkflowCall() {
         var headers = new HttpHeaders();
         assertThat(ProxyCallLedger.namedSession(headers)).isNull();
-        headers.set(ProxyCallLedger.PRACTICE_HEADER, "1");
         headers.set(ProxyCallLedger.STEP_HEADER, "1-1-1-1-1");
         assertThatThrownBy(() -> ProxyCallLedger.namedSession(headers)).isInstanceOf(ResponseStatusException.class);
         var step = UUID.randomUUID();
         headers.set(ProxyCallLedger.STEP_HEADER, step.toString());
-        assertThat(ProxyCallLedger.namedSession(headers)).isEqualTo(new PracticeSession(step, 1));
-        headers.remove(ProxyCallLedger.PRACTICE_HEADER);
-        assertThatThrownBy(() -> ProxyCallLedger.namedSession(headers)).isInstanceOf(ResponseStatusException.class);
-        for (String invalid : List.of("", "0", "-1", "1,2", "99999999999999999999")) {
-            headers.set(ProxyCallLedger.PRACTICE_HEADER, invalid);
-            assertThatThrownBy(() -> ProxyCallLedger.namedSession(headers)).isInstanceOf(ResponseStatusException.class);
-        }
-        headers.set(ProxyCallLedger.PRACTICE_HEADER, "1");
+        assertThat(ProxyCallLedger.namedSession(headers)).isEqualTo(new PracticeSession(step, null));
         headers.add(ProxyCallLedger.STEP_HEADER, UUID.randomUUID().toString());
         assertThatThrownBy(() -> ProxyCallLedger.namedSession(headers)).isInstanceOf(ResponseStatusException.class);
-    }
-
-    @Test
-    void shouldAskForRoomInTheNameOfThePracticeThatTheCallNames() {
-        var routing = routing("openai-completions");
-        authenticate(routing);
-        var headers = new HttpHeaders();
-        headers.add("X-Agent-Practice", "31");
-        when(attemptCalls.acquire(eq(routing), any(), eq(31L)))
-                .thenThrow(new ResponseStatusException(HttpStatus.FORBIDDEN, AttemptCallGuard.PRACTICE_WITHOUT_MODEL));
-
-        assertThatThrownBy(() -> controller.proxy(
-                        request("POST", "/internal/llm/chat/completions"),
-                        new MockHttpServletResponse(),
-                        headers,
-                        jsonBody()))
-                .isInstanceOfSatisfying(
-                        ResponseStatusException.class,
-                        refused -> assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));
-        verifyNoInteractions(resolver, callLedger);
     }
 
     @Test

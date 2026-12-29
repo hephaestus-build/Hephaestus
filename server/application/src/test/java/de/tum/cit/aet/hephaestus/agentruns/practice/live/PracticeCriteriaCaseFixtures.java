@@ -1,9 +1,6 @@
 package de.tum.cit.aet.hephaestus.agentruns.practice.live;
 
-import de.tum.cit.aet.hephaestus.agentruns.practice.PracticeRunnerProfile;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
-import de.tum.cit.aet.hephaestus.agentruns.task.Task;
-import de.tum.cit.aet.hephaestus.agentruns.task.TaskEnvelope;
 import de.tum.cit.aet.hephaestus.practices.catalog.BundledPracticeCatalog;
 import de.tum.cit.aet.hephaestus.practices.catalog.BundledPracticeCatalogLoader;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinitionValidator;
@@ -20,18 +17,14 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.time.Clock;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
 import java.util.concurrent.TimeUnit;
-import org.springframework.core.io.ClassPathResource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
@@ -42,9 +35,6 @@ final class PracticeCriteriaCaseFixtures {
     private static final BundledPracticeCatalog CATALOG = catalog();
     static final Path FIXTURE_DIR =
             Path.of("src/test/resources/agent/live-practice").toAbsolutePath();
-
-    /** Where {@code pi-change.ts} writes the change view ({@code CHANGE_ROOT} there). */
-    static final String CHANGE_VIEW_PREFIX = "work/change/";
 
     static final String COMMITS = "context/commits.json";
 
@@ -157,9 +147,7 @@ final class PracticeCriteriaCaseFixtures {
         // As the capture stages a checkout: the head detached, and the refs the container may see, none here.
         fixtureCommand(workspace, "git", "-C", repo.toString(), "checkout", "-q", "--detach", head);
         Files.writeString(repo.resolve(".git/" + GitRepositoryManager.CAPTURED_REFS), "");
-        Files.write(
-                workspace.resolve("context/change.json"),
-                MAPPER.writeValueAsBytes(Map.of("base_sha", base, "head_sha", head)));
+        LiveCapturedTexts.writeChange(workspace, base, head);
         String description = Files.readString(workspace.resolve("context/description.md"));
         ObjectNode metadata = issue
                 ? LiveWorkRecords.issue(DEFAULT_TITLE, description)
@@ -209,23 +197,7 @@ final class PracticeCriteriaCaseFixtures {
                     practices.resolve(slug + ".md"), definition.path("criteria").asString());
         }
         Files.write(workspace.resolve(SandboxLayout.PRACTICES_PREFIX + "index.json"), MAPPER.writeValueAsBytes(index));
-        TaskEnvelope envelope = TaskEnvelope.of(
-                UUID.randomUUID(),
-                UUID.randomUUID(),
-                0,
-                1L,
-                new Task("Review the captured " + scenario.path("workType").asString()
-                        + " in context/description.md, context/metadata.json, "
-                        + "context/docs/ and work/change/diff.patch. The checkout is "
-                        + SandboxLayout.REPO_MOUNT_RELATIVE + ". "
-                        + "Read inputs/practices/index.json and each listed practice. "
-                        + "Submit one justified result for each listed practice. "
-                        + "Follow " + SandboxLayout.ORCHESTRATOR_PATH + "."));
-        Files.write(workspace.resolve(SandboxLayout.TASK_ENVELOPE_FILENAME), MAPPER.writeValueAsBytes(envelope));
-        deriveChangeView(workspace);
-        JsonNode changedFiles = MAPPER.readTree(
-                        workspace.resolve(CHANGE_VIEW_PREFIX + "files.json").toFile())
-                .path("files");
+        var changedFiles = changedFiles(workspace, base, head);
         boolean commitsCaptured = !omitted.contains(COMMITS);
         if (commitsCaptured && !scenario.path("files").has(COMMITS)) {
             Files.write(
@@ -244,14 +216,9 @@ final class PracticeCriteriaCaseFixtures {
         }
         Map<String, String> contents = new LinkedHashMap<>();
         contents.put(coreKind, "NON_EMPTY");
-        contents.put(
-                "scm.pull-request.diff",
-                Files.size(workspace.resolve(CHANGE_VIEW_PREFIX + "diff.patch")) == 0 ? "EMPTY" : "NON_EMPTY");
+        contents.put("scm.pull-request.diff", changedFiles.isEmpty() ? "EMPTY" : "NON_EMPTY");
         contents.put(commentsKind, content(workspace.resolve(COMMENTS)));
         contents.put("scm.repository.tree", changedFiles.isEmpty() ? "EMPTY" : "NON_EMPTY");
-        for (String file : List.of("diff.patch", "files.json", "description.authored.md")) {
-            files.putIfAbsent(CHANGE_VIEW_PREFIX + file, "scm.pull-request.diff");
-        }
         for (String file : List.of("context/description.md", "context/metadata.json", COMMENTS)) {
             files.putIfAbsent(file, contextKinds.getOrDefault(file, coreKind));
         }
@@ -274,40 +241,19 @@ final class PracticeCriteriaCaseFixtures {
         return definitions;
     }
 
-    /**
-     * The change view that the runner derives at its start ({@code writeChangeView} in {@code pi-change.js}), derived
-     * here as well, because the staged sources are checked against it before any runner starts. The runner's modules
-     * are staged first, as a sandbox stages them, so that {@code pi-change.js} finds every module that it imports.
-     */
-    static void deriveChangeView(Path workspace) throws IOException, InterruptedException {
-        stageRunnerModules(workspace);
-        String context = SandboxLayout.CONTEXT_PREFIX.replaceFirst("/$", "");
-        String repository = SandboxLayout.REPO_MOUNT_RELATIVE.replaceFirst("/$", "");
-        fixtureCommand(
-                workspace,
-                "node",
-                "--input-type=module",
-                "-e",
-                "import { readChange, readDescription, writeChangeView } from './pi-change.js';"
-                        + " const change = readChange('" + context + "');"
-                        + " if (change !== null) writeChangeView('.', '" + repository + "', change,"
-                        + " readDescription('" + context + "'));");
-    }
-
-    /**
-     * The runner and the modules that a sandbox stages beside it ({@link PracticeRunnerProfile}), from the classpath.
-     * {@code RunnerProfileSidecarTest} keeps that set closed under the runner's relative imports.
-     */
-    static void stageRunnerModules(Path workspace) throws IOException {
-        var profile = new PracticeRunnerProfile();
-        var modules = new ArrayList<String>();
-        modules.add(profile.runnerScript());
-        modules.addAll(profile.sidecarScripts());
-        for (String module : modules) {
-            try (var input = new ClassPathResource("agent/" + module).getInputStream()) {
-                Files.copy(input, workspace.resolve(module), StandardCopyOption.REPLACE_EXISTING);
-            }
-        }
+    /** The files that the change adds, changes or removes; a rename is one file with its old path. */
+    static ArrayNode changedFiles(Path workspace, String base, String head) throws IOException, InterruptedException {
+        String repository = workspace.resolve(SandboxLayout.REPO_MOUNT_RELATIVE).toString();
+        var files = MAPPER.createArrayNode();
+        fixtureCommand(workspace, "git", "-C", repository, "diff", "--name-status", "--find-renames", base, head)
+                .lines()
+                .map(line -> line.split("\t", -1))
+                .forEach(line -> {
+                    var file =
+                            files.addObject().put("path", line[line.length - 1]).put("status", line[0].substring(0, 1));
+                    if (line.length == 3) file.put("oldPath", line[1]);
+                });
+        return files;
     }
 
     static String fixtureCommand(Path workspace, String... command) throws IOException, InterruptedException {

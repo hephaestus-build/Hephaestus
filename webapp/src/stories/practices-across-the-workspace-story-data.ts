@@ -50,20 +50,6 @@ export const split = (
 	people: needs + mixed + well + noneYet,
 });
 
-/**
- * A split as the server sends it when a part would hold 1 to 4, or everyone sits in one part: its
- * total only. A null total is fewer than 5 developers.
- */
-export const totalOnly = (developers: number | null): WorkspaceSplit => ({
-	parts: [
-		{ standing: "DEVELOPING", people: null },
-		{ standing: "MIXED", people: null },
-		{ standing: "STRENGTH", people: null },
-	],
-	noneYet: null,
-	people: developers,
-});
-
 const practice = (
 	practiceSlug: string,
 	practiceName: string,
@@ -96,13 +82,13 @@ const PACKAGING_PRACTICES: WorkspacePracticeSplit[] = [
 	practice(
 		"scope-to-one-concern",
 		"Scope the change to one concern",
-		totalOnly(28),
+		split(2, 1, 4, 21),
 		"NOT_OBSERVED",
 	),
 	practice(
 		"mark-ready-and-link",
 		"Mark the change ready and link its issue",
-		totalOnly(28),
+		split(2, 1, 4, 21),
 		"NOT_OBSERVED",
 	),
 	practice(
@@ -157,15 +143,15 @@ export const ACROSS_WORKSPACE: PracticesAcrossWorkspace = {
 			"STRENGTH",
 			"CURRENT_REVIEWS",
 		),
-		// A part under 5 hides the split: only the total shows; the reader has no verdict here.
+		// Small parts; the reader has no verdict here.
 		group(
 			COMMUNICATION,
-			totalOnly(28),
+			split(2, 1, 4, 21),
 			[
 				practice(
 					"write-in-the-open",
 					"Discuss decisions where the team can see them",
-					totalOnly(28),
+					split(2, 1, 4, 21),
 					"NOT_OBSERVED",
 				),
 			],
@@ -216,47 +202,24 @@ export const EARLIER_REVIEWS_WORKSPACE: PracticesAcrossWorkspace = {
 	),
 };
 
-/** The reader is the only developer with a standing: fewer than 5, so the split stays hidden. */
+/** The reader is the only developer with a standing. */
 export const ONE_DEVELOPER_WORKSPACE: PracticesAcrossWorkspace = {
 	openFeedback: { yours: 2, middle: null },
 	includesEarlierReviews: false,
 	groups: [
 		group(
 			PACKAGING,
-			totalOnly(null),
+			split(0, 1, 0, 0),
 			[
 				practice(
 					"keep-the-diff-reviewable",
 					"Keep the diff reviewable in one sitting",
-					totalOnly(null),
+					split(0, 1, 0, 0),
 					"MIXED",
 					"CURRENT_REVIEWS",
 				),
 			],
 			"MIXED",
-			"CURRENT_REVIEWS",
-		),
-	],
-};
-
-/** Two developers with a standing, the reader one of them: the split stays hidden. */
-export const TWO_DEVELOPERS_WORKSPACE: PracticesAcrossWorkspace = {
-	openFeedback: { yours: 0, middle: null },
-	includesEarlierReviews: false,
-	groups: [
-		group(
-			PACKAGING,
-			totalOnly(null),
-			[
-				practice(
-					"keep-the-diff-reviewable",
-					"Keep the diff reviewable in one sitting",
-					totalOnly(null),
-					"STRENGTH",
-					"CURRENT_REVIEWS",
-				),
-			],
-			"STRENGTH",
 			"CURRENT_REVIEWS",
 		),
 	],
@@ -363,10 +326,10 @@ export const TILES_BY_WINDOW: Record<
 
 export const ACROSS_WORKSPACE_TILES = TILES_BY_WINDOW.DAYS_30;
 
-/** One developer with a standing: fewer than 5, so the count and every middle half stay hidden. */
+/** The reader is the only developer with a standing, so there is no middle half of others. */
 export const ONE_DEVELOPER_TILES: PracticesAcrossWorkspaceTiles = {
 	...ACROSS_WORKSPACE_TILES,
-	peopleWithAStandingInWindow: null,
+	peopleWithAStandingInWindow: 1,
 	reviewedWork: { yours: 4, middle: null },
 	practicesGoingWell: { yours: 1, middle: null },
 	practicesNeedingAttention: { yours: 0, middle: null },

@@ -19,11 +19,70 @@ public record EvidenceCitation(
         int endLine,
         String quote,
         @Nullable CitationProof verification,
-        @Nullable ElementAnchor anchor) {
+        @Nullable ElementAnchor anchor,
+        @Nullable String change,
+        @Nullable String by,
+        @Nullable String call) {
+
+    public EvidenceCitation(
+            SourceKind sourceKind,
+            String sourcePath,
+            String path,
+            @Nullable CitationSide side,
+            @Nullable String commit,
+            int startLine,
+            int endLine,
+            String quote,
+            @Nullable CitationProof verification,
+            @Nullable ElementAnchor anchor) {
+        this(
+                sourceKind,
+                sourcePath,
+                path,
+                side,
+                commit,
+                startLine,
+                endLine,
+                quote,
+                verification,
+                anchor,
+                null,
+                null,
+                null);
+    }
+
+    public EvidenceCitation located(@Nullable String change, @Nullable String by, @Nullable String call) {
+        return new EvidenceCitation(
+                sourceKind,
+                sourcePath,
+                path,
+                side,
+                commit,
+                startLine,
+                endLine,
+                quote,
+                verification,
+                anchor,
+                change,
+                by,
+                call);
+    }
 
     public EvidenceCitation withAnchor(ElementAnchor anchor) {
         return new EvidenceCitation(
-                sourceKind, sourcePath, path, side, commit, startLine, endLine, quote, verification, anchor);
+                sourceKind,
+                sourcePath,
+                path,
+                side,
+                commit,
+                startLine,
+                endLine,
+                quote,
+                verification,
+                anchor,
+                change,
+                by,
+                call);
     }
 
     /**

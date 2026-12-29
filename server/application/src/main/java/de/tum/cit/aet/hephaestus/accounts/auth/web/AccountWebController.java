@@ -103,6 +103,7 @@ public class AccountWebController {
     public record IdentityViewDTO(
             @NonNull Long id,
             @NonNull String providerType,
+            @Nullable IdentityProviderUse use,
             @NonNull String subject,
             @Nullable String username,
             @Nullable String displayName,
@@ -227,6 +228,7 @@ public class AccountWebController {
         return new IdentityViewDTO(
                 il.getId(),
                 providerType,
+                IdentityProviderUse.forIdentity(providerType),
                 il.getProviderUserKey(),
                 profile == null ? null : profile.login(),
                 displayName,

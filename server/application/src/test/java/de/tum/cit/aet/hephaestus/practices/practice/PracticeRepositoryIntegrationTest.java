@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.practices.contract.PracticeFeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeLocks;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
-import de.tum.cit.aet.hephaestus.practices.contract.ReviewDigests;
 import de.tum.cit.aet.hephaestus.practices.contract.ReviewablePractices;
 import de.tum.cit.aet.hephaestus.practices.contract.VersionAt;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
@@ -99,9 +98,6 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     @Autowired
     FeedbackPractices feedbackPractices;
-
-    @Autowired
-    ReviewDigests reviewDigests;
 
     @Autowired
     JdbcTemplate jdbc;
@@ -755,9 +751,6 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(queries.meaningKeysAt(workspaceId, Set.of(practiceId), lastUse(workspaceId, practiceId)))
                 .containsOnly(Map.entry(practiceId, first));
         assertThat(contract.questionChangedAt(workspaceId, now(Set.of(first)))).isEmpty();
-        assertThat(reviewDigests.withSameDigest(workspaceId, latest)).containsExactly(latest);
-        assertThat(reviewDigests.withSameDigest(workspaceId, first)).containsExactly(first);
-        assertThat(reviewDigests.withSameDigest(workspaceId, foreign)).isEmpty();
     }
 
     @Test

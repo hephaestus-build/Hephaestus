@@ -513,8 +513,7 @@ final class PersonErasureAllStoresFixture {
                 """, priorReview.toString(), person.result(), workspace);
         jdbc.update("""
                 INSERT INTO review_item SELECT (jsonb_populate_record(NULL::review_item, to_jsonb(m)
-                  || jsonb_build_object('review_id', ?::text, 'state', 'LISTED', 'result_id', NULL, 'job_id', NULL,
-                    'staged_payload', NULL, 'staged_attempt', NULL))).*
+                  || jsonb_build_object('review_id', ?::text, 'state', 'LISTED', 'job_id', NULL))).*
                 FROM review_item m WHERE m.review_id=(SELECT review_id FROM result WHERE id=? AND workspace_id=?)
                 """, priorReview.toString(), person.result(), workspace);
         // One statement: a judged result must hold its problem when the statement ends.
@@ -855,7 +854,7 @@ final class PersonErasureAllStoresFixture {
         jdbc.update("""
                 INSERT INTO review_item SELECT (jsonb_populate_record(NULL::review_item, to_jsonb(m)
                   || jsonb_build_object('review_id', ?::text, 'item_id', ?::bigint, 'item_version', ?::text, 'state', 'LISTED',
-                    'result_id', NULL, 'job_id', NULL, 'staged_payload', NULL, 'staged_attempt', NULL,
+                    'job_id', NULL,
                     'detail', '{}'::jsonb))).*
                 FROM review_item m WHERE m.review_id = ? AND m.workspace_id = ? AND m.practice_id = ?
                 """, review.toString(), item, version.toString(), person.review(), workspace, practice);
@@ -1563,7 +1562,7 @@ final class PersonErasureAllStoresFixture {
                     jdbc.execute("SET LOCAL session_replication_role=replica");
                     jdbc.update("""
                             INSERT INTO result SELECT (jsonb_populate_record(NULL::result, to_jsonb(r)
-                              || jsonb_build_object('id', ?::text, 'person_account_id', NULL, 'outcome', 'MET',
+                              || jsonb_build_object('id', ?::text, 'review_id', gen_random_uuid(), 'person_account_id', NULL, 'outcome', 'MET',
                                 'severity', NULL, 'summary', ?::text, 'explanation', ?::text,
                                 'evidence', jsonb_build_object('quote', ?::text), 'example', NULL,
                                 'evidence_version', 0, 'ended_at', r.recorded_at, 'end_reason', 'REPLACED'))).*
