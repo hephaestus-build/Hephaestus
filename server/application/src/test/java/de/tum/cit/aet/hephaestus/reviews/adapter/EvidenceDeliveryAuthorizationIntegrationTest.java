@@ -12,12 +12,12 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.CapturedTextProbe;
-import de.tum.cit.aet.hephaestus.reviews.spi.HostCoverage;
 import de.tum.cit.aet.hephaestus.reviews.spi.InapplicabilityWarrant;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidence;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCatalogTestRegistries;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
@@ -84,7 +84,7 @@ class EvidenceDeliveryAuthorizationIntegrationTest extends BaseIntegrationTest {
                         new ResultEvidence(
                                 ownCitations ? candidate.evidence().citations() : List.of(), null, null, List.of()),
                         candidate.example(),
-                        candidate.coverage(),
+                        candidate.facts(),
                         candidate.problems()),
                 Instant.now(),
                 CapturedTextProbe.NONE,
@@ -134,7 +134,7 @@ class EvidenceDeliveryAuthorizationIntegrationTest extends BaseIntegrationTest {
                                         null),
                                 List.of()),
                         null,
-                        new HostCoverage(true, List.of(), 0, 0, 0, List.of()),
+                        WorkflowFacts.empty(),
                         List.of()),
                 Instant.now(),
                 CapturedTextProbe.NONE,

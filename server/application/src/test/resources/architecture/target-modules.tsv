@@ -93,7 +93,6 @@ reviews.feedback	Mentor
 reviews.handler.FeedbackProducerSelection	Mentor
 reviews.job.CompositionAttemptEnded	Mentor
 reviews.job.FeedbackProducerReason	Mentor
-reviews.job.KeptCompositionInputs	Mentor
 reviews.job.ReviewCompositionBasis	Mentor
 reviews.job.ReviewCompositionBasisRepository	Mentor
 reviews.result.DeterministicGroupGuidanceComposer	Mentor

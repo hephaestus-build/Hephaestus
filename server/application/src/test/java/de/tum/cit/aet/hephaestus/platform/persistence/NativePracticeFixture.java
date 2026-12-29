@@ -69,6 +69,10 @@ final class NativePracticeFixture {
             if (Boolean.TRUE.equals(
                     jdbc.queryForObject("SELECT to_regclass('public.text_source') IS NOT NULL", Boolean.class)))
                 sql = sql.replace("feedback_basis", "text_source");
+            if (PracticeMigrationFixture.column(
+                            database,
+                            "SELECT count(*) FROM information_schema.columns WHERE table_name='result' AND column_name='facts'")
+                    .contains("1")) sql = sql.replace("summary,coverage", "summary,facts");
             jdbc.execute(sql);
             seed(
                     database,
@@ -87,22 +91,22 @@ final class NativePracticeFixture {
         seed(database, "feedback-before-item-origins.sql");
     }
 
-    private static void seed(TestDatabase database, String file) {
+    static void seed(TestDatabase database, String file) {
         new ResourceDatabasePopulator(new ClassPathResource("db/practice-native/" + file))
                 .execute(new DriverManagerDataSource(database.jdbcUrl(), database.username(), database.password()));
     }
 
-    static String insertResult(String outcome, String coverage) {
-        return insertResult(outcome, coverage, "now()");
+    static String insertResult(String outcome, String facts) {
+        return insertResult(outcome, facts, "now()");
     }
 
     /** The same result, recorded at the SQL expression {@code recordedAt}. */
-    static String insertResult(String outcome, String coverage, String recordedAt) {
+    static String insertResult(String outcome, String facts, String recordedAt) {
         return "INSERT INTO"
-                + " result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,item_version,person_account_id,outcome,summary,coverage,recorded_at)"
+                + " result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,item_version,person_account_id,outcome,summary,facts,recorded_at)"
                 + " SELECT"
                 + " '00000000-0000-0000-0000-000000978021',workspace_id,id,978004,978005,item_id,item_kind,item_version,978003,'"
-                + outcome + "','Review summary'," + coverage
+                + outcome + "','Review summary'," + facts
                 + "," + recordedAt + " FROM review WHERE id='00000000-0000-0000-0000-000000978011'";
     }
 }

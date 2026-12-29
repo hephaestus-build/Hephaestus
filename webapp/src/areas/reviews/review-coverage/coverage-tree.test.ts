@@ -17,8 +17,8 @@ const practiceName = (slug: string) => NAMES[slug] ?? slug;
 const observationHref = (resultId: string) => `/observations/${resultId}`;
 
 describe("coverageOf", () => {
-	it("is Reviewed when every pair was judged or reused", () => {
-		expect(coverageOf([pair("tests", "JUDGED"), pair("docs", "REUSED")]).mark).toBe("REVIEWED");
+	it("is Reviewed when every pair was judged", () => {
+		expect(coverageOf([pair("tests", "JUDGED"), pair("docs", "JUDGED")]).mark).toBe("REVIEWED");
 	});
 
 	it("is Not reviewed when no pair was reviewed", () => {
@@ -74,7 +74,7 @@ describe("coverageTree", () => {
 		[
 			{ path: "src/a.ts", pairs: [pair("tests", "JUDGED", "r1"), pair("docs", "WITHHELD")] },
 			{ path: "src/b.ts", pairs: [pair("tests", "NOT_REVIEWED")] },
-			{ path: "README.md", pairs: [pair("docs", "REUSED", "r2")] },
+			{ path: "README.md", pairs: [pair("docs", "JUDGED", "r2")] },
 		],
 		practiceName,
 		observationHref,

@@ -157,7 +157,6 @@ public enum WorkReason {
 
     // Practice assignments
     ROLE_UNAVAILABLE(Conclusion.WITHHELD),
-    ROLE_AMBIGUOUS(Conclusion.WITHHELD),
     BOT_AUTHOR(Conclusion.WITHHELD),
     BOT_REVIEWER(Conclusion.WITHHELD),
     OUTSIDE_REVIEW_SCOPE(Conclusion.WITHHELD),

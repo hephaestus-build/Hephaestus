@@ -135,15 +135,10 @@ public class ReviewJobAssignments {
                 .toList();
     }
 
-    /** {@link ReviewFreshness#startCurrentness} for the practice that {@link #start} starts; it holds no lock. */
+    /** {@link ReviewFreshness#startCurrentness} for one practice of the job; it holds no lock. */
     public PracticeStartCheck startCurrentness(ReviewJob job, String practiceSlug) {
         return freshness.startCurrentness(
                 job.getWorkspaceId(), assigned(job, practiceSlug).id());
-    }
-
-    public boolean start(ReviewJob job, String practiceSlug, PracticeStartCheck checked) {
-        return freshness.start(
-                job.getWorkspaceId(), assigned(job, practiceSlug).id(), job.getId(), job.getAttempt(), checked);
     }
 
     private ReviewAssignmentSnapshot assigned(ReviewJob job, String practiceSlug) {
@@ -153,7 +148,7 @@ public class ReviewJobAssignments {
                 .orElseThrow(() -> invalid("The practice is not assigned to this invocation"));
     }
 
-    /** {@link ReviewFreshness#syncSources} for the practice that {@link #start} starts; it runs with no transaction. */
+    /** {@link ReviewFreshness#syncSources} for one practice of the job; it runs with no transaction. */
     public void syncSources(ReviewJob job, String practiceSlug) {
         load(job).stream()
                 .filter(row -> row.practiceSlug().equals(practiceSlug))
@@ -180,10 +175,8 @@ public class ReviewJobAssignments {
                             .path("absent")
                             .asBoolean(false))
                 ready.add(decision.path("practiceSlug").asString());
-        var reused = reusedPractices(job);
         return pinned.stream()
                 .filter(assignment -> ready.contains(assignment.practiceSlug()))
-                .filter(assignment -> !reused.contains(assignment.practice().practiceId()))
                 .toList();
     }
 
@@ -192,12 +185,8 @@ public class ReviewJobAssignments {
         return stoppedPractices.ofReview(job.getWorkspaceId(), job.getReviewId());
     }
 
-    private Set<Long> reusedPractices(ReviewJob job) {
-        return membership.reusedPractices(job.getWorkspaceId(), job.getReviewId(), job.getId());
-    }
-
-    public boolean hasStaged(ReviewJob job) {
-        return membership.hasStaged(job.getWorkspaceId(), job.getReviewId(), job.getId());
+    public boolean hasSavedResults(ReviewJob job) {
+        return membership.hasSavedResults(job.getWorkspaceId(), job.getReviewId(), job.getId());
     }
 
     /** Ends what the attempt holds open, once the submitted version that its review reads has ended. */
@@ -207,7 +196,7 @@ public class ReviewJobAssignments {
     }
 
     public boolean readyToSeal(ReviewJob job, List<ReviewAssignmentSnapshot> assigned) {
-        return hasStaged(job) && nothingOpen(job, assigned);
+        return hasSavedResults(job) && nothingOpen(job, assigned);
     }
 
     /**

@@ -113,8 +113,6 @@ de/tum/cit/aet/hephaestus/reviews/review/ReviewPlanner.java scm.pull_request
 de/tum/cit/aet/hephaestus/reviews/review/ReviewScanStoreService.java scm.file
 de/tum/cit/aet/hephaestus/work/item/WorkItemReads.java scm.pull_request | Work now identifies the merge event in place of ReviewTimingRepository in Reviews.
 de/tum/cit/aet/hephaestus/reviews/review/ReviewWriters.java scm.pull_request_review | Moved from ReviewPlanner, which reads it here: the reviewer wrote a submitted review.
-de/tum/cit/aet/hephaestus/reviews/review/admission/ReviewOutputService.java scm.pull | Admission must accept the checkout diff that the runner can read without a source declaration (ADR 0069).
-de/tum/cit/aet/hephaestus/reviews/review/admission/ReviewOutputService.java scm.repository | Admission must accept the checkout tree that the runner can read without a source declaration (ADR 0069).
 de/tum/cit/aet/hephaestus/reviews/review/dto/MemberReviewReadinessDTO.java scm.pull_request
 de/tum/cit/aet/hephaestus/mentor/spi/FeedbackLocation.java GITHUB
 de/tum/cit/aet/hephaestus/mentor/spi/FeedbackLocation.java GITLAB

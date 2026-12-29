@@ -49,8 +49,7 @@ class ResultCaptureTimes {
 
     /**
      * The job that produced each of {@code rows}: the job of the assignment that the row's own review made for its
-     * practice and item, when that assignment records exactly this result. A legacy assignment that records none, or
-     * an assignment without a job, names no job. The custody's {@code sourceJobIds} also list copied dependencies, so
+     * practice and item. A legacy assignment that has no result, or an assignment without a job, names no job. The custody's {@code sourceJobIds} also list copied dependencies, so
      * they cannot name it. The rows' assignments load in a bounded number of queries.
      */
     Map<UUID, UUID> producingJobs(long workspaceId, Collection<ResultFacts> rows) {

@@ -3,6 +3,7 @@
  * `node tools/bundle-budget/compare.ts <metadata> <base metadata> <base name> <base accepted-growth directory> [<accepted-growth directory>]`.
  * `scripts/verify-webapp-build.ts` makes both builds with one install. With `BUNDLE_BUDGET=update`,
  * it writes this change's acceptances, by `BUNDLE_ACCEPTED_BY`, to its own file in `accepted-growth/`.
+ * Without it, a failed check writes the file that would accept the growth to the directory `BUNDLE_PROPOSAL`.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -118,6 +119,26 @@ export function recordAcceptances(
 	return { file, removed };
 }
 
+/**
+ * Writes the acceptances that would cover this change to `directory`, for the owner to commit. A load without
+ * a reason from `own` gets an empty one, which the check refuses: only the owner can say why it is worth it.
+ */
+export function proposeAcceptances(
+	directory: string,
+	acceptedBy: string,
+	grown: readonly Acceptance[],
+	own: readonly Acceptance[],
+): string {
+	mkdirSync(directory, { recursive: true });
+	const accepted = grown.map((entry) => ({
+		...entry,
+		reason: own.find(({ load }) => load === entry.load)?.reason ?? "",
+	}));
+	const file = path.join(directory, acceptanceFile(acceptedBy));
+	writeFileSync(file, `${JSON.stringify({ accepted }, null, "\t")}\n`);
+	return file;
+}
+
 function sizesOf(file: string): BundleSizes {
 	return measure(bundleMetadata.parse(JSON.parse(readFileSync(file, "utf8"))).chunks).sizes;
 }
@@ -170,7 +191,8 @@ if (import.meta.main) {
 			`Recorded ${accepted.length} accepted growth for ${acceptedBy} in ${file}${removed.length > 0 ? `; removed the spent ${removed.join(", ")}` : ""}\n`,
 		);
 	} else {
-		const violations = growthViolations(head, base, ownAcceptances(headAccepted, baseAccepted));
+		const own = ownAcceptances(headAccepted, baseAccepted);
+		const violations = growthViolations(head, base, own);
 		if (violations.length > 0) {
 			process.stderr.write(
 				`${[
@@ -178,6 +200,18 @@ if (import.meta.main) {
 					`When the growth is intended, run \`${UPDATE_COMMAND}\` and commit what it changes in webapp/tools/bundle-budget/accepted-growth/.`,
 				].join("\n")}\n`,
 			);
+			const proposal = process.env.BUNDLE_PROPOSAL ?? "";
+			if (proposal !== "" && acceptedBy !== undefined && acceptedBy !== "") {
+				const file = proposeAcceptances(
+					proposal,
+					acceptedBy,
+					acceptGrowth(head, base, acceptedBy, ""),
+					own,
+				);
+				process.stderr.write(
+					`Or take ${path.basename(file)} from this run's bundle-record artifact, write each empty reason, and commit it there.\n`,
+				);
+			}
 			process.exitCode = 1;
 		}
 	}

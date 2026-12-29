@@ -35,22 +35,20 @@ public class PracticeCatalogInjector {
             var paths = practice.level() == PracticeLevel.MEMBER
                     ? Objects.requireNonNull(contextPaths.get(assignment.id()), "Missing frozen scan context grant")
                     : null;
-            var reads = definition.reads(practice.level());
+            var reads = practice.reads();
             index.add(new PracticeIndexEntry(
                     assignment.practiceSlug(),
                     definition.name(),
                     Long.toString(practice.practiceId()),
                     Long.toString(practice.practiceVersionId()),
                     paths,
-                    reads.sources().stream().map(read -> read.source().value()).toList(),
-                    reads.sources().stream()
+                    reads.stream().map(read -> read.source().value()).toList(),
+                    reads.stream()
                             .filter(read -> read.need() == ReadNeed.COMPLETE)
                             .map(read -> read.source().value())
                             .toList(),
-                    definition.reviewedBy().limits().stream()
-                            .map(limit -> limit.description())
-                            .toList(),
-                    definition.guidance().whyItMatters()));
+                    practice.limits(),
+                    practice.whyItMatters()));
             files.put(
                     SandboxLayout.PRACTICES_PREFIX + assignment.practiceSlug() + ".md",
                     definition.criteria().getBytes(StandardCharsets.UTF_8));

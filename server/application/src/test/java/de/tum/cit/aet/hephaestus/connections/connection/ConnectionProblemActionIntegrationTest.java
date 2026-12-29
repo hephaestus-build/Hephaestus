@@ -126,6 +126,7 @@ class ConnectionProblemActionIntegrationTest extends AbstractWorkspaceIntegratio
 
         ConnectionProblemDTO problem = Objects.requireNonNull(detail(connection).problem());
         assertThat(problem.since()).isEqualTo(FOUND);
+        assertThat(problem.repair()).isNotBlank();
         // The overview and the list serve the same decision.
         assertThat(get("/connections/catalog", IntegrationCatalogEntryDTO[].class))
                 .filteredOn(entry -> entry.kind() == connection.getKind())
@@ -158,6 +159,7 @@ class ConnectionProblemActionIntegrationTest extends AbstractWorkspaceIntegratio
                 token, workspace.getId(), Set.of(first, first + 1, first + 3), true);
         var found = Objects.requireNonNull(detail(connection).problem());
         assertThat(found.type()).isEqualTo(ConnectionProblemType.WEBHOOK_UNAVAILABLE);
+        assertThat(found.repair()).contains("Maintainer role").doesNotContain("acme/", "other/");
         assertThat(found.projects()).containsExactly("acme/api", "acme/web");
         assertThat(get("/connections/catalog", IntegrationCatalogEntryDTO[].class))
                 .filteredOn(entry -> entry.kind() == IntegrationKind.GITLAB)

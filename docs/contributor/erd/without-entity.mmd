@@ -56,6 +56,13 @@ erDiagram
         TIMESTAMPTZ since "NOT NULL"
     }
 
+    ReviewPerson {
+        BIGINT workspace_id PK,FK
+        UUID review_id PK,FK
+        BIGINT account_id PK,FK
+        VARCHAR(16) role PK
+    }
+
     Shedlock {
         VARCHAR(64) name PK
         TIMESTAMP lock_until "NOT NULL"
@@ -79,6 +86,7 @@ erDiagram
 
     Account["Account · Accounts"]
     Feedback["Feedback · Mentor"]
+    Review["Review · Reviews"]
     Workspace["Workspace · Workspaces"]
 
     %% Relationships
@@ -93,6 +101,10 @@ erDiagram
     Account ||--o{ SupportShare : recipient_account_id
     Workspace ||--o{ SupportShare : has
 
+    %% Many-to-Many relationships
+    Account }o--o{ ReviewPerson : reviewed
+    Review }o--o{ ReviewPerson : reviewed
+
     %% Styling
     classDef primaryEntity stroke-width:2px
     classDef associationEntity stroke-width:1px
@@ -101,4 +113,5 @@ erDiagram
 
     class Account referenceEntity
     class Feedback referenceEntity
+    class Review referenceEntity
     class Workspace referenceEntity

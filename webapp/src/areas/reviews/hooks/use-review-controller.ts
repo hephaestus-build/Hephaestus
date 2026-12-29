@@ -10,13 +10,13 @@ import {
 	listReviewFeedbackChecksOptions,
 	listReviewFeedbackOptions,
 	listReviewsQueryKey,
-	listReviewStepsOptions,
+	listReviewCallsOptions,
 } from "@/api/@tanstack/react-query.gen";
 import type {
 	FeedbackCheck,
 	ReviewDetail,
 	ReviewFileCoverage,
-	ReviewStep,
+	ReviewCalls,
 	ReviewTrace,
 } from "@/api/types.gen";
 import {
@@ -49,7 +49,7 @@ export interface ReviewController {
 	refreshFailure: RefreshFailure | undefined;
 	feedbackChecks: PanelState<{ checks: FeedbackCheck[] }>;
 	coverage: PanelState<{ coverage: ReviewFileCoverage }> | undefined;
-	steps: PanelState<{ steps: ReviewStep[] }>;
+	calls: PanelState<{ journal: ReviewCalls }>;
 	/** Absent where the review shows no observations, so there is nothing to add to its list. */
 	trace: PanelState<{ trace: ReviewTrace }> | undefined;
 	nothingPosted: string | undefined;
@@ -87,9 +87,9 @@ export function useReviewController(workspaceSlug: string, reviewId: string): Re
 		queryFn: hasObservations ? traceOptions.queryFn : skipToken,
 		retry: retryQuery,
 	});
-	const stepsOptions = listReviewStepsOptions({ path: { workspaceSlug, reviewId } });
-	const stepsQuery = useQuery({
-		...stepsOptions,
+	const callsOptions = listReviewCallsOptions({ path: { workspaceSlug, reviewId } });
+	const callsQuery = useQuery({
+		...callsOptions,
 		retry: retryQuery,
 		refetchInterval:
 			reviewQuery.data !== undefined && isMoving(reviewQuery.data) ? ACTIVE_REVIEW_POLL_MS : false,
@@ -110,7 +110,7 @@ export function useReviewController(workspaceSlug: string, reviewId: string): Re
 	useInvalidateOnSettle(reviewId, reviewQuery.data !== undefined && !settled, [
 		checksOptions.queryKey,
 		coverageOptions.queryKey,
-		stepsOptions.queryKey,
+		callsOptions.queryKey,
 		traceOptions.queryKey,
 		onWorkOptions.queryKey,
 		getReviewTabCountsQueryKey({ path: { workspaceSlug } }),
@@ -122,7 +122,7 @@ export function useReviewController(workspaceSlug: string, reviewId: string): Re
 	useQueryReadRefusal(checksOptions.queryKey, checksQuery.isError, checksQuery.error);
 	useQueryReadRefusal(coverageOptions.queryKey, coverageQuery.isError, coverageQuery.error);
 	useQueryReadRefusal(traceOptions.queryKey, traceQuery.isError, traceQuery.error);
-	useQueryReadRefusal(stepsOptions.queryKey, stepsQuery.isError, stepsQuery.error);
+	useQueryReadRefusal(callsOptions.queryKey, callsQuery.isError, callsQuery.error);
 	useQueryReadRefusal(onWorkOptions.queryKey, onWorkQuery.isError, onWorkQuery.error);
 
 	// The trace costs as much as the review itself, so the page does not repeat it. The review shows its observations as
@@ -139,7 +139,7 @@ export function useReviewController(workspaceSlug: string, reviewId: string): Re
 	useInvalidateOnSettle(reviewId, contentShown, [
 		checksOptions.queryKey,
 		coverageOptions.queryKey,
-		stepsOptions.queryKey,
+		callsOptions.queryKey,
 	]);
 
 	// Cancellation returns a summary, so refresh detail rather than treating that answer as complete.
@@ -158,7 +158,7 @@ export function useReviewController(workspaceSlug: string, reviewId: string): Re
 	return {
 		review: lastReadState(reviewQuery, (review) => ({ status: "ready" as const, review })),
 		refreshFailure: combineReadFailures(
-			[reviewQuery, checksQuery, coverageQuery, traceQuery, stepsQuery].filter(keepsLastRead),
+			[reviewQuery, checksQuery, coverageQuery, traceQuery, callsQuery].filter(keepsLastRead),
 		),
 		feedbackChecks: lastReadState(checksQuery, (checks) => ({
 			status: "ready" as const,
@@ -167,10 +167,19 @@ export function useReviewController(workspaceSlug: string, reviewId: string): Re
 		coverage: contentEnded
 			? undefined
 			: lastReadState(coverageQuery, (coverage) => ({ status: "ready" as const, coverage })),
-		steps: lastReadState(stepsQuery, ({ contentState, steps }) => ({
-			status: "ready" as const,
-			steps: contentEnded && contentState === "SHOWN" ? [] : steps,
-		})),
+		calls: lastReadState(callsQuery, (journal) => {
+			const reviewContent = reviewQuery.data?.contentState;
+			if (journal.reviewId !== reviewId) {
+				return { status: "loading" as const };
+			}
+			return {
+				status: "ready" as const,
+				journal:
+					reviewContent !== undefined && reviewContent !== "SHOWN"
+						? { ...journal, contentState: reviewContent, calls: [], workflows: [] }
+						: journal,
+			};
+		}),
 		trace: hasObservations
 			? lastReadState(traceQuery, (trace) => ({ status: "ready" as const, trace }))
 			: undefined,

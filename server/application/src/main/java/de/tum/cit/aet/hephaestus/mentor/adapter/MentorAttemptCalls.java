@@ -15,7 +15,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.MentorDispatchFence;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.handler.SealedAdmissions;
+import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewUse;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
@@ -44,7 +44,7 @@ class MentorAttemptCalls implements AttemptCallScope, AttemptCallBilling, Attemp
     private final BoardReviewUse reviewUse;
     private final ReviewSnapshotQuery reviews;
     private final RunModelUsage usage;
-    private final SealedAdmissions admissions;
+    private final ResultAdmissionService admissions;
 
     @Override
     public CallSource source() {

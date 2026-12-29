@@ -93,7 +93,32 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
                         Files.readAllLines(Path.of("src/test/resources/architecture/legacy-owner-policies.txt")));
     }
 
+    /**
+     * The people of a review are read by their workspace and by themselves, and only they erase themselves. Without a
+     * workspace, an account names people only in the trials that it asked for.
+     */
+    private void assertReviewPeopleSecurity() {
+        assertPolicies(
+                "review_person",
+                List.of(
+                        new Policy("r", "(" + WORKSPACE_POLICY + " OR " + OWNER_POLICY + ")", null),
+                        new Policy("d", OWNER_POLICY, null),
+                        new Policy(
+                                "a",
+                                null,
+                                "(" + WORKSPACE_POLICY + " OR ((current_owner_workspace() IS NULL) AND (EXISTS ( SELECT"
+                                        + " FROM review v WHERE ((v.workspace_id = review_person.workspace_id)"
+                                        + " AND (v.id = review_person.review_id)"
+                                        + " AND ((v.kind)::text = 'TRIAL'::text)"
+                                        + " AND (v.requested_by_id = current_owner_account()))))))")));
+        assertInvokerViews("review_person");
+    }
+
     private void assertWorkspaceSecurity(String table) {
+        if (table.equals("review_person")) {
+            assertReviewPeopleSecurity();
+            return;
+        }
         String policy = SHARED_WORKSPACE_TABLES.contains(table) ? SHARED_POLICY : WORKSPACE_POLICY;
         assertPolicies(table, List.of(new Policy("*", policy, policy)));
         assertInvokerViews(table);
@@ -214,7 +239,8 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
                             AND p.polroles = ARRAY['hephaestus_app'::regrole::oid]
                         THEN (CASE WHEN p.polpermissive THEN '' ELSE 'restrictive ' END) || p.polcmd::text
                         ELSE 'unenforced' END AS command,
-                   pg_get_expr(p.polqual, c.oid) AS qual, pg_get_expr(p.polwithcheck, c.oid) AS check_expression
+                   regexp_replace(pg_get_expr(p.polqual, c.oid), '\\s+', ' ', 'g') AS qual,
+                   regexp_replace(pg_get_expr(p.polwithcheck, c.oid), '\\s+', ' ', 'g') AS check_expression
             FROM pg_class c JOIN pg_policy p ON p.polrelid = c.oid
             WHERE c.oid = to_regclass(?)
             """,

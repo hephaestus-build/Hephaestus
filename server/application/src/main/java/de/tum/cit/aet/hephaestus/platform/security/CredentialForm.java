@@ -1,6 +1,9 @@
 package de.tum.cit.aet.hephaestus.platform.security;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -171,6 +174,25 @@ public enum CredentialForm {
             return kept;
         }
         return json;
+    }
+
+    /** A masked value and its matching range in the original text. */
+    public record MaskedRange(int start, int end, String replacement) {}
+
+    /** Gives the ranges that may be quoted in masked form without losing their original coordinates. */
+    public static List<MaskedRange> maskedRanges(String text) {
+        var ranges = new ArrayList<MaskedRange>();
+        for (CredentialForm form : values()) {
+            var values = form.value.matcher(text);
+            while (values.find()) {
+                var value = values.group();
+                var masked = form.mask.matcher(value).replaceAll(form.replacement);
+                if (!value.equals(masked)) ranges.add(new MaskedRange(values.start(), values.end(), masked));
+            }
+        }
+        ranges.sort(Comparator.comparingInt(MaskedRange::start)
+                .thenComparing(Comparator.comparingInt(MaskedRange::end).reversed()));
+        return ranges;
     }
 
     /** The text with everything that could be a credential of a known form replaced by a mask, for a log line. */

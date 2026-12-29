@@ -153,10 +153,43 @@ val compileAgentRuntime by
         )
     }
 
+val workflowTypes = layout.buildDirectory.dir("generated/workflow-types")
+val workflowToolkit = rootProject.file("../docker/agents/practice-scripts")
+val compileWorkflowTypes by
+    tasks.registering(Exec::class) {
+        inputs.files(
+            fileTree(workflowToolkit) {
+                include(
+                    "lib/**/*.ts",
+                    "kits/**/*.ts",
+                    "host/**/*.ts",
+                    "child.ts",
+                    "tsconfig.build.json",
+                )
+            }
+        )
+        inputs.files(rootProject.file("../package.json"), rootProject.file("../pnpm-lock.yaml"))
+        outputs.dir(workflowTypes)
+        commandLine(
+            "node",
+            rootProject.file("../node_modules/typescript/bin/tsc").absolutePath,
+            "--project",
+            workflowToolkit.resolve("tsconfig.build.json").absolutePath,
+            "--declaration",
+            "--emitDeclarationOnly",
+            "--outDir",
+            workflowTypes.get().asFile.absolutePath,
+        )
+    }
+
 // agent/work/ holds the toolkit link for editors and tests; the practice runtime creates the real
 // one.
 tasks.processResources {
-    dependsOn(compileAgentRuntime)
+    dependsOn(compileAgentRuntime, compileWorkflowTypes)
+    from(workflowTypes) {
+        include("lib/**/*.d.ts", "kits/**/*.d.ts")
+        into("workflows/types")
+    }
     from(agentJavaScript) {
         include("*.js")
         into("agent")
@@ -1110,7 +1143,8 @@ for ((taskName, command) in
                 // verifies it.
                 // The mentor's partial uniques (uk_mentor_*) are native too; their integration
                 // tests insert the duplicate that each one refuses.
-                // review_history keeps from when a review is context. It has no entity.
+                // review_history records when a review became context. review_person records who
+                // holds a role in it. Neither table has an entity.
                 // workspace_source_provider is the view that Connections offers to the SQL of
                 // other modules.
                 // repository_proof is the view of Work that says which proofs of repository access
@@ -1119,7 +1153,7 @@ for ((taskName, command) in
                 // person_view, account_view, identity_provider_view and standing_link_view are the
                 // views that Accounts offers to the SQL of other modules.
                 // Delivery uses thread_actor_receipt for export and erasure.
-                "--exclude-objects=view:workspace_source_provider,view:repository_proof,view:workspace_standing,view:member_view,view:person_view,view:account_view,view:identity_provider_view,view:standing_link_view,view:thread_actor_receipt,table:shedlock,table:restore_barrier,table:review_history,table:account_public_activity_hidden_by_default,table:event_publication,table:support_share,table:card_command,table:auth_rate_limit_bucket,table:auth_event_default,table:auth_event_p\\d+,foreignkey:sfk_.*,index:idx_activity_event_workspace_covering,index:uq_issued_jwt_live_successor,index:uk_mentor_request_review,index:uk_mentor_attempt_team_version",
+                "--exclude-objects=view:workspace_source_provider,view:repository_proof,view:workspace_standing,view:member_view,view:person_view,view:account_view,view:identity_provider_view,view:standing_link_view,view:thread_actor_receipt,table:shedlock,table:restore_barrier,table:review_history,table:review_person,table:account_public_activity_hidden_by_default,table:event_publication,table:support_share,table:card_command,table:auth_rate_limit_bucket,table:auth_event_default,table:auth_event_p\\d+,foreignkey:sfk_.*,index:idx_activity_event_workspace_covering,index:uq_issued_jwt_live_successor,index:uk_mentor_request_review,index:uk_mentor_attempt_team_version",
             )
         }
     }
