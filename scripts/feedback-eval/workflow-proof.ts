@@ -60,19 +60,19 @@ const allow = async () => undefined;
 
 type SyntheticOptions = Parameters<typeof writeSyntheticFeedback>[1];
 
-async function samplePage(
+async function sampleReader(
 	name: string,
 	readers: readonly Reader[],
-	page: Reader,
+	target: Reader,
 	options: SyntheticOptions,
 	count: number,
 ) {
 	const attempts = [];
 	for (let sample = 1; sample <= count; sample += 1) {
 		const result = await writeSyntheticFeedback(readers, { ...options, calls: 1 }, allow);
-		const reader = result.readers.find(({ id }) => id === page.id);
+		const reader = result.readers.find(({ id }) => id === target.id);
 		if (reader === undefined) {
-			throw new Error(`The sample did not return ${page.id}.`);
+			throw new Error(`The sample did not return ${target.id}.`);
 		}
 		const { answer } = reader;
 		attempts.push({
@@ -86,14 +86,14 @@ async function samplePage(
 	return {
 		case: name,
 		cards: attempts.reduce((total, attempt) => total + attempt.cards, 0),
-		withCards: attempts.filter(({ status }) => status === "WRITTEN").length,
+		written: attempts.filter(({ status }) => status === "WRITTEN").length,
 		nothingToSay: attempts.filter(({ status }) => status === "NOTHING_TO_SAY").length,
 		failed: attempts.filter(({ status }) => status === "FAILED").length,
 		attempts,
 	};
 }
 
-export async function feedbackProof(options: ReturnType<typeof connection>, samples = 0) {
+export async function feedbackProof(options: ReturnType<typeof connection>, sampleCount = 0) {
 	const traced = { ...options, recordInputs: true };
 	const work: Reader = {
 		id: "work",
@@ -264,7 +264,6 @@ export async function feedbackProof(options: ReturnType<typeof connection>, samp
 			),
 		],
 	};
-	const nothingOnPage = { ...differentProblems, id: "nothing-page", earlier: [] };
 	const welcome = finding(
 		"retry-notification",
 		retry,
@@ -314,7 +313,7 @@ export async function feedbackProof(options: ReturnType<typeof connection>, samp
 		},
 		{
 			case: "nothing-to-say",
-			...(await writeSyntheticFeedback([nothingOnWork, nothingOnPage], traced, allow)),
+			...(await writeSyntheticFeedback([nothingOnWork], traced, allow)),
 		},
 		{
 			case: "failed-call",
@@ -342,8 +341,8 @@ export async function feedbackProof(options: ReturnType<typeof connection>, samp
 	const workText = JSON.stringify(byReader[0]?.answer ?? null);
 	const firstText = JSON.stringify(byReader[1]?.answer ?? null);
 	const secondText = JSON.stringify(byReader[2]?.answer ?? null);
-	let pageSamples;
-	if (samples > 0) {
+	let samples;
+	if (sampleCount > 0) {
 		const workAnswer = rows.find((row) => row.case === "work-and-page-with-a-place")?.readers[0]
 			?.answer;
 		const replayWork =
@@ -351,23 +350,23 @@ export async function feedbackProof(options: ReturnType<typeof connection>, samp
 				? undefined
 				: { reader: placedWork.id, answer: workAnswer };
 		const positiveReaders = replayWork === undefined ? [placedPage] : [placedWork, placedPage];
-		pageSamples = {
+		samples = {
 			workAnswer: workAnswer ?? null,
 			cases: [
-				await samplePage(
+				await sampleReader(
 					"different-problems-in-one-practice",
 					[differentProblems],
 					differentProblems,
 					traced,
-					samples,
+					sampleCount,
 				),
-				await samplePage("nothing-to-say", [nothingOnPage], nothingOnPage, traced, samples),
-				await samplePage(
+				await sampleReader("nothing-to-say", [nothingOnWork], nothingOnWork, traced, sampleCount),
+				await sampleReader(
 					"work-and-page-with-a-place",
 					positiveReaders,
 					placedPage,
 					{ ...traced, replayWork },
-					samples,
+					sampleCount,
 				),
 			],
 		};
@@ -384,6 +383,6 @@ export async function feedbackProof(options: ReturnType<typeof connection>, samp
 			firstPageHasMarigold: /\bmarigold\b/iu.test(firstText),
 			secondPageHasViolet: /\bviolet\b/iu.test(secondText),
 		},
-		pageSamples,
+		samples,
 	};
 }

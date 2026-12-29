@@ -18,7 +18,7 @@ Never invent a location or use a citation index in the prose.
 Make each point clear on its own. Leave out general lessons, routine praise and repeated conclusions.
 Vary the first words of each point. Use plain paragraphs or a short list.
 Omit headings and field labels from the prose.
-Do not ask for a reply or promise a follow-up.
+Do not offer help, ask for a reply or promise a follow-up.
 
 ## What the evidence supports
 

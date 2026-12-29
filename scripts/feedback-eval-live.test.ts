@@ -58,6 +58,7 @@ void test("the live adapter sends reader-specific input and keeps the served mod
 				],
 			};
 		} else if (body.includes("repeated-missing-outcome")) {
+			assert.match(body, /said.*Record whether retries succeeded or ran out/u);
 			answer = { nothing: true };
 		} else if (body.includes("retry-reminder")) {
 			assert.match(body, /finishWelcomeRetry.*finishReminder/u);
@@ -103,7 +104,7 @@ void test("the live adapter sends reader-specific input and keeps the served mod
 		10,
 	);
 
-	assert.equal(requests.length, 41);
+	assert.equal(requests.length, 40);
 	assert.equal(requests.filter((body) => body.includes("retry-reminder")).length, 11);
 	assert.equal(
 		requests.filter(
@@ -117,7 +118,7 @@ void test("the live adapter sends reader-specific input and keeps the served mod
 			["WRITTEN"],
 			["WRITTEN", "WRITTEN", "WRITTEN"],
 			["WRITTEN"],
-			["NOTHING_TO_SAY", "NOTHING_TO_SAY"],
+			["NOTHING_TO_SAY"],
 			["FAILED"],
 			["WRITTEN", "WRITTEN"],
 			["FAILED"],
@@ -131,20 +132,27 @@ void test("the live adapter sends reader-specific input and keeps the served mod
 	}
 	assert.equal(result.cases.at(-1)?.providerFailed, true);
 	assert.ok(Object.values(result.privacy).every(Boolean));
-	const samples = result.pageSamples?.cases;
+	const samples = result.samples?.cases;
 	assert.ok(samples);
-	for (const { attempts } of samples) {
-		for (const { results, earlier, input } of attempts) {
+	for (const { case: name, attempts } of samples) {
+		for (const { place, results, earlier, said, input } of attempts) {
 			assert.ok(input);
 			assert.ok(input.prompt.includes(`"results":${JSON.stringify(results)}`));
-			assert.ok(input.prompt.includes(`"earlier":${JSON.stringify(earlier)}`));
+			if (name === "nothing-to-say") {
+				assert.equal(place, "WORK");
+				assert.equal(said?.length, 1);
+				assert.ok(input.prompt.includes(`"said":${JSON.stringify(said)}`));
+			} else {
+				assert.equal(place, "PAGE");
+				assert.ok(input.prompt.includes(`"earlier":${JSON.stringify(earlier)}`));
+			}
 		}
 	}
 	assert.deepEqual(
-		samples.map(({ case: name, cards, withCards, nothingToSay, failed, attempts }) => ({
+		samples.map(({ case: name, cards, written, nothingToSay, failed, attempts }) => ({
 			name,
 			cards,
-			withCards,
+			written,
 			nothingToSay,
 			failed,
 			replies: attempts.filter(({ modelCalls }) => modelCalls?.[0]?.output !== undefined).length,
@@ -153,16 +161,16 @@ void test("the live adapter sends reader-specific input and keeps the served mod
 			{
 				name: "different-problems-in-one-practice",
 				cards: 10,
-				withCards: 10,
+				written: 10,
 				nothingToSay: 0,
 				failed: 0,
 				replies: 10,
 			},
-			{ name: "nothing-to-say", cards: 0, withCards: 0, nothingToSay: 10, failed: 0, replies: 10 },
+			{ name: "nothing-to-say", cards: 0, written: 0, nothingToSay: 10, failed: 0, replies: 10 },
 			{
 				name: "work-and-page-with-a-place",
 				cards: 10,
-				withCards: 10,
+				written: 10,
 				nothingToSay: 0,
 				failed: 0,
 				replies: 10,

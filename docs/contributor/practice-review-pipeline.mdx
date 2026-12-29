@@ -1054,6 +1054,9 @@ A review with feedback off or with no reader ends in the sandbox that measured i
 A reader names one person and one place: on the work or on the practice page.
 The server selects the eligible results and earlier feedback for that person and place.
 It includes only public results and public history for a reader on the work.
+For the practice page, each result needs an earlier result for the same person and practice on other work.
+The person must still have permission to read that earlier result.
+If no result qualifies, the server omits the practice page reader.
 
 `feedback.ts` gets each reader's ID, person and place.
 The host adds that reader's results and earlier feedback to its model prompt.
