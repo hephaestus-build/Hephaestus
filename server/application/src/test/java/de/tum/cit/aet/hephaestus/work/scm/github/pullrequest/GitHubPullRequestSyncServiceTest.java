@@ -312,10 +312,29 @@ class GitHubPullRequestSyncServiceTest extends BaseUnitTest {
                 when(content.read(any(), eq("GetPullRequestClosingIssues"), any(), any()))
                         .thenReturn(new GitHubContent.Data(TAIL, List.of(gap)));
 
+            when(repositoryRepository.findById(REPO_ID)).thenReturn(Optional.of(createRepository()));
+            when(pullRequestProcessor.process(any(), any())).thenReturn(createPullRequest());
+
+            assertThat(service.refreshPullRequest(SCOPE_ID, createRepository(), PR_NUMBER, EventSteps.untracked()))
+                    .isTrue();
+            verify(content, times(embedded ? 1 : 2)).read(any(), any(), any(), any());
+            var dto = ArgumentCaptor.forClass(GitHubPullRequestDTO.class);
+            verify(pullRequestProcessor).process(dto.capture(), any(ProcessingContext.class));
+            assertThat(dto.getValue().closingIssueNumbers()).isNull();
+        }
+
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        void shouldStopTheRefreshWhenTheClosingListHasAnErrorOrNoEndFlag(boolean fieldError) {
+            var gap = new GitHubContent.Gap(
+                    "repository.pullRequest.closingIssuesReferences", GitHubContent.Failure.FORBIDDEN);
+            var data = fieldError ? PULL : PULL.replace("\"hasNextPage\":true,", "");
+            when(content.read(any(), eq("GetPullRequestByNumber"), any(), any()))
+                    .thenReturn(new GitHubContent.Data(data, fieldError ? List.of(gap) : List.of()));
+
             assertThat(service.refreshPullRequest(SCOPE_ID, createRepository(), PR_NUMBER, EventSteps.untracked()))
                     .isFalse();
-            verify(content, times(embedded ? 1 : 2)).read(any(), any(), any(), any());
-            verify(transactionTemplate, never()).execute(any());
+            verify(content).read(any(), any(), any(), any());
             verify(pullRequestProcessor, never()).process(any(), any());
         }
 

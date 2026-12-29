@@ -11,6 +11,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -389,12 +390,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         for (int attempt = 0; attempt < 3; attempt++) {
             gitHub.enqueue(new MockResponse.Builder().code(503).build());
         }
-        var provider = GitHubCallsFixture.content(
-                context.getBean(GitHubGraphQlConfig.class),
-                applicationClient().forScope(workspaceId, Duration.ofSeconds(10)));
-        when(content.read(any(), eq("GetPullRequestClosingIssues"), any(), any()))
-                .thenAnswer(call -> provider.read(
-                        call.getArgument(0), call.getArgument(1), call.getArgument(2), call.getArgument(3)));
+        readClosingPagesOverHttp();
 
         var result =
                 sync.syncForRepository(workspaceId, repositoryId, null, null).result();
@@ -409,6 +405,57 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         assertThat(metrics.counter("github.sync.errors.total", "category", "unknown")
                         .count())
                 .isZero();
+    }
+
+    @Test
+    void shouldLeaveQueuedCommentsUnreadWhenTheNextPullPageHitsALimitOnClosingLinks() {
+        var first = pullRequestWithAConversationPage();
+        first.setUpdatedAt(OffsetDateTime.now(ZoneOffset.UTC));
+        first.getReviewThreads().setNodes(List.of());
+        first.getReviewThreads().setTotalCount(0);
+        first.getReviewThreads().setPageInfo(page(false, null));
+        var second = pullRequestWithClosingReferences();
+        second.setId("PR_second");
+        second.setNumber(NUMBER + 1);
+        second.setFullDatabaseId(BigInteger.valueOf(base + 1));
+        var pulls = mock(RequestSpec.class);
+        when(client.documentName("GetRepositoryPullRequests")).thenReturn(pulls);
+        when(pulls.variable(anyString(), any())).thenReturn(pulls);
+        var one = pullPage(first, true);
+        var two = pullPage(second, false);
+        when(pulls.execute()).thenReturn(Mono.just(one)).thenReturn(Mono.just(two));
+        gitHub.enqueue(new MockResponse.Builder()
+                .code(429)
+                .addHeader("Retry-After", "180")
+                .build());
+        readClosingPagesOverHttp();
+
+        var result =
+                sync.syncForRepository(workspaceId, repositoryId, null, null).result();
+
+        assertThat(result).isEqualTo(SyncResult.abortedRateLimit(1));
+        verify(pulls, times(2)).execute();
+        verify(content, never()).read(any(), eq("GetPullRequestComments"), any(), any());
+        assertThat(gitHub.getRequestCount()).isOne();
+        assertThat(metrics.counter("github.limits.received").count()).isOne();
+        assertThat(metrics.counter("github.sync.errors.total", "category", "unknown")
+                        .count())
+                .isZero();
+        var id = pullRequests
+                .findByRepositoryIdAndNumber(repositoryId, NUMBER)
+                .orElseThrow()
+                .getId();
+        assertThat(jdbc.queryForObject("SELECT discussion_read_whole FROM issue WHERE id = ?", Boolean.class, id))
+                .isFalse();
+    }
+
+    private void readClosingPagesOverHttp() {
+        var provider = GitHubCallsFixture.content(
+                context.getBean(GitHubGraphQlConfig.class),
+                applicationClient().forScope(workspaceId, Duration.ofSeconds(10)));
+        when(content.read(any(), eq("GetPullRequestClosingIssues"), any(), any()))
+                .thenAnswer(call -> provider.read(
+                        call.getArgument(0), call.getArgument(1), call.getArgument(2), call.getArgument(3)));
     }
 
     @Test
@@ -746,11 +793,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         ExchangeFilterFunction http = (request, next) ->
                 next.exchange(ClientRequest.from(request).url(address).build());
         return new GitHubGraphQlClientProvider(GitHubCallsFixture.over(
-                http,
-                "synthetic-token",
-                context.getBean(GitHubGraphQlConfig.class),
-                new SimpleMeterRegistry(),
-                Clock.systemUTC()));
+                http, "synthetic-token", context.getBean(GitHubGraphQlConfig.class), metrics, Clock.systemUTC()));
     }
 
     @ParameterizedTest
@@ -1185,16 +1228,20 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
     }
 
     private RequestSpec stubPage(String document, GHPullRequest pullRequest) {
-        var connection = new GHPullRequestConnection();
-        connection.setNodes(List.of(pullRequest));
-        connection.setTotalCount(1);
-        connection.setPageInfo(page(false, null));
         var spec = mock(RequestSpec.class);
         when(client.documentName(document)).thenReturn(spec);
         when(spec.variable(anyString(), any())).thenReturn(spec);
-        var response = valid("repository.pullRequests", GHPullRequestConnection.class, connection);
+        var response = pullPage(pullRequest, false);
         when(spec.execute()).thenReturn(Mono.just(response));
         return spec;
+    }
+
+    private static ClientGraphQlResponse pullPage(GHPullRequest pullRequest, boolean more) {
+        var connection = new GHPullRequestConnection();
+        connection.setNodes(List.of(pullRequest));
+        connection.setTotalCount(more ? 2 : 1);
+        connection.setPageInfo(page(more, more ? "next" : null));
+        return valid("repository.pullRequests", GHPullRequestConnection.class, connection);
     }
 
     /** The connection of the workspace, which a review pins and compares before it reads the repository. */

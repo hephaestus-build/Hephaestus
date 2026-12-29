@@ -75,6 +75,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -491,8 +492,9 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void shouldKeepClosingLinksAndStoreThePullWhenAReferenceIsNull(boolean embedded) throws Exception {
+    @CsvSource({"true,false", "false,false", "true,true", "false,true"})
+    void shouldKeepClosingLinksAndStoreThePullWhenAReferenceIsNull(boolean embedded, boolean forbidden)
+            throws Exception {
         receive(Partial.REVIEW, merged(VERSION));
         saveIssue(3);
         var pull = readFromGitHub();
@@ -515,12 +517,16 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
         }
         pull.setClosingIssuesReferences(references);
         var request = mock(GitHubContent.class);
-        when(request.read(any(), eq("GetPullRequestByNumber"), any(), any())).thenReturn(answer(pull));
+        var path = (embedded ? "repository.pullRequest" : "node") + ".closingIssuesReferences.nodes[0]";
+        var gap = new GitHubContent.Gap(path, GitHubContent.Failure.FORBIDDEN);
+        when(request.read(any(), eq("GetPullRequestByNumber"), any(), any()))
+                .thenReturn(
+                        new GitHubContent.Data(answer(pull).text(), embedded && forbidden ? List.of(gap) : List.of()));
         if (!embedded)
             when(request.read(any(), eq("GetPullRequestClosingIssues"), any(), any()))
                     .thenReturn(new GitHubContent.Data("""
                         {"node":{"closingIssuesReferences":{"nodes":[null],"pageInfo":{"hasNextPage":false}}}}
-                        """, List.of()));
+                        """, forbidden ? List.of(gap) : List.of()));
 
         assertThat(syncServiceReading(request)
                         .refreshPullRequest(workspace.getId(), repository, 1, EventSteps.untracked()))

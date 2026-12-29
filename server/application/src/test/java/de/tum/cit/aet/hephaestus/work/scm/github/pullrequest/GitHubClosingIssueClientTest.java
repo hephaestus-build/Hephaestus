@@ -73,7 +73,7 @@ class GitHubClosingIssueClientTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldRefuseAPartialClosingPageWithoutRetryingTheChildError() {
+    void shouldKeepLinksWithoutRetryingAnUnreadableClosingEntry() {
         var pull = pullRequest();
         var page = references(51, 51, false, "end");
         var gap =
@@ -87,14 +87,10 @@ class GitHubClosingIssueClientTest extends BaseUnitTest {
                 coordinator);
         var client = new GitHubClosingIssueClient(reads);
 
-        assertThatThrownBy(() -> client.completeReferences(
-                        () -> GitHubRepositoryPagesFixture.grant(42L), GitHubContent.Waiter.SYNC, pull))
-                .isInstanceOf(IllegalStateException.class);
+        client.completeReferences(() -> GitHubRepositoryPagesFixture.grant(42L), GitHubContent.Waiter.SYNC, pull);
         verify(content).read(any(), eq("GetPullRequestClosingIssues"), any(), any());
         verifyNoInteractions(coordinator);
-        assertThat(pull.getClosingIssuesReferences().getNodes()).hasSize(50);
-        assertThat(pull.getClosingIssuesReferences().getPageInfo().getHasNextPage())
-                .isTrue();
+        assertThat(pull.getClosingIssuesReferences()).isNull();
     }
 
     @Test

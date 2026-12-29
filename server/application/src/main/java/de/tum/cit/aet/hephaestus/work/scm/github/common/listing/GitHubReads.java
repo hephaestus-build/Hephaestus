@@ -67,7 +67,7 @@ public class GitHubReads {
         return new SourceGrant(grant.connection().workspaceId(), ConnectionFencingToken.from(grant));
     }
 
-    public record Read<T>(@Nullable T value, @Nullable ClassificationResult failure) {}
+    public record Read<T>(@Nullable T value, @Nullable ClassificationResult failure, boolean missingItem) {}
 
     public <T> Read<T> read(
             Grant grant,
@@ -80,27 +80,29 @@ public class GitHubReads {
         var answer = content.read(grant, document, args, waiter);
         long workspace = grant.connection().workspaceId();
         if (answer instanceof GitHubContent.Failed failed)
-            return new Read<>(null, classify(workspace, failed.reason()));
+            return new Read<>(null, classify(workspace, failed.reason()), false);
         var data = (GitHubContent.Data) answer;
         // Like Spring's toEntity, keep a non-null parent when only a child could not be read.
         for (var gap : data.unanswered()) {
             if (field.equals(gap.path()) || field.startsWith(gap.path() + "."))
-                return new Read<>(null, classify(workspace, gap.reason()));
+                return new Read<>(null, classify(workspace, gap.reason()), false);
         }
         var root = model.mapper().readTree(data.text());
-        // A list that replaces stored links needs a complete answer, including its children.
+        // An unreadable entry leaves the parent usable but cannot authorize replacement of its links.
+        boolean missingItem = false;
         for (String list : completeLists) {
             for (var gap : data.unanswered()) {
-                if (gap.path().equals(list) || gap.path().startsWith(list + "."))
-                    return new Read<>(null, classify(workspace, gap.reason()));
+                if (gap.path().startsWith(list + ".nodes[")) missingItem = true;
+                else if (gap.path().equals(list) || gap.path().startsWith(list + "."))
+                    return new Read<>(null, classify(workspace, gap.reason()), false);
             }
             var connection = root.at("/" + list.replace('.', '/'));
             if (connection.isObject() && !connection.at("/pageInfo/hasNextPage").isBoolean())
-                return new Read<>(null, classify(workspace, GitHubContent.Failure.INVALID));
+                return new Read<>(null, classify(workspace, GitHubContent.Failure.INVALID), false);
         }
         var node = root.at("/" + field.replace('.', '/'));
         T value = node.isMissingNode() || node.isNull() ? null : model.mapper().treeToValue(node, type);
-        return new Read<>(value, null);
+        return new Read<>(value, null, missingItem);
     }
 
     public enum Coverage {
@@ -202,7 +204,15 @@ public class GitHubReads {
                     }
                     break;
                 }
-                if (strict && !data.unanswered().isEmpty()) break;
+                var info = list.path("pageInfo");
+                var more = info.path("hasNextPage");
+                if (strict && !more.isBoolean()) break;
+                if (strict && !data.unanswered().isEmpty()) {
+                    missingItem = repositoryNativeId == null
+                            && data.unanswered().stream()
+                                    .allMatch(gap -> gap.path().startsWith(field + ".nodes["));
+                    break;
+                }
                 if (repositoryNativeId != null) {
                     var id = root.at("/repository/databaseId");
                     if (!id.isIntegralNumber() || !id.canConvertToLong() || id.longValue() != repositoryNativeId) break;
@@ -231,9 +241,6 @@ public class GitHubReads {
                     break;
                 }
                 nodes.addAll(decoded);
-                var info = list.path("pageInfo");
-                var more = info.path("hasNextPage");
-                if (strict && !more.isBoolean()) break;
                 if (!more.isBoolean() || !more.booleanValue() || (!strict && items.isEmpty())) {
                     complete = true;
                     break;

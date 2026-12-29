@@ -403,6 +403,7 @@ public class GitHubPullRequestSyncService {
                     abortReason = stop.failure.category() == Category.RATE_LIMITED
                             ? SyncResult.Status.ABORTED_RATE_LIMIT
                             : SyncResult.Status.ABORTED_ERROR;
+                    discussionReads.stop(abortReason);
                     break;
                 }
                 ClassificationResult classification = e instanceof GitHubClosingIssueClient.UnreadableReferences missing
@@ -672,6 +673,7 @@ public class GitHubPullRequestSyncService {
                 return false;
             }
             var graphQlPullRequest = result.value();
+            if (graphQlPullRequest != null && result.missingItem()) graphQlPullRequest.setClosingIssuesReferences(null);
             closingIssueClient.completeReferences(() -> grant, waiter, graphQlPullRequest);
             GitHubPullRequestDTO dto = GitHubPullRequestDTO.fromPullRequest(graphQlPullRequest);
             if (dto == null) {
