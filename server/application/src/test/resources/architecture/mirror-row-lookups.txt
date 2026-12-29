@@ -106,7 +106,7 @@ work.scm.domain.item.ScmItemService#captureTree -> RepositoryRepository#findById
 work.scm.domain.item.ScmItemService#currentVersion -> RepositoryRepository#findById | HELD the source id comes from an item of the workspace
 work.scm.domain.item.ScmItemService#file -> RepositoryRepository#findById | HELD the source id comes from an item of the workspace
 work.scm.domain.item.ScmItemService#repository -> RepositoryRepository#findById | HELD the source id comes from an item of the workspace
-work.scm.domain.item.ScmItemSourceAccess#permitsItem -> PullRequestReviewRepository#findById | CHECKED the access authorizes the workspace for the repository of the item's source
+work.scm.domain.item.ScmItemSourceAccess#review -> PullRequestReviewRepository#findById | CHECKED the access authorizes the workspace for the repository of the item's source
 work.scm.domain.item.ScmItemSourceAccess$Direct#repository -> RepositoryRepository#findById | CHECKED the access authorizes the workspace for the repository of the item's source
 work.scm.domain.item.ScmItemSourceAccess$Read#<init> -> RepositoryRepository#findAllById | CHECKED the access authorizes the workspace for the repository of the item's source
 work.scm.domain.item.ScmItemSourceAccess$Read#repository -> CrudRepository#findById | CHECKED the access authorizes the workspace for the repository of the item's source
@@ -156,7 +156,7 @@ work.scm.workspace.UnusedRepositories#deleteIfUnused -> RepositoryRepository#fin
 work.scm.workspace.UnusedRepositories#deleteIfUnused -> RepositoryRepository#isIndexedByAnyWorkspace | HELD the caller names a repository that its workspace monitored or kept indexed; a row that another workspace uses stays
 work.scm.workspace.UnusedRepositories#lockForRemoval -> RepositoryRepository#acquireRemovalLock | HELD the caller names a repository that its workspace monitored or kept indexed, or that a provider event names; it takes only a lock
 work.scm.workspace.WorkspaceMirrorSources#usedThrough -> RepositoryRepository#findIdsByProvider | HELD the monitors of the workspace name the native ids
-work.scm.workspace.adapter.RepositoryReadAccessAdapter#collaboratingAll -> RepositoryCollaboratorRepository#findReadByAll | HELD the repositories come from the monitors of the workspace
+work.scm.workspace.adapter.RepositoryReadAccessAdapter#confirm -> RepositoryCollaboratorRepository#findReadByAll | HELD the repositories come from the monitors of the workspace
 work.scm.workspace.adapter.RepositoryRemovalRecoveryAdapter#removeStoppedProjectAgain -> RepositoryRepository#findById | NO_REQUEST the recovery after a restore replays a removal that the privacy journal recorded
 work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter#desiredRoles -> TeamMembershipRepository#findDistinctUserIdsOfTeams | NO_REQUEST a membership sync names the organization; the adapter matches it to the workspace that is bound to it
 work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter#grantedUsers -> OrganizationMembershipRepository#findByOrganizationId | NO_REQUEST a membership sync names the organization; the adapter matches it to the workspace that is bound to it

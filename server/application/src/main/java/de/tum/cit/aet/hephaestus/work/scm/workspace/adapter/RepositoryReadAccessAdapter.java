@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.workspace.adapter;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaborator.Permission;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaboratorRepository;
@@ -93,7 +94,8 @@ class RepositoryReadAccessAdapter implements RepositoryReadAccess {
         for (var repository : monitored) {
             switch (ItemReadRule.proof(repository.monitor())) {
                 case PUBLIC -> {
-                    if (ItemReadRule.decide(new ItemReadRule.PublicRead(repository.monitor()))
+                    if (ScmItemSourceAccess.READS
+                            .decide(new ItemReadRule.PublicRead(repository.monitor()))
                             .allowed()) confirmed.add(repository.id());
                 }
                 case LISTED_READERS, STORED_COLLABORATORS -> named.add(repository);
@@ -138,7 +140,7 @@ class RepositoryReadAccessAdapter implements RepositoryReadAccess {
         };
         for (var row : onProvider) {
             var facts = new ItemReadRule.NamedRead(row.monitor(), reader.links(), proof, found.contains(row.id()));
-            if (ItemReadRule.decide(facts).allowed()) confirmed.add(row.id());
+            if (ScmItemSourceAccess.READS.decide(facts).allowed()) confirmed.add(row.id());
         }
     }
 

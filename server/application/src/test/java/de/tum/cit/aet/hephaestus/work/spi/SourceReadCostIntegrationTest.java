@@ -8,9 +8,12 @@ import de.tum.cit.aet.hephaestus.mentor.slack.item.ThreadItemSource;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
+import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.outline.documentation.OutlineDocumentPermission;
 import de.tum.cit.aet.hephaestus.work.outline.item.DocumentItemSource;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.util.ArrayList;
 import java.util.List;
@@ -48,11 +51,18 @@ class SourceReadCostIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldHaveAReadRuleForEachRegisteredKind() {
-        for (var reader : readers()) {
-            for (var kind : reader.kinds()) {
-                assertThat(ItemReadRule.Kind.of(kind)).as(kind.value()).isPresent();
-            }
-        }
+        var registered =
+                readers().stream().flatMap(reader -> reader.kinds().stream()).distinct();
+        assertThat(registered)
+                .containsExactlyInAnyOrder(
+                        ScmItemEvents.REPOSITORY,
+                        ScmItemEvents.FILE,
+                        ScmItemEvents.ISSUE,
+                        ScmItemEvents.PULL_REQUEST,
+                        ScmItemEvents.PULL_REQUEST_REVIEW,
+                        DocumentEvents.DOCUMENT,
+                        ThreadEvents.THREAD,
+                        new ItemKind(ItemKind.CAPTURED_BOARD));
     }
 
     @Test
@@ -61,7 +71,7 @@ class SourceReadCostIntegrationTest extends BaseIntegrationTest {
         long id = Objects.requireNonNull(workspace.getId());
         for (var reader : readers()) {
             for (var kind : reader.kinds()) {
-                var item = kind.value().equals("scm.file")
+                var item = kind.equals(ScmItemEvents.FILE)
                         ? new ItemRef(id, 1, kind, null, 2L, "a.txt")
                         : new ItemRef(id, 1, kind, 3L, null, null);
                 var read = reads.measure(() -> reader.permits(item, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW));

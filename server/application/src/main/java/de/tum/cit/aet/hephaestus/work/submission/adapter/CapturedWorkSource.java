@@ -43,6 +43,9 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class CapturedWorkSource implements ItemSource, ItemSourceAccess {
+    private static final ItemReadRule READS =
+            new ItemReadRule(Map.of(CapturedBoardDescriptor.BOARD, ItemReadRule.Kind.BOARD));
+
     /** The captured version, as the server's projection of its elements. */
     public static final SourceKind ELEMENTS = new SourceKind("design.work.elements");
 
@@ -65,7 +68,7 @@ public class CapturedWorkSource implements ItemSource, ItemSourceAccess {
 
     @Override
     public Set<ItemKind> kinds() {
-        return Set.of(CapturedBoardDescriptor.BOARD);
+        return READS.kinds();
     }
 
     /**
@@ -74,20 +77,19 @@ public class CapturedWorkSource implements ItemSource, ItemSourceAccess {
      */
     @Override
     public boolean permits(ItemRef item, SourceUsePurpose purpose) {
-        var refusal = ItemReadRule.boardRefusal(item, purpose);
+        var refusal = READS.boardRefusal(item, purpose);
         if (refusal.isPresent()) return false;
         Long sourceId = item.sourceId();
         if (sourceId == null) return false;
         var standing = facts.ofWorks(item.workspaceId(), List.of(sourceId)).stream()
                 .map(CapturedVersionFacts.Fact::kind)
                 .collect(Collectors.toSet());
-        return ItemReadRule.decide(new ItemReadRule.Board(item, purpose, standing))
-                .allowed();
+        return READS.decide(new ItemReadRule.Board(item, purpose, standing)).allowed();
     }
 
     @Override
     public boolean supports(ItemRef item) {
-        return ItemReadRule.shape(item, ItemReadRule.Kind.BOARD).isEmpty();
+        return READS.shape(item, ItemReadRule.Kind.BOARD).isEmpty();
     }
 
     /** A fixed label: a title is content, and a label can be read by staff. */

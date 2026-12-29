@@ -13,8 +13,10 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.Messag
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.item.ThreadItemSource;
+import de.tum.cit.aet.hephaestus.mentor.slack.thread.SlackThreadProjector;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
+import de.tum.cit.aet.hephaestus.work.chat.item.ThreadProjection.ThreadReadability;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.outline.documentation.OutlineDocumentPermission;
 import de.tum.cit.aet.hephaestus.work.outline.item.DocumentItemSource;
@@ -34,8 +36,9 @@ class SourceReadConditionsTest extends BaseUnitTest {
     private final SlackThreadRepository threads = mock();
     private final SlackMessageRepository messages = mock();
     private final MessageTeams connections = mock();
+    private final SlackThreadProjector projector = mock();
     private final ThreadItemSource thread =
-            new ThreadItemSource(threads, messages, mock(), mock(), mock(), mock(), connections);
+            new ThreadItemSource(threads, messages, projector, mock(), mock(), mock(), connections);
 
     @Test
     void shouldReadNothingWhenTheKindOrSourceIsWrong() {
@@ -77,7 +80,16 @@ class SourceReadConditionsTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldStopBeforeCountingVisibleTurnsWhenNoLiveTurnRemains() {
+    void shouldProcessOnlyAReadableProjection() {
+        var item = connectedThread();
+        for (var result : ThreadReadability.values()) {
+            when(projector.threadReadability(7, "C1", "1.0")).thenReturn(result);
+            assertThat(thread.permits(item, PURPOSE)).as(result.name()).isEqualTo(result == ThreadReadability.READABLE);
+        }
+        verifyNoInteractions(messages);
+    }
+
+    private ItemRef connectedThread() {
         var item = new ItemRef(7, 1, ThreadEvents.THREAD, 2L, null, null);
         SlackThreadRepository.SettledCandidateRow candidate = mock();
         when(threads.findConsentedCandidateRow(7, 2)).thenReturn(Optional.of(candidate));
@@ -85,6 +97,12 @@ class SourceReadConditionsTest extends BaseUnitTest {
         when(candidate.getSlackTeamId()).thenReturn("T1");
         when(candidate.getSlackThreadTs()).thenReturn("1.0");
         when(connections.findUse(7)).thenReturn(new MessageUse(messageTeam("T1", null), false));
+        return item;
+    }
+
+    @Test
+    void shouldStopBeforeCountingVisibleTurnsWhenNoLiveTurnRemains() {
+        var item = connectedThread();
         assertThat(thread.permits(item, PURPOSE, HUMAN)).isFalse();
         verify(threads).findConsentedCandidateRow(7, 2);
         verify(connections).findUse(7);

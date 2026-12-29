@@ -2,13 +2,10 @@ package de.tum.cit.aet.hephaestus.work.spi;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
-import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
-import de.tum.cit.aet.hephaestus.work.chat.item.ThreadProjection.ThreadReadability;
-import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
@@ -18,7 +15,19 @@ import org.jspecify.annotations.Nullable;
  * refuse. Only {@link #decide} can allow a read, after it checks the complete facts again.
  */
 public final class ItemReadRule {
-    private ItemReadRule() {}
+    private final Map<ItemKind, Kind> kinds;
+
+    public ItemReadRule(Map<ItemKind, Kind> kinds) {
+        this.kinds = Map.copyOf(kinds);
+    }
+
+    public Set<ItemKind> kinds() {
+        return kinds.keySet();
+    }
+
+    public Optional<Kind> kindOf(ItemKind key) {
+        return Optional.ofNullable(kinds.get(key));
+    }
 
     public sealed interface Decision {
         default boolean allowed() {
@@ -47,25 +56,14 @@ public final class ItemReadRule {
 
     /** The external kind stays open. Each kind here needs a shape and a case for its facts. */
     public enum Kind {
-        REPOSITORY(ScmItemEvents.REPOSITORY),
-        FILE(ScmItemEvents.FILE),
-        ISSUE(ScmItemEvents.ISSUE),
-        PULL_REQUEST(ScmItemEvents.PULL_REQUEST),
-        REVIEW(ScmItemEvents.PULL_REQUEST_REVIEW),
-        DOCUMENT(DocumentEvents.DOCUMENT),
-        THREAD(ThreadEvents.THREAD),
-        BOARD(new ItemKind(ItemKind.CAPTURED_BOARD));
-
-        private final String key;
-
-        Kind(ItemKind key) {
-            this.key = key.value();
-        }
-
-        public static Optional<Kind> of(ItemKind key) {
-            for (Kind kind : values()) if (kind.key.equals(key.value())) return Optional.of(kind);
-            return Optional.empty();
-        }
+        REPOSITORY,
+        FILE,
+        ISSUE,
+        PULL_REQUEST,
+        REVIEW,
+        DOCUMENT,
+        THREAD,
+        BOARD
     }
 
     public sealed interface Facts {}
@@ -75,7 +73,7 @@ public final class ItemReadRule {
         UNAVAILABLE
     }
 
-    public static Decision decide(Facts facts) {
+    public Decision decide(Facts facts) {
         Optional<Refusal> refusal = switch (facts) {
             case Missing _ -> Optional.of(Refusal.UNAVAILABLE);
             case Repository repository -> repositoryRefusal(repository);
@@ -88,8 +86,7 @@ public final class ItemReadRule {
             case Review review -> reviewRefusal(review.row()).or(() -> writerRefusal(review.reviewers()));
             case Document document -> documentRefusal(document);
             case ProjectedThread thread ->
-                threadRefusal(thread.source())
-                        .or(() -> unless(thread.projection() == ThreadReadability.READABLE, Refusal.NO_VISIBLE_TURNS));
+                threadRefusal(thread.source()).or(() -> unless(thread.readable(), Refusal.NO_VISIBLE_TURNS));
             case ThreadStanding thread ->
                 threadRefusal(thread.source())
                         .or(() -> liveRefusal(thread.live()))
@@ -110,8 +107,8 @@ public final class ItemReadRule {
         return condition ? Optional.empty() : Optional.of(reason);
     }
 
-    public static Optional<Refusal> shape(ItemRef item, Kind expected) {
-        var kind = Kind.of(item.kind());
+    public Optional<Refusal> shape(ItemRef item, Kind expected) {
+        var kind = kindOf(item.kind());
         if (kind.isEmpty()) return Optional.of(Refusal.UNKNOWN_KIND);
         if (kind.get() != expected) return Optional.of(Refusal.WRONG_ITEM);
         return unless(
@@ -144,7 +141,7 @@ public final class ItemReadRule {
 
     public record Review(ReviewRow row, Writers reviewers) implements Facts {}
 
-    public static Optional<Refusal> sourceRefusal(Indexed source, Kind kind) {
+    public Optional<Refusal> sourceRefusal(Indexed source, Kind kind) {
         if (source.suppressed()) return Optional.of(Refusal.REMOVED);
         return shape(source.item(), kind);
     }
@@ -157,13 +154,13 @@ public final class ItemReadRule {
                 Refusal.WRONG_PARENT);
     }
 
-    private static Optional<Refusal> repositoryRefusal(Repository repository) {
+    private Optional<Refusal> repositoryRefusal(Repository repository) {
         return sourceRefusal(repository.source(), Kind.REPOSITORY)
                 .or(() -> unless(repository.authorized(), Refusal.NO_ACCESS));
     }
 
-    public static Optional<Refusal> workRefusal(WorkRow row) {
-        Kind kind = row.source().item().kind().equals(ScmItemEvents.ISSUE) ? Kind.ISSUE : Kind.PULL_REQUEST;
+    public Optional<Refusal> workRefusal(WorkRow row) {
+        Kind kind = kinds.get(row.source().item().kind()) == Kind.ISSUE ? Kind.ISSUE : Kind.PULL_REQUEST;
         return sourceRefusal(row.source(), kind)
                 .or(() -> parentRefusal(
                         row.source().item(), row.repository().source().item()))
@@ -176,7 +173,7 @@ public final class ItemReadRule {
                         Refusal.WRONG_PARENT));
     }
 
-    public static Optional<Refusal> reviewRefusal(ReviewRow row) {
+    public Optional<Refusal> reviewRefusal(ReviewRow row) {
         ItemRef parent = row.pullRequest().source().item();
         return sourceRefusal(row.source(), Kind.REVIEW)
                 .or(() -> parentRefusal(row.source().item(), parent))
@@ -292,7 +289,7 @@ public final class ItemReadRule {
     /** A consented candidate and the team of the active connection. */
     public record ThreadSource(ItemRef item, String connectedTeam, String threadTeam) {}
 
-    public record ProjectedThread(ThreadSource source, ThreadReadability projection) implements Facts {}
+    public record ProjectedThread(ThreadSource source, boolean readable) implements Facts {}
 
     public record ThreadStanding(ThreadSource source, long live, long visible) implements Facts {}
 
@@ -300,7 +297,7 @@ public final class ItemReadRule {
         return unless(!connectedTeam.isBlank(), Refusal.NO_ACCESS);
     }
 
-    public static Optional<Refusal> threadRefusal(ThreadSource source) {
+    public Optional<Refusal> threadRefusal(ThreadSource source) {
         return shape(source.item(), Kind.THREAD)
                 .or(() -> teamRefusal(source.connectedTeam()))
                 .or(() -> unless(source.connectedTeam().equals(source.threadTeam()), Refusal.NO_ACCESS));
@@ -316,7 +313,7 @@ public final class ItemReadRule {
         }
     }
 
-    public static Optional<Refusal> boardRefusal(ItemRef item, SourceUsePurpose purpose) {
+    public Optional<Refusal> boardRefusal(ItemRef item, SourceUsePurpose purpose) {
         return switch (purpose) {
             case AUTOMATED_PRACTICE_REVIEW, PRACTICE_FEEDBACK_DELIVERY -> shape(item, Kind.BOARD);
             case CONVERSATIONAL_MENTORING, OPERATOR_EVIDENCE_REVIEW -> Optional.of(Refusal.WRONG_USE);
@@ -334,13 +331,23 @@ public final class ItemReadRule {
             Instant now) {}
 
     public enum Proof {
+        /** The monitor confirmed that the repository is public, so everyone can read it. */
         PUBLIC,
+        /**
+         * For a private repository, the workspace lists all readers. This includes people who can read through an
+         * invited group even when the mirror does not store them.
+         */
         LISTED_READERS,
+        /**
+         * The last collaborator listing is recent. An internal repository has more readers than a listing can name,
+         * but each stored collaborator is one of them.
+         */
         STORED_COLLABORATORS,
+        /** Stored collaborators may be stale, so they prove nothing about who can read the repository. */
         NONE
     }
 
-    /** Select the query. A private listing also knows readers that the collaborator mirror does not store. */
+    /** Select the query that can prove who reads this repository. */
     public static Proof proof(Monitor monitor) {
         if (monitor.publicOnProvider() && monitor.confirmedPublic()) return Proof.PUBLIC;
         if (monitor.privateOnProvider()) return Proof.LISTED_READERS;

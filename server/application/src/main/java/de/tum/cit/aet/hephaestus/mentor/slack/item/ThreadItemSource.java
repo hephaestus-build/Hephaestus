@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.thread.SlackThreadProjector;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
+import de.tum.cit.aet.hephaestus.work.chat.item.ThreadProjection.ThreadReadability;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
@@ -50,6 +51,8 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
 public class ThreadItemSource implements ItemWriterSource, ItemSourceAccess {
+    private static final ItemReadRule READS = new ItemReadRule(Map.of(ThreadEvents.THREAD, ItemReadRule.Kind.THREAD));
+
     private final SlackThreadRepository threads;
     private final SlackMessageRepository messages;
     private final SlackThreadProjector projection;
@@ -77,7 +80,7 @@ public class ThreadItemSource implements ItemWriterSource, ItemSourceAccess {
 
     @Override
     public Set<ItemKind> kinds() {
-        return Set.of(ThreadEvents.THREAD);
+        return READS.kinds();
     }
 
     @Override
@@ -112,19 +115,20 @@ public class ThreadItemSource implements ItemWriterSource, ItemSourceAccess {
         String threadTs = thread.getSlackThreadTs();
         if (audience == SourceReadAudience.PROCESSING) {
             var projectionResult = projection.threadReadability(workspaceId, channelId, threadTs);
-            return ItemReadRule.decide(new ItemReadRule.ProjectedThread(source, projectionResult))
+            return READS.decide(
+                            new ItemReadRule.ProjectedThread(source, projectionResult == ThreadReadability.READABLE))
                     .allowed();
         }
         long live = messages.countLiveTurns(workspaceId, channelId, threadTs);
         if (ItemReadRule.liveRefusal(live).isPresent()) return false;
         long visible = messages.countVisibleTurns(workspaceId, source.threadTeam(), channelId, threadTs);
-        return ItemReadRule.decide(new ItemReadRule.ThreadStanding(source, live, visible))
+        return READS.decide(new ItemReadRule.ThreadStanding(source, live, visible))
                 .allowed();
     }
 
     @Override
     public boolean supports(ItemRef item) {
-        return ItemReadRule.shape(item, ItemReadRule.Kind.THREAD).isEmpty();
+        return READS.shape(item, ItemReadRule.Kind.THREAD).isEmpty();
     }
 
     @Override
@@ -300,8 +304,7 @@ public class ThreadItemSource implements ItemWriterSource, ItemSourceAccess {
                 .filter(team -> ItemReadRule.teamRefusal(team.teamId()).isEmpty())
                 .map(team -> new ConnectedTeam(
                         team, new ItemReadRule.ThreadSource(item, team.teamId(), thread.getSlackTeamId())))
-                .filter(connected ->
-                        ItemReadRule.threadRefusal(connected.source()).isEmpty());
+                .filter(connected -> READS.threadRefusal(connected.source()).isEmpty());
     }
 
     @Override

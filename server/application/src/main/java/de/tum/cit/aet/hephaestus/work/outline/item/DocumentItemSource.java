@@ -73,7 +73,7 @@ public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
 
     @Override
     public Set<ItemKind> kinds() {
-        return Set.of(DocumentEvents.DOCUMENT);
+        return OutlineDocumentPermission.READS.kinds();
     }
 
     @Override
@@ -100,7 +100,9 @@ public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
 
     @Override
     public boolean supports(ItemRef item) {
-        return ItemReadRule.shape(item, ItemReadRule.Kind.DOCUMENT).isEmpty();
+        return OutlineDocumentPermission.READS
+                .shape(item, ItemReadRule.Kind.DOCUMENT)
+                .isEmpty();
     }
 
     @Override

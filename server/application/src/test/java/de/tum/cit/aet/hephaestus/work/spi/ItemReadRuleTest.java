@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.spi;
 
-import static de.tum.cit.aet.hephaestus.work.spi.ItemReadRule.decide;
 import static de.tum.cit.aet.hephaestus.work.spi.SourceReadAudience.HUMAN_RECORDED_STANDING;
 import static de.tum.cit.aet.hephaestus.work.spi.SourceReadAudience.PROCESSING;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -8,7 +7,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
-import de.tum.cit.aet.hephaestus.work.chat.item.ThreadProjection.ThreadReadability;
+import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.spi.ItemReadRule.Board;
@@ -18,6 +17,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemReadRule.DocumentWriter;
 import de.tum.cit.aet.hephaestus.work.spi.ItemReadRule.Header;
 import de.tum.cit.aet.hephaestus.work.spi.ItemReadRule.Identity;
 import de.tum.cit.aet.hephaestus.work.spi.ItemReadRule.Indexed;
+import de.tum.cit.aet.hephaestus.work.spi.ItemReadRule.Kind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemReadRule.Monitor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemReadRule.NamedRead;
 import de.tum.cit.aet.hephaestus.work.spi.ItemReadRule.Profile;
@@ -37,6 +37,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemReadRule.Writer;
 import de.tum.cit.aet.hephaestus.work.spi.ItemReadRule.Writers;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Tag;
@@ -44,6 +45,24 @@ import org.junit.jupiter.api.Test;
 
 @Tag("unit")
 class ItemReadRuleTest {
+    private static final ItemReadRule RULE = new ItemReadRule(Map.of(
+            ScmItemEvents.REPOSITORY,
+            Kind.REPOSITORY,
+            ScmItemEvents.FILE,
+            Kind.FILE,
+            ScmItemEvents.ISSUE,
+            Kind.ISSUE,
+            ScmItemEvents.PULL_REQUEST,
+            Kind.PULL_REQUEST,
+            ScmItemEvents.PULL_REQUEST_REVIEW,
+            Kind.REVIEW,
+            DocumentEvents.DOCUMENT,
+            Kind.DOCUMENT,
+            ThreadEvents.THREAD,
+            Kind.THREAD,
+            new ItemKind(ItemKind.CAPTURED_BOARD),
+            Kind.BOARD));
+
     private static final Indexed ROOT = new Indexed(new ItemRef(1, 2, ScmItemEvents.REPOSITORY, 3L, null, null), false);
     private static final Repository REPOSITORY = new Repository(ROOT, true);
     private static final Indexed PULL = new Indexed(new ItemRef(1, 4, ScmItemEvents.PULL_REQUEST, 5L, 2L, null), false);
@@ -58,33 +77,41 @@ class ItemReadRuleTest {
     @Test
     void shouldRefuseUnknownKindsAndMissingFacts() {
         var unknown = new ItemRef(1, 2, new ItemKind("other.kind"), 3L, null, null);
-        assertThat(decide(new Repository(new Indexed(unknown, false), true))).isEqualTo(Refusal.UNKNOWN_KIND);
-        assertThat(decide(ItemReadRule.Missing.UNAVAILABLE)).isEqualTo(Refusal.UNAVAILABLE);
-        assertThat(decide(new Work(ROW, new Writers(PROCESSING, 1, List.of())))).isEqualTo(Refusal.UNAVAILABLE);
-        assertThat(decide(new Document(SOURCE, PROCESSING, 1, List.of()))).isEqualTo(Refusal.UNAVAILABLE);
+        assertThat(RULE.decide(new Repository(new Indexed(unknown, false), true)))
+                .isEqualTo(Refusal.UNKNOWN_KIND);
+        var unknownWork = new WorkRow(new Indexed(unknown, false), REPOSITORY, false, 3L);
+        assertThat(RULE.decide(new Work(unknownWork, NONE))).isEqualTo(Refusal.UNKNOWN_KIND);
+        var wrongWork = new WorkRow(REVIEW, REPOSITORY, false, 3L);
+        assertThat(RULE.decide(new Work(wrongWork, NONE))).isEqualTo(Refusal.WRONG_ITEM);
+        assertThat(RULE.decide(ItemReadRule.Missing.UNAVAILABLE)).isEqualTo(Refusal.UNAVAILABLE);
+        assertThat(RULE.decide(new Work(ROW, new Writers(PROCESSING, 1, List.of()))))
+                .isEqualTo(Refusal.UNAVAILABLE);
+        assertThat(RULE.decide(new Document(SOURCE, PROCESSING, 1, List.of()))).isEqualTo(Refusal.UNAVAILABLE);
         var partial = new DocumentWriter(Identity.UNLINKED, 1, List.of());
-        assertThat(decide(new Document(SOURCE, PROCESSING, 1, List.of(partial))))
+        assertThat(RULE.decide(new Document(SOURCE, PROCESSING, 1, List.of(partial))))
                 .isEqualTo(Refusal.UNAVAILABLE);
     }
 
     @Test
     void shouldRequireTheCurrentRepositoryForFilesAndWork() {
         var file = new ItemRef(1, 4, ScmItemEvents.FILE, null, 2L, "a.txt");
-        assertThat(decide(REPOSITORY).allowed()).isTrue();
-        assertThat(decide(new ItemReadRule.File(file, REPOSITORY)).allowed()).isTrue();
-        assertThat(decide(new ItemReadRule.File(file, new Repository(ROOT, false))))
+        assertThat(RULE.decide(REPOSITORY).allowed()).isTrue();
+        assertThat(RULE.decide(new ItemReadRule.File(file, REPOSITORY)).allowed())
+                .isTrue();
+        assertThat(RULE.decide(new ItemReadRule.File(file, new Repository(ROOT, false))))
                 .isEqualTo(Refusal.NO_ACCESS);
         var foreignFile = new ItemRef(9, 4, ScmItemEvents.FILE, null, 2L, "a.txt");
-        assertThat(decide(new ItemReadRule.File(foreignFile, REPOSITORY))).isEqualTo(Refusal.WRONG_PARENT);
-        assertThat(decide(new Repository(new Indexed(ROOT.item(), true), true))).isEqualTo(Refusal.REMOVED);
+        assertThat(RULE.decide(new ItemReadRule.File(foreignFile, REPOSITORY))).isEqualTo(Refusal.WRONG_PARENT);
+        assertThat(RULE.decide(new Repository(new Indexed(ROOT.item(), true), true)))
+                .isEqualTo(Refusal.REMOVED);
         var issue = new Indexed(new ItemRef(1, 4, ScmItemEvents.ISSUE, 5L, 2L, null), false);
         for (var item : List.of(issue, PULL)) {
-            assertThat(decide(new Work(new WorkRow(item, REPOSITORY, false, 3L), NONE))
+            assertThat(RULE.decide(new Work(new WorkRow(item, REPOSITORY, false, 3L), NONE))
                             .allowed())
                     .isTrue();
-            assertThat(decide(new Work(new WorkRow(item, REPOSITORY, false, 8L), NONE)))
+            assertThat(RULE.decide(new Work(new WorkRow(item, REPOSITORY, false, 8L), NONE)))
                     .isEqualTo(Refusal.WRONG_PARENT);
-            assertThat(decide(new Work(new WorkRow(item, REPOSITORY, true, 3L), NONE)))
+            assertThat(RULE.decide(new Work(new WorkRow(item, REPOSITORY, true, 3L), NONE)))
                     .isEqualTo(Refusal.REMOVED);
         }
     }
@@ -92,12 +119,14 @@ class ItemReadRuleTest {
     @Test
     void shouldRequireThePullRequestAndCheckTheReviewer() {
         var row = new ReviewRow(REVIEW, ROW, 5L);
-        assertThat(decide(new Review(row, NONE)).allowed()).isTrue();
-        assertThat(decide(new Review(row, new Writers(PROCESSING, 1, List.of(NO_AI)))))
+        assertThat(RULE.decide(new Review(row, NONE)).allowed()).isTrue();
+        assertThat(RULE.decide(new Review(row, new Writers(PROCESSING, 1, List.of(NO_AI)))))
                 .isEqualTo(Refusal.NO_AI);
-        assertThat(decide(new Review(new ReviewRow(REVIEW, ROW, null), NONE))).isEqualTo(Refusal.WRONG_PARENT);
+        assertThat(RULE.decide(new Review(new ReviewRow(REVIEW, ROW, null), NONE)))
+                .isEqualTo(Refusal.WRONG_PARENT);
         var deleted = new WorkRow(PULL, REPOSITORY, true, 3L);
-        assertThat(decide(new Review(new ReviewRow(REVIEW, deleted, 5L), NONE))).isEqualTo(Refusal.REMOVED);
+        assertThat(RULE.decide(new Review(new ReviewRow(REVIEW, deleted, 5L), NONE)))
+                .isEqualTo(Refusal.REMOVED);
     }
 
     @Test
@@ -116,7 +145,7 @@ class ItemReadRuleTest {
                 var document =
                         new Document(SOURCE, audience, 1, List.of(new DocumentWriter(test.writer(), 0, List.of())));
                 var work = new Work(ROW, new Writers(audience, 1, List.of(test.writer())));
-                for (var answer : List.of(decide(document), decide(work))) {
+                for (var answer : List.of(RULE.decide(document), RULE.decide(work))) {
                     if (test.refusal().isEmpty()
                             || (test.writer().equals(NO_AI) && audience == HUMAN_RECORDED_STANDING)) {
                         assertThat(answer.allowed())
@@ -134,32 +163,28 @@ class ItemReadRuleTest {
     void shouldCheckTheDocumentConnectionAndTheChoiceAtAnotherAddress() {
         var people = List.of(
                 new DocumentWriter(Identity.UNLINKED, 2, List.of(Optional.empty(), Optional.of(AiChoice.NO_AI))));
-        assertThat(decide(new Document(SOURCE, PROCESSING, 1, people))).isEqualTo(Refusal.NO_AI);
-        assertThat(decide(new Document(SOURCE, HUMAN_RECORDED_STANDING, 1, people))
+        assertThat(RULE.decide(new Document(SOURCE, PROCESSING, 1, people))).isEqualTo(Refusal.NO_AI);
+        assertThat(RULE.decide(new Document(SOURCE, HUMAN_RECORDED_STANDING, 1, people))
                         .allowed())
                 .isTrue();
         var inactive = new DocumentSource(SOURCE.header(), SOURCE.serverUrl(), false, true);
-        assertThat(decide(new Document(inactive, PROCESSING, 1, people))).isEqualTo(Refusal.NO_ACCESS);
+        assertThat(RULE.decide(new Document(inactive, PROCESSING, 1, people))).isEqualTo(Refusal.NO_ACCESS);
         var foreign = new DocumentSource(new Header(1, 2, 3, 2), SOURCE.serverUrl(), true, true);
-        assertThat(decide(new Document(foreign, PROCESSING, 0, List.of()))).isEqualTo(Refusal.WRONG_ITEM);
+        assertThat(RULE.decide(new Document(foreign, PROCESSING, 0, List.of()))).isEqualTo(Refusal.WRONG_ITEM);
     }
 
     @Test
     void shouldCheckTheTeamBeforeProjectionOrVisibleTurnCounts() {
         var item = new ItemRef(1, 2, ThreadEvents.THREAD, 3L, null, null);
         var source = new ThreadSource(item, "a", "a");
-        assertThat(decide(new ProjectedThread(source, ThreadReadability.READABLE))
-                        .allowed())
-                .isTrue();
-        assertThat(decide(new ProjectedThread(source, ThreadReadability.CONSENT_NOT_ACTIVE)))
-                .isEqualTo(Refusal.NO_VISIBLE_TURNS);
-        assertThat(decide(new ThreadStanding(source, 2, 2)).allowed()).isTrue();
-        assertThat(decide(new ThreadStanding(source, 2, 1))).isEqualTo(Refusal.NO_VISIBLE_TURNS);
-        assertThat(decide(new ThreadStanding(source, 0, 0))).isEqualTo(Refusal.NO_VISIBLE_TURNS);
+        assertThat(RULE.decide(new ProjectedThread(source, true)).allowed()).isTrue();
+        assertThat(RULE.decide(new ProjectedThread(source, false))).isEqualTo(Refusal.NO_VISIBLE_TURNS);
+        assertThat(RULE.decide(new ThreadStanding(source, 2, 2)).allowed()).isTrue();
+        assertThat(RULE.decide(new ThreadStanding(source, 2, 1))).isEqualTo(Refusal.NO_VISIBLE_TURNS);
+        assertThat(RULE.decide(new ThreadStanding(source, 0, 0))).isEqualTo(Refusal.NO_VISIBLE_TURNS);
         for (var other : List.of(new ThreadSource(item, "a", "b"), new ThreadSource(item, " ", " "))) {
-            assertThat(decide(new ProjectedThread(other, ThreadReadability.READABLE)))
-                    .isEqualTo(Refusal.NO_ACCESS);
-            assertThat(decide(new ThreadStanding(other, 2, 2))).isEqualTo(Refusal.NO_ACCESS);
+            assertThat(RULE.decide(new ProjectedThread(other, true))).isEqualTo(Refusal.NO_ACCESS);
+            assertThat(RULE.decide(new ThreadStanding(other, 2, 2))).isEqualTo(Refusal.NO_ACCESS);
         }
     }
 
@@ -167,15 +192,15 @@ class ItemReadRuleTest {
     void shouldRequireAStandingBoardAndOneOfItsTwoUses() {
         var item = new ItemRef(1, 2, new ItemKind(ItemKind.CAPTURED_BOARD), 3L, null, null);
         var standing = Set.of(ItemKind.CAPTURED_BOARD);
-        assertThat(decide(new Board(item, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW, standing))
+        assertThat(RULE.decide(new Board(item, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW, standing))
                         .allowed())
                 .isTrue();
-        assertThat(decide(new Board(item, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, standing))
+        assertThat(RULE.decide(new Board(item, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, standing))
                         .allowed())
                 .isTrue();
-        assertThat(decide(new Board(item, SourceUsePurpose.CONVERSATIONAL_MENTORING, standing)))
+        assertThat(RULE.decide(new Board(item, SourceUsePurpose.CONVERSATIONAL_MENTORING, standing)))
                 .isEqualTo(Refusal.WRONG_USE);
-        assertThat(decide(new Board(item, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, Set.of())))
+        assertThat(RULE.decide(new Board(item, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, Set.of())))
                 .isEqualTo(Refusal.UNAVAILABLE);
     }
 
@@ -188,21 +213,21 @@ class ItemReadRuleTest {
         var open = new Monitor(1, true, true, false, null, oldest, now);
         var privateRepo = new Monitor(1, false, false, true, null, oldest, now);
         var fresh = new Monitor(1, true, false, false, now, oldest, now);
-        assertThat(decide(new PublicRead(open)).allowed()).isTrue();
-        assertThat(decide(new PublicRead(fresh))).isEqualTo(Refusal.NO_ACCESS);
-        assertThat(decide(new NamedRead(privateRepo, readers, Proof.LISTED_READERS, true))
+        assertThat(RULE.decide(new PublicRead(open)).allowed()).isTrue();
+        assertThat(RULE.decide(new PublicRead(fresh))).isEqualTo(Refusal.NO_ACCESS);
+        assertThat(RULE.decide(new NamedRead(privateRepo, readers, Proof.LISTED_READERS, true))
                         .allowed())
                 .isTrue();
-        assertThat(decide(new NamedRead(fresh, readers, Proof.STORED_COLLABORATORS, true))
+        assertThat(RULE.decide(new NamedRead(fresh, readers, Proof.STORED_COLLABORATORS, true))
                         .allowed())
                 .isTrue();
-        assertThat(decide(new NamedRead(privateRepo, readers, Proof.STORED_COLLABORATORS, true)))
+        assertThat(RULE.decide(new NamedRead(privateRepo, readers, Proof.STORED_COLLABORATORS, true)))
                 .isEqualTo(Refusal.NO_ACCESS);
-        assertThat(decide(new NamedRead(fresh, readers, Proof.STORED_COLLABORATORS, false)))
+        assertThat(RULE.decide(new NamedRead(fresh, readers, Proof.STORED_COLLABORATORS, false)))
                 .isEqualTo(Refusal.NO_ACCESS);
         for (var when : List.of(oldest, now.plusNanos(1))) {
             var stale = new Monitor(1, false, false, false, when, oldest, now);
-            assertThat(decide(new NamedRead(stale, readers, Proof.STORED_COLLABORATORS, true)))
+            assertThat(RULE.decide(new NamedRead(stale, readers, Proof.STORED_COLLABORATORS, true)))
                     .isEqualTo(Refusal.NO_ACCESS);
         }
         for (var invalid : List.of(
@@ -210,7 +235,7 @@ class ItemReadRuleTest {
                 new Readers(1, accounts, Set.of(2L), true),
                 new Readers(2, accounts, accounts, true),
                 new Readers(1, accounts, accounts, false))) {
-            assertThat(decide(new NamedRead(privateRepo, invalid, Proof.LISTED_READERS, true)))
+            assertThat(RULE.decide(new NamedRead(privateRepo, invalid, Proof.LISTED_READERS, true)))
                     .isEqualTo(Refusal.NO_ACCESS);
         }
     }

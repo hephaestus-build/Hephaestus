@@ -60,6 +60,18 @@ import org.springframework.web.server.ResponseStatusException;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class ScmItemSourceAccess implements PartlyWrittenItems {
+    public static final ItemReadRule READS = new ItemReadRule(Map.of(
+            ScmItemEvents.REPOSITORY,
+            Kind.REPOSITORY,
+            ScmItemEvents.FILE,
+            Kind.FILE,
+            ScmItemEvents.ISSUE,
+            Kind.ISSUE,
+            ScmItemEvents.PULL_REQUEST,
+            Kind.PULL_REQUEST,
+            ScmItemEvents.PULL_REQUEST_REVIEW,
+            Kind.REVIEW));
+
     private final ScmItemAccess items;
     private final ItemIndexService index;
     private final RepositoryRepository repositories;
@@ -81,12 +93,7 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
 
     @Override
     public Set<ItemKind> kinds() {
-        return Set.of(
-                ScmItemEvents.REPOSITORY,
-                ScmItemEvents.FILE,
-                ScmItemEvents.ISSUE,
-                ScmItemEvents.PULL_REQUEST,
-                ScmItemEvents.PULL_REQUEST_REVIEW);
+        return READS.kinds();
     }
 
     @Override
@@ -231,11 +238,11 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
     }
 
     private boolean permitsItem(ItemRef item, SourceReadAudience audience, Facts facts) {
-        var kind = Kind.of(item.kind());
-        if (kind.isEmpty() || !kinds().contains(item.kind())) return false;
+        var kind = READS.kindOf(item.kind());
+        if (kind.isEmpty()) return false;
         try {
             var source = indexed(item, facts);
-            if (ItemReadRule.sourceRefusal(source, kind.get()).isPresent()) return false;
+            if (READS.sourceRefusal(source, kind.get()).isPresent()) return false;
             Optional<? extends ItemReadRule.Facts> read = switch (kind.get()) {
                 case REPOSITORY -> repository(source, facts);
                 case FILE -> parentRepository(item, facts).map(parent -> new ItemReadRule.File(item, parent));
@@ -244,7 +251,7 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
                 case REVIEW -> review(source, audience, facts);
                 case BOARD, THREAD, DOCUMENT -> Optional.empty();
             };
-            return ItemReadRule.decide(read.isPresent() ? read.get() : ItemReadRule.Missing.UNAVAILABLE)
+            return READS.decide(read.isPresent() ? read.get() : ItemReadRule.Missing.UNAVAILABLE)
                     .allowed();
         } catch (ItemCaptureException unavailable) {
             return false;
@@ -262,7 +269,7 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
 
     private Optional<ItemReadRule.Repository> parentRepository(ItemRef item, Facts facts) {
         var parent = indexed(facts.parent(item, ScmItemEvents.REPOSITORY), facts);
-        if (ItemReadRule.sourceRefusal(parent, Kind.REPOSITORY).isPresent()) return Optional.empty();
+        if (READS.sourceRefusal(parent, Kind.REPOSITORY).isPresent()) return Optional.empty();
         return repository(parent, facts);
     }
 
@@ -281,13 +288,13 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
         return parentRepository(item, facts)
                 .flatMap(parent -> items.work(item.kind(), Objects.requireNonNull(item.sourceId()))
                         .map(row -> new WorkRow(source, parent, row.getDeleted(), row.getRepositoryId())))
-                .filter(row -> ItemReadRule.workRefusal(row).isEmpty());
+                .filter(row -> READS.workRefusal(row).isEmpty());
     }
 
     private Optional<ItemReadRule.Review> review(Indexed source, SourceReadAudience audience, Facts facts) {
         var item = source.item();
         var parent = indexed(facts.parent(item, ScmItemEvents.PULL_REQUEST), facts);
-        if (ItemReadRule.sourceRefusal(parent, Kind.PULL_REQUEST).isPresent()) return Optional.empty();
+        if (READS.sourceRefusal(parent, Kind.PULL_REQUEST).isPresent()) return Optional.empty();
         // The parent contributes its current row, not its authors.
         return work(parent, facts)
                 .flatMap(pull -> reviews.findById(Objects.requireNonNull(item.sourceId()))
@@ -295,7 +302,7 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
                             var request = review.getPullRequest();
                             return new ItemReadRule.ReviewRow(source, pull, request == null ? null : request.getId());
                         }))
-                .filter(row -> ItemReadRule.reviewRefusal(row).isEmpty())
+                .filter(row -> READS.reviewRefusal(row).isEmpty())
                 .map(row -> new ItemReadRule.Review(row, writers(item, audience, facts)));
     }
 

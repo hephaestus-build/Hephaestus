@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.DocumentServer;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.DocumentHistory;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
+import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemReadRule;
 import de.tum.cit.aet.hephaestus.work.spi.ItemReadRule.DocumentWriter;
@@ -18,6 +19,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemReadRule.Identity;
 import de.tum.cit.aet.hephaestus.work.spi.SourceReadAudience;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -30,6 +32,9 @@ import org.springframework.web.server.ResponseStatusException;
 @ConditionalOnServerRole
 @Transactional(readOnly = true)
 public class OutlineDocumentPermission {
+    public static final ItemReadRule READS =
+            new ItemReadRule(Map.of(DocumentEvents.DOCUMENT, ItemReadRule.Kind.DOCUMENT));
+
     private final OutlineDocumentRepository documents;
     private final DocumentServers activeServers;
     private final DocumentHistory connections;
@@ -93,7 +98,7 @@ public class OutlineDocumentPermission {
             }
             writers.add(new DocumentWriter(primary, addresses.size(), choices));
         }
-        return ItemReadRule.decide(new ItemReadRule.Document(
+        return READS.decide(new ItemReadRule.Document(
                         document, audience, source.people().size(), writers))
                 .allowed();
     }
