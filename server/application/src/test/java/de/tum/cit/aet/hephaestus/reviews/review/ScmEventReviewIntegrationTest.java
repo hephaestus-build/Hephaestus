@@ -1857,8 +1857,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 .isFalse();
         var earlier = decision(restaged, merged.approval().getNativeId());
         assertThat(earlier.path("dismissed").asBoolean()).isTrue();
-        assertThat(earlier.path("state").asString())
-                .isEqualTo(type == IdentityProviderType.GITLAB ? "DISMISSED" : "APPROVED");
+        assertThat(earlier.path("state").asString()).isEqualTo("APPROVED");
         assertThat(Instant.parse(earlier.path("submittedAt").asString())).isEqualTo(merged.approvedAt());
         var reapproved = decision(restaged, reapproval.getNativeId());
         assertThat(reapproved.path("state").asString()).isEqualTo("APPROVED");

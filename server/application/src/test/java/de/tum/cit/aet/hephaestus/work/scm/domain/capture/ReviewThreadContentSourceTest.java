@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
@@ -431,6 +432,30 @@ class ReviewThreadContentSourceTest extends BaseUnitTest {
         assertThat(decisions).hasSize(1);
         assertThat(decisions.get(0).path("body").asString()).isEqualTo(human.getBody());
         assertThat(decisions.get(0).path("quotesHephaestusMarker").asBoolean()).isTrue();
+    }
+
+    @Test
+    void shouldIdentifyOnlyAKnownApprovalWhenTheProviderReportsADismissal() {
+        var submitted = Instant.parse("2025-06-01T10:00:00Z");
+        var recorded = review(PullRequestReview.State.DISMISSED, "reviewer", submitted);
+        recorded.setUpdatedAt(submitted.plusSeconds(60));
+        when(reviewRepository.findRecentByPullRequestIdWithAuthor(any(), anyBoolean(), any(), any()))
+                .thenReturn(List.of(recorded));
+
+        var github = provider.capture(request(metadataWithPr()), provider.sourceKinds());
+        var gitlab = provider.capture(
+                ScmCaptureFixtures.context(metadataWithPr(), 1L, false, IntegrationKind.GITLAB),
+                provider.sourceKinds());
+        assertThat(objectMapper
+                        .readTree(github.files().get(FILE_KEY))
+                        .at("/reviewDecisions/0/state")
+                        .asString())
+                .isEqualTo("DISMISSED");
+        var decision = objectMapper.readTree(gitlab.files().get(FILE_KEY)).at("/reviewDecisions/0");
+        assertThat(decision.path("state").asString()).isEqualTo("APPROVED");
+        assertThat(decision.path("dismissed").asBoolean()).isTrue();
+        assertThat(decision.path("submittedAt").asString()).isEqualTo(submitted.toString());
+        assertThat(decision.has("dismissedAt")).isFalse();
     }
 
     @Test

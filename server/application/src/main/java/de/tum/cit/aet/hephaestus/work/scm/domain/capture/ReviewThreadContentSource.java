@@ -183,6 +183,16 @@ public class ReviewThreadContentSource {
                     && decides(occasionDecision)
                     && !posted.reviews()
                             .contains(occasionDecision.path("nativeId").asLong())) decisionArray.add(occasionDecision);
+            // GitLab withdraws an approval in place. Its submission time dates the approval, and
+            // the sync time cannot date the withdrawal. A GitHub dismissal can also hide a request.
+            if (kind == IntegrationKind.GITLAB) {
+                for (var row : decisionArray) {
+                    if (row instanceof ObjectNode decision
+                            && "DISMISSED".equals(decision.path("state").asString())) {
+                        decision.put("state", "APPROVED").put("dismissed", true);
+                    }
+                }
+            }
             root.set("reviewDecisions", decisionArray);
             // A withdrawn or replaced decision may be gone, so this list is no event history.
             root.put("decisionHistoryComplete", false);

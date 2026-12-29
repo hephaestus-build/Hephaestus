@@ -42,8 +42,7 @@ const basename = (path: string) => path.split("/").at(-1) ?? path;
 
 async function check(practice: Practice, person: Person | null) {
 	const pr = work.as("scm.pull_request");
-	const parts = await work.parts({ sources: ["scm.pull-request.diff"] });
-	const paths = parts.flatMap((part) => part.paths);
+	const paths = await pr.change.fileNames();
 	const manifests = paths.flatMap((path) => {
 		const names = lockNames[basename(path)];
 		if (names === undefined) {

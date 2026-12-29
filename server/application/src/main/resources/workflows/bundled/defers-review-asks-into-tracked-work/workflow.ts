@@ -16,18 +16,17 @@ export const meta = {
 
 async function check(practice: Practice, person: Person | null) {
 	const pr = work.as("scm.pull_request");
-	const [discussion, reviews, issues, parts] = await Promise.all([
-		pr.comments(),
-		pr.reviews(),
+	const [{ discussion, reviews }, issues, changedFiles] = await Promise.all([
+		pr.discussion(),
 		pr.linkedIssues(),
-		work.parts({ sources: ["scm.pull-request.diff"] }),
+		pr.change.fileNames(),
 	]);
 	const data = {
 		change: pr.record,
 		discussion,
 		reviews,
 		issues,
-		changedFiles: parts.flatMap(({ paths }) => paths),
+		changedFiles,
 	};
 	return agent(
 		`${judge(practice, person)}
