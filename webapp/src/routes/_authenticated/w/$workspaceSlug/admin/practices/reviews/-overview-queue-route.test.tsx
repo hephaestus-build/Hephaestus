@@ -183,9 +183,14 @@ function serveQueueAndList() {
 
 describe("the queue's figures", () => {
 	it.each([
-		["4 waiting", 4, "4 reviews", "Waiting"],
-		["2 running", 2, "2 reviews", "Running"],
-		["Needs a look: 1 on hold for budget", 1, "1 review", "On hold for budget"],
+		["4 waiting", 4, "4 reviews match your filters.", "Waiting"],
+		["2 running", 2, "2 reviews match your filters.", "Running"],
+		[
+			"Needs a look: 1 on hold for budget",
+			1,
+			"1 review matches your filters.",
+			"On hold for budget",
+		],
 	])("%s opens as many reviews as it counts", async (name, count, total, pill) => {
 		serveQueueAndList();
 		renderRouteAtWithRouter(OVERVIEW);
