@@ -9,6 +9,7 @@ import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.util.EnumMap;
+import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -82,7 +83,7 @@ public class ReviewFeedbackWriting {
         }
         if (reason != null)
             TransactionCallbacks.afterCommit(() -> {
-                failed.get(reason).increment();
+                Objects.requireNonNull(failed.get(reason)).increment();
                 log.atInfo()
                         .addKeyValue("review.id", review.getId())
                         .addKeyValue("reason", reason)
