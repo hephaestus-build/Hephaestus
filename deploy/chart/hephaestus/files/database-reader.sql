@@ -253,7 +253,7 @@ DECLARE
             "deferred_until", "created_at", "started_at", "ended_at"],
         "review_job": ["id", "review_id", "workspace_id", "run_id", "attempt", "handed_off_run_id", "trace_id", "status",
             "processing_status", "cancellation_reason", "admission_attempt", "call_pool_id",
-            "feedback_producer", "feedback_producer_reason", "submitted_at", "admitted_at", "started_at",
+            "submitted_at", "admitted_at", "started_at",
             "execution_started_at", "completed_at", "scan_call_until"],
         "review": ["id", "workspace_id", "item_id", "kind", "version_kind", "item_version", "base_version", "origin",
             "event_id", "batch_id", "requested_by_id", "request_key", "audience",

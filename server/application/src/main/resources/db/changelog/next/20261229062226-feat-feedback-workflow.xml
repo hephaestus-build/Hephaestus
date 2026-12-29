@@ -145,6 +145,7 @@ ALTER TABLE public.person_data_request ENABLE TRIGGER trg_person_data_request_re
 SET LOCAL row_security = off;
 
 ALTER TABLE public.review ALTER COLUMN feedback_producer DROP DEFAULT;
+ALTER TABLE public.review_job DROP COLUMN feedback_producer, DROP COLUMN feedback_producer_reason;
 
 UPDATE public.review r SET work_feedback_at=c.public_review_at
 FROM public.composition_record c

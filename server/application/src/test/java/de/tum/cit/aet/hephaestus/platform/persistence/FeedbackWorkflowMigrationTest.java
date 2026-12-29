@@ -30,6 +30,7 @@ class FeedbackWorkflowMigrationTest {
         PostgreSQLTestContainer.applyDatabaseRoles(databaseName);
         // Publish after the request admission's deferred expiration runs at commit.
         PracticeMigrationFixture.execute(owner, """
+                UPDATE review SET feedback_producer='MENTOR' WHERE id='00000000-0000-0000-0000-000000978063';
                 WITH fence AS MATERIALIZED (
                     SELECT pg_advisory_xact_lock(hashtext('account-export-sources'), hashtext('978003') & 63)
                 )
@@ -74,6 +75,10 @@ class FeedbackWorkflowMigrationTest {
                 SELECT column_default IS NULL FROM information_schema.columns
                 WHERE table_schema='public' AND table_name='review' AND column_name='feedback_producer'
                 """)).containsExactly("t");
+        assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name='review_job'
+                  AND column_name IN ('feedback_producer','feedback_producer_reason')
+                """)).isEmpty();
 
         assertThat(PracticeMigrationFixture.column(database, """
                 SELECT concat_ws('|', r.feedback_writing, j.status, j.processing_status, a.kind, a.state, a.stop_reason)
@@ -116,6 +121,7 @@ class FeedbackWorkflowMigrationTest {
                         "Interrupted write|UNCONFIRMED|WRITE_STARTED|UNKNOWN|The upgrade left this write unconfirmed.");
         assertThat(PracticeMigrationFixture.column(database, """
                 SELECT work_feedback_at='2026-01-01T00:01:00Z'::timestamptz AND feedback_writing IS NULL
+                    AND feedback_producer='MENTOR'
                 FROM review WHERE id='00000000-0000-0000-0000-000000978063'
                 """)).containsExactly("t");
         assertThat(PracticeMigrationFixture.column(database, """
