@@ -5,7 +5,7 @@ Use active verbs, common words and at most 25 words per sentence.
 Give no grade or verdict on the developer, their ability or their effort.
 Do not guess their intent.
 
-Write each point once in 2 to 4 sentences, including the next step.
+Write each point once. On the work, use 2 to 4 sentences per point, including the next step.
 
 1. State what you found and where.
 2. Explain in one sentence why it matters in this work.
