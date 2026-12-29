@@ -598,8 +598,9 @@ class PracticeReviewProxyLiveLlmTest extends AbstractWorkspaceIntegrationTest {
                 workspace, repository.getNameWithOwner(), repository.getNativeId());
         monitors.saveAndFlush(monitor);
         Instant now = Instant.now();
-        var holder = itemWriter.upsert(new ItemRegistration(
-                workspace.getId(), new ItemKind("scm.repository"), repository.getId(), null, null));
+        var holder = itemWriter.importRoot(
+                new ItemRegistration(workspace.getId(), new ItemKind("scm.repository"), repository.getId(), null, null),
+                monitor.getConnectionId());
         if (work != Work.CHANGE) {
             issues.upsertCore(
                     System.nanoTime(),
@@ -624,7 +625,8 @@ class PracticeReviewProxyLiveLlmTest extends AbstractWorkspaceIntegrationTest {
                     null,
                     null,
                     null,
-                    false);
+                    /* sameItemOnly= */ false,
+                    "OPEN");
             var issue =
                     issues.findByRepositoryIdAndNumber(repository.getId(), 1).orElseThrow();
             var item = itemWriter.upsert(
@@ -691,7 +693,7 @@ class PracticeReviewProxyLiveLlmTest extends AbstractWorkspaceIntegrationTest {
                 null,
                 null,
                 /* sameItemOnly= */ false,
-                null);
+                "OPEN");
         long pullRequestId = Objects.requireNonNull(pullRequests
                 .findByRepositoryIdAndNumber(repository.getId(), 1)
                 .orElseThrow()
