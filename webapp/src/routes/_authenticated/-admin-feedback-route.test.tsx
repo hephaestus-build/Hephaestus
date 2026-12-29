@@ -283,7 +283,7 @@ describe("instance product feedback destinations", () => {
 		const user = userEvent.setup();
 
 		await screen.findByText(/Email is unavailable/u, undefined, ROUTE_RENDER_WAIT);
-		await user.click(await screen.findByRole("button", { name: "Report details" }));
+		await user.click(await screen.findByRole("button", { name: /^(?:Bug|Idea|General) from /u }));
 		await user.click(await screen.findByRole("button", { name: "File on GitHub" }));
 		const confirm = await screen.findByRole("alertdialog");
 		expect(filed).toStrictEqual([]);
@@ -456,7 +456,7 @@ describe("instance product feedback route", () => {
 		expect(screen.getByText("1 report waiting.")).not.toBeNull();
 		expect(requested).toContain("OPEN");
 		const open = within(screen.getByRole("article", { name: /Bug.*Grace Hopper/u }));
-		await user.click(open.getByRole("button", { name: "Report details" }));
+		await user.click(open.getByRole("button", { name: /^(?:Bug|Idea|General) from /u }));
 		expect(screen.getByRole("link", { name: "grace@example.org" }).getAttribute("href")).toBe(
 			"mailto:grace@example.org",
 		);
@@ -474,7 +474,7 @@ describe("instance product feedback route", () => {
 			closed.resolve();
 		}
 		await screen.findByText(resolvedNote.message);
-		await user.click(screen.getByRole("button", { name: "Report details" }));
+		await user.click(screen.getByRole("button", { name: /^(?:Bug|Idea|General) from /u }));
 		expect(screen.getByText(/Resolved by Ada Lovelace/u)).not.toBeNull();
 
 		await user.click(screen.getByRole("radio", { name: "All" }));
@@ -508,7 +508,7 @@ describe("instance product feedback route", () => {
 		await screen.findByText("On page 1", undefined, ROUTE_RENDER_WAIT);
 		await user.click(screen.getByRole("button", { name: "Go to next page" }));
 		await screen.findByText("Last on page 2");
-		await user.click(await screen.findByRole("button", { name: "Report details" }));
+		await user.click(await screen.findByRole("button", { name: /^(?:Bug|Idea|General) from /u }));
 		await user.click(screen.getByRole("button", { name: "Mark resolved" }));
 		await screen.findByText("On page 1");
 
@@ -541,7 +541,13 @@ describe("instance product feedback route", () => {
 		try {
 			await userEvent
 				.setup()
-				.click(await screen.findByRole("button", { name: "Report details" }, ROUTE_RENDER_WAIT));
+				.click(
+					await screen.findByRole(
+						"button",
+						{ name: /^(?:Bug|Idea|General) from /u },
+						ROUTE_RENDER_WAIT,
+					),
+				);
 			await screen.findByText(held.draftTitle, undefined, ROUTE_RENDER_WAIT);
 			expect(screen.getByText("Private for now")).not.toBeNull();
 			expect(
@@ -561,12 +567,12 @@ describe("instance product feedback route", () => {
 
 		const move = "1 report can move to the private repository.";
 		await screen.findByText(move, undefined, ROUTE_RENDER_WAIT);
-		await user.click(await screen.findByRole("button", { name: "Report details" }));
+		await user.click(await screen.findByRole("button", { name: /^(?:Bug|Idea|General) from /u }));
 		await user.click(await screen.findByRole("button", { name: "Mark resolved" }));
 		await screen.findByText("No reports need your attention");
 		await waitFor(() => expect(screen.queryByText(move)).toBeNull());
 		await user.click(screen.getByRole("radio", { name: "Closed" }));
-		await user.click(await screen.findByRole("button", { name: "Report details" }));
+		await user.click(await screen.findByRole("button", { name: /^(?:Bug|Idea|General) from /u }));
 		await user.click(await screen.findByRole("button", { name: "Reopen" }));
 		await screen.findByText("No closed reports yet");
 		await screen.findByText(move);

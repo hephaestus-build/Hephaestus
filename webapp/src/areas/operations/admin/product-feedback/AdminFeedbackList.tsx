@@ -171,11 +171,7 @@ function FeedbackRow({ item, pending, filing, onTriage, onFile }: FeedbackRowPro
 		<article aria-labelledby={headingId} className="@container min-w-0 text-sm">
 			<Collapsible open={open} onOpenChange={setOpen}>
 				<div className="flex items-start gap-2">
-					<CollapsibleTrigger
-						aria-label="Report details"
-						aria-describedby={headingId}
-						className="group flex min-w-0 flex-1 items-start gap-2 rounded-md py-3 text-start hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-ring"
-					>
+					<CollapsibleTrigger className="group flex min-w-0 flex-1 items-start gap-2 rounded-md py-3 text-start hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-ring">
 						<ChevronRight
 							className="mt-0.5 size-4 shrink-0 text-muted-foreground group-data-open:rotate-90"
 							aria-hidden
@@ -202,7 +198,7 @@ function FeedbackRow({ item, pending, filing, onTriage, onFile }: FeedbackRowPro
 								</span>
 							</span>
 							<span className="col-start-2 row-start-1 text-end text-xs text-muted-foreground @3xl:col-start-4">
-								{!open && <RelativeTime value={item.createdAt} />}
+								{!open && <RelativeTime value={item.createdAt} tooltip={false} />}
 								{!open &&
 									(resolved ? (
 										<span className="block">Resolved</span>

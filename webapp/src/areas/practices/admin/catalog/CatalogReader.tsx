@@ -82,11 +82,13 @@ export function CatalogReader({
 						onSearchChange(open ? { review: true } : { ...search, review: undefined })
 					}
 				>
-					<CollapsibleSummary>
-						<CircleAlert aria-hidden className="size-4 text-warning" />
-						{formatNumber(updates.length)} {updates.length === 1 ? "update" : "updates"} from
-						Hephaestus
-					</CollapsibleSummary>
+					<h2>
+						<CollapsibleSummary>
+							<CircleAlert aria-hidden className="size-4 text-warning" />
+							{formatNumber(updates.length)} {updates.length === 1 ? "update" : "updates"} from
+							Hephaestus
+						</CollapsibleSummary>
+					</h2>
 					<CollapsibleContent>
 						<div className="divide-y rounded-xl border bg-card">
 							{updates.map((entry, index) => {

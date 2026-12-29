@@ -49,7 +49,7 @@ export const AllWell = meta.story({
 		),
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Nothing needs an admin")).toBeVisible();
+		await expect(canvas.getByText("No admin action needed")).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: /turn on silent mode/iu })).toBeNull();
 	},
 });
@@ -66,7 +66,7 @@ export const PendingDecision = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.queryByText("Nothing needs an admin")).toBeNull();
+		await expect(canvas.queryByText("No admin action needed")).toBeNull();
 		await expect(canvas.getByRole("link", { name: "Open product feedback" })).toHaveAttribute(
 			"href",
 			"/admin/feedback#feedback-needs-action",
@@ -101,7 +101,7 @@ export const OneProblem = meta.story({
 			"href",
 			"/admin/workspaces?health=refused",
 		);
-		await expect(canvas.queryByText("Nothing needs an admin")).toBeNull();
+		await expect(canvas.queryByText("No admin action needed")).toBeNull();
 	},
 });
 
@@ -161,8 +161,8 @@ export const PartCouldNotBeChecked = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Couldn’t check email")).toBeVisible();
-		await expect(canvas.queryByText("Nothing needs an admin")).toBeNull();
+		await expect(canvas.getByText("Hephaestus could not check email")).toBeVisible();
+		await expect(canvas.queryByText("No admin action needed")).toBeNull();
 	},
 });
 
@@ -209,7 +209,7 @@ export const FortyWorkspaces = meta.story({
 			"href",
 			"/admin/workspaces?reviews=stuck",
 		);
-		await expect(canvas.queryByText("Nothing needs an admin")).toBeNull();
+		await expect(canvas.queryByText("No admin action needed")).toBeNull();
 	},
 	args: {
 		operations: { status: "ready", renderReview: exampleReview, operations: busyOperations },
