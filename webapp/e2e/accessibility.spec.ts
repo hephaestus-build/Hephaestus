@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { AxeBuilder } from "@axe-core/playwright";
 import type { JSHandle, Page } from "@playwright/test";
 
-import { accountRow, expect, test as base } from "./fixtures";
+import { accountRow, expect, motionEnded, test as base } from "./fixtures";
 import { tabTo, walkTabOrder } from "./keyboard.ts";
 import { startPairing } from "./pairing.ts";
 import { answerGetStarted } from "./screenshots/first-visit.ts";
@@ -406,8 +406,8 @@ base.describe("keyboard", () => {
 			// The mark takes the place of the button, and the pointer on it would open its tooltip.
 			await page.mouse.move(640, 600);
 			await expect(page.locator('[data-slot="tooltip-content"]:not([hidden])')).toHaveCount(0);
-			// The group labels fade out, and contrast measured mid-fade is the fade's.
-			await page.waitForFunction(() => document.getAnimations().length === 0);
+			// The group labels fade out.
+			await motionEnded(page);
 			expect(await axeViolations(page)).toEqual([]);
 
 			const link = page

@@ -68,7 +68,7 @@ async function atEachWidth(page: Page, check: () => Promise<void>) {
 /** They end each of these pages. */
 function legalLinks(page: Page) {
 	const links = page.getByRole("navigation", { name: "Legal" }).getByRole("link");
-	return [links.first(), links.last()];
+	return ["Privacy", "Imprint", "Accessibility"].map((name) => links.filter({ hasText: name }));
 }
 
 function consentControls(page: Page) {
