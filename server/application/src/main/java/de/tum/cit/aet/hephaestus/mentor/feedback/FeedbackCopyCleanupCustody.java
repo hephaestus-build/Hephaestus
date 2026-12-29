@@ -148,7 +148,8 @@ public class FeedbackCopyCleanupCustody {
                         row.sourceId(),
                         row.parentId(),
                         row.path(),
-                        row.connectionId()))
+                        row.connectionId(),
+                        row.sourceTool()))
                 .toList();
         var urls = new HashMap<Long, String>();
         labels.labels(workspaceId, items).forEach((id, label) -> {

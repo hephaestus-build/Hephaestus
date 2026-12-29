@@ -387,7 +387,8 @@ public class FeedbackGate {
                 row.sourceId(),
                 row.parentId(),
                 row.path(),
-                row.connectionId());
+                row.connectionId(),
+                row.sourceTool());
     }
 
     /** The work that feedback on the work names, or null for feedback that names none or that only its developer sees. */

@@ -56,7 +56,7 @@ class DocumentItemSourceTest extends BaseUnitTest {
     private final OutlineDocumentProjector projection = mock(OutlineDocumentProjector.class);
     private final Outline activeServers = mock(Outline.class);
     private final OutlineDocumentPermission permission = mock(OutlineDocumentPermission.class);
-    private final ItemRef item = new ItemRef(7L, 41L, DocumentEvents.DOCUMENT, 19L, null, null, 21L);
+    private final ItemRef item = new ItemRef(7L, 41L, DocumentEvents.DOCUMENT, 19L, null, null, 21L, "OUTLINE");
     private final OutlineDocument document = new OutlineDocument();
     private final Server connection = OutlineClientFixture.server(
             21L, 7L, true, "https://wiki.example.com", "https://wiki.example.com", "team-a");
@@ -81,8 +81,11 @@ class DocumentItemSourceTest extends BaseUnitTest {
     @Test
     void shouldRejectTheSameLocalDocumentNumberFromAnotherConnection() {
         owningDocument();
-        var peer = new ItemRef(7L, 42L, DocumentEvents.DOCUMENT, 19L, null, null, 22L);
+        var peer = new ItemRef(7L, 42L, DocumentEvents.DOCUMENT, 19L, null, null, 22L, "QUILLROOM");
         assertThat(source.supports(peer)).isFalse();
+        var replaced = new ItemRef(7L, 43L, DocumentEvents.DOCUMENT, 19L, null, null, 22L, "OUTLINE");
+        assertThat(source.permits(replaced, SourceUsePurpose.CONVERSATIONAL_MENTORING))
+                .isFalse();
         assertThat(source.permits(peer, SourceUsePurpose.CONVERSATIONAL_MENTORING))
                 .isFalse();
         assertCode(peer, ItemCaptureCode.ITEM_NOT_VISIBLE);

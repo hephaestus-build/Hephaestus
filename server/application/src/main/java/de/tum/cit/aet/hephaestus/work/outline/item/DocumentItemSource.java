@@ -78,7 +78,7 @@ public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
     private boolean permitted(ItemRef item, SourceReadAudience audience) {
         if (!supports(item)) return false;
         Long sourceId = item.sourceId();
-        if (sourceId == null) return false;
+        if (sourceId == null || !owns(item, sourceId)) return false;
         // Processing keeps the check capture and context use; only the human read asks the typed one.
         return audience == SourceReadAudience.PROCESSING
                 ? permission.permits(item.workspaceId(), sourceId)
@@ -87,16 +87,17 @@ public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
 
     @Override
     public boolean supports(ItemRef item) {
-        Long sourceId = item.sourceId();
-        return sourceId != null
-                && item.connectionId() != null
+        return IntegrationKind.OUTLINE.name().equals(item.sourceTool())
                 && OutlineDocumentPermission.READS
                         .shape(item, ItemReadRule.Kind.DOCUMENT)
-                        .isEmpty()
-                && documents
-                        .findAccess(item.workspaceId(), sourceId)
-                        .filter(row -> Objects.equals(row.connectionId(), item.connectionId()))
-                        .isPresent();
+                        .isEmpty();
+    }
+
+    private boolean owns(ItemRef item, long sourceId) {
+        return documents
+                .findAccess(item.workspaceId(), sourceId)
+                .filter(row -> Objects.equals(row.connectionId(), item.connectionId()))
+                .isPresent();
     }
 
     @Override
@@ -107,7 +108,8 @@ public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
         for (var item : items) {
             Long source = item.sourceId();
             Long connection = item.connectionId();
-            if (item.workspaceId() == workspaceId
+            if (supports(item)
+                    && item.workspaceId() == workspaceId
                     && item.kind().equals(DocumentEvents.DOCUMENT)
                     && source != null
                     && connection != null) ids.put(new Document(connection, source), item.itemId());
@@ -141,7 +143,7 @@ public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
      */
     private long requireStored(ItemRef item) {
         Long sourceId = item.sourceId();
-        if (!supports(item) || sourceId == null) throw notAvailable();
+        if (!supports(item) || sourceId == null || !owns(item, sourceId)) throw notAvailable();
         if (!documents.existsByWorkspaceIdAndIdAndDeletedAtIsNull(item.workspaceId(), sourceId)) {
             if (documents.existsByWorkspaceIdAndIdAndDeletedAtIsNotNull(item.workspaceId(), sourceId))
                 throw new ItemCaptureException(ItemCaptureCode.ITEM_REMOVED, "Document was removed");
@@ -242,7 +244,7 @@ public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
     @Override
     public JsonNode record(ItemSnapshot pinned, Map<String, byte[]> capturedFiles) {
         var integration = pinned.integration();
-        if (!DocumentEvents.DOCUMENT.equals(pinned.item().kind())
+        if (!supports(pinned.item())
                 || integration == null
                 || !IntegrationKind.OUTLINE.equals(integration.kind())
                 || pinned.item().workspaceId() != integration.workspaceId()
@@ -270,7 +272,7 @@ public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
     @Transactional(readOnly = true, noRollbackFor = ItemCaptureException.class)
     public CaptureContribution capture(ItemSnapshot pinned, CaptureRequest request) {
         var integration = pinned.integration();
-        if (!DocumentEvents.DOCUMENT.equals(pinned.item().kind())
+        if (!supports(pinned.item())
                 || integration == null
                 || !IntegrationKind.OUTLINE.equals(integration.kind())
                 || pinned.item().workspaceId() != integration.workspaceId()
@@ -282,7 +284,7 @@ public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
         Long sourceId = pinned.item().sourceId();
         if (sourceId == null)
             throw new ItemCaptureException(ItemCaptureCode.SOURCE_NOT_READY, "Document source id is required");
-        if (!supports(pinned.item()) || !permission.permits(pinned.item().workspaceId(), sourceId))
+        if (!owns(pinned.item(), sourceId) || !permission.permits(pinned.item().workspaceId(), sourceId))
             return withheld(SourceAbsenceReason.ACCESS_NOT_PERMITTED);
         var readable = readable(pinned.item(), sourceId);
         if (readable.isEmpty()) {

@@ -368,10 +368,12 @@ REVOKE ALL ON FUNCTION public.organization_workspace(bigint), public.workspace_o
 GRANT EXECUTE ON FUNCTION public.organization_workspace(bigint), public.workspace_organizations(bigint[],bigint[]) TO hephaestus_app;
 
 -- Repositories with an exact owner supply it to the whole tree. A retired import cannot recover its old grant.
-ALTER TABLE public.item ADD COLUMN connection_id bigint,
+ALTER TABLE public.item ADD COLUMN connection_id bigint, ADD COLUMN source_tool varchar(48),
+    ADD CONSTRAINT ck_item_import CHECK ((connection_id IS NULL)=(source_tool IS NULL)),
     ADD CONSTRAINT sfk_item_connection FOREIGN KEY (connection_id,workspace_id) REFERENCES public.connection(id,workspace_id);
 ALTER TABLE public.item DISABLE TRIGGER item_identity_update;
-UPDATE public.item i SET connection_id=t.connection_id FROM public.import_bindings t
+UPDATE public.item i SET connection_id=t.connection_id,source_tool=c.kind FROM public.import_bindings t
+JOIN public.connection c ON (c.workspace_id,c.id)=(t.workspace_id,t.connection_id)
 WHERE i.id=t.id AND i.workspace_id=t.workspace_id;
 DROP INDEX public.uk_item_source;
 CREATE UNIQUE INDEX uk_item_source ON public.item(workspace_id,connection_id,kind,source_id)
@@ -386,6 +388,10 @@ BEGIN
      OR (to_jsonb(NEW)-'{removed_at,source_provider_id,source_native_id}'::text[])
        IS DISTINCT FROM (to_jsonb(OLD)-'{removed_at,source_provider_id,source_native_id}'::text[])) THEN
   RAISE EXCEPTION 'item identity is immutable' USING ERRCODE='55000'; END IF;
+ IF TG_OP='INSERT' AND NEW.connection_id IS NOT NULL THEN
+  SELECT c.kind INTO NEW.source_tool FROM public.connection c
+   WHERE (c.workspace_id,c.id)=(NEW.workspace_id,NEW.connection_id);
+ END IF;
  IF TG_OP='INSERT' AND NEW.parent_id IS NOT NULL AND NOT EXISTS
    (SELECT 1 FROM public.item p WHERE p.id=NEW.parent_id AND p.workspace_id=NEW.workspace_id
        AND p.connection_id IS NOT DISTINCT FROM NEW.connection_id) THEN

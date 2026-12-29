@@ -25,7 +25,8 @@ public interface WorkItems {
             @Nullable Long parentId,
             @Nullable String path,
             @Nullable Instant removedAt,
-            @Nullable Long connectionId) {
+            @Nullable Long connectionId,
+            @Nullable String sourceTool) {
         public Stored(
                 long id,
                 String kind,
@@ -33,7 +34,7 @@ public interface WorkItems {
                 @Nullable Long parentId,
                 @Nullable String path,
                 @Nullable Instant removedAt) {
-            this(id, kind, sourceId, parentId, path, removedAt, null);
+            this(id, kind, sourceId, parentId, path, removedAt, null, null);
         }
     }
 

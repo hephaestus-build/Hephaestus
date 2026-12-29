@@ -59,15 +59,7 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
     @Override
     @Nullable
     @Query(value = """
-        SELECT i.kind, provider.type AS tool
-        FROM item i
-          LEFT JOIN item holder ON holder.id=i.parent_id AND holder.workspace_id=i.workspace_id
-          LEFT JOIN pull_request_review pr ON i.kind='scm.pull_request_review' AND pr.id=i.source_id
-          LEFT JOIN issue work ON work.id=CASE WHEN i.kind='scm.pull_request_review' THEN pr.pull_request_id
-            WHEN i.kind IN ('scm.issue','scm.pull_request') THEN i.source_id END
-          LEFT JOIN repository repo ON repo.id=CASE i.kind WHEN 'scm.repository' THEN i.source_id
-            WHEN 'scm.file' THEN holder.source_id ELSE work.repository_id END
-          LEFT JOIN identity_provider_view provider ON provider.id=repo.provider_id
+        SELECT i.kind, i.source_tool AS tool FROM item i
         WHERE i.workspace_id=:workspaceId AND i.id=:itemId
         """, nativeQuery = true)
     Origin origin(long workspaceId, long itemId);

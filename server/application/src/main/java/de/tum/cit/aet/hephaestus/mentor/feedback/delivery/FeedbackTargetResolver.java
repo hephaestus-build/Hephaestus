@@ -62,7 +62,8 @@ public class FeedbackTargetResolver {
                 row.sourceId(),
                 row.parentId(),
                 row.path(),
-                row.connectionId());
+                row.connectionId(),
+                row.sourceTool());
         var review = reviews.target(feedback.getWorkspaceId(), feedback.getReviewId())
                 .orElseThrow();
         var version = new ItemVersion(Objects.requireNonNull(review.itemVersion()), review.baseVersion());

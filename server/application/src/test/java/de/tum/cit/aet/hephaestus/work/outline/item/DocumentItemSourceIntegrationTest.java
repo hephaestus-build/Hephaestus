@@ -587,6 +587,7 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
         var registration = new ItemRegistration(workspace, DocumentEvents.DOCUMENT, id, null, null);
         var peer = items.importRoot(registration, earlier);
         assertThat(peer.itemId()).isNotEqualTo(current.itemId());
+        assertThat(peer.sourceTool()).isEqualTo("OUTLINE");
         assertThat(items.findOnConnection(workspace, earlier, DocumentEvents.DOCUMENT.value(), id))
                 .contains(peer);
         assertThat(items.findSource(workspace, DocumentEvents.DOCUMENT.value(), id))
@@ -755,7 +756,8 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
                 document.getId(),
                 null,
                 null,
-                document.getConnectionId());
+                document.getConnectionId(),
+                "OUTLINE");
     }
 
     private void collection(

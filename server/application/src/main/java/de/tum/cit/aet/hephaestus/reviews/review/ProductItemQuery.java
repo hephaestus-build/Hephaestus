@@ -88,7 +88,8 @@ public class ProductItemQuery {
                 row.sourceId(),
                 row.parentId(),
                 row.path(),
-                row.connectionId());
+                row.connectionId(),
+                row.sourceTool());
     }
 
     public ItemRef require(long workspaceId, long itemId) {

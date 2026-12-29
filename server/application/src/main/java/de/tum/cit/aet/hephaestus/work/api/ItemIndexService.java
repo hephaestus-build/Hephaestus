@@ -246,6 +246,7 @@ public class ItemIndexService {
                 item.getSourceId(),
                 item.getParentId(),
                 item.getPath(),
-                item.getConnectionId());
+                item.getConnectionId(),
+                item.getSourceTool());
     }
 }
