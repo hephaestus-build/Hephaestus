@@ -23,7 +23,7 @@ handles-errors-instead-of-swallowing-them 6 robust-error-handling 0 scm.pull_req
 validates-inputs-and-edge-cases-at-the-boundary 6 robust-error-handling 1 scm.pull_request c5e10fee35efa5ed16a754188a246b78b7143bac88f20b193b74f6e0f22435fa
 avoids-unsafe-panics-and-chosen-crashes 6 robust-error-handling 2 scm.pull_request d2eb89d43218d21791c1cef83a9e1f93f1866e63642b2cb33f34885fae27d3b5
 validates-and-escapes-untrusted-input 7 secure-by-default-changes 0 scm.pull_request f3ee48e1b599b052eec04aa0143237edd235e333e8118a23fa02fa1ed02098d1
-avoids-insecure-defaults-and-over-broad-permissions 7 secure-by-default-changes 1 scm.pull_request 6cffb20bde2bec07c01e5a3b5361345262d34c3c0d62d4aef147790385cbb065
+avoids-insecure-defaults-and-over-broad-permissions 7 secure-by-default-changes 1 scm.pull_request 4677e1616d8114171ae64613be8c65e06ea45b82a24e02d846eb8edf21907b9a
 changes-dependencies-deliberately 7 secure-by-default-changes 2 scm.pull_request 7547571a05edc67148c3f40bf39287bd0a9ab0d7308003a27e7a0797f2c606be
 records-significant-decisions-with-rationale 8 decisions-and-documentation 0 scm.pull_request 70b79847a6fef6c559086626db32155d0113b337544ba2764ff4721336c70f03
 documents-public-api-and-behaviour-changes 8 decisions-and-documentation 1 scm.pull_request 7e581b11b679932c0c33f20911977346c230e9616ee142ae32345918a400a121

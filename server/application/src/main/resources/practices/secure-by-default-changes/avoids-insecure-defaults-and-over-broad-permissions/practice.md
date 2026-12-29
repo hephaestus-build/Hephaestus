@@ -74,10 +74,11 @@ Never infer a setting from a filename or a count you cannot quote.
 Walk every sink class first. For class 4, read the captured route group, middleware, filters and security configuration. Check how sibling routes restrict access.
 - A guard that covers this access is sufficient. A route is also acceptable if captured evidence shows that this access is public by design.
 - If captured code points to a guard for this access but its effect is unclear, record COULD_NOT_DETERMINE. Name the file or fact that would settle it.
-- If access requires permission and nothing captured shows or points to a guard, record NOT_MET.
+- If the checkout is missing or unreadable and the diff leaves access unclear, record COULD_NOT_DETERMINE. Say what the checkout would resolve.
+- After you read the checkout, record NOT_MET if access requires permission and nothing captured shows or points to a guard.
 
 Then assess the standard.
-- NOT_MET: a setting or entry point creates inappropriate exposure under the captured constraints, or the change weakens or removes a necessary guard.
+- NOT_MET: a setting or entry point creates inappropriate exposure under the captured constraints, or the change weakens or removes a necessary guard. Report a missing access check only if you read the checkout.
 - MET: the selected lines touch at least one setting or entry point in the six classes, you walked every class over them, and none was touched insecurely. A COVERED search over a closed corpus, not an impression: an unwalked class makes it a false claim rather than an incomplete one. Name the classes of settings you checked in the selected code. State what the review could establish. A report on a search, never a security clearance.
 - COULD_NOT_DETERMINE: a candidate sink line is visible but the fact that would settle it is not; name the line and what would settle it. Never file an unreadable sink under DOES_NOT_APPLY.
 Before either abstention, state in the rationale what you found for the credential-exposure class (5). One result per practice per review; with several issues, name each distinct proved problem.
