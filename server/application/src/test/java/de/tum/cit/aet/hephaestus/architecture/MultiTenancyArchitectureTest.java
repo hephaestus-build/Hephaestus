@@ -357,7 +357,7 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
             // ActivityControllerIntegrationTest proves the not-found answers and that two public workspaces never
             // see each other's rows.
             PublicActivityController.class,
-            // Hephaestus in numbers: instance totals that passed the disclosure rules of ADR 0153, read from the global
+            // The Statistics page: instance totals that passed the disclosure rules of ADR 0153, read from the global
             // usage_release table. PublicUsageControllerIntegrationTest proves the switch and the withdrawals.
             PublicUsageController.class);
 

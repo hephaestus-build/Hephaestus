@@ -609,7 +609,7 @@ describe("Your activity", () => {
 
 		await screen.findByRole("heading", { name: "No connected account" }, ROUTE_RENDER_WAIT);
 		expect(screen.getByRole("link", { name: "Connect an account" }).getAttribute("href")).toBe(
-			"/settings#connected-accounts",
+			"/settings/account#connected-accounts",
 		);
 		expect(readsOf("/activity/me")).toStrictEqual([]);
 	});

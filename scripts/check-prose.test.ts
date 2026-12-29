@@ -138,7 +138,7 @@ await test("the shared words preserve boundaries, case, and technical names", ()
 	);
 	assert.deepEqual(
 		wordAlerts("You're set. Don't stop it. It won’t run.", "voice").map(({ to }) => to),
-		["do not", "will not"],
+		[],
 	);
 });
 
@@ -557,11 +557,8 @@ const sampleChecks = async (file: string) => {
 	return alerts.map(({ Check }) => Check);
 };
 
-await test("user docs allow positive contractions and refuse negative ones, apologies and exclamations", async () => {
-	assert.deepEqual(await sampleChecks(".vale/fixtures/docs/user/NegativeContractions-good.md"), []);
-	assert.deepEqual(await sampleChecks(".vale/fixtures/docs/user/NegativeContractions-bad.md"), [
-		"STE.NegativeContractions",
-	]);
+await test("user docs allow contractions and refuse apologies and exclamations", async () => {
+	assert.deepEqual(await sampleChecks(".vale/fixtures/docs/user/Contractions-good.md"), []);
 	assert.deepEqual(await sampleChecks(".vale/fixtures/Contractions-bad.md"), ["STE.Contractions"]);
 	assert.deepEqual(await sampleChecks(".vale/fixtures/docs/user/ProductVoice-good.md"), []);
 	assert.deepEqual(await sampleChecks(".vale/fixtures/docs/user/ProductVoice-bad.md"), [
@@ -674,10 +671,6 @@ await test("the UI report names the check behind each rule message", () => {
 	assert.equal(uiRuleName('Remove "!". The product voice does not exclaim.'), "STE.Exclamation");
 	assert.equal(uiRuleName('Remove "Oops". The product voice does not joke.'), "STE.ProductVoice");
 	assert.equal(uiRuleName('Write the apostrophe in "it\'s" as ’.'), "UI.Apostrophe");
-	assert.equal(
-		uiRuleName('Write "do not" instead of "don’t". Keep the same meaning.'),
-		"STE.NegativeContractions",
-	);
 	assert.equal(uiRuleName('Write "use" instead of "utilize". Keep the same meaning.'), "STE.Words");
 });
 

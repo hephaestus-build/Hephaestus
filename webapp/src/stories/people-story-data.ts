@@ -1,5 +1,4 @@
 import type { Contributor } from "@/api/types.gen";
-import type { ProjectManager } from "@/areas/site/about/ProjectManagerCard";
 
 const AVATAR_FILLS = ["#2563eb", "#0d9488", "#9333ea", "#ea580c", "#db2777", "#4d7c0f"] as const;
 
@@ -19,7 +18,7 @@ const contributor = (id: number, login: string, name: string): Contributor => ({
 	login,
 	name,
 	avatarUrl: storyAvatar(id),
-	htmlUrl: `https://github.com/${login}`,
+	htmlUrl: `https://example.com/${login}`,
 });
 
 /** One fictional GitHub contributor, the first of `STORY_CONTRIBUTORS`. */
@@ -43,13 +42,3 @@ export const STORY_LONG_NAME_CONTRIBUTOR = contributor(
 	"maximilian-friedrich-longername",
 	"Dr. Maximilian Friedrich von Hohenberg-Schönberg",
 );
-
-/** A fictional project lead for the About page. Production reads the real one from its route. */
-export const STORY_PROJECT_LEAD = {
-	id: 101,
-	login: "robin-hale",
-	name: "Robin Hale",
-	title: "project lead",
-	avatarUrl: storyAvatar(101),
-	websiteUrl: "https://example.com/robin-hale",
-} satisfies ProjectManager;

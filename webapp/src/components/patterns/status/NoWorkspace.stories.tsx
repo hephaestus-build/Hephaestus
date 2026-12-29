@@ -38,7 +38,9 @@ export const InstanceAdminOnly = meta.story({
 	args: { creation: "instance-admin-only" },
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByText(/ask whoever manages your organization or group to add you/u),
+			canvas.getByText(
+				/Ask the person who manages your GitHub organization or GitLab group to add you/u,
+			),
 		).toBeVisible();
 		await expect(canvas.queryByRole("link", { name: "Create workspace" })).toBeNull();
 	},

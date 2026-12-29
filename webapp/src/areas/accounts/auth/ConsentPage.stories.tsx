@@ -76,7 +76,7 @@ export const Default = meta.story({
 		// Reading either document must preserve the unsaved choices on this page.
 		const legal = within(screen.getByRole("navigation", { name: "Legal" }));
 		for (const [name, path] of [
-			["Privacy notice", "/privacy"],
+			["Privacy", "/privacy"],
 			["Imprint", "/imprint"],
 		] as const) {
 			const link = legal.getByRole("link", { name: `${name} (opens in a new tab)` });
@@ -129,7 +129,7 @@ export const BothAnswered = meta.story({
 		await answer(/Yes, allow research use/u);
 		await expect(screen.getByRole("button", { name: "Save and continue" })).toBeEnabled();
 		await expect(
-			screen.getByText("You can change your research answer later in Your settings."),
+			screen.getByText("You can change your research answer later in your settings."),
 		).toBeVisible();
 		await expect(screen.getByText("That is everything. You can get to work.")).toBeVisible();
 	},

@@ -7,7 +7,7 @@ import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { ROUTE_RENDER_WAIT, loadRouteCode, renderRouteAt } from "@/test/router-harness";
 
-beforeAll(async () => loadRouteCode("/settings"), ROUTE_RENDER_WAIT.timeout);
+beforeAll(async () => loadRouteCode("/settings/account"), ROUTE_RENDER_WAIT.timeout);
 
 /** The reader belongs to Acme and Tutors. Each leave the server receives is recorded. */
 function serveWorkspaces() {
@@ -35,10 +35,10 @@ async function workspacesRegion(): Promise<HTMLElement> {
 	return screen.findByRole("region", { name: "Workspaces" }, ROUTE_RENDER_WAIT);
 }
 
-describe("leaving a workspace from User settings", () => {
+describe("leaving a workspace from the settings", () => {
 	it("leaves the confirmed workspace and lists the others", async () => {
 		const left = serveWorkspaces();
-		renderRouteAt("/settings");
+		renderRouteAt("/settings/account");
 		const region = await workspacesRegion();
 
 		await userEvent.click(
@@ -69,7 +69,7 @@ describe("leaving a workspace from User settings", () => {
 				),
 			),
 		);
-		renderRouteAt("/settings");
+		renderRouteAt("/settings/account");
 		const region = await workspacesRegion();
 
 		await userEvent.click(

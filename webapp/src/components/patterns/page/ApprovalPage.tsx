@@ -1,6 +1,7 @@
 import { type ReactNode, type Ref, useId } from "react";
 
 import { HephaestusLogo } from "@/components/brand/HephaestusLogo";
+import { LegalLinks } from "@/components/patterns/access/LegalLinks";
 
 import { PageHeader } from "./PageHeader";
 import { PageLayout } from "./PageLayout";
@@ -26,6 +27,7 @@ export function ApprovalPage({ title, loading, headingRef, children }: ApprovalP
 					<PageHeader title={title} headingId={headingId} headingRef={headingRef} />
 					{children}
 				</section>
+				<LegalLinks />
 			</PageLayout>
 		</StandardPageSurface>
 	);

@@ -5,9 +5,13 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { AI_CHOICE_WORDING_VERSION } from "@/components/practice-vocabulary/data-handling-defs";
 import { problemType } from "@/lib/problem-detail";
 import { server } from "@/mocks/server";
+import { deferred } from "@/test/async";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/test/router-harness";
 
-beforeAll(async () => loadRouteCode("/settings"), ROUTE_RENDER_WAIT.timeout);
+beforeAll(
+	async () => loadRouteCode("/settings/ai", "/settings/general"),
+	ROUTE_RENDER_WAIT.timeout,
+);
 
 const NO_AI = /^No AI /u;
 
@@ -21,26 +25,42 @@ describe("the account AI choice on the settings page", () => {
 				return HttpResponse.json({ choice: "NO_AI", updatedAt: "2026-09-22T10:00:00Z" });
 			}),
 		);
-		renderRouteAtWithRouter("/settings");
-		await screen.findByRole("heading", { name: "Your AI choice" }, ROUTE_RENDER_WAIT);
+		renderRouteAtWithRouter("/settings/ai");
 		await screen.findByRole("radio", { name: NO_AI }, ROUTE_RENDER_WAIT);
 
 		fireEvent.click(screen.getByRole("radio", { name: NO_AI }));
-		expect(bodies).toStrictEqual([]);
-		fireEvent.click(screen.getByRole("button", { name: "Save AI choice" }));
 
 		await waitFor(() =>
 			expect(bodies).toStrictEqual([
 				{ choice: "NO_AI", wordingVersion: AI_CHOICE_WORDING_VERSION },
 			]),
 		);
-		await waitFor(() => {
-			expect(screen.getByRole("radio", { name: NO_AI }).getAttribute("aria-checked")).toBe("true");
-			// Saved: nothing is left to submit until the answer changes again.
-			expect(
-				screen.getByRole<HTMLButtonElement>("button", { name: "Save AI choice" }).disabled,
-			).toBe(true);
-		});
+		await waitFor(() =>
+			expect(screen.getByRole("radio", { name: NO_AI }).getAttribute("aria-checked")).toBe("true"),
+		);
+	});
+
+	it("stays locked in another section and back while the answer is saved", async () => {
+		const save = deferred();
+		server.use(
+			http.get("*/workspaces", () => HttpResponse.json([])),
+			http.put("*/user/ai-choice", async () => {
+				await save.promise;
+				return HttpResponse.json({ choice: "NO_AI", updatedAt: "2026-09-22T10:00:00Z" });
+			}),
+		);
+		renderRouteAtWithRouter("/settings/ai");
+		fireEvent.click(await screen.findByRole("radio", { name: NO_AI }, ROUTE_RENDER_WAIT));
+		await screen.findByText("Saving…");
+
+		fireEvent.click(screen.getByRole("link", { name: "General" }));
+		await screen.findByRole("region", { name: "General" });
+		fireEvent.click(screen.getByRole("link", { name: "AI" }));
+		await screen.findByRole("radio", { name: NO_AI });
+		screen.getByText("Saving…");
+
+		save.resolve();
+		await screen.findByText("Applies in all your workspaces.");
 	});
 
 	it("shows the answer as saved while only its recovery record waits", async () => {
@@ -58,32 +78,27 @@ describe("the account AI choice on the settings page", () => {
 				);
 			}),
 		);
-		renderRouteAtWithRouter("/settings");
+		renderRouteAtWithRouter("/settings/ai");
 		fireEvent.click(await screen.findByRole("radio", { name: NO_AI }, ROUTE_RENDER_WAIT));
-		fireEvent.click(screen.getByRole("button", { name: "Save AI choice" }));
 
-		// Once the page knows the saved answer, the earlier one is a change that the person can save.
-		await waitFor(() => {
-			fireEvent.click(screen.getByRole("radio", { name: /^Cloud /u }));
-			expect(
-				screen.getByRole<HTMLButtonElement>("button", { name: "Save AI choice" }).disabled,
-			).toBe(false);
-		});
+		await waitFor(() =>
+			expect(screen.getByRole("radio", { name: NO_AI }).getAttribute("aria-checked")).toBe("true"),
+		);
 		expect(screen.queryByText("We could not save your AI choice. Try again.")).toBeNull();
 	});
 });
 
 /**
- * Serves a CLOUD choice whose personal readiness is `readiness`. Records each scope write with its
+ * Serves an AI choice whose personal readiness is `readiness`. Records each scope write with its
  * body, and how often the choice and the readiness were read.
  */
-function servePersonalAi(readiness: string) {
+function servePersonalAi(readiness: string, choice: "CLOUD" | null = "CLOUD") {
 	const record = { writes: [] as unknown[], choiceReads: 0, readinessReads: 0 };
 	server.use(
 		http.get("*/workspaces", () => HttpResponse.json([])),
 		http.get("*/user/ai-choice", () => {
 			record.choiceReads += 1;
-			return HttpResponse.json({ choice: "CLOUD", updatedAt: "2026-09-22T10:00:00Z" });
+			return HttpResponse.json({ choice, updatedAt: "2026-09-22T10:00:00Z" });
 		}),
 		http.get("*/user/personal-ai", () => {
 			record.readinessReads += 1;
@@ -104,7 +119,7 @@ function servePersonalAi(readiness: string) {
 describe("whether the AI choice covers questions outside a workspace", () => {
 	it("extends the choice to the person's own questions, and takes it back", async () => {
 		const { writes } = servePersonalAi("CONFIRM_SCOPE");
-		renderRouteAtWithRouter("/settings");
+		renderRouteAtWithRouter("/settings/ai");
 
 		fireEvent.click(
 			await screen.findByRole(
@@ -138,7 +153,7 @@ describe("whether the AI choice covers questions outside a workspace", () => {
 				),
 			),
 		);
-		renderRouteAtWithRouter("/settings");
+		renderRouteAtWithRouter("/settings/ai");
 
 		fireEvent.click(
 			await screen.findByRole(
@@ -168,7 +183,7 @@ describe("whether the AI choice covers questions outside a workspace", () => {
 				),
 			),
 		);
-		renderRouteAtWithRouter("/settings");
+		renderRouteAtWithRouter("/settings/ai");
 		const confirm = await screen.findByRole(
 			"button",
 			{ name: "Use it outside a workspace too" },
@@ -198,7 +213,7 @@ describe("whether the AI choice covers questions outside a workspace", () => {
 				),
 			),
 		);
-		renderRouteAtWithRouter("/settings");
+		renderRouteAtWithRouter("/settings/ai");
 		fireEvent.click(
 			await screen.findByRole(
 				"button",
@@ -212,10 +227,11 @@ describe("whether the AI choice covers questions outside a workspace", () => {
 	});
 
 	it("offers nothing to confirm without an AI choice", async () => {
-		servePersonalAi("CHOOSE_AI");
-		renderRouteAtWithRouter("/settings");
-		await screen.findByRole("heading", { name: "Your AI choice" }, ROUTE_RENDER_WAIT);
+		// The readiness alone would offer the button.
+		const record = servePersonalAi("CONFIRM_SCOPE", null);
+		renderRouteAtWithRouter("/settings/ai");
 		await screen.findByRole("radio", { name: NO_AI }, ROUTE_RENDER_WAIT);
+		await waitFor(() => expect(record.readinessReads).toBe(1));
 
 		expect(screen.queryByRole("button", { name: /outside a workspace/u })).toBeNull();
 	});

@@ -6,16 +6,18 @@ import { describe, expect, it } from "vitest";
 // Source of truth for every Markdown file we ship. Each is imported as a
 // raw string so the test runs inside jsdom (no node:fs) and any
 // addition/removal of a layer will trigger a type error here first.
+import disclaimerAccessibility from "../../public/legal/_disclaimer/accessibility.md?raw";
 import disclaimerImprint from "../../public/legal/_disclaimer/imprint.md?raw";
 import disclaimerPrivacy from "../../public/legal/_disclaimer/privacy.md?raw";
 
 const DISCLAIMER = {
+	"accessibility.md": disclaimerAccessibility,
 	"imprint.md": disclaimerImprint,
 	"privacy.md": disclaimerPrivacy,
 };
 
 describe("legal content layout", () => {
-	it("ships imprint and privacy for the disclaimer", () => {
+	it("ships a disclaimer for each legal page", () => {
 		for (const [name, body] of Object.entries(DISCLAIMER)) {
 			expect(body.length, name).toBeGreaterThan(100);
 		}
@@ -37,7 +39,10 @@ describe("legal content layout", () => {
 
 	it("disclaimer points operators at the admin docs", () => {
 		for (const [file, body] of Object.entries(DISCLAIMER)) {
-			expect({ file, linked: body.includes("docs/admin/legal-pages") }).toStrictEqual({
+			expect({
+				file,
+				linked: body.includes("https://docs.hephaestus.build/admin/legal-pages"),
+			}).toStrictEqual({
 				file,
 				linked: true,
 			});

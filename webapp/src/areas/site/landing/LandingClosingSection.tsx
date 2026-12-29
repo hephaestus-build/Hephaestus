@@ -15,7 +15,7 @@ export function LandingClosingSection({ onSignIn }: LandingClosingSectionProps) 
 				aria-labelledby="landing-closing-heading"
 				className="w-full border-t bg-card py-14 text-foreground md:py-20"
 			>
-				<div className="mx-auto flex w-full max-w-6xl flex-col items-start gap-8 px-4 md:flex-row md:items-center md:gap-10 md:px-6">
+				<div className="mx-auto flex w-full max-w-6xl flex-col items-start gap-8 px-4 min-[1200px]:px-0 sm:px-6 md:flex-row md:items-center md:gap-10">
 					<div className="flex-1">
 						<h2
 							id="landing-closing-heading"

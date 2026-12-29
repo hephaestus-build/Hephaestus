@@ -62,7 +62,7 @@ The readers are developers who use Hephaestus.
 They read between other tasks, often on a small screen.
 They need to know what happened, what it means for them, and what to do next.
 
-The consent wording follows the same voice as other UI text.
+The consent wording follows the same voice as other UI text, but without contractions.
 Any change to it still needs a new `WORDING_VERSION`.
 
 [ASD](https://www.asd-europe.org/standards-specifications/simplified-technical-english/) scopes STE to maintenance manuals and other safety-critical publications.
@@ -75,7 +75,7 @@ They draw on [GOV.UK](https://www.gov.uk/guidance/content-design/writing-for-gov
 Write the way a helpful colleague speaks: direct and specific.
 
 - Address the reader as **you**. Use the active voice.
-- Say **we** only when the product reports its own failure: `We could not save your changes`. Hephaestus says **I** in a conversation.
+- When the product fails, leave out the subject: `Couldn’t save your changes`. Name the actor when it matters: `GitHub rejected the request.` Hephaestus says **I** in a conversation.
 - Put the point first. Put a condition before the action that depends on it.
 - Use short, common words. The Home Office [recommends](https://design.homeoffice.gov.uk/accessibility/written-content/readability) a reading age of 9, even for expert readers.
 - Write no more than 25 words per sentence. This project limit follows [GOV.UK](https://insidegovuk.blog.gov.uk/2014/08/04/sentence-length-why-25-words-is-our-limit/).
@@ -92,7 +92,7 @@ Tone changes with the situation.
 | **Success** | Quiet and brief. Name what happened. Do not celebrate ([Polaris](https://shopify.dev/docs/apps/design/content/voice-and-tone)). | `Practice saved` |
 | **Information** | Neutral. Say what is true and when it changes. | `Reviews start after you connect a repository.` |
 | **Warning** | Calm. Give notice before a loss. Name the consequence and the way out. | `This repository has no webhook. New pull requests will not be reviewed until you add one.` |
-| **Error** | Plain. Say what happened, then what to do next. | `We could not reach GitHub. Check the connection, then try again.` |
+| **Error** | Plain. Say what happened, then what to do next. | `Couldn’t reach GitHub. Check the connection, then try again.` |
 | **Empty** | Helpful. Say why it is empty and what will appear. Offer the way to get it. | `No feedback yet. It appears here after Hephaestus reviews your next pull request.` |
 | **Destructive** | Serious. Name the object and the consequence. Say if it can be undone. | `Remove Dana from the team? Dana no longer sees its reviews. You can add Dana again.` |
 | **Onboarding** | Encouraging, one step at a time. Lead to the first result. | `Connect a repository to get your first feedback.` |
@@ -100,18 +100,19 @@ Tone changes with the situation.
 
 ### Contractions
 
-Write positive contractions.
-Spell out negative ones.
+Use natural contractions, including negative ones: `you’re`, `it’s`, `can’t`, `couldn’t`, `doesn’t`.
+Spell them out in legal and consent text.
+STE prose, such as admin and contributor docs, changesets and prompts, uses no contractions.
 
-- Prefer `you're`, `we'll`, `let's`, `it's`, and `that's` in conversational text. They sound like a person. [Microsoft](https://learn.microsoft.com/en-us/style-guide/word-choice/use-contractions) and [Shopify](https://shopify.dev/docs/apps/design/content/grammar-and-mechanics) recommend contractions.
-- Write `cannot`, `do not`, `does not`, `is not`, `will not`, and `has not`. Some readers miss the `n't` ending and read the opposite meaning ([GOV.UK](https://guidance.publishing.service.gov.uk/writing-to-gov-uk-standards/writing-guidelines/clear-language/)). People with dyslexia and people who read English as a second language misread them more ([Civil Service Analysis Function](https://analysisfunction.civilservice.gov.uk/policy-store/making-analytical-publications-accessible/)). Microsoft and Shopify allow negative contractions. Banning them is a project decision.
-- Keep `not` a separate word. `You are not a member` and `You're not a member` are correct. `You aren't a member` is not.
-- Do not use contractions that are hard to scan: `it'll`, `they'd`, `there'd`, `should've`, `they've`.
-- Do not mix forms in one message. If one clause says `you're`, the next does not say `you are`.
+- [Microsoft](https://learn.microsoft.com/en-us/style-guide/word-choice/use-contractions) and [Shopify](https://shopify.dev/docs/apps/design/content/grammar-and-mechanics) recommend contractions.
+- Some readers miss the `n’t` ending and read the opposite meaning ([GOV.UK](https://guidance.publishing.service.gov.uk/writing-to-gov-uk-standards/writing-guidelines/clear-language/)). So write a positive sentence where you can. Never let a negative contraction carry the meaning alone: add an icon, a clear title or the next step.
+- Keep an outcome name in full, such as `Does not apply` and `Could not determine`.
+- Do not use contractions that are hard to scan: `it’ll`, `they’d`, `there’d`, `should’ve`, `they’ve`.
+- Do not mix forms in one message. If one clause says `you’re`, the next does not say `you are`.
 - Write the apostrophe as `’` (U+2019) in UI text, so the glyph is the same everywhere.
 
-The `ui-text-voice` lint rule rejects negative contractions and a straight apostrophe.
-Humans check the other points.
+The `ui-text-voice` lint rule rejects a straight apostrophe.
+Humans check the other points, also in legal and consent text.
 
 ### Buttons, links, and labels
 
@@ -138,10 +139,10 @@ Humans check the other points.
 An error says what happened and what the reader can do.
 [GOV.UK](https://design-system.service.gov.uk/components/error-message/) says to "describe what has happened and tell them how to fix it".
 
-- **Use one form.** A title and a toast start `We could not …`. The detail adds the cause and the next step.
-- **Name the cause when you know it.** `We could not reach GitHub` beats `Something went wrong`.
-- **Use the generic message only for an unknown cause.** Then give the reader a step: `We could not finish that. Try again. If it keeps failing, contact your instance operator.`
-- **Say what the system could not do.** Write `We could not save your changes`, not `You entered an invalid name`.
+- **Use one form.** A title and a toast about a failure of the app start `Couldn’t …` or `Can’t …`. The detail adds the cause and the next step.
+- **Name the cause when you know it.** `Couldn’t reach GitHub` beats `Something went wrong`.
+- **Use the generic message only for an unknown cause.** Then give the reader a step: `Couldn’t finish that. Try again. If it keeps failing, contact your instance operator.`
+- **Say what the system could not do.** Write `Couldn’t save your changes`, not `You entered an invalid name`.
 - **Fix the field.** A validation message names the field and the fix: `Enter a name of 3 to 40 characters`, not `Invalid input` ([WCAG 3.3.1](https://www.w3.org/WAI/WCAG22/Understanding/error-identification.html), [3.3.3](https://www.w3.org/WAI/WCAG22/Understanding/error-suggestion.html)).
 - **Do not apologize or joke.** Material warns that a joke in an error "might fail" to support the reader.
 - **Do not lead with `Error:` or `Failed to`.**
@@ -178,7 +179,7 @@ This table covers general words.
 | --- | --- |
 | `sign in`, `sign out` | `log in`, `login`, `log out` |
 | `select`, `enter`, `turn on` | `click`, `tap`, `type in` |
-| `could not`, `cannot` | `failed to`, `unable to` |
+| `couldn’t`, `can’t` | `failed to`, `unable to` |
 | `delete` (the object is gone), `remove` (it leaves a set and stays elsewhere) | `delete` and `remove` as synonyms |
 | `connect`, `disconnect` | `link`, `unlink`, `integrate` |
 | `use`, `with`, `through` | `utilize`, `leverage`, `via` |
@@ -300,15 +301,14 @@ Vale reports these errors in all docs:
 - Semicolons become separate sentences.
 
 In STE docs, Vale also rejects every contraction.
-In `docs/user/`, it rejects only negative contractions.
-There it also rejects exclamation marks, "sorry", "oops" and "please".
+In `docs/user/`, contractions are correct.
+There it rejects exclamation marks, "sorry", "oops" and "please".
 
 Vale checks each message of the server's `messages.properties` catalog with the rules of `docs/user/`.
 A message whose key starts with `support.` may say "please".
 
 The `ui-text-voice` rule reports these errors in UI text:
 
-- A negative contraction.
 - A straight apostrophe.
 - A word with a clear replacement, such as `utilize`.
 - A semicolon.

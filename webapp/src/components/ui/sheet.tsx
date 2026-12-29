@@ -12,6 +12,7 @@ import type * as React from "react";
 
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
+import { SCROLL_EDGES } from "@/components/ui/scroll-edges";
 
 /** Only a string: UI SDK also takes a function of the part's state, which no caller needs. */
 type Styled<P> = Omit<P, "className"> & { className?: string };
@@ -121,7 +122,8 @@ function SheetBody({
 			role="region"
 			tabIndex={tabIndex}
 			className={cn(
-				"min-h-12 flex-1 scroll-py-1 overflow-y-auto overscroll-contain px-4 pt-1 pb-4 wrap-anywhere focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+				SCROLL_EDGES,
+				"min-h-12 flex-1 overflow-y-auto overscroll-contain px-4 pt-1 pb-4 wrap-anywhere focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
 				className,
 			)}
 			{...props}

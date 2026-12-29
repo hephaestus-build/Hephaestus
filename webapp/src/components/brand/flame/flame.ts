@@ -42,7 +42,7 @@ export async function drawStill(
 }
 
 export interface LivingFlame {
-	/** Holds the movement, or lets it go on. The picture stays. */
+	/** Lets the movement rest as soon as the eyes are open, or go on. The picture stays. */
 	hold: (held: boolean) => void;
 	/** Eases the flame to new controls. While the flame is held, it takes them at once. */
 	setControls: (controls: FlameControls) => void;
@@ -60,7 +60,16 @@ export interface LivingFlame {
  */
 export async function startFlame(
 	host: HTMLElement,
-	{ className, onLost }: { className?: string | undefined; onLost: () => void },
+	{
+		className,
+		mirrored = false,
+		onLost,
+	}: {
+		className?: string | undefined;
+		/** `host` shows its content the other way round, so a pointer on its left is on the right of the figure. */
+		mirrored?: boolean;
+		onLost: () => void;
+	},
 ): Promise<LivingFlame> {
 	const canvas = document.createElement("canvas");
 	canvas.className = className ?? "";
@@ -161,11 +170,17 @@ export async function startFlame(
 		embers.step(seconds, drawing.profile, shown.embers);
 		paint();
 		judge(gap);
+		if (isHeld && blinkAt(time - blink) === 1) {
+			update();
+		}
 	};
 	/** A point of the page, in widths of the square from its top left corner. */
 	const placeOf = (x: number, y: number) => {
 		const box = host.getBoundingClientRect();
-		return { x: (x - box.left) / box.width, y: (y - box.top) / box.width };
+		return {
+			x: (mirrored ? box.right - x : x - box.left) / box.width,
+			y: (y - box.top) / box.width,
+		};
 	};
 	let interactive = false;
 	const track = (x: number, y: number) => {
@@ -179,7 +194,7 @@ export async function startFlame(
 		return over;
 	};
 	const moved = (event: PointerEvent) => {
-		if (frame !== 0 && event.isPrimary && (owner === undefined || event.pointerId === owner)) {
+		if (event.isPrimary && (owner === undefined || event.pointerId === owner)) {
 			pointer = { x: event.clientX, y: event.clientY };
 		}
 	};
@@ -284,7 +299,9 @@ export async function startFlame(
 	const flame = {
 		hold(next: boolean) {
 			isHeld = next;
-			update();
+			if (!next) {
+				update();
+			}
 		},
 		setControls(controls: FlameControls) {
 			goal = controls;
