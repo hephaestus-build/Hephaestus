@@ -525,24 +525,22 @@ export function WorkspaceMembersTable({
 						columnHelper.display({
 							id: "teams",
 							header: () => "Teams",
-							cell: ({ row }) => {
-								return (
-									<div className="flex flex-wrap gap-2">
-										{row.original.teams.map((team) => (
-											<PeopleLink
-												key={team.id}
-												subject={{ kind: "team", name: team.name }}
-												render={
-													<Link
-														to="/w/$workspaceSlug/teams/$teamId"
-														params={{ workspaceSlug, teamId: String(team.id) }}
-													/>
-												}
-											/>
-										))}
-									</div>
-								);
-							},
+							cell: ({ row }) => (
+								<div className="flex flex-wrap gap-2">
+									{row.original.teams.map((team) => (
+										<PeopleLink
+											key={team.id}
+											subject={{ kind: "team", name: team.name }}
+											render={
+												<Link
+													to="/w/$workspaceSlug/teams/$teamId"
+													params={{ workspaceSlug, teamId: String(team.id) }}
+												/>
+											}
+										/>
+									))}
+								</div>
+							),
 						}),
 					]),
 
