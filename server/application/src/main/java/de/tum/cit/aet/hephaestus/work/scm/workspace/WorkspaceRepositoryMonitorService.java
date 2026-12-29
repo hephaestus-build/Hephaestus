@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.Credential;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.ReadersRead;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.RepositoryReads;
+import de.tum.cit.aet.hephaestus.work.spi.StoppedRepositories;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRuns;
@@ -88,6 +89,7 @@ public class WorkspaceRepositoryMonitorService {
     private final ConnectionLocks locks;
     private final SyncRunFence fence;
     private final ActiveGitLabStops stops;
+    private final StoppedRepositories stoppedRepositories;
     private final InstallationConnections installations;
     private final TransactionTemplate transactionTemplate;
     private final TransactionTemplate readTransactionTemplate;
@@ -107,6 +109,7 @@ public class WorkspaceRepositoryMonitorService {
             ConnectionLocks locks,
             SyncRunFence fence,
             ActiveGitLabStops stops,
+            StoppedRepositories stoppedRepositories,
             InstallationConnections installations,
             InstallationRepositoryListing installationRepositories,
             ApplicationEventPublisher eventPublisher,
@@ -130,6 +133,7 @@ public class WorkspaceRepositoryMonitorService {
         this.locks = locks;
         this.fence = fence;
         this.stops = stops;
+        this.stoppedRepositories = stoppedRepositories;
         this.installations = installations;
         this.installationRepositories = installationRepositories;
         this.eventPublisher = eventPublisher;
@@ -342,7 +346,8 @@ public class WorkspaceRepositoryMonitorService {
         var exclusions = workspaceScopeFilter.exclusionsOf(nativeId);
         var removals = recorded.findAll(workspaceId).stream()
                 .filter(source -> exclusions.stream()
-                        .anyMatch(excluded -> source.kind().equals(excluded.kind()) && source.isAt(excluded.serverUrl())))
+                        .anyMatch(
+                                excluded -> source.kind().equals(excluded.kind()) && source.isAt(excluded.serverUrl())))
                 .flatMap(source -> monitors.monitorOf(workspaceId, source.connectionId(), nativeId).stream())
                 .map(monitor -> removalOf(monitor, true))
                 .toList();
@@ -394,7 +399,9 @@ public class WorkspaceRepositoryMonitorService {
                 .map(token -> new Credential(
                         token.connectionId(), token.credentialGeneration(), token.lifecycleGeneration(), null))
                 .orElse(null);
-        if (credential == null) return;
+        if (credential == null
+                || stoppedInstallationRepositories(workspaceId, credential.connectionId())
+                        .contains(snapshot.id())) return;
 
         Long providerId = identityProviders
                 .findId(IdentityProviderType.GITHUB, GITHUB_SERVER_URL)
@@ -491,6 +498,15 @@ public class WorkspaceRepositoryMonitorService {
                 authority.connectionId());
     }
 
+    // An upgrade can leave an exclusion even when the original monitor had no provable owner.
+    private Set<Long> stoppedInstallationRepositories(long workspaceId, long connectionId) {
+        return stoppedRepositories
+                .stopped(workspaceId, connectionId, IdentityProviderType.GITHUB, GITHUB_SERVER_URL)
+                .stream()
+                .map(StoppedRepositories.Stop::nativeId)
+                .collect(Collectors.toSet());
+    }
+
     private void reconcileInstallationRepositories(
             SyncedWorkspace workspace,
             long connectionId,
@@ -537,7 +553,9 @@ public class WorkspaceRepositoryMonitorService {
 
         // A repository outside the allow-lists gets no monitor and no mirror row. If it has a monitor, it takes its
         // current name, and that name keeps it out of the sync.
+        var stopped = stoppedInstallationRepositories(workspace.id(), connectionId);
         List<InstallationRepositoryListing.InstallationRepository> recorded = snapshots.stream()
+                .filter(snapshot -> !stopped.contains(snapshot.id()))
                 .filter(snapshot -> monitoredIds.contains(snapshot.id())
                         ? !excludedIds.contains(snapshot.id())
                         : workspaceScopeFilter.isRepositoryAllowed(snapshot.nameWithOwner())

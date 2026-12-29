@@ -51,6 +51,7 @@ import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorSe
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService.RepositoryRemoval;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoriesConfirmedEvent;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitoringChangedEvent;
+import de.tum.cit.aet.hephaestus.work.spi.StoppedRepositories;
 import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJob;
@@ -221,6 +222,37 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                                         new ClassPathResource(
                                                 GitHubGraphQlFragments.COMMIT_ENRICHMENT_FIELDS_RESOURCE))))
                         .build());
+    }
+
+    @Autowired
+    private StoppedRepositories stops;
+
+    @Test
+    void shouldRespectAnUnassignedExclusionOnInstallationEventsAndFullSync() {
+        var workspace = persistWorkspace(RepositorySelection.ALL);
+        long id = workspace.getId();
+        long source = WorkspaceTestFixtures.sourceId(id);
+        var project = snapshot(92L, "HephaestusTest/excluded", "excluded", true);
+        transactionTemplate.executeWithoutResult(status -> {
+            stops.stop(id, source, IdentityProviderType.GITHUB, "https://github.com", 92L, null);
+            jdbc.update(
+                    "UPDATE stopped_repository SET connection_id=NULL WHERE workspace_id=? AND connection_id=?",
+                    id,
+                    source);
+        });
+        workspaceRepositoryMonitorService.ensureRepositoryAndMonitorFromSnapshot(
+                INSTALLATION_ID, project, Instant.now());
+        assertThat(repositoryToMonitorRepository.findByWorkspaceId(id)).isEmpty();
+        repositoryEnumerator.returns(List.of(project));
+        workspaceRepositoryMonitorService.ensureAllInstallationRepositoriesCovered(INSTALLATION_ID, null, true);
+        assertThat(repositoryToMonitorRepository.findByWorkspaceId(id)).isEmpty();
+
+        transactionTemplate.executeWithoutResult(
+                status -> stops.include(id, source, IdentityProviderType.GITHUB, "https://github.com", 92L));
+        workspaceRepositoryMonitorService.ensureAllInstallationRepositoriesCovered(INSTALLATION_ID, null, true);
+        assertThat(repositoryToMonitorRepository.findByWorkspaceId(id))
+                .extracting(RepositoryToMonitor::getNativeId)
+                .containsExactly(92L);
     }
 
     @Test
