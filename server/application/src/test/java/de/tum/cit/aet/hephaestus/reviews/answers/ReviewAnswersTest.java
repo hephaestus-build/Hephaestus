@@ -84,8 +84,6 @@ class ReviewAnswersTest extends BaseUnitTest {
     private static final SourceKind DIFF = new SourceKind("scm.pull-request.diff");
     private static final SourceKind TREE = new SourceKind("scm.repository.tree");
     private static final SourceKind THREAD = new SourceKind("chat.thread.core");
-    private static final SourceKind REVIEW_THREADS = new SourceKind("scm.pull-request.reviews");
-    private static final SourceKind BOARD = new SourceKind("design.work.snapshot");
     private static final String HEAD = "b".repeat(40);
     private static final String BASE = "a".repeat(40);
 
