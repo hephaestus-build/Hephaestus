@@ -49,7 +49,9 @@ import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.job.AttemptCaptureFailures;
 import de.tum.cit.aet.hephaestus.reviews.job.AttemptServerErrors;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewEnd;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewFeedbackHandoff;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewSandboxBinding;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewSandboxController;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewSandboxRuns;
 import de.tum.cit.aet.hephaestus.reviews.job.SandboxGatewaySessions;
@@ -201,18 +203,24 @@ class SandboxTokenOutOfTurnIntegrationTest extends BaseIntegrationTest {
                             sandboxes, List.of(review), drain, AgentNextWaitsFixtures.immediate(beans)));
             factory.registerSingleton("agentRunController", controller);
             factory.registerSingleton(
-                    "reviewSandboxController", new ReviewSandboxController(reviewRuns, runs, authority));
+                    "reviewSandboxController",
+                    new ReviewSandboxController(reviewRuns, runs, authority, mock(ReviewSandboxBinding.class)));
             factory.registerSingleton("reviewStepController", ReviewStepFixtures.controller(reviewSteps));
             var answerGate = new ReviewAnswerGate(
                     reviewAdmission,
                     authority,
                     mock(AttemptCaptureFailures.class),
                     mock(AttemptServerErrors.class),
-                    mock(ReviewPermission.class));
+                    mock(ReviewPermission.class),
+                    mock(ReviewSandboxBinding.class));
             factory.registerSingleton(
                     "reviewAnswersController",
                     new ReviewAnswersController(
-                            answerGate, reviewAnswers, mock(ReviewEnd.class), mock(ReviewAttemptCustody.class)));
+                            answerGate,
+                            reviewAnswers,
+                            mock(ReviewEnd.class),
+                            mock(ReviewAttemptCustody.class),
+                            mock(ReviewFeedbackHandoff.class)));
             factory.registerSingleton(
                     "reviewFeedbackController",
                     new ReviewFeedbackController(answerGate, feedback, feedbackJournal, new JsonMapper()));

@@ -433,11 +433,12 @@ final class ReviewSandboxStub implements SandboxClaims {
             handOn(base, token, "SERVER_UNAVAILABLE");
             return Loss.BEFORE_SEAL;
         }
-        if (feedback(
-                base,
-                token,
-                UUID.fromString(reviewId),
-                input.path("feedback").path("enabled").asBoolean())) return Loss.AFTER_FEEDBACK;
+        if (!input.path("feedback").path("measuring").asBoolean()
+                && feedback(
+                        base,
+                        token,
+                        UUID.fromString(reviewId),
+                        input.path("feedback").path("enabled").asBoolean())) return Loss.AFTER_FEEDBACK;
         post(base + "/review/end", token, mapper.createObjectNode());
         return null;
     }

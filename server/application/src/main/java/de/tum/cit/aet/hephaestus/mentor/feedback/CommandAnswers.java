@@ -89,6 +89,7 @@ public class CommandAnswers {
     private static String text(FeedbackReviews.CommentedReview ended, boolean failed) {
         String work = work(ended.command().kind());
         return switch (ended.did()) {
+            case WRITING_FAILED -> "Hephaestus reviewed this " + work + " but could not write its comment.";
             case REVIEWED, WRITING_UNCONFIRMED ->
                 failed && ended.did() == FeedbackReviews.CommentedReview.Did.REVIEWED
                         ? "Hephaestus reviewed this " + work + " but could not write its comment."

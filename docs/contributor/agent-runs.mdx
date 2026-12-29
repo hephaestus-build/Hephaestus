@@ -152,11 +152,8 @@ A lost run fence rolls that transaction back.
 `TurnRunsAdapter` maps a turn's `DONE`, `FAILED` and `STOPPED` states to `COMPLETED`, `FAILED` and `CANCELLED`.
 Each holder supplies its outcome to `AgentRuns.end`; there is no default success path.
 The database rejects a completed run whose review job or turn did not complete.
-A measurement handoff ends the measuring run as `HANDED_OFF` in the same transaction.
-The review job keeps that run in `handed_off_run_id`, in its own workspace, and retention and workspace erasure delete it with the job.
-A job has one measuring run and its composing runs continue as their own kind, so a job hands off at most once.
-The database keeps the reference write-once. At commit, every handed-off run belongs to exactly one job, and a job keeps only a run that handed off.
-The next composing run carries the review's terminal outcome, including a failed or timed-out measurement.
+For a review that ended under the previous writer, the job can still name a run with the outcome `HANDED_OFF`.
+Retention and workspace erasure delete that run with the job.
 A reaper reason, such as `ATTEMPTS_EXHAUSTED`, retains its own diagnosis.
 A repeated holder end succeeds only for the same epoch and reason.
 
@@ -176,8 +173,6 @@ Live runs use the database clock. During a [replay](./mentoring-evaluation.mdx#i
   A leased run is not renewed past it, and the reaper ends it there, even while its lease is live.
   Within a claim it only moves earlier (`AgentRuns.endBy`). A review or turn requeue clears it, so the next claim sets its own.
   The trigger `guard_agent_run` refuses any other change.
-
-  Its retries continue on new runs, so the old deadline stays fixed. A free requeue keeps that deadline.
 
 ## Model call permits
 
@@ -231,7 +226,7 @@ At a low limit, the fastest of only 4 calls often waits while the model reads it
 So a window has 8 samples at least.
 The baseline can still come from a short prompt, so a window of long prompts can read as a queue: a known limit.
 
-A call without a stream, gives no sample. It cannot raise a limit that first tokens watch.
+A call without a stream gives no sample. It cannot raise a limit that first tokens watch.
 A model that only such calls use learns from refusals only.
 A failed answer gives no sample either, as it can arrive at once even behind a queue.
 
@@ -282,7 +277,7 @@ The refusal reaches the caller as the provider's own answer, with its status, in
 - A workspace-controlled credential was refused in a shared pool.
 
 A call that ends while it waits gets a capacity refusal. Hephaestus records this as its own stop, and it says nothing about the reviewed work.
-[Decisions and withholdings](./practice-review-pipeline#decisions-and-withholdings) explains how a stop affects the feedback.
+[Write feedback](./practice-review-pipeline#compose-feedback) explains how a stop affects the feedback.
 
 Product feedback is a background call, and it waits in its endpoint pool like any other background call.
 It waits until its call deadline, and it ages like other background calls, so review calls that keep arriving cannot starve it.

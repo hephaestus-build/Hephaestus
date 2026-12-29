@@ -245,6 +245,27 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
         assertThat(next.answer()).isNull();
     }
 
+    @Test
+    void shouldAskAgainWhenTheReaderPlanChangesWithoutChangingThePrompt() {
+        var reader = pageReader(List.of());
+        var call = feedbackCall("unchanged-prompt");
+        var first = journal.begin(fence(), call, reader);
+        journal.start(fence(), first.id());
+        journal.end(fence(), first.id(), finish("Feedback for the first plan"));
+
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        owner.update("""
+                UPDATE review_job SET capture=jsonb_set(
+                    capture, ARRAY['feedbackReaders',?,'publicationContext'], '"revised"'::jsonb)
+                WHERE workspace_id=? AND id=?
+                """, reader.toString(), pending.review().getWorkspaceId(), pending.jobId());
+        RuntimeJobTestData.reclaim(jdbc, job());
+
+        var next = journal.begin(fence(), call, reader);
+        assertThat(next.id()).isNotEqualTo(first.id());
+        assertThat(next.answer()).isNull();
+    }
+
     private UUID pageReader(List<UUID> earlier) {
         long workspace = pending.review().getWorkspaceId();
         long person = Objects.requireNonNull(pending.scenario().account().getId());

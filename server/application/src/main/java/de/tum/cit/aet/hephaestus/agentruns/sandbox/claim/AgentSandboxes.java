@@ -119,8 +119,8 @@ public class AgentSandboxes {
          */
         RUN_HELD,
         /**
-         * A conversation turn received context or repository content in it. A later attempt could read that content from a
-         * file or a process that the tool user left, with no record of the source, so the next run gets a new sandbox.
+         * A turn received context or a review claimed the sandbox. The next claim gets a new sandbox so it cannot
+         * reuse files or processes from this claim.
          */
         CARRIES_SOURCE;
 

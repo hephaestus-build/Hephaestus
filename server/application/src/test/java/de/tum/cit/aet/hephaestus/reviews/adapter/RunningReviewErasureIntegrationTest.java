@@ -60,6 +60,7 @@ import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
@@ -696,11 +697,11 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
     }
 
     private int copies(ReviewAdmissionData.Pending pending) {
-        return sql.sql("SELECT (SELECT COUNT(*) FROM review_job WHERE id=:id AND output IS NOT NULL)"
-                        + " + (SELECT COUNT(*) FROM review_step WHERE job_id=:id AND content IS NOT NULL)")
-                .param("id", pending.jobId())
-                .query(Integer.class)
-                .single();
+        return Objects.requireNonNull(PostgreSQLTestContainer.ownerJdbc()
+                .queryForObject("""
+                        SELECT (SELECT COUNT(*) FROM review_job WHERE workspace_id=? AND id=? AND output IS NOT NULL)
+                             + (SELECT COUNT(*) FROM review_step WHERE workspace_id=? AND job_id=? AND content IS NOT NULL)
+                        """, Integer.class, workspace, pending.jobId(), workspace, pending.jobId()));
     }
 
     private Tuple member(ReviewAdmissionData.Pending pending) {

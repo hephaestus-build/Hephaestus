@@ -27,6 +27,7 @@ import java.util.UUID;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -123,16 +124,21 @@ public class ResultAdmissionService {
         });
     }
 
-    public void finishAnswers(AdmissionIdentity identity, Runnable requireAuthority, Consumer<ReviewJob> complete) {
+    public void finishAnswers(
+            AdmissionIdentity identity,
+            Runnable requireAuthority,
+            Predicate<ReviewJob> handOn,
+            Consumer<ReviewJob> complete) {
         withSeal(identity, open -> {
             var job = open.job();
             requireAuthority.run();
             if (receipts.writerRefusesAiHeld(job.getId(), job.getWorkspaceId(), job.getAttempt()))
                 throw new StaleAttemptException();
+            if (handOn.test(job)) return job;
             var sealed = seal(
                     open, identity, SealResultsRequestDTO.ofServer(job.getReviewId(), job.getId(), job.getAttempt()));
             complete.accept(sealed.job());
-            return sealed;
+            return sealed.job();
         });
     }
 

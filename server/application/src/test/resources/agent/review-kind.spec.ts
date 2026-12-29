@@ -54,6 +54,7 @@ async function folder(t: TestContext, deadline = Date.now() + 30_000) {
 			},
 			feedback: {
 				enabled: true,
+				measuring: false,
 				code: "export default () => undefined;",
 				style: "Style",
 				work: "Work",

@@ -493,7 +493,9 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
         long workspace = result.getWorkspaceId();
         var reviewId = result.getReviewId();
         var now = Instant.now();
-        var counter = meters.get(PracticeMetrics.REVIEW_FEEDBACK_FAILED).counter();
+        var counter = meters.get(PracticeMetrics.REVIEW_FEEDBACK_FAILED)
+                .tag("reason", "WORKFLOW_FAILED")
+                .counter();
         var before = counter.count();
         var settled = new ReviewCompletion(ReviewStatus.COMPLETE, null, now, now, true);
 

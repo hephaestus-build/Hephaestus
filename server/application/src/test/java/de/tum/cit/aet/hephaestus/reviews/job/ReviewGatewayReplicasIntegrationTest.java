@@ -592,7 +592,8 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
                         runs,
                         beans.getBean(ClusterLock.class)),
                 beans.getBean(AgentRunAuthority.class),
-                beans.getBean(RunModelAdmission.class));
+                beans.getBean(RunModelAdmission.class),
+                mock(ReviewSandboxBinding.class));
         return new Replica(gateway(kind, localSessions), kind, custody, layout, job.getId(), preparation);
     }
 
@@ -632,7 +633,11 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
             if (kind instanceof ReviewSandboxRuns reviews)
                 factory.registerSingleton(
                         "reviewSandboxController",
-                        new ReviewSandboxController(reviews, runs, beans.getBean(AgentRunAuthority.class)));
+                        new ReviewSandboxController(
+                                reviews,
+                                runs,
+                                beans.getBean(AgentRunAuthority.class),
+                                mock(ReviewSandboxBinding.class)));
             factory.registerSingleton("reviewSandboxRuns", kind);
             factory.registerSingleton("sandboxGatewaySessions", sessions);
             factory.registerSingleton("agentSandboxes", owner);

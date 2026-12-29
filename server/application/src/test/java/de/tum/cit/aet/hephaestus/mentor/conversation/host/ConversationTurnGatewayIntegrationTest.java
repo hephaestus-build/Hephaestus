@@ -44,6 +44,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnStarts
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.TurnRunsAdapter;
 import de.tum.cit.aet.hephaestus.platform.errors.GlobalControllerAdvice;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewSandboxBinding;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewSandboxController;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewSandboxRuns;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
@@ -210,7 +211,10 @@ class ConversationTurnGatewayIntegrationTest extends AbstractWorkspaceIntegratio
             factory.registerSingleton(
                     "reviewSandboxController",
                     new ReviewSandboxController(
-                            mock(ReviewSandboxRuns.class), agentRuns, beans.getBean(AgentRunAuthority.class)));
+                            mock(ReviewSandboxRuns.class),
+                            agentRuns,
+                            beans.getBean(AgentRunAuthority.class),
+                            mock(ReviewSandboxBinding.class)));
             factory.registerSingleton("turnSandboxRunKind", kind);
             factory.registerSingleton("agentSandboxes", sandboxes);
             factory.registerSingleton("tracer", beans.getBean(Tracer.class));

@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.ReadsContext;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewSandboxBinding;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView.Effort;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView.FailureReason;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView.Model;
@@ -57,6 +58,7 @@ public class ReviewStepController {
 
     private final ReviewSteps steps;
     private final JsonMapper json;
+    private final ReviewSandboxBinding binding;
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     record BegunCall(UUID id, ReviewSteps.@Nullable Answer answer) {}
@@ -92,6 +94,7 @@ public class ReviewStepController {
         if (model == null && effort != null) throw refused("Only an agent has reasoning effort.");
         UUID reader = reader(request);
         if (reader != null && kind != ReviewStepKind.AGENT) throw refused("Only an agent call can name a reader.");
+        binding.require(run, reader != null);
         var call = new ReviewSteps.Begin(
                 key,
                 uuid(string(request, "parent", 36)),
@@ -111,6 +114,7 @@ public class ReviewStepController {
     @ReadsContext
     void start(SandboxRun run, @PathVariable UUID id) {
         requireReview(run);
+        binding.require(run);
         steps.start(run.fence(), id);
     }
 
@@ -123,6 +127,7 @@ public class ReviewStepController {
     @ReadsContext
     ResponseEntity<ReviewSteps.Answer> end(SandboxRun run, @PathVariable UUID id, @RequestBody JsonNode request) {
         requireReview(run);
+        binding.require(run);
         if (!request.isObject() || request.has("answer") == request.has("failure"))
             throw refused("Give either an answer or a failure.");
         var content = json.createObjectNode();
@@ -178,6 +183,7 @@ public class ReviewStepController {
     @ReadsContext
     void log(SandboxRun run, @PathVariable UUID id, @RequestBody JsonNode lines) {
         requireReview(run);
+        binding.require(run);
         var kept = json.createArrayNode();
         for (var line : list(lines, "log")) {
             var at = line.path("at");

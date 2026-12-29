@@ -2833,7 +2833,8 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 mock(AttemptCopyReceipts.class),
                 mock(ReviewAttemptMeasurements.class),
                 context.getBean(AgentRunAuthority.class),
-                runModels);
+                runModels,
+                mock(ReviewSandboxBinding.class));
     }
 
     /** Nothing was erased: a source of a kind that no owner attributes cancels the claim with its own reason. */

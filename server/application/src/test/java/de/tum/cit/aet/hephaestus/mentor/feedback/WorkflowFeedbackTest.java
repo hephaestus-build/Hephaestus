@@ -206,7 +206,50 @@ class WorkflowFeedbackTest extends BaseUnitTest {
         assertThat(seen).containsExactly(kept.reader().id());
         assertThat(review.getFeedbackWriting()).isEqualTo(FeedbackWriting.NOTHING_TO_SAY);
         assertThat(review.getWorkFeedbackAt()).isEqualTo(NOW);
+        assertThat(job.getCapture()
+                        .path("feedbackOutcomes")
+                        .path(lost.reader().id().toString())
+                        .path("outcome")
+                        .asString())
+                .isEqualTo("WITHHELD");
         verifyNoInteractions(feedback);
+    }
+
+    @Test
+    void shouldCountAReaderWithoutAnAnswerAndKeepTheOtherReadersFeedback() {
+        var lost = workReader(3, UUID.randomUUID());
+        var result = UUID.randomUUID();
+        var kept = workReader(4, result);
+        when(readers.read(job, true)).thenReturn(List.of(lost, kept));
+        when(readers.read(job, false)).thenReturn(List.of(lost, kept));
+        var admitted = mock(ResultHistoryEntry.class);
+        when(admitted.copiedIdentities()).thenReturn(List.of());
+        when(results.findAll(attempt.workspaceId(), List.of(result), 4L, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
+                .thenReturn(Map.of(result, admitted));
+        service.readers(attempt, () -> {});
+        var response = new AfterReview.Pieces(
+                List.of(new AfterReview.Piece(kept.reader().id(), workAnswer(result))));
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            service.store(attempt, () -> response, (id, value) -> true, () -> {});
+            service.store(attempt, () -> response, (id, value) -> true, () -> {});
+            TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+
+        assertThat(review.getFeedbackWriting()).isEqualTo(FeedbackWriting.WRITTEN);
+        var outcomes = job.getCapture().path("feedbackOutcomes");
+        assertThat(outcomes.path(lost.reader().id().toString()).path("outcome").asString())
+                .isEqualTo("FAILED");
+        assertThat(outcomes.path(kept.reader().id().toString()).path("outcome").asString())
+                .isEqualTo("WRITTEN");
+        assertThat(meters.get("practice.review.feedback.failed")
+                        .tag("reason", "WORKFLOW_FAILED")
+                        .counter()
+                        .count())
+                .isEqualTo(1);
+        verify(feedback).write(eq(attempt.workspaceId()), eq(reviewId), argThat(drafts -> drafts.size() == 1));
     }
 
     private WorkflowFeedbackReaders.Entry workReader(long person, UUID id) {
@@ -237,7 +280,10 @@ class WorkflowFeedbackTest extends BaseUnitTest {
     @ValueSource(strings = {"MODEL_FAILED", "LIMIT"})
     void shouldCountACommittedFailureOnceAndKeepSavedResults(String reason) {
         job.setCapture(JSON.createObjectNode().put("answerAttempt", 0));
-        var counter = meters.get("practice.review.feedback.failed").counter();
+        var bounded = ReviewFeedbackWriting.Failure.of(reason).name();
+        var counter = meters.get("practice.review.feedback.failed")
+                .tag("reason", bounded)
+                .counter();
         TransactionSynchronizationManager.initSynchronization();
         try {
             service.store(
@@ -259,7 +305,9 @@ class WorkflowFeedbackTest extends BaseUnitTest {
 
         assertThat(review.getFeedbackWriting()).isEqualTo(FeedbackWriting.FAILED);
         assertThat(review.getWorkFeedbackAt()).isNull();
-        assertThat(job.getCapture()).isEqualTo(JSON.createObjectNode().put("answerAttempt", 0));
+        assertThat(job.getCapture().path("answerAttempt").asInt()).isZero();
+        assertThat(job.getCapture().path("feedbackFailure").path("reason").asString())
+                .isEqualTo(bounded);
         verifyNoInteractions(feedback);
     }
 }

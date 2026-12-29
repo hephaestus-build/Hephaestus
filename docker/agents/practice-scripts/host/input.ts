@@ -46,6 +46,7 @@ const input = z.strictObject({
 	review: workflowPackage,
 	feedback: z.strictObject({
 		enabled: z.boolean(),
+		measuring: z.boolean(),
 		code: text,
 		style: text,
 		work: text,

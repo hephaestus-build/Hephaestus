@@ -137,6 +137,7 @@ async function setup(
 		review: pack(review),
 		feedback: {
 			enabled: true,
+			measuring: false,
 			code: feedback,
 			style: "Style",
 			work: "Public comment",
@@ -307,6 +308,21 @@ void test("each feedback call sees just its reader and keeps its corrections the
 		],
 	});
 	assert.equal(scenario.local.finished, true);
+});
+
+void test("the measuring host saves results and ends without asking for feedback readers", async (t) => {
+	const scenario = await setup(t, workflowCode("return;"), captured, (input) => {
+		input.feedback.measuring = true;
+	});
+	const readers = t.mock.method(scenario.local.server, "readers");
+	const feedback = t.mock.method(scenario.local.server, "feedback");
+
+	await scenario.run(async () => assert.fail("This workflow uses no model."));
+
+	assert.equal(scenario.local.results.size, 1);
+	assert.equal(scenario.local.finished, true);
+	assert.equal(readers.mock.callCount(), 0);
+	assert.equal(feedback.mock.callCount(), 0);
 });
 
 void test("feedback scripts cannot read answers, supply data or work, or omit the reader", async (t) => {

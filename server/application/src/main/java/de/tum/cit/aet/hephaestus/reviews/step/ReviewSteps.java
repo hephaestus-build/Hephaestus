@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.contract.VersionFacts;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
@@ -113,7 +114,17 @@ class ReviewSteps {
             @Nullable String label,
             @Nullable Model model,
             @Nullable Effort effort,
-            JsonNode asked) {}
+            JsonNode asked) {
+        Begin forReader(UUID reader, JsonNode plan) {
+            // The plan is read from JSONB, which keeps the object keys in a stable order.
+            var bound = new CanonicalDigest()
+                    .add(key)
+                    .add(reader.toString())
+                    .add(plan.toString())
+                    .hex();
+            return new Begin(bound, parent, kind, phase, label, model, effort, asked);
+        }
+    }
 
     record Begun(UUID id, @Nullable Answer answer) {}
 
@@ -139,6 +150,7 @@ class ReviewSteps {
             long workspace = fence.workspaceId();
             var claim = new Claim(job.getId(), fence.runId(), fence.epoch());
             var plan = readerPlan(job, reader);
+            var journalCall = reader == null ? call : call.forReader(reader, Objects.requireNonNull(plan));
             if (plan != null) {
                 requireRecipient(plan.path("person").asLong());
                 var earlier = ReviewStepContent.earlierFeedback(plan.path("history"));
@@ -150,7 +162,7 @@ class ReviewSteps {
             Long privateReader = plan != null && plan.path("place").asString().equals("PAGE")
                     ? plan.path("person").asLong()
                     : null;
-            var found = steps.lockByKey(workspace, job.getId(), job.getEvidenceCopyId(), call.key())
+            var found = steps.lockByKey(workspace, job.getId(), job.getEvidenceCopyId(), journalCall.key())
                     .orElse(null);
             if (found != null) {
                 var stored = content(found);
@@ -198,7 +210,7 @@ class ReviewSteps {
                     claim,
                     job.getEvidenceCopyId(),
                     id,
-                    call,
+                    journalCall,
                     privateReader,
                     reader,
                     json.writeValueAsString(text));
