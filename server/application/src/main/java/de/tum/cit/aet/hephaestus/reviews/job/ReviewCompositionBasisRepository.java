@@ -17,6 +17,8 @@ public interface ReviewCompositionBasisRepository extends Repository<ReviewCompo
 
     Optional<ReviewCompositionBasis> findByWorkspaceIdAndJobId(long workspaceId, UUID jobId);
 
+    boolean existsByWorkspaceIdAndJobId(long workspaceId, UUID jobId);
+
     /** What vouches for a job's retained inputs, without the files. */
     interface Custody {
         UUID getCopyId();
