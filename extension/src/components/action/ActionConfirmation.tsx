@@ -1,10 +1,17 @@
 import { CircleAlertIcon, CircleCheckIcon, CircleSlashIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import { isAvailableReference, isRemovedReference } from "@/lib/item-reference";
 
 import { HephaestusMark } from "@/components/brand/HephaestusMark";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
-import { itemKindNoun } from "@/lib/item-kinds";
+import {
+	describeRef,
+	emptyScope,
+	nativeText,
+	richDetails,
+	unavailableText,
+} from "@/integrations/items/ladder";
 import { Button } from "~/components/common/Button";
 import { conversationMessage } from "~/lib/conversation-copy";
 import { isolated } from "~/lib/isolate-text";
@@ -28,21 +35,47 @@ export interface ActionConfirmationProps {
 	onClose: () => void;
 }
 
+/** A confirmation keeps the full host visible and has no navigation or preview controls. */
+function WorkName({ reference }: Pick<ActionPreview, "reference">) {
+	if (!isAvailableReference(reference) && !isRemovedReference(reference)) {
+		return unavailableText;
+	}
+	const description = describeRef(reference, "placed", emptyScope);
+	const {
+		visual: { mark: Mark, icon: Icon, ink },
+		tool,
+		server,
+		note,
+	} = description;
+	const name = nativeText(reference);
+	const details = richDetails(description);
+	return (
+		<div className="flex min-w-0 flex-col gap-1 wrap-anywhere">
+			<div className="flex items-start gap-1.5 font-medium">
+				<Icon aria-hidden size={16} className={`mt-0.5 shrink-0 ${ink}`} />
+				<bdi dir="ltr">{name}</bdi>
+			</div>
+			{reference.title !== undefined && reference.title !== name && <bdi>{reference.title}</bdi>}
+			<div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">
+				{Mark && <Mark aria-hidden size={14} className="text-foreground" />}
+				<bdi>{tool}</bdi>
+				{server !== undefined && <bdi dir="ltr">{server}</bdi>}
+				{note && <bdi>{note}</bdi>}
+				{details.map(({ text }, index) => (
+					<bdi key={index}>{text}</bdi>
+				))}
+			</div>
+		</div>
+	);
+}
+
 function WorkCard({ preview }: { preview: ActionPreview }) {
-	const { item, workspace, instanceHost } = preview;
+	const { reference, workspace, instanceHost } = preview;
 	return (
 		<dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 rounded-lg border border-border bg-card p-3.5 text-sm">
 			<dt className="text-muted-foreground">Work</dt>
-			<dd className="min-w-0 break-words">
-				<bdi className="font-medium">
-					{item.container == null ? "" : `${item.container} `}
-					{item.label}
-				</bdi>
-				{item.title == null ? null : (
-					<span className="block text-muted-foreground" dir="auto">
-						{item.title}
-					</span>
-				)}
+			<dd className="min-w-0">
+				<WorkName reference={reference} />
 			</dd>
 			<dt className="text-muted-foreground">Workspace</dt>
 			<dd className="min-w-0 break-words">
@@ -58,7 +91,10 @@ function WorkCard({ preview }: { preview: ActionPreview }) {
 }
 
 function explanation(preview: ActionPreview): string {
-	return `Hephaestus reviews this ${itemKindNoun(preview.item.kind, 1, preview.item.provider)} against the practices ${isolated(preview.workspace.displayName)} follows. The workspace’s feedback mode decides whether feedback from the review reaches the developer.`;
+	const { reference } = preview;
+	const noun =
+		isAvailableReference(reference) || isRemovedReference(reference) ? reference.noun.one : "work";
+	return `Hephaestus reviews this ${noun} against the practices ${isolated(preview.workspace.displayName)} follows. The workspace’s feedback mode decides whether feedback from the review reaches the developer.`;
 }
 
 function outcomeText(outcome: ActionOutcome): {

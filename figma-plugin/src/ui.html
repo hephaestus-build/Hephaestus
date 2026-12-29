@@ -211,7 +211,7 @@
 			#samples span:nth-child(3) {
 				background: #d8c6ff;
 			}
-			#review-form:has(#preview[hidden]) :is(#review-submit, #review-practices) {
+			#review-form:has(#preview[hidden]) :is(#review-submit, #review-practices, #review-audience) {
 				display: none;
 			}
 			#review-form {
@@ -439,6 +439,10 @@
 					<legend>Practices</legend>
 					<div id="review-practice-list"></div>
 				</fieldset>
+				<small id="review-audience">
+					Members of this workspace can read the feedback when they open the plugin on this
+					FigJam board.
+				</small>
 				<ui-button id="review-submit" disabled focusable-when-disabled
 					><button class="primary">Get feedback</button></ui-button
 				>
@@ -446,7 +450,7 @@
 			<p id="review-announcement" class="sr-only" role="status"></p>
 			<button id="review-delete" type="button" hidden>Delete what I sent</button>
 			<div id="review-delete-question" class="question" hidden>
-				<p>Delete what you sent from this board? Its feedback goes for everybody.</p>
+				<p>Delete what you sent from this board? Workspace members will lose the feedback based on it.</p>
 				<ui-button><button id="review-delete-confirm">Delete</button></ui-button>
 				<button id="review-delete-keep" type="button">Keep</button>
 			</div>

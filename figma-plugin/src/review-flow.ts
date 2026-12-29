@@ -33,9 +33,9 @@ export interface Choice {
 	label: string;
 }
 
-/** The server supplies the words. Only badges also need a machine code. */
+/** Feedback and badge labels come from the server. An action carries the nodes it selects. */
 export type Line =
-	| { tag: "button"; text: "Show in file"; nodes: string[] }
+	| { tag: "button"; text: string; nodes: string[] }
 	| { tag: "h3" | "h4" | "p" | "aside" | "small"; text: string }
 	| { tag: "span"; kind: "outcome" | "severity"; code: string; text: string };
 
@@ -179,10 +179,53 @@ function reviewRefusalText(problem: Problem) {
 const timeText = (time: Date | string) =>
 	new Date(time).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
+function reviewCaption({ reference, createdAt }: HostBoardReviewSummary) {
+	const time = timeText(createdAt);
+	if (
+		(reference.availability !== "AVAILABLE" && reference.availability !== "REMOVED") ||
+		!("origin" in reference)
+	) {
+		return `Work unavailable · ${time}`;
+	}
+	const { origin, kind, noun, title, nativeLabel } = reference;
+	const product =
+		origin.provider === "FIGMA" && kind === BOARD_KIND ? "FigJam" : isolated(origin.name);
+	const name = title ?? nativeLabel;
+	return [
+		`${product} ${isolated(noun.one)}`,
+		name !== undefined && isolated(name),
+		reference.availability === "REMOVED" && "Removed",
+		time,
+	]
+		.filter(Boolean)
+		.join(" · ");
+}
+
 type Observation = HostBoardReview["observations"][number];
 
 /** A cell is part of its table, not a node that Figma can select. Its id starts with the id of the table. */
 const nodeOf = (elementId: string) => elementId.split("/", 1)[0] ?? elementId;
+
+function citationLines(citations: Observation["citations"]): Line[] {
+	const groups = new Map<string, { count: number; shown: number; nodes: Set<string> }>();
+	const entries = citations.map(({ elementId, label }) => {
+		const name = label?.trim();
+		const text = name ? isolated(name) : "An unnamed element";
+		const node = nodeOf(elementId);
+		const group = groups.get(text) ?? { count: 0, shown: 0, nodes: new Set<string>() };
+		group.count += 1;
+		group.nodes.add(node);
+		groups.set(text, group);
+		return { text, node, group };
+	});
+	return entries.map(({ text, node, group }): Line => {
+		group.shown += 1;
+		const name = group.count > 1 ? `${text} · ${group.shown} of ${group.count}` : text;
+		return group.nodes.size > 1
+			? { tag: "button", text: `Show ${name}`, nodes: [node] }
+			: { tag: "small", text: name };
+	});
+}
 
 function observationLines({
 	practiceName,
@@ -204,18 +247,11 @@ function observationLines({
 		lines.push({ tag: "p", text: notReadText });
 	}
 	if (citations.length > 0) {
-		lines.push(
-			{ tag: "h4", text: "On the board" },
-			...citations.map(({ label }): Line => ({
-				tag: "small",
-				text: label ?? "An unnamed element",
-			})),
-			{
-				tag: "button",
-				text: "Show in file",
-				nodes: [...new Set(citations.map(({ elementId }) => nodeOf(elementId)))],
-			},
-		);
+		lines.push({ tag: "h4", text: "On the board" }, ...citationLines(citations), {
+			tag: "button",
+			text: "Show in file",
+			nodes: [...new Set(citations.map(({ elementId }) => nodeOf(elementId)))],
+		});
 	}
 	for (const problem of problems) {
 		lines.push({
@@ -331,7 +367,7 @@ export function createReviewFlow({
 			const open = index === 0 || opened.has(review.reviewId);
 			return {
 				reviewId: review.reviewId,
-				time: timeText(review.createdAt),
+				time: reviewCaption(review),
 				open,
 				lines: open ? feedbackLines(review, detail) : [],
 				observations: open ? (detail?.observations ?? []).flatMap(observationLines) : [],

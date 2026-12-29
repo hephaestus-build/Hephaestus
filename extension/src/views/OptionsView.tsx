@@ -272,9 +272,10 @@ function SignedIn({
 				title="Sites"
 				description={
 					<>
-						Practice reviews appear only on the sites you allow. When you open a pull request, merge
-						request or issue, the extension sends its address to {instance.host} to find its
-						practice review. It never sends the page’s content. To stop, remove the site.
+						Practice reviews appear only on the sites you allow. When you open a code change or
+						issue, the extension sends its address to {instance.host} to find its practice review.
+						It never sends the page’s content. To stop, remove the site. Chrome applies your choice
+						to all HTTPS ports on that host.
 					</>
 				}
 			>

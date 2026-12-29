@@ -43,7 +43,6 @@ describe("a sentence around written values", () => {
 			state: {
 				status: "choose-workspace",
 				instanceHost: "hephaestus.test",
-				workLabel: "org/repo #1",
 				candidates: [{ slug: "c", displayName: "Team" }],
 				unavailable,
 			},
@@ -54,10 +53,16 @@ describe("a sentence around written values", () => {
 	});
 
 	it("keeps the line numbers after a file name that reverses text", () => {
-		const comment = { kind: "LINE_NOTE", path: "src/\u202Egnp.js", startLine: 12, endLine: 18 };
+		const comment = {
+			kind: "LINE_NOTE",
+			path: "src/\u202Egnp.js",
+			startLine: 12,
+			endLine: 18,
+			side: "OLD",
+		};
 		const place = where({ ...comment, practices: [], postedAt: "2026-09-26T12:00:00Z" });
-		expect(place).toBe("\u2068src/\u202Egnp.js\u2069:12–18");
-		expect(wordsAround(place)).toBe("·:12–18");
+		expect(place).toBe("\u2068src/\u202Egnp.js\u2069:12–18 · Before");
+		expect(wordsAround(place)).toBe("·:12–18 · Before");
 	});
 
 	it("drops an end mark that closes nothing, so an override after it stays inside", () => {

@@ -7,6 +7,8 @@ const OPTIONS = {
 	options: [
 		{ registrationId: "github", displayName: "GitHub", providerType: "GITHUB" },
 		{ registrationId: "gitlab-lrz", displayName: "LRZ GitLab", providerType: "GITLAB" },
+		{ registrationId: "figma", displayName: "Figma", providerType: "FIGMA" },
+		{ registrationId: "university", displayName: "University", providerType: "OIDC" },
 	],
 	devSignIn: false,
 	registered: true,

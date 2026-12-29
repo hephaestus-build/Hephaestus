@@ -1,5 +1,7 @@
+import { isAvailableReference, isRemovedReference } from "@/lib/item-reference";
 import type {
 	DeliveredWorkFeedback,
+	ItemRef,
 	OffsetPageDtoResultList,
 	ResultList,
 	ReviewContext as ReviewContextDTO,
@@ -8,7 +10,6 @@ import type {
 } from "~/api/types.gen";
 import { consentRequired, stale, WorkerError } from "~/background/errors";
 import type { InstanceConfig } from "~/background/storage";
-import { isolated } from "~/lib/isolate-text";
 import {
 	couldNotAsk,
 	type ResultPage,
@@ -21,7 +22,7 @@ import {
 } from "~/shared/review-context";
 import { OLDEST_SERVER_VERSION, serverTooOldText } from "~/shared/server-version";
 import { workLinks } from "~/shared/web-app-links";
-import { parseWorkPage, type WorkPage, workPageLabel } from "~/shared/work-url";
+import { parseWorkPage, type WorkPage } from "~/shared/work-url";
 
 /** The slices of `AuthenticatedApi` that the reads use, so a test can stand in for the server. */
 export interface SessionApi {
@@ -73,10 +74,6 @@ export interface ContextEnvironment<TApi extends SessionApi = ContextApi> {
 	tabUrl: (tabId: number) => Promise<string | undefined>;
 	reads: SharedWorkReads;
 	now: () => Date;
-}
-
-function workLabelFor(page: WorkPage): string {
-	return `${isolated(page.repository)} ${workPageLabel(page)}`;
 }
 
 /** Reads the tab again and fails `stale` if it no longer shows the work the request began with. */
@@ -166,12 +163,11 @@ async function resolveLocated(
 	const matches = answer.workspaces.flatMap((entry) =>
 		entry.context.item == null ? [] : [{ entry, item: entry.context.item }],
 	);
-	const workLabel = workLabelFor(page);
 	if (matches.length === 0) {
 		if (unavailable.length > 0) {
 			throw unreadable(unavailable);
 		}
-		return { context: { status: "not-found", instanceHost, workLabel } };
+		return { context: { status: "not-found", instanceHost } };
 	}
 	// The reader's chosen workspace is never swapped for another because it could not be asked.
 	const chosenCouldNotBeAsked = unavailable.some((workspace) => workspace.slug === requestedSlug);
@@ -186,7 +182,6 @@ async function resolveLocated(
 			context: {
 				status: "choose-workspace",
 				instanceHost,
-				workLabel,
 				candidates: choices,
 				unavailable,
 			},
@@ -195,7 +190,7 @@ async function resolveLocated(
 	const { entry, item } = chosen;
 	const { workspace, context: dto } = entry;
 	if (entry.trace !== undefined) {
-		requireOnlyThisItem([entry.trace.item.id, entry.trace.review.item.id], item.id);
+		requireOnlyThisItem([entry.trace.item, entry.trace.review.item], item);
 	}
 	return {
 		located,
@@ -285,13 +280,6 @@ async function requireWork(
 	return { item: dto.item, pageUrl, stillShowing: located.stillThere };
 }
 
-export function sameItem(
-	itemId: string | undefined,
-	context: Pick<ReadyItemContext, "item">,
-): boolean {
-	return itemId === context.item.id;
-}
-
 export const RESULT_PAGE_SIZE = 25;
 
 // Invalid totals cannot prove that the downloaded page is complete.
@@ -302,9 +290,37 @@ function requiredTotal(total: number, returned: number): number {
 	return total;
 }
 
+/** The workspace item ID and the provider record ID belong to different namespaces. */
+export function itemTarget({ id, reference }: ItemRef) {
+	return {
+		itemId: id,
+		reference:
+			isAvailableReference(reference) || isRemovedReference(reference)
+				? {
+						availability: reference.availability,
+						sourceKey: reference.origin.sourceKey,
+						kind: reference.kind,
+						id: reference.id,
+					}
+				: null,
+	};
+}
+
+export function sameItem(target: ReturnType<typeof itemTarget>, item: ItemRef) {
+	const current = itemTarget(item);
+	return (
+		current.itemId === target.itemId &&
+		current.reference?.availability === target.reference?.availability &&
+		current.reference?.sourceKey === target.reference?.sourceKey &&
+		current.reference?.kind === target.reference?.kind &&
+		current.reference?.id === target.reference?.id
+	);
+}
+
 // Reject the whole answer if the server returns another item's records.
-function requireOnlyThisItem(itemIds: readonly (string | undefined)[], itemId: string): void {
-	if (!itemIds.every((id) => id === itemId)) {
+function requireOnlyThisItem(items: readonly (ItemRef | undefined)[], expected: ItemRef): void {
+	const target = itemTarget(expected);
+	if (!items.every((item) => item != null && sameItem(target, item))) {
 		throw new WorkerError(
 			"server",
 			"Hephaestus returned records about different work, so the extension shows none of them. Open the work in Hephaestus instead.",
@@ -342,8 +358,8 @@ export async function resultPage(
 	const answer = await env.api.ownResults(workspaceSlug, item.id, RESULT_PAGE_SIZE);
 	const { content } = answer;
 	requireOnlyThisItem(
-		content.map((row) => row.item.id),
-		item.id,
+		content.map((row) => row.item),
+		item,
 	);
 	await stillShowing();
 	return {
@@ -415,7 +431,7 @@ export async function workFeedback(
 ): Promise<WorkFeedback> {
 	const { item, pageUrl, stillShowing } = await requireWork(env, tabId, workspaceSlug);
 	const answer = await env.api.workFeedback(workspaceSlug, pageUrl);
-	requireOnlyThisItem([answer.item?.id], item.id);
+	requireOnlyThisItem([answer.item], item);
 	await stillShowing();
 	const comments = new Map<string, WorkComment & { names: Map<string, string> }>();
 	for (const feedback of answer.feedback) {
@@ -428,6 +444,7 @@ export async function workFeedback(
 			const comment = comments.get(externalRef) ?? {
 				kind,
 				path: copy.path ?? undefined,
+				side: copy.side ?? undefined,
 				startLine: copy.startLine ?? undefined,
 				endLine: copy.endLine ?? undefined,
 				permalink: verifiedPermalink(copy.externalUrl, pageUrl),

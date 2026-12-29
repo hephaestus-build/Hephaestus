@@ -9,13 +9,20 @@ import {
 	SETTLING_REFRESH_MS,
 	VISIBLE_REFRESH_MS,
 } from "~/shared/review-context";
+import { codeReference } from "~/testing/references";
 
 const ITEM = {
 	id: "1",
 	kind: "scm.pull_request",
-	provider: "GITLAB",
-	label: "!1",
-	title: "t",
+	reference: codeReference({
+		id: "mr-1",
+		kind: "scm.pull_request",
+		provider: "GITLAB",
+		host: "gitlab.example.test",
+		path: "team/app",
+		nativeLabel: "!1",
+		title: "Add login",
+	}),
 } as const;
 
 function ready(status: ReviewRef["status"] | undefined): ReadyContext {

@@ -1811,6 +1811,45 @@ await test("a refused call returns its kind, the server's detail and when to ask
 	});
 });
 
+await test("board history checks reference availability, identity and the shallow place", async () => {
+	const summary = {
+		reviewId,
+		createdAt: "2026-12-01T10:00:00Z",
+		statusText: "Ready",
+		closed: true,
+	};
+	const visible = {
+		availability: "AVAILABLE",
+		id: "17",
+		kind: "design.board",
+		origin: { provider: "FIGMA", sourceKey: "submission:FIGMA", name: "Figma" },
+		noun: { one: "board", many: "boards" },
+	};
+	const unavailable = { availability: "UNAVAILABLE" };
+	const valid = [visible, unavailable, { ...visible, availability: "REMOVED", place: unavailable }];
+	const invalid = [
+		undefined,
+		{ ...unavailable, title: "Hidden" },
+		{ ...visible, origin: { ...visible.origin, sourceKey: undefined } },
+		{ ...visible, availability: "REMOVED", url: "https://example.com" },
+		{ ...visible, place: { ...visible, place: unavailable } },
+		{ ...visible, state: { code: "NEW", name: "New", observedAt: "invalid" } },
+		{ ...visible, traits: ["DRAFT"] },
+	];
+	const answers = [...valid, ...invalid].map((reference) => [{ ...summary, reference }]);
+	const { session, pair } = harness(() => Response.json(answers.shift()));
+	await pair();
+	for (const reference of valid) {
+		assert.deepEqual(await session.listReviews(autumn.slug, boardKey), {
+			ok: true,
+			value: [{ ...summary, reference }],
+		});
+	}
+	while (answers.length > 0) {
+		await assert.rejects(session.listReviews(autumn.slug, boardKey), /expected response/u);
+	}
+});
+
 await test("a review request and a review read check what the server answers", async () => {
 	const issue = { problemId: "p-1", severity: "FUTURE_SEVERITY", severityText: "Important" };
 	const observation = {
@@ -1824,6 +1863,7 @@ await test("a review request and a review read check what the server answers", a
 	};
 	const summary = {
 		reviewId,
+		reference: { availability: "UNAVAILABLE" },
 		createdAt: "2026-12-01T10:00:00Z",
 		statusText: "Ready",
 		closed: true,
@@ -1857,7 +1897,7 @@ await test("a review request and a review read check what the server answers", a
 		ok: true,
 		value: review,
 	});
-	for (let rejected = 0; rejected < 5; rejected += 1) {
+	while (answers.length > 0) {
 		await assert.rejects(session.readReview(autumn.slug, boardKey, reviewId), /expected response/u);
 	}
 	assert.deepEqual(
@@ -1865,7 +1905,7 @@ await test("a review request and a review read check what the server answers", a
 		[
 			`${hostPath}/reviews`,
 			`${hostPath}/reviews`,
-			...Array.from({ length: 6 }, () => `${hostPath}/boards/${boardKey}/reviews/${reviewId}`),
+			...Array.from({ length: 7 }, () => `${hostPath}/boards/${boardKey}/reviews/${reviewId}`),
 		],
 	);
 });

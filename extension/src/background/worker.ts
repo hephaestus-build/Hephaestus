@@ -28,7 +28,6 @@ import {
 	grantedPatterns,
 	reconcileProviderScript,
 	siteAccessEntries,
-	workspaceSites,
 } from "~/background/site-access";
 import {
 	chromeIntentStore,
@@ -452,8 +451,8 @@ const handlers: { [K in keyof RpcResponses]: Handler<K> } = {
 
 	async "list-site-access"() {
 		const env = await environment();
-		const sites = await workspaceSites(env.api);
-		return siteAccessEntries(sites, await grantedPatterns());
+		const workspaces = await env.api.workspaces();
+		return siteAccessEntries(workspaces, await grantedPatterns());
 	},
 
 	"get-context": async (request, tabId) => context(requireTab(tabId), request.workspaceSlug),

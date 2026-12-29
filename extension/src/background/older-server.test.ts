@@ -43,11 +43,7 @@ const OBSERVATION = "The description explains the purpose of the change.";
 
 const FIXTURE_VALUES: Readonly<Record<string, string>> = {
 	id: "item-1",
-	url: PAGE,
 	workspaceSlug: "acme",
-	providerType: "GITHUB",
-	provider: "GITHUB",
-	serverUrl: "https://github.com",
 	externalUrl: COMMENT_URL,
 	summary: OBSERVATION,
 };

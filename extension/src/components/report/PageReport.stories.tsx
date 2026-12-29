@@ -2,6 +2,7 @@ import { expect, fn, userEvent, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import {
+	GITHUB_TRACE,
 	HISTORICAL_ROW,
 	LONG_PAGE,
 	MET_ROW,
@@ -27,6 +28,7 @@ import { expectNoHorizontalOverflow } from "~/stories/reflow";
 const ADMIN_ON_GITHUB = {
 	...READY_ADMIN,
 	item: READY_ON_GITHUB.item,
+	trace: READY_ON_GITHUB.trace,
 	pageUrl: READY_ON_GITHUB.pageUrl,
 };
 
@@ -109,7 +111,7 @@ export const OneHeightInEveryState = meta.story({
 			{ state: { status: "loading" } },
 			{ state: { status: "failed", message: "We could not reach Hephaestus." } },
 			{ state: { status: "signed-out", instanceHost: "hephaestus.example.test" } },
-			{ state: { status: "not-found", instanceHost: "hephaestus.example.test", workLabel: "!1" } },
+			{ state: { status: "not-found", instanceHost: "hephaestus.example.test" } },
 			{ feedback: { status: "ready", data: NO_FEEDBACK } },
 			{ feedback: { status: "error", message: "We could not load." } },
 			{ activity: "RUNNING" },
@@ -155,7 +157,7 @@ export const Opened = meta.story({
 		// Where each comment is, is the link to it; the provider's page shows it, never this report.
 		await expect(links.map((link) => link.textContent)).toStrictEqual([
 			"Summary comment",
-			"\u2068src/login/LoginScreen.tsx\u2069:12–18",
+			"\u2068src/login/LoginScreen.tsx\u2069:12–18 · After",
 		]);
 		for (const link of links) {
 			await expect(link).toHaveAttribute("target", "_top");
@@ -165,7 +167,7 @@ export const Opened = meta.story({
 		}
 		await expect(within(comments).getByText(/no link recorded/u)).toBeVisible();
 		await expect(within(comments).getAllByRole("listitem")[0]).toHaveTextContent(
-			/^Summary comment\u2068Descriptive merge request\u2069, \u2068Small, focused changes\u2069 · \d+ min\. ago$/u,
+			/^Summary comment\u2068Explain the change\u2069, \u2068Small, focused changes\u2069 · \d+ min\. ago$/u,
 		);
 		// Posted while the rest of its feedback failed: no practice is claimed for it.
 		await expect(within(comments).getAllByRole("listitem")[2]).toHaveTextContent(
@@ -438,7 +440,7 @@ export const ReviewIncomplete = meta.story({
 		expanded: true,
 		state: {
 			...READY_ON_GITHUB,
-			trace: { ...OWN_TRACE, review: { ...OWN_TRACE.review, status: "PARTIAL" } },
+			trace: { ...GITHUB_TRACE, review: { ...GITHUB_TRACE.review, status: "PARTIAL" } },
 		},
 	},
 	play: async ({ canvas }) => {
@@ -455,8 +457,8 @@ export const ReviewFailed = meta.story({
 		state: {
 			...READY_ON_GITHUB,
 			trace: {
-				...OWN_TRACE,
-				review: { ...OWN_TRACE.review, status: "FAILED", completedAt: undefined },
+				...GITHUB_TRACE,
+				review: { ...GITHUB_TRACE.review, status: "FAILED", completedAt: undefined },
 			},
 		},
 	},
@@ -586,9 +588,18 @@ export const NotConnected = meta.story({
 	args: { state: { status: "not-configured" }, expanded: true },
 });
 
+export const UnsupportedPage = meta.story({
+	args: { state: { status: "unsupported-page" }, expanded: true },
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText("Open a code change or issue to see its practice review."),
+		).toBeVisible();
+	},
+});
+
 export const NotAvailable = meta.story({
 	args: {
-		state: { status: "not-found", instanceHost: "hephaestus.build", workLabel: "octo/app #1" },
+		state: { status: "not-found", instanceHost: "hephaestus.build" },
 		expanded: true,
 	},
 	play: async ({ canvas }) => {
@@ -604,7 +615,6 @@ export const ChooseWorkspace = meta.story({
 		state: {
 			status: "choose-workspace",
 			instanceHost: "hephaestus.build",
-			workLabel: "octo/app #1",
 			candidates: [
 				{ slug: "intro-course", displayName: "Intro Course 2026" },
 				{ slug: "research", displayName: "Research group" },
@@ -647,7 +657,6 @@ export const ChosenWorkspaceNotAsked = meta.story({
 		state: {
 			status: "choose-workspace",
 			instanceHost: "hephaestus.build",
-			workLabel: "octo/app #1",
 			candidates: [{ slug: "intro-course", displayName: "Intro Course 2026" }],
 			unavailable: [{ slug: "research", displayName: "Research group" }],
 		},
@@ -718,9 +727,9 @@ export const FeedbackNotWritten = meta.story({
 		state: {
 			...READY_ON_GITHUB,
 			trace: {
-				...OWN_TRACE,
+				...GITHUB_TRACE,
 				review: {
-					...OWN_TRACE.review,
+					...GITHUB_TRACE.review,
 					status: "COMPLETE",
 					feedbackAfterReview: { work: "NOT_WRITTEN" },
 				},

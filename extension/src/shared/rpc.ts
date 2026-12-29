@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import type { VisibleReference } from "~/api/types.gen";
 import {
 	type ActionOutcome,
 	type ActionPreview,
@@ -168,8 +169,7 @@ export interface SignInOptions {
 
 export interface SiteAccessEntry {
 	origin: string;
-	providerType: "GITHUB" | "GITLAB";
-	workspaces: string[];
+	sources: { reference: VisibleReference; workspaces: string[] }[];
 	granted: boolean;
 }
 

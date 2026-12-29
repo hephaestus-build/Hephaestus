@@ -7,7 +7,8 @@
  * The grammar is deliberately tight. A path that merely starts like a pull request is not one, a
  * query or fragment never changes the work, and a sub-page (`/files`, `/diffs`) is the same work.
  */
-export type WorkPageProvider = "GITHUB" | "GITLAB";
+export const WORK_PAGE_PROVIDERS = ["GITHUB", "GITLAB"] as const;
+export type WorkPageProvider = (typeof WORK_PAGE_PROVIDERS)[number];
 export type WorkPageKind = "PULL_REQUEST" | "MERGE_REQUEST" | "ISSUE";
 
 export interface WorkPage {
@@ -181,9 +182,4 @@ export function parseWorkPage(href: string | undefined): WorkPage | undefined {
 		return undefined;
 	}
 	return parseGitLabWorkPage(url) ?? parseGitHubWorkPage(url);
-}
-
-/** How the page names its work, for copy before the server has answered: `#12`, `!12`. */
-export function workPageLabel(page: Pick<WorkPage, "kind" | "number">): string {
-	return page.kind === "MERGE_REQUEST" ? `!${page.number}` : `#${page.number}`;
 }
