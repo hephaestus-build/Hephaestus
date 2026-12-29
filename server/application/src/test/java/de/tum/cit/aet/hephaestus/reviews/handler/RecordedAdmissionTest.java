@@ -4,18 +4,22 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
+import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWriteGuard;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.transaction.PlatformTransactionManager;
 import tools.jackson.databind.json.JsonMapper;
 
 /** The sealed job that a reader outside Reviews gets, as values. */
@@ -26,14 +30,14 @@ class RecordedAdmissionTest {
     private final AttemptCopyReceipts receipts = mock(AttemptCopyReceipts.class);
     private final ResultAdmissionService admissions = new ResultAdmissionService(
             jobs,
-            mock(de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultQuery.class),
+            mock(AdmittedResultQuery.class),
             assignments,
             receipts,
-            new tools.jackson.databind.json.JsonMapper(),
-            mock(org.springframework.transaction.PlatformTransactionManager.class),
-            mock(de.tum.cit.aet.hephaestus.reviews.spi.ReviewWriteGuard.class),
+            new JsonMapper(),
+            mock(PlatformTransactionManager.class),
+            mock(ReviewWriteGuard.class),
             mock(ReviewCompletion.class),
-            mock(de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns.class));
+            mock(AgentRuns.class));
     private final ReviewJob job = sealedJob();
 
     /** The job's ids, the attempt that its results cite, its input and the model that it froze, as values. */

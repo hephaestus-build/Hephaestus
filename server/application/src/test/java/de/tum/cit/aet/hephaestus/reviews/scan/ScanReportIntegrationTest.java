@@ -570,9 +570,9 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
     }
 
     private List<UUID> jobsOf(Review scan) {
-        return jdbcTemplate.queryForList(
+        return jdbcTemplate.query(
                 "SELECT id FROM review_job WHERE workspace_id=? AND review_id=?",
-                UUID.class,
+                (row, number) -> Objects.requireNonNull(row.getObject(1, UUID.class)),
                 scan.getWorkspaceId(),
                 scan.getId());
     }
