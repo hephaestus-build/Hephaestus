@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.workspaces.adapter;
+package de.tum.cit.aet.hephaestus.reviews.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Named.named;
@@ -10,8 +10,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepository;
-import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepositoryRepository;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -23,13 +21,13 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 
-class WorkspaceCommandsAdapterTest extends BaseUnitTest {
+class ReviewRepositorySelectionTest extends BaseUnitTest {
     private static final long WORKSPACE = 1L;
     private static final long GOES = 8L;
     private static final long STAYS = 9L;
 
     private final ReviewScopeRepositoryRepository targets = mock(ReviewScopeRepositoryRepository.class);
-    private final WorkspaceCommandsAdapter commands = new WorkspaceCommandsAdapter(targets);
+    private final ReviewRepositorySelection commands = new ReviewRepositorySelection(targets);
 
     static Stream<Arguments> scopes() {
         return Stream.of(
@@ -48,7 +46,7 @@ class WorkspaceCommandsAdapterTest extends BaseUnitTest {
         when(targets.findById(new ReviewScopeRepository.Key(WORKSPACE, STAYS)))
                 .thenReturn(Optional.ofNullable(own).map(kept -> new ReviewScopeRepository(WORKSPACE, STAYS, kept)));
 
-        commands.carryReviewScope(WORKSPACE, GOES, STAYS);
+        commands.beforeReplacement(WORKSPACE, GOES, STAYS);
 
         verify(targets).delete(going);
         var saved = ArgumentCaptor.forClass(ReviewScopeRepository.class);
@@ -66,7 +64,7 @@ class WorkspaceCommandsAdapterTest extends BaseUnitTest {
             return call.getArgument(0);
         });
 
-        commands.carryReviewScope(WORKSPACE, GOES, STAYS);
+        commands.beforeReplacement(WORKSPACE, GOES, STAYS);
 
         assertThat(saved).isEmpty();
     }

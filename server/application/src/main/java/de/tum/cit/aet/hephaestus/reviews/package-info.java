@@ -65,7 +65,6 @@
             "workspaces::authorization",
             "workspaces::context",
             "workspaces::events",
-            "workspaces::settings",
             "workspaces::spi",
         })
 @org.jspecify.annotations.NullMarked

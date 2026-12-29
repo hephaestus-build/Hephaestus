@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.platform.web.ApplicationProperties;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceAddress;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -24,6 +25,7 @@ import org.mockito.Answers;
 public final class ScmFeedbackFixtures {
     private static final String SERVER_URL = "https://github.com";
     private static final AtomicLong NEXT = new AtomicLong(100);
+    static final WorkspaceAddress ADDRESSES = slug -> "https://hephaestus.example/w/" + slug;
 
     private ScmFeedbackFixtures() {}
 
@@ -68,14 +70,16 @@ public final class ScmFeedbackFixtures {
     public static ScmCommentFormatter formatter(String slug) {
         return new ScmCommentFormatter(
                 new ApplicationProperties(null, new ApplicationProperties.Webapp("https://hephaestus.example")),
-                workspaces(slug));
+                workspaces(slug),
+                ADDRESSES);
     }
 
     /** Writes a footer in the form that v1.0.0-rc.1 posted: today's words, without the disclosure marker above them. */
     public static ScmCommentFormatter formatterBeforeDisclosureMarker(String slug) {
         return new ScmCommentFormatter(
                 new ApplicationProperties(null, new ApplicationProperties.Webapp("https://hephaestus.example")),
-                workspaces(slug)) {
+                workspaces(slug),
+                ADDRESSES) {
             @Override
             public Footer footer(CommentTarget.Item item) {
                 var footer = super.footer(item);

@@ -45,7 +45,6 @@
             "workspaces::event",
             "workspaces::public-activity",
             "workspaces::resource",
-            "workspaces::settings",
             "workspaces::spi",
         })
 @org.jspecify.annotations.NullMarked

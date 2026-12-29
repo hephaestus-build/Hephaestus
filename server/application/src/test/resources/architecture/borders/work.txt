@@ -42,8 +42,6 @@ Mentor SlackParticipantConsentGate
 Mentor SlackPersonalContextGrantRepository
 Mentor SlackSendException
 Reviews ReviewCompleted
-Reviews ReviewRepositoryScope
-Reviews ReviewRepositoryTarget
 Reviews ReviewService
 Reviews ReviewSnapshot
 Reviews review reads

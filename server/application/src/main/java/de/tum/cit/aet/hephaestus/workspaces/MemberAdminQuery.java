@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.workspaces.MembershipSearch.MemberFilter;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.WorkspaceAccessService;
 import de.tum.cit.aet.hephaestus.workspaces.dto.MemberAiChoicesDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceMembershipDTO.MemberChoiceDTO;
+import de.tum.cit.aet.hephaestus.workspaces.spi.MemberReviewScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipReviewSelection;
 import java.util.Collection;
 import java.util.List;
@@ -30,6 +31,7 @@ class MemberAdminQuery {
     private final MembershipService members;
     private final WorkspaceAccessService access;
     private final MembershipReviewSelection selections;
+    private final MemberReviewScope memberScope;
     private final People people;
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -78,7 +80,7 @@ class MemberAdminQuery {
     private @Nullable Collection<Long> matchingIds(long workspaceId, @Nullable MemberFilter filter) {
         if (filter == null || filter == MemberFilter.NOT_SIGNED_IN) return null;
         if (filter == MemberFilter.OUTSIDE_REVIEW_SCOPE) {
-            var admitted = selections.peopleScopeAdmits(workspaceId, selections.selectableAccountIds(workspaceId));
+            var admitted = memberScope.admittedAccountIds(workspaceId, selections.selectableAccountIds(workspaceId));
             return memberships.findCurrentAccountIds(workspaceId).stream()
                     .filter(id -> !admitted.contains(id))
                     .toList();
