@@ -266,7 +266,7 @@ export const OwnFeedbackCall = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByRole("button", { name: /call details for write practice page feedback/iu }),
+			await canvas.findByRole("button", { name: "Call details for Write practice page feedback" }),
 		).toBeVisible();
 	},
 });
