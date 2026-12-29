@@ -233,7 +233,7 @@ class RepositoryConnectionMigrationTest {
                 """)).containsExactly("981001");
         assertThat(PracticeMigrationFixture.column(owner, """
                 SELECT m::text FROM monitors_of_repository(981002,42) m ORDER BY m
-                """)).containsExactly("981002", "981014", "981020");
+                """)).containsExactly("981002", "981013", "981014", "981020");
         assertThatThrownBy(() -> PracticeMigrationFixture.execute(owner, """
                 INSERT INTO item(workspace_id,connection_id,kind,parent_id,path) VALUES (981001,981020,'scm.file',981001,'other')
                 """))
