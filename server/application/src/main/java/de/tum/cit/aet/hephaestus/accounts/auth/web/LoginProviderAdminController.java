@@ -145,6 +145,7 @@ public class LoginProviderAdminController {
         return new LoginProviderViewDTO(
                 p.getRegistrationId(),
                 p.getType().name(),
+                IdentityProviderUse.of(p.getType()),
                 p.getDisplayName(),
                 p.getBaseUrl(),
                 p.getScopes(),
@@ -169,6 +170,7 @@ public class LoginProviderAdminController {
     public record LoginProviderViewDTO(
             @NonNull String registrationId,
             @NonNull String type,
+            @NonNull IdentityProviderUse use,
             @NonNull String displayName,
             @NonNull String baseUrl,
             @NonNull String scopes,

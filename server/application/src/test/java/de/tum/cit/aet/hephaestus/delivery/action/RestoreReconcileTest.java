@@ -31,7 +31,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -203,7 +203,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
 
     private ActionExecutor executor() {
         return new ActionExecutor(
-                store, mapper, context.getBean(WorkspaceSummaryQuery.class), adapters(), new SimpleMeterRegistry());
+                store, mapper, context.getBean(Workspaces.class), adapters(), new SimpleMeterRegistry());
     }
 
     /** Raises the barrier as a restore does, and sets aside the live rows that earlier tests left. */

@@ -323,6 +323,12 @@ erDiagram
         TIMESTAMPTZ updated_at "NOT NULL"
     }
 
+    ReviewScopeRepository {
+        BIGINT workspace_id PK,FK
+        BIGINT repository_monitor_id PK,FK
+        JSONB base_branches "NOT NULL"
+    }
+
     ReviewSetting {
         BIGINT workspace_id PK,FK
         VARCHAR(24) review_scope_people "NOT NULL"
@@ -358,6 +364,7 @@ erDiagram
     Membership["Membership · Workspaces"]
     Practice["Practice · Practices"]
     PracticeVersion["PracticeVersion · Practices"]
+    RepositoryToMonitor["RepositoryToMonitor · Work"]
     Workspace["Workspace · Workspaces"]
 
     %% Relationships
@@ -424,6 +431,8 @@ erDiagram
     ReviewBatch }o--o{ ReviewBatchTarget : reviewed
     Item }o--o{ ReviewBatchTarget : reviewed
     Workspace }o--o{ ReviewBatchTarget : reviewed
+    RepositoryToMonitor }o--o{ ReviewScopeRepository : reviewed
+    Workspace }o--o{ ReviewScopeRepository : reviewed
 
     %% Styling
     classDef primaryEntity stroke-width:2px
@@ -438,4 +447,5 @@ erDiagram
     class Membership referenceEntity
     class Practice referenceEntity
     class PracticeVersion referenceEntity
+    class RepositoryToMonitor referenceEntity
     class Workspace referenceEntity

@@ -90,11 +90,15 @@ class ForeignKeyDirectionDatabaseTest {
                                 + " here, a migration lost it, or removed it on purpose: then remove its name",
                         TableUses.SHARED_ERASURE)
                 .containsExactlyInAnyOrderElementsOf(TableUses.SHARED_ERASURE_WRITES);
-        var uses = new TreeMap<String, Set<Borders.Use>>(
-                TableUses.inFunctions(triggers, bodies, TableUses.statements(production), schema));
+        var modules = TargetModules.read();
+        assertThat(TableUses.wrongContracts(TableUses.CONTRACTS, bodies, modules, schema))
+                .as(
+                        "A function of TableUses.CONTRACTS exists, uses only the tables of its module and calls no function")
+                .isEmpty();
+        var uses = new TreeMap<String, Set<Borders.Use>>(TableUses.inFunctions(
+                triggers, bodies, TableUses.statements(production), TableUses.CONTRACTS, modules, schema));
         uses.put(TableUses.KEY, keys);
         assertThat(uses.values()).as("The schema has functions and keys").noneMatch(Set::isEmpty);
-        var modules = TargetModules.read();
         assertThat(TableUses.acrossPlatform(uses, modules, schema))
                 .as("The platform uses no table of a module, and only the platform writes its own")
                 .isEmpty();

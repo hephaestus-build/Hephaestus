@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.workspaces.settings;
+package de.tum.cit.aet.hephaestus.reviews.review;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;

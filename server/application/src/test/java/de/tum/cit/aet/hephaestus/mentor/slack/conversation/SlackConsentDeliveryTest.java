@@ -27,7 +27,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSummaryFixtures;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.time.Duration;
 import java.util.List;
 import java.util.Set;
@@ -49,7 +49,7 @@ class SlackConsentDeliveryTest extends BaseUnitTest {
     private static final String KEY = "channel:v1:" + "ab".repeat(20);
     private static final String EARLIER_KEY = "channel:v1:" + "cd".repeat(20);
     private final JsonMapper mapper = JsonMapper.builder().build();
-    private final WorkspaceSummaryQuery workspaces = WorkspaceSummaryFixtures.active(WS);
+    private final Workspaces workspaces = WorkspaceSummaryFixtures.active(WS);
 
     @Mock
     private SlackMessageService client;

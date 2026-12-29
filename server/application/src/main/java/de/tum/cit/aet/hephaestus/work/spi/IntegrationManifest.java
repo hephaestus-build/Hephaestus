@@ -45,13 +45,12 @@ public interface IntegrationManifest {
      * express, this states what one vendor delivers of it — so the gap reads as a dormant binding
      * rather than a practice that quietly never fires for that vendor's workspaces.
      *
-     * @param raises every entry must be declared by that kind's descriptor and backed by an
-     *     ingested event of this integration
+     * @param raises each event of an observed kind and the names of this tool's handlers that raise it
      * @param delivers each lane is held to the {@link Capability} that carries it
      */
     record ReviewContribution(
             Set<ItemKind> observes,
-            Map<ItemKind, Set<ItemEventName>> raises,
+            Map<ItemEventName, Set<String>> raises,
             Map<ItemKind, Set<CopyCapability>> delivers) {
         private static final ReviewContribution NONE = new ReviewContribution(Set.of(), Map.of(), Map.of());
 
@@ -66,11 +65,7 @@ public interface IntegrationManifest {
             return NONE;
         }
 
-        public Set<ItemEventName> allRaisedEvents() {
-            return raises.values().stream().flatMap(Set::stream).collect(Collectors.toUnmodifiableSet());
-        }
-
-        private static <V> Map<ItemKind, Set<V>> deepCopy(Map<ItemKind, Set<V>> source) {
+        private static <K, V> Map<K, Set<V>> deepCopy(Map<K, Set<V>> source) {
             return source.entrySet().stream()
                     .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, entry -> Set.copyOf(entry.getValue())));
         }
