@@ -21,10 +21,9 @@ public interface AttemptCallLimits extends CallOwner {
      * The call that asks for room.
      *
      * @param bytes the bytes of its request
-     * @param practiceId the practice that the caller names for it, or null when it names none
      * @param cost the most that it can cost
      */
-    record Call(int bytes, Instant workDeadline, @Nullable Long practiceId, CostBound cost) {}
+    record Call(int bytes, Instant workDeadline, CostBound cost) {}
 
     /** The most that a call can cost at the model and price that an attempt froze. */
     @FunctionalInterface
@@ -48,9 +47,7 @@ public interface AttemptCallLimits extends CallOwner {
         /** The attempt made the most calls, or used the most tokens, that its work may take. */
         WORK_SPENT,
         /** The work deadline passed while the call waited. */
-        WORK_TIME,
-        /** The practice that the call names has no model in its frozen method. */
-        NO_MODEL
+        WORK_TIME
     }
 
     /** The attempt's work has no room for the call. */

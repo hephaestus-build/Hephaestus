@@ -136,6 +136,7 @@ export function PracticeResultsCard({
 										className={cn(
 											COLUMNS,
 											"group min-h-10 w-full rounded-md px-2 py-1.5 hover:bg-muted/60",
+											rows.length <= 10 && "@lg:@max-2xl:gap-y-2 @lg:@max-2xl:py-3",
 											FOCUS_RING,
 										)}
 									>

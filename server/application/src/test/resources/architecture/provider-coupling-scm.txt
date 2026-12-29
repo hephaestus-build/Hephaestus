@@ -28,15 +28,7 @@ de/tum/cit/aet/hephaestus/work/scm/domain/issuecomment/IssueCommentProvenance.ja
 de/tum/cit/aet/hephaestus/work/scm/domain/issuecomment/IssueCommentProvenance.java GITLAB | The reference to a posted comment has its own shape for each provider.
 de/tum/cit/aet/hephaestus/work/scm/domain/issuecomment/IssueCommentRepository.java GITHUB | GitHub numbers issues and pull requests in one space.
 de/tum/cit/aet/hephaestus/work/scm/domain/item/EvidenceAdapter.java GITHUB | GitHub numbers issues and pull requests together, so the place of an issue names it by its path.
-de/tum/cit/aet/hephaestus/work/scm/domain/item/IssueItemDescriptor.java GITHUB | The descriptor lists the provider events that produce an item event.
-de/tum/cit/aet/hephaestus/work/scm/domain/item/IssueItemDescriptor.java GITLAB | The descriptor lists the provider events that produce an item event.
 de/tum/cit/aet/hephaestus/work/scm/domain/item/PullRequestChecksSource.java GITHUB | Only GitHub check results are stored.
-de/tum/cit/aet/hephaestus/work/scm/domain/item/PullRequestItemDescriptor.java GITHUB | The descriptor lists the provider events that produce an item event.
-de/tum/cit/aet/hephaestus/work/scm/domain/item/PullRequestItemDescriptor.java GITLAB | The descriptor lists the provider events that produce an item event.
-de/tum/cit/aet/hephaestus/work/scm/domain/item/PullRequestReviewItemDescriptor.java GITHUB | The descriptor lists the provider events that produce an item event.
-de/tum/cit/aet/hephaestus/work/scm/domain/item/PullRequestReviewItemDescriptor.java GITLAB | The descriptor lists the provider events that produce an item event.
-de/tum/cit/aet/hephaestus/work/scm/domain/item/ScmEventSources.java GITHUB | The item descriptors name the provider events that produce an item event.
-de/tum/cit/aet/hephaestus/work/scm/domain/item/ScmEventSources.java GITLAB | The item descriptors name the provider events that produce an item event.
 de/tum/cit/aet/hephaestus/work/scm/domain/item/ScmItemAccess.java GITLAB | GitLab writes a merge request with an exclamation mark.
 de/tum/cit/aet/hephaestus/work/scm/domain/item/ScmItemQueryRepository.java GITHUB | The item query picks the provider's noun and lists the source-control providers.
 de/tum/cit/aet/hephaestus/work/scm/domain/item/ScmItemQueryRepository.java GITLAB | The item query picks the provider's noun and lists the source-control providers.

@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.TestDatabaseCleanup;
 import java.nio.charset.StandardCharsets;
 import java.sql.DriverManager;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import liquibase.Contexts;
@@ -119,13 +120,19 @@ class OpenItemReviewMigrationTest {
                 UPDATE mentor_event SET disposition = 'RECORDED', reason = 'NO_REQUEST'
                 WHERE workspace_id = 992101 AND review_id = ?
                 """, writing);
-        PostgreSQLTestContainer.migrateDatabase(database, "prod");
-        PracticeMigrationFixture.execute(database, seed("expect"));
-
+        // The engine change removes staging and ends even reviews with a job and scans.
+        PracticeMigrationFixture.upgradeBefore(database, "prod", "-feat-review-call-journal.xml");
+        assertThat(jdbc.queryForObject("SELECT status FROM review WHERE id=?", String.class, scan))
+                .isEqualTo("QUEUED");
+        assertThat(jdbc.queryForObject("SELECT status FROM review WHERE id=?", String.class, withJob))
+                .isEqualTo("RUNNING");
         assertThat(jdbc.queryForList("""
                 SELECT state FROM review_item WHERE workspace_id = 992101 AND review_id = ? AND practice_id = 992121
                   AND staged_attempt IS NULL AND staged_payload IS NULL
                 """, String.class, trial)).containsExactly("WITHHELD");
+
+        PostgreSQLTestContainer.migrateDatabase(database, "prod");
+        PracticeMigrationFixture.execute(database, seed("expect"));
 
         assertThat(jdbc.queryForList("""
                 SELECT f.state FROM review_feedback f JOIN review r ON r.id = f.review_id
@@ -143,11 +150,11 @@ class OpenItemReviewMigrationTest {
             assertThat(ended.getCompletedAt()).isNotNull();
             assertThat(Objects.requireNonNull(session.find(Review.class, trial)).getStatus())
                     .isEqualTo(ReviewStatus.CANCELLED);
-            assertThat(Objects.requireNonNull(session.find(Review.class, scan)).getStatus())
-                    .isEqualTo(ReviewStatus.QUEUED);
-            assertThat(Objects.requireNonNull(session.find(Review.class, withJob))
-                            .getStatus())
-                    .isEqualTo(ReviewStatus.RUNNING);
+            for (var id : List.of(scan, withJob)) {
+                var stopped = Objects.requireNonNull(session.find(Review.class, id));
+                assertThat(stopped.getStatus()).isEqualTo(ReviewStatus.CANCELLED);
+                assertThat(stopped.getStopReason()).isEqualTo(ReviewStopReason.ENGINE_CHANGED);
+            }
         }
         assertThat(jdbc.queryForList("""
                 SELECT p.status || '/' || coalesce(p.reason, '-') || '/' || i.state || '/' || i.reason

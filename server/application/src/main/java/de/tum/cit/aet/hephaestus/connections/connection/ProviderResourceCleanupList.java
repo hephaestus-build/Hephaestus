@@ -10,7 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.Wor
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
@@ -32,7 +32,7 @@ public class ProviderResourceCleanupList {
     private final ConnectionRepository connections;
     private final ConnectionResources resources;
     private final IntegrationCatalog tools;
-    private final WorkspaceSummaryQuery workspaces;
+    private final Workspaces workspaces;
 
     /** What an active connection holds now, except what only its credential names. */
     private record Held(WorkspaceConfigRow connection, List<ProviderResource> resources) {}
@@ -58,7 +58,7 @@ public class ProviderResourceCleanupList {
                 .map(Owner::workspaceId)
                 .distinct()
                 .toList();
-        var owningWorkspaces = workspaces.findAllByIds(workspaceIds);
+        var owningWorkspaces = workspaces.findAll(workspaceIds);
         var held = held(workspaceIds, removals.map(WithOwners::removal));
         return OffsetPageDTO.from(removals.map(listed -> {
             var removal = listed.removal();

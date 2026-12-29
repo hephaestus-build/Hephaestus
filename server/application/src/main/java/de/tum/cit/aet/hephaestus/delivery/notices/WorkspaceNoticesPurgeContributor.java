@@ -1,9 +1,12 @@
 package de.tum.cit.aet.hephaestus.delivery.notices;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemQuery;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemQuery.Report;
 import de.tum.cit.aet.hephaestus.delivery.spi.WorkspaceNotices;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceBoundPurge;
 import java.util.List;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -15,12 +18,27 @@ import org.springframework.transaction.annotation.Transactional;
 public class WorkspaceNoticesPurgeContributor implements WorkspaceBoundPurge, WorkspaceNotices {
     private final NoticeRepository notices;
     private final OwnerScope owners;
+    private final ConnectionProblemQuery problems;
 
     @Override
     @Transactional(readOnly = true)
     public List<WorkspaceNoticeDTO> list(long workspaceId) {
         owners.ofWorkspaceJob(workspaceId);
-        return notices.list(workspaceId);
+        var rows = notices.list(workspaceId);
+        Map<Long, Map<Report, String>> repairs =
+                rows.stream().anyMatch(row -> row.closedAt() == null) ? problems.repairs(workspaceId) : Map.of();
+        return rows.stream()
+                .map(row -> new WorkspaceNoticeDTO(
+                        row.tool(),
+                        row.cause(),
+                        row.action(),
+                        row.openedAt(),
+                        row.closedAt(),
+                        row.closedAt() == null
+                                ? repairs.getOrDefault(row.connectionId(), Map.of())
+                                        .get(row.repairKey())
+                                : null))
+                .toList();
     }
 
     @Override

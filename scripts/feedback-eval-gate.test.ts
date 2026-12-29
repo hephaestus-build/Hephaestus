@@ -43,7 +43,6 @@ const catalog = catalogPractices(shippedPractices);
 const set = parseCompositions(compositions);
 const inputs = (overrides: Partial<Inputs> = {}): Inputs => ({
 	gate,
-	scripts: [],
 	compositions: structuredClone(compositions),
 	claims: structuredClone(claims),
 	catalog,
@@ -131,13 +130,6 @@ void test("a practice without an Applicability section fails G5, even with a sca
 		criteria: `${silent.criteria}\n\n## Applicability\nIt applies to every change.`,
 	};
 	assert.deepEqual(problems(deterministic(inputs({ catalog: [...catalog, stated] })), "G5"), []);
-});
-
-void test("a practice script that gives other leads fails G6", () => {
-	const scripts = ["handles-errors-instead-of-swallowing-them gives other leads than its snapshot"];
-	const checks = deterministic(inputs({ scripts }));
-	assert.deepEqual(failing(checks), ["G6"]);
-	assert.deepEqual(problems(checks, "G6"), scripts);
 });
 
 void test("the reference compositions pass every panel floor", () => {

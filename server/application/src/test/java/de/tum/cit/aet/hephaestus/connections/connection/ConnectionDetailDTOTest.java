@@ -24,7 +24,9 @@ class ConnectionDetailDTOTest {
         Connection connection = outlineConnection(new OutlineConfig("https://o.test", null));
 
         assertThat(mapper.writeValueAsString(ConnectionDetailDTO.from(
-                        connection, false, ConnectionProblemDTO.from(connection.problem(), List.of()))))
+                        connection,
+                        false,
+                        ConnectionProblemDTO.from(connection.getKind(), connection.problem(), List.of(), false))))
                 .contains("\"kind\":\"OUTLINE\"")
                 .doesNotContain("https://o.test");
     }
@@ -40,14 +42,17 @@ class ConnectionDetailDTOTest {
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         ConnectionFixtures.report(connection, ConnectionProblemType.WEBHOOK_CONNECTION_ERROR, checked);
         stampPersistenceFields(connection);
-        ConnectionDetailDTO dto =
-                ConnectionDetailDTO.from(connection, false, ConnectionProblemDTO.from(connection.problem(), List.of()));
+        ConnectionDetailDTO dto = ConnectionDetailDTO.from(
+                connection,
+                false,
+                ConnectionProblemDTO.from(connection.getKind(), connection.problem(), List.of(), false));
         assertThat(dto.tokenExpiresAt()).isEqualTo(expiry);
         assertThat(dto.tokenExpiryCheckedAt()).isEqualTo(checked);
         assertThat(dto.problem())
                 .isEqualTo(new ConnectionProblemDTO(
                         ConnectionProblemType.WEBHOOK_CONNECTION_ERROR,
                         ConnectionProblemAction.ASK_OPERATOR,
+                        "Ask the operator of your Hephaestus instance to fix it.",
                         checked,
                         null));
         assertThat(mapper.writeValueAsString(dto)).contains("2026-12-05").doesNotContain("tokenMetadata");

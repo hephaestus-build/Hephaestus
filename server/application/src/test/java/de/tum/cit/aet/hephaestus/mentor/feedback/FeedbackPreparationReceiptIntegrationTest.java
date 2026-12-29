@@ -885,6 +885,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         var problem = problems.findByWorkspaceIdAndResultIdOrderByPositionAsc(ws, answered.getId())
                 .getFirst()
                 .getId();
+        jdbc.update("UPDATE problem SET identity='answered-concern' WHERE id=?", problem);
 
         configureCardReads(AT.plusSeconds(60), all);
         var card = compositionDraft(FeedbackPackageFixtures.pageCard(supportingResult.getId()));

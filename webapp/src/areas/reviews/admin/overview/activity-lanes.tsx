@@ -39,7 +39,6 @@ import { formatCostUsd } from "@/lib/money";
 import { formatCompactNumber, formatNumber } from "@/lib/numbers";
 import type { ProviderType } from "@/lib/provider/provider-terms";
 
-import { RUN_FAILURES } from "./failures";
 import {
 	changeOf,
 	LaneHeader as Header,
@@ -106,25 +105,25 @@ interface ActivityLanesInput {
 const TONES: Record<StageKey, Record<string, LaneTone>> = {
 	reviews: {
 		COMPLETE: "ink",
-		PARTIAL: "ink",
+		PARTIAL: "partial",
 		FAILED: "failure",
-		CANCELLED: "quiet",
-		RUNNING: "quiet",
+		CANCELLED: "inactive",
+		RUNNING: "active",
 		QUEUED: "quiet",
 	},
 	results: {
 		MET: "success",
 		NOT_MET: "attention",
 		DOES_NOT_APPLY: "quiet",
-		COULD_NOT_DETERMINE: "quiet",
+		COULD_NOT_DETERMINE: "partial",
 	},
 	feedback: {
 		DELIVERED: "ink",
-		READY: "quiet",
-		UNCONFIRMED: "failure",
+		READY: "active",
+		UNCONFIRMED: "attention",
 		WITHHELD: "quiet",
-		REJECTED: "quiet",
-		REPLACED: "quiet",
+		REJECTED: "inactive",
+		REPLACED: "partial",
 		FAILED: "failure",
 	},
 };
@@ -607,37 +606,16 @@ function stageBar(bucket: ReviewBucket, key: StageKey): LaneBar {
 }
 
 function runBar(rows: readonly WorkspaceRunDay[]): LaneBar {
-	const amount = (match: (row: WorkspaceRunDay) => boolean) =>
-		rows.filter(match).reduce((total, row) => total + row.amount, 0);
-	const failed = amount(({ outcome }) => outcome !== undefined && RUN_FAILURES.has(outcome));
-	const done = amount(({ outcome }) => outcome === "COMPLETED" || outcome === "HANDED_OFF");
-	const count = amount(() => true);
-	return {
-		count,
-		segments: [
-			{ key: "done", count: done, tone: "ink" },
-			{ key: "failed", count: failed, tone: "failure" },
-			{ key: "other", count: count - done - failed, tone: "quiet" },
-		],
-	};
+	return { count: runs(rows), segments: runSlots(rows) };
 }
 
-function runTone(outcome: string): LaneTone {
-	if (RUN_FAILURES.has(outcome)) {
-		return "failure";
-	}
-	return outcome === "COMPLETED" ? "ink" : "quiet";
-}
-
-function runParts(rows: WorkspaceRunDay[]): ReadingPart[] {
-	return runSlots(rows)
-		.filter(({ count }) => count > 0)
-		.map(({ key, count, label }) => ({
-			key,
-			value: formatNumber(count),
-			label,
-			tone: runTone(key),
-		}));
+function runParts(rows: readonly WorkspaceRunDay[]): ReadingPart[] {
+	return runSlots(rows).map(({ key, count, label, tone }) => ({
+		key,
+		value: formatNumber(count),
+		label,
+		tone,
+	}));
 }
 
 function byUse<T extends { operation: string }>(

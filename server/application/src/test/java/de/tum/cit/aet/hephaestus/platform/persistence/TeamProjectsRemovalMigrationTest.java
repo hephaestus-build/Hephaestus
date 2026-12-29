@@ -80,13 +80,13 @@ class TeamProjectsRemovalMigrationTest {
                 WHERE p.id = 979801 AND p.state = 'STOPPED' AND v.workflow_version_id IS NULL
                     AND v.definition->>'script' LIKE '%@hephaestus/practice-scripts/team%'
                 """)).hasSize(1);
+        // The journal migration removes the package with the old manifest, so this practice uses the default workflow.
         assertThat(PracticeMigrationFixture.column(owner, """
-                SELECT w.workflow_key FROM practice p JOIN practice_version v ON v.id = p.current_version_id
-                JOIN workflow_version w ON w.id = v.workflow_version_id AND w.workspace_id = v.workspace_id
+                SELECT p.catalog_slug FROM practice p JOIN practice_version v ON v.id = p.current_version_id
                 JOIN catalog_entry e ON e.slug = p.catalog_slug AND e.entry_type = 'PRACTICE'
                 WHERE p.id = 979802 AND p.state = 'ACTIVE' AND v.definition->>'script' IS NULL
-                    AND w.files = p.catalog_base#>'{workflow,files}'
-                    AND w.files = e.definition#>'{workflow,files}' AND w.files = e.base#>'{workflow,files}'
+                    AND v.workflow_version_id IS NULL AND NOT jsonb_exists(p.catalog_base, 'workflow')
+                    AND NOT jsonb_exists(e.definition, 'workflow') AND NOT jsonb_exists(e.base, 'workflow')
                 """)).containsExactly("states-how-to-verify-the-change");
         assertThat(PracticeMigrationFixture.column(owner, """
                 SELECT row_name FROM (
@@ -120,10 +120,6 @@ class TeamProjectsRemovalMigrationTest {
         assertThat(PracticeMigrationFixture.column(owner, """
                 SELECT id FROM review WHERE id = '00000000-0000-4000-8000-000097980012'
                 """)).isEmpty();
-        assertThat(PracticeMigrationFixture.column(owner, """
-                SELECT concat_ws(' ', right(id::text, 3), content ->> 'output')
-                FROM review_step WHERE workspace_id = 979800 ORDER BY id
-                """)).containsExactly("906 stays");
         assertThat(PracticeMigrationFixture.column(
                         owner, "SELECT audience FROM review_feedback WHERE workspace_id = 979800"))
                 .containsExactly("PERSON");

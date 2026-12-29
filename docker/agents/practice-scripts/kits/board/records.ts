@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { decimalIdSchema } from "../../lib/core/contract.ts";
+import { decimalIdSchema } from "../../lib/core/record.ts";
 
 export const boardKindSchema = z.literal("design.board");
 

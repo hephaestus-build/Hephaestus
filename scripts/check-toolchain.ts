@@ -630,6 +630,9 @@ const isHistorical = (file: string): boolean =>
 	file === "CHANGELOG.md" || file === "MIGRATION.md" || file.startsWith("docs/decisions/");
 // The image builds have no `vp`: they install and build through the package-manager lane alone.
 const isImageBuild = (file: string): boolean => file.endsWith("Dockerfile");
+// A bundled practice names the lockfiles of the projects that it reviews, not of this repository.
+const isBundledPractice = (file: string): boolean =>
+	file.startsWith("server/application/src/main/resources/workflows/bundled/");
 const tracked = execFileSync("git", ["ls-files", "-z"], {
 	encoding: "utf8",
 	maxBuffer: CAPTURE_LIMIT_BYTES,
@@ -667,7 +670,7 @@ for (const file of tracked) {
 		file === "pnpm-lock.yaml"
 			? maskDependencyRuntimeMetadata(text, (name) => forbiddenWord.test(name))
 			: text;
-	if (forbiddenWord.test(runtimeText)) {
+	if (!isBundledPractice(file) && forbiddenWord.test(runtimeText)) {
 		throw new Error(`${file} still references the retired package manager or runtime`);
 	}
 	if (!isImageBuild(file) && forbiddenCommand.test(text)) {

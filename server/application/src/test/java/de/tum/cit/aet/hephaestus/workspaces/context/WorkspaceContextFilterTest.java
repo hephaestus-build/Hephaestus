@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.workspaces.context;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -9,8 +10,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AdminPasskeyAccess;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceElevationAudit;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -24,6 +25,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSlugHistoryRepository;
 import de.tum.cit.aet.hephaestus.workspaces.validation.WorkspaceSlugValidator;
 import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
@@ -51,7 +53,7 @@ class WorkspaceContextFilterTest extends BaseUnitTest {
 
     private final WorkspaceRepository workspaces = mock(WorkspaceRepository.class);
     private final MembershipRepository memberships = mock(MembershipRepository.class);
-    private final WorkspaceElevationAudit elevationAudit = mock(WorkspaceElevationAudit.class);
+    private final AuditLog auditLog = mock(AuditLog.class);
     private final FilterChain chain = mock(FilterChain.class);
     private final WorkspaceContextFilter filter = new WorkspaceContextFilter(
             workspaces,
@@ -59,7 +61,7 @@ class WorkspaceContextFilterTest extends BaseUnitTest {
             mock(CurrentAccountUsers.class),
             mock(WorkspaceSlugHistoryRepository.class),
             JsonMapper.builder().build(),
-            elevationAudit,
+            auditLog,
             mock(WorkspaceActorSelector.class),
             mock(AdminPasskeyAccess.class),
             mock(ElevationRefusingRoutes.class));
@@ -115,6 +117,27 @@ class WorkspaceContextFilterTest extends BaseUnitTest {
         verifyNoInteractions(chain);
     }
 
+    @Test
+    void shouldScopeElevationToOneWorkspaceAndClearItWhenTheRequestFails() {
+        var team = Workspace.create("team", "Team", "team", AccountType.ORG);
+        ReflectionTestUtils.setField(team, "id", 701L);
+        when(workspaces.findAnyKindByWorkspaceSlug("team")).thenReturn(Optional.of(team));
+        signIn(42L);
+        var elevation = new RequestElevatedAccess();
+
+        var failure = new ServletException();
+        assertThatThrownBy(() ->
+                        filter.doFilter(get("/workspaces/team/context-echo"), new MockHttpServletResponse(), (_, _) -> {
+                            assertThat(elevation.reached(701L)).isTrue();
+                            assertThat(elevation.reached(702L)).isFalse();
+                            throw failure;
+                        }))
+                .isSameAs(failure);
+
+        verify(auditLog).elevatedAccess(42L, 701L);
+        assertThat(elevation.reached(701L)).isFalse();
+    }
+
     /** An instance admin is refused another person's personal space before elevation, so no elevation is recorded. */
     @Test
     void shouldRefuseAnInstanceAdminAPersonalSpaceWithoutElevation() throws Exception {
@@ -125,7 +148,7 @@ class WorkspaceContextFilterTest extends BaseUnitTest {
         filter.doFilter(get("/workspaces/" + PERSONAL_SLUG + "/personal-test/echo"), response, chain);
 
         assertThat(response.getStatus()).isEqualTo(404);
-        verifyNoInteractions(chain, elevationAudit, memberships);
+        verifyNoInteractions(chain, auditLog, memberships);
     }
 
     /** An owner who is an instance admin and holds no active membership is never elevated into the space. */
@@ -138,7 +161,7 @@ class WorkspaceContextFilterTest extends BaseUnitTest {
         filter.doFilter(get("/workspaces/" + PERSONAL_SLUG + "/personal-test/echo"), response, chain);
 
         assertThat(response.getStatus()).isEqualTo(404);
-        verifyNoInteractions(chain, elevationAudit);
+        verifyNoInteractions(chain, auditLog);
     }
 
     @AfterEach

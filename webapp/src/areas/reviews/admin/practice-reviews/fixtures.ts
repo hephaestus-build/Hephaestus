@@ -489,7 +489,7 @@ interface ResultSpec {
 	problems?: ProblemSpec[];
 	openQuestions?: OpenQuestion[];
 	example?: ResultExample;
-	coverage?: ReviewResultDetail["coverage"];
+	facts?: ReviewResultDetail["facts"];
 	inapplicability?: { prerequisite: string; ruledOutBy: string; consulted: string[] };
 	marks?: MarkSpec[];
 }
@@ -681,21 +681,10 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 				practiceSlug: "errors-carry-context",
 				outcome: "NOT_MET",
 				recordedAt: "2026-07-28T13:39:00Z",
-				coverage: {
-					source: "HostCoverage",
-					complete: true,
-					reads: 4,
-					failedReads: 0,
-					truncatedReads: 0,
-					omitted: [],
-					receipts: [
-						{
-							sourceKind: "scm.pull-request.diff",
-							path: "ReviewQueryService.java",
-							status: "COMPLETE",
-							version: HEAD_COMMIT,
-						},
-					],
+				facts: {
+					read: [{ source: "scm.pull-request.diff", read: 1, of: 1 }],
+					agents: { asked: 1, failed: 0 },
+					notCaptured: [],
 				},
 				evidence: [
 					cited(
@@ -789,14 +778,10 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 				practiceSlug: "tests-name-the-behaviour",
 				outcome: "NOT_MET",
 				recordedAt: "2026-07-28T13:38:00Z",
-				coverage: {
-					source: "HostCoverage",
-					complete: false,
-					reads: 2,
-					truncatedReads: 0,
-					failedReads: 0,
-					receipts: [],
-					omitted: [{ reason: "budget", what: "test files", count: 1 }],
+				facts: {
+					read: [{ source: "scm.pull-request.diff", read: 1, of: 1 }],
+					agents: { asked: 1, failed: 0 },
+					notCaptured: [],
 				},
 				marks: [
 					{
@@ -2255,7 +2240,7 @@ export function resultDetail(input: string | Partial<ReviewResultDetail> = {}): 
 		evidenceVersion: spec.unknownProof === true ? 0 : 1,
 		problems: toProblems(spec),
 		example: hidden ? null : (spec.example ?? null),
-		coverage: hidden ? null : (spec.coverage ?? null),
+		facts: hidden ? null : (spec.facts ?? null),
 		endedAt: null,
 		endReason: null,
 		marks: marksOf(resultId, spec),
@@ -2315,14 +2300,12 @@ export function coverageOf(practices: ReviewPractice[]): ReviewCoverage[] {
 		const sum = byLevel.get(level) ?? {
 			listed: 0,
 			reviewed: 0,
-			reused: 0,
 			withheld: 0,
 			notReviewed: 0,
 		};
 		byLevel.set(level, {
 			listed: sum.listed + itemCounts.listed,
 			reviewed: sum.reviewed + itemCounts.reviewed,
-			reused: sum.reused + itemCounts.reused,
 			withheld: sum.withheld + itemCounts.withheld,
 			notReviewed: sum.notReviewed + itemCounts.notReviewed,
 		});
@@ -2350,7 +2333,6 @@ function practicesOf(review: ReviewSpec): ReviewPractice[] {
 			itemCounts: {
 				listed: Math.max(items, 1),
 				reviewed: items,
-				reused: 0,
 				withheld: 0,
 				notReviewed: results.length === 0 && review.status !== "RUNNING" ? 1 : 0,
 			},
@@ -2365,7 +2347,7 @@ function practicesOf(review: ReviewSpec): ReviewPractice[] {
 		number: practiceOf(practiceSlug).currentVersion.number,
 		status: "WITHHELD",
 		reason,
-		itemCounts: { listed: 1, reviewed: 0, reused: 0, withheld: 1, notReviewed: 0 },
+		itemCounts: { listed: 1, reviewed: 0, withheld: 1, notReviewed: 0 },
 		results: resultCounts([]),
 		level: levelOf(review),
 	}));
@@ -2539,13 +2521,6 @@ function processingOf(status: ReviewJob["status"]): ReviewJob["processingStatus"
 	return status === "COMPLETED" ? "DONE" : "NONE";
 }
 
-function exitCodeOf(status: ReviewJob["status"]): number | null {
-	if (status === "RUNNING" || status === "QUEUED") {
-		return null;
-	}
-	return status === "FAILED" ? 1 : 0;
-}
-
 function jobsOf(summary: ReviewSummary, count: number): ReviewJob[] {
 	const started = summary.createdAt.getTime();
 	const status = definitionFor(JOB_STATUS_OF, summary.status, "CANCELLED");
@@ -2563,7 +2538,6 @@ function jobsOf(summary: ReviewSummary, count: number): ReviewJob[] {
 			availableAt: summary.createdAt,
 			startedAt: jobStatus === "QUEUED" ? null : startedAt,
 			completedAt: ended ? new Date(startedAt.getTime() + 60_000) : null,
-			exitCode: exitCodeOf(jobStatus),
 			errorMessage:
 				jobStatus === "FAILED"
 					? "Cannot compute diff: all resolution strategies failed for commit 27f4e88c."
@@ -2766,7 +2740,7 @@ export const reviewDetailBackingOff: ReviewDetail = standaloneReview(
 			throw new Error("A backing-off review needs two jobs");
 		}
 		return [
-			{ ...first, errorMessage: "Runner exited with code 137 (out of memory).", exitCode: 137 },
+			{ ...first, errorMessage: "The agent ran out of memory." },
 			{ ...retry, id: `${retry.id.slice(0, -1)}1`, attempt: 1, availableAt: minutesAfter(3) },
 		];
 	},
@@ -2779,7 +2753,6 @@ export const reviewDetailTimedOut: ReviewDetail = standaloneReview(
 		jobsOf({ ...summary, status: "FAILED" }, 1).map((job) => ({
 			...job,
 			status: "TIMED_OUT",
-			exitCode: 124,
 			errorMessage: "The agent exceeded the 1200s timeout and was stopped.",
 		})),
 );
@@ -2798,7 +2771,7 @@ export const reviewDetailProcessingFailed: ReviewDetail = standaloneReview(
 export const reviewDetailCancelledOnBudget: ReviewDetail = standaloneReview(
 	"0a0a0a0a-1111-4111-8111-000000000005",
 	{ status: "CANCELLED", stopReason: "BUDGET" },
-	(summary) => jobsOf(summary, 1).map((job) => ({ ...job, startedAt: null, exitCode: null })),
+	(summary) => jobsOf(summary, 1).map((job) => ({ ...job, startedAt: null })),
 );
 
 /** It failed while preparing, before any model call, so it recorded no result and spent nothing. */

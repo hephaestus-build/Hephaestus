@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import java.time.Instant;
@@ -12,7 +11,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
-/** Review counts and the results and feedback that staff can read. */
+/** Review counts and the results that staff can read. */
 public interface ReviewOverviewRepository extends Repository<Review, UUID> {
     String REVIEWS = "((:liveOnly = true AND q." + ReviewRepository.REVIEWED_WORK + ") OR (:liveOnly = false AND "
             + ReviewRepository.IN_REVIEW_HISTORY + "))";
@@ -32,25 +31,6 @@ public interface ReviewOverviewRepository extends Repository<Review, UUID> {
         GROUP BY GROUPING SETS ((r.practice_id,r.outcome),(r.outcome))
         """, nativeQuery = true)
     List<OutcomeCount> outcomes(long ws, Instant from, Instant to);
-
-    @Query(
-            value = """
-                WITH pieces AS (SELECT DISTINCT f.id,f.state,r.practice_id FROM feedback f
-                  JOIN text_source b ON b.workspace_id=f.workspace_id AND b.feedback_id=f.id
-                  JOIN result r ON r.workspace_id=b.workspace_id AND r.id=b.result_id
-                  WHERE f.workspace_id=:ws AND f.created_at>=:from AND f.created_at<:to AND\s""" + BoardAudience.FEEDBACK_READABLE + " AND " + BoardAudience.STAFF_RESULT + """
-                )
-                SELECT practice_id AS practiceId,state,count(*) AS count
-                FROM pieces GROUP BY practice_id,state
-                UNION ALL
-                SELECT NULL AS practiceId,f.state,count(*) AS count FROM feedback f
-                WHERE f.workspace_id=:ws AND f.created_at>=:from AND f.created_at<:to AND\s"""
-                    + BoardAudience.FEEDBACK_READABLE + """
-
-                GROUP BY f.state
-                """,
-            nativeQuery = true)
-    List<FeedbackCount> feedback(long ws, Instant from, Instant to);
 
     @Query(value = """
           WITH observations AS (
@@ -82,29 +62,15 @@ public interface ReviewOverviewRepository extends Repository<Review, UUID> {
             nativeQuery = true)
     List<WorkKindCount> workKinds(long ws, boolean liveOnly, Instant from, Instant to);
 
-    /** Use the same time and workspace predicates as the tiles. The row counts are additive. */
-    @Query(
-            value = """
-        SELECT 'REVIEWS' AS stage, coalesce(q.stop_reason,'UNKNOWN') AS reason, count(*) AS amount
+    @Query(value = """
+        SELECT coalesce(q.stop_reason,'UNKNOWN') AS reason, count(*) AS amount
         FROM review q WHERE q.workspace_id=:ws AND q.status='FAILED' AND\s""" + REVIEWS + " AND " + BoardAudience.REVIEW_LISTED_IN_WINDOW + """
 
-        GROUP BY 1,2
-        UNION ALL
-        SELECT CASE WHEN f.state='FAILED' THEN 'DELIVERY' ELSE 'WITHHELD' END AS stage,
-               coalesce(f.stop_reason,CASE WHEN f.state='REJECTED' THEN 'REJECTED' ELSE 'UNKNOWN' END) AS reason,
-               count(*) AS amount
-        FROM feedback f WHERE f.workspace_id=:ws AND f.created_at>=:from AND f.created_at<:to
-          AND f.state IN ('WITHHELD','REJECTED','FAILED') AND\s"""
-                    + BoardAudience.FEEDBACK_READABLE + """
-
-        GROUP BY 1,2 ORDER BY 1,3 DESC,2
-        """,
-            nativeQuery = true)
+        GROUP BY 1
+        """, nativeQuery = true)
     List<StopCount> stops(long ws, boolean liveOnly, Instant from, Instant to);
 
     interface StopCount {
-        String getStage();
-
         String getReason();
 
         int getAmount();
@@ -116,26 +82,9 @@ public interface ReviewOverviewRepository extends Repository<Review, UUID> {
         int getCount();
     }
 
-    /**
-     * The distinct reviews that the cells of an overview are read from: the observation counts, the feedback counts, and
-     * each practice row, which holds both.
-     */
-    @Query(
-            value = """
-                    SELECT 'PRACTICE' AS cell,r.practice_id AS practiceId,count(DISTINCT r.review_id) AS reviews FROM result r
-                    WHERE r.workspace_id=:ws AND r.recorded_at>=:from AND r.recorded_at<:to AND\s"""
-                    + BoardAudience.STAFF_RESULT + " GROUP BY r.practice_id" + """
-
-                    UNION ALL
-                    SELECT 'PRACTICE_FEEDBACK',r.practice_id,count(DISTINCT f.review_id) FROM feedback f
-                    JOIN text_source b ON b.workspace_id=f.workspace_id AND b.feedback_id=f.id
-                    JOIN result r ON r.workspace_id=b.workspace_id AND r.id=b.result_id
-                    WHERE f.workspace_id=:ws AND f.created_at>=:from AND f.created_at<:to AND\s"""
-                    + BoardAudience.FEEDBACK_READABLE + " AND " + BoardAudience.STAFF_RESULT + """
-
-                    GROUP BY r.practice_id
-                    """,
-            nativeQuery = true)
+    @Query(value = """
+        SELECT r.practice_id AS practiceId,count(DISTINCT r.review_id) AS reviews FROM result r
+        WHERE r.workspace_id=:ws AND r.recorded_at>=:from AND r.recorded_at<:to AND\s""" + BoardAudience.STAFF_RESULT + " GROUP BY r.practice_id", nativeQuery = true)
     List<CellReviews> cellReviews(long ws, Instant from, Instant to);
 
     @Query(
@@ -148,9 +97,6 @@ public interface ReviewOverviewRepository extends Repository<Review, UUID> {
 
                     UNION ALL SELECT 'RESULT',r.recorded_at,r.outcome,NULL,r.practice_id FROM result r WHERE r.workspace_id=:ws
                       AND r.recorded_at>=:from AND r.recorded_at<:to AND\s""" + BoardAudience.STAFF_RESULT + """
-                    UNION ALL SELECT 'FEEDBACK',f.created_at,f.state,NULL,NULL FROM feedback f WHERE f.workspace_id=:ws
-                      AND f.created_at>=:from AND f.created_at<:to AND\s"""
-                    + BoardAudience.FEEDBACK_READABLE + """
                     )
                     SELECT width_bucket(CAST(extract(epoch FROM at) AS float8), CAST(:starts AS float8[])) AS bucket,
                       kind,state,work_kind AS "workKind",practice_id AS "practiceId",count(*) AS amount
@@ -164,15 +110,6 @@ public interface ReviewOverviewRepository extends Repository<Review, UUID> {
         Long getPracticeId();
 
         ResultOutcome getOutcome();
-
-        int getCount();
-    }
-
-    interface FeedbackCount {
-        @Nullable
-        Long getPracticeId();
-
-        FeedbackState getState();
 
         int getCount();
     }
@@ -191,10 +128,7 @@ public interface ReviewOverviewRepository extends Repository<Review, UUID> {
     }
 
     interface CellReviews {
-        String getCell();
-
-        @Nullable
-        Long getPracticeId();
+        long getPracticeId();
 
         int getReviews();
     }

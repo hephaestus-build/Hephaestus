@@ -8,7 +8,7 @@ import type {
 	ReviewDetail,
 	ReviewJob,
 	ReviewResultCounts,
-	ReviewStep,
+	ReviewCalls as CallJournal,
 	Trial,
 	ReviewTrace,
 	ReviewUsage,
@@ -24,7 +24,7 @@ import type {
 } from "@/areas/reviews/review-coverage/FileCoverageTree";
 import {
 	PERSONAL_OUTCOMES,
-	PERSONAL_STEPS,
+	PERSONAL_CALLS,
 	showsTimes,
 	withheldContentWords,
 } from "@/areas/reviews/vocabulary/review-content-state";
@@ -102,11 +102,11 @@ import {
 } from "./review-usage";
 import { ReviewActions, type ReviewActionsProps } from "./ReviewActions";
 import { ReviewStatusMark } from "./ReviewBadges";
+import { ReviewCalls, type ReviewCallsProps } from "./ReviewCalls";
 import { ReviewItemLink } from "./ReviewItem";
 import { ReviewLevelHeader } from "./ReviewLevelHeader";
 import { ReviewListLink } from "./ReviewListLink";
 import { ReviewPracticeList } from "./ReviewPracticeList";
-import { ReviewSteps } from "./ReviewSteps";
 
 export interface ReviewLevelProps {
 	workspaceSlug: string;
@@ -133,8 +133,9 @@ export interface ReviewLevelProps {
 	/** What each observation says and the feedback that rests on it, in the list of practices. */
 	trace?: PanelState<{ trace: ReviewTrace }>;
 	trial?: Pick<Trial, "outcome" | "outcomeRemoved" | "withheldReason">;
-	/** What the review program stored about its steps. A review without steps shows no section for them. */
-	steps?: PanelState<{ steps: ReviewStep[] }>;
+	/** The calls that the review recorded. */
+	calls?: PanelState<{ journal: CallJournal }>;
+	callDetail?: ReviewCallsProps["detail"];
 	/** Which files each practice covered; each observation opens over this review. */
 	coverage?: FileCoverageState;
 }
@@ -199,7 +200,8 @@ export function ReviewLevel({
 	requestOutcome,
 	trial,
 	trace,
-	steps,
+	calls,
+	callDetail,
 	coverage,
 }: ReviewLevelProps) {
 	const review = state.status === "ready" ? state.review : undefined;
@@ -287,10 +289,23 @@ export function ReviewLevel({
 						)}
 					</SheetSection>
 					{review.audience === "PERSONAL" ? (
-						<Section level={3} size="lg" title="Steps" description={PERSONAL_STEPS} />
+						<Section level={3} size="lg" title="Review calls" description={PERSONAL_CALLS} />
 					) : (
-						steps !== undefined && (
-							<ReviewSteps state={steps} foldKey={levelFoldKey("review", "steps")} />
+						calls !== undefined && (
+							<ReviewCalls
+								state={calls}
+								foldKey={levelFoldKey("review", "calls")}
+								detail={callDetail}
+								names={{
+									people: {},
+									practices: Object.fromEntries(
+										review.practices.map(({ practiceSlug, practiceName }) => [
+											practiceSlug,
+											practiceName,
+										]),
+									),
+								}}
+							/>
 						)
 					)}
 					{coverage !== undefined && <ReviewFiles state={coverage} />}
@@ -752,9 +767,6 @@ function ReviewJobEntry({ job, times }: { job: ReviewJob; times: boolean }) {
 					<span className="text-muted-foreground tabular-nums">
 						Ran for {durationBetween(job.startedAt, job.completedAt)}
 					</span>
-				)}
-				{job.exitCode !== null && (
-					<span className="text-muted-foreground tabular-nums">Exit code {job.exitCode}</span>
 				)}
 			</p>
 			{/* The job's traceId is a random submission reference, not the trace an attempt runs in.

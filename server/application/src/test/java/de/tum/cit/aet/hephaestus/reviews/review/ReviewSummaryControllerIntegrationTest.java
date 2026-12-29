@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
+import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
@@ -448,9 +449,14 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(newer.getReviewId().toString());
     }
 
+    // A thread needs no repository access. A pull request without a known repository stays out of the queue.
+    private Scenario readableWork() {
+        return data.onOtherWork(scenario, new ItemKind("chat.thread"), 10L);
+    }
+
     @Test
     void shouldCountThePracticesThatEarlierAttemptsEndedWhileAReviewWaitsToContinue() {
-        var review = data.continuingReview(scenario, scenarioAccountId, 1, 3);
+        var review = data.continuingReview(readableWork(), scenarioAccountId, 1, 3);
 
         get("/practices/reviews?queueState=WAITING")
                 .expectStatus()
@@ -490,10 +496,14 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(true);
     }
 
-    /** ADR 0125: the queue shows the waiting work, never whose work it is. */
     @Test
-    void shouldNameNoDeveloperInTheQueue() {
-        var review = data.queuedReviewOfOnePerson(scenario, scenarioAccountId);
+    void shouldNameTheAuthorOnceAndOmitTheAssigneeOfAWithheldPracticeInTheQueue() {
+        var work = readableWork();
+        var review = data.queuedReviewOfOnePerson(work, scenarioAccountId);
+        data.withheldAtCreation(work, review);
+        long ws = review.getWorkspaceId();
+        long assignee = Objects.requireNonNull(data.member(ws).getId());
+        data.freeze(ws, review.getId(), assignee, AboutRole.ASSIGNEE);
 
         get("/practices/reviews/queue")
                 .expectStatus()
@@ -501,14 +511,17 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
                 .expectBody()
                 .jsonPath("$.head[0].reviewId")
                 .isEqualTo(review.getId().toString())
-                .jsonPath("$.head[0].person")
-                .doesNotExist();
+                .jsonPath("$.head[0].people.length()")
+                .isEqualTo(1)
+                .jsonPath("$.head[0].people[0].accountId")
+                .isEqualTo(Long.toString(scenarioAccountId));
     }
 
     @Test
     void shouldNotCountAPracticeWithheldBeforeTheFirstAttemptAsFinished() {
-        var review = data.continuingReview(scenario, scenarioAccountId, 0, 2);
-        data.withheldAtCreation(scenario, review);
+        var work = readableWork();
+        var review = data.continuingReview(work, scenarioAccountId, 0, 2);
+        data.withheldAtCreation(work, review);
 
         get("/practices/reviews/queue")
                 .expectStatus()

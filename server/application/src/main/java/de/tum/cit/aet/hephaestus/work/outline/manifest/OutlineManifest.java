@@ -42,8 +42,9 @@ public class OutlineManifest implements IntegrationManifest {
         return new ReviewContribution(
                 Set.of(DocumentEvents.DOCUMENT),
                 Map.of(
-                        DocumentEvents.DOCUMENT,
-                        Set.of(DocumentEvents.PUBLISHED, DocumentEvents.UPDATED, DocumentEvents.ARCHIVED)),
+                        DocumentEvents.PUBLISHED, Set.of("document"),
+                        DocumentEvents.UPDATED, Set.of("document"),
+                        DocumentEvents.ARCHIVED, Set.of("document")),
                 Map.of());
     }
 }

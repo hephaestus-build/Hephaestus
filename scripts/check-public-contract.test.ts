@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { globSync, readFileSync } from "node:fs";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -11,8 +11,6 @@ import { parse } from "yaml";
 import {
 	alertNames,
 	catalogSlugs,
-	closedConstant,
-	exportedNames,
 	findings,
 	metricsIn,
 	problemSlugs,
@@ -26,17 +24,15 @@ import {
 	importedOperationIds,
 } from "./lib/api-operation-classification.ts";
 import { parseJson } from "./lib/json.ts";
+import { WORKFLOW_ENTRY, workflowSources } from "./lib/workflow-author-contract.ts";
 
 const CHART = "deploy/chart/hephaestus/values.schema.json";
 const ALERTS = "deploy/chart/hephaestus/files/hephaestus-alerts.yml";
 const API_SPEC = "server/openapi.yaml";
 const SHIPPED = "server/application/src/test/resources/practices/shipped-definitions.txt";
 const CATALOG = "server/application/src/main/resources/practices/catalog.yaml";
-const CONTRACT = "docker/agents/practice-scripts/lib/core/contract.ts";
-const ENTRY = "docker/agents/practice-scripts/lib/api.ts";
-const SCM = "docker/agents/practice-scripts/kits/scm/api.ts";
-const CHAT = "docker/agents/practice-scripts/kits/chat/index.ts";
-const DOCS = "docker/agents/practice-scripts/kits/docs/index.ts";
+const RESULTS = "docker/agents/practice-scripts/lib/result.ts";
+const ENTRY = WORKFLOW_ENTRY;
 const PROBLEMS =
 	"server/application/src/main/java/de/tum/cit/aet/hephaestus/platform/errors/ProblemType.java";
 const TEMPLATE = "deploy/chart/hephaestus/templates/server.yaml";
@@ -93,21 +89,14 @@ const RELEASE = new Map([
 		JSON.stringify({ groups: [{ slug: "reviews", practices: [{ slug: "clear-comments" }] }] }),
 	],
 	[
-		CONTRACT,
-		`export const CONTRACT_VERSION = 3 as const;
-export const OUTCOMES = ["MET", "NOT_MET"] as const;
-export const SEVERITIES = ["MAJOR"] as const;
+		RESULTS,
+		`export const SEVERITIES = ["MAJOR"] as const;
+export type Result = { outcome: "MET"; evidence: string } | { outcome: "NOT_MET"; reason: string };
 `,
 	],
-	[
-		ENTRY,
-		"export const definePracticeScript = () => {};\nexport type { Outcome } from './core/practice-script.ts';\n",
-	],
+	[ENTRY, 'export function agent() {}\nexport { type Result, SEVERITIES } from "./result.ts";\n'],
 	[PROBLEMS, "public enum ProblemType {\n    STEP_UP_REQUIRED,\n    SYNC_NOT_SUPPORTED;\n}\n"],
 	[TEMPLATE, secretEnv("GITHUB_WEBHOOK_SECRET") + secretEnv("GITHUB_CONTRIBUTORS_TOKEN", true)],
-	[SCM, "export function scm() {}\n"],
-	[CHAT, "export function chat() {}\n"],
-	[DOCS, "export function docs() {}\n"],
 ]);
 
 const after = (file: string, text: string) => new Map([...RELEASE, [file, text]]);
@@ -266,19 +255,30 @@ for (const [name, head, expected] of [
 		/catalog lost group reviews/u,
 	],
 	[
-		"a lost script export",
-		after(ENTRY, "export const definePracticeScript = () => {};\n"),
-		/lib\/api\.ts no longer exports Outcome/u,
+		"a lost workflow export",
+		after(ENTRY, (RELEASE.get(ENTRY) ?? "").replace("export function agent", "function agent")),
+		/workflow author API no longer exposes agent/u,
 	],
 	[
-		"a new contract version",
-		after(CONTRACT, (RELEASE.get(CONTRACT) ?? "").replace("= 3", "= 4")),
-		/CONTRACT_VERSION changed from 3 to 4/u,
+		"a workflow export that is no longer callable",
+		after(
+			ENTRY,
+			(RELEASE.get(ENTRY) ?? "").replace("export function agent() {}", "export const agent = 0;"),
+		),
+		/workflow author API no longer exposes agent\(\)/u,
 	],
 	[
-		"a fifth outcome",
-		after(CONTRACT, (RELEASE.get(CONTRACT) ?? "").replace('"NOT_MET"]', '"NOT_MET", "PARTLY"]')),
-		/OUTCOMES changed/u,
+		"a new severity",
+		after(RESULTS, (RELEASE.get(RESULTS) ?? "").replace('["MAJOR"]', '["MAJOR", "OTHER"]')),
+		/SEVERITIES changed/u,
+	],
+	[
+		"a new outcome",
+		after(
+			RESULTS,
+			`${(RELEASE.get(RESULTS) ?? "").trim().slice(0, -1)} | { outcome: "PARTLY" };\n`,
+		),
+		/workflow result’s outcomes changed/u,
 	],
 ] as const) {
 	void test(`${name} is refused`, () => {
@@ -397,7 +397,7 @@ void test("problem slugs are the enum constants in their wire form", () => {
 
 void test("a moved file names the list to update, instead of passing", () => {
 	const head = new Map(RELEASE);
-	head.delete(SCM);
+	head.delete(PROBLEMS);
 	assert.throws(() => findings(RELEASE, head), /Update the file list/u);
 });
 
@@ -419,29 +419,6 @@ void test("alert names and catalog slugs read each kind", () => {
 	assert.deepEqual(
 		[...catalogSlugs(RELEASE.get(CATALOG) ?? "")],
 		["group reviews", "practice clear-comments"],
-	);
-});
-
-void test("exports come from declarations and lists, with aliases and types", () => {
-	assert.deepEqual(
-		[
-			...exportedNames(`export const a = 1;
-export async function b() {}
-export interface C {}
-export { d, e as f, type G } from "./x.ts";
-export type { H } from "./y.ts";
-const hidden = 2;
-export default hidden;
-`),
-		],
-		["a", "b", "C", "d", "f", "G", "H", "default"],
-	);
-});
-
-void test("a whole-module export and a default count as exports", () => {
-	assert.deepEqual(
-		[...exportedNames('export * from "./a.ts";\nexport const enum E {}\nexport default 1;\n')],
-		["E", 'export * from "./a.ts"', "default"],
 	);
 });
 
@@ -486,14 +463,6 @@ void test("dropping an enum accepts more, so no value is lost", () => {
 		strategy: { type: "string" },
 	});
 	assert.deepEqual(findings(RELEASE, after(CHART, open)), []);
-});
-
-void test("a closed constant reads across lines and ignores spacing", () => {
-	assert.equal(
-		closedConstant('export const OUTCOMES = [\n\t"MET",\n\t"NOT_MET",\n] as const;\n', "OUTCOMES"),
-		'["MET","NOT_MET",]',
-	);
-	assert.equal(closedConstant("export const OTHER = 1 as const;\n", "OUTCOMES"), undefined);
 });
 
 function readRepositoryFile(file: string) {
@@ -634,4 +603,43 @@ void test("the public operation list covers existing documented methods and exte
 		}
 	}
 	assert.deepEqual(documentedProblems, []);
+});
+
+void test("an export of a workflow implementation file is private unless the entry re-exports it", () => {
+	const released = after(
+		RESULTS,
+		`${RELEASE.get(RESULTS) ?? ""}\nexport function internalPreview() {}\n`,
+	);
+	assert.deepEqual(findings(released, RELEASE), []);
+});
+
+void test("the public contract refuses removal of a workflow function and a field from a re-exported author type", async () => {
+	const files = await workflowSources(async (file) => readFile(file, "utf8"));
+	const authorTypes = "docker/agents/practice-scripts/lib/workflow.ts";
+	const entry = files.get(WORKFLOW_ENTRY);
+	const types = files.get(authorTypes);
+	assert.ok(entry !== undefined && entry.includes("export function judge"));
+	assert.ok(types !== undefined && types.includes("readonly paths: readonly string[];"));
+	const release = new Map([...RELEASE, ...files]);
+	const head = new Map([
+		...release,
+		[WORKFLOW_ENTRY, entry.replace("export function judge", "function judge")],
+		[authorTypes, types.replace("readonly paths: readonly string[];", "")],
+	]);
+	const lost = findings(release, head);
+	assert.ok(lost.includes("The workflow author API no longer exposes judge"));
+	assert.ok(lost.includes("The workflow author API no longer exposes Part.paths"));
+
+	const additions = new Map([
+		...release,
+		[WORKFLOW_ENTRY, `${entry}\nexport function inspect() {}\n`],
+		[
+			authorTypes,
+			types.replace(
+				"readonly paths: readonly string[];",
+				"readonly paths: readonly string[]; readonly sample?: string;",
+			),
+		],
+	]);
+	assert.deepEqual(findings(release, additions), []);
 });

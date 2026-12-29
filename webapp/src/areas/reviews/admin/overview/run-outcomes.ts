@@ -1,32 +1,28 @@
-import { ArrowRightIcon } from "lucide-react";
 import type { WorkspaceRunDay } from "@/api/types.gen";
-import type { OutcomeSlot } from "@/areas/reviews/admin/practice-reviews/review-outcomes";
-import { OWN_REVIEW_STATUS_DEFS as statuses } from "@/components/practice-vocabulary/review-status-defs";
+import type { LaneTone } from "@/components/patterns/metrics/DayLanes";
 
-const defs = [
-	["QUEUED", statuses.QUEUED, "waiting"],
-	["LEASED", statuses.RUNNING, "running"],
-	["COMPLETED", statuses.COMPLETE, "completed"],
-	[
-		"HANDED_OFF",
-		{ ...statuses.PARTIAL, icon: ArrowRightIcon, badgeVariant: "secondary" },
-		"continued in another run",
-	],
-	["CANCELLED", statuses.CANCELLED, "canceled"],
-	["FAILED", statuses.FAILED, "failed"],
-	["ATTEMPTS_EXHAUSTED", statuses.FAILED, "failed after retries"],
-	["NOT_STARTED", statuses.FAILED, "waited too long"],
-	["DEADLINE", statuses.FAILED, "timed out"],
-	["AUTHORITY_CHANGED", statuses.CANCELLED, "stopped after access changed"],
-] as const;
+const outcomes = [
+	["COMPLETED", "completed", "ink"],
+	["HANDED_OFF", "continued in another run", "partial"],
+	["CANCELLED", "canceled", "inactive"],
+	["AUTHORITY_CHANGED", "stopped after access changed", "stopped"],
+	["FAILED", "failed", "failure"],
+	["ATTEMPTS_EXHAUSTED", "failed after retries", "retries"],
+	["NOT_STARTED", "waited too long", "attention"],
+	["DEADLINE", "timed out", "timeout"],
+	["LEASED", "running", "active"],
+	["QUEUED", "waiting", "quiet"],
+] as const satisfies readonly (readonly [string, string, LaneTone])[];
 
-export function runSlots(rows: WorkspaceRunDay[]): OutcomeSlot[] {
-	return defs.map(([key, def, word]) => ({
-		key: key === "LEASED" ? "RUNNING" : key,
-		def,
-		label: word,
-		count: rows
-			.filter((day) => (day.outcome ?? day.state) === key)
-			.reduce((n, r) => n + r.amount, 0),
-	}));
+/** A run has a state until it ends, then its outcome explains how it ended. */
+export function runSlots(rows: readonly WorkspaceRunDay[]) {
+	const counts = new Map<string, number>();
+	for (const { outcome, state, amount } of rows) {
+		const key = outcome ?? state;
+		counts.set(key, (counts.get(key) ?? 0) + amount);
+	}
+	return outcomes.flatMap(([key, label, tone]) => {
+		const count = counts.get(key) ?? 0;
+		return count > 0 ? [{ key, label, tone, count }] : [];
+	});
 }

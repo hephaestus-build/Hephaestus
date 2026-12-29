@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.agentruns.sandbox.SandboxTestLimits;
 import de.tum.cit.aet.hephaestus.aimodels.config.ConfigSnapshot;
 import de.tum.cit.aet.hephaestus.aimodels.config.FrozenModel;
 import de.tum.cit.aet.hephaestus.aimodels.config.RunModelPortFixtures;
+import de.tum.cit.aet.hephaestus.reviews.answers.ReviewInputFiles;
 import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.reviews.handler.DefaultReviewExecutionHandler;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
@@ -84,12 +85,16 @@ class ReviewPreparationFailureTest extends BaseUnitTest {
                 mock(PracticePiAdapter.class),
                 mock(AttemptTokenIssuer.class),
                 SandboxTestLimits.REVIEW,
-                new TransactionTemplate(mock(PlatformTransactionManager.class)),
-                new JsonMapper(),
+                new AttemptProvenance(
+                        jobs,
+                        new TransactionTemplate(mock(PlatformTransactionManager.class)),
+                        new JsonMapper(),
+                        mock(ReviewInputFiles.class)),
                 telemetry,
                 files,
                 authority,
-                RunModelPortFixtures.frozenModels(new JsonMapper()));
+                RunModelPortFixtures.frozenModels(new JsonMapper()),
+                mock(ReviewInputFiles.class));
 
         assertThatThrownBy(() -> preparation.prepare(
                         job.getId(), job, fence, mock(FrozenRunModel.class), new AtomicReference<>()))
@@ -153,12 +158,12 @@ class ReviewPreparationFailureTest extends BaseUnitTest {
                 adapter,
                 issuer,
                 SandboxTestLimits.REVIEW,
-                new TransactionTemplate(manager),
-                mapper,
+                new AttemptProvenance(jobs, new TransactionTemplate(manager), mapper, mock(ReviewInputFiles.class)),
                 mock(ReviewJobTelemetry.class, Answers.RETURNS_DEEP_STUBS),
                 files,
                 mock(AgentRunAuthority.class),
-                RunModelPortFixtures.frozenModels(mapper));
+                RunModelPortFixtures.frozenModels(mapper),
+                mock(ReviewInputFiles.class));
         var snapshot = new ConfigSnapshot(
                 ConfigSnapshot.SCHEMA_VERSION,
                 new FrozenModel(

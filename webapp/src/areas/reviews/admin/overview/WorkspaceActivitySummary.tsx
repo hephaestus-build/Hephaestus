@@ -24,7 +24,7 @@ import { REVIEW_FIGURE_WITHHELD } from "@/lib/small-counts";
 
 import { mentoringRuns, runs } from "./activity-lanes";
 import { ActivityCard } from "./ActivityCard";
-import { mentoringFailures, needsALook, reviewFailures } from "./failures";
+import { mentoringFailures, needsALook, reviewFailures, RUN_FAILURES } from "./failures";
 import {
 	type ActivityPart,
 	daysOfSelection,
@@ -47,6 +47,7 @@ import {
 } from "./practice-results";
 import { PracticeResultsCard } from "./PracticeResultsCard";
 import { charges, cost, measuredTokens, seconds } from "./resource-figures";
+import { runSlots } from "./run-outcomes";
 
 /** Today has too few results to judge a practice. "Now" and the page of a card show it. */
 const RANGES = REVIEW_RANGE_OPTIONS.filter(({ value }) => value !== "today");
@@ -139,11 +140,14 @@ function Summary({
 	const { reviews, feedback } = overview;
 	const tokens = measuredTokens(calls);
 	const marks = earlierCounts(period, previous, reviewsAt)?.label;
-	const failures = mentoringFailures(mentoring, overview);
+	const alert = needsALook(
+		mentoringFailures(mentoring, overview),
+		previous?.activity && mentoringFailures(mentoringRuns(previous), previous.overview),
+	);
 	return (
 		<div className="@container grid gap-4">
 			<SuspectCriteria rows={rows ?? []} workspaceSlug={workspaceSlug} scope={scope} />
-			<div className="grid items-start gap-4 @4xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+			<div className="grid items-start gap-4 @4xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
 				<PracticeResultsCard
 					workspaceSlug={workspaceSlug}
 					link={activityLink("results")}
@@ -204,14 +208,16 @@ function Summary({
 									activity.knownParticipants === 1 ? "person" : "people",
 									{ optional: true },
 								),
-								figure("failed", failures.failed, "failed", {
-									optional: true,
-									alert: needsALook(
-										failures,
-										previous?.activity &&
-											mentoringFailures(mentoringRuns(previous), previous.overview),
+								...runSlots(mentoring)
+									.filter(({ key }) => RUN_FAILURES.has(key))
+									.map(({ key, count, label }) =>
+										figure(
+											key,
+											count,
+											key === "DEADLINE" ? `${count === 1 ? "run" : "runs"} ${label}` : label,
+											{ alert },
+										),
 									),
-								}),
 							].flat()}
 						/>
 					) : (
