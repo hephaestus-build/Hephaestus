@@ -32559,11 +32559,8 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/PracticeItemTypeOption"
-        sourceContract:
-          type: string
       required:
       - itemTypes
-      - sourceContract
     PracticeDeliveryStatus:
       type: string
       enum:
@@ -33332,14 +33329,11 @@ components:
     PracticeReads:
       type: object
       properties:
-        contract:
-          type: string
         sources:
           type: array
           items:
             $ref: "#/components/schemas/PracticeReadSource"
       required:
-      - contract
       - sources
     PracticeReleaseChoice:
       type: string
