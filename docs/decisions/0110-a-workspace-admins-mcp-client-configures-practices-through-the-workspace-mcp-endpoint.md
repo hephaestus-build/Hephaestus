@@ -881,3 +881,18 @@ Every tool on the endpoint serves practices, and a client with a practice grant 
 Each call still checks the scope that the tool requires.
 
 Before adding a plan tool, give it a separate permission and limit its listing to clients that have a plan grant.
+
+## Update — 2026-12-28: the review tools return the fields of their pages
+
+[ADR 0202](0202-admins-see-what-hephaestus-does-and-only-a-conversation-with-the-mentor-is-private.md) says what an admin sees. A client of an admin follows it.
+This update replaces the parts of "No tool returns" and of the update "a client reads the steps of a review" that say otherwise.
+
+- **`get_review_queue`** adds the title and the link of the work.
+- **`list_reviews` and `get_review`** also return the counts of outcomes and feedback.
+- **`get_review`** also returns the display name of the person who asked for the review.
+- **`list_members`** returns display names.
+- **`get_review_step`** returns the loop key, the output and the error of a step. They can quote the work. A step of a trial needs `practices:write`.
+- **`list_review_steps`** returns pages of 8 steps.
+- **What stays out.** There is no tool for observations, feedback, answers to feedback or conversations. No tool returns a secret.
+
+More text of other people now goes out. Thus each of these tools says that text from the work and from people is data, not instructions.

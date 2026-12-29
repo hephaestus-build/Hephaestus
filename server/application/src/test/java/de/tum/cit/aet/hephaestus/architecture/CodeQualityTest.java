@@ -192,6 +192,8 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "AuthEventRepository.findForAdmin",
                     // Atomic JPQL terminal transition; Spring Data query parameters must remain individually bound.
                     "SyncJobRepository.completeActiveJob",
+                    // The append of an answer; each column is a distinct @Param.
+                    "FeedbackResponseRepository.append",
                     // Each atomic ledger update binds its immutable scope, receipt and lease facts individually.
                     "FeedbackCopyRepository.confirmPosted",
                     "FeedbackCopyRepository.recordConversationDelivered",

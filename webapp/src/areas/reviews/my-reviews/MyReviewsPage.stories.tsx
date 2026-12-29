@@ -162,7 +162,7 @@ export const NoObservation = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByText("The reason for withholding this practice is private."),
+			canvas.getByText("It was not reviewed. This says nothing about the work."),
 		).toBeVisible();
 	},
 });

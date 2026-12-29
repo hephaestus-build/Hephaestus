@@ -538,7 +538,7 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
         return client.put()
                 .uri(path(UUID.fromString(onWork)) + "/response")
                 .headers(TestAuthUtils.withCurrentUser())
-                .bodyValue(new FeedbackResponseRequestDTO(null, FeedbackResolution.DISAGREE, null, true))
+                .bodyValue(new FeedbackResponseRequestDTO(null, FeedbackResolution.DISAGREE, null, true, null, null))
                 .exchange()
                 .expectStatus();
     }

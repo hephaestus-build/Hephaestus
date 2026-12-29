@@ -45,7 +45,7 @@ export const AllTime = meta.story({
 	},
 });
 
-/** One developer counted: fewer than 5, so no tile has a typical range. */
+/** The reader is the only developer counted, so no tile has a typical range. */
 export const OneDeveloper = meta.story({
 	args: { tiles: ONE_DEVELOPER_TILES },
 	play: async ({ canvas }) => {

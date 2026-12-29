@@ -52,6 +52,7 @@ import java.util.UUID;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * A full page of each list tool fits the size budget of {@link McpResultSize}, with the largest rows that the
@@ -59,6 +60,7 @@ import org.junit.jupiter.api.Test;
  */
 @Tag("unit")
 class McpListToolSizeTest {
+    private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final Instant AT = Instant.parse("2026-11-30T12:00:00.123456Z");
 
     /** The curated catalog offers 52 practices, so a workspace that adopts all of them reviews 52 per item. */
@@ -71,8 +73,8 @@ class McpListToolSizeTest {
 
     @Test
     void shouldFitAPageOfReviewsInTheBudgetWhenEachReviewsEveryCatalogPractice() {
-        var reviews = IntStream.range(0, 25)
-                .mapToObj(index -> ListReviewsTool.row(summary(practices(PRACTICES))))
+        var reviews = IntStream.range(0, ListReviewsTool.PAGE_SIZE)
+                .mapToObj(index -> ListReviewsTool.row(JSON, summary(practices(PRACTICES))))
                 .toList();
 
         assertThat(McpResultSize.bytes(new ListReviewsTool.Result(reviews, 0, true)))
@@ -90,7 +92,7 @@ class McpListToolSizeTest {
                 null,
                 IntegrationKind.GITLAB,
                 number,
-                "A title that the tool does not send",
+                "t".repeat(255),
                 null,
                 repository,
                 null,
@@ -99,12 +101,9 @@ class McpListToolSizeTest {
                 .mapToObj(index -> new ReviewQueueItemDTO(
                         UUID.randomUUID(), UUID.randomUUID(), ReviewJobStatus.QUEUED, true, item, AT, null))
                 .toList();
-        var queue = GetReviewQueueTool.Result.of(new ReviewQueueDTO(
-                AT, Long.MAX_VALUE, Long.MAX_VALUE, AT, Long.MAX_VALUE, rows, Long.MAX_VALUE, Long.MAX_VALUE, 1e17));
+        var queue = new ReviewQueueDTO(
+                AT, Long.MAX_VALUE, Long.MAX_VALUE, AT, Long.MAX_VALUE, rows, Long.MAX_VALUE, Long.MAX_VALUE, 1e17);
 
-        assertThat(queue.head())
-                .hasSize(5)
-                .allSatisfy(row -> assertThat(row.item().label()).isEqualTo(repository + number));
         assertThat(McpResultSize.bytes(queue)).isLessThan(McpResultSize.BUDGET_BYTES);
     }
 
@@ -183,13 +182,13 @@ class McpListToolSizeTest {
                 practice(ReviewPracticeStage.DONE),
                 practice(ReviewPracticeStage.FAILED));
 
-        assertThat(ListReviewsTool.row(summary(practices)).practiceCounts())
+        assertThat(ListReviewsTool.counts(practices))
                 .containsExactly(Map.entry("DONE", 2), Map.entry("WITHHELD", 1), Map.entry("FAILED", 1));
     }
 
     @Test
     void shouldCountNoPracticesForAReviewWithoutThem() {
-        assertThat(ListReviewsTool.row(summary(List.of())).practiceCounts()).isEmpty();
+        assertThat(ListReviewsTool.counts(List.of())).isEmpty();
     }
 
     @Test
@@ -382,8 +381,8 @@ class McpListToolSizeTest {
                         "1234567889",
                         IntegrationKind.GITHUB,
                         "#5747",
-                        "A title that the list never sends",
-                        null,
+                        "t".repeat(256),
+                        "https://github.com/" + LONGEST_REPOSITORY + "/pull/5747",
                         LONGEST_REPOSITORY,
                         null,
                         null),

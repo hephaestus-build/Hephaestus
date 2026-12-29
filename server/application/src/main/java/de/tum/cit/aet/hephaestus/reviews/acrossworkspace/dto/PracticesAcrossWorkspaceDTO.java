@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.acrossworkspace.dto;
 
-import de.tum.cit.aet.hephaestus.platform.counts.SmallCounts;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 
@@ -18,10 +17,8 @@ public record PracticesAcrossWorkspaceDTO(
 
         @Schema(
                 requiredMode = Schema.RequiredMode.REQUIRED,
-                description = "Whether at least "
-                        + SmallCounts.MINIMUM
-                        + " counted developers have a standing read only from earlier reviews, which carry no current"
-                        + " proof")
+                description = "Whether a counted developer has a standing read only from earlier reviews, which carry"
+                        + " no current proof")
         boolean includesEarlierReviews,
 
         @Schema(

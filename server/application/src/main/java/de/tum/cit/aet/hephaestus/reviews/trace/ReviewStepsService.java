@@ -61,7 +61,7 @@ public class ReviewStepsService {
     private final ResultSourceAuthorization sources;
     private final OwnItemTraceQueryService own;
 
-    /** Every step. A trial that {@code readerAccountId} did not start reads as an unknown review. */
+    /** Every step. A trial the reader cannot read appears as an unknown review. */
     public ReviewCallsDTO ofReview(long workspaceId, UUID reviewId, long readerAccountId) {
         var review = reviews.requireForTrialReader(workspaceId, reviewId, readerAccountId);
         var state = ReviewContentStates.of(review);

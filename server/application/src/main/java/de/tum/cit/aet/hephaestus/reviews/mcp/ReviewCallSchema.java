@@ -1,11 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.mcp;
 
-import de.tum.cit.aet.hephaestus.accounts.mcp.McpTools;
-import java.util.Map;
-import java.util.UUID;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
-
 final class ReviewCallSchema {
     private static final String REQUIRED = """
         "id","key","parentId","attempt","kind","practiceSlugs","phase","label","state","model","modelName",
@@ -60,14 +54,5 @@ final class ReviewCallSchema {
         return """
             {"type":"object","additionalProperties":false,"required":[%s%s],"properties":{%s%s}}
             """.formatted(REQUIRED, required, PROPERTIES, properties);
-    }
-
-    static UUID id(Map<String, Object> arguments, String name) {
-        try {
-            return UUID.fromString(McpTools.requiredString(arguments, name));
-        } catch (IllegalArgumentException malformed) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST, "The argument " + name + " is not an id.", malformed);
-        }
     }
 }
