@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.workspaces.resource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.workspaces.spi.VisibilityClass;
 import java.time.Duration;
 import java.time.Instant;
 import org.junit.jupiter.api.Tag;
