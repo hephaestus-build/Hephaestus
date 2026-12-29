@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import org.mockito.Mockito;
 
 /** A module of a test, which owns the stores that the test gives it. */
 public record TestDataOwner(Owner owner, OwnedStores local) implements DataOwner {
@@ -19,6 +20,20 @@ public record TestDataOwner(Owner owner, OwnedStores local) implements DataOwner
         return new TestDataOwner(
                 owner, new OwnedStores(stores.stream().collect(Collectors.toMap(PersonDataContributor::store, store ->
                         (PersonDataCatalog.Store) store))));
+    }
+
+    /** A module that does not start in the test still has to declare its part of the erasure order. */
+    public static TestDataOwner standIn(Owner owner) {
+        return of(
+                owner,
+                ErasureOrder.STEPS.stream()
+                        .filter(step -> step.owner() == owner)
+                        .map(step -> {
+                            var store = Mockito.mock(PersonDataCatalog.Store.class);
+                            Mockito.when(store.store()).thenReturn(step.store());
+                            return store;
+                        })
+                        .toList());
     }
 
     /** A registry of these stores alone. The erasure runs them in this order. */
