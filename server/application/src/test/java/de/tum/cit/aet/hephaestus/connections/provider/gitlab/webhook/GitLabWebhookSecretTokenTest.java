@@ -13,7 +13,6 @@ import com.nimbusds.jwt.SignedJWT;
 import de.tum.cit.aet.hephaestus.connections.provider.RoutingKeys;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookRoutingProperties;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebhookRoute;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;

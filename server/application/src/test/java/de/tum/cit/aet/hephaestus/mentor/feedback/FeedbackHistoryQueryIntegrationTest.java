@@ -992,13 +992,13 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                     position,
                     List.of(new FeedbackCompositionTrace.Support(
                             notes.get(index).getId(), null))));
-            // Hephaestus resolved the first two notes' threads on GitLab, where it never reopens one.
+            // Hephaestus resolved the first two notes' threads on GitLab.
             if (position < 3) jdbc.update("""
                         WITH decision AS (
                           INSERT INTO feedback_thread_resolution(id,workspace_id,item_id,thread_ref,copy_id,changed_at)
                           VALUES (?,?,?,?,?,now()) RETURNING workspace_id,id)
-                        INSERT INTO thread_message(workspace_id,id,generation,wanted,seen,resolve_written,reopens,provider)
-                        SELECT workspace_id,id,1,true,true,true,false,'GITLAB' FROM decision
+                        INSERT INTO thread_message(workspace_id,id,generation,wanted,seen,resolve_written,provider)
+                        SELECT workspace_id,id,1,true,true,true,'GITLAB' FROM decision
                         """, UUID.randomUUID(), workspace.getId(), itemId, thread, copyId);
         }
         jdbc.update(

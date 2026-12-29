@@ -3,17 +3,36 @@ package de.tum.cit.aet.hephaestus.agentruns.runtime;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class ProvenanceDigestTest extends BaseUnitTest {
 
     private static byte[] bytes(String s) {
         return s.getBytes(StandardCharsets.UTF_8);
+    }
+
+    @Test
+    void shouldKeepThePublishedDigestWhenAFileAlsoAppearsInADirectory(@TempDir Path root) throws IOException {
+        var repo = root.resolve("repo");
+        Files.createDirectories(repo.resolve("src"));
+        Files.writeString(repo.resolve("src/App.java"), "source");
+        var head = Files.writeString(repo.resolve("HEAD"), "main");
+        var jobId = new UUID(0, 1);
+        assertThat(ProvenanceDigest.inputsDigestHex(
+                        Map.of("task", bytes(jobId.toString())),
+                        Map.of("repo/HEAD", head),
+                        Map.of("repo/", repo),
+                        jobId))
+                .isEqualTo("2c3531e5f1525207aecec2e4b4e350f83b536984c7e93b4299885542d9e675d7");
     }
 
     @Test

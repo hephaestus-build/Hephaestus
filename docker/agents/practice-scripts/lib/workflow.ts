@@ -4,6 +4,8 @@
  */
 import type { z } from "zod";
 
+/* oxlint-disable import/no-relative-parent-imports -- The compiled toolkit keeps the same relative module layout. */
+import type { SOURCES } from "../kits/contract.gen.ts";
 import type { Result } from "./result.ts";
 import type { WorkViews } from "./work.ts";
 
@@ -16,21 +18,7 @@ export type Json =
 	| { readonly [key: string]: Json };
 
 /** A source that a practice can declare, such as "scm.pull-request.diff". */
-export const SOURCES = [
-	"scm.pull-request.core",
-	"scm.pull-request.checks",
-	"scm.pull-request.diff",
-	"scm.pull-request.comments",
-	"scm.repository.tree",
-	"scm.issue.core",
-	"scm.issue.comments",
-	"docs.document.core",
-	"slack.conversation.thread",
-	"scm.linked-work-items",
-	"scm.review-threads",
-	"scm.general-review-comments",
-	"design.work.elements",
-] as const;
+export { SOURCES } from "../kits/contract.gen.ts";
 export type Source = (typeof SOURCES)[number];
 
 export type ModelChoice = "quick" | "strong";

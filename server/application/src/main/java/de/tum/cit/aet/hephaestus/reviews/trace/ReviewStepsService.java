@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewContentStates;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRunDetails;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
+import de.tum.cit.aet.hephaestus.reviews.review.SavedTrialInputs;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewLivePracticeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
@@ -60,6 +61,7 @@ public class ReviewStepsService {
     private final ReviewItemRepository people;
     private final ResultSourceAuthorization sources;
     private final OwnItemTraceQueryService own;
+    private final SavedTrialInputs inputs;
 
     /** Every step. A trial the reader cannot read appears as an unknown review. */
     public ReviewCallsDTO ofReview(long workspaceId, UUID reviewId, long readerAccountId) {
@@ -116,6 +118,19 @@ public class ReviewStepsService {
                 })
                 .map(ReviewLivePracticeDTO::slug)
                 .collect(Collectors.toUnmodifiableSet());
+    }
+
+    /** A citation can name only a call that this admin can open for the practice. */
+    public List<ReviewStepQuery.CitationCall> citationCalls(
+            long workspaceId, UUID reviewId, UUID resultId, String practiceSlug, long accountId) {
+        var links = steps.citationCalls(workspaceId, resultId);
+        if (links.isEmpty()) return List.of();
+        var readable = ofReview(workspaceId, reviewId, accountId).calls().stream()
+                .filter(call -> call.contentState() == ContentState.KEPT
+                        && call.practiceSlugs().contains(practiceSlug))
+                .map(ReviewCallDTO::id)
+                .collect(Collectors.toSet());
+        return links.stream().filter(link -> readable.contains(link.callId())).toList();
     }
 
     /** One step with its contents. A step of a review that the reader does not read is unknown. */
@@ -262,6 +277,7 @@ public class ReviewStepsService {
                 .filter(step -> step.content() != null)
                 .map(ReviewStepView::jobId)
                 .collect(Collectors.toSet());
+        if (jobs.isEmpty() || inputs.withholdsLiveCopy(review)) return Set.of();
         return sources.permitsJobs(
                 workspaceId, review.getId(), review.getItemId(), jobs, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW);
     }

@@ -80,7 +80,13 @@ class AttemptProvenance {
     void recordUnmeasured(ReviewJob job, AgentRunFence fence, PreparedJobInputs inputs) {
         var capture = job.getCapture();
         if (capture != null && isOf(capture, job, fence)) return;
-        record(job, fence, inputs, new Program(Map.of(), null, null, List.of(), Map.of()), null);
+        record(
+                job,
+                fence,
+                inputs,
+                inputs.directoryPaths(),
+                new Program(Map.of(), null, null, List.of(), Map.of()),
+                null);
     }
 
     private static boolean isOf(JsonNode capture, ReviewJob job, AgentRunFence fence) {
@@ -101,13 +107,18 @@ class AttemptProvenance {
 
     /** Before any provider call: results without their original input identity cannot be admitted. */
     void record(
-            ReviewJob job, AgentRunFence fence, PreparedJobInputs inputs, Program program, @Nullable Instant started) {
+            ReviewJob job,
+            AgentRunFence fence,
+            PreparedJobInputs inputs,
+            Map<String, Path> directoryPaths,
+            Program program,
+            @Nullable Instant started) {
         UUID jobId = job.getId();
         int attempt = job.getAttempt();
         var inputFiles = program.files();
         var inputPaths = inputs.filesOnDisk();
         var inputDirectories = inputs.directories();
-        String inputsDigest = ProvenanceDigest.inputsDigestHex(inputFiles, inputPaths, inputDirectories, jobId);
+        String inputsDigest = ProvenanceDigest.inputsDigestHex(inputFiles, inputPaths, directoryPaths, jobId);
         JsonNode capture = capture(snapshotMetadata(inputFiles, inputPaths), inputs.automatedReviewReadinessReport());
         var stamp = capture instanceof ObjectNode object ? object : objectMapper.createObjectNode();
         keepAbsent(stamp, job.getCapture());

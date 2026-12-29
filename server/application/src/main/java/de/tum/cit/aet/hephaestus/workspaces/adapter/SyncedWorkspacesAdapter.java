@@ -30,12 +30,6 @@ public class SyncedWorkspacesAdapter implements SyncedWorkspaces {
                 .toList();
     }
 
-    @Override
-    @Transactional(readOnly = true)
-    public Optional<Long> idByAccountLogin(String accountLogin) {
-        return workspaces.findByAccountLoginIgnoreCase(accountLogin).map(Workspace::getId);
-    }
-
     static SyncedWorkspace synced(Workspace workspace) {
         return new SyncedWorkspace(
                 workspace.getId(),

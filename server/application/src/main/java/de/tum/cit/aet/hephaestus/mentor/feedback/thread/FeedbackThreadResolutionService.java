@@ -19,9 +19,8 @@ class FeedbackThreadResolutionService implements MessageOwner.Threads {
     private final Evidence work;
 
     @Override
-    public MessageOwner.Permission mayGo(
-            long workspaceId, UUID id, MessageOwner.ThreadPlace place, boolean resolved, int generation) {
-        return steps.mayGo(workspaceId, id, place, resolved, generation);
+    public MessageOwner.Permission mayGo(long workspaceId, UUID id, MessageOwner.ThreadPlace place, int generation) {
+        return steps.mayGo(workspaceId, id, place, generation);
     }
 
     @Override
@@ -30,8 +29,8 @@ class FeedbackThreadResolutionService implements MessageOwner.Threads {
     }
 
     @Override
-    public void ended(long workspaceId, UUID id, boolean resolved, MessageOwner.End end) {
-        steps.ended(workspaceId, id, resolved, end);
+    public void ended(long workspaceId, UUID id, MessageOwner.End end) {
+        steps.ended(workspaceId, id, end);
     }
 
     @Override
@@ -40,8 +39,8 @@ class FeedbackThreadResolutionService implements MessageOwner.Threads {
     }
 
     @Override
-    public MessageOwner.Destination place(long workspaceId, UUID id, int generation, boolean resolved, boolean check) {
-        var plan = steps.plan(workspaceId, id, generation, resolved, check);
+    public MessageOwner.Destination place(long workspaceId, UUID id, int generation, boolean check) {
+        var plan = steps.plan(workspaceId, id, generation, check);
         if (plan == null) return MessageOwner.Missing.OBSOLETE;
         try {
             var target = targets.resolveExisting(plan.feedback());

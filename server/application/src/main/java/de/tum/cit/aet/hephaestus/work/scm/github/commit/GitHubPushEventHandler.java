@@ -34,7 +34,6 @@ import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.RepositoryRef;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
-import de.tum.cit.aet.hephaestus.work.spi.ScopeIdResolver;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
@@ -71,7 +70,6 @@ public class GitHubPushEventHandler extends WorkEventHandling<GitHubPushEventDTO
     private final CommitDetailsPersister persister;
     private final CommitAuthorResolver authorResolver;
     private final ApplicationEventPublisher eventPublisher;
-    private final ScopeIdResolver scopeIdResolver;
     private final SourceWrites sourceWrites;
     private final TransactionTemplate transactions;
 
@@ -84,7 +82,6 @@ public class GitHubPushEventHandler extends WorkEventHandling<GitHubPushEventDTO
             CommitDetailsPersister persister,
             CommitAuthorResolver authorResolver,
             ApplicationEventPublisher eventPublisher,
-            ScopeIdResolver scopeIdResolver,
             SourceWrites sourceWrites,
             TransactionTemplate transactionTemplate) {
         this.gitRepositoryManager = gitRepositoryManager;
@@ -95,7 +92,6 @@ public class GitHubPushEventHandler extends WorkEventHandling<GitHubPushEventDTO
         this.persister = persister;
         this.authorResolver = authorResolver;
         this.eventPublisher = eventPublisher;
-        this.scopeIdResolver = scopeIdResolver;
         this.sourceWrites = sourceWrites;
         this.transactions = transactionTemplate;
     }
@@ -169,7 +165,7 @@ public class GitHubPushEventHandler extends WorkEventHandling<GitHubPushEventDTO
         }
 
         // Only an active workspace with a GitHub connection has a clone. The payload serves every other repository.
-        Long scopeId = resolveScopeId(repository);
+        Long scopeId = delivery.workspaceId();
         SourceGrant grant = !gitRepositoryManager.isEnabled() || scopeId == null
                 ? null
                 : sourceWrites.find(scopeId, IntegrationKind.GITHUB).orElse(null);
@@ -178,10 +174,10 @@ public class GitHubPushEventHandler extends WorkEventHandling<GitHubPushEventDTO
                     "Skipped local git processing: reason=noActiveConnectionOrDisabled, scopeId={}, repoName={}",
                     scopeId,
                     repoName);
-            processCommitsViaWebhook(event, repository, false, attempt);
+            processCommitsViaWebhook(delivery, event, repository, false, attempt);
             return;
         }
-        processCommitsViaLocalGit(event, repository, grant, attempt);
+        processCommitsViaLocalGit(delivery, event, repository, grant, attempt);
     }
 
     /**
@@ -191,7 +187,7 @@ public class GitHubPushEventHandler extends WorkEventHandling<GitHubPushEventDTO
      *     again; the next walk skips the commits that are stored
      */
     private void processCommitsViaLocalGit(
-            GitHubPushEventDTO event, Repository repository, SourceGrant grant, EventSteps attempt) {
+            Event delivery, GitHubPushEventDTO event, Repository repository, SourceGrant grant, EventSteps attempt) {
         long scopeId = grant.workspaceId();
         RepositoryKey key = new RepositoryKey(scopeId, repository.getId());
         String repoName = sanitizeForLog(repository.getNameWithOwner());
@@ -211,7 +207,7 @@ public class GitHubPushEventHandler extends WorkEventHandling<GitHubPushEventDTO
                 | IllegalArgumentException
                 | IllegalStateException e) {
             logGitFailure(repoName, e);
-            processCommitsViaWebhook(event, repository, true, attempt);
+            processCommitsViaWebhook(delivery, event, repository, true, attempt);
             return;
         }
         if (credential.isEmpty()) {
@@ -219,7 +215,7 @@ public class GitHubPushEventHandler extends WorkEventHandling<GitHubPushEventDTO
                     "Skipped local git processing: reason=noWorkspaceAccess, scopeId={}, repoName={}",
                     scopeId,
                     repoName);
-            processCommitsViaWebhook(event, repository, true, attempt);
+            processCommitsViaWebhook(delivery, event, repository, true, attempt);
             return;
         }
 
@@ -247,7 +243,7 @@ public class GitHubPushEventHandler extends WorkEventHandling<GitHubPushEventDTO
             logGitFailure(repoName, e);
             failed[0]++;
         }
-        if (failed[0] > 0) processCommitsViaWebhook(event, repository, true, attempt);
+        if (failed[0] > 0) processCommitsViaWebhook(delivery, event, repository, true, attempt);
     }
 
     private static void logGitFailure(@Nullable String repoName, RuntimeException e) {
@@ -263,13 +259,14 @@ public class GitHubPushEventHandler extends WorkEventHandling<GitHubPushEventDTO
      * supplies it.
      */
     private void processCommitsViaWebhook(
-            GitHubPushEventDTO event, Repository repository, boolean asFallback, EventSteps attempt) {
+            Event delivery, GitHubPushEventDTO event, Repository repository, boolean asFallback, EventSteps attempt) {
         transactions.executeWithoutResult(status -> {
-            if (attempt.claim("github.push.webhook")) persistWebhookCommits(event, repository, asFallback);
+            if (attempt.claim("github.push.webhook")) persistWebhookCommits(delivery, event, repository, asFallback);
         });
     }
 
-    private void persistWebhookCommits(GitHubPushEventDTO event, Repository repository, boolean asFallback) {
+    private void persistWebhookCommits(
+            Event delivery, GitHubPushEventDTO event, Repository repository, boolean asFallback) {
         String repoName = sanitizeForLog(repository.getNameWithOwner());
         int processed = 0;
 
@@ -306,7 +303,7 @@ public class GitHubPushEventHandler extends WorkEventHandling<GitHubPushEventDTO
                     pushActor(webhookCommit.committer(), providerId));
             observation.storePush(commitRepository, asFallback, changedFiles);
 
-            publishCommitCreated(webhookCommit.sha(), repository);
+            publishCommitCreated(delivery, webhookCommit.sha(), repository);
 
             processed++;
         }
@@ -328,7 +325,7 @@ public class GitHubPushEventHandler extends WorkEventHandling<GitHubPushEventDTO
     // Domain Event Publishing
 
     /** Publishes {@link ScmDomainEvent.CommitCreated} for a commit persisted from webhook data. */
-    private void publishCommitCreated(String sha, Repository repository) {
+    private void publishCommitCreated(Event delivery, String sha, Repository repository) {
         Commit commit = commitRepository
                 .findByShaAndRepositoryId(sha, repository.getId())
                 .orElse(null);
@@ -341,7 +338,7 @@ public class GitHubPushEventHandler extends WorkEventHandling<GitHubPushEventDTO
         EventContext context = new EventContext(
                 UUID.randomUUID(),
                 Instant.now(),
-                resolveScopeId(repository),
+                delivery.workspaceId(),
                 RepositoryRef.from(repository),
                 DataSource.WEBHOOK,
                 null,
@@ -349,33 +346,6 @@ public class GitHubPushEventHandler extends WorkEventHandling<GitHubPushEventDTO
                 IdentityProviderType.GITHUB);
 
         eventPublisher.publishEvent(new ScmDomainEvent.CommitCreated(commitData, context));
-    }
-
-    /**
-     * Resolves the scope ID (workspace ID) for a repository.
-     * <p>
-     * Mirrors the resolution logic in {@link de.tum.cit.aet.hephaestus.work.scm.github.common.ProcessingContextFactory}:
-     * <ol>
-     *   <li>For organization-owned repos: lookup by organization login</li>
-     *   <li>For personal repos (no organization): lookup by repository nameWithOwner</li>
-     *   <li>Fallback for org repos: if org lookup fails, try repository lookup</li>
-     * </ol>
-     *
-     * @param repository the repository to resolve scope for
-     * @return the scope ID, or null if no matching workspace found
-     */
-    @Nullable
-    private Long resolveScopeId(Repository repository) {
-        if (repository.getOrganization() != null) {
-            String orgLogin = repository.getOrganization().getLogin();
-            Long scopeId = scopeIdResolver.findScopeIdByOrgLogin(orgLogin).orElse(null);
-            if (scopeId != null) {
-                return scopeId;
-            }
-        }
-        return scopeIdResolver
-                .findScopeIdByRepositoryName(repository.getNameWithOwner())
-                .orElse(null);
     }
 
     // Utility Methods

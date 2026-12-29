@@ -1,13 +1,13 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics.Job;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics.Outcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.Tag;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
-import java.util.Locale;
 import org.junit.jupiter.api.Test;
 
 class PrivacyJobMetricsTest extends BaseUnitTest {
@@ -18,7 +18,7 @@ class PrivacyJobMetricsTest extends BaseUnitTest {
     @Test
     void recordsCompletedAndAffectedCountersPerJob() {
         metrics.record(Job.EXPORT_GENERATION, Outcome.FAILURE);
-        metrics.record(Job.LLM_USAGE_RETENTION, Outcome.SUCCESS);
+        metrics.cleanup("example").ended(2, true);
         metrics.recordAffected(Job.EXPORT_GENERATION, 3);
 
         assertThat(registry.get("privacy.job.completed")
@@ -27,7 +27,7 @@ class PrivacyJobMetricsTest extends BaseUnitTest {
                         .count())
                 .isEqualTo(1);
         assertThat(registry.get("privacy.job.completed")
-                        .tags("job", "llm_usage_retention", "outcome", "success")
+                        .tags("job", "example", "outcome", "success")
                         .counter()
                         .count())
                 .isEqualTo(1);
@@ -39,14 +39,15 @@ class PrivacyJobMetricsTest extends BaseUnitTest {
     }
 
     @Test
-    void reportsEachJobAtZeroBeforeItsFirstRun() {
-        for (Job job : Job.values()) {
-            assertThat(registry.get("privacy.job.completed")
-                            .tags("job", job.name().toLowerCase(Locale.ROOT), "outcome", "success")
-                            .counter()
-                            .count())
-                    .isZero();
-        }
+    void shouldRejectANameWhenAnotherCleanupOrAnAccountJobUsesIt() {
+        metrics.cleanup("example");
+
+        assertThatIllegalStateException()
+                .isThrownBy(() -> metrics.cleanup("example"))
+                .withMessageContaining("example");
+        assertThatIllegalStateException()
+                .isThrownBy(() -> metrics.cleanup("account_erasure"))
+                .withMessageContaining("account_erasure");
     }
 
     @Test

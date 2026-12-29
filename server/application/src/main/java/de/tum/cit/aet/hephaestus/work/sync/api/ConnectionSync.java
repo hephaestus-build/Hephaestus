@@ -32,7 +32,7 @@ public class ConnectionSync {
     @Async("monitoringExecutor")
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void on(ConnectionAccessRestoredEvent event) {
-        // Someone waits for a first read, so it never waits for a place.
+        // This limit applies to gap requests. A stored sync waits for its own worker after this listener queues it.
         boolean readsGap = !event.initial() && event.readAfter() != null;
         if (readsGap && !gapReads.tryAcquire()) {
             throw new TaskRejectedException("Too many syncs after a gap already run");

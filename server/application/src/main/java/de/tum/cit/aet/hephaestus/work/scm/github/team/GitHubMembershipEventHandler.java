@@ -21,7 +21,6 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubEventAction;
 import de.tum.cit.aet.hephaestus.work.scm.github.repository.collaborator.GitHubReaderRemovals;
 import de.tum.cit.aet.hephaestus.work.scm.github.team.dto.GitHubMembershipEventDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.GitHubUserProcessor;
-import de.tum.cit.aet.hephaestus.work.spi.ScopeIdResolver;
 import java.util.Objects;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -44,7 +43,6 @@ public class GitHubMembershipEventHandler extends WorkEventHandling<GitHubMember
     private final IdentityProviderLookup identityProviders;
     private final TeamRepository teamRepository;
     private final TeamMembershipRepository teamMembershipRepository;
-    private final ScopeIdResolver scopeIdResolver;
     private final GitHubAccessReader accessReader;
     private final GitHubReaderRemovals readerRemovals;
     private final SourceWrites sourceWrites;
@@ -55,7 +53,6 @@ public class GitHubMembershipEventHandler extends WorkEventHandling<GitHubMember
             IdentityProviderLookup identityProviders,
             TeamRepository teamRepository,
             TeamMembershipRepository teamMembershipRepository,
-            ScopeIdResolver scopeIdResolver,
             GitHubAccessReader accessReader,
             GitHubReaderRemovals readerRemovals,
             SourceWrites sourceWrites) {
@@ -64,7 +61,6 @@ public class GitHubMembershipEventHandler extends WorkEventHandling<GitHubMember
         this.identityProviders = identityProviders;
         this.teamRepository = teamRepository;
         this.teamMembershipRepository = teamMembershipRepository;
-        this.scopeIdResolver = scopeIdResolver;
         this.accessReader = accessReader;
         this.readerRemovals = readerRemovals;
         this.sourceWrites = sourceWrites;
@@ -92,7 +88,7 @@ public class GitHubMembershipEventHandler extends WorkEventHandling<GitHubMember
      */
     @Override
     protected void handlePayload(Event delivery, GitHubMembershipEventDTO event, EventSteps attempt) {
-        Optional<CurrentMembership> current = currentMembership(event);
+        Optional<CurrentMembership> current = currentMembership(delivery, event);
         if (current.isEmpty()) return;
         writeOnce(attempt, () -> apply(event, current.get()));
     }
@@ -108,7 +104,7 @@ public class GitHubMembershipEventHandler extends WorkEventHandling<GitHubMember
      * the team, the person or the organization, it is not an addition or removal, or no active workspace reads the
      * organization. A removal that cannot be read is applied, because removing is the safe direction.
      */
-    private Optional<CurrentMembership> currentMembership(GitHubMembershipEventDTO event) {
+    private Optional<CurrentMembership> currentMembership(Event delivery, GitHubMembershipEventDTO event) {
         var memberDto = event.member();
         var teamDto = event.team();
         var organization = event.organization();
@@ -125,7 +121,7 @@ public class GitHubMembershipEventHandler extends WorkEventHandling<GitHubMember
             log.debug("Skipped membership event: reason=unhandledAction, action={}", event.action());
             return Optional.empty();
         }
-        Optional<Long> scopeId = scopeIdResolver.findScopeIdByOrgLogin(organization.login());
+        Optional<Long> scopeId = Optional.ofNullable(delivery.workspaceId());
         if (scopeId.isEmpty()) {
             log.debug("Skipped membership event: reason=noWorkspace, action={}", event.action());
             return Optional.empty();

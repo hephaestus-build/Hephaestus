@@ -8,7 +8,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelJoinNoticeHandler;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackConversationService;
@@ -52,7 +51,8 @@ class SlackEventMessageHandlerTest extends BaseUnitTest {
     void dmMessageRoutesToConversationService() {
         handle(
                 dmHandler,
-                inbox(
+                ProviderEvents.event(
+                        "slack.T1.C1.event",
                         "{\"team_id\":\"T1\",\"event\":{\"type\":\"message\",\"channel_type\":\"im\",\"channel\":\"D1\",\"user\":\"U1\",\"text\":\"help\",\"ts\":\"100.2\",\"thread_ts\":\"100.1\"}}"));
 
         verify(conversationService)
@@ -68,7 +68,8 @@ class SlackEventMessageHandlerTest extends BaseUnitTest {
     void dmMessageWithoutThreadTsFallsBackToMessageTs() {
         handle(
                 dmHandler,
-                inbox(
+                ProviderEvents.event(
+                        "slack.T1.C1.event",
                         "{\"team_id\":\"T1\",\"event\":{\"type\":\"message\",\"channel_type\":\"im\",\"channel\":\"D1\",\"user\":\"U1\",\"text\":\"help\",\"ts\":\"100.2\"}}"));
 
         verify(conversationService)
@@ -84,7 +85,8 @@ class SlackEventMessageHandlerTest extends BaseUnitTest {
     void dmMessageFallsBackToAuthorizationTeamId() {
         handle(
                 dmHandler,
-                inbox(
+                ProviderEvents.event(
+                        "slack.T1.C1.event",
                         "{\"authorizations\":[{\"team_id\":\"T1\"}],\"event\":{\"type\":\"message\",\"channel_type\":\"im\",\"channel\":\"D1\",\"user\":\"U1\",\"text\":\"help\",\"ts\":\"100.2\"}}"));
 
         verify(conversationService)
@@ -100,7 +102,8 @@ class SlackEventMessageHandlerTest extends BaseUnitTest {
     void botDmIsIgnored() {
         handle(
                 dmHandler,
-                inbox(
+                ProviderEvents.event(
+                        "slack.T1.C1.event",
                         "{\"team_id\":\"T1\",\"event\":{\"type\":\"message\",\"channel_type\":\"im\",\"channel\":\"D1\",\"user\":\"U1\",\"bot_id\":\"B1\",\"text\":\"help\",\"ts\":\"100.1\"}}"));
 
         verify(conversationService, never()).handleDm(any(), any(), any(), any(), any());
@@ -110,7 +113,8 @@ class SlackEventMessageHandlerTest extends BaseUnitTest {
     void channelMessagesNeverRouteToConversationDm() {
         handle(
                 dmHandler,
-                inbox(
+                ProviderEvents.event(
+                        "slack.T1.C1.event",
                         "{\"team_id\":\"T1\",\"event\":{\"type\":\"message\",\"channel_type\":\"channel\",\"channel\":\"C1\",\"user\":\"U1\",\"text\":\"hello\",\"ts\":\"100.1\"}}"));
 
         verify(conversationService, never()).handleDm(any(), any(), any(), any(), any());
@@ -120,7 +124,8 @@ class SlackEventMessageHandlerTest extends BaseUnitTest {
     void appHomeOpenedRendersHomeOnlyForHomeTab() {
         handle(
                 appHomeHandler,
-                inbox(
+                ProviderEvents.event(
+                        "slack.T1.C1.event",
                         "{\"team_id\":\"T1\",\"event\":{\"type\":\"app_home_opened\",\"tab\":\"home\",\"user\":\"U1\"}}"));
 
         verify(appHomeService).onHomeOpened("T1", "U1");
@@ -130,7 +135,8 @@ class SlackEventMessageHandlerTest extends BaseUnitTest {
     void shouldIgnoreTheMessagesTabWhenTheDeveloperOpensIt() {
         handle(
                 appHomeHandler,
-                inbox(
+                ProviderEvents.event(
+                        "slack.T1.C1.event",
                         "{\"team_id\":\"T1\",\"event\":{\"type\":\"app_home_opened\",\"tab\":\"messages\",\"user\":\"U1\",\"channel\":\"D1\"}}"));
 
         verify(appHomeService, never()).onHomeOpened(anyString(), anyString());
@@ -140,7 +146,8 @@ class SlackEventMessageHandlerTest extends BaseUnitTest {
     void shouldRouteAnEditOfTheDevelopersDmWhenSlackReportsMessageChanged() {
         handle(
                 dmHandler,
-                inbox(
+                ProviderEvents.event(
+                        "slack.T1.C1.event",
                         "{\"team_id\":\"T1\",\"event\":{\"type\":\"message\",\"subtype\":\"message_changed\",\"channel_type\":\"im\",\"channel\":\"D1\",\"message\":{\"user\":\"U1\",\"text\":\"new words\",\"ts\":\"100.2\",\"edited\":{\"user\":\"U1\",\"ts\":\"100.9\"}}}}"));
 
         verify(conversationService)
@@ -157,7 +164,8 @@ class SlackEventMessageHandlerTest extends BaseUnitTest {
     void shouldIgnoreMessageChangedWhenOnlyTheThreadSummaryChanged() {
         handle(
                 dmHandler,
-                inbox(
+                ProviderEvents.event(
+                        "slack.T1.C1.event",
                         "{\"team_id\":\"T1\",\"event\":{\"type\":\"message\",\"subtype\":\"message_changed\",\"channel_type\":\"im\",\"channel\":\"D1\",\"message\":{\"user\":\"U1\",\"text\":\"same\",\"ts\":\"100.2\",\"reply_count\":1}}}"));
 
         verify(conversationService, never()).handleEdit(any(), any(), any(), any(), any(), any());
@@ -167,7 +175,8 @@ class SlackEventMessageHandlerTest extends BaseUnitTest {
     void shouldIgnoreMessageChangedWhenTheAppChangedItsOwnMessage() {
         handle(
                 dmHandler,
-                inbox(
+                ProviderEvents.event(
+                        "slack.T1.C1.event",
                         "{\"team_id\":\"T1\",\"event\":{\"type\":\"message\",\"subtype\":\"message_changed\",\"channel_type\":\"im\",\"channel\":\"D1\",\"message\":{\"bot_id\":\"B1\",\"text\":\"streamed\",\"ts\":\"100.3\",\"edited\":{\"user\":\"B1\",\"ts\":\"100.9\"}}}}"));
 
         verify(conversationService, never()).handleEdit(any(), any(), any(), any(), any(), any());
@@ -177,7 +186,8 @@ class SlackEventMessageHandlerTest extends BaseUnitTest {
     void shouldRouteADeletionOfTheDevelopersDmWhenSlackReportsMessageDeleted() {
         handle(
                 dmHandler,
-                inbox(
+                ProviderEvents.event(
+                        "slack.T1.C1.event",
                         "{\"team_id\":\"T1\",\"event\":{\"type\":\"message\",\"subtype\":\"message_deleted\",\"channel_type\":\"im\",\"channel\":\"D1\",\"deleted_ts\":\"100.2\",\"previous_message\":{\"user\":\"U1\",\"text\":\"old\",\"ts\":\"100.2\"}}}"));
 
         verify(conversationService).handleDelete(eq("T1"), eq("D1"), eq("U1"), eq("100.2"), any());
@@ -187,7 +197,8 @@ class SlackEventMessageHandlerTest extends BaseUnitTest {
     void shouldIgnoreBotMessageSubtypesWhenTheyArriveAsDms() {
         handle(
                 dmHandler,
-                inbox(
+                ProviderEvents.event(
+                        "slack.T1.C1.event",
                         "{\"team_id\":\"T1\",\"event\":{\"type\":\"message\",\"subtype\":\"bot_message\",\"channel_type\":\"im\",\"channel\":\"D1\",\"bot_id\":\"B1\",\"text\":\"hi\",\"ts\":\"100.4\"}}"));
 
         verify(conversationService, never()).handleDm(any(), any(), any(), any(), any());
@@ -197,7 +208,8 @@ class SlackEventMessageHandlerTest extends BaseUnitTest {
     void memberJoinedRoutesToJustInTimeNotice() {
         handle(
                 joinHandler,
-                inbox(
+                ProviderEvents.event(
+                        "slack.T1.C1.event",
                         "{\"team_id\":\"T1\",\"event\":{\"type\":\"member_joined_channel\",\"channel\":\"C1\",\"user\":\"U1\"}}"));
 
         verify(joinNoticeHandler).onMemberJoined(eq("T1"), any(JsonNode.class), eq(true), any());
@@ -207,15 +219,12 @@ class SlackEventMessageHandlerTest extends BaseUnitTest {
     void staleMemberJoinedReplaySuppressesTheNoticeButStillRegisters() {
         handle(
                 joinHandler,
-                inbox(
+                ProviderEvents.event(
+                        "slack.T1.C1.event",
                         "{\"team_id\":\"T1\",\"event_time\":1,\"event\":{\"type\":\"member_joined_channel\",\"channel\":\"C1\",\"user\":\"U1\"}}"));
 
         // The durable bot-self-join registration must survive a stale redelivery; only the
         // time-sensitive ephemeral notice is suppressed (noticeAllowed = false).
         verify(joinNoticeHandler).onMemberJoined(eq("T1"), any(JsonNode.class), eq(false), any());
-    }
-
-    private static ProviderEvent inbox(String body) {
-        return ProviderEvents.event("slack.T1.C1.event", body);
     }
 }

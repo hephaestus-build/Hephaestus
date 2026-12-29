@@ -111,13 +111,16 @@ A composition that is claimed only to withhold calls no model. An AI choice or t
 
 The dispatch asks whether the tool refuses this server's access to the work for now (`ItemSource.refusedForNow`), for example while Slack refuses the token.
 The run then waits for one hour with the hold `SOURCE`. It spends no retry and no sandbox starts for it.
-While the provider suspends the tool (`ItemToolPause`), the hold is `SOURCE_PAUSED` instead.
 The claim asks again, because the refusal can start while the sandbox starts. The run then waits in the same way and gives its sandbox back.
+
+A provider suspension or a paused channel (`ItemToolPause`) sets [`SOURCE_PAUSED`](./agent-runs#holds) instead.
+A composition can use stored results during a provider suspension. It waits during a channel pause.
 
 Only the claim ends a queued review that a person declined or that became obsolete. Such a review also waits here before it ends, and no model reads it.
 If an attempt runs when the refusal starts, that attempt can fail and spends its retry.
-A run that composes waits in the same way, and its composition leaves both private destinations open.
-After 7 days the review no longer waits, and its attempts bound it.
+A composition that waits for a temporary refusal leaves both private destinations open.
+
+After 7 days the review stops waiting for a temporary refusal. Its retry limit then applies. The 7-day limit does not apply to a pause.
 An item event that finds the tool in this state decides nothing: its occasion stays open, and the ledger offers it again.
 
 A job ends with the job reason of the stop that its review recorded.
@@ -716,6 +719,7 @@ A new attempt uses the current copy again only when each of these is true (`Kept
 - The sources of every practice that the capture decided on are current. The check syncs them first.
   This includes a practice that already ended, because the copy holds its sources too.
   A scan compares no source: it checks its item as the capture read it.
+  A trial of a repository also compares none, because the commit that it reads never changes.
   A trial on a saved case compares no source, because the case can be older than the work. Each attempt first checks that the trial may still read the case (`SavedTrialInputs`).
 
 If one is false, all open practices start again on a new copy.
@@ -1376,9 +1380,9 @@ Withdrawal and correction address the stored provider references in place.
 
 ### Thread resolution
 
-Result admission records problem lineage. After the commit, the event publication registry starts a decision: which of the developer's threads on the item to resolve or reopen.
+Result admission records problem lineage. After the commit, the event publication registry starts the decision about which of the developer's threads on the item to resolve.
 A thread resolves when every problem that its note cites is No longer present.
-On GitHub it reopens when one of them comes back. On GitLab it stays resolved, and the problem gets a new note.
+If a problem comes back, the thread stays resolved. Hephaestus can raise the problem in a new note.
 
 One `WORK_THREAD` action changes one thread on GitHub or GitLab.
 The Mentor keeps the reason to stop in `feedback_thread_resolution`.
@@ -1386,8 +1390,8 @@ Delivery keeps the requested state, the observed state and the writing account i
 It records the account before the write so that it can recognize its own thread event.
 
 A person's resolve or reopen, or an event without an actor, ends Hephaestus's changes to that thread.
-A person's reply after the note keeps Hephaestus from resolving the thread. A reply does not stop a reopen.
-[ADR 0086](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md) § Update — 2026-11-21: problem lineage resolves and reopens threads owns the rules.
+A person's reply after the note keeps Hephaestus from resolving the thread.
+[ADR 0086](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md) § Update — 2026-11-21: problem lineage resolves threads owns the rules.
 
 ### Decisions and withholdings
 
@@ -1936,6 +1940,8 @@ Activation starts a draft in feedback mode Off. Deleting a draft deletes its tri
 ### Trial runs
 
 A trial checks one practice on one item.
+The item can have any kind except captured work, such as a board, and a file.
+`ReviewGate.trial` refuses a practice with a `scan`, because it reviews listed files and never the repository as one item.
 `PracticeTrialService` requests it for a workspace admin.
 The database requires the [trial kind and origin](./practice-review-glossary.mdx#origins) together.
 A review keeps its kind after insertion.
@@ -1950,9 +1956,7 @@ While access to its saved case is paused, a queued trial waits. It ends when acc
 
 A trial keeps one run subject for each review, because the subject also keys the sandbox: two trials never share a sandbox.
 A trial holds nothing of the work's own reviews. An event or a request on the same work runs beside it, and the next event review ignores the trial's memberships.
-A workflow program sees a trial as origin `REQUEST`, so it runs as it would in production.
-
-Capture, the runner and admission run unchanged.
+The host checks the types in each workflow package before it runs a trial.
 Admission keeps the accepted result in the review's `report` (`TrialReport`) and ends the membership `TRIED`.
 
 The trial report includes results that the requester may read.

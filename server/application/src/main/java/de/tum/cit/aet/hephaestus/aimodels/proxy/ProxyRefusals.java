@@ -62,6 +62,14 @@ class ProxyRefusals {
         return narrowed == null ? null : of(HttpStatus.CONFLICT, narrowed, ProxyAttempt.ATTEMPT_ENDED);
     }
 
+    ResponseEntity<String> fenceCheckFailed(ProxyRouting routing, Throwable failure) {
+        log.warn(
+                "The check before a model request failed for principal {}: reason={}",
+                routing.principalDescription(),
+                failure.getClass().getSimpleName());
+        return ResponseEntity.status(502).body("The server could not check whether this call may go.");
+    }
+
     /** 503, so the runtime asks again while the attempt still runs. */
     ResponseEntity<String> busy() {
         accounting.refused(ProxyRefusal.CONTEXT_BUSY);

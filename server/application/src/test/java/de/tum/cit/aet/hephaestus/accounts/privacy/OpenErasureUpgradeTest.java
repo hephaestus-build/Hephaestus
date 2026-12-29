@@ -28,10 +28,12 @@ import tools.jackson.databind.json.JsonMapper;
 class OpenErasureUpgradeTest {
     @Test
     void shouldLeaveNoUnknownStoreInARequestThatIsOpenAtTheUpgradeAndKeepTheReceipts() throws Exception {
-        var database = PostgreSQLTestContainer.createDatabase(
-                "open_erasure_" + UUID.randomUUID().toString().replace("-", ""));
+        String databaseName = "open_erasure_" + UUID.randomUUID().toString().replace("-", "");
+        var database = PostgreSQLTestContainer.createDatabase(databaseName);
+        PostgreSQLTestContainer.applyDatabaseRoles(databaseName);
+        var owner = PostgreSQLTestContainer.asOwner(database);
         // The baseline is the schema of the release, so this is the first change set after it.
-        PracticeMigrationFixture.upgradeBefore(database, "prod", "-move-all.xml");
+        PracticeMigrationFixture.upgradeBefore(owner, "prod", "-move-all.xml");
         var jdbc = new JdbcTemplate(
                 new DriverManagerDataSource(database.jdbcUrl(), database.username(), database.password()));
         List<String> earlier = new ClassPathResource("person-data/stores-of-1.0.0-rc.31.txt")
@@ -54,7 +56,7 @@ class OpenErasureUpgradeTest {
                 FROM (VALUES ('ERASING'), ('FAILED')) AS requests(state)
                 """, mapper.writeValueAsString(selections), mapper.writeValueAsString(receipts));
 
-        PostgreSQLTestContainer.migrateDatabase(database, "prod");
+        PostgreSQLTestContainer.migrateDatabase(owner, "prod");
 
         var known = ErasureOrder.STEPS.stream().map(ErasureOrder.Step::store).toList();
         for (String state : List.of("ERASING", "FAILED")) {

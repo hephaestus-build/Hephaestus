@@ -8,7 +8,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.connection.WebhookDeliveryAuthority.Proof;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
@@ -22,13 +22,12 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHan
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.dto.GitLabWebhookUser;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabEventInterceptor;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabEventPreparation;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteTestFixtures;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -194,8 +193,8 @@ class GitLabUserTypeIntegrationTest extends BaseIntegrationTest {
     /** A webhook's user on an admitted route, which GitLab reports with the webhook's profile and no bot flag. */
     private void storeHookUser(GitLabWebhookUser user) {
         long id = Objects.requireNonNull(user.id());
-        var route = new GitLabEventInterceptor.AdmittedRoute(
-                1L, 1L, providerId, 1L, "group", new Proof(UUID.randomUUID(), 0));
+        var route =
+                new GitLabEventPreparation.AdmittedRoute(1L, 1L, providerId, 1L, "group", new Event.Connection() {});
         var reported = new GitLabUserLookup(gid(id), user.username(), user.name(), null, null, null, null);
         transactionTemplate.executeWithoutResult(status -> GitLabRouteTestFixtures.handle(
                 route, Map.of(id, reported), null, () -> gitLabUserService.findOrCreateUser(user, providerId)));

@@ -27,7 +27,7 @@ import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.commit.GitLabRepositoryFetch;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.repository.dto.GitLabPushEventDTO;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.repository.dto.GitLabPushEventDTO.CommitInfo;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabEventInterceptor;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabEventPreparation;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteWrites;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
@@ -351,7 +351,7 @@ class GitLabPushCommits {
      * still active, held so until the transaction ends.
      */
     private boolean mayWrite(GitLabProjectAdmission.ProjectRead read) {
-        return GitLabEventInterceptor.current().map(routeWrites::holdActive).orElse(false) && admission.hold(read);
+        return GitLabEventPreparation.current().map(routeWrites::holdActive).orElse(false) && admission.hold(read);
     }
 
     // Utility methods

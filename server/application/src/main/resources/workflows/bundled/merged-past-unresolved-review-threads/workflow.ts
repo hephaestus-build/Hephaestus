@@ -8,11 +8,18 @@ import {
 	type Result,
 	result,
 	work,
+	z,
 } from "@hephaestus/workflow";
 
 export const meta = {
 	name: "Resolve review threads before merging",
 	phases: [{ title: "Judge the review state at merge" }],
+};
+
+const timestamp = z.iso.datetime({ offset: true });
+const timeOf = (time?: string) => {
+	const parsed = timestamp.safeParse(time);
+	return parsed.success ? Date.parse(parsed.data) : Number.NaN;
 };
 
 async function check(practice: Practice, person: Person | null): Promise<Result> {
@@ -25,12 +32,15 @@ async function check(practice: Practice, person: Person | null): Promise<Result>
 			evidence: [pr.evidence("state")],
 		};
 	}
-	const merge = Date.parse(mergedAt ?? "");
+	const merge = timeOf(mergedAt);
 	const reviews = await pr.reviews();
 	const { inline, general } = await pr.comments();
-	const { threads, decisions } = reviews ?? { threads: [], decisions: [] };
+	if (reviews === null || inline === null || general === null) {
+		throw new Error("The review history or discussion is missing.");
+	}
+	const { threads, decisions } = reviews;
 	const atMerge = (time?: string) => {
-		const date = Date.parse(time ?? "");
+		const date = timeOf(time);
 		if (date < merge) {
 			return "before";
 		}
@@ -39,8 +49,7 @@ async function check(practice: Practice, person: Person | null): Promise<Result>
 		}
 		return "unknown";
 	};
-	const commentsByThread = Map.groupBy(inline ?? [], ({ thread }) => thread);
-	if (reviews === null || !Number.isFinite(merge)) {
+	if (!Number.isFinite(merge)) {
 		return {
 			outcome: "COULD_NOT_DETERMINE",
 			reason: "The captured work does not establish the review state at merge.",
@@ -55,21 +64,37 @@ async function check(practice: Practice, person: Person | null): Promise<Result>
 		),
 		(decision) => decision.author,
 	);
-	const threadFacts = threads.map((thread) => {
-		const notes = thread.id === undefined ? [] : (commentsByThread.get(thread.id) ?? []);
+	// The captured body line already contains the comment. A compact record can lack a line for it.
+	const notes = [...inline, ...general].map(({ body, ...note }) => ({
+		...note,
+		...(note.recordLine === 0 ? { body } : {}),
+		when: atMerge(note.createdAt),
+	}));
+	const commentsByThread = Map.groupBy(inline, ({ thread }) => thread);
+	const threadFacts = threads.flatMap((thread) => {
+		const comments = thread.id === undefined ? [] : (commentsByThread.get(thread.id) ?? []);
 		const opened = atMerge(thread.createdAt);
 		const existed =
-			opened === "before" || notes.some((note) => atMerge(note.createdAt) === "before");
+			opened === "before" || comments.some((note) => atMerge(note.createdAt) === "before");
 		const resolved = atMerge(thread.resolvedAt);
-		let status = "unknown";
-		if (opened === "after") {
-			status = "not opened";
-		} else if (resolved === "before") {
-			status = "resolved";
-		} else if (existed && (thread.state === "UNRESOLVED" || resolved === "after")) {
-			status = "open";
+		// Even two post-merge dates can put the resolution or a reply before the opening.
+		const start = timeOf(thread.createdAt);
+		if (
+			opened === "after" &&
+			(thread.resolvedAt === undefined || timeOf(thread.resolvedAt) >= start) &&
+			comments.every((note) => timeOf(note.createdAt) >= start)
+		) {
+			return [];
 		}
-		return { kind: "thread", ...thread, status, opened, resolved, notes };
+		let status = "unknown";
+		if (opened !== "after" && !(timeOf(thread.resolvedAt) < start)) {
+			if (resolved === "before") {
+				status = "resolved";
+			} else if (existed && (thread.state === "UNRESOLVED" || resolved === "after")) {
+				status = "open";
+			}
+		}
+		return { kind: "thread", ...thread, status, opened, resolved };
 	});
 	const mergePlace = pr.evidence("merged_at");
 	const decisionFacts = decisions.map((decision) => ({
@@ -79,31 +104,31 @@ async function check(practice: Practice, person: Person | null): Promise<Result>
 			decision.state === "CHANGES_REQUESTED" && decision.author !== undefined
 				? (approvalsByReviewer
 						.get(decision.author)
-						?.find(
-							(approval) =>
-								Date.parse(approval.submittedAt ?? "") > Date.parse(decision.submittedAt ?? ""),
-						)?.evidence ?? null)
+						?.find((approval) => timeOf(approval.submittedAt) > timeOf(decision.submittedAt))
+						?.evidence ?? null)
 				: null,
-	}));
-	const notes = [...(inline ?? []), ...(general ?? [])].map((note) => ({
-		...note,
-		when: atMerge(note.createdAt),
 	}));
 	const gates = [
 		...threadFacts,
-		...decisionFacts
-			.filter(
-				(decision) =>
-					decision.state === "CHANGES_REQUESTED" || (decision.body?.trim().length ?? 0) > 0,
-			)
-			.map((decision) => ({ kind: "decision", ...decision })),
-		...notes
-			.filter((note) => note.author !== author && note.when !== "after")
-			.map((note) => ({ kind: "comment", ...note })),
+		...decisionFacts.flatMap((decision, index) =>
+			(decision.when !== "after" ||
+				(decision.observedAt !== undefined &&
+					!(timeOf(decision.observedAt) >= timeOf(decision.submittedAt)))) &&
+			(decision.state === "CHANGES_REQUESTED" || (decision.body?.trim().length ?? 0) > 0)
+				? [{ kind: "decision", index }]
+				: [],
+		),
+		...notes.flatMap((note, index) =>
+			!note.leftOut &&
+			(note.author === undefined || note.author !== author) &&
+			note.when !== "after"
+				? [{ kind: "comment", index }]
+				: [],
+		),
 	];
 	const data = { author, merge: mergePlace, decisions: decisionFacts, notes };
 	const answers = await decideEach(
-		`${judge(practice, person)}\nAssess the item as a possible gate at merge. Check the discussion for any explicit hold or waiver.`,
+		`${judge(practice, person)}\nAssess the item as a possible gate at merge. Use zero-based indices into decisions and notes for decision and comment items. Match notes to threads by thread ID. Check the full discussion for explicit holds and waivers. Keep tied or conflicting dates uncertain.`,
 		gates,
 		{
 			phase: "Judge the review state at merge",
@@ -133,9 +158,11 @@ async function check(practice: Practice, person: Person | null): Promise<Result>
 	}
 	return {
 		outcome: "MET",
-		reason: "Every captured gate was settled before the merge.",
+		reason: "No captured review gate still stood at the merge.",
 		evidence: [
 			mergePlace,
+			...threads.map(({ evidence }) => evidence),
+			...decisions.map(({ evidence }) => evidence),
 			...answers.flatMap(({ verdict }) =>
 				verdict.outcome === "MET" ? (verdict.evidence ?? []) : [],
 			),

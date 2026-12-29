@@ -42,6 +42,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReferenceErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewRequesters;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.item.SourceItemsAdapter;
+import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -562,7 +563,8 @@ class AgentPersonDataCatalogDatabaseTest {
                         mock(AccountMembershipWorkspaces.class),
                         mock(ItemIndexService.class),
                         List.of(),
-                        mock(BoardReviewRequesters.class)),
+                        mock(BoardReviewRequesters.class),
+                        mock(RecordedScmWork.class)),
                 mock(ScanReferenceErasure.class),
                 lateFeedback,
                 new StaticListableBeanFactory().getBeanProvider(SlackReplyDeletion.class),
