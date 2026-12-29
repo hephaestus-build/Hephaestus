@@ -49,7 +49,6 @@ import de.tum.cit.aet.hephaestus.aimodels.proxy.SandboxGatewayFixtures;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmPriceSnapshot;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRecorder;
 import de.tum.cit.aet.hephaestus.aimodels.usage.UsageSourceType;
-import de.tum.cit.aet.hephaestus.delivery.spi.ConversationCopyWriteFence;
 import de.tum.cit.aet.hephaestus.mentor.basis.SourceKind;
 import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationBasis;
@@ -70,6 +69,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnStarts
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.TurnRunsAdapter;
 import de.tum.cit.aet.hephaestus.mentor.feedback.ConversationFeedbackRows;
 import de.tum.cit.aet.hephaestus.mentor.spi.ConversationClaims;
+import de.tum.cit.aet.hephaestus.mentor.spi.ConversationCopyWriteFence;
 import de.tum.cit.aet.hephaestus.platform.errors.GlobalControllerAdvice;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;

@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.workspaces;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeContributor;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspacePurgeContributor;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;

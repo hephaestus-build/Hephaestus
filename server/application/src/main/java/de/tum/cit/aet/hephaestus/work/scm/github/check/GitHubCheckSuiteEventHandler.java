@@ -78,7 +78,8 @@ public class GitHubCheckSuiteEventHandler extends WorkEventHandling<GitHubCheckS
      */
     @Override
     protected void handlePayload(Event delivery, GitHubCheckSuiteEventDTO event, EventSteps attempt) {
-        Observed observed = transactionTemplate.execute(status -> handleEventAndReturnObserved(event, attempt));
+        Observed observed =
+                transactionTemplate.execute(status -> handleEventAndReturnObserved(delivery, event, attempt));
         if (observed == null || event.actionType() != GitHubEventAction.CheckSuite.COMPLETED) {
             return;
         }
@@ -99,7 +100,8 @@ public class GitHubCheckSuiteEventHandler extends WorkEventHandling<GitHubCheckS
     private record Observed(
             ProcessingContext context, Repository repository, String sha, List<Integer> pullRequestNumbers) {}
 
-    private @Nullable Observed handleEventAndReturnObserved(GitHubCheckSuiteEventDTO event, EventSteps attempt) {
+    private @Nullable Observed handleEventAndReturnObserved(
+            Event delivery, GitHubCheckSuiteEventDTO event, EventSteps attempt) {
         var suite = event.checkSuite();
         if (suite == null || suite.headSha() == null) {
             log.warn("Received check_suite event with missing data: action={}", event.action());
@@ -112,7 +114,8 @@ public class GitHubCheckSuiteEventHandler extends WorkEventHandling<GitHubCheckS
             log.debug("Skipped check_suite event: reason=ownApp, action={}", event.action());
             return null;
         }
-        ProcessingContext context = contextFactory.forWebhookEvent(event).orElse(null);
+        ProcessingContext context =
+                contextFactory.forWebhookEvent(delivery, event).orElse(null);
         Repository repository = context == null ? null : context.repository();
         if (context == null || repository == null) {
             return null;

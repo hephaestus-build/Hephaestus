@@ -271,7 +271,7 @@ public class FeedbackPublicHistory {
             boolean bodyUnavailable,
             Currentness currentness,
             boolean withdrawn,
-            // The practices whose every note of this piece Hephaestus resolved as fixed and never reopens (GitLab). The
+            // The practices whose every note of this piece Hephaestus resolved as fixed. The
             // piece no longer stands as their advice; its other notes still do, and a practice only the summary carries
             // stays standing.
             List<String> closedPractices,
@@ -295,7 +295,7 @@ public class FeedbackPublicHistory {
             @Nullable String externalUrl,
             Instant postedAt,
             FeedbackCopyState state,
-            // Hephaestus resolved this note's thread as fixed, and the provider never reopens it.
+            // Hephaestus resolved this note's thread as fixed.
             boolean closedAsFixed,
             // The note's thread as the mirror of the provider last recorded it; null for a summary.
             @Nullable NoteThreadState threadState,

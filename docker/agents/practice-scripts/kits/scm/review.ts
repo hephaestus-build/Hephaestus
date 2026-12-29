@@ -7,10 +7,12 @@ import { z } from "zod";
 
 import { LEFT_OUT_MESSAGE } from "../../lib/core/left-out.ts";
 import { captureFailure, type RecordReader } from "../../lib/core/record.ts";
+import { issueOccurrence } from "./change.ts";
 import type { SubIssueSource } from "./issue-classification.ts";
 import { issueRecordSchema, pullRequestChecksRecordSchema } from "./records.ts";
 
 export interface LinkedWorkItem {
+	local?: boolean;
 	number: number;
 	title: string;
 	state?: string;
@@ -97,6 +99,7 @@ export interface ReviewDecision {
 }
 
 const linkedWorkItemSchema = z.object({
+	local: z.boolean().optional(),
 	number: z.int().positive(),
 	title: z.string().nullable(),
 	body: z.string().nullable(),
@@ -109,7 +112,12 @@ const linkedWorkItemSchema = z.object({
 	subIssuesCompleted: z.int().nonnegative().optional(),
 	subIssuesSource: issueRecordSchema.shape.sub_issues_source,
 });
+const occurrence = issueOccurrence.safeExtend({
+	field: z.enum(["title", "body", "source_branch"]),
+});
+
 const linkedWorkItemCaptureSchema = z.object({
+	references: z.array(occurrence).default([]),
 	workItems: z.array(linkedWorkItemSchema),
 	unresolvedReferences: z.array(z.int().positive()).optional(),
 	otherRepositories: z
@@ -231,6 +239,7 @@ async function readReviewRecord<T>(
 }
 
 interface LinkedWorkItemCapture {
+	references: z.output<typeof occurrence>[];
 	items: LinkedWorkItem[];
 	unresolved: number[];
 	otherRepositories: { reference: string; closing: boolean }[];
@@ -250,6 +259,7 @@ export async function readLinkedWorkItemCapture(
 		return null;
 	}
 	return {
+		references: record.data.references,
 		items: record.data.workItems.map((item) => ({
 			...item,
 			title: item.title ?? "",

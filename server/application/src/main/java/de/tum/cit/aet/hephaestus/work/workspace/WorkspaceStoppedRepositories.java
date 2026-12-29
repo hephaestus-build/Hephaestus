@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.work.spi.StoppedRepositories;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceBoundPurge;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceBoundPurge;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;

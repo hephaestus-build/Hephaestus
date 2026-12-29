@@ -51,6 +51,7 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncPass;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncSession;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncTarget;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import java.io.Serial;
 import java.time.Duration;
@@ -419,6 +420,8 @@ public class GitHubHistoricalBackfillService {
                     repositoriesProcessed.incrementAndGet();
                     clearFailureState(target.id());
                 }
+            } catch (SyncRunLostException e) {
+                throw e;
             } catch (ConnectionEndedException e) {
                 log.info("Stopped backfill for scope: reason=connectionEnded, scopeId={}", scopeId);
                 return;
@@ -573,6 +576,8 @@ public class GitHubHistoricalBackfillService {
         if (issuesComplete && pullRequestsComplete) {
             try {
                 activityLedgerRepair.reconcileRepository(scopeId, repositoryId);
+            } catch (ConnectionEndedException | SyncRunLostException e) {
+                throw e;
             } catch (RuntimeException e) {
                 log.warn("Activity ledger repair failed: workspaceId={}, repositoryId={}", scopeId, repositoryId, e);
             }
@@ -755,7 +760,7 @@ public class GitHubHistoricalBackfillService {
                         break;
                     }
                 }
-            } catch (ConnectionEndedException e) {
+            } catch (ConnectionEndedException | SyncRunLostException e) {
                 throw e;
             } catch (Exception e) {
                 // Log at WARN level since transient errors are expected during large syncs.
@@ -962,7 +967,7 @@ public class GitHubHistoricalBackfillService {
                         break;
                     }
                 }
-            } catch (ConnectionEndedException e) {
+            } catch (ConnectionEndedException | SyncRunLostException e) {
                 throw e;
             } catch (Exception e) {
                 // Log at WARN level since transient errors are expected during large syncs.
@@ -1022,7 +1027,7 @@ public class GitHubHistoricalBackfillService {
                                 prWithCursor.pullRequest().getNumber(),
                                 read.count());
                     }
-                } catch (ConnectionEndedException e) {
+                } catch (ConnectionEndedException | SyncRunLostException e) {
                     throw e;
                 } catch (Exception e) {
                     log.warn(
@@ -1051,7 +1056,7 @@ public class GitHubHistoricalBackfillService {
                 if (list.threads()) totalReviewCommentsSynced += read.count();
                 else totalCommentsSynced += read.count();
                 discussionReads.record(list.pullRequestId(), read);
-            } catch (ConnectionEndedException e) {
+            } catch (ConnectionEndedException | SyncRunLostException e) {
                 throw e;
             } catch (Exception e) {
                 exceptionClassifier.recordFailure(e);
@@ -1062,7 +1067,10 @@ public class GitHubHistoricalBackfillService {
                 discussionReads.record(list.pullRequestId(), SyncResult.completedWithWarnings(0));
             }
         }
-        discussionReads.settle(pullRequestRepository);
+        sourceWrites.write(grant, () -> {
+            discussionReads.settle(pullRequestRepository);
+            return null;
+        });
 
         // Normalize min/max if no items were processed
         if (totalPRsSynced == 0) {
@@ -1353,6 +1361,8 @@ public class GitHubHistoricalBackfillService {
                 if (!syncTargetProvider.isRepositoryUnavailable(workspaceId, target.id())) {
                     backfillRepair.inspect(target, true);
                 }
+            } catch (SyncRunLostException e) {
+                throw e;
             } catch (RuntimeException e) {
                 log.warn(
                         "Repository history repair failed: workspaceId={}, syncTargetId={}",
@@ -1397,6 +1407,8 @@ public class GitHubHistoricalBackfillService {
                 clearFailureState(target.id());
             }
             return didWork;
+        } catch (SyncRunLostException e) {
+            throw e;
         } catch (ConnectionEndedException e) {
             log.info("Stopped backfill for repository: reason=connectionEnded, scopeId={}", target.scopeId());
             return false;

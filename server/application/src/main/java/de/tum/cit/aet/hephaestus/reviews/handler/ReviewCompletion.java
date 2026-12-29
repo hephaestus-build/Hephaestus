@@ -237,9 +237,9 @@ public class ReviewCompletion {
     public void finishSeal(
             AdmissionIdentity identity, ReviewJob job, String digest, FeedbackProducerSelection.BoardHold board) {
         var review = assignments.review(job);
-        boolean handsOff = review.kind() == ReviewKind.ITEM;
+        boolean itemReview = review.kind() == ReviewKind.ITEM;
         // The producer is chosen before the seal keeps any input, so a later unit can keep less for a new producer.
-        if (handsOff) {
+        if (itemReview) {
             var choice = producers.choose(job, review, digest, board);
             job.setFeedbackProducer(choice.producer());
             job.setFeedbackProducerReason(choice.reason());
@@ -249,9 +249,8 @@ public class ReviewCompletion {
             job.setFeedbackProducer(FeedbackProducer.OBSERVATIONS);
             job.setFeedbackProducerReason(FeedbackProducerReason.SCAN);
         }
-        if (handsOff) retainSealBasis(identity, job, digest, review.evidenceExpiresAt());
+        if (itemReview) retainSealBasis(identity, job, digest, review.evidenceExpiresAt());
         jobs.saveAndFlush(job);
-        if (handsOff) producers.handOff(job);
     }
 
     private void retainSealBasis(

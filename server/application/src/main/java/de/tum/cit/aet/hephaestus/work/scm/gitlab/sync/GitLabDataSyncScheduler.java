@@ -34,20 +34,20 @@ import org.springframework.stereotype.Component;
  * GitLab's 40-failure auto-disable) cause permanent data drift.
  *
  * <h2>Architecture</h2>
- * Mirrors {@link GitHubDataSyncScheduler}: it records each scope's run as a sync job, and
+ * The scheduler records each scope's run as a sync job, and
  * {@link GitLabScopeSync} runs the GitLab-specific sync services.
  * Uses SPI interfaces to remain decoupled from consuming modules:
  * <ul>
  *   <li>{@link SyncTargetProvider} - provides scope/repository info to sync</li>
  *   <li>{@link SyncContextProvider} - manages context for logging and isolation, set by {@link GitLabScopeSync}</li>
  * </ul>
- * Runs on the same cron schedule, processing all active GitLab workspaces in parallel.
+ * Uses the same cron schedule as GitHub.
  * Each workspace syncs: group projects, memberships, labels, milestones, issues,
  * merge requests, and teams.
  *
  * <h2>Thread Safety</h2>
- * Same guarantees as {@link GitHubDataSyncScheduler}: single-threaded scheduling,
- * parallel workspace processing via virtual threads, per-workspace error isolation.
+ * One thread schedules the sync. Workspaces run in parallel on virtual threads.
+ * A failure in one workspace does not stop the others.
  */
 @Component
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true", matchIfMissing = false)

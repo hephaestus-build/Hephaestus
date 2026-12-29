@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventProof;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
@@ -33,6 +34,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
@@ -49,6 +51,9 @@ import tools.jackson.databind.ObjectMapper;
 @Tag("integration")
 @DisplayName("GitLab Milestone Message Handler")
 class GitLabMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
+
+    @Autowired
+    private List<ProviderEventProof> deliveryProofs;
 
     @Autowired
     private ConnectionSettings routeSettings;
@@ -317,7 +322,8 @@ class GitLabMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
                         routeAdmissionReads,
                         objectMapper,
                         routeTransactions,
-                        "https://gitlab.lrz.de")
+                        "https://gitlab.lrz.de",
+                        deliveryProofs)
                 .call(savedWorkspace, savedRepo, event, handling);
     }
 

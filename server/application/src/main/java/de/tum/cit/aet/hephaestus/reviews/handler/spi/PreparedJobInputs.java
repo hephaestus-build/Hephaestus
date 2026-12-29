@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.handler.spi;
 
+import de.tum.cit.aet.hephaestus.agentruns.sandbox.spi.SandboxException;
 import de.tum.cit.aet.hephaestus.work.evidence.AutomatedReviewReadinessReport;
 import de.tum.cit.aet.hephaestus.work.evidence.UnreadIssue;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.EvidenceDirectory;
@@ -48,6 +49,15 @@ public record PreparedJobInputs(
             @Nullable JobFolderIndex folderIndex,
             @Nullable AutomatedReviewReadinessReport automatedReviewReadinessReport) {
         this(filesOnDisk, directories, cleanups, folderIndex, automatedReviewReadinessReport, null, null);
+    }
+
+    public Map<String, Path> directoryPaths() {
+        var paths = new LinkedHashMap<String, Path>();
+        for (var directory : directories) {
+            if (paths.putIfAbsent(directory.target(), directory.source()) != null)
+                throw new SandboxException("Overlapping workspace directories");
+        }
+        return Collections.unmodifiableMap(paths);
     }
 
     @Override

@@ -59,10 +59,10 @@ public class GitHubIssueDependenciesEventHandler extends WorkEventHandling<GitHu
 
     @Override
     protected void handlePayload(Event delivery, GitHubIssueDependenciesEventDTO event, EventSteps attempt) {
-        writeOnce(attempt, () -> handleEvent(event));
+        writeOnce(attempt, () -> handleEvent(delivery, event));
     }
 
-    private void handleEvent(GitHubIssueDependenciesEventDTO event) {
+    private void handleEvent(Event delivery, GitHubIssueDependenciesEventDTO event) {
         GitHubEventAction.IssueDependency action = event.actionType();
         if (action == GitHubEventAction.IssueDependency.UNKNOWN) {
             log.debug("Skipped issue_dependencies event: reason=unhandledAction, action={}", event.action());
@@ -83,7 +83,8 @@ public class GitHubIssueDependenciesEventHandler extends WorkEventHandling<GitHu
                 blockingIssueDto.number(),
                 event.repository() != null ? sanitizeForLog(event.repository().fullName()) : "unknown");
 
-        ProcessingContext context = contextFactory.forWebhookEvent(event).orElse(null);
+        ProcessingContext context =
+                contextFactory.forWebhookEvent(delivery, event).orElse(null);
         if (context == null) {
             return;
         }

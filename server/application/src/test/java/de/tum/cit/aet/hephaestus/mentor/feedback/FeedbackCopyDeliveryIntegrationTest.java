@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.delivery.spi.CopyNotSentReason;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
+import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.LookupPresence;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.RepeatedSummaryCheck;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
@@ -17,7 +18,6 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
-import de.tum.cit.aet.hephaestus.work.spi.LookupPresence;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -63,7 +63,7 @@ class FeedbackCopyDeliveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         assertThat(repeated.repeats(workspace.getId(), itemId, developerId, body))
                 .isTrue();
 
-        // Hephaestus resolved the note's thread on a provider where it never reopens one: the problem came back.
+        // Hephaestus resolved the note's thread: the problem came back.
         var note = children().get(1);
         String thread = "gid://gitlab/Discussion/" + note.getId();
         PostgreSQLTestContainer.ownerJdbc()
@@ -72,8 +72,8 @@ class FeedbackCopyDeliveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
                 WITH decision AS (
                   INSERT INTO feedback_thread_resolution(id,workspace_id,item_id,thread_ref,copy_id,changed_at)
                   VALUES (?,?,?,?,?,now()) RETURNING workspace_id,id)
-                INSERT INTO thread_message(workspace_id,id,generation,wanted,seen,resolve_written,reopens,provider)
-                SELECT workspace_id,id,1,true,true,true,false,'GITLAB' FROM decision
+                INSERT INTO thread_message(workspace_id,id,generation,wanted,seen,resolve_written,provider)
+                SELECT workspace_id,id,1,true,true,true,'GITLAB' FROM decision
                 """, UUID.randomUUID(), workspace.getId(), itemId, thread, note.getId());
 
         assertThat(repeated.repeats(workspace.getId(), itemId, developerId, body))

@@ -1,10 +1,12 @@
 package de.tum.cit.aet.hephaestus.work.sync;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAccessRestoredEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.SyncConnections;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryAvailabilityProvider;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -21,6 +23,16 @@ public class SyncRequests {
     private final SyncConnections connections;
     private final WorkspaceSummaryQuery workspaces;
     private final TransactionTemplate transactions;
+    private final RepositoryAvailabilityProvider repositories;
+
+    /** Manual syncs and restored access retry missing repositories without waiting for their daily retry. */
+    void recheckUnavailableRepositories(SyncJob job) {
+        if (job.getKind().family() == IntegrationFamily.SCM
+                && job.getType() == SyncJobType.RECONCILIATION
+                && (job.getTrigger() == SyncJobTrigger.MANUAL || job.getTrigger() == SyncJobTrigger.LIFECYCLE)) {
+            repositories.recheckUnavailableRepositories(job.getWorkspaceId());
+        }
+    }
 
     /**
      * Stores the PENDING job and runs nothing.

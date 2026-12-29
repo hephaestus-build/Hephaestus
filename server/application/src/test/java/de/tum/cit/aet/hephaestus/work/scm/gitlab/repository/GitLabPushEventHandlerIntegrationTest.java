@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventDispatch;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventProof;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
@@ -39,6 +40,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
@@ -52,6 +54,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 class GitLabPushEventHandlerIntegrationTest extends BaseIntegrationTest {
+
+    @Autowired
+    private List<ProviderEventProof> deliveryProofs;
 
     @Autowired
     private GitLabPushEventHandler handler;
@@ -168,7 +173,13 @@ class GitLabPushEventHandlerIntegrationTest extends BaseIntegrationTest {
         }
         GitLabPushEventDTO push = event;
         new GitLabRouteTestFixtures.Deliveries(
-                        connections, connectionSettings, admission, objectMapper, transactions, "https://gitlab.lrz.de")
+                        connections,
+                        connectionSettings,
+                        admission,
+                        objectMapper,
+                        transactions,
+                        "https://gitlab.lrz.de",
+                        deliveryProofs)
                 .handle(workspace, repository, push, () -> handle(handler, push));
 
         transactions.executeWithoutResult(status -> {
@@ -207,7 +218,13 @@ class GitLabPushEventHandlerIntegrationTest extends BaseIntegrationTest {
                 .isOne();
 
         new GitLabRouteTestFixtures.Deliveries(
-                        connections, connectionSettings, admission, objectMapper, transactions, "https://gitlab.lrz.de")
+                        connections,
+                        connectionSettings,
+                        admission,
+                        objectMapper,
+                        transactions,
+                        "https://gitlab.lrz.de",
+                        deliveryProofs)
                 .handle(workspace, repository, push, () -> handle(handler, push));
 
         transactions.executeWithoutResult(status -> {
@@ -238,7 +255,13 @@ class GitLabPushEventHandlerIntegrationTest extends BaseIntegrationTest {
                 .isOne();
 
         new GitLabRouteTestFixtures.Deliveries(
-                        connections, connectionSettings, admission, objectMapper, transactions, "https://gitlab.lrz.de")
+                        connections,
+                        connectionSettings,
+                        admission,
+                        objectMapper,
+                        transactions,
+                        "https://gitlab.lrz.de",
+                        deliveryProofs)
                 .handle(workspace, repository, push, () -> handle(handler, push));
 
         transactions.executeWithoutResult(status -> {
@@ -272,7 +295,13 @@ class GitLabPushEventHandlerIntegrationTest extends BaseIntegrationTest {
             return delegate.answer(call);
         });
         var deliveries = new GitLabRouteTestFixtures.Deliveries(
-                connections, connectionSettings, admission, objectMapper, transactions, "https://gitlab.lrz.de");
+                connections,
+                connectionSettings,
+                admission,
+                objectMapper,
+                transactions,
+                "https://gitlab.lrz.de",
+                deliveryProofs);
         long delivery =
                 StoredEventHandling.leased(eventStore, eventJdbc, workspace.getId(), "gitlab.?connection.1.push");
         Workspace target = workspace;

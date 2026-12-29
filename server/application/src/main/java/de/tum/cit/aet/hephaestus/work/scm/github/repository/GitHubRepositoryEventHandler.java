@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
-import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationDispatchScope;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventResources;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.events.WorkEventHandling;
@@ -97,11 +96,12 @@ public class GitHubRepositoryEventHandler extends WorkEventHandling<GitHubReposi
     protected void handlePayload(Event delivery, GitHubRepositoryEventDTO event, EventSteps attempt) {
         var repository = event.repository();
         if (event.actionType() == GitHubEventAction.Repository.DELETED && repository != null && repository.id() != null)
-            waitingEvents.end(GitHubEventResources.repository(repository.id()), attempt);
-        writeOnce(attempt, () -> handleEvent(event, delivery.receivedAt()));
+            waitingEvents.end(delivery, GitHubEventResources.repository(repository.id()), attempt);
+        writeOnce(attempt, () -> handleEvent(delivery, event));
     }
 
-    private void handleEvent(GitHubRepositoryEventDTO event, Instant arrivedAt) {
+    private void handleEvent(Event delivery, GitHubRepositoryEventDTO event) {
+        Instant arrivedAt = delivery.receivedAt();
         var repositoryRef = event.repository();
 
         if (repositoryRef == null) {
@@ -125,7 +125,7 @@ public class GitHubRepositoryEventHandler extends WorkEventHandling<GitHubReposi
                 repositoryId);
 
         switch (action) {
-            case DELETED -> handleRepositoryDeleted(event, fullName, safeFullName, arrivedAt);
+            case DELETED -> handleRepositoryDeleted(delivery, event, fullName, safeFullName);
             case ARCHIVED ->
                 handleRepositoryArchived(
                         repositoryRef.id(), fullName, safeFullName, true, repositoryRef.isPrivate(), arrivedAt);
@@ -149,7 +149,8 @@ public class GitHubRepositoryEventHandler extends WorkEventHandling<GitHubReposi
      * future sync attempts from failing with NOT_FOUND errors.
      */
     private void handleRepositoryDeleted(
-            GitHubRepositoryEventDTO event, String fullName, String safeFullName, Instant arrivedAt) {
+            Event delivery, GitHubRepositoryEventDTO event, String fullName, String safeFullName) {
+        Instant arrivedAt = delivery.receivedAt();
         Long nativeId = event.repository() == null ? null : event.repository().id();
         var installation = event.installation();
 
@@ -160,9 +161,7 @@ public class GitHubRepositoryEventHandler extends WorkEventHandling<GitHubReposi
         }
 
         Long installationId = installation.id();
-        Long workspaceId = IntegrationDispatchScope.current()
-                .map(IntegrationDispatchScope::workspaceId)
-                .orElse(null);
+        Long workspaceId = delivery.workspaceId();
 
         log.info("Processing repository deletion: repoName={}, installationId={}", safeFullName, installationId);
 

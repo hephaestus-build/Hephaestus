@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewProducerPin;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSealed;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedBoardReviewHandoff;
@@ -135,12 +134,6 @@ public class FeedbackProducerSelection {
         events.publishEvent(new ReviewProducerChosen(
                 job.getId(), job.getReviewId(), job.getWorkspaceId(), choice.producer(), choice.reason()));
         return choice;
-    }
-
-    /** Hands the sealed review to its producer's listeners, once the seal kept its inputs and saved the job. */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void handOff(ReviewJob job) {
-        events.publishEvent(new ReviewSealed(job.getReviewId(), job.getWorkspaceId(), job.getId()));
     }
 
     /**

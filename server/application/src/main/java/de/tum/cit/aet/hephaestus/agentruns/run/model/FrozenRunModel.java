@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.agentruns.run.model;
 
 import de.tum.cit.aet.hephaestus.agentruns.catalog.ReasoningEffort;
-import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 

@@ -77,7 +77,9 @@ public class ReviewGate {
         var definition = PracticeDefinition.readable(json, version.definition());
         TrialRefusal trialRefusal;
         if (definition == null || definition.script() != null) trialRefusal = TrialRefusal.CANNOT_RUN;
-        else if (!practice.kind().equals(item.item().kind())) trialRefusal = TrialRefusal.OTHER_KIND;
+        // The practice reviews the files that its scan lists, never the repository as one item.
+        else if (definition.scan() != null
+                || !practice.kind().equals(item.item().kind())) trialRefusal = TrialRefusal.OTHER_KIND;
         else trialRefusal = refusal(definition, items.require(item.item().kind()));
         if (trialRefusal != null) return GateDecision.Skip.trial(trialRefusal);
         return new GateDecision.Run(workspace, List.of(practice), ReviewOrigin.TRIAL);

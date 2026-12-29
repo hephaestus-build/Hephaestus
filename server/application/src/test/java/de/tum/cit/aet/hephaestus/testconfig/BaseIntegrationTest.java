@@ -87,6 +87,15 @@ public abstract class BaseIntegrationTest {
     private ObjectMapper eventMapper;
 
     /** Handles {@code payload} as the first attempt of an event that arrived now. No event is stored. */
+    protected <T> void handleIn(long workspaceId, EventHandler handler, T payload) {
+        handleIn(workspaceId, handler, payload, Instant.now());
+    }
+
+    protected <T> void handleIn(long workspaceId, EventHandler handler, T payload, Instant receivedAt) {
+        TestEventAttempt.handleIn(
+                workspaceId, handler, payload, TestEventAttempt.receivedAt(receivedAt, eventTransactions));
+    }
+
     protected <T> void handle(EventHandler handler, T payload) {
         handle(handler, payload, Instant.now());
     }

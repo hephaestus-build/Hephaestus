@@ -10,6 +10,7 @@ import org.jspecify.annotations.Nullable;
  * author chose No AI: such a turn may be marked, and nothing else about it may be shown.
  */
 public record SlackThreadMessageRow(
+        long id,
         String slackTs,
         String slackTeamId,
         @Nullable String authorSlackUserId,
