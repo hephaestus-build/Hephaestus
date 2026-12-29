@@ -50,6 +50,20 @@ export function runTimeline(
 	return timeline;
 }
 
+export function byDate<T extends { day: Date }>(
+	timeline: Timeline,
+	rows: T[],
+	measure: (rows: T[]) => { count: number | null; summary?: string; detail?: string },
+) {
+	return timeline.buckets.map(({ start }) => {
+		const { from, to } = utcBucketWindow(start, timeline.bucket, timeline);
+		return {
+			start: start.getTime(),
+			...measure(rows.filter(({ day }) => day >= from && day < to)),
+		};
+	});
+}
+
 export function mergeBreakdowns(rows: ReviewOverview["buckets"]) {
 	const combined: NonNullable<ReviewOverview["buckets"][number]["breakdown"]> = {};
 	for (const key of ["reviews", "results", "feedback", "workKinds"] as const) {
