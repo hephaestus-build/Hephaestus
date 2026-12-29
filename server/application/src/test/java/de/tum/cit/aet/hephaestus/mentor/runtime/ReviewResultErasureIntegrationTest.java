@@ -490,6 +490,8 @@ class ReviewResultErasureIntegrationTest extends BaseIntegrationTest {
                         review.reviewId(),
                         sibling.getId()))
                 .isOne();
+        var job = jobs.findById(review.identity().jobId()).orElseThrow();
+        admissions.captured(job, Objects.requireNonNull(job.getEvidenceCopyId()));
         var primary = request(review, notMetCandidate(SUMMARY));
         stage(review, primary);
         stage(
@@ -1041,7 +1043,7 @@ class ReviewResultErasureIntegrationTest extends BaseIntegrationTest {
                 .put("pr_url", "https://github.com/" + repository + "/pull/" + number)
                 .put("pr_number", number)
                 .put("repository_full_name", repository));
-        files.beginPersonCapture(job);
+        UUID copy = files.beginPersonCapture(job);
         recorder.recordIdentity(
                 new PersonCopyIdentity("GITHUB", provider.getServerUrl(), Long.toString(authorNativeId), null));
         alsoCopied.forEach(recorder::recordIdentity);
@@ -1050,6 +1052,7 @@ class ReviewResultErasureIntegrationTest extends BaseIntegrationTest {
         capturedFiles.put(RECORD, record);
         capturedFiles.put(METADATA, metadata);
         capturedFiles.put(SandboxLayout.MANIFEST_PATH, mapper.writeValueAsBytes(captured.path("manifest")));
+        admissions.captured(job, copy);
         var inputs = files.prepare(job, new PreparedEvidence(capturedFiles, null), null);
         job.setCapture(captured);
         job.setConfigSnapshot(new ConfigSnapshot(

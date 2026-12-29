@@ -123,6 +123,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.slf4j.LoggerFactory;
@@ -662,6 +663,41 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                                 .build()));
 
         assertThat(completion.savedCopies(job)).containsExactlyInAnyOrder(judged, tried);
+    }
+
+    @Test
+    void shouldIncludeTheCopyOfAnApplicabilityResultAdmittedDuringSeal() {
+        sealable();
+        var copy = UUID.randomUUID();
+        var saved = new ArrayList<ReviewItem>();
+        when(items.findByWorkspaceIdAndReviewIdAndJobIdOrderByPracticeIdAscItemIdAsc(1, job.getReviewId(), job.getId()))
+                .thenReturn(saved);
+        doAnswer(_ -> {
+                    saved.add(ReviewItem.builder()
+                            .state(ReviewItemState.JUDGED)
+                            .evidenceCopyId(copy)
+                            .build());
+                    return null;
+                })
+                .when(output)
+                .applicability(job);
+
+        service.seal(identity(), sealRequest());
+
+        verify(receipts).adoptWriters(identity(), Set.of(copy));
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = ReviewItemState.class,
+            names = {"JUDGED", "TRIED"})
+    void shouldRefuseToReadSavedCopiesWhenAFinishedPracticeHasNoCopy(ReviewItemState state) {
+        when(items.findByWorkspaceIdAndReviewIdAndJobIdOrderByPracticeIdAscItemIdAsc(1, job.getReviewId(), job.getId()))
+                .thenReturn(List.of(ReviewItem.builder().state(state).build()));
+
+        assertThatThrownBy(() -> completion.savedCopies(job))
+                .isInstanceOf(NullPointerException.class)
+                .hasMessage("A judged or tried review item has no evidence copy.");
     }
 
     @Test

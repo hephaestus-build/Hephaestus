@@ -808,6 +808,9 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
         var recorded = onlyResult(job);
         assertThat(recorded.getOutcome()).isEqualTo(ResultOutcome.DOES_NOT_APPLY);
         assertThat(recorded.getExplanation()).isEqualTo(OTHERWISE);
+        var copy =
+                Objects.requireNonNull(jobs.findById(job.getId()).orElseThrow().getEvidenceCopyId());
+        assertThat(recorded.getEvidenceCopyId()).isEqualTo(copy);
         assertThat(recorded.getPracticeVersionId())
                 .isEqualTo(pending.scenario().practice().getCurrentVersion().getId());
     }
