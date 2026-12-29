@@ -1,9 +1,13 @@
 package de.tum.cit.aet.hephaestus.delivery.notices;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemAction;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemQuery.Report;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.NativeQuery;
@@ -11,13 +15,21 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
 interface NoticeRepository extends Repository<Notice, Notice.Key> {
+    record Row(
+            long connectionId,
+            IntegrationKind tool,
+            ConnectionProblemType cause,
+            ConnectionProblemAction action,
+            Instant openedAt,
+            @Nullable Instant closedAt) {}
+
     @Query("""
-        SELECT new de.tum.cit.aet.hephaestus.delivery.notices.WorkspaceNoticeDTO(
-            n.tool, n.cause, n.action, n.openedAt, n.closedAt)
+        SELECT new de.tum.cit.aet.hephaestus.delivery.notices.NoticeRepository$Row(
+            n.connectionId, n.tool, n.cause, n.action, n.openedAt, n.closedAt)
         FROM Notice n WHERE n.workspaceId = :workspaceId
         ORDER BY n.closedAt DESC NULLS FIRST, n.openedAt DESC, n.tool, n.cause
         """)
-    List<WorkspaceNoticeDTO> list(long workspaceId);
+    List<Row> list(long workspaceId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT n FROM Notice n WHERE n.workspaceId = :workspaceId ORDER BY n.tool, n.cause")

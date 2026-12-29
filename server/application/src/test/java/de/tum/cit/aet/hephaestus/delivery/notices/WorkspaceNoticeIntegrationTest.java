@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemAction;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemChangedEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemQuery.Report;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemService;
@@ -23,6 +24,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ProviderUninstalls;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
@@ -159,18 +161,22 @@ class WorkspaceNoticeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                             assertThat(body.size()).isOne();
                             var row = body.get(0);
                             assertThat(row.propertyNames())
-                                    .containsExactlyInAnyOrder("tool", "cause", "action", "openedAt");
+                                    .containsExactlyInAnyOrder("tool", "cause", "action", "repair", "openedAt");
                             assertThat(row.get("tool").asString()).isEqualTo("SLACK");
                             assertThat(row.get("cause").asString()).isEqualTo("CREDENTIAL_REFUSED");
+                            assertThat(row.get("repair").asString())
+                                    .isEqualTo("To replace the token, connect Slack again.");
                             assertThat(body.toString())
                                     .doesNotContain("My private question", "Taylor Example", "notice-admin");
                         }));
         get(http, other, token).expectStatus().isOk().expectBody().json("[]");
+        assertThat(problems.repairs(other.getId())).doesNotContainKey(slack.getId());
 
         report(slack, CREDENTIAL_REFUSED, true);
-        assertThat(list())
-                .singleElement()
-                .satisfies(row -> assertThat(row.closedAt()).isNotNull());
+        assertThat(list()).singleElement().satisfies(row -> {
+            assertThat(row.closedAt()).isNotNull();
+            assertThat(row.repair()).isNull();
+        });
         // A sort by opening time alone would put the closed notice first.
         transactions.executeWithoutResult(tx -> {
             var current = connections
@@ -211,6 +217,23 @@ class WorkspaceNoticeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .expectStatus()
                 .isNotFound()
                 .expectBody(Void.class);
+    }
+
+    @Test
+    void shouldKeepTheStoredNoticeWithoutARepairWhenTheToolIsOff() {
+        var source = new Connection(
+                workspace.getId(), IntegrationKind.OUTLINE, new OutlineConfig("https://wiki.example.test", null));
+        ConnectionFixtures.reachState(source, ConnectionState.ACTIVE);
+        ConnectionFixtures.report(source, CREDENTIAL_REFUSED, Instant.now());
+        connections.saveAndFlush(source);
+        updates.refresh(workspace.getId());
+
+        assertThat(list()).singleElement().satisfies(row -> {
+            assertThat(row.tool()).isEqualTo(IntegrationKind.OUTLINE);
+            assertThat(row.action()).isEqualTo(ConnectionProblemAction.REPLACE_TOKEN);
+            assertThat(row.closedAt()).isNull();
+            assertThat(row.repair()).isNull();
+        });
     }
 
     @Test
@@ -256,7 +279,7 @@ class WorkspaceNoticeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     new Report(opened.cause(), opened.action(), 1, opened.openedAt()),
                     opened.openedAt());
         });
-        assertThat(list()).containsExactly(opened);
+        assertThat(list()).containsExactly(withoutRepair(opened));
         updates.refresh(workspace.getId());
         var closed = list().getFirst();
         assertThat(closed.closedAt()).isNotNull();
@@ -302,6 +325,7 @@ class WorkspaceNoticeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         removeApp(Instant.now().plus(Duration.ofDays(7)));
         report(slack, PROVIDER_SUSPENDED, false);
         assertThat(list()).extracting(WorkspaceNoticeDTO::cause).containsExactly(CREDENTIAL_REFUSED);
+        assertThat(list().getFirst().repair()).contains("same Slack workspace").doesNotContain("replace the token");
         // A restore can bring back an end whose retention period has already passed.
         var ended = connections
                 .findByIdAndWorkspaceId(slack.getId(), workspace.getId())
@@ -312,8 +336,18 @@ class WorkspaceNoticeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         Instant.now().minusSeconds(1),
                         false))
                 .isTrue();
+        assertThat(problems.repairs(workspace.getId())).doesNotContainKey(slack.getId());
         updates.refresh(workspace.getId());
         assertThat(list()).isEmpty();
+    }
+
+    @Test
+    void shouldWithholdTheOldRepairWhenAnotherConnectionIsActive() {
+        removeApp(Instant.now().plus(Duration.ofDays(7)));
+        var ended = list().getFirst();
+        assertThat(ended.repair()).isNotBlank();
+        connectSlack("T2");
+        assertThat(list()).containsExactly(withoutRepair(ended));
     }
 
     @Test
@@ -321,6 +355,7 @@ class WorkspaceNoticeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         removeApp(Instant.now().plus(Duration.ofDays(7)));
         disconnectRemovedApp();
         assertThat(erasures.eraseDue(workspace.getId(), slack.getId())).isEqualTo(ConnectionErasures.Outcome.DONE);
+        assertThat(problems.repairs(workspace.getId())).doesNotContainKey(slack.getId());
         assertThat(list()).isEmpty();
         lifecycle.requireNothingToErase(workspace.getId(), IntegrationKind.SLACK, "T2");
         var replacement = connectSlack("T2");
@@ -348,6 +383,7 @@ class WorkspaceNoticeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         }));
         assertThat(race.secondWaited()).isTrue();
         assertThat(list()).isEmpty();
+        assertThat(problems.repairs(workspace.getId())).doesNotContainKey(replacement.getId());
     }
 
     @Test
@@ -417,7 +453,7 @@ class WorkspaceNoticeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var slug = workspace.getWorkspaceSlug();
         workspaces.suspendWorkspace(slug);
         report(slack, CREDENTIAL_REFUSED, true);
-        assertThat(list()).containsExactly(open);
+        assertThat(list()).containsExactly(withoutRepair(open));
         workspaces.resumeWorkspace(slug);
         var closed = list().getFirst();
         assertThat(closed.closedAt()).isNotNull();
@@ -477,6 +513,11 @@ class WorkspaceNoticeIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private void report(Connection source, ConnectionProblemType cause, boolean recovered) {
         problems.report(source.getId(), workspace.getId(), cause, recovered);
+    }
+
+    private static WorkspaceNoticeDTO withoutRepair(WorkspaceNoticeDTO notice) {
+        return new WorkspaceNoticeDTO(
+                notice.tool(), notice.cause(), notice.action(), notice.openedAt(), notice.closedAt(), null);
     }
 
     private List<WorkspaceNoticeDTO> list() {

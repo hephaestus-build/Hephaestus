@@ -9,12 +9,16 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -333,6 +337,33 @@ public class ConnectionProblemService implements ConnectionProblemRecorder, Conn
 
     @Override
     @Transactional(readOnly = true)
+    public Map<Long, Map<ConnectionProblemType, String>> repairs(long workspaceId) {
+        var rows = connections.findSummaryRows(workspaceId, tools.readableKinds());
+        var active = EnumSet.noneOf(IntegrationKind.class);
+        for (var row : rows) {
+            if (row.state() == ConnectionState.ACTIVE) active.add(row.kind());
+        }
+        var result = new HashMap<Long, Map<ConnectionProblemType, String>>();
+        Instant now = clock.instant();
+        for (var row : rows) {
+            if (!tools.turnedOn(row.kind())) continue;
+            boolean ended = row.state() == ConnectionState.DISCONNECTED;
+            if (ended && (row.eraseAfter() == null || !row.eraseAfter().isAfter(now))) continue;
+            var instructions = new EnumMap<ConnectionProblemType, String>(ConnectionProblemType.class);
+            for (var report : ConnectionProblems.announced(row)) {
+                if (!offersOperation(row.state(), report.type(), false, () -> active.contains(row.kind()))) continue;
+                var repair = ended
+                        ? report.action().repairAfterEnd(row.kind(), report.type())
+                        : report.action().repair(row.kind(), report.type());
+                if (repair != null) instructions.put(report.type(), repair);
+            }
+            if (!instructions.isEmpty()) result.put(row.id(), Map.copyOf(instructions));
+        }
+        return Map.copyOf(result);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public boolean isCurrent(ConnectionProblemChangedEvent event) {
         return connections
                 .findByIdAndWorkspaceId(event.connectionId(), event.workspaceId())
@@ -343,7 +374,12 @@ public class ConnectionProblemService implements ConnectionProblemRecorder, Conn
                             ? reported == null
                             : reported != null && reported.revision() == event.revision();
                 })
-                .filter(connection -> offersOperation(connection, event))
+                .filter(connection -> offersOperation(
+                        connection.getState(),
+                        event.problem(),
+                        event.recovered(),
+                        () -> connections.existsByWorkspaceIdAndKindAndState(
+                                event.workspaceId(), connection.getKind(), ConnectionState.ACTIVE)))
                 .isPresent();
     }
 
@@ -357,15 +393,16 @@ public class ConnectionProblemService implements ConnectionProblemRecorder, Conn
     }
 
     /** Delivery asks again, because a report can also arrive after its connection stopped. */
-    private boolean offersOperation(Connection connection, ConnectionProblemChangedEvent event) {
-        return switch (connection.getState()) {
+    private static boolean offersOperation(
+            ConnectionState state,
+            ConnectionProblemType cause,
+            boolean recovered,
+            BooleanSupplier hasActiveConnection) {
+        return switch (state) {
             case ACTIVE -> true;
             // Slack reports a removed app after its connection ended. A connection to another team answers that alert.
             case DISCONNECTED ->
-                event.problem() == ConnectionProblemType.CREDENTIAL_REFUSED
-                        && !event.recovered()
-                        && !connections.existsByWorkspaceIdAndKindAndState(
-                                event.workspaceId(), connection.getKind(), ConnectionState.ACTIVE);
+                cause == ConnectionProblemType.CREDENTIAL_REFUSED && !recovered && !hasActiveConnection.getAsBoolean();
         };
     }
 }

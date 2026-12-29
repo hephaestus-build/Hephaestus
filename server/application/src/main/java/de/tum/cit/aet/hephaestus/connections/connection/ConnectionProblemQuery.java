@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
@@ -26,6 +27,9 @@ public interface ConnectionProblemQuery {
      * Call from a fresh transaction, before taking any connection lock.
      */
     Optional<List<AnnouncedConnection>> holdAnnounced(long workspaceId);
+
+    /** Current instructions for announced problems, by connection and cause. A stored notice can outlive its repair. */
+    Map<Long, Map<ConnectionProblemType, String>> repairs(long workspaceId);
 
     /**
      * Whether the connection still has the reported problem, or still does not have it after its end. For a connection
