@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.workspaces.dto;
+package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceProperties;
@@ -21,6 +21,6 @@ public record WorkspaceProvidersDTO(
             @Schema(
                     description = "Where the setup goes: the installation page of the instance's app, or the origin of"
                             + " the server that the access token is for",
-                    example = "https://gitlab.lrz.de")
+                    example = "https://git.example.com")
             String setupUrl) {}
 }
