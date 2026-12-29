@@ -40,6 +40,7 @@ public class ReviewLiveQueryService {
     private final ReviewRepository reviews;
     private final ReviewPracticeRepository assignments;
     private final ReviewItemRepository items;
+    private final WorkReadAccess access;
     private final Practices practices;
     private final FeedbackModeQuery feedbackModes;
 
@@ -96,7 +97,7 @@ public class ReviewLiveQueryService {
     }
 
     private Optional<Grant> staff(Reader reader, Review review) {
-        if (review.hiddenFromReviewHistory(reader.accountId())) return Optional.empty();
+        if (!access.permitsInHistory(review, reader.accountId())) return Optional.empty();
         if (!BoardAudience.shown(review)) return grant(Scope.STATUS);
         return grant(review.getAudience() == ReviewAudience.PERSONAL ? Scope.PRACTICES : Scope.PRACTICES_AND_COUNTS);
     }

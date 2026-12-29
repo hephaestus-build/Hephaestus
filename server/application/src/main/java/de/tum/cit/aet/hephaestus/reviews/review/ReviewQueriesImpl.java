@@ -33,8 +33,8 @@ public class ReviewQueriesImpl implements ReviewQueries {
     private @Nullable EntityManager entityManager;
 
     @Override
-    public Page<Review> search(long ws, ReviewFilterParams filter, long trialRequesterId, Pageable page) {
-        var selection = selection(ws, filter, trialRequesterId);
+    public Page<Review> search(long ws, ReviewFilterParams filter, Pageable page) {
+        var selection = selection(ws, filter);
         long total = count(selection);
         var rows = selection
                 .query(
@@ -56,8 +56,8 @@ public class ReviewQueriesImpl implements ReviewQueries {
     }
 
     @Override
-    public long countMatching(long ws, ReviewFilterParams filter, long trialRequesterId) {
-        return count(selection(ws, filter, trialRequesterId));
+    public long countMatching(long ws, ReviewFilterParams filter) {
+        return count(selection(ws, filter));
     }
 
     private long count(Selection selection) {
@@ -70,11 +70,10 @@ public class ReviewQueriesImpl implements ReviewQueries {
         return Objects.requireNonNull(entityManager).unwrap(Session.class);
     }
 
-    private Selection selection(long ws, ReviewFilterParams filter, long trialRequesterId) {
+    private Selection selection(long ws, ReviewFilterParams filter) {
         var where = new StringBuilder(" WHERE q.workspace_id=:ws AND " + ReviewRepository.IN_REVIEW_HISTORY);
         var params = new LinkedHashMap<String, Object>();
         params.put("ws", ws);
-        params.put("reader", trialRequesterId);
         add(where, params, "q.id=:id", "id", filter.reviewId());
         add(where, params, "q.item_id=:item", "item", filter.itemId());
         add(

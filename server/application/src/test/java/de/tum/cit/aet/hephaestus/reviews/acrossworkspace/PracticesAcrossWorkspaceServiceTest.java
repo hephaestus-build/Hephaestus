@@ -178,10 +178,8 @@ class PracticesAcrossWorkspaceServiceTest {
         var first = row.practices().getFirst();
         assertThat(first.split().parts())
                 .extracting(WorkspaceSplitPartDTO::standing, WorkspaceSplitPartDTO::people)
-                .as("two developers are too few to show how they split")
-                .containsExactly(
-                        tuple(Verdict.DEVELOPING, null), tuple(Verdict.MIXED, null), tuple(Verdict.STRENGTH, null));
-        assertThat(first.split().people()).isNull();
+                .containsExactly(tuple(Verdict.DEVELOPING, 0), tuple(Verdict.MIXED, 2), tuple(Verdict.STRENGTH, 1));
+        assertThat(first.split().people()).isEqualTo(3);
 
         var profile = standings.getStandingSnapshots(1L, READER, List.of(now)).getFirst();
         var reviewedProfile = Objects.requireNonNull(profile.practices().get(reviewed.slug()));
@@ -190,17 +188,16 @@ class PracticesAcrossWorkspaceServiceTest {
         var offStanding = offProfile.dto().standing();
         assertThat(StandingScale.isVerdict(offStanding)).isTrue();
         assertThat(row.practices().get(1).yourStanding()).isEqualTo(offStanding);
-        assertThat(row.practices().get(1).split().noneYet()).isNull();
+        assertThat(row.practices().get(1).split().noneYet()).isEqualTo(2);
         assertThat(row.yourStanding())
                 .isEqualTo(groupStandings
                         .summarize(List.of(group), profile)
                         .getFirst()
                         .standing());
-        assertThat(row.split().people()).isNull();
+        assertThat(row.split().people()).isEqualTo(3);
 
         // Counted: everyone whose work was reviewed, the hidden member too. Hiding is a display choice of staff.
         assertThat(overview.openFeedback().yours()).isEqualTo(2);
-        // Two others besides the reader are too few for a typical range.
         assertThat(overview.openFeedback().middle()).isNull();
         assertThat(overview.includesEarlierReviews()).isFalse();
     }
@@ -216,7 +213,7 @@ class PracticesAcrossWorkspaceServiceTest {
         assertThat(row.yourBasis()).isNull();
         assertThat(row.practices())
                 .allSatisfy(practice -> assertThat(practice.yourStanding()).isNull());
-        assertThat(row.split().people()).isNull();
+        assertThat(row.split().people()).isEqualTo(1);
     }
 
     @Test
@@ -224,10 +221,8 @@ class PracticesAcrossWorkspaceServiceTest {
         var overview = service.read(context);
 
         var row = overview.groups().getFirst();
-        assertThat(row.split().people()).hasToString("0");
-        assertThat(row.split().noneYet()).hasToString("0");
+        assertThat(row.split().people()).isZero();
         assertThat(row.yourStanding()).isNull();
-        // Two others besides the reader are too few for a typical range.
         assertThat(overview.openFeedback().middle()).isNull();
     }
 
@@ -247,11 +242,9 @@ class PracticesAcrossWorkspaceServiceTest {
         var recent = service.readTiles(context, PracticesAcrossWorkspaceWindow.DAYS_30);
         var quarter = service.readTiles(context, PracticesAcrossWorkspaceWindow.DAYS_90);
 
-        // One developer in the last 30 days is too few to count or to give a typical range.
-        assertThat(recent.peopleWithAStandingInWindow()).isNull();
+        assertThat(recent.peopleWithAStandingInWindow()).isEqualTo(1);
         assertThat(recent.reviewedWork().middle()).isNull();
-        // Over 90 days, five developers besides the reader give one, and six with a standing show as a count.
-        assertThat(quarter.peopleWithAStandingInWindow()).hasToString("6");
+        assertThat(quarter.peopleWithAStandingInWindow()).isEqualTo(6);
         assertThat(quarter.reviewedWork().middle()).isNotNull();
         assertThat(quarter.yourPractices()).isEqualTo(2);
         assertThat(quarter.practicesGoingWell().yours()).isEqualTo((int)
@@ -263,7 +256,6 @@ class PracticesAcrossWorkspaceServiceTest {
     @Test
     void shouldNotCountADeveloperWhoseOnlyObservationsWereSealedInFeedbackModeOff() {
         result(reviewed, READER, 1, 5, ResultOutcome.MET);
-        // Four more counted developers keep the count at 5 or more, which the page shows.
         result(reviewed, QUIET, 2, 5, ResultOutcome.MET);
         result(reviewed, STEADY, 3, 5, ResultOutcome.MET);
         result(reviewed, CAREFUL, 4, 5, ResultOutcome.MET);
@@ -272,7 +264,7 @@ class PracticesAcrossWorkspaceServiceTest {
 
         var tiles = service.readTiles(context, PracticesAcrossWorkspaceWindow.DAYS_30);
 
-        assertThat(tiles.peopleWithAStandingInWindow()).hasToString("5");
+        assertThat(tiles.peopleWithAStandingInWindow()).isEqualTo(5);
         var prolific =
                 standings.getStandingSnapshots(1L, PROLIFIC, List.of(now)).getFirst();
         assertThat(Objects.requireNonNull(prolific.practices().get(reviewed.slug()))
@@ -282,13 +274,9 @@ class PracticesAcrossWorkspaceServiceTest {
     }
 
     @Test
-    void shouldSayStandingsRestOnEarlierReviewsOnlyWhenFiveDevelopersHaveThem() {
-        List<Long> earlier = List.of(READER, QUIET, PROLIFIC, STEADY);
-        for (int index = 0; index < earlier.size(); index++) {
-            result(reviewed, earlier.get(index), 20 + index, 5, ResultOutcome.MET, null, true);
-        }
+    void shouldSayStandingsRestOnEarlierReviewsWhenOneDeveloperHasThem() {
+        result(reviewed, QUIET, 20, 5, ResultOutcome.MET);
 
-        // Four developers on earlier reviews: saying so would describe a group small enough to name.
         assertThat(service.read(context).includesEarlierReviews()).isFalse();
 
         result(reviewed, CAREFUL, 30, 5, ResultOutcome.MET, null, true);
@@ -317,8 +305,8 @@ class PracticesAcrossWorkspaceServiceTest {
         assertThat(overview.groups())
                 .extracting(WorkspaceGroupSplitDTO::groupSlug)
                 .doesNotContain("hidden-group");
-        assertThat(overview.groups().getFirst().split().people()).hasToString("6");
-        assertThat(tiles.peopleWithAStandingInWindow()).hasToString("6");
+        assertThat(overview.groups().getFirst().split().people()).isEqualTo(6);
+        assertThat(tiles.peopleWithAStandingInWindow()).isEqualTo(6);
     }
 
     private static Set<UUID> ids(Collection<ResultFacts> rows) {

@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.activity.overview.dto;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.platform.counts.PeopleCount;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.media.Schema.RequiredMode;
 import java.time.Instant;
@@ -88,11 +87,7 @@ public record PublicActivityDTO(
             @Schema(requiredMode = RequiredMode.REQUIRED) long pullRequestsMerged,
             @Schema(requiredMode = RequiredMode.REQUIRED) long pullRequestsReviewed,
 
-            @PeopleCount(
-                    exactBecause = "Human authors of the pull requests this named person reviewed in public"
-                            + " repositories, which the provider shows to anyone")
-            @Schema(requiredMode = RequiredMode.REQUIRED)
-            long peopleHelped,
+            @Schema(requiredMode = RequiredMode.REQUIRED) long peopleHelped,
 
             @Schema(requiredMode = RequiredMode.REQUIRED) long issuesOpened,
             @Schema(requiredMode = RequiredMode.REQUIRED) long activeWeeks) {

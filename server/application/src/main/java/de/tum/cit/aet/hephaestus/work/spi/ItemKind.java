@@ -20,6 +20,11 @@ public record ItemKind(String value) {
         return value;
     }
 
+    /** Whether a repository on a Git provider holds work of the kind. */
+    public boolean isRepositoryWork() {
+        return value.startsWith("scm.");
+    }
+
     /** A board that a member sent for a review. */
     public static final String CAPTURED_BOARD = "design.board";
 

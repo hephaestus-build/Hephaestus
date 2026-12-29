@@ -29,7 +29,7 @@ function preview(externalDeliveries: ExternalDelivery[]): Wire<PersonDataRequest
 		state: "PREVIEW",
 		expiresAt: "2099-01-01T00:00:00Z",
 		dataFound: true,
-		stores: [{ name: "feedback", state: "NOT_DONE" }],
+		stores: [{ name: "feedback", records: 3, state: "NOT_DONE" }],
 		externalDeliveries,
 		scope: { accountId: 42, identities: [] },
 	};
@@ -137,7 +137,7 @@ const deliveryPreview = {
 	state: "PREVIEW",
 	expiresAt: "2026-12-02T09:00:00.000Z",
 	dataFound: true,
-	stores: [{ name: "slack_message", state: "NOT_DONE" }],
+	stores: [{ name: "slack_message", records: 12, state: "NOT_DONE" }],
 	externalDeliveries: [],
 	scope: { accountId: 42, identities: [] },
 } satisfies Wire<PersonDataRequest>;
