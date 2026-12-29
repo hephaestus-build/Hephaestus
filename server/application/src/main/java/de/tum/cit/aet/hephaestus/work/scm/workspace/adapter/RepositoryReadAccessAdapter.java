@@ -77,12 +77,12 @@ class RepositoryReadAccessAdapter implements RepositoryReadAccess {
 
     private List<MonitoredRepository> monitored(long workspaceId) {
         Map<Long, AvailableMonitor> available = confirmations.availableMonitors(workspaceId).stream()
-                .collect(Collectors.toMap(AvailableMonitor::nativeId, Function.identity()));
+                .collect(Collectors.toMap(AvailableMonitor::id, Function.identity()));
         Instant now = clock.instant();
         Instant oldest = now.minus(Duration.ofMillis(Math.round(visibility.maxAgeSeconds() * 1000)));
         List<MonitoredRepository> monitored = new ArrayList<>();
         for (RepositoryRepository.MonitoredRepositoryRow row : repositories.findMonitoredRepositories(workspaceId)) {
-            AvailableMonitor monitor = available.get(row.getNativeId());
+            AvailableMonitor monitor = available.get(row.getMonitorId());
             if (monitor == null) continue;
             var facts = new Monitor(
                     row.getProviderId(),

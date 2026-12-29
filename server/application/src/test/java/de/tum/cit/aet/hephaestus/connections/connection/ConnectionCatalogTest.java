@@ -132,7 +132,8 @@ class ConnectionCatalogTest extends BaseUnitTest {
                 null,
                 Map.of(ConnectionProblemType.CREDENTIAL_REFUSED, new ReportedProblem(Instant.EPOCH, 1, Set.of(), true)),
                 null,
-                4L);
+                4L,
+                null);
         var removed = new SummaryRow(
                 13,
                 IntegrationKind.GITHUB,
@@ -145,7 +146,8 @@ class ConnectionCatalogTest extends BaseUnitTest {
                 null,
                 Map.of(),
                 null,
-                2L);
+                2L,
+                null);
         when(connectionRepository.findSummaryRows(eq(1L), anyCollection())).thenReturn(List.of(removed, live));
 
         offer(IntegrationKind.GITHUB);
@@ -299,7 +301,8 @@ class ConnectionCatalogTest extends BaseUnitTest {
                 null,
                 Map.of(),
                 eraseAfter,
-                lifecycleGeneration);
+                lifecycleGeneration,
+                null);
     }
 
     @Test
@@ -317,7 +320,8 @@ class ConnectionCatalogTest extends BaseUnitTest {
                 null,
                 Map.of(),
                 null,
-                2L);
+                2L,
+                null);
         when(connectionRepository.findSummaryRows(eq(1L), anyCollection())).thenReturn(List.of(removed));
 
         run(IntegrationKind.GITLAB);
@@ -355,7 +359,8 @@ class ConnectionCatalogTest extends BaseUnitTest {
                 null,
                 Map.of(),
                 null,
-                2L);
+                2L,
+                null);
         // Older versions could store an installation identity in the credential column.
         var latest = new SummaryRow(
                 9,
@@ -369,7 +374,8 @@ class ConnectionCatalogTest extends BaseUnitTest {
                 Instant.EPOCH,
                 Map.of(),
                 null,
-                6L);
+                6L,
+                null);
         when(connectionRepository.findSummaryRows(eq(1L), anyCollection())).thenReturn(List.of(older, latest));
 
         offer(IntegrationKind.GITLAB);
@@ -569,7 +575,8 @@ class ConnectionCatalogTest extends BaseUnitTest {
                         .collect(Collectors.toMap(
                                 Function.identity(), type -> new ReportedProblem(Instant.EPOCH, 1, Set.of(), true))),
                 null,
-                3L);
+                3L,
+                null);
     }
 
     private static SummaryRow active(IntegrationKind kind, boolean appInstallation) {
@@ -585,7 +592,8 @@ class ConnectionCatalogTest extends BaseUnitTest {
                 null,
                 Map.of(),
                 null,
-                3L);
+                3L,
+                null);
     }
 
     /** This instance offers these integrations. */
@@ -641,7 +649,8 @@ class ConnectionCatalogTest extends BaseUnitTest {
                                 failed,
                                 Map.of(),
                                 null,
-                                4L),
+                                4L,
+                                null),
                         new SummaryRow(
                                 12,
                                 IntegrationKind.OUTLINE,
@@ -656,7 +665,8 @@ class ConnectionCatalogTest extends BaseUnitTest {
                                         ConnectionProblemType.CREDENTIAL_REFUSED,
                                         new ReportedProblem(Instant.EPOCH, 1, Set.of(), true)),
                                 null,
-                                5L)));
+                                5L,
+                                null)));
 
         assertThat(catalog.listForWorkspace(7L))
                 .containsExactly(
@@ -721,7 +731,8 @@ class ConnectionCatalogTest extends BaseUnitTest {
                         ConnectionProblemType.WEBHOOK_UNAVAILABLE,
                         new ReportedProblem(Instant.EPOCH, 1, Set.of(projects), true)),
                 null,
-                3L);
+                3L,
+                null);
     }
 
     private static ConnectionProblemDTO webhookMissingFor(List<String> projects) {

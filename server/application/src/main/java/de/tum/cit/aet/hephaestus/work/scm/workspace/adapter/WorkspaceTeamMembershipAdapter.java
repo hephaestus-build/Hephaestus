@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembershipRepository;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceOrganizationLookup;
@@ -25,7 +27,7 @@ public class WorkspaceTeamMembershipAdapter {
 
     private final WorkspaceOrganizationLookup organizations;
     private final SyncedWorkspaces workspaces;
-    private final ProviderMembers providerMembers;
+    private final ConnectionLocks locks;
     private final ProviderSyncLocks syncLocks;
     private final TeamMembershipRepository teamMembershipRepository;
     private final WorkspaceOrganizationMembershipAdapter organizationMembershipAdapter;
@@ -33,13 +35,13 @@ public class WorkspaceTeamMembershipAdapter {
     public WorkspaceTeamMembershipAdapter(
             SyncedWorkspaces workspaces,
             WorkspaceOrganizationLookup organizations,
-            ProviderMembers providerMembers,
+            ConnectionLocks locks,
             ProviderSyncLocks syncLocks,
             TeamMembershipRepository teamMembershipRepository,
             WorkspaceOrganizationMembershipAdapter organizationMembershipAdapter) {
         this.workspaces = workspaces;
         this.organizations = organizations;
-        this.providerMembers = providerMembers;
+        this.locks = locks;
         this.syncLocks = syncLocks;
         this.teamMembershipRepository = teamMembershipRepository;
         this.organizationMembershipAdapter = organizationMembershipAdapter;
@@ -94,7 +96,8 @@ public class WorkspaceTeamMembershipAdapter {
         // no other grant leaves now, without waiting for the next roster sync. An incomplete list can add
         // members and end an erased person's grant, but an omission alone ends no membership.
         if (event.complete() && organization != null && sync.get().hasSyncedMembers()) {
-            int members = organizationMembershipAdapter.reconcileWorkspaceMembers(sync.get(), organization.getId());
+            int members = organizationMembershipAdapter.reconcileWorkspaceMembers(
+                    sync.get(), event.grant(), organization.getId());
             log.info(
                     "Reconciled workspace memberships after team sync: workspaceId={},"
                             + " rootGroupFullPath={}, members={}",
@@ -115,7 +118,8 @@ public class WorkspaceTeamMembershipAdapter {
             }
 
             // The stored teams can still hold people whom GitLab lists no more, so nobody returns here.
-            int created = providerMembers.apply(sync.get(), new ProviderMembers.Incomplete(userIds, Set.of()));
+            int created =
+                    locks.applyRoster(sync.get(), event.grant(), new ProviderMembers.Incomplete(userIds, Set.of()));
             log.info(
                     "Reconciled workspace memberships from team graph: workspaceId={},"
                             + " rootGroupFullPath={}, considered={}, created={}",
@@ -144,5 +148,10 @@ public class WorkspaceTeamMembershipAdapter {
      * @param complete          whether every team's members were listed completely in this sync
      */
     public record TeamsSyncedEvent(
-            Long scopeId, Long organizationId, String rootGroupFullPath, Long providerId, boolean complete) {}
+            ConnectionFencingToken grant,
+            Long scopeId,
+            Long organizationId,
+            String rootGroupFullPath,
+            Long providerId,
+            boolean complete) {}
 }

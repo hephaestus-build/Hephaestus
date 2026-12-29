@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabCo
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitFileChange;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitObservation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
@@ -156,6 +157,7 @@ class GitLabPushEventHandlerIntegrationTest extends BaseIntegrationTest {
         connections.saveAndFlush(connection);
         var monitor = new RepositoryToMonitor();
         monitor.setWorkspaceId(workspace.getId());
+        monitor.setConnectionId(WorkspaceTestFixtures.sourceId(workspace.getId()));
         monitor.setNameWithOwner(repository.getNameWithOwner());
         monitor.setNativeId(repository.getNativeId());
         monitors.saveAndFlush(monitor);

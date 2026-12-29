@@ -110,12 +110,12 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
         workspace = createWorkspace("team-settings-" + System.nanoTime(), "Team settings", org, AccountType.ORG, owner);
         // The organization has another login than the workspace stored.
         String login = org + "-now";
-        workspace.setOrganizationId(organization(login).getId());
         workspace = workspaceRepository.save(workspace);
         team = createTeam("platform", login);
         repository = createRepository(org + "/service");
         label = createLabel("backend", repository);
         connectActivitySource(workspace, ensureGitHubProvider());
+        WorkspaceTestFixtures.linkOrganization(workspace, organization(login).getId());
         monitor(workspace, repository);
         ensureAdminMembership(workspace);
     }
@@ -316,8 +316,9 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
         createTeam("foreign", "another-org");
         User otherOwner = persistUser("team-list-other-owner");
         Workspace other = createWorkspace("team-list-other", "Other", "another-org", AccountType.ORG, otherOwner);
-        other.setOrganizationId(organization("another-org").getId());
         workspaceRepository.saveAndFlush(other);
+        WorkspaceTestFixtures.linkOrganization(
+                other, organization("another-org").getId());
         // A setting can remain after a team moves to another organization.
         var staleSetting = new WorkspaceTeamSettings(other.getId(), team);
         staleSetting.setHidden(true);
@@ -379,7 +380,9 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
                 .containsExactlyInAnyOrderElementsOf(all);
         // No reader is pinned on this thread, so no team is theirs.
         assertThat(teamSettingsService.getExcludedTeamIds(
-                        workspace.getId(), Objects.requireNonNull(workspace.getOrganizationId()), true))
+                        workspace.getId(),
+                        Objects.requireNonNull(WorkspaceTestFixtures.organizationOf(workspace)),
+                        true))
                 .containsExactlyInAnyOrder(
                         vault.getId(), vaultOpen.getId(), vaultDeeper.getId(), shut.getId(), shutInner.getId());
 
@@ -398,9 +401,9 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
         var provider = ensureGitLabProvider();
         Organization group = storeOrganization("course", Objects.requireNonNull(provider.getId()));
         workspace = createWorkspace("course", "Course", "course", AccountType.ORG, persistUser("course-owner"));
-        workspace.setOrganizationId(group.getId());
         workspaceRepository.saveAndFlush(workspace);
         connectActivitySource(workspace, provider);
+        WorkspaceTestFixtures.linkOrganization(workspace, group.getId());
         ensureAdminMembership(workspace);
         team.setOrganization(group);
         team.setProviderId(provider.getId());
@@ -763,6 +766,7 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
     private void monitor(Workspace owner, Repository monitored) {
         RepositoryToMonitor created = new RepositoryToMonitor();
         created.setWorkspaceId(owner.getId());
+        created.setConnectionId(WorkspaceTestFixtures.sourceId(owner.getId()));
         created.setNameWithOwner(monitored.getNameWithOwner());
         created.setNativeId(monitored.getNativeId());
         monitorRepository.save(created);

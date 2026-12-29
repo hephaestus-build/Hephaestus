@@ -20,7 +20,7 @@ public interface RepositoryMonitorSources {
     Optional<RepositoryToMonitor> find(long monitorId);
 
     /** The id of the workspace's one monitor of the repository with this provider-stable id. */
-    Optional<Long> monitorIdOf(long workspaceId, long nativeId);
+    Optional<Long> monitorIdOf(long workspaceId, long connectionId, long nativeId);
 
     /** Whether the monitor still exists, as the database holds it now. */
     boolean exists(long monitorId);

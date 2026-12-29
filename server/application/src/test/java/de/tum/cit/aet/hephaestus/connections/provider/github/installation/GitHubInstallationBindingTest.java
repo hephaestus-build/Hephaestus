@@ -145,8 +145,8 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
 
     @Test
     void shouldChangeNothingWhenTheReportNamesNoLogin() {
-        var unnamed =
-                new InstallationData(INSTALLATION, ACCOUNT, null, GitHubAccountType.ORGANIZATION, null, List.of());
+        var unnamed = new InstallationData(
+                INSTALLATION, ACCOUNT, null, GitHubAccountType.ORGANIZATION, null, List.of(), null);
 
         assertThat(binding.report(unnamed)).isEqualTo(new Reported(false, null));
 
@@ -179,7 +179,8 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
     void shouldHoldTheInstallationBeforeTheWorkspaceAndTheConnectionBeforeTheRepositories(
             GitHubAccountType accountType) {
         var repository = new FirstRepository(9001L, "acme/hello", "hello", false, Instant.EPOCH);
-        var installation = new InstallationData(INSTALLATION, ACCOUNT, "acme", accountType, null, List.of(repository));
+        var installation =
+                new InstallationData(INSTALLATION, ACCOUNT, "acme", accountType, null, List.of(repository), null);
 
         assertThat(binding.report(installation)).isEqualTo(new Reported(false, WORKSPACE));
 
@@ -208,6 +209,7 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
                                 ACCOUNT,
                                 "acme",
                                 organization ? InstalledAccount.Type.ORGANIZATION : InstalledAccount.Type.USER,
+                                null,
                                 null),
                         WORKSPACE,
                         true,
@@ -405,7 +407,7 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
     @Test
     void shouldRecordNothingWhenTheReportDoesNotSayWhoseAccountItIs() {
         var installation =
-                new InstallationData(INSTALLATION, null, "acme", GitHubAccountType.ORGANIZATION, null, List.of());
+                new InstallationData(INSTALLATION, null, "acme", GitHubAccountType.ORGANIZATION, null, List.of(), null);
 
         assertThat(binding.report(installation).workspaceId()).isNull();
 
@@ -505,7 +507,7 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
     void shouldLeaveNothingToThePurgeWhenTheReportDoesNotNameTheAccountById() {
         known("ACTIVE");
 
-        binding.report(new InstallationData(INSTALLATION, null, "acme", GitHubAccountType.USER, null, List.of()));
+        binding.report(new InstallationData(INSTALLATION, null, "acme", GitHubAccountType.USER, null, List.of(), null));
 
         verifyBound(verify(provisioning));
         verify(connector, never()).leaveLoginToPurge(anyLong());
@@ -584,7 +586,7 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
     }
 
     private static InstallationData installation(GitHubAccountType accountType) {
-        return new InstallationData(INSTALLATION, ACCOUNT, "acme", accountType, null, List.of());
+        return new InstallationData(INSTALLATION, ACCOUNT, "acme", accountType, null, List.of(), null);
     }
 
     /** The installation has the workspace already. */

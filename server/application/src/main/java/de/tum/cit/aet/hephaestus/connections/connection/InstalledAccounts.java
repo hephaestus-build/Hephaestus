@@ -110,6 +110,7 @@ public class InstalledAccounts {
         accountWorkspaces.renameAccount(connected, account.login());
         provisioning.withInstallation(
                 connected, installation.config(), account.login(), "install-bind-" + installation.id());
+        provisioning.recordInstallationRoot(connected, installation.config(), account, created);
         repositories.follow(
                 installation.id(), account, connected, created && ownerAccountId == null, installation.repositories());
         return new Result(Outcome.CONNECTED, connected);
@@ -122,6 +123,7 @@ public class InstalledAccounts {
     public <T> T connectByPerson(Installation installation, long workspaceId, Supplier<T> connection) {
         accountWorkspaces.renameAccount(workspaceId, installation.account().login());
         T stored = connection.get();
+        provisioning.recordInstallationRoot(workspaceId, installation.config(), installation.account(), false);
         repositories.follow(installation.id(), installation.account(), workspaceId, false, List.of());
         return stored;
     }

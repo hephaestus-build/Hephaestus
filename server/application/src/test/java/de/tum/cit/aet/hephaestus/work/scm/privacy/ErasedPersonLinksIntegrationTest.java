@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.StillMatchingErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
@@ -170,10 +171,10 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
         workspace.setWorkspaceSlug("erasure-refresh");
         workspace.setDisplayName("Erasure refresh");
         workspace.resume();
-        workspace.setOrganizationId(organization.getId());
         workspace.setAccountLogin("erasure-org");
         workspace.setAccountType(AccountType.ORG);
         workspace = workspaces.save(workspace);
+        WorkspaceTestFixtures.linkOrganization(workspace, organization.getId());
     }
 
     @Test

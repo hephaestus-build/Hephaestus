@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -175,10 +176,10 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
         testWorkspace.setDisplayName("Hephaestus Test");
         testWorkspace.resume();
         testWorkspace.setPublicActivityEnabled(true);
-        testWorkspace.setOrganizationId(testOrganization.getId());
         testWorkspace.setAccountLogin(FIXTURE_ORG_LOGIN);
         testWorkspace.setAccountType(AccountType.ORG);
         testWorkspace = workspaceRepository.save(testWorkspace);
+        WorkspaceTestFixtures.linkOrganization(testWorkspace, testOrganization.getId());
     }
 
     private ProcessingContext createContext() {
@@ -454,7 +455,8 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
                     null, // subIssuesTotal
                     null, // subIssuesCompleted
                     null, // subIssuesPercentCompleted
-                    /* sameItemOnly= */ false);
+                    /* sameItemOnly= */ false,
+                    null);
 
             // Verify entity exists as an Issue but NOT as a PullRequest
             assertThat(issueRepository.findByRepositoryIdAndNumber(testRepository.getId(), number))
@@ -608,7 +610,8 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
                     null,
                     null,
                     null,
-                    /* sameItemOnly= */ false);
+                    /* sameItemOnly= */ false,
+                    null);
             Long issueRowId = Objects.requireNonNull(issueRepository
                     .findByRepositoryIdAndNumber(testRepository.getId(), 31)
                     .orElseThrow()

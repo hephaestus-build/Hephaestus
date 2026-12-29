@@ -86,6 +86,7 @@ class GitHubConnectionSyncStateProviderTest extends BaseUnitTest {
     void setUp() {
         workspace = new Workspace();
         workspace.setId(WORKSPACE_ID);
+        workspace.setMembershipConnectionId(CONNECTION_ID);
         ref = new WorkspaceConnectionRef(
                 IntegrationKind.GITHUB, WORKSPACE_ID, String.valueOf(INSTALLATION_ID), CONNECTION_ID);
     }
@@ -311,7 +312,8 @@ class GitHubConnectionSyncStateProviderTest extends BaseUnitTest {
             Repository repository = new Repository();
             repository.setId(900L);
             repository.setNameWithOwner("acme/repo-a");
-            when(repositoryRepository.findAllByWorkspaceMonitors(WORKSPACE_ID)).thenReturn(List.of(repository));
+            when(repositoryRepository.findMonitoredOnConnection(WORKSPACE_ID, CONNECTION_ID))
+                    .thenReturn(List.of(repository));
 
             // Headline itemCount is issues + pull requests: 30 + 12 = 42.
             when(countReader.countsByRepositoryId(anyCollection()))
@@ -337,7 +339,8 @@ class GitHubConnectionSyncStateProviderTest extends BaseUnitTest {
             RepositoryToMonitor rtm = WorkspaceTestFixtures.repositoryMonitor(workspace, "acme/repo-b", 101L);
             rtm.setId(501L);
             when(monitors.monitors(WORKSPACE_ID)).thenReturn(List.of(rtm));
-            when(repositoryRepository.findAllByWorkspaceMonitors(WORKSPACE_ID)).thenReturn(List.of());
+            when(repositoryRepository.findMonitoredOnConnection(WORKSPACE_ID, CONNECTION_ID))
+                    .thenReturn(List.of());
 
             List<SyncResourceState> resources =
                     provider(schedulerProperties(false)).resources(ref, CONNECTION_ID);
@@ -359,7 +362,8 @@ class GitHubConnectionSyncStateProviderTest extends BaseUnitTest {
             Repository repository = new Repository();
             repository.setId(900L);
             repository.setNameWithOwner("acme/repo-a");
-            when(repositoryRepository.findAllByWorkspaceMonitors(WORKSPACE_ID)).thenReturn(List.of(repository));
+            when(repositoryRepository.findMonitoredOnConnection(WORKSPACE_ID, CONNECTION_ID))
+                    .thenReturn(List.of(repository));
             when(countReader.countsByRepositoryId(anyCollection()))
                     .thenReturn(Map.of(900L, new ScmResourceCounts(30, 12, 13, 14, 15, 16)));
 
@@ -394,7 +398,8 @@ class GitHubConnectionSyncStateProviderTest extends BaseUnitTest {
             Repository repository = new Repository();
             repository.setId(900L);
             repository.setNameWithOwner("acme/repo-a");
-            when(repositoryRepository.findAllByWorkspaceMonitors(WORKSPACE_ID)).thenReturn(List.of(repository));
+            when(repositoryRepository.findMonitoredOnConnection(WORKSPACE_ID, CONNECTION_ID))
+                    .thenReturn(List.of(repository));
             when(countReader.countsByRepositoryId(anyCollection()))
                     .thenReturn(Map.of(900L, new ScmResourceCounts(30, 12, 0, 0, 0, 0)));
 
@@ -425,7 +430,8 @@ class GitHubConnectionSyncStateProviderTest extends BaseUnitTest {
             RepositoryToMonitor rtm = WorkspaceTestFixtures.repositoryMonitor(workspace, "acme/repo-b", 101L);
             rtm.setId(501L);
             when(monitors.monitors(WORKSPACE_ID)).thenReturn(List.of(rtm));
-            when(repositoryRepository.findAllByWorkspaceMonitors(WORKSPACE_ID)).thenReturn(List.of());
+            when(repositoryRepository.findMonitoredOnConnection(WORKSPACE_ID, CONNECTION_ID))
+                    .thenReturn(List.of());
 
             List<SyncResourceState> resources =
                     provider(schedulerProperties(false)).resources(ref, CONNECTION_ID);
@@ -447,7 +453,8 @@ class GitHubConnectionSyncStateProviderTest extends BaseUnitTest {
             rtm.setPullRequestBackfillHighWaterMark(0);
             rtm.setPullRequestBackfillCheckpoint(0);
             when(monitors.monitors(WORKSPACE_ID)).thenReturn(List.of(rtm));
-            when(repositoryRepository.findAllByWorkspaceMonitors(WORKSPACE_ID)).thenReturn(List.of());
+            when(repositoryRepository.findMonitoredOnConnection(WORKSPACE_ID, CONNECTION_ID))
+                    .thenReturn(List.of());
 
             List<SyncResourceState> resources =
                     provider(schedulerProperties(false)).resources(ref, CONNECTION_ID);

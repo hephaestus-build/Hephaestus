@@ -33,7 +33,7 @@ public class WorkspaceRepositoryMonitorsAdapter
 
     @Override
     public Set<Long> monitoredNativeIds(long workspaceId) {
-        return monitors(workspaceId).stream()
+        return monitors.findActiveMonitors(workspaceId).stream()
                 .map(RepositoryToMonitor::getNativeId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
@@ -41,7 +41,7 @@ public class WorkspaceRepositoryMonitorsAdapter
 
     @Override
     public List<String> monitoredNames(long workspaceId, Set<Long> nativeIds) {
-        return monitors(workspaceId).stream()
+        return monitors.findActiveMonitors(workspaceId).stream()
                 .filter(monitor -> nativeIds.contains(monitor.getNativeId()))
                 .map(RepositoryToMonitor::getNameWithOwner)
                 .sorted()
@@ -49,8 +49,8 @@ public class WorkspaceRepositoryMonitorsAdapter
     }
 
     @Override
-    public List<RepositoryToMonitor> monitorsOf(long workspaceId, long nativeId) {
-        return monitors.findByWorkspaceIdAndNativeId(workspaceId, nativeId);
+    public List<RepositoryToMonitor> monitorsOf(long workspaceId, long connectionId, long nativeId) {
+        return monitors.findByWorkspaceIdAndConnectionIdAndNativeId(workspaceId, connectionId, nativeId);
     }
 
     @Override
@@ -59,28 +59,32 @@ public class WorkspaceRepositoryMonitorsAdapter
     }
 
     @Override
-    public boolean monitorsPath(long workspaceId, String nameWithOwner) {
-        return monitors.existsByWorkspaceIdAndNameWithOwner(workspaceId, nameWithOwner);
+    public boolean monitorsPath(long workspaceId, long connectionId, String nameWithOwner) {
+        return monitors.existsByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                workspaceId, connectionId, nameWithOwner);
     }
 
     @Override
-    public boolean monitorsPathElsewhere(long workspaceId, String nameWithOwner, long exceptMonitorId) {
-        return monitors.existsByWorkspaceIdAndNameWithOwnerAndIdNot(workspaceId, nameWithOwner, exceptMonitorId);
+    public boolean monitorsPathElsewhere(
+            long workspaceId, long connectionId, String nameWithOwner, long exceptMonitorId) {
+        return monitors.existsByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCaseAndIdNot(
+                workspaceId, connectionId, nameWithOwner, exceptMonitorId);
     }
 
     @Override
-    public Optional<RepositoryToMonitor> monitorOf(long workspaceId, long nativeId) {
-        return monitors.findOneByWorkspaceIdAndNativeId(workspaceId, nativeId);
+    public Optional<RepositoryToMonitor> monitorOf(long workspaceId, long connectionId, long nativeId) {
+        return monitors.findOneByWorkspaceIdAndConnectionIdAndNativeId(workspaceId, connectionId, nativeId);
     }
 
     @Override
-    public Optional<Long> monitorIdOf(long workspaceId, long nativeId) {
-        return monitorOf(workspaceId, nativeId).map(RepositoryToMonitor::getId);
+    public Optional<Long> monitorIdOf(long workspaceId, long connectionId, long nativeId) {
+        return monitorOf(workspaceId, connectionId, nativeId).map(RepositoryToMonitor::getId);
     }
 
     @Override
-    public Optional<RepositoryToMonitor> monitorAt(long workspaceId, String nameWithOwner) {
-        return monitors.findByWorkspaceIdAndNameWithOwner(workspaceId, nameWithOwner);
+    public Optional<RepositoryToMonitor> monitorAt(long workspaceId, long connectionId, String nameWithOwner) {
+        return monitors.findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                workspaceId, connectionId, nameWithOwner);
     }
 
     @Override
@@ -120,12 +124,13 @@ public class WorkspaceRepositoryMonitorsAdapter
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public RepositoryToMonitor add(long workspaceId, String nameWithOwner, long nativeId) {
+    public RepositoryToMonitor add(long workspaceId, long connectionId, String nameWithOwner, long nativeId) {
         var monitor = new RepositoryToMonitor();
         monitor.setNameWithOwner(nameWithOwner);
         monitor.setNativeId(nativeId);
         if (workspaces.find(workspaceId).isEmpty()) throw new EntityNotFoundException("Workspace", workspaceId);
         monitor.setWorkspaceId(workspaceId);
+        monitor.setConnectionId(connectionId);
         return monitors.saveAndFlush(monitor);
     }
 

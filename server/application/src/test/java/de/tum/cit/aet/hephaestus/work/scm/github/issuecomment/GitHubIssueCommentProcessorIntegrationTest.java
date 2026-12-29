@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.activity.ActivityEventType;
 import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityQueryRepository;
 import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityScope;
@@ -187,10 +188,10 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
         testWorkspace.setDisplayName("Test Workspace");
         testWorkspace.resume();
         testWorkspace.setPublicActivityEnabled(true);
-        testWorkspace.setOrganizationId(org.getId());
         testWorkspace.setAccountLogin(TEST_ORG_LOGIN);
         testWorkspace.setAccountType(AccountType.ORG);
         testWorkspace = workspaceRepository.save(testWorkspace);
+        WorkspaceTestFixtures.linkOrganization(testWorkspace, org.getId());
 
         // Create issue
         testIssue = new Issue();
@@ -653,6 +654,8 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
                     .findByRepositoryIdAndNumber(testRepository.getId(), 100)
                     .orElseThrow();
             assertThat(createdIssue.getNativeId()).isEqualTo(NEW_ISSUE_ID);
+            assertThat(createdIssue.getNativeState()).isEqualTo(issueDto.state());
+            assertThat(createdIssue.getNativeStateObservedAt()).isNotNull();
             assertThat(createdIssue.getNumber()).isEqualTo(100);
             assertThat(createdIssue.getTitle()).isEqualTo("New Issue from Comment Webhook");
             assertThat(createdIssue.isPullRequest()).isFalse();

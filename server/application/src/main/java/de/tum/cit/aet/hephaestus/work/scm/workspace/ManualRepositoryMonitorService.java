@@ -52,7 +52,7 @@ public class ManualRepositoryMonitorService {
         if (!GITHUB_SERVER_URL.equals(source.serverUrl())) {
             throw new RepositoryOriginNotSupportedException(slug);
         }
-        if (monitors.monitorsPath(workspaceId, nameWithOwner)) {
+        if (monitors.monitorsPath(workspaceId, source.connectionId(), nameWithOwner)) {
             throw new RepositoryAlreadyMonitoredException(nameWithOwner);
         }
         RepositoryIdentity reported = grants.confirmWithOwnCredential(IntegrationKind.GITHUB, workspace, nameWithOwner);
@@ -68,18 +68,19 @@ public class ManualRepositoryMonitorService {
                 throw new RepositoryExcludedFromWorkspacesException(nameWithOwner);
             }
             // A new token or a reconnect keeps the row; only its version shows that GitHub answered an earlier one.
-            if (current.version() != source.version()) {
+            if (!current.fencingToken().equals(source.fencingToken()) || current.version() != source.version()) {
                 throw new RepositorySelectionChangedException();
             }
-            if (monitors.monitorsPath(workspaceId, nameWithOwner)) {
+            if (monitors.monitorsPath(workspaceId, source.connectionId(), nameWithOwner)) {
                 throw new RepositoryAlreadyMonitoredException(nameWithOwner);
             }
-            if (monitors.monitorOf(workspaceId, reported.nativeId()).isPresent()) {
+            if (monitors.monitorOf(workspaceId, source.connectionId(), reported.nativeId())
+                    .isPresent()) {
                 throw new RepositoryAlreadyMonitoredException(nameWithOwner);
             }
             // The ID that GitHub named, because the mirror at this path can be missing or be another repository. The
             // sync that follows creates the mirror.
-            return grants.grant(workspaceId, nameWithOwner, reported.nativeId());
+            return grants.grant(workspaceId, source.connectionId(), nameWithOwner, reported.nativeId());
         });
         return Objects.requireNonNull(monitor);
     }

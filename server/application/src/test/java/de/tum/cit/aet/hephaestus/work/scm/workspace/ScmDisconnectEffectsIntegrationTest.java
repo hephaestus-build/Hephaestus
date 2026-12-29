@@ -331,8 +331,8 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
         organization.setUpdatedAt(Instant.now());
         organization = organizations.save(organization);
         Workspace managed = workspaces.findById(workspace.getId()).orElseThrow();
-        managed.setOrganizationId(organization.getId());
         workspaces.save(managed);
+        WorkspaceTestFixtures.linkOrganization(managed, organization.getId());
         insert(
                 "organization_membership",
                 Map.of("organization_id", organization.getId(), "user_id", contributor, "role", "MEMBER"));

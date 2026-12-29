@@ -2259,7 +2259,8 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         repository.setVisibility(Repository.Visibility.PRIVATE);
         repository.setPrivate(true);
         repositories.saveAndFlush(repository);
-        var monitor = monitors.findOneByWorkspaceIdAndNativeId(ws, repository.getNativeId())
+        var monitor = monitors.findOneByWorkspaceIdAndConnectionIdAndNativeId(
+                        ws, WorkspaceTestFixtures.sourceId(ws), repository.getNativeId())
                 .orElseThrow();
         long provider = Objects.requireNonNull(repository.getProviderId());
         targets.recordRepositoryReaders(

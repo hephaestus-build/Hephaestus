@@ -115,7 +115,7 @@ class WorkspaceTokensTest extends BaseUnitTest {
                         "renamed-group",
                         AccountType.ORG,
                         new WorkspaceTokens.Choice(RepositorySelection.ALL, List.of()),
-                        id -> {}));
+                        id -> 1L));
     }
 
     @Test

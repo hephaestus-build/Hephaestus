@@ -351,6 +351,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         monitor.setNativeId(1L);
         monitor.setNameWithOwner(workspace.getAccountLogin() + "/restore-erase");
         monitor.setWorkspaceId(workspace.getId());
+        monitor.setConnectionId(WorkspaceTestFixtures.sourceId(workspace.getId()));
         monitors.save(monitor);
     }
 
@@ -1727,7 +1728,10 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(gitLabStops(gitLabWorkspace).receipt(gitLab.getNativeId()))
                 .as("the removal spent the receipt")
                 .isEmpty();
-        assertThat(monitors.findByWorkspaceIdAndNativeId(gitLabWorkspace.getId(), gitLab.getNativeId()))
+        assertThat(monitors.findByWorkspaceIdAndConnectionIdAndNativeId(
+                        gitLabWorkspace.getId(),
+                        WorkspaceTestFixtures.sourceId(gitLabWorkspace.getId()),
+                        gitLab.getNativeId()))
                 .isEmpty();
         assertThat(repositories.findById(gitLab.getId())).isEmpty();
         // The same manifest is safe after a restart.
@@ -1782,12 +1786,12 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 .isEqualTo(0);
         assertThat(stops.find(workspaceId)).as("the workspace is disconnected").isEmpty();
         var stopped = beans.getBean(StoppedRepositories.class);
-        assertThat(stopped.stopped(workspaceId, IdentityProviderType.GITLAB, GITLAB_URL))
+        assertThat(stopped.stopped(workspaceId, connectionId, IdentityProviderType.GITLAB, GITLAB_URL))
                 .as("the project stays stopped on its server, so a later connection does not follow it")
                 .containsExactly(new Stop(nativeId, null));
         // The same manifest is safe after a restart.
         recover(manifest);
-        assertThat(stopped.stopped(workspaceId, IdentityProviderType.GITLAB, GITLAB_URL))
+        assertThat(stopped.stopped(workspaceId, connectionId, IdentityProviderType.GITLAB, GITLAB_URL))
                 .containsExactly(new Stop(nativeId, null));
     }
 

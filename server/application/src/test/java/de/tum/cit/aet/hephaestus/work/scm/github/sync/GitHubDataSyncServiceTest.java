@@ -324,19 +324,20 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
 
         service.syncAllRepositories(SCOPE_ID, mock(SyncExecutionHandle.class));
 
-        verify(tokenAccounts).recordAccount(SCOPE_ID, 4242L);
+        verify(tokenAccounts).recordAccount(SCOPE_ID, 4242L, "acme");
     }
 
     @Test
     void shouldKeepTheListedMembersWhenTheAccountCannotBeRecorded() {
         organizationSyncReadsAccount(4242L);
         var failure = new TransientDataAccessResourceException("The connection changed");
-        doThrow(failure).when(tokenAccounts).recordAccount(SCOPE_ID, 4242L);
+        doThrow(failure).when(tokenAccounts).recordAccount(SCOPE_ID, 4242L, "acme");
 
         service.syncAllRepositories(SCOPE_ID, mock(SyncExecutionHandle.class));
 
         verify(organizationMembershipListener)
-                .onOrganizationMembershipsSynced(new OrganizationSyncedEvent(3L, "acme", true, Set.of(9L)));
+                .onOrganizationMembershipsSynced(
+                        new OrganizationSyncedEvent(GRANT.connection(), 3L, "acme", true, Set.of(9L)));
     }
 
     private void organizationSyncReadsAccount(long accountId) {
@@ -348,6 +349,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         var organization = new Organization();
         organization.setId(3L);
         organization.setNativeId(accountId);
+        organization.setLogin("acme");
         when(organizationSyncService.syncOrganization(SCOPE_ID, "acme"))
                 .thenReturn(new SyncedOrganization(organization, true, Set.of(9L), GRANT));
     }

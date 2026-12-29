@@ -1,7 +1,10 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.workspaces.ProviderMembers;
+import de.tum.cit.aet.hephaestus.workspaces.ProviderSync;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
 
 /**
@@ -14,6 +17,16 @@ import org.springframework.modulith.NamedInterface;
  */
 @NamedInterface(name = "connection", propagate = false)
 public interface ConnectionLocks {
+    /** Accepts a rename only for the held installation and its original account. */
+    boolean renameInstallation(
+            long workspaceId, ConnectionFencingToken grant, long accountId, @Nullable String before, String path);
+
+    /** Stores the path reported for the group of the held grant. Returns its immutable provider ID. */
+    Optional<Long> recordGroupPath(long workspaceId, ConnectionFencingToken grant, String path);
+
+    /** Applies a roster under the exact grant that read it. The caller already holds the workspace and accounts. */
+    int applyRoster(ProviderSync sync, ConnectionFencingToken grant, ProviderMembers.Update update);
+
     /**
      * May I change this connection? The caller has the row alone. Empty when the grant ended, also when the workspace is
      * connected again, or when it is of another workspace.

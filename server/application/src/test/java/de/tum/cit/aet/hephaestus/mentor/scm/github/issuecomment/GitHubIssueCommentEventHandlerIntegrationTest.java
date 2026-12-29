@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmReviewFixtures;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
@@ -133,10 +134,10 @@ class GitHubIssueCommentEventHandlerIntegrationTest extends BaseIntegrationTest 
         workspace.setDisplayName("Hephaestus Test");
         workspace.resume();
         workspace.setPublicActivityEnabled(true);
-        workspace.setOrganizationId(org.getId());
         workspace.setAccountLogin("HephaestusTest");
         workspace.setAccountType(AccountType.ORG);
         workspaceId = workspaceRepository.save(workspace).getId();
+        WorkspaceTestFixtures.linkOrganization(workspace, org.getId());
     }
 
     private void createTestIssue(Long issueId, int number) {

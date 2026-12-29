@@ -12,20 +12,20 @@ public interface WorkspaceRepositoryMonitors {
     List<RepositoryToMonitor> monitors(long workspaceId);
 
     /** The workspace's monitors of the repository with this provider-stable id. */
-    List<RepositoryToMonitor> monitorsOf(long workspaceId, long nativeId);
+    List<RepositoryToMonitor> monitorsOf(long workspaceId, long connectionId, long nativeId);
 
     /** The workspace's monitors of a mirrored repository. */
     List<RepositoryToMonitor> monitorsOfRepository(long workspaceId, long repositoryId);
 
-    boolean monitorsPath(long workspaceId, String nameWithOwner);
+    boolean monitorsPath(long workspaceId, long connectionId, String nameWithOwner);
 
     /** Whether a monitor other than {@code exceptMonitorId} holds the path. */
-    boolean monitorsPathElsewhere(long workspaceId, String nameWithOwner, long exceptMonitorId);
+    boolean monitorsPathElsewhere(long workspaceId, long connectionId, String nameWithOwner, long exceptMonitorId);
 
     /** The workspace's one monitor of the repository with this provider-stable id. */
-    Optional<RepositoryToMonitor> monitorOf(long workspaceId, long nativeId);
+    Optional<RepositoryToMonitor> monitorOf(long workspaceId, long connectionId, long nativeId);
 
-    Optional<RepositoryToMonitor> monitorAt(long workspaceId, String nameWithOwner);
+    Optional<RepositoryToMonitor> monitorAt(long workspaceId, long connectionId, String nameWithOwner);
 
     /** The mirrored repositories that the workspace's monitors read. */
     List<Long> workspaceSourceRepositoryIds(long workspaceId);

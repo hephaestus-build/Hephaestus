@@ -29,6 +29,7 @@ public class IssueWriter {
             String title,
             @Nullable String body,
             Issue.State state,
+            @Nullable String nativeState,
             @Nullable String stateReason,
             @Nullable String htmlUrl,
             @Nullable Boolean locked,
@@ -80,7 +81,8 @@ public class IssueWriter {
                 null,
                 null,
                 null,
-                sameItemOnly);
+                sameItemOnly,
+                issue.nativeState());
 
         // The native write clears the persistence context. Relationship updates need a managed issue.
         return new Result(issues.findByRepositoryIdAndNumber(issue.repositoryId(), issue.number()), written != 0);

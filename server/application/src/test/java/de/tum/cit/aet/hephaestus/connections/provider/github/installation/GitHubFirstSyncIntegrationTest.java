@@ -492,7 +492,8 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
                                 "Organization",
                                 List.of(),
                                 List.of(),
-                                new GitHubAccountDTO(accountId, login, "Organization", "https://example.com/acme.png")),
+                                new GitHubAccountDTO(accountId, login, "Organization", "https://example.com/acme.png"),
+                                null),
                         List.of()));
     }
 
@@ -509,14 +510,18 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private void gitHubHasTheInstallation() {
         doReturn(new AppInstallation(
-                        installationId, "Organization", new AppInstallation.Account(accountId, login, null), null))
+                        installationId,
+                        "Organization",
+                        new AppInstallation.Account(accountId, login, null),
+                        null,
+                        null))
                 .when(appTokens)
                 .installation(installationId);
     }
 
     private void connectedByAPerson(Workspace workspace) {
-        var installation =
-                new InstallationData(installationId, accountId, login, GitHubAccountType.ORGANIZATION, null, List.of());
+        var installation = new InstallationData(
+                installationId, accountId, login, GitHubAccountType.ORGANIZATION, null, List.of(), null);
         callbacks.completeFirstConnection(
                 new ConnectAttempt(workspace.getId(), IntegrationKind.GITHUB, Instant.now(), ownerOf(workspace)),
                 new VerifiedInstallation(installation).completed(appTokens.appId()));

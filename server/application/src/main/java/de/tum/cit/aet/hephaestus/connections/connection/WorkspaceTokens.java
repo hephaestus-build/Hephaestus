@@ -132,27 +132,27 @@ class WorkspaceTokens {
             @Nullable Choice selection,
             Attachment connection) {
         /** Connects the new workspace, in the transaction that creates it. It asks the tool nothing. */
-        public void attach(long workspaceId) {
-            connection.attach(workspaceId);
+        public long attach(long workspaceId) {
+            return connection.attach(workspaceId);
         }
     }
 
     @FunctionalInterface
     interface Attachment {
-        void attach(long workspaceId);
+        long attach(long workspaceId);
     }
 
     /** The token with the account that the tool confirmed for it, so nothing else can be connected with it. */
     private record ConfirmedToken(ConnectionProvisioning connect, ConnectionConfig config, String account, String token)
             implements Attachment {
         @Override
-        public void attach(long workspaceId) {
+        public long attach(long workspaceId) {
             // On its own, the connection would stay when the workspace is rolled back.
             if (!TransactionSynchronizationManager.isActualTransactionActive()) {
                 throw new IllegalStateException(
                         "A first source connects in the transaction that creates the workspace");
             }
-            connect.withToken(workspaceId, config, account, token, "create-workspace-" + workspaceId);
+            return connect.withToken(workspaceId, config, account, token, "create-workspace-" + workspaceId);
         }
 
         @Override

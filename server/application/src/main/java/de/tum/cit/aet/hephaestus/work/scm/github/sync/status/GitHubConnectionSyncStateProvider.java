@@ -103,6 +103,7 @@ public class GitHubConnectionSyncStateProvider implements ConnectionSyncStatePro
                 ScmBackfillRollup.summarize(
                         syncSchedulerProperties.backfill().enabled(),
                         monitors.monitors(workspaceId).stream()
+                                .filter(m -> m.getConnectionId() == connectionId)
                                 .map(GitHubConnectionSyncStateProvider::toBackfillProgress)
                                 .toList()),
                 vendorHealthDegraded);
@@ -111,15 +112,18 @@ public class GitHubConnectionSyncStateProvider implements ConnectionSyncStatePro
     @Override
     public List<SyncResourceState> resources(WorkspaceConnectionRef ref, long connectionId) {
         long workspaceId = ref.workspaceId();
-        List<RepositoryToMonitor> monitored = monitors.monitors(workspaceId);
+        List<RepositoryToMonitor> monitored = monitors.monitors(workspaceId).stream()
+                .filter(m -> m.getConnectionId() == connectionId)
+                .toList();
         if (monitored.isEmpty()) {
             return List.of();
         }
 
         // Batch-resolve nameWithOwner -> local Repository id in one query, then one fixed set of
         // grouped per-entity-class count queries — avoids an N+1 per monitored repository.
-        Map<String, Long> repositoryIdByName = repositoryRepository.findAllByWorkspaceMonitors(workspaceId).stream()
-                .collect(Collectors.toMap(Repository::getNameWithOwner, Repository::getId, (a, b) -> a));
+        Map<String, Long> repositoryIdByName =
+                repositoryRepository.findMonitoredOnConnection(workspaceId, connectionId).stream()
+                        .collect(Collectors.toMap(Repository::getNameWithOwner, Repository::getId, (a, b) -> a));
 
         Map<Long, ScmResourceCounts> countsByRepositoryId =
                 countReader.countsByRepositoryId(repositoryIdByName.values());

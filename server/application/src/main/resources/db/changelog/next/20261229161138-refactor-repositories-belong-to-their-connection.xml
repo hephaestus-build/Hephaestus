@@ -1,0 +1,420 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798560698824-1" author="hephaestus">
+        <preConditions onFail="HALT" onError="HALT">
+            <indexExists indexName="uq_connection_one_active_github_or_gitlab_per_workspace"/>
+            <viewExists viewName="repository_proof"/>
+            <columnExists tableName="repository_to_monitor" columnName="proof_connection_id"/>
+            <tableExists tableName="workspace_sync_state"/>
+            <tableExists tableName="stopped_repository"/>
+            <sqlCheck expectedResult="0">SELECT count(*) FROM (SELECT workspace_id FROM public.connection WHERE state='ACTIVE' AND kind IN ('GITHUB','GITLAB') GROUP BY workspace_id HAVING count(*) &gt; 1) extra</sqlCheck>
+        </preConditions>
+        <comment>Stop every role before this change. A monitor keeps its connection after access ends. Only a current proof of the same repository and source keeps its readers. To go back, restore the backup.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+SET LOCAL row_security = off;
+LOCK TABLE public.github_installation, public.workspace, public.connection, public.workspace_sync_state,
+    public.stopped_repository, public.repository_to_monitor, public.resource_reader, public.review_scope_repository,
+    public.item, public.item_event, public.activity_event IN SHARE ROW EXCLUSIVE MODE;
+
+-- Include ended connections. A missing provider registration prevents proof, not ownership.
+CREATE TABLE public.source_candidates AS
+SELECT c.workspace_id, c.id, c.kind, c.server_url, c.state, p.id AS provider_id,
+       count(*) OVER (PARTITION BY c.workspace_id) AS sources
+FROM public.connection c LEFT JOIN public.identity_provider p ON p.type=c.kind AND p.server_url=c.server_url
+WHERE c.kind IN ('GITHUB','GITLAB');
+ALTER TABLE public.source_candidates ADD PRIMARY KEY (workspace_id,id);
+
+-- A stored proof identifies the original connection even when that proof expired. Without one,
+-- only a live repository item in the same workspace can contradict a candidate server.
+CREATE TABLE public.monitor_instances AS
+SELECT m.workspace_id, m.id, c.kind, c.server_url, p.id AS provider_id
+FROM public.repository_to_monitor m JOIN public.connection c
+    ON c.workspace_id=m.workspace_id AND c.id=m.proof_connection_id
+LEFT JOIN public.identity_provider p ON (p.type,p.server_url)=(c.kind,c.server_url)
+UNION
+SELECT m.workspace_id, m.id, p.type, p.server_url, r.provider_id
+FROM public.repository_to_monitor m
+JOIN public.repository r ON r.native_id=m.native_id
+JOIN public.identity_provider p ON p.id=r.provider_id
+JOIN public.item i ON i.workspace_id=m.workspace_id AND i.source_id=r.id AND i.kind='scm.repository'
+WHERE m.proof_connection_id IS NULL AND i.removed_at IS NULL;
+CREATE INDEX ON public.monitor_instances(workspace_id,id);
+
+CREATE TABLE public.monitor_owners AS
+SELECT m.workspace_id, m.id, m.native_id, s.id AS connection_id, s.provider_id
+FROM public.repository_to_monitor m JOIN public.source_candidates s USING (workspace_id)
+WHERE (s.sources=1 OR s.id=m.proof_connection_id OR (m.proof_connection_id IS NULL AND s.state='ACTIVE'))
+  AND NOT EXISTS (SELECT FROM public.monitor_instances e WHERE e.workspace_id=m.workspace_id AND e.id=m.id
+                  AND (e.kind,e.server_url) IS DISTINCT FROM (s.kind,s.server_url));
+ALTER TABLE public.monitor_owners ADD PRIMARY KEY (workspace_id,id);
+
+-- The old path key allowed case variants. Drop both claims if one normalized path names different IDs.
+DELETE FROM public.monitor_owners a USING (
+    SELECT b.workspace_id, b.connection_id, lower(m.name_with_owner) AS path
+    FROM public.monitor_owners b JOIN public.repository_to_monitor m USING (workspace_id,id)
+    GROUP BY 1,2,3 HAVING count(*)>1
+) conflict, public.repository_to_monitor m
+WHERE (a.workspace_id,a.id)=(m.workspace_id,m.id)
+  AND (a.workspace_id,a.connection_id,lower(m.name_with_owner))=(conflict.workspace_id,conflict.connection_id,conflict.path);
+
+CREATE TABLE public.unbound_monitors AS
+SELECT m.workspace_id,m.id,m.native_id,
+       CASE WHEN count(DISTINCT e.provider_id)=1 THEN min(e.provider_id) END AS provider_id
+FROM public.repository_to_monitor m LEFT JOIN public.monitor_instances e USING (workspace_id,id)
+WHERE NOT EXISTS (SELECT FROM public.monitor_owners a WHERE (a.workspace_id,a.id)=(m.workspace_id,m.id))
+GROUP BY m.workspace_id,m.id,m.native_id;
+
+-- An installation number is not an account number. An adopted installation can have no login.
+ALTER TABLE public.connection ADD COLUMN root_native_id bigint, ADD COLUMN root_type varchar(10), ADD COLUMN root_path text, ADD COLUMN root_management_url text;
+ALTER TABLE public.workspace ADD COLUMN membership_connection_id bigint;
+CREATE TABLE public.verified_roots AS
+SELECT s.workspace_id,s.id,s.provider_id,w.account_login AS path,w.account_type AS root_type,
+       coalesce(o.native_id,u.native_id) AS native_id,o.id AS organization_id
+FROM public.source_candidates s
+JOIN public.workspace w ON w.id=s.workspace_id
+JOIN public.connection c ON (c.workspace_id,c.id)=(s.workspace_id,s.id)
+LEFT JOIN public.organization o ON o.id=w.organization_id AND o.provider_id=s.provider_id
+    AND lower(o.login)=lower(w.account_login) AND w.account_type='ORG'
+LEFT JOIN public.github_installation g ON g.workspace_id=s.workspace_id AND g.installation_id=c.github_installation_id
+    AND g.status='ADOPTED'
+LEFT JOIN public."user" u ON u.provider_id=s.provider_id AND u.native_id=g.account_id
+    AND lower(u.login)=lower(w.account_login) AND w.account_type='USER' AND w.organization_id IS NULL
+WHERE length(w.account_login)>0 AND w.status<>'PURGED' AND (
+    (s.kind='GITLAB' AND o.native_id=c.gitlab_group_id)
+    OR (s.kind='GITHUB' AND ((o.id IS NOT NULL AND (c.github_installation_id IS NULL
+            OR (g.account_type='ORGANIZATION' AND g.account_id=o.native_id)))
+        OR (g.account_type='USER' AND u.id IS NOT NULL))));
+UPDATE public.connection c SET root_native_id=r.native_id,root_path=r.path,root_type=r.root_type
+FROM public.verified_roots r WHERE (c.workspace_id,c.id)=(r.workspace_id,r.id);
+ALTER TABLE public.connection ADD CONSTRAINT ck_connection_root CHECK (
+    num_nonnulls(root_native_id,root_type,root_path,root_management_url)=0 OR
+    (num_nonnulls(root_native_id,root_type,root_path)=3 AND root_native_id>0
+     AND root_type IN ('ORG','USER') AND btrim(root_path)<>''));
+UPDATE public.workspace w SET membership_connection_id=s.id
+FROM public.source_candidates s WHERE s.workspace_id=w.id AND w.account_type='ORG' AND w.status<>'PURGED'
+    AND length(w.account_login)>0 AND (s.sources=1 OR s.state='ACTIVE');
+
+CREATE TABLE public.kept_proofs AS
+SELECT a.workspace_id,a.id FROM public.monitor_owners a
+JOIN public.repository_to_monitor m USING (workspace_id,id)
+JOIN public.repository_proof p ON (p.workspace_id,p.monitor_id,p.connection_id)=(a.workspace_id,a.id,a.connection_id)
+JOIN public.verified_roots v ON (v.workspace_id,v.id)=(a.workspace_id,a.connection_id)
+JOIN public.source_candidates s ON (s.workspace_id,s.id)=(a.workspace_id,a.connection_id)
+JOIN public.repository r ON (r.provider_id,r.native_id)=(a.provider_id,a.native_id)
+WHERE p.is_current AND m.unavailable_since IS NULL
+  AND lower(m.name_with_owner)=lower(r.name_with_owner)
+  AND starts_with(lower(m.name_with_owner),lower(v.path)||'/')
+  AND length(m.name_with_owner)>length(v.path)+1
+  AND (s.kind='GITLAB' OR (array_length(string_to_array(m.name_with_owner,'/'),1)=2
+        AND (r.organization_id IS NULL OR r.organization_id=v.organization_id)))
+  AND NOT EXISTS (SELECT FROM public.resource_reader rr WHERE rr.workspace_id=a.workspace_id
+        AND rr.repository_to_monitor_id=a.id AND rr.provider_id IS DISTINCT FROM a.provider_id);
+ALTER TABLE public.kept_proofs ADD PRIMARY KEY (workspace_id,id);
+
+-- Resolve only exact imports. Unassigned imports, stops, and imports covered by another monitor survive.
+CREATE TABLE public.unbound_imports AS
+WITH imported AS (
+    SELECT workspace_id,source_id AS repository_id FROM public.item WHERE kind='scm.repository'
+    UNION SELECT workspace_id,repository_id FROM public.activity_event WHERE repository_id IS NOT NULL
+)
+SELECT DISTINCT i.workspace_id,i.repository_id,d.provider_id
+FROM imported i JOIN public.repository r ON r.id=i.repository_id
+JOIN public.unbound_monitors d ON d.workspace_id=i.workspace_id AND d.native_id=r.native_id
+    AND (d.provider_id IS NULL OR d.provider_id=r.provider_id)
+WHERE NOT EXISTS (SELECT FROM public.monitor_owners a
+        WHERE (a.workspace_id,a.provider_id,a.native_id)=(i.workspace_id,r.provider_id,r.native_id))
+  AND NOT EXISTS (SELECT FROM public.stopped_repository t
+        WHERE (t.workspace_id,t.provider_id,t.native_id)=(i.workspace_id,r.provider_id,r.native_id));
+
+CREATE TABLE public.retired_imports AS
+WITH RECURSIVE tree AS (
+    SELECT i.workspace_id,i.id FROM public.item i JOIN public.unbound_imports d
+      ON (i.workspace_id,i.source_id)=(d.workspace_id,d.repository_id)
+    WHERE i.kind='scm.repository' AND d.provider_id IS NOT NULL
+    UNION
+    SELECT i.workspace_id,i.id FROM public.item i JOIN tree t ON (i.workspace_id,i.parent_id)=(t.workspace_id,t.id)
+) SELECT * FROM tree;
+ALTER TABLE public.retired_imports ADD PRIMARY KEY (workspace_id,id);
+
+DO $$
+DECLARE
+    changed bigint;
+BEGIN
+    RAISE NOTICE 'Monitors retained %, proofs retained %, proofs reset %',
+        (SELECT count(*) FROM public.monitor_owners), (SELECT count(*) FROM public.kept_proofs),
+        (SELECT count(*) FROM public.monitor_owners) - (SELECT count(*) FROM public.kept_proofs);
+    RAISE NOTICE 'Monitors to remove %, including % without a known server. Imports kept with unknown server %',
+        (SELECT count(*) FROM public.unbound_monitors),
+        (SELECT count(*) FROM public.unbound_monitors WHERE provider_id IS NULL),
+        (SELECT count(*) FROM public.unbound_imports WHERE provider_id IS NULL);
+    RAISE NOTICE 'Review scopes to remove %, including % with branch settings',
+        (SELECT count(*) FROM public.review_scope_repository q JOIN public.unbound_monitors d
+            ON (q.workspace_id,q.repository_monitor_id)=(d.workspace_id,d.id)),
+        (SELECT count(*) FROM public.review_scope_repository q JOIN public.unbound_monitors d
+            ON (q.workspace_id,q.repository_monitor_id)=(d.workspace_id,d.id) WHERE q.base_branches <> '[]'::jsonb);
+    DELETE FROM public.activity_event e USING public.unbound_imports d
+        WHERE (e.workspace_id,e.repository_id)=(d.workspace_id,d.repository_id) AND d.provider_id IS NOT NULL;
+    GET DIAGNOSTICS changed = ROW_COUNT;
+    RAISE NOTICE 'Removed activity rows %', changed;
+    UPDATE public.item_event e SET evidence=NULL,evidence_expires_at=NULL,
+        stop_reason=CASE WHEN e.pin_due_at IS NULL THEN e.stop_reason ELSE 'REMOVED' END,pin_due_at=NULL
+        FROM public.retired_imports d WHERE (e.workspace_id,e.item_id)=(d.workspace_id,d.id)
+        AND (e.evidence IS NOT NULL OR e.pin_due_at IS NOT NULL);
+    GET DIAGNOSTICS changed = ROW_COUNT;
+    RAISE NOTICE 'Cleared evidence or pending capture on % events', changed;
+    UPDATE public.item i SET removed_at=transaction_timestamp() FROM public.retired_imports d
+        WHERE (i.workspace_id,i.id)=(d.workspace_id,d.id) AND i.removed_at IS NULL;
+    GET DIAGNOSTICS changed = ROW_COUNT;
+    RAISE NOTICE 'Retired items %', changed;
+    DELETE FROM public.resource_reader rr WHERE NOT EXISTS (SELECT FROM public.kept_proofs k
+        WHERE (k.workspace_id,k.id)=(rr.workspace_id,rr.repository_to_monitor_id));
+    GET DIAGNOSTICS changed = ROW_COUNT;
+    RAISE NOTICE 'Removed readers %', changed;
+    DELETE FROM public.repository_to_monitor m USING public.unbound_monitors d
+        WHERE (m.workspace_id,m.id)=(d.workspace_id,d.id);
+    GET DIAGNOSTICS changed = ROW_COUNT;
+    RAISE NOTICE 'Removed monitors %', changed;
+END $$;
+
+ALTER TABLE public.repository_to_monitor ADD COLUMN connection_id bigint;
+UPDATE public.repository_to_monitor m SET connection_id=a.connection_id
+FROM public.monitor_owners a WHERE (m.workspace_id,m.id)=(a.workspace_id,a.id);
+UPDATE public.repository_to_monitor m SET proof_connection_id=NULL,proof_access_generation=NULL,
+    visibility_class='UNPROVEN',proof_state=CASE WHEN unavailable_since IS NULL THEN 'PENDING' ELSE 'FAILED' END,
+    proof_reason=CASE WHEN unavailable_since IS NULL THEN 'AWAITING_READERS' ELSE 'RESOURCE_UNAVAILABLE' END,
+    repository_visibility_confirmed_at=NULL,public_observation_at=NULL,readers_synced_at=NULL,
+    proof_generation=proof_generation+1
+WHERE NOT EXISTS (SELECT FROM public.kept_proofs k WHERE (k.workspace_id,k.id)=(m.workspace_id,m.id));
+ALTER TABLE public.repository_to_monitor
+    ALTER COLUMN connection_id SET NOT NULL,
+    DROP CONSTRAINT uk_repository_to_monitor_workspace_native_id,
+    DROP CONSTRAINT uk_repository_to_monitor_workspace_name,
+    ADD CONSTRAINT sfk_monitor_connection FOREIGN KEY (connection_id,workspace_id) REFERENCES public.connection(id,workspace_id),
+    ADD CONSTRAINT ck_monitor_proof_owner CHECK (proof_connection_id=connection_id),
+    ADD CONSTRAINT uk_monitor_native UNIQUE (workspace_id,connection_id,native_id);
+CREATE UNIQUE INDEX uk_monitor_path ON public.repository_to_monitor(workspace_id,connection_id,lower(name_with_owner));
+
+-- An orphan stop still excludes that server's project. Only a stop with one owner can spend its receipt.
+ALTER TABLE public.stopped_repository DROP CONSTRAINT "stopped_repositoryPK",
+    ADD COLUMN id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    ADD COLUMN connection_id bigint,
+    ADD CONSTRAINT sfk_stop_connection FOREIGN KEY (connection_id,workspace_id) REFERENCES public.connection(id,workspace_id);
+UPDATE public.stopped_repository t SET connection_id=s.id FROM (
+    SELECT workspace_id,provider_id,min(id) AS id FROM public.source_candidates
+    GROUP BY workspace_id,provider_id HAVING count(*)=1
+) s WHERE s.workspace_id=t.workspace_id AND s.provider_id=t.provider_id;
+CREATE UNIQUE INDEX uk_stop_connection ON public.stopped_repository(workspace_id,connection_id,provider_id,native_id)
+    NULLS NOT DISTINCT;
+DO $$
+BEGIN
+    RAISE NOTICE 'Stops with no matching source %, stops with multiple sources %',
+        (SELECT count(*) FROM public.stopped_repository t WHERE t.connection_id IS NULL AND NOT EXISTS
+            (SELECT FROM public.source_candidates s WHERE s.workspace_id=t.workspace_id AND s.provider_id=t.provider_id)),
+        (SELECT count(*) FROM public.stopped_repository t WHERE t.connection_id IS NULL AND EXISTS
+            (SELECT FROM public.source_candidates s WHERE s.workspace_id=t.workspace_id AND s.provider_id=t.provider_id));
+END $$;
+
+-- Selection belongs to the source even while it is disconnected. Keep an unassigned choice if no owner can be proved.
+ALTER TABLE public.workspace_sync_state DROP CONSTRAINT "workspace_sync_statePK",
+    ADD COLUMN id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    ADD COLUMN connection_id bigint, ADD COLUMN organization_id bigint,
+    ADD CONSTRAINT sfk_sync_connection FOREIGN KEY (connection_id,workspace_id) REFERENCES public.connection(id,workspace_id),
+    ADD CONSTRAINT sfk_sync_organization FOREIGN KEY (organization_id) REFERENCES public.organization(id),
+    ADD CONSTRAINT uk_sync_organization UNIQUE (organization_id);
+CREATE UNIQUE INDEX uk_sync_connection ON public.workspace_sync_state(workspace_id,connection_id) NULLS NOT DISTINCT;
+UPDATE public.workspace_sync_state t SET connection_id=s.id
+FROM public.source_candidates s WHERE s.workspace_id=t.workspace_id AND (s.sources=1 OR s.state='ACTIVE');
+INSERT INTO public.workspace_sync_state(workspace_id,connection_id,organization_id)
+SELECT w.id,s.id,w.organization_id FROM public.workspace w
+LEFT JOIN public.source_candidates s ON s.workspace_id=w.id AND (s.state='ACTIVE' OR s.sources=1)
+WHERE w.organization_id IS NOT NULL AND w.status<>'PURGED'
+ON CONFLICT(workspace_id,connection_id) DO UPDATE SET organization_id=excluded.organization_id;
+ALTER TABLE public.workspace DROP COLUMN organization_id;
+
+-- An installation can reopen a closed workspace. Its owner is not yet in the transaction's scope.
+-- Expose only the keys of the requested links, never selection or progress.
+CREATE FUNCTION public.organization_workspace(p_organization bigint) RETURNS bigint
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT workspace_id FROM public.workspace_sync_state WHERE organization_id=p_organization
+$$;
+CREATE FUNCTION public.workspace_organizations(p_workspaces bigint[],p_connections bigint[])
+RETURNS TABLE(workspace_id bigint,organization_id bigint)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT s.workspace_id,s.organization_id FROM unnest(p_workspaces,p_connections) AS requested(workspace_id,connection_id)
+    JOIN public.workspace_sync_state s USING(workspace_id,connection_id) WHERE s.organization_id IS NOT NULL
+$$;
+REVOKE ALL ON FUNCTION public.organization_workspace(bigint), public.workspace_organizations(bigint[],bigint[]) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.organization_workspace(bigint), public.workspace_organizations(bigint[],bigint[]) TO hephaestus_app;
+
+-- Repositories with an exact owner supply it to the whole tree. A retired import cannot recover its old grant.
+ALTER TABLE public.item ADD COLUMN connection_id bigint,
+    ADD CONSTRAINT sfk_item_connection FOREIGN KEY (connection_id,workspace_id) REFERENCES public.connection(id,workspace_id);
+ALTER TABLE public.item DISABLE TRIGGER item_identity_update;
+WITH RECURSIVE roots AS (
+    SELECT i.workspace_id,i.id,coalesce(a.connection_id,t.connection_id) AS connection_id
+    FROM public.item i LEFT JOIN public.repository r ON r.id=i.source_id
+    LEFT JOIN public.monitor_owners a ON a.workspace_id=i.workspace_id
+        AND a.provider_id=coalesce(r.provider_id,i.source_provider_id) AND a.native_id=coalesce(r.native_id,i.source_native_id)
+    LEFT JOIN public.stopped_repository t ON t.workspace_id=i.workspace_id
+        AND t.provider_id=coalesce(r.provider_id,i.source_provider_id) AND t.native_id=coalesce(r.native_id,i.source_native_id)
+    WHERE i.kind='scm.repository' AND i.parent_id IS NULL AND (a.connection_id IS NOT NULL OR t.connection_id IS NOT NULL)
+), tree AS (
+    SELECT * FROM roots
+    UNION ALL
+    SELECT i.workspace_id,i.id,t.connection_id FROM public.item i JOIN tree t
+        ON t.workspace_id=i.workspace_id AND t.id=i.parent_id
+)
+UPDATE public.item i SET connection_id=t.connection_id FROM tree t WHERE i.id=t.id AND i.workspace_id=t.workspace_id;
+DROP INDEX public.uk_item_source;
+CREATE UNIQUE INDEX uk_item_source ON public.item(workspace_id,connection_id,kind,source_id)
+    NULLS NOT DISTINCT WHERE source_id IS NOT NULL;
+ALTER TABLE public.item ENABLE TRIGGER item_identity_update;
+CREATE OR REPLACE FUNCTION public.guard_item_identity() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+ IF TG_OP='UPDATE' AND (to_jsonb(NEW)-'removed_at') IS DISTINCT FROM (to_jsonb(OLD)-'removed_at')
+   AND (OLD.source_provider_id IS NOT NULL OR OLD.source_native_id IS NOT NULL
+     OR (to_jsonb(NEW)-'{removed_at,source_provider_id,source_native_id}'::text[])
+       IS DISTINCT FROM (to_jsonb(OLD)-'{removed_at,source_provider_id,source_native_id}'::text[])) THEN
+  RAISE EXCEPTION 'item identity is immutable' USING ERRCODE='55000'; END IF;
+ IF TG_OP='INSERT' AND NEW.parent_id IS NOT NULL AND NOT EXISTS
+   (SELECT 1 FROM public.item p WHERE p.id=NEW.parent_id AND p.workspace_id=NEW.workspace_id
+       AND p.connection_id IS NOT DISTINCT FROM NEW.connection_id) THEN
+  RAISE EXCEPTION 'item parent must already exist in its workspace' USING ERRCODE='23503'; END IF;
+ RETURN NEW;
+END $$;
+ALTER TABLE public.issue ADD COLUMN native_state text, ADD COLUMN native_state_observed_at timestamptz,
+    ADD CONSTRAINT ck_issue_native_state CHECK ((native_state IS NULL)=(native_state_observed_at IS NULL));
+
+DROP TABLE public.retired_imports, public.unbound_imports, public.kept_proofs, public.verified_roots,
+    public.unbound_monitors, public.monitor_owners, public.monitor_instances, public.source_candidates;
+
+CREATE OR REPLACE VIEW public.repository_proof WITH (security_invoker = true) AS
+    SELECT m.id AS monitor_id, m.workspace_id,
+           source.connection_id, source.repository_access_generation AS access_generation,
+           k.is_current,
+           CASE WHEN k.is_current THEN m.repository_visibility_confirmed_at END AS repository_visibility_confirmed_at,
+           CASE WHEN k.is_current THEN m.public_observation_at END AS public_observation_at,
+           shown.visibility_class, shown.proof_state, shown.proof_reason, m.readers_synced_at,
+           CASE WHEN (shown.visibility_class, shown.proof_state) = (m.visibility_class, m.proof_state) THEN m.proof_changed_at
+                ELSE GREATEST(m.proof_changed_at, source.repository_access_changed_at) END AS proof_changed_at
+    FROM public.repository_to_monitor AS m
+    LEFT JOIN public.workspace_source_provider AS source ON source.workspace_id = m.workspace_id AND source.connection_id = m.connection_id
+    CROSS JOIN LATERAL (SELECT COALESCE(source.connection_id = m.proof_connection_id
+        AND source.repository_access_generation = m.proof_access_generation
+        AND source.sync_problem IS NULL, false) AS is_current) AS k
+    -- A change of the access ends a proof. A repository that had none keeps why it has none and since when, except when
+    -- the reason was the access itself.
+    CROSS JOIN LATERAL (SELECT k.is_current OR (source.sync_problem IS NULL AND m.unavailable_since IS NULL
+        AND m.visibility_class = 'UNPROVEN'
+        AND m.proof_reason NOT IN ('CREDENTIAL_REVOKED', 'PROVIDER_SUSPENDED')) AS as_stored) AS s
+    CROSS JOIN LATERAL (SELECT
+        CASE WHEN k.is_current THEN m.visibility_class ELSE 'UNPROVEN' END AS visibility_class,
+        CASE WHEN s.as_stored THEN m.proof_state
+             WHEN source.sync_problem IS NOT NULL OR m.unavailable_since IS NOT NULL THEN 'FAILED'
+             ELSE 'PENDING' END AS proof_state,
+        CASE WHEN s.as_stored THEN m.proof_reason
+             WHEN source.sync_problem IS NOT NULL THEN source.sync_problem
+             WHEN m.unavailable_since IS NOT NULL THEN 'RESOURCE_UNAVAILABLE'
+             ELSE 'AWAITING_READERS' END AS proof_reason) AS shown;
+
+DROP FUNCTION public.settle_repository_proofs(bigint,bigint);
+CREATE FUNCTION public.settle_repository_proofs(p_workspace bigint, p_monitor bigint, p_connection bigint) RETURNS integer
+    LANGUAGE plpgsql AS $$
+DECLARE
+    settled integer;
+BEGIN
+    -- A change of the connection already holds the connection row. The monitors follow in forget_repository_reader
+    -- order: native id, then id. The keys do not change, and scope inserts can hold KEY SHARE in any order.
+    PERFORM 1 FROM public.repository_to_monitor AS m
+    WHERE m.workspace_id = p_workspace AND m.connection_id = p_connection AND (p_monitor IS NULL OR m.id = p_monitor)
+    ORDER BY m.native_id, m.id FOR NO KEY UPDATE;
+    UPDATE public.repository_to_monitor AS m
+    SET proof_connection_id = proof.connection_id, proof_access_generation = proof.access_generation,
+        repository_visibility_confirmed_at = NULL, public_observation_at = NULL,
+        visibility_class = proof.visibility_class, proof_state = proof.proof_state, proof_reason = proof.proof_reason
+    FROM public.repository_proof AS proof
+    WHERE proof.monitor_id = m.id AND m.workspace_id = p_workspace AND m.connection_id = p_connection AND (p_monitor IS NULL OR m.id = p_monitor)
+      AND NOT proof.is_current
+      AND (m.proof_connection_id, m.proof_access_generation, m.visibility_class, m.proof_state, m.proof_reason,
+           m.repository_visibility_confirmed_at, m.public_observation_at)
+          IS DISTINCT FROM
+          (proof.connection_id, proof.access_generation, proof.visibility_class, proof.proof_state, proof.proof_reason,
+           NULL::timestamptz, NULL::timestamptz);
+    GET DIAGNOSTICS settled = ROW_COUNT;
+    RETURN settled;
+END
+$$;
+
+CREATE OR REPLACE FUNCTION public.narrow_repository_monitors(p_provider_id bigint, p_native_id bigint) RETURNS integer LANGUAGE plpgsql AS $$
+DECLARE
+    narrowed integer;
+BEGIN
+    WITH monitor_source AS (
+        SELECT m.id, m.native_id, s.provider_id
+        FROM public.repository_to_monitor AS m
+        JOIN public.workspace_source_provider AS s ON s.workspace_id = m.workspace_id AND s.connection_id=m.connection_id
+    )
+    UPDATE public.repository_to_monitor AS m
+    SET repository_visibility_confirmed_at = NULL, public_observation_at = NULL,
+        proof_generation = m.proof_generation + 1,
+        visibility_class = CASE WHEN m.visibility_class = 'WORKSPACE' THEN 'UNPROVEN' ELSE m.visibility_class END,
+        proof_state = CASE WHEN m.visibility_class = 'WORKSPACE' THEN 'PENDING' ELSE m.proof_state END,
+        proof_reason = CASE WHEN m.visibility_class = 'WORKSPACE' THEN 'AWAITING_READERS' ELSE m.proof_reason END
+    FROM monitor_source AS source
+    WHERE m.id = source.id
+      AND source.provider_id = p_provider_id AND source.native_id = $2;
+    GET DIAGNOSTICS narrowed = ROW_COUNT;
+    RETURN narrowed;
+END
+$$;
+
+-- An ended source keeps its path reservation. A move at the provider concerns that server's monitors too.
+CREATE VIEW public.repository_source_instance WITH (security_invoker = true) AS
+    SELECT c.workspace_id,c.id AS connection_id,p.id AS provider_id
+    FROM public.connection c JOIN public.identity_provider p ON (p.type,p.server_url)=(c.kind,c.server_url)
+    WHERE c.kind IN ('GITHUB','GITLAB');
+COMMENT ON VIEW public.repository_source_instance IS 'Connections owns it. Identifies the server of a retained monitor. Confers no access.';
+CREATE OR REPLACE FUNCTION public.monitors_of_repository(p_provider bigint,p_native bigint) RETURNS SETOF bigint
+LANGUAGE sql STABLE AS $$
+    SELECT m.id FROM public.repository_to_monitor m
+    JOIN public.repository_source_instance s ON s.workspace_id=m.workspace_id AND s.connection_id=m.connection_id
+    WHERE s.provider_id=p_provider AND m.native_id=p_native
+$$;
+COMMENT ON FUNCTION public.monitors_of_repository(bigint,bigint) IS 'Work owns it. A provider observation concerns only monitors of that instance.';
+
+-- Keep the credential and generation checks of the stores. Constrain every monitor lookup to their locked connection.
+DO $edit$
+DECLARE
+    f record;
+    body text;
+BEGIN
+    FOR f IN SELECT * FROM (VALUES
+        ('capture_repository_observations','m.workspace_id = c.workspace_id','m.workspace_id = c.workspace_id AND m.connection_id = c.id',1),
+        ('store_repository_observation','m.workspace_id = p_workspace AND m.id = p_monitor',
+            'm.workspace_id = p_workspace AND m.connection_id = p_connection AND m.id = p_monitor',1),
+        ('store_repository_readers','m.workspace_id = p_workspace AND m.id = p_monitor',
+            'm.workspace_id = p_workspace AND m.connection_id = p_connection AND m.id = p_monitor',1),
+        ('store_repository_observation','c.workspace_id = m.workspace_id AND c.id = p_connection',
+            'c.workspace_id = m.workspace_id AND c.id = m.connection_id AND c.id = p_connection',2),
+        ('store_repository_observation','public.settle_repository_proofs(p_workspace, p_monitor)',
+            'public.settle_repository_proofs(p_workspace, p_monitor, p_connection)',1),
+        ('store_repository_readers','public.settle_repository_proofs(p_workspace, p_monitor)',
+            'public.settle_repository_proofs(p_workspace, p_monitor, p_connection)',2)
+    ) AS edits(name,before_text,after_text,occurrences) LOOP
+        SELECT pg_get_functiondef(oid) INTO STRICT body FROM pg_proc
+        WHERE pronamespace='public'::regnamespace AND proname=f.name;
+        IF length(body)-length(replace(body,f.before_text,'')) <> f.occurrences*length(f.before_text) THEN
+            RAISE EXCEPTION 'Unexpected definition of %', f.name;
+        END IF;
+        EXECUTE replace(body,f.before_text,f.after_text);
+    END LOOP;
+END $edit$;
+]]></sql>
+        <rollback>
+            <stop>Restore the verified database backup from before the repository connection migration.</stop>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

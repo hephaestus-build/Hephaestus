@@ -92,6 +92,7 @@ public class GitLabConnectionSyncStateProvider implements ConnectionSyncStatePro
         BackfillSummary backfill = ScmBackfillRollup.summarize(
                 syncSchedulerProperties.backfill().enabled(),
                 monitors.monitors(workspaceId).stream()
+                        .filter(m -> m.getConnectionId() == connectionId)
                         .map(GitLabConnectionSyncStateProvider::toBackfillProgress)
                         .toList());
 
@@ -107,13 +108,15 @@ public class GitLabConnectionSyncStateProvider implements ConnectionSyncStatePro
     @Override
     public List<SyncResourceState> resources(WorkspaceConnectionRef ref, long connectionId) {
         long workspaceId = ref.workspaceId();
-        List<RepositoryToMonitor> monitored = monitors.monitors(workspaceId);
+        List<RepositoryToMonitor> monitored = monitors.monitors(workspaceId).stream()
+                .filter(m -> m.getConnectionId() == connectionId)
+                .toList();
         if (monitored.isEmpty()) {
             return List.of();
         }
 
         Map<String, Repository> reposByNameWithOwner =
-                repositoryRepository.findAllByWorkspaceMonitors(workspaceId).stream()
+                repositoryRepository.findMonitoredOnConnection(workspaceId, connectionId).stream()
                         .collect(Collectors.toMap(Repository::getNameWithOwner, r -> r, (a, b) -> a));
 
         List<Long> repositoryIds =

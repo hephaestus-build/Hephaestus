@@ -186,8 +186,9 @@ class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
         pull.setCreatedAt(Instant.now());
         pull.setUpdatedAt(Instant.now());
         pulls.saveAndFlush(pull);
-        var parent = itemIndex.upsert(
-                new ItemRegistration(workspace(), ScmItemEvents.REPOSITORY, repository.getId(), null, null));
+        var parent = itemIndex.importRoot(
+                new ItemRegistration(workspace(), ScmItemEvents.REPOSITORY, repository.getId(), null, null),
+                WorkspaceTestFixtures.sourceId(workspace()));
         var work = itemIndex.upsert(
                 new ItemRegistration(workspace(), ScmItemEvents.PULL_REQUEST, pull.getId(), parent.itemId(), null));
         scenario = new Scenario(

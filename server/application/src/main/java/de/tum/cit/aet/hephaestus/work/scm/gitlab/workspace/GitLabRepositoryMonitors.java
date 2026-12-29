@@ -124,8 +124,10 @@ public class GitLabRepositoryMonitors {
         }
         fence.check();
         String group = policy.accountLogin();
-        boolean selected = states.followsSelectedOnly(workspaceId);
-        List<RepositoryToMonitor> own = new ArrayList<>(monitors.monitors(workspaceId));
+        boolean selected = states.followsSelectedOnly(workspaceId, connection.connectionId());
+        List<RepositoryToMonitor> own = new ArrayList<>(monitors.monitors(workspaceId).stream()
+                .filter(monitor -> monitor.getConnectionId() == connection.connectionId())
+                .toList());
         int created = 0;
         // Callers may hand in repositories a finished transaction loaded; they are read again here, as stored now.
         List<Long> ids = repositories.stream().map(Repository::getId).toList();
@@ -153,14 +155,15 @@ public class GitLabRepositoryMonitors {
                     .toList();
             if (same.isEmpty()) {
                 if (workspaceScopeFilter.startsMonitoring(group, selected, path, discovery)) {
-                    if (own.stream().anyMatch(monitor -> path.equals(monitor.getNameWithOwner()))) {
+                    if (own.stream().anyMatch(monitor -> path.equalsIgnoreCase(monitor.getNameWithOwner()))) {
                         log.warn(
                                 "Skipped repository monitor: reason=nameHeldByAnotherMonitor, workspaceId={}, repoId={}",
                                 workspaceId,
                                 repository.id());
                         continue;
                     }
-                    RepositoryToMonitor monitor = monitorCommands.add(workspaceId, path, nativeId);
+                    RepositoryToMonitor monitor =
+                            monitorCommands.add(workspaceId, connection.connectionId(), path, nativeId);
                     events.publishEvent(new RepositoryMonitoringChangedEvent(workspaceId, List.of(repository.id())));
                     own.add(monitor);
                     created++;

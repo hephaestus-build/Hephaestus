@@ -958,7 +958,9 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
         row = repositories.saveAndFlush(row);
         monitors.saveAndFlush(
                 WorkspaceTestFixtures.repositoryMonitor(workspace, row.getNameWithOwner(), row.getNativeId()));
-        return writer.upsert(new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, row.getId(), null, null));
+        return writer.importRoot(
+                new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, row.getId(), null, null),
+                WorkspaceTestFixtures.sourceId(workspaceId));
     }
 
     private ReviewRequest scan(UUID key) {

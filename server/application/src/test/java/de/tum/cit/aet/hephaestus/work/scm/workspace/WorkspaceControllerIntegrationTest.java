@@ -478,6 +478,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         repository.setNativeId(12345L);
         repository.setNameWithOwner("acme/unsynced-repo");
         repository.setWorkspaceId(workspaceAlpha.getId());
+        repository.setConnectionId(WorkspaceTestFixtures.sourceId(workspaceAlpha.getId()));
         repositoryToMonitorRepository.save(repository);
 
         String[] alphaRepositories = webTestClient
@@ -694,6 +695,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         repository.setNativeId(12345L);
         repository.setNameWithOwner("acme/test-repo");
         repository.setWorkspaceId(workspace.getId());
+        repository.setConnectionId(WorkspaceTestFixtures.sourceId(workspace.getId()));
         repositoryToMonitorRepository.save(repository);
 
         ProblemDetail problem = webTestClient
@@ -739,7 +741,10 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
     void shouldKeepCurrentMonitorsWhenAnOwnerSwitchesAGitLabWorkspaceToSelectedProjects() {
         Workspace workspace = seedActiveGitLabWorkspace("selection-narrow", 7201L);
         RepositoryToMonitor monitor = repositoryToMonitorRepository
-                .findByWorkspaceIdAndNameWithOwner(workspace.getId(), "selection-narrow/kept-project")
+                .findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                        workspace.getId(),
+                        WorkspaceTestFixtures.sourceId(workspace.getId()),
+                        "selection-narrow/kept-project")
                 .orElseThrow();
 
         webTestClient
@@ -820,8 +825,10 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .jsonPath("$.repositorySelection")
                 .isEqualTo("ALL");
         assertThat(WorkspaceTestFixtures.selectionOf(workspace.getId())).isEqualTo(RepositorySelection.ALL);
-        assertThat(repositoryToMonitorRepository.findByWorkspaceIdAndNameWithOwner(
-                        workspace.getId(), "selection-audit/kept-project"))
+        assertThat(repositoryToMonitorRepository.findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                        workspace.getId(),
+                        WorkspaceTestFixtures.sourceId(workspace.getId()),
+                        "selection-audit/kept-project"))
                 .hasValueSatisfying(monitor -> assertThat(monitor.getNativeId()).isEqualTo(7301L));
         // The repeated narrowing changed nothing, so it recorded nothing.
         AuditedRequestCheck.acceptUnchanged(ScmWorkspaceController.class, "updateGitLabRepositorySelection");
@@ -1201,7 +1208,8 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         repository.setUpdatedAt(Instant.now());
         repository = repositoryRepository.saveAndFlush(repository);
         RepositoryToMonitor monitor = repositoryToMonitorRepository
-                .findByWorkspaceIdAndNameWithOwner(workspace.getId(), name)
+                .findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                        workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()), name)
                 .orElseThrow();
         syncTargetProvider.reconcileSyncTargetIdentity(monitor.getId(), nativeId, name);
         long root = itemRepository
@@ -1247,6 +1255,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         monitor.setNameWithOwner(slug + "/kept-project");
         monitor.setNativeId(projectNativeId);
         monitor.setWorkspaceId(workspace.getId());
+        monitor.setConnectionId(WorkspaceTestFixtures.sourceId(workspace.getId()));
         repositoryToMonitorRepository.save(monitor);
         workspaceRepository.save(workspace);
 

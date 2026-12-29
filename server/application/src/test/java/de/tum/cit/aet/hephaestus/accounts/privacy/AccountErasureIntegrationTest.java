@@ -1793,8 +1793,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
 
     /** GitHub reports an installation on a personal account; returns the connection of the workspace that it gets. */
     private long reportedInstallation(long nativeId, String login) {
-        var reported = installationBinding.report(
-                new InstallationData(900_000L + nativeId, nativeId, login, GitHubAccountType.USER, null, List.of()));
+        var reported = installationBinding.report(new InstallationData(
+                900_000L + nativeId, nativeId, login, GitHubAccountType.USER, null, List.of(), null));
         return Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT id FROM connection WHERE workspace_id=?", Long.class, reported.workspaceId()));
     }

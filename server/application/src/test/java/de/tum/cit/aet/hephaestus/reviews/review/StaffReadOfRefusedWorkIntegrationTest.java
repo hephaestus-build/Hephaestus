@@ -348,8 +348,9 @@ class StaffReadOfRefusedWorkIntegrationTest extends BaseIntegrationTest {
         pull.setHeadRefName("topic");
         pull.setHeadRefOid("a".repeat(40));
         pull = pulls.saveAndFlush(pull);
-        var parent =
-                items.upsert(new ItemRegistration(workspace, ScmItemEvents.REPOSITORY, repository.getId(), null, null));
+        var parent = items.importRoot(
+                new ItemRegistration(workspace, ScmItemEvents.REPOSITORY, repository.getId(), null, null),
+                WorkspaceTestFixtures.sourceId(workspace));
         var item = items.upsert(
                 new ItemRegistration(workspace, ScmItemEvents.PULL_REQUEST, pull.getId(), parent.itemId(), null));
         var written = new Written(scenario, item.itemId(), writer);

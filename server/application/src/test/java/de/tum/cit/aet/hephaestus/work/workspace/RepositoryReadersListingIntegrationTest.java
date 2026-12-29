@@ -817,7 +817,8 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         listed(monitor, 11L);
 
         transactions.executeWithoutResult(
-                status -> assertThat(monitors.settleProofs(scope(monitor))).isZero());
+                status -> assertThat(monitors.settleProofs(scope(monitor), monitor.getConnectionId()))
+                        .isZero());
 
         assertThat(proof(monitor)).isEqualTo("RESTRICTED PROVEN READERS_LISTED");
         assertThat(readers(monitor)).containsExactly(11L);
@@ -889,7 +890,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
                 "UPDATE connection SET credentials_generation = credentials_generation + 1 WHERE workspace_id = ?",
                 scope(monitor));
         assertThat(waitingSince(monitor)).isEqualTo(since);
-        transactions.executeWithoutResult(status -> monitors.settleProofs(scope(monitor)));
+        transactions.executeWithoutResult(status -> monitors.settleProofs(scope(monitor), monitor.getConnectionId()));
 
         assertThat(proof(monitor)).isEqualTo("UNPROVEN PENDING RATE_LIMITED");
         assertThat(waitingSince(monitor)).isEqualTo(since);

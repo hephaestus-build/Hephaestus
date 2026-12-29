@@ -36,6 +36,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
@@ -493,7 +494,10 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         void shouldStopPublicationAtOnceWhenTheSyncProviderRecordsAccessLoss() {
             record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -1, DAY);
             var monitor = repositoryToMonitorRepository
-                    .findByWorkspaceIdAndNameWithOwner(workspace.getId(), monitored.getNameWithOwner())
+                    .findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                            workspace.getId(),
+                            WorkspaceTestFixtures.sourceId(workspace.getId()),
+                            monitored.getNameWithOwner())
                     .orElseThrow();
             assertThat(page().people()).hasSize(1);
             syncTargets.recordRepositoryLoss(syncTargets.beginReadersProof(
@@ -523,7 +527,10 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             assertThat(page().people()).extracting(p -> p.login()).containsExactly(ada.getLogin());
 
             var monitor = repositoryToMonitorRepository
-                    .findByWorkspaceIdAndNameWithOwner(workspace.getId(), monitored.getNameWithOwner())
+                    .findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                            workspace.getId(),
+                            WorkspaceTestFixtures.sourceId(workspace.getId()),
+                            monitored.getNameWithOwner())
                     .orElseThrow();
             long providerId = Objects.requireNonNull(source.getId());
             var older = syncTargets
@@ -562,6 +569,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             connectActivitySource(observer, provider);
             var observerMonitor = new RepositoryToMonitor();
             observerMonitor.setWorkspaceId(observer.getId());
+            observerMonitor.setConnectionId(WorkspaceTestFixtures.sourceId(observer.getId()));
             observerMonitor.setNameWithOwner(monitored.getNameWithOwner());
             observerMonitor.setNativeId(monitored.getNativeId());
             long monitorId =
@@ -607,6 +615,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             connectActivitySource(b, source);
             var otherMonitor = new RepositoryToMonitor();
             otherMonitor.setWorkspaceId(b.getId());
+            otherMonitor.setConnectionId(WorkspaceTestFixtures.sourceId(b.getId()));
             otherMonitor.setNameWithOwner(monitored.getNameWithOwner());
             otherMonitor.setNativeId(monitored.getNativeId());
             long otherId =
@@ -801,6 +810,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     createWorkspace("other-public", "Other", "other-org", AccountType.ORG, persistUser("other-owner"));
             var sharedMonitor = new RepositoryToMonitor();
             sharedMonitor.setWorkspaceId(other.getId());
+            sharedMonitor.setConnectionId(WorkspaceTestFixtures.sourceId(other.getId()));
             sharedMonitor.setNameWithOwner(monitored.getNameWithOwner());
             sharedMonitor.setNativeId(monitored.getNativeId());
             sharedMonitor = repositoryToMonitorRepository.save(sharedMonitor);
@@ -1638,6 +1648,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             repositoryRepository.save(unmonitored);
             var monitor = new RepositoryToMonitor();
             monitor.setWorkspaceId(workspace.getId());
+            monitor.setConnectionId(WorkspaceTestFixtures.sourceId(workspace.getId()));
             monitor.setNativeId(unmonitored.getNativeId());
             monitor.setNameWithOwner(unmonitored.getNameWithOwner());
             repositoryToMonitorRepository.save(monitor);
@@ -1867,6 +1878,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             ConnectionFixtures.connect(connectionLifecycle, connection);
             var sharedMonitor = new RepositoryToMonitor();
             sharedMonitor.setWorkspaceId(workspace.getId());
+            sharedMonitor.setConnectionId(WorkspaceTestFixtures.sourceId(workspace.getId()));
             sharedMonitor.setNameWithOwner(monitored.getNameWithOwner());
             sharedMonitor.setNativeId(monitored.getNativeId());
             repositoryToMonitorRepository.save(sharedMonitor);
@@ -2023,7 +2035,10 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 if (state == ConnectionState.ACTIVE) {
                     assertThat(page().people()).isEmpty();
                     var target = repositoryToMonitorRepository
-                            .findByWorkspaceIdAndNameWithOwner(workspace.getId(), monitored.getNameWithOwner())
+                            .findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                                    workspace.getId(),
+                                    WorkspaceTestFixtures.sourceId(workspace.getId()),
+                                    monitored.getNameWithOwner())
                             .orElseThrow();
                     confirm(
                             observations,
@@ -3353,7 +3368,10 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         /** The workspace has no organization of this provider, so only an event puts the repository in the filter. */
         @Test
         void shouldOfferARepositoryOnlyForAnEventThatItShows() {
-            jdbc.update("UPDATE workspace SET organization_id=NULL WHERE id=?", workspace.getId());
+            PostgreSQLTestContainer.ownerJdbc()
+                    .update(
+                            "UPDATE workspace_sync_state SET organization_id=NULL WHERE workspace_id=?",
+                            workspace.getId());
             recordEachKindNotShown(ada, DAY, monitored);
             assertThat(repositoryKeys()).isEmpty();
 
@@ -4182,8 +4200,8 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         void seedTeams() {
             // The workspace can still store the login that the organization had before.
             home = organization(ORGANIZATION);
-            workspace.setOrganizationId(home.getId());
             workspace = workspaceRepository.save(workspace);
+            WorkspaceTestFixtures.linkOrganization(workspace, home.getId());
 
             platform = team("platform", null);
             web = team("platform-web", platform.getId());
@@ -4502,6 +4520,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             RepositoryToMonitor notSynced = new RepositoryToMonitor();
             notSynced.setNativeId(987654321L);
             notSynced.setWorkspaceId(workspace.getId());
+            notSynced.setConnectionId(WorkspaceTestFixtures.sourceId(workspace.getId()));
             notSynced.setNameWithOwner("activity-org/not-synced");
             repositoryToMonitorRepository.save(notSynced);
 
@@ -5434,6 +5453,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             RepositoryToMonitor monitorRow = new RepositoryToMonitor();
             monitorRow.setNativeId(repository.getNativeId());
             monitorRow.setWorkspaceId(workspace.getId());
+            monitorRow.setConnectionId(WorkspaceTestFixtures.sourceId(workspace.getId()));
             monitorRow.setNameWithOwner(nameWithOwner);
             repositoryToMonitorRepository.save(monitorRow);
         }

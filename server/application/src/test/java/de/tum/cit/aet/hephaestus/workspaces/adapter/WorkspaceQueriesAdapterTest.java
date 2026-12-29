@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.workspaces.adapter;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -36,7 +37,7 @@ class WorkspaceQueriesAdapterTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        adapter = new WorkspaceQueriesAdapter(workspaces, metadata);
+        adapter = new WorkspaceQueriesAdapter(workspaces, mock(), metadata);
     }
 
     @Test

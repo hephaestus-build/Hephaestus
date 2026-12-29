@@ -150,7 +150,7 @@ public class GitLabEventPreparation {
     }
 
     /** The connection that read GitLab for the delivery being handled on this thread. */
-    static GitLabProjectAdmission.@Nullable ConnectionRead currentRead() {
+    public static GitLabProjectAdmission.@Nullable ConnectionRead currentRead() {
         return prepared().map(Delivery::read).orElse(null);
     }
 

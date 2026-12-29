@@ -85,7 +85,7 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
                 AND EXISTS (
                     SELECT 1 FROM RepositoryToMonitor m
                     WHERE m.workspaceId = :workspaceId AND m.nameWithOwner = p.repository.nameWithOwner
-                        AND monitor_covers_repository(m.workspaceId, m.nativeId, p.repository.nativeId, p.repository.providerId) = true
+                        AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, p.repository.nativeId, p.repository.providerId) = true
                 )
             """)
     boolean existsUnfinishedDiscussionReadSince(
@@ -281,7 +281,7 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
     @Query(
             value = """
         INSERT INTO issue (
-            native_id, provider_id, number, title, body, state, state_reason, html_url, is_locked,
+            native_id, provider_id, number, title, body, state, state_reason, html_url, is_locked, native_state, native_state_observed_at,
             closed_at, comments_count, last_sync_at, created_at, updated_at,
             author_id, repository_id, milestone_id,
             merged_at, is_draft, is_merged, commits, additions, deletions, changed_files, read_whole_at,
@@ -290,9 +290,9 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
             merge_commit_sha,
             issue_type
         )
-        VALUES (
+        SELECT
             :nativeId, :providerId, :number, :title, :body, :state, :stateReason, :htmlUrl,
-            COALESCE(:isLocked, false),
+            COALESCE(:isLocked, false), :nativeState, CASE WHEN CAST(:nativeState AS text) IS NOT NULL THEN CAST(:lastSyncAt AS timestamptz) END,
             :closedAt, COALESCE(:commentsCount, 0), :lastSyncAt, :createdAt, :updatedAt,
             :authorId, :repositoryId, :milestoneId,
             :mergedAt, :isDraft, :isMerged,
@@ -311,11 +311,13 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
             :headRefName, :baseRefName, :headRefOid, :baseRefOid, :mergedById,
             :mergeCommitSha,
             'PULL_REQUEST'
-        )
+        WHERE EXISTS (SELECT 1 FROM repository r WHERE r.id=:repositoryId AND r.provider_id=:providerId)
         ON CONFLICT (repository_id, issue_type, number) WHERE NOT retired DO UPDATE SET
             title = EXCLUDED.title,
             body = EXCLUDED.body,
             state = EXCLUDED.state,
+            native_state = CASE WHEN issue.native_id=EXCLUDED.native_id THEN EXCLUDED.native_state END,
+            native_state_observed_at = CASE WHEN issue.native_id=EXCLUDED.native_id THEN EXCLUDED.native_state_observed_at END,
             state_reason = EXCLUDED.state_reason,
             html_url = COALESCE(EXCLUDED.html_url, issue.html_url),
             is_locked = COALESCE(:isLocked, issue.is_locked),
@@ -376,7 +378,10 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
             deleted_at = NULL
         WHERE (issue.updated_at IS NULL OR EXCLUDED.updated_at >= issue.updated_at)
             -- A GitLab number can name another item later, so a GitLab write updates only the row of its own item.
-            AND (NOT CAST(:sameItemOnly AS boolean) OR (issue.provider_id = EXCLUDED.provider_id AND issue.native_id = EXCLUDED.native_id))
+            AND issue.provider_id = EXCLUDED.provider_id
+            AND (NOT CAST(:sameItemOnly AS boolean) OR issue.native_id = EXCLUDED.native_id)
+            AND (issue.updated_at IS DISTINCT FROM EXCLUDED.updated_at OR issue.native_state_observed_at IS NULL
+                OR EXCLUDED.last_sync_at >= issue.native_state_observed_at)
         """,
             nativeQuery = true)
     int upsertCore(
@@ -413,5 +418,6 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
             @Param("baseRefOid") @Nullable String baseRefOid,
             @Param("mergedById") @Nullable Long mergedById,
             @Param("mergeCommitSha") @Nullable String mergeCommitSha,
-            @Param("sameItemOnly") boolean sameItemOnly);
+            @Param("sameItemOnly") boolean sameItemOnly,
+            @Param("nativeState") @Nullable String nativeState);
 }

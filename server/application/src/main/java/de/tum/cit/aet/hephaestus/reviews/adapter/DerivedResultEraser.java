@@ -123,7 +123,7 @@ class DerivedResultEraser {
                         sources.stream()
                                 .map(id -> new ItemIndexService.Source(work.kinds(), id))
                                 .toList())
-                .values()
+                .keySet()
                 .toArray(Long[]::new);
     }
 

@@ -101,12 +101,13 @@ class GitLabOrganizationLinkServiceTest extends BaseUnitTest {
         group.setLogin(GROUP);
         group.setProviderId(Objects.requireNonNull(gitLab.getId()));
         project = new Repository();
+        project.setId(701L);
         project.setNativeId(700L);
         project.setNameWithOwner(PROJECT);
         project.setProviderId(Objects.requireNonNull(gitLab.getId()));
 
         Workspace owner = workspace(OWNER);
-        owner.setOrganizationId(group.getId());
+        lenient().when(providerAccounts.organizationId(OWNER)).thenReturn(Optional.of(group.getId()));
         Workspace second = workspace(SECOND);
         lenient().when(workspaceLookup.find(OWNER)).thenReturn(Optional.of(owner));
         lenient().when(workspaceLookup.find(SECOND)).thenReturn(Optional.of(second));
@@ -124,8 +125,8 @@ class GitLabOrganizationLinkServiceTest extends BaseUnitTest {
     @Test
     void shouldLetOnlyTheGroupsOwnerRewriteAProjectBothMonitor() {
         when(organizationRepository.findById(5L)).thenReturn(Optional.of(group));
-        when(monitors.monitorsOf(OWNER, 700L)).thenReturn(List.of(monitor(700L)));
-        when(monitors.monitorsOf(SECOND, 700L)).thenReturn(List.of(monitor(700L)));
+        when(monitors.monitorsOfRepository(OWNER, 701L)).thenReturn(List.of(monitor(700L)));
+        when(monitors.monitorsOfRepository(SECOND, 701L)).thenReturn(List.of(monitor(700L)));
 
         assertThat(service.mayWriteRepository(OWNER, project)).isTrue();
         assertThat(service.mayWriteRepository(SECOND, project))
@@ -135,7 +136,7 @@ class GitLabOrganizationLinkServiceTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseARepositoryWithoutAMonitorForItsProviderId() {
-        when(monitors.monitorsOf(OWNER, 700L)).thenReturn(List.of());
+        when(monitors.monitorsOfRepository(OWNER, 701L)).thenReturn(List.of());
 
         assertThat(service.mayWriteRepository(OWNER, project)).isFalse();
     }
@@ -158,10 +159,7 @@ class GitLabOrganizationLinkServiceTest extends BaseUnitTest {
         service.link(second);
         service.link(refused);
 
-        assertThat(second.getOrganizationId()).isEqualTo(onOtherInstance.getId());
-        assertThat(refused.getOrganizationId())
-                .as("a workspace that took no link")
-                .isNull();
+        verify(workspaces, org.mockito.Mockito.times(2)).linkOrganization(SECOND, 6L);
     }
 
     @Test
@@ -171,15 +169,13 @@ class GitLabOrganizationLinkServiceTest extends BaseUnitTest {
 
         service.link(second);
 
-        assertThat(second.getOrganizationId()).isNull();
+        verify(workspaces, never()).linkOrganization(anyLong(), anyLong());
         verify(organizationRepository, never()).findByLoginIgnoreCaseAndProviderId(any(), anyLong());
     }
 
     @Test
     void shouldStoreThePathThatTheConnectedGroupHasNow() {
-        when(locks.share(OWNER, FENCING_TOKEN)).thenReturn(true);
-        when(sources.findActive(OWNER, IntegrationKind.GITLAB))
-                .thenReturn(Optional.of(gitLab(7L, 42L, "https://gitlab.example.com")));
+        when(locks.recordGroupPath(OWNER, FENCING_TOKEN, "course/renamed")).thenReturn(Optional.of(42L));
 
         assertThat(service.storeGroupPath(OWNER, FENCING_TOKEN, "course/renamed"))
                 .isTrue();
@@ -187,7 +183,7 @@ class GitLabOrganizationLinkServiceTest extends BaseUnitTest {
         // Every writer of the two rows locks the workspace first.
         var order = inOrder(workspaces, locks, organizations);
         order.verify(workspaces).renameAccount(OWNER, "course/renamed");
-        order.verify(locks).share(OWNER, FENCING_TOKEN);
+        order.verify(locks).recordGroupPath(OWNER, FENCING_TOKEN, "course/renamed");
         order.verify(organizations).upsertIdentity(42L, "course/renamed", PROVIDER_ID);
     }
 
@@ -200,7 +196,7 @@ class GitLabOrganizationLinkServiceTest extends BaseUnitTest {
 
     @Test
     void shouldFailWhenTheConnectionEndedAfterThePathWasRead() {
-        when(locks.share(OWNER, FENCING_TOKEN)).thenReturn(false);
+        when(locks.recordGroupPath(OWNER, FENCING_TOKEN, "course/renamed")).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.storeGroupPath(OWNER, FENCING_TOKEN, "course/renamed"))
                 .isInstanceOf(ConnectionEndedException.class);

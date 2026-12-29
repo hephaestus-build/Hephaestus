@@ -218,6 +218,7 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
                 Objects.requireNonNullElse(sanitize(dto.title()), ""),
                 sanitize(dto.body()),
                 Objects.requireNonNull(convertState(dto.state()), "Issue state is required"),
+                dto.state(),
                 stateReasonName(dto.stateReason()),
                 dto.htmlUrl(),
                 dto.locked(),

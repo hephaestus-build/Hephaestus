@@ -202,15 +202,16 @@ class GitHubMemberEventHandlerIntegrationTest extends BaseIntegrationTest {
         workspace.setDisplayName("Hephaestus Test");
         workspace.resume();
         workspace.setPublicActivityEnabled(true);
-        workspace.setOrganizationId(org.getId());
         workspace.setAccountLogin("HephaestusTest");
         workspace.setAccountType(AccountType.ORG);
         workspace = workspaceRepository.save(workspace);
+        WorkspaceTestFixtures.linkOrganization(workspace, org.getId());
         deliveryWorkspace = workspace.getId();
         RepositoryToMonitor monitor = new RepositoryToMonitor();
         monitor.setNativeId(testRepository.getNativeId());
         monitor.setNameWithOwner(testRepository.getNameWithOwner());
         monitor.setWorkspaceId(workspace.getId());
+        monitor.setConnectionId(WorkspaceTestFixtures.sourceId(workspace.getId()));
         repositoryToMonitorRepository.save(monitor);
     }
 

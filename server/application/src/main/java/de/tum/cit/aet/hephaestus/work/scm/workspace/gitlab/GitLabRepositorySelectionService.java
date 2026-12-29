@@ -63,10 +63,8 @@ public class GitLabRepositorySelectionService {
     public RepositorySelection getGitLabRepositorySelection(WorkspaceContext workspaceContext) {
         String slug = requireSlug(workspaceContext);
         Long workspaceId = requireWorkspace(slug).id();
-        if (sources.findActive(workspaceId, IntegrationKind.GITLAB).isEmpty()) {
-            throw gitLabNotActive(slug);
-        }
-        return storedSelection(workspaceId);
+        var source = sources.findActive(workspaceId, IntegrationKind.GITLAB).orElseThrow(() -> gitLabNotActive(slug));
+        return storedSelection(workspaceId, source.connectionId());
     }
 
     /** Changes the selection under the same lifecycle lock as Add, Stop, and discovery. */
@@ -78,10 +76,11 @@ public class GitLabRepositorySelectionService {
             var _ = workspaceLocks
                     .lock(workspaceId)
                     .orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceId));
-            var _ = locks.holdActive(workspaceId, IntegrationKind.GITLAB).orElseThrow(() -> gitLabNotActive(slug));
-            RepositorySelection stored = storedSelection(workspaceId);
+            var held = locks.holdActive(workspaceId, IntegrationKind.GITLAB).orElseThrow(() -> gitLabNotActive(slug));
+            RepositorySelection stored =
+                    storedSelection(workspaceId, held.fencingToken().connectionId());
             if (stored == requested) return stored;
-            states.select(workspaceId, requested);
+            states.select(workspaceId, held.fencingToken().connectionId(), requested);
             audit.record(ConfigAuditEntry.updated(
                     ConfigAuditEntityType.PROJECT_SELECTION,
                     workspaceId,
@@ -96,8 +95,10 @@ public class GitLabRepositorySelectionService {
     }
 
     /** A workspace without a stored choice follows every project, as discovery and admission already treat it. */
-    RepositorySelection storedSelection(long workspaceId) {
-        return states.followsSelectedOnly(workspaceId) ? RepositorySelection.SELECTED : RepositorySelection.ALL;
+    RepositorySelection storedSelection(long workspaceId, long connectionId) {
+        return states.followsSelectedOnly(workspaceId, connectionId)
+                ? RepositorySelection.SELECTED
+                : RepositorySelection.ALL;
     }
 
     private SyncedWorkspace requireWorkspace(String slug) {

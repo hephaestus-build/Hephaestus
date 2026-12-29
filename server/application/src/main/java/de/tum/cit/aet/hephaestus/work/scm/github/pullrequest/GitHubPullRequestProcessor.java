@@ -289,6 +289,7 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
                 dto.title(),
                 body,
                 convertState(dto.state()),
+                dto.state(),
                 dto.htmlUrl(),
                 dto.locked(),
                 dto.createdAt(),

@@ -89,27 +89,28 @@ class ConnectedRepositoriesAdapterTest extends BaseUnitTest {
     @Test
     void shouldStoreTheChoiceBeforeTheFirstRepositories() {
         var stored = new ArrayList<List<Object>>();
-        doAnswer(call -> stored.add(List.of(call.getArguments()))).when(states).select(anyLong(), any());
+        doAnswer(call -> stored.add(List.of(call.getArguments()))).when(states).select(anyLong(), anyLong(), any());
         when(workspaces.findStateForUpdate(anyLong()))
                 .thenAnswer(call -> Optional.of(new WorkspaceState(call.getArgument(0), "team", "ACTIVE", true)));
-        when(commands.add(anyLong(), anyString(), anyLong())).thenAnswer(call -> {
+        when(commands.add(anyLong(), anyLong(), anyString(), anyLong())).thenAnswer(call -> {
             stored.add(List.of(call.getArguments()));
             return new RepositoryToMonitor();
         });
         var repositories = repositories(Set.of(), Set.of());
 
-        repositories.followFirst(7L, RepositorySelection.ALL, List.of());
+        repositories.followFirst(7L, 70L, RepositorySelection.ALL, List.of());
         repositories.followFirst(
                 9L,
+                90L,
                 RepositorySelection.SELECTED,
                 List.of(new SelectedRepository(5L, "acme/app"), new SelectedRepository(6L, "acme/docs")));
 
         assertThat(stored)
                 .containsExactly(
-                        List.of(7L, RepositorySelection.ALL),
-                        List.of(9L, RepositorySelection.SELECTED),
-                        List.of(9L, "acme/app", 5L),
-                        List.of(9L, "acme/docs", 6L));
+                        List.of(7L, 70L, RepositorySelection.ALL),
+                        List.of(9L, 90L, RepositorySelection.SELECTED),
+                        List.of(9L, 90L, "acme/app", 5L),
+                        List.of(9L, 90L, "acme/docs", 6L));
     }
 
     private ConnectedRepositoriesAdapter repositories(Set<String> organizations, Set<String> names) {

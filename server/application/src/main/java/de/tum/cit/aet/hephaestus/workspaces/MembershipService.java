@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.workspaces.audit.WorkspaceAuditSnapshots;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.WorkspaceAccessService;
 import de.tum.cit.aet.hephaestus.workspaces.instance.PublicActivityPolicy;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import java.time.Clock;
 import java.util.Collection;
 import java.util.HashMap;
@@ -33,6 +34,7 @@ public class MembershipService {
     private final MembershipRepository memberships;
     private final WorkspaceJoinLinks joinLinks;
     private final WorkspaceRepository workspaces;
+    private final WorkspaceRoots.Organizations links;
     private final ConnectedProvider provider;
     private final MembershipAudit audit;
     private final WorkspaceAccessService access;
@@ -202,7 +204,7 @@ public class MembershipService {
                         ? null
                         : workspaces
                                 .findById(workspaceId)
-                                .map(Workspace::getOrganizationId)
+                                .flatMap(links::organizationOf)
                                 .orElse(null),
                 query == null || query.isBlank() ? null : query.strip(),
                 teamId,

@@ -204,7 +204,7 @@ class IssueContentSourceIntegrationTest extends BaseIntegrationTest {
         var connection = new Connection(workspace.getId(), kind, config);
 
         ReflectionTestUtils.setField(connection, "state", ConnectionState.ACTIVE);
-        connections.saveAndFlush(connection);
+        workspace.setMembershipConnectionId(connections.saveAndFlush(connection).getId());
     }
 
     private void upsert(Repository repository, @Nullable Integer count, Instant updatedAt) {
@@ -231,7 +231,8 @@ class IssueContentSourceIntegrationTest extends BaseIntegrationTest {
                 null,
                 null,
                 null,
-                /* sameItemOnly= */ false);
+                /* sameItemOnly= */ false,
+                null);
     }
 
     private CaptureContribution capture(Issue issue, long workspaceId, IdentityProviderType providerType) {

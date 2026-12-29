@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.contract.InstalledAccount;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import org.jspecify.annotations.Nullable;
 
@@ -9,7 +10,7 @@ public interface ConnectionProvisioning {
     /**
      * Connects a new workspace with a token. It must not have a connection to this tool yet.
      */
-    void withToken(long workspaceId, ConnectionConfig config, String displayName, String token, String correlationId);
+    long withToken(long workspaceId, ConnectionConfig config, String displayName, String token, String correlationId);
 
     /**
      * Connects the workspace to the installation of our app that {@code config} names, and ends every other active
@@ -22,6 +23,9 @@ public interface ConnectionProvisioning {
      */
     void withInstallation(
             long workspaceId, ConnectionConfig config, @Nullable String displayName, String correlationId);
+
+    /** Records the verified account of the installation while the caller holds its workspace. */
+    void recordInstallationRoot(long workspaceId, ConnectionConfig config, InstalledAccount account, boolean created);
 
     /**
      * The workspace is connected to the own account of an erased person. Its purge erases the login that names it and

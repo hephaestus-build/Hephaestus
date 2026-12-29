@@ -83,25 +83,28 @@ public class GitLabProjectAdmission {
     private Optional<ConnectionRead> captureConnection(
             long workspaceId, IdentityProviderLookup.Provider provider, boolean discovery) {
         if (provider.type() != IdentityProviderType.GITLAB) return Optional.empty();
+        var stopped = stops.find(workspaceId)
+                .filter(current -> ScmOrigin.of(current.serverUrl()).equals(ScmOrigin.of(provider.serverUrl())));
+        if (stopped.isEmpty()) return Optional.empty();
         Map<String, Set<Long>> original = new HashMap<>();
         if (discovery) {
             for (RepositoryToMonitor monitor : monitors.monitors(workspaceId)) {
+                if (monitor.getConnectionId() != stopped.get().connectionId()) continue;
                 String key = "id:" + monitor.getNativeId();
                 original.computeIfAbsent(key, ignored -> new HashSet<>()).add(monitor.getId());
             }
         }
-        return stops.find(workspaceId)
-                .flatMap(connection -> providerAccounts
-                        .providerAccount(workspaceId)
-                        .map(policy -> new ConnectionRead(
-                                connection.fencingToken(),
-                                workspaceId,
-                                provider.id(),
-                                provider.serverUrl(),
-                                policy.accountLogin(),
-                                original.entrySet().stream()
-                                        .collect(Collectors.toUnmodifiableMap(
-                                                Map.Entry::getKey, entry -> Set.copyOf(entry.getValue()))))));
+        return stopped.flatMap(connection -> providerAccounts
+                .providerAccount(workspaceId)
+                .map(policy -> new ConnectionRead(
+                        connection.fencingToken(),
+                        workspaceId,
+                        provider.id(),
+                        provider.serverUrl(),
+                        policy.accountLogin(),
+                        original.entrySet().stream()
+                                .collect(Collectors.toUnmodifiableMap(
+                                        Map.Entry::getKey, entry -> Set.copyOf(entry.getValue()))))));
     }
 
     @Transactional(readOnly = true)
@@ -242,7 +245,7 @@ public class GitLabProjectAdmission {
             if (!held(read)) return null;
             Set<Long> original = read.originalMonitorsOf(nativeId);
             if (!original.isEmpty() && original.stream().noneMatch(monitorSources::exists)) return null;
-            if (selected(read.workspaceId())
+            if (states.followsSelectedOnly(read.workspaceId(), read.connectionId())
                     && original.stream()
                             .map(monitorSources::find)
                             .flatMap(Optional::stream)
@@ -259,7 +262,7 @@ public class GitLabProjectAdmission {
     public boolean allowsReference(ProjectRead read, Repository repository) {
         long workspaceId = read.connection().workspaceId();
         return Objects.equals(repository.getProviderId(), read.connection().providerId())
-                && (!selected(workspaceId)
+                && (!states.followsSelectedOnly(workspaceId, read.connection().connectionId())
                         || !monitors.monitorsOfRepository(workspaceId, repository.getId())
                                 .isEmpty())
                 && followed(workspaceId, read.connection().connectionId(), repository.getNativeId());
@@ -291,11 +294,6 @@ public class GitLabProjectAdmission {
                         .filter(policy -> policy.accountLogin().equals(read.groupPath()))
                         .filter(policy -> contains(policy.accountLogin(), path))
                         .isPresent();
-    }
-
-    /** Whether the workspace monitors only the projects it selected, as stored now. */
-    private boolean selected(long workspaceId) {
-        return states.followsSelectedOnly(workspaceId);
     }
 
     /** Whether {@code path} lies below {@code group}. GitLab paths compare case-insensitively. */

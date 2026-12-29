@@ -416,8 +416,10 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         long workspaceId = fixture.workspace().getId();
         var root = writer.upsert(new ItemRegistration(
                 workspaceId, ScmItemEvents.REPOSITORY, fixture.repository().getId(), null, null));
-        var monitor = monitors.findByWorkspaceIdAndNameWithOwner(
-                        workspaceId, fixture.repository().getNameWithOwner())
+        var monitor = monitors.findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                        workspaceId,
+                        WorkspaceTestFixtures.sourceId(workspaceId),
+                        fixture.repository().getNameWithOwner())
                 .orElseThrow();
         var reference =
                 Objects.requireNonNull(monitored.repositories(workspaceId).get(root.itemId()));
@@ -448,8 +450,9 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         other.setUpdatedAt(Instant.now());
         other.setPushedAt(Instant.now());
         other = repositories.saveAndFlush(other);
-        var otherItem =
-                writer.upsert(new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, other.getId(), null, null));
+        var otherItem = writer.importRoot(
+                new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, other.getId(), null, null),
+                WorkspaceTestFixtures.sourceId(workspaceId));
         assertThat(monitored.repositories(workspaceId)).containsOnlyKeys(root.itemId());
         assertThat(sourceAccess.permits(otherItem, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
                 .isFalse();
@@ -778,8 +781,10 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 .isEmpty();
         pull.setMergedAt(mergedAt);
         pulls.saveAndFlush(pull);
-        var timingMonitor = monitors.findByWorkspaceIdAndNameWithOwner(
-                        holder.workspaceId(), fixture.repository().getNameWithOwner())
+        var timingMonitor = monitors.findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                        holder.workspaceId(),
+                        WorkspaceTestFixtures.sourceId(holder.workspaceId()),
+                        fixture.repository().getNameWithOwner())
                 .orElseThrow();
         timingMonitor.setNativeId(fixture.repository().getNativeId() == 13L ? 14L : 13L);
         monitors.saveAndFlush(timingMonitor);
@@ -1370,8 +1375,9 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var fixture = fixture(type);
         long workspaceId = fixture.workspace().getId();
         var repository = fixture.repository();
-        var holder = writer.upsert(
-                new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, repository.getId(), null, null));
+        var holder = writer.importRoot(
+                new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, repository.getId(), null, null),
+                WorkspaceTestFixtures.sourceId(workspaceId));
         var firstWork = progressIssue(fixture, 310, null);
         var nextWork = progressIssue(fixture, 311, null);
         var firstItem = writer.upsert(
@@ -1387,7 +1393,8 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var other = connectedWorkspace(type, fixture.provider().getServerUrl(), "still-monitors-" + UUID.randomUUID());
         monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
                 other, repository.getNameWithOwner(), repository.getNativeId()));
-        long monitorId = monitors.findByWorkspaceIdAndNameWithOwner(workspaceId, repository.getNameWithOwner())
+        long monitorId = monitors.findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                        workspaceId, WorkspaceTestFixtures.sourceId(workspaceId), repository.getNameWithOwner())
                 .orElseThrow()
                 .getId();
         doAnswer(call -> {
@@ -1428,8 +1435,9 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var fixture = fixture(type);
         long workspaceId = fixture.workspace().getId();
         var repository = fixture.repository();
-        var holder = writer.upsert(
-                new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, repository.getId(), null, null));
+        var holder = writer.importRoot(
+                new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, repository.getId(), null, null),
+                WorkspaceTestFixtures.sourceId(workspaceId));
         var firstWork = progressIssue(fixture, 320, null);
         var nextWork = progressIssue(fixture, 321, null);
         var firstItem = writer.upsert(
@@ -1445,7 +1453,8 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var at = Instant.now().minus(1, ChronoUnit.HOURS);
         retainCompleteCustody(resultData.result(scenario, ResultOutcome.MET, at));
         retainCompleteCustody(resultData.result(onNext, ResultOutcome.MET, at.plusSeconds(1)));
-        long monitorId = monitors.findByWorkspaceIdAndNameWithOwner(workspaceId, repository.getNameWithOwner())
+        long monitorId = monitors.findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                        workspaceId, WorkspaceTestFixtures.sourceId(workspaceId), repository.getNameWithOwner())
                 .orElseThrow()
                 .getId();
         long first = firstWork.getId();
@@ -2143,8 +2152,10 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var scenario = parentScenario(fixture, item);
         var at = Instant.now();
         var current = resultData.result(scenario, ResultOutcome.MET, at, at, canonical.value());
-        var monitor = monitors.findByWorkspaceIdAndNameWithOwner(
-                        item.workspaceId(), fixture.repository().getNameWithOwner())
+        var monitor = monitors.findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                        item.workspaceId(),
+                        WorkspaceTestFixtures.sourceId(item.workspaceId()),
+                        fixture.repository().getNameWithOwner())
                 .orElseThrow();
         monitor.setNativeId(fixture.repository().getNativeId() == 13L ? 14L : 13L);
         monitors.saveAndFlush(monitor);

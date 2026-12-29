@@ -12,7 +12,7 @@ public interface RepositoryMonitorCommands {
      *
      * @throws de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException if the workspace does not exist
      */
-    RepositoryToMonitor add(long workspaceId, String nameWithOwner, long nativeId);
+    RepositoryToMonitor add(long workspaceId, long connectionId, String nameWithOwner, long nativeId);
 
     /** Renames the monitor and writes it at once. Joins the caller's transaction. */
     void rename(long workspaceId, long monitorId, String nameWithOwner);

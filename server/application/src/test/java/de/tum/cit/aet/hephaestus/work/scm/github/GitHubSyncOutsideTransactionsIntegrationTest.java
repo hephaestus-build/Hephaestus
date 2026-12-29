@@ -311,10 +311,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         var repository = mirrors.findById(repositoryId).orElseThrow();
         var provider = IdentityProviderFixtures.gitHub(providers);
         var workspace = workspaces.findById(workspaceId).orElseThrow();
-        jdbc.update(
-                "UPDATE workspace SET organization_id = ? WHERE id = ?",
-                organization().getId(),
-                workspaceId);
+        WorkspaceTestFixtures.linkOrganization(workspace, organization().getId());
         var monitor = context.getBean(RepositoryToMonitorRepository.class)
                 .saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
                         workspace, repository.getNameWithOwner(), repository.getNativeId()));
@@ -362,9 +359,10 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         String path = Objects.requireNonNull(
                 jdbc.queryForObject("SELECT name_with_owner FROM repository WHERE id = ?", String.class, repositoryId));
         jdbc.update(
-                "INSERT INTO repository_to_monitor(workspace_id, generated_paths, name_with_owner, native_id)"
-                        + " VALUES (?, '[]', ?, ?)",
+                "INSERT INTO repository_to_monitor(workspace_id, connection_id, generated_paths, name_with_owner, native_id)"
+                        + " VALUES (?, ?, '[]', ?, ?)",
                 workspaceId,
+                WorkspaceTestFixtures.sourceId(workspaceId),
                 path,
                 repositoryNativeId);
         serve("""
@@ -403,8 +401,12 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         connections.saveAndFlush(connection);
         var accounts = context.getBean(GitHubTokenAccounts.class);
 
-        accounts.recordAccount(workspaceId, 42L);
-        accounts.recordAccount(workspaceId, 43L);
+        accounts.recordAccount(workspaceId, 42L, "acme");
+        accounts.recordAccount(workspaceId, 43L, "another");
+        var root = connections.findById(connectionId).orElseThrow().getRoot();
+        assertThat(root).isNotNull();
+        assertThat(root.nativeId()).isEqualTo(42L);
+        assertThat(root.path()).isEqualTo("acme");
 
         assertThat(jdbc.queryForObject(
                         "SELECT config->>'accountId' FROM connection WHERE id = ?", String.class, connectionId))

@@ -39,8 +39,9 @@ public class GitLabManualRepositoryMonitor {
         ActiveConnection source = sources.findActive(workspaceId, IntegrationKind.GITLAB)
                 .orElseThrow(() -> new RepositoryProviderNotConnectedException(workspace.slug()));
         var stoppedBefore = stops.find(workspaceId);
-        boolean selected = selection.storedSelection(workspaceId) == RepositorySelection.SELECTED;
-        if (monitors.monitorsPath(workspaceId, nameWithOwner)) {
+        boolean selected =
+                selection.storedSelection(workspaceId, source.connectionId()) == RepositorySelection.SELECTED;
+        if (monitors.monitorsPath(workspaceId, source.connectionId(), nameWithOwner)) {
             throw new RepositoryAlreadyMonitoredException(nameWithOwner);
         }
         // Resolve an explicit Add against GitLab before taking the write lock. The id always comes from GitLab: a path
@@ -56,11 +57,12 @@ public class GitLabManualRepositoryMonitor {
                     .isEmpty()) {
                 throw new RepositoryProviderNotConnectedException(workspace.slug());
             }
-            if (!selected && selection.storedSelection(workspaceId) == RepositorySelection.SELECTED) {
+            if (!selected
+                    && selection.storedSelection(workspaceId, source.connectionId()) == RepositorySelection.SELECTED) {
                 throw new RepositorySelectionChangedException();
             }
             // A new token or a reconnect keeps the row; only its version shows that GitLab answered an earlier one.
-            if (current.version() != source.version()) {
+            if (!current.fencingToken().equals(source.fencingToken()) || current.version() != source.version()) {
                 throw new RepositorySelectionChangedException();
             }
             // A Stop of this project that committed while GitLab answered is the later choice. This comparison misses
@@ -74,11 +76,12 @@ public class GitLabManualRepositoryMonitor {
             if (!stops.include(workspaceId, nativeId)) {
                 throw new RepositoryProviderNotConnectedException(workspace.slug());
             }
-            if (monitors.monitorsPath(workspaceId, nameWithOwner)
-                    || !monitors.monitorsOf(workspaceId, nativeId).isEmpty()) {
+            if (monitors.monitorsPath(workspaceId, source.connectionId(), nameWithOwner)
+                    || !monitors.monitorsOf(workspaceId, source.connectionId(), nativeId)
+                            .isEmpty()) {
                 throw new RepositoryAlreadyMonitoredException(nameWithOwner);
             }
-            return grants.grant(workspaceId, nameWithOwner, nativeId);
+            return grants.grant(workspaceId, source.connectionId(), nameWithOwner, nativeId);
         });
         return Objects.requireNonNull(monitor);
     }

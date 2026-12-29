@@ -40,11 +40,19 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
         String getPath();
     }
 
-    @Query(
-            value = "SELECT * FROM item WHERE workspace_id = :workspaceId AND kind = :kind AND source_id = :sourceId",
-            nativeQuery = true)
+    @Query(value = """
+                    SELECT i.* FROM item i WHERE i.workspace_id=:workspaceId AND i.kind=:kind AND i.source_id=:sourceId
+                    AND (i.kind NOT LIKE 'scm.%' OR EXISTS (
+                        SELECT FROM workspace_source_provider s WHERE s.workspace_id=i.workspace_id AND s.connection_id=i.connection_id))
+                    """, nativeQuery = true)
     Optional<Item> findSource(
             @Param("workspaceId") long workspaceId, @Param("kind") String kind, @Param("sourceId") long sourceId);
+
+    @Query(value = """
+            SELECT * FROM item WHERE workspace_id=:workspaceId AND kind=:kind AND source_id=:sourceId
+              AND connection_id IS NOT DISTINCT FROM CAST(:connectionId AS bigint)
+            """, nativeQuery = true)
+    Optional<Item> findOnConnection(long workspaceId, String kind, long sourceId, @Nullable Long connectionId);
 
     /** Each item of the workspace that kept this native ID, removed or not. A source that came back has a new item. */
     @Query(
@@ -67,8 +75,8 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
             @Param("nativeId") long nativeId);
 
     /**
-     * The workspace's items of {@code kinds} whose source id is among {@code sourceIds}, in one read. A kind and a source
-     * id name at most one item of a workspace ({@code uk_item_source}).
+     * The workspace's items of {@code kinds} whose source id is among {@code sourceIds}, in one read. Each connection
+     * that imported a source has its own row, including after removal.
      */
     @Query(
             value =
@@ -116,10 +124,11 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
     @Modifying
     @Query(
             value =
-                    "INSERT INTO item(workspace_id, kind, source_id, parent_id, path, created_at) VALUES (:workspaceId, :kind, :sourceId, :parentId, :path, :at) ON CONFLICT DO NOTHING",
+                    "INSERT INTO item(workspace_id, connection_id, kind, source_id, parent_id, path, created_at) VALUES (:workspaceId, :connectionId, :kind, :sourceId, :parentId, :path, :at) ON CONFLICT DO NOTHING",
             nativeQuery = true)
     int insertIfAbsent(
             @Param("workspaceId") long workspaceId,
+            @Param("connectionId") @Nullable Long connectionId,
             @Param("kind") String kind,
             @Param("sourceId") @Nullable Long sourceId,
             @Param("parentId") @Nullable Long parentId,

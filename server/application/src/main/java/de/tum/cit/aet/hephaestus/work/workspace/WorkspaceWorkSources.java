@@ -52,7 +52,6 @@ public class WorkspaceWorkSources {
                 .toList();
         var remaining = new LinkedHashMap<Long, RecordedSource>();
         recorded.forEach(row -> remaining.put(row.id(), row));
-        // Until monitors carry a connection id, a second SCM cannot borrow the first one's readiness.
         if (active.stream()
                         .filter(row -> row.kind().family() == IntegrationFamily.SCM)
                         .count()
@@ -101,7 +100,9 @@ public class WorkspaceWorkSources {
     }
 
     private WorkSourceDTO repositories(long id, ActiveConnection connection, RecordedSource source) {
-        var repositories = monitors.monitors(id);
+        var repositories = monitors.monitors(id).stream()
+                .filter(monitor -> monitor.getConnectionId() == connection.connectionId())
+                .toList();
         var admitted = reviewed.inScope(
                 id, repositories.stream().map(row -> row.getId()).collect(Collectors.toSet()));
         var selected = repositories.stream()

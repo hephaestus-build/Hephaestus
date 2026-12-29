@@ -126,15 +126,12 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
     }
 
     private boolean hasActiveProvider(SyncedWorkspace workspace, IntegrationKind kind) {
-        return kind.equals(source(workspace));
+        return source(workspace).map(ActiveConnection::kind).filter(kind::equals).isPresent();
     }
 
-    /** The tool of the workspace's source, or {@code null} without one. */
-    private @Nullable IntegrationKind source(SyncedWorkspace workspace) {
+    private Optional<ActiveConnection> source(SyncedWorkspace workspace) {
         try {
-            return sources.findActive(workspace.id())
-                    .map(ActiveConnection::kind)
-                    .orElse(null);
+            return sources.findActive(workspace.id());
         } catch (IllegalStateException e) {
             // Ambiguous provider configuration must exclude only its own tenant from fleet enumeration.
             log.error(
@@ -142,7 +139,7 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
                             + " workspaceId={}, errorType={}",
                     workspace.id(),
                     e.getClass().getName());
-            return null;
+            return Optional.empty();
         }
     }
 
@@ -514,7 +511,7 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
             return false;
         }
         Long workspaceId = kept.getWorkspaceId();
-        if (!workspaceId.equals(duplicate.getWorkspaceId())) {
+        if (!workspaceId.equals(duplicate.getWorkspaceId()) || kept.getConnectionId() != duplicate.getConnectionId()) {
             return false;
         }
         // An empty list is a policy too; neither monitor's generated paths may be discarded.
@@ -539,58 +536,32 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
         reconcileSyncTargetInTransaction(syncTargetId, resolvedNativeId, resolvedNameWithOwner);
     }
 
-    private boolean holdsAnotherInstancesId(RepositoryToMonitor rtm, Long resolvedNativeId) {
-        return rtm.getId() != null
-                && repositoryToMonitorRepository.monitorHoldsAnotherInstancesId(rtm.getId(), resolvedNativeId);
-    }
-
     private void reconcileSyncTargetInTransaction(
             Long syncTargetId, @Nullable Long resolvedNativeId, @Nullable String resolvedNameWithOwner) {
         if (syncTargetId == null) {
             return;
         }
         locked(syncTargetId, null).ifPresent(rtm -> {
-            boolean anotherRepository = false;
-
-            // Replace an ID proven to belong to another provider instance's repository of the same name:
-            // the scoped queries would hide the monitored repository.
             Long workspaceId = rtm.getWorkspaceId();
-            if (resolvedNativeId != null
-                    && !rtm.getNativeId().equals(resolvedNativeId)
-                    && holdsAnotherInstancesId(rtm, resolvedNativeId)) {
-                // These writes run without the workspace lock. Another monitor of this workspace holding the id
-                // is reported and left as it is; the uniqueness constraint would reject the write.
-                if (repositoryToMonitorRepository.existsByWorkspaceIdAndNativeIdAndIdNot(
-                        workspaceId, resolvedNativeId, syncTargetId)) {
-                    log.warn(
-                            "Skipped repository monitor identity capture: reason=nativeIdHeldByAnotherMonitor,"
-                                    + " workspaceId={}, syncTargetId={}, nativeId={}",
-                            workspaceId,
-                            syncTargetId,
-                            resolvedNativeId);
-                } else {
-                    rtm.setNativeId(resolvedNativeId);
-                    anotherRepository = true;
-                }
-            }
-
+            if (!rtm.getNativeId().equals(resolvedNativeId)) return;
             boolean nameChanged = false;
             boolean nameDiffers = resolvedNameWithOwner != null
                     && !resolvedNameWithOwner.isBlank()
                     && !resolvedNameWithOwner.equals(rtm.getNameWithOwner());
-            // A name alone cannot identify a reassigned repository.
-            boolean idAgrees = resolvedNativeId == null || rtm.getNativeId().equals(resolvedNativeId);
             if (nameDiffers
-                    && idAgrees
-                    && repositoryToMonitorRepository.existsByWorkspaceIdAndNameWithOwnerAndIdNot(
-                            workspaceId, Objects.requireNonNull(resolvedNameWithOwner), syncTargetId)) {
+                    && repositoryToMonitorRepository
+                            .existsByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCaseAndIdNot(
+                                    workspaceId,
+                                    rtm.getConnectionId(),
+                                    Objects.requireNonNull(resolvedNameWithOwner),
+                                    syncTargetId)) {
                 log.warn(
                         "Skipped repository monitor re-key: reason=nameHeldByAnotherMonitor, workspaceId={},"
                                 + " syncTargetId={}, nativeId={}",
                         workspaceId,
                         syncTargetId,
                         rtm.getNativeId());
-            } else if (nameDiffers && idAgrees) {
+            } else if (nameDiffers) {
                 log.info(
                         "Re-keying repository monitor after upstream"
                                 + " rename/transfer: syncTargetId={}, oldName={},"
@@ -603,14 +574,11 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
                 nameChanged = true;
             }
 
-            if (anotherRepository || nameChanged) {
+            if (nameChanged) {
                 repositoryToMonitorRepository.saveAndFlush(rtm);
             }
             List<Long> repositoryIds = repositoryToMonitorRepository.findSourceRepositoryIdsOfMonitor(syncTargetId);
-            eventPublisher.publishEvent(
-                    anotherRepository
-                            ? new RepositoryMonitoringChangedEvent(workspaceId, repositoryIds)
-                            : new MonitoredRepositoriesConfirmedEvent(workspaceId, repositoryIds));
+            eventPublisher.publishEvent(new MonitoredRepositoriesConfirmedEvent(workspaceId, repositoryIds));
         });
     }
 
@@ -697,8 +665,10 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
     }
 
     private Predicate<RepositoryToMonitor> allowedIn(SyncedWorkspace workspace) {
-        IntegrationKind source = source(workspace);
-        return monitor -> workspaceScopeFilter.mayMonitor(workspace.accountLogin(), source, monitor);
+        ActiveConnection source = source(workspace).orElse(null);
+        return monitor -> source != null
+                && monitor.getConnectionId() == source.connectionId()
+                && workspaceScopeFilter.mayMonitor(workspace.accountLogin(), source.kind(), monitor);
     }
 
     @Override

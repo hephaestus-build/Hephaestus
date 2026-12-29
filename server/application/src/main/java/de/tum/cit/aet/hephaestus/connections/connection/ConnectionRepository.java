@@ -88,7 +88,8 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
             @Nullable Instant rotationFailedAt,
             Map<ConnectionProblemType, ReportedProblem> reported,
             @Nullable Instant eraseAfter,
-            long lifecycleGeneration) {
+            long lifecycleGeneration,
+            Connection.@Nullable Root root) {
         /** Whether the provider manages the access, as for an installation of its app, and no credential is stored. */
         public boolean managedAtProvider() {
             return config.credentialUse() == CredentialUse.IDENTITY;
@@ -116,7 +117,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
                 c.credentialsReencryptionFailedAt, c.problems,
                 CASE WHEN c.state = de.tum.cit.aet.hephaestus.connections.connection.ConnectionState.DISCONNECTED
                      THEN c.eraseAfter END,
-                c.lifecycleGeneration)
+                c.lifecycleGeneration, c.root)
             FROM Connection c
             """;
 
@@ -777,9 +778,11 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
     /** Also removes the ID of the account that a token connection reads: the provider names the login for it. */
     @Modifying(flushAutomatically = true)
     @Query(
-            value = "UPDATE connection SET display_name = :label, config = config - 'accountId', version = version + 1"
-                    + " WHERE workspace_id = :workspaceId AND id = ANY(CAST(:ids AS bigint[]))"
-                    + " AND (display_name IS DISTINCT FROM :label OR config->'accountId' IS NOT NULL)",
+            value =
+                    "UPDATE connection SET display_name = :label, config = config - 'accountId', version = version + 1"
+                            + " , root_native_id = NULL, root_type = NULL, root_path = NULL, root_management_url = NULL"
+                            + " WHERE workspace_id = :workspaceId AND id = ANY(CAST(:ids AS bigint[]))"
+                            + " AND (display_name IS DISTINCT FROM :label OR config->'accountId' IS NOT NULL OR root_native_id IS NOT NULL)",
             nativeQuery = true)
     int eraseLogin(@Param("workspaceId") long workspaceId, @Param("ids") Long[] ids, @Param("label") String label);
 

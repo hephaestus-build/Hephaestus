@@ -72,12 +72,13 @@ public class ManualMonitorGrants {
     }
 
     /** Adds the monitor inside the caller's transaction and announces what it reads. */
-    public RepositoryToMonitor grant(long workspaceId, String nameWithOwner, long nativeId) {
+    public RepositoryToMonitor grant(long workspaceId, long connectionId, String nameWithOwner, long nativeId) {
         RepositoryToMonitor saved;
         try {
-            saved = monitorCommands.add(workspaceId, nameWithOwner, nativeId);
+            saved = monitorCommands.add(workspaceId, connectionId, nameWithOwner, nativeId);
         } catch (DataIntegrityViolationException exception) {
-            if (DataIntegrityViolationConstraints.hasName(exception, "uk_repository_to_monitor_workspace_name")) {
+            if (DataIntegrityViolationConstraints.hasName(exception, "uk_monitor_path")
+                    || DataIntegrityViolationConstraints.hasName(exception, "uk_monitor_native")) {
                 throw new RepositoryAlreadyMonitoredException(nameWithOwner, exception);
             }
             throw exception;

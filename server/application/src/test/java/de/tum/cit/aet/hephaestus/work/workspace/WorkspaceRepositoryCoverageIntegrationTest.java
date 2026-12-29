@@ -1061,7 +1061,8 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(ConnectionState.DISCONNECTED);
         assertThat(repositoryToMonitorRepository.findByWorkspaceId(workspace.getId()))
                 .isEmpty();
-        assertThat(repositoryToMonitorRepository.findByWorkspaceIdAndNameWithOwner(other.getId(), SHARED_NAME))
+        assertThat(repositoryToMonitorRepository.findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                        other.getId(), WorkspaceTestFixtures.sourceId(other.getId()), SHARED_NAME))
                 .isPresent();
         assertThat(repositoryRepository.findByNameWithOwner(SHARED_NAME)).isPresent();
     }

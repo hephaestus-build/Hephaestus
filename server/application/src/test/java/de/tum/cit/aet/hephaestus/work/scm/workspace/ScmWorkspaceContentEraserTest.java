@@ -39,6 +39,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.adapter.SyncedWorkspacesAdapter;
 import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspaceQueriesAdapter;
 import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspaceRootsAdapter;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots.Organizations;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -54,6 +55,7 @@ import org.mockito.Mock;
 import org.springframework.context.ApplicationEventPublisher;
 
 class ScmWorkspaceContentEraserTest extends BaseUnitTest {
+    private final Organizations links = mock(Organizations.class);
 
     private static final long WORKSPACE_ID = 42L;
     private static final ActiveConnection CONNECTION =
@@ -99,13 +101,13 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        var roots = new WorkspaceRootsAdapter(workspaceRepository, mock());
+        var roots = new WorkspaceRootsAdapter(workspaceRepository, links, mock());
         var monitors = new WorkspaceRepositoryMonitorsAdapter(
-                repositoryToMonitorRepository, new SyncedWorkspacesAdapter(workspaceRepository));
+                repositoryToMonitorRepository, new SyncedWorkspacesAdapter(workspaceRepository, links));
         eraser = new ScmWorkspaceContentEraser(
                 roots,
                 roots,
-                new WorkspaceQueriesAdapter(workspaceRepository, mock(WorkspaceQueryService.class)),
+                new WorkspaceQueriesAdapter(workspaceRepository, links, mock(WorkspaceQueryService.class)),
                 organizations,
                 new WorkspaceMirrorSources(monitors, repositoryRepository, connections, identityProviders),
                 monitors,
@@ -282,10 +284,10 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
     @Test
     void erase_dropsOrgTierMirrorOnlyWhenThisIsTheLastWorkspaceForTheOrganization() {
         Workspace workspace = workspaceWithMonitors("acme/alpha");
-        workspace.setOrganizationId(7L);
-        when(organizations.find(workspace.getOrganizationId())).thenReturn(Optional.of(organization(7L, "acme")));
-        when(workspaceRepository.countOtherActiveWorkspacesForOrganization(7L, WORKSPACE_ID))
-                .thenReturn(0L);
+        workspace.setMembershipConnectionId(3L);
+        when(links.organizationOf(workspace)).thenReturn(Optional.of(7L));
+        when(organizations.find(7L)).thenReturn(Optional.of(organization(7L, "acme")));
+        when(links.workspaceOf(7L)).thenReturn(Optional.empty());
         Team team = new Team();
         when(teamRepository.findAllByOrganizationIdAndProviderId(7L, 3L)).thenReturn(List.of(team));
 
@@ -298,19 +300,16 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
     @Test
     void erase_releasesTheOrganizationLinkAndFlushesItBeforeTheLastTenantGuardCounts() {
         Workspace workspace = workspaceWithMonitors("acme/alpha");
-        workspace.setOrganizationId(7L);
-        when(organizations.find(workspace.getOrganizationId())).thenReturn(Optional.of(organization(7L, "acme")));
-        when(workspaceRepository.countOtherActiveWorkspacesForOrganization(7L, WORKSPACE_ID))
-                .thenReturn(0L);
+        workspace.setMembershipConnectionId(3L);
+        when(links.organizationOf(workspace)).thenReturn(Optional.of(7L));
+        when(organizations.find(7L)).thenReturn(Optional.of(organization(7L, "acme")));
+        when(links.workspaceOf(7L)).thenReturn(Optional.empty());
 
         eraser.eraseWorkspaceScmMirror(WORKSPACE_ID);
 
-        // A retained organization link would occupy its unique binding slot after disconnect.
-        assertThat(workspace.getOrganizationId()).isNull();
-        // Flushed first, or the guard's COUNT still reads the stale link.
-        InOrder order = inOrder(workspaceRepository);
-        order.verify(workspaceRepository).saveAndFlush(workspace);
-        order.verify(workspaceRepository).countOtherActiveWorkspacesForOrganization(7L, WORKSPACE_ID);
+        InOrder order = inOrder(links);
+        order.verify(links).unlink(WORKSPACE_ID, 3L);
+        order.verify(links).workspaceOf(7L);
     }
 
     private static Workspace newWorkspace() {

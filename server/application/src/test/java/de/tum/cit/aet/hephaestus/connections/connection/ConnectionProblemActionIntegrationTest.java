@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -186,6 +187,7 @@ class ConnectionProblemActionIntegrationTest extends AbstractWorkspaceIntegratio
     private void monitor(Workspace owner, String name, long nativeId) {
         var monitor = new RepositoryToMonitor();
         monitor.setWorkspaceId(owner.getId());
+        monitor.setConnectionId(WorkspaceTestFixtures.sourceId(owner.getId()));
         monitor.setNameWithOwner(name);
         monitor.setNativeId(nativeId);
         monitors.saveAndFlush(monitor);

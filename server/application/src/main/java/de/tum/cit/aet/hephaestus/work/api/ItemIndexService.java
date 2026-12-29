@@ -18,6 +18,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,21 +40,21 @@ public class ItemIndexService {
     public record Source(String kind, long sourceId) {}
 
     /**
-     * The id of each of the workspace's items among {@code sources}, keyed by source, in one read. A source that the
+     * Each item ID and its source, including all earlier imports of the same mirror row. A source that the
      * workspace has not indexed is absent. The kind and the workspace bind each match, so a source id of another kind or
      * workspace never matches. A removed item keeps its source id so an erasure can still find its results.
      */
     @Transactional(readOnly = true)
-    public Map<Source, Long> idsOfSources(long workspaceId, Collection<Source> sources) {
+    public Map<Long, Source> idsOfSources(long workspaceId, Collection<Source> sources) {
         if (sources.isEmpty()) return Map.of();
         var kinds = sources.stream().map(Source::kind).distinct().toList();
         var sourceIds = sources.stream().map(Source::sourceId).distinct().toList();
         var wanted = Set.copyOf(sources);
-        var ids = new HashMap<Source, Long>();
+        var ids = new HashMap<Long, Source>();
         // The read takes every pair of the kinds and the source ids; only the pairs that were asked for count.
         for (var row : repository.findSources(workspaceId, kinds, sourceIds.toArray(Long[]::new))) {
             var source = new Source(row.getKind(), row.getSourceId());
-            if (wanted.contains(source)) ids.put(source, row.getId());
+            if (wanted.contains(source)) ids.put(row.getId(), source);
         }
         return Map.copyOf(ids);
     }
@@ -88,7 +89,8 @@ public class ItemIndexService {
         var found = new HashMap<Long, IndexedItem>();
         repository
                 .findByWorkspaceIdAndIdIn(workspaceId, List.copyOf(itemIds))
-                .forEach(item -> found.put(item.getId(), new IndexedItem(ref(item), item.getRemovedAt() != null)));
+                .forEach(item -> found.put(
+                        item.getId(), new IndexedItem(ref(item), item.getRemovedAt() != null, item.getConnectionId())));
         return Map.copyOf(found);
     }
 
@@ -97,10 +99,11 @@ public class ItemIndexService {
     public Optional<IndexedItem> find(long workspaceId, long itemId) {
         return repository
                 .findByIdAndWorkspaceId(itemId, workspaceId)
-                .map(item -> new IndexedItem(ref(item), item.getRemovedAt() != null));
+                .map(item -> new IndexedItem(ref(item), item.getRemovedAt() != null, item.getConnectionId()));
     }
 
-    public record IndexedItem(ItemRef ref, boolean removed) {}
+    public record IndexedItem(
+            ItemRef ref, boolean removed, @Nullable Long connectionId) {}
 
     /** The ids of the workspace's items directly below {@code parentId}, removed or not. */
     @Transactional(readOnly = true)
@@ -132,12 +135,26 @@ public class ItemIndexService {
 
     public ItemRef upsert(ItemRegistration registration) {
         Long parentId = registration.parentId();
-        if (parentId != null
-                && repository
+        Long connectionId = parentId == null
+                ? null
+                : repository
                         .findByIdAndWorkspaceId(parentId, registration.workspaceId())
-                        .isEmpty()) throw new IllegalArgumentException("Parent item does not belong to the workspace");
+                        .orElseThrow(() -> new IllegalArgumentException("Parent item does not belong to the workspace"))
+                        .getConnectionId();
+        return register(registration, connectionId);
+    }
+
+    /** Children inherit the connection from their parent, even if a different connection now reads the same mirror. */
+    public ItemRef importRoot(ItemRegistration registration, long connectionId) {
+        if (registration.parentId() != null) throw new IllegalArgumentException("An imported root has no parent");
+        return register(registration, connectionId);
+    }
+
+    private ItemRef register(ItemRegistration registration, @Nullable Long connectionId) {
+        Long parentId = registration.parentId();
         repository.insertIfAbsent(
                 registration.workspaceId(),
+                connectionId,
                 registration.kind().value(),
                 registration.sourceId(),
                 parentId,
@@ -146,8 +163,8 @@ public class ItemIndexService {
         Long sourceId = registration.sourceId();
         Item item = sourceId != null
                 ? repository
-                        .findSource(
-                                registration.workspaceId(), registration.kind().value(), sourceId)
+                        .findOnConnection(
+                                registration.workspaceId(), registration.kind().value(), sourceId, connectionId)
                         .orElseThrow()
                 : repository
                         .findByWorkspaceIdAndParentIdAndPath(
@@ -155,7 +172,9 @@ public class ItemIndexService {
                                 Objects.requireNonNull(parentId),
                                 Objects.requireNonNull(registration.path()))
                         .orElseThrow();
-        if (!item.getKind().equals(registration.kind()) || !Objects.equals(item.getParentId(), parentId))
+        if (!Objects.equals(item.getConnectionId(), connectionId)
+                || !item.getKind().equals(registration.kind())
+                || !Objects.equals(item.getParentId(), parentId))
             throw new IllegalArgumentException("Item identity and parent are immutable");
         return ref(item);
     }

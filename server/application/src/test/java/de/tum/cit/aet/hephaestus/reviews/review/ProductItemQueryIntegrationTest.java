@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
@@ -115,8 +116,10 @@ class ProductItemQueryIntegrationTest extends BaseIntegrationTest {
         assertThat(items.atUrl(target.workspaceId(), url)).isEmpty();
         work.setDeletedAt(null);
         issues.saveAndFlush(work);
-        var monitor = monitors.findByWorkspaceIdAndNameWithOwner(
-                        target.workspaceId(), repositoryPath(Objects.requireNonNull(target.sourceId())))
+        var monitor = monitors.findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                        target.workspaceId(),
+                        WorkspaceTestFixtures.sourceId(target.workspaceId()),
+                        repositoryPath(Objects.requireNonNull(target.sourceId())))
                 .orElseThrow();
         monitors.delete(monitor);
         assertThat(items.atUrl(target.workspaceId(), url)).isEmpty();
@@ -178,7 +181,10 @@ class ProductItemQueryIntegrationTest extends BaseIntegrationTest {
         long source = Objects.requireNonNull(target.sourceId());
         var repository = items.find(target.workspaceId(), Objects.requireNonNull(target.parentId()))
                 .orElseThrow();
-        var monitor = monitors.findByWorkspaceIdAndNameWithOwner(target.workspaceId(), repositoryPath(source))
+        var monitor = monitors.findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                        target.workspaceId(),
+                        WorkspaceTestFixtures.sourceId(target.workspaceId()),
+                        repositoryPath(source))
                 .orElseThrow();
         jdbc.update("UPDATE issue SET " + String.join("=NULL,", OUTSIDE_THE_REVISION) + "=NULL WHERE id=?", source);
         var purpose = SourceUsePurpose.CONVERSATIONAL_MENTORING;

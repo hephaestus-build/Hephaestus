@@ -11,10 +11,10 @@ import org.jspecify.annotations.Nullable;
  */
 public interface WorkspaceSyncStates {
     /** Whether the workspace follows only the projects it selected. A workspace without a choice follows all of them. */
-    boolean followsSelectedOnly(long workspaceId);
+    boolean followsSelectedOnly(long workspaceId, long connectionId);
 
     /** Stores the choice in the caller's transaction. The caller holds the row of the workspace. */
-    void select(long workspaceId, RepositorySelection selection);
+    void select(long workspaceId, long connectionId, RepositorySelection selection);
 
     /** The times of the last syncs of these parts, each null before the first one. {@link #anyAwaitsTeamSync} is about the teams. */
     Times times(long workspaceId);

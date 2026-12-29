@@ -6,8 +6,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorCommands;
@@ -31,6 +33,15 @@ import org.springframework.transaction.support.TransactionTemplate;
 class WorkspacePortsIntegrationTest extends BaseIntegrationTest {
     @Autowired
     ReviewIntegrationData data;
+
+    @Autowired
+    ConnectionRepository connections;
+
+    private Workspace connectedWorkspace() {
+        var workspace = data.scenario().workspace();
+        WorkspaceTestFixtures.connectGitHubApp(connections, workspace, workspace.getId());
+        return workspace;
+    }
 
     @Autowired
     WorkspaceProviderAccounts providerAccounts;
@@ -138,12 +149,13 @@ class WorkspacePortsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldRenameOnlyAMonitorOfTheNamedWorkspace() {
-        var own = data.scenario().workspace();
-        var other = data.scenario().workspace().getId();
+        var own = connectedWorkspace();
+        var other = connectedWorkspace().getId();
         var monitor = new RepositoryToMonitor();
         monitor.setNameWithOwner("acme/" + own.getId());
         monitor.setNativeId(own.getId() + 900_000L);
         monitor.setWorkspaceId(own.getId());
+        monitor.setConnectionId(WorkspaceTestFixtures.sourceId(own.getId()));
         long monitorId = monitorRows.save(monitor).getId();
         var transaction = new TransactionTemplate(transactions);
 
@@ -160,16 +172,17 @@ class WorkspacePortsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldAddRemoveAndClearOnlyTheNamedWorkspacesMonitors() {
-        var own = data.scenario().workspace().getId();
-        var other = data.scenario().workspace().getId();
+        var own = connectedWorkspace().getId();
+        var other = connectedWorkspace().getId();
         var transaction = new TransactionTemplate(transactions);
-        long first = Objects.requireNonNull(
-                        transaction.execute(status -> monitorCommands.add(own, "acme/first-" + own, own + 910_000L)))
+        long first = Objects.requireNonNull(transaction.execute(status -> monitorCommands.add(
+                        own, WorkspaceTestFixtures.sourceId(own), "acme/first-" + own, own + 910_000L)))
                 .getId();
-        long kept = Objects.requireNonNull(transaction.execute(
-                        status -> monitorCommands.add(other, "acme/kept-" + other, other + 920_000L)))
+        long kept = Objects.requireNonNull(transaction.execute(status -> monitorCommands.add(
+                        other, WorkspaceTestFixtures.sourceId(other), "acme/kept-" + other, other + 920_000L)))
                 .getId();
-        transaction.executeWithoutResult(status -> monitorCommands.add(own, "acme/second-" + own, own + 930_000L));
+        transaction.executeWithoutResult(status ->
+                monitorCommands.add(own, WorkspaceTestFixtures.sourceId(own), "acme/second-" + own, own + 930_000L));
 
         transaction.executeWithoutResult(status -> monitorCommands.remove(other, first));
         assertThat(monitors.monitors(own)).hasSize(2);
@@ -187,7 +200,7 @@ class WorkspacePortsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldStoreAndReleaseTheOrganizationLink() {
-        var own = data.scenario().workspace().getId();
+        var own = connectedWorkspace().getId();
         long organizationId = storeOrganization(own + 940_000L);
         var transaction = new TransactionTemplate(transactions);
 
@@ -200,12 +213,13 @@ class WorkspacePortsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldKeepTheStoredOrganizationWhenACallerReadTheWorkspaceBeforeItWasLinked() {
-        var own = data.scenario().workspace().getId();
+        var own = connectedWorkspace().getId();
         long stored = storeOrganization(own + 940_000L);
         long other = storeOrganization(own + 950_000L);
 
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
-            assertThat(workspaces.findById(own).orElseThrow().getOrganizationId())
+            assertThat(WorkspaceTestFixtures.organizationOf(
+                            workspaces.findById(own).orElseThrow()))
                     .isNull();
             CompletableFuture.runAsync(() -> new TransactionTemplate(transactions)
                             .executeWithoutResult(link -> roots.linkOrganization(own, stored)))
@@ -220,7 +234,7 @@ class WorkspacePortsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldLinkTheOrganizationOfASuspendedWorkspace() {
-        var workspace = data.scenario().workspace();
+        var workspace = connectedWorkspace();
         long organizationId = storeOrganization(workspace.getId() + 940_000L);
         lifecycle.suspendWorkspace(workspace.getWorkspaceSlug());
 

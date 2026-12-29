@@ -122,6 +122,7 @@ public interface ActivityLedgerRepository extends Repository<ActivityEvent, UUID
     @Query(value = """
             SELECT EXISTS (SELECT 1 FROM repository r JOIN repository_to_monitor m
               ON m.native_id=r.native_id
+            JOIN workspace_source_provider s ON s.workspace_id=m.workspace_id AND s.connection_id=m.connection_id AND s.provider_id=r.provider_id
             WHERE m.workspace_id=:workspaceId AND r.id=:repositoryId AND r.provider_id=:providerId)
             """, nativeQuery = true)
     boolean isMonitored(

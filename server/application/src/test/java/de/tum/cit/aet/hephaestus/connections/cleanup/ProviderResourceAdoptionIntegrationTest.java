@@ -1423,7 +1423,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
                 if (!live.contains(call.getArgument(0, Long.class).toString()))
                     throw new InstallationNotFoundException(call.getArgument(0, Long.class));
                 return new GitHubAppTokenService.AppInstallation(
-                        call.getArgument(0, Long.class), "Organization", null, null);
+                        call.getArgument(0, Long.class), "Organization", null, null, null);
             });
             doAnswer(call -> {
                         accept(call.getArgument(0, Long.class).toString());

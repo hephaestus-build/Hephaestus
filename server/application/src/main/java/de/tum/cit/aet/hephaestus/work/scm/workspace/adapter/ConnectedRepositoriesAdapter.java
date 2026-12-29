@@ -83,9 +83,11 @@ public class ConnectedRepositoriesAdapter implements ConnectedRepositories {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public void followFirst(long workspaceId, RepositorySelection selection, List<SelectedRepository> first) {
+    public void followFirst(
+            long workspaceId, long connectionId, RepositorySelection selection, List<SelectedRepository> first) {
         var _ = workspaces.findStateForUpdate(workspaceId).orElseThrow();
-        states.select(workspaceId, selection);
-        first.forEach(repository -> commands.add(workspaceId, repository.nameWithOwner(), repository.nativeId()));
+        states.select(workspaceId, connectionId, selection);
+        first.forEach(repository ->
+                commands.add(workspaceId, connectionId, repository.nameWithOwner(), repository.nativeId()));
     }
 }

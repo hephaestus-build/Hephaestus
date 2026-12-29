@@ -188,6 +188,7 @@ public class GitHubPullRequestReviewProcessor extends BaseGitHubProcessor {
             pr.setBody(sanitize(dto.body()));
         }
         pr.setState(convertState(Objects.requireNonNullElse(dto.state(), "OPEN")));
+        pr.observeNativeState(dto.state(), Instant.now());
         pr.setDraft(dto.isDraft());
         pr.setMerged(dto.isMerged());
         pr.setMergedAt(dto.mergedAt());

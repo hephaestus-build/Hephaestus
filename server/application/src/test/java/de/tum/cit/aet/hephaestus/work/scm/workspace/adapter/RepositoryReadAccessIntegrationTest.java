@@ -250,7 +250,8 @@ class RepositoryReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTe
     /** One sync of {@code target} listed exactly {@code readers}. */
     private void listed(Workspace target, Repository repository, User... readers) {
         record(
-                monitors.findOneByWorkspaceIdAndNativeId(id(target), repository.getNativeId())
+                monitors.findOneByWorkspaceIdAndConnectionIdAndNativeId(
+                                id(target), WorkspaceTestFixtures.sourceId(id(target)), repository.getNativeId())
                         .orElseThrow(),
                 new ReaderListing.Listed(
                         Arrays.stream(readers).map(User::getNativeId).collect(Collectors.toSet())));

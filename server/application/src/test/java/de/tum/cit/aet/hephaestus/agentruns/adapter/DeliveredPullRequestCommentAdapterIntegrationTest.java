@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.reviews.handler.RetainedFeedbackTestData;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.contract.ItemOrigins;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.AuthorAssociation;
@@ -126,8 +127,9 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
         issue.setUpdatedAt(Instant.now());
         long issueId = storedIssues.save(issue).getId();
         for (var scope : Set.of(workspace, elsewhere)) {
-            var parent = itemWriter.upsert(
-                    new ItemRegistration(scope.getId(), ScmItemEvents.REPOSITORY, project.getId(), null, null));
+            var parent = itemWriter.importRoot(
+                    new ItemRegistration(scope.getId(), ScmItemEvents.REPOSITORY, project.getId(), null, null),
+                    WorkspaceTestFixtures.sourceId(scope.getId()));
             var item = itemWriter.upsert(
                     new ItemRegistration(scope.getId(), ScmItemEvents.ISSUE, issueId, parent.itemId(), null));
             var summary =

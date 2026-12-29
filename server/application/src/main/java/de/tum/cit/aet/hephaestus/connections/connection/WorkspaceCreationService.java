@@ -104,11 +104,11 @@ public class WorkspaceCreationService {
                     confirmed.account(),
                     confirmed.accountType(),
                     owner);
+            long connectionId = confirmed.attach(id);
             var choice = confirmed.selection();
             if (choice != null) {
-                followed.followFirst(id, choice.mode(), choice.repositories());
+                followed.followFirst(id, connectionId, choice.mode(), choice.repositories());
             }
-            confirmed.attach(id);
             return id;
         }));
     }

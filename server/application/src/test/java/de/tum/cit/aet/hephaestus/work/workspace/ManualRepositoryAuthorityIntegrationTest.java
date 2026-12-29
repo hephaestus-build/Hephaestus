@@ -184,7 +184,8 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
 
         // The inverse: A's own authority reuses the shared mirror at its native identity and lists its work.
         monitorService.addRepositoryToMonitor(authorized.getWorkspaceSlug(), path);
-        assertThat(monitors.findByWorkspaceIdAndNameWithOwner(authorized.getId(), path))
+        assertThat(monitors.findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                        authorized.getId(), WorkspaceTestFixtures.sourceId(authorized.getId()), path))
                 .hasValueSatisfying(monitor -> assertThat(monitor.getNativeId()).isEqualTo(nativeId));
         assertThat(repositories.findAllByWorkspaceMonitors(authorized.getId()))
                 .extracting(Repository::getId)
@@ -213,6 +214,7 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
         // A holds the repository on its own authority: the monitor and the event every admitted Add publishes.
         RepositoryToMonitor held = new RepositoryToMonitor();
         held.setWorkspaceId(authorized.getId());
+        held.setConnectionId(WorkspaceTestFixtures.sourceId(authorized.getId()));
         held.setNameWithOwner(path);
         held.setNativeId(shared.getNativeId());
         monitors.saveAndFlush(held);
@@ -244,6 +246,7 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
         pullRequest(shared);
         RepositoryToMonitor held = new RepositoryToMonitor();
         held.setWorkspaceId(holder.getId());
+        held.setConnectionId(WorkspaceTestFixtures.sourceId(holder.getId()));
         held.setNameWithOwner(path);
         held.setNativeId(shared.getNativeId());
         monitors.saveAndFlush(held);
@@ -253,7 +256,8 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
 
         monitorService.addRepositoryToMonitor(confirmed.getWorkspaceSlug(), path);
 
-        assertThat(monitors.findByWorkspaceIdAndNameWithOwner(confirmed.getId(), path))
+        assertThat(monitors.findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                        confirmed.getId(), WorkspaceTestFixtures.sourceId(confirmed.getId()), path))
                 .hasValueSatisfying(monitor -> assertThat(monitor.getNativeId()).isEqualTo(9201L));
         assertThat(repositories.findAllByWorkspaceMonitors(confirmed.getId()))
                 .as("the shared mirror is reused, not copied")
@@ -261,7 +265,8 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
                 .containsExactly(shared.getId());
         allowReader(confirmed, shared);
         assertThat(directoryText(confirmed)).contains(ISSUE_TITLE, PULL_TITLE);
-        assertThat(monitors.findByWorkspaceIdAndNameWithOwner(holder.getId(), path))
+        assertThat(monitors.findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                        holder.getId(), WorkspaceTestFixtures.sourceId(holder.getId()), path))
                 .isPresent();
     }
 
@@ -282,7 +287,8 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
         // Nothing reached GitHub's client: neither for the scope nor for its connection.
         verify(gitHubClients, never()).forScope(anyLong(), any());
         verify(gitHubClients, never()).forConnection(anyLong(), any(), any());
-        assertThat(monitors.findByWorkspaceIdAndNameWithOwner(onServer.getId(), path))
+        assertThat(monitors.findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                        onServer.getId(), WorkspaceTestFixtures.sourceId(onServer.getId()), path))
                 .isEmpty();
         assertThat(items.findSource(onServer.getId(), "scm.repository", mirrored.getId()))
                 .isEmpty();
@@ -371,7 +377,8 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
                                         assertThat(active.getId()).isNotEqualTo(connectionId);
                                     else assertThat(active.getId()).isEqualTo(connectionId);
                                 });
-                        softly.assertThat(monitors.findByWorkspaceIdAndNameWithOwner(own.getId(), path))
+                        softly.assertThat(monitors.findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                                        own.getId(), WorkspaceTestFixtures.sourceId(own.getId()), path))
                                 .isEmpty();
                         softly.assertThat(items.findSource(own.getId(), "scm.repository", shared.getId()))
                                 .isEmpty();
@@ -386,7 +393,8 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
                 } else {
                     assertSoftly(softly -> {
                         softly.assertThat(outcome).isNull();
-                        softly.assertThat(monitors.findByWorkspaceIdAndNameWithOwner(own.getId(), path))
+                        softly.assertThat(monitors.findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                                        own.getId(), WorkspaceTestFixtures.sourceId(own.getId()), path))
                                 .hasValueSatisfying(monitor ->
                                         assertThat(monitor.getNativeId()).isEqualTo(nativeId));
                         softly.assertThat(repositories.findAllByWorkspaceMonitors(own.getId()))
@@ -464,7 +472,8 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
             softly.assertThat(refusal)
                     .as("the provider read nothing for this workspace's credential, so its Add is refused")
                     .isNotNull();
-            softly.assertThat(monitors.findByWorkspaceIdAndNameWithOwner(refused.getId(), path))
+            softly.assertThat(monitors.findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                            refused.getId(), WorkspaceTestFixtures.sourceId(refused.getId()), path))
                     .as("no monitor of the refused workspace")
                     .isEmpty();
             softly.assertThat(repositories.findAllByWorkspaceMonitors(refused.getId()))
@@ -482,7 +491,8 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
             softly.assertThat(disclosed)
                     .as("the refused workspace's item directory names none of the shared work")
                     .doesNotContain(MARKER, Objects.requireNonNull(shared.getHtmlUrl()));
-            softly.assertThat(monitors.findByWorkspaceIdAndNameWithOwner(authorized.getId(), path))
+            softly.assertThat(monitors.findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                            authorized.getId(), WorkspaceTestFixtures.sourceId(authorized.getId()), path))
                     .as("the authorized workspace keeps its monitor")
                     .isPresent();
             softly.assertThat(repositories.findById(shared.getId()))

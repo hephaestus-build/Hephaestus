@@ -400,7 +400,7 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
     }
 
     private static GitHubInstallationReader.Installation live(long accountId, String login, GitHubAccountType kind) {
-        return new GitHubInstallationReader.Installation(4242L, accountId, login, kind, null);
+        return new GitHubInstallationReader.Installation(4242L, accountId, login, kind, null, null);
     }
 
     private static UserInstallation organizationInstallation(long id, String login) {

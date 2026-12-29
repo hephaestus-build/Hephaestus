@@ -38,7 +38,7 @@ import reactor.core.publisher.Mono;
 class GitHubInstallationReconcilerTest extends BaseUnitTest {
 
     private static final InstallationData INSTALLATION =
-            new InstallationData(5001L, 99L, "acme", GitHubAccountType.ORGANIZATION, null, List.of());
+            new InstallationData(5001L, 99L, "acme", GitHubAccountType.ORGANIZATION, null, List.of(), null);
 
     @Mock
     private GitHubAppTokenService appTokens;

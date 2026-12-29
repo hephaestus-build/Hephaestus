@@ -38,7 +38,8 @@ public class ActiveGitLabStops {
                 .map(source -> new StoppedProjects(
                         source.fencingToken(),
                         source.serverUrl(),
-                        stops.stopped(workspaceId, IdentityProviderType.GITLAB, source.serverUrl())));
+                        stops.stopped(
+                                workspaceId, source.connectionId(), IdentityProviderType.GITLAB, source.serverUrl())));
     }
 
     /**
@@ -50,8 +51,13 @@ public class ActiveGitLabStops {
     @Transactional
     public boolean stop(long workspaceId, long nativeId, @Nullable UUID receipt) {
         var source = held(workspaceId);
-        source.ifPresent(
-                active -> stops.stop(workspaceId, IdentityProviderType.GITLAB, active.serverUrl(), nativeId, receipt));
+        source.ifPresent(active -> stops.stop(
+                workspaceId,
+                active.connectionId(),
+                IdentityProviderType.GITLAB,
+                active.serverUrl(),
+                nativeId,
+                receipt));
         return source.isPresent();
     }
 
@@ -66,8 +72,8 @@ public class ActiveGitLabStops {
     public boolean stopAgain(long workspaceId, long connectionId, long nativeId) {
         var source =
                 recorded.find(workspaceId, connectionId).filter(named -> IntegrationKind.GITLAB.equals(named.kind()));
-        source.ifPresent(
-                named -> stops.stop(workspaceId, IdentityProviderType.GITLAB, named.serverUrl(), nativeId, null));
+        source.ifPresent(named -> stops.stop(
+                workspaceId, named.connectionId(), IdentityProviderType.GITLAB, named.serverUrl(), nativeId, null));
         return source.isPresent();
     }
 
@@ -79,8 +85,8 @@ public class ActiveGitLabStops {
     @Transactional
     public boolean include(long workspaceId, long nativeId) {
         var source = held(workspaceId);
-        source.ifPresent(
-                active -> stops.include(workspaceId, IdentityProviderType.GITLAB, active.serverUrl(), nativeId));
+        source.ifPresent(active -> stops.include(
+                workspaceId, active.connectionId(), IdentityProviderType.GITLAB, active.serverUrl(), nativeId));
         return source.isPresent();
     }
 

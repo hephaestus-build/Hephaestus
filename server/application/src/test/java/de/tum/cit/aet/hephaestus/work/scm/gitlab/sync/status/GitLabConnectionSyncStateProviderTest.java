@@ -264,6 +264,7 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
 
         private RepositoryToMonitor monitor(long id, String nameWithOwner) {
             RepositoryToMonitor m = new RepositoryToMonitor();
+            m.setConnectionId(CONNECTION_ID);
             ReflectionTestUtils.setField(m, "id", id);
             m.setNameWithOwner(nameWithOwner);
             m.setNativeId(id);
@@ -310,7 +311,8 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
             repo.setNameWithOwner("group/synced-repo");
             Instant syncedAt = Instant.now().minusSeconds(60);
             repo.setLastSyncAt(syncedAt);
-            when(repositoryRepository.findAllByWorkspaceMonitors(WORKSPACE_ID)).thenReturn(List.of(repo));
+            when(repositoryRepository.findMonitoredOnConnection(WORKSPACE_ID, CONNECTION_ID))
+                    .thenReturn(List.of(repo));
 
             // Headline itemCount is issues + merge requests: 9 + 3 = 12.
             when(countReader.countsByRepositoryId(List.of(500L)))
@@ -333,7 +335,8 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
         void shouldMapUnsyncedRepositoryAsPendingWithNullItemCount() {
             RepositoryToMonitor monitor = monitor(2L, "group/new-repo");
             when(monitors.monitors(WORKSPACE_ID)).thenReturn(List.of(monitor));
-            when(repositoryRepository.findAllByWorkspaceMonitors(WORKSPACE_ID)).thenReturn(List.of());
+            when(repositoryRepository.findMonitoredOnConnection(WORKSPACE_ID, CONNECTION_ID))
+                    .thenReturn(List.of());
 
             List<SyncResourceState> resources = provider.resources(ref, CONNECTION_ID);
 
@@ -353,7 +356,8 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
             ReflectionTestUtils.setField(repo, "id", 501L);
             repo.setNameWithOwner("group/empty-repo");
             repo.setLastSyncAt(Instant.now());
-            when(repositoryRepository.findAllByWorkspaceMonitors(WORKSPACE_ID)).thenReturn(List.of(repo));
+            when(repositoryRepository.findMonitoredOnConnection(WORKSPACE_ID, CONNECTION_ID))
+                    .thenReturn(List.of(repo));
             // No rows at all for the repository: it is absent from the lookup entirely.
             when(countReader.countsByRepositoryId(List.of(501L))).thenReturn(Map.of());
 
@@ -371,7 +375,8 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
             ReflectionTestUtils.setField(repo, "id", 502L);
             repo.setNameWithOwner("group/full-repo");
             repo.setLastSyncAt(Instant.now());
-            when(repositoryRepository.findAllByWorkspaceMonitors(WORKSPACE_ID)).thenReturn(List.of(repo));
+            when(repositoryRepository.findMonitoredOnConnection(WORKSPACE_ID, CONNECTION_ID))
+                    .thenReturn(List.of(repo));
             when(countReader.countsByRepositoryId(List.of(502L)))
                     .thenReturn(Map.of(502L, new ScmResourceCounts(9, 3, 13, 14, 15, 16)));
 
@@ -405,7 +410,8 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
             repo.setNameWithOwner("group/honest-repo");
             Instant repoSyncedAt = Instant.parse("2026-07-15T03:00:00Z");
             repo.setLastSyncAt(repoSyncedAt);
-            when(repositoryRepository.findAllByWorkspaceMonitors(WORKSPACE_ID)).thenReturn(List.of(repo));
+            when(repositoryRepository.findMonitoredOnConnection(WORKSPACE_ID, CONNECTION_ID))
+                    .thenReturn(List.of(repo));
             when(countReader.countsByRepositoryId(List.of(503L)))
                     .thenReturn(Map.of(503L, new ScmResourceCounts(9, 3, 13, 14, 15, 16)));
 
@@ -431,6 +437,7 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
 
         private RepositoryToMonitor monitor(long id, String nameWithOwner) {
             RepositoryToMonitor monitor = new RepositoryToMonitor();
+            monitor.setConnectionId(CONNECTION_ID);
             ReflectionTestUtils.setField(monitor, "id", id);
             monitor.setNameWithOwner(nameWithOwner);
             monitor.setNativeId(id);

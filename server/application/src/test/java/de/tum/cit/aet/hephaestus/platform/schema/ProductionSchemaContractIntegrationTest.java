@@ -349,10 +349,11 @@ class ProductionSchemaContractIntegrationTest {
     void shouldRejectMalformedBaseBranches(String branches) {
         long workspaceId = insertWorkspace("base-branches-" + UUID.randomUUID());
         Long monitorId = jdbcTemplate.queryForObject(
-                "INSERT INTO repository_to_monitor (workspace_id, name_with_owner, native_id, generated_paths) VALUES (?, ?, 12345,"
+                "INSERT INTO repository_to_monitor (workspace_id, connection_id, name_with_owner, native_id, generated_paths) VALUES (?, ?, ?, 12345,"
                         + " '[]'::jsonb) RETURNING id",
                 Long.class,
                 workspaceId,
+                insertConnection(workspaceId),
                 "acme/repository");
         assertThatCode(() -> jdbcTemplate.update(
                         "INSERT INTO review_scope_repository "
@@ -376,10 +377,11 @@ class ProductionSchemaContractIntegrationTest {
         long ownerWorkspace = insertWorkspace("monitor-owner-" + UUID.randomUUID());
         long targetWorkspace = insertWorkspace("monitor-target-" + UUID.randomUUID());
         Long monitorId = jdbcTemplate.queryForObject(
-                "INSERT INTO repository_to_monitor (workspace_id, name_with_owner, native_id, generated_paths) VALUES (?, ?, 12345,"
+                "INSERT INTO repository_to_monitor (workspace_id, connection_id, name_with_owner, native_id, generated_paths) VALUES (?, ?, ?, 12345,"
                         + " '[]'::jsonb) RETURNING id",
                 Long.class,
                 ownerWorkspace,
+                insertConnection(ownerWorkspace),
                 "acme/repository");
 
         assertThatThrownBy(() -> jdbcTemplate.update(
@@ -396,6 +398,14 @@ class ProductionSchemaContractIntegrationTest {
     }
 
     /** A workspace row with only the columns the schema demands; every setting below is left at its default. */
+    private long insertConnection(long workspaceId) {
+        return Objects.requireNonNull(
+                jdbcTemplate.queryForObject("""
+                INSERT INTO connection(workspace_id, kind, credentials_associated_data, state, server_url, origin, github_installation_id, config)
+                VALUES (?, 'GITHUB', ?::text, 'ACTIVE', 'https://github.com', 'https://github.com', ?, '{"mode":"GITHUB_APP"}') RETURNING id
+                """, Long.class, workspaceId, workspaceId, workspaceId));
+    }
+
     private long insertWorkspace(String slug) {
         Long id = jdbcTemplate.queryForObject(
                 "INSERT INTO workspace (slug, display_name, status, account_type, account_login,"

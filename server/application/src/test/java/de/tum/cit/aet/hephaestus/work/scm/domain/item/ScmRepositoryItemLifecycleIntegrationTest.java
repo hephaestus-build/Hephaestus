@@ -580,8 +580,10 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(1);
         long itemId = repositoryItemId(fixture);
         assertActive(fixture.workspace(), itemId, true);
-        var monitor = monitors.findByWorkspaceIdAndNameWithOwner(
-                        fixture.workspace().getId(), fixture.repository().getNameWithOwner())
+        var monitor = monitors.findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                        fixture.workspace().getId(),
+                        WorkspaceTestFixtures.sourceId(fixture.workspace().getId()),
+                        fixture.repository().getNameWithOwner())
                 .orElseThrow();
         syncTargets.removeSyncTarget(monitor.getId());
         assertActive(fixture.workspace(), itemId, false);
