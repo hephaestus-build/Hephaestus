@@ -303,6 +303,18 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest {
                         .map(row -> row.path("id").asString()))
                 .doesNotContain(call.toString());
 
+        long foreignWorkspace = workspace(data.scenario());
+        transactions.executeWithoutResult(status -> {
+            owners.ofWorkspaceJob(foreignWorkspace);
+            privateCalls.clearEarlierResults(workspace, List.of(prior.result()));
+        });
+        assertThat(owner.queryForList(
+                        "SELECT id FROM review_step WHERE workspace_id=? AND id=? AND content IS NOT NULL",
+                        UUID.class,
+                        workspace,
+                        call))
+                .containsExactly(call);
+
         transactions.executeWithoutResult(status -> {
             owners.ofJob(erased);
             privateCalls.clearEarlierResults(workspace, List.of(prior.result()));
