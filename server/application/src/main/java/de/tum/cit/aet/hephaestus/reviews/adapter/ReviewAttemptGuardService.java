@@ -17,7 +17,7 @@ public class ReviewAttemptGuardService implements ReviewAttemptGuard {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void requireOwner(long workspaceId, UUID jobId, int attempt) {
-        jobs.lockRunningAttempt(jobId, workspaceId, null, attempt)
-                .orElseThrow(ResultAdmissionService.StaleAttemptException::new);
+        if (jobs.lockRunningAttempt(jobId, workspaceId, null, attempt).isEmpty())
+            throw new ResultAdmissionService.StaleAttemptException();
     }
 }
