@@ -82,7 +82,7 @@ export const StopReasons = meta.story({
 		await userEvent.hover(held);
 		await expect(
 			await screen.findByText(
-				`${period.overview.feedback?.withheld} · Not sent. Hephaestus does not show the reason here.`,
+				`${period.overview.feedback?.withheld ?? 0} · Not sent. Hephaestus does not show the reason here.`,
 			),
 		).toBeVisible();
 		await userEvent.unhover(held);

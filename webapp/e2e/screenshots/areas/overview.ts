@@ -192,6 +192,7 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 			cost: { costUsd: null, includesUpperBound: false, priced: false },
 			generatedPaths: null,
 			linkedIssueNotes: [],
+			requestedBy: null,
 			live: {
 				practices: planned.map(({ practiceName, practiceSlug }) => ({
 					finished: 1,
