@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.adapter;
 
+import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmModelUnavailableException;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunBand;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
@@ -83,7 +84,7 @@ public class ReviewJobService implements ReviewQueue {
                             && review.origin() != ReviewOrigin.BACKFILL
                             && !review.item().kind().isCapturedWork()
                     ? policy.route(job, pinned)
-                            .flatMap(models::freezeIfAvailable)
+                            .flatMap(models::freeze)
                             .map(FrozenRunModel::json)
                             .orElse(null)
                     : null;
@@ -92,7 +93,8 @@ public class ReviewJobService implements ReviewQueue {
             var route = policy.route(job)
                     .orElseThrow(
                             () -> new ReviewJobStateConflictException("No permitted model serves these assignments"));
-            var frozen = models.freeze(route);
+            var frozen = models.freeze(route)
+                    .orElseThrow(() -> new LlmModelUnavailableException("The configured model is not available"));
             methods.requireReviewModel(pinned, route);
             job.setConfigSnapshot(frozen.json());
         }

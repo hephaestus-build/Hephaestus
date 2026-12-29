@@ -75,18 +75,9 @@ class RunModelAdmissionAdapter implements RunModelAdmission, RunModelStarts, Fro
         return LlmPriceJson.read(price).flatMap(read -> read.reservation(inputTokens, outputTokens));
     }
 
-    // Resolves the assignment before admission locks it, and prices it under that lock, as a review's enqueue did.
     @Override
     @Transactional
-    public FrozenRunModel freeze(ModelRoute route) {
-        var assignment = assignment(route).orElseThrow(RunModelAdmissionAdapter::unavailable);
-        var snapshot = ConfigSnapshot.from(assignment, resolver);
-        return frozen(snapshot.withPriceSnapshot(admission.admit(assignment).price()));
-    }
-
-    @Override
-    @Transactional
-    public Optional<FrozenRunModel> freezeIfAvailable(ModelRoute route) {
+    public Optional<FrozenRunModel> freeze(ModelRoute route) {
         return assignment(route)
                 .flatMap(assignment -> admission
                         .admitIfAvailable(assignment)
