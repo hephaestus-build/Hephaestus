@@ -413,5 +413,8 @@ BEGIN
     END LOOP;
 END $edit$;
 ]]></sql>
+        <rollback>
+            <stop>Restore the verified database backup from before the repository connection migration.</stop>
+        </rollback>
     </changeSet>
 </databaseChangeLog>
