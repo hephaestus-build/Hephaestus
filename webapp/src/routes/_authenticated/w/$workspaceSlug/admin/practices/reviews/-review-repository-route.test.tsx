@@ -92,7 +92,9 @@ describe("review a repository", () => {
 		const dialog = await openDialog(user);
 		await user.click(dialog.getByRole("combobox"));
 		await user.click(await screen.findByRole("option", { name: "acme/parser" }));
-		await dialog.findByText(/42 files listed · No usage recorded\. It stopped early\./u);
+		await dialog.findByText(
+			/42 files listed · Cost: No usage recorded\. Some files may lack results for one or more practices\./u,
+		);
 		await user.click(dialog.getByRole("button", { name: "Review repository" }));
 		await dialog.findByText(/^Enter an amount in US dollars/u);
 		expect(sent).toStrictEqual([]);

@@ -81,15 +81,16 @@ function historyText(history: ReviewRepositoryDialogProps["history"]) {
 		return "We could not load the last review.";
 	}
 	if (history === null) {
-		return "The file count is known only after the review starts.";
+		return "No review of this repository has ended yet. The file count is known only after the review starts.";
 	}
 	const files =
 		history.files === null
 			? "File count unknown"
 			: `${formatNumber(history.files)} ${history.files === 1 ? "file" : "files"} listed`;
 	const cost = history.cost === null ? "No usage recorded" : costText(history.cost, null);
-	const stopped = history.status === "COMPLETE" ? "" : " It stopped early.";
-	return `Last review on ${formatDate(history.createdAt)} · ${files} · ${cost}.${stopped}`;
+	const incomplete =
+		history.status === "COMPLETE" ? "" : " Some files may lack results for one or more practices.";
+	return `Last review on ${formatDate(history.createdAt)} · ${files} · Cost: ${cost}.${incomplete}`;
 }
 
 function ReviewRepositoryForm({

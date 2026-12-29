@@ -169,12 +169,14 @@ export const LastReviewFailedToLoad = meta.story({
 	},
 });
 
-export const NeverReviewed = meta.story({
+export const NoEarlierReview = meta.story({
 	args: { chosen: "300", history: null },
 	play: async () => {
 		const dialog = await openDialog();
 		await expect(
-			dialog.getByText("The file count is known only after the review starts."),
+			dialog.getByText(
+				"No review of this repository has ended yet. The file count is known only after the review starts.",
+			),
 		).toBeVisible();
 	},
 });
@@ -185,13 +187,13 @@ export const Reviewed = meta.story({
 		const dialog = await openDialog();
 		await expect(
 			dialog.getByText(
-				/15 September 2026 · 1,234 files listed · \$8\.20\. A new review reads all matching files again/u,
+				/15 September 2026 · 1,234 files listed · Cost: \$8\.20\. A new review reads all matching files again/u,
 			),
 		).toBeVisible();
 	},
 });
 
-export const StoppedEarly = meta.story({
+export const IncompleteReview = meta.story({
 	args: {
 		chosen: "300",
 		history: {
@@ -202,7 +204,11 @@ export const StoppedEarly = meta.story({
 	},
 	play: async () => {
 		const dialog = await openDialog();
-		await expect(dialog.getByText(/Up to \$8\.20\. It stopped early\./u)).toBeVisible();
+		await expect(
+			dialog.getByText(
+				/Cost: Up to \$8\.20\. Some files may lack results for one or more practices\./u,
+			),
+		).toBeVisible();
 	},
 });
 
@@ -213,7 +219,7 @@ export const UnknownCost = meta.story({
 	},
 	play: async () => {
 		const dialog = await openDialog();
-		await expect(dialog.getByText(/Not known: some usage has no price/u)).toBeVisible();
+		await expect(dialog.getByText(/Cost: Not known: some usage has no price/u)).toBeVisible();
 	},
 });
 
@@ -222,7 +228,9 @@ export const MissingCountsAndUsage = meta.story({
 	play: async () => {
 		const dialog = await openDialog();
 		await expect(
-			dialog.getByText(/File count unknown · No usage recorded\. It stopped early\./u),
+			dialog.getByText(
+				/File count unknown · Cost: No usage recorded\. Some files may lack results for one or more practices\./u,
+			),
 		).toBeVisible();
 	},
 });
