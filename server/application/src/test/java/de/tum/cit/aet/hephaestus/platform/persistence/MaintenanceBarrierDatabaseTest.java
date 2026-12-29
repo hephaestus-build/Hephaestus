@@ -31,8 +31,6 @@ class MaintenanceBarrierDatabaseTest {
             "its _epoch columns are its scope stamp's reader and consent epochs; its outbox action holds the lease",
             "mentor_request",
             "its _epoch columns are authority and reader epochs, not a lease; R2's mentor_attempt holds the lease",
-            "review_job",
-            "scan_call_lease serializes the model calls of a running review, which finishes",
             "review_step",
             "lease_epoch names the epoch of the run that began the step; agent_run holds the lease");
 

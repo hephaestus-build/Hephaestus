@@ -54,7 +54,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompletion;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewUsageSnapshot;
@@ -196,7 +195,7 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
                 .roles(List.of(new RoleHolder(AboutRole.AUTHOR, author, true, false)))
                 .build();
         doReturn(pinned).when(productItems).pin(eq(item), nullable(ItemVersion.class));
-        when(budget.canRequest(event.workspaceId(), ReviewKind.ITEM, null)).thenReturn(true);
+        when(budget.canRequest(event.workspaceId())).thenReturn(true);
         when(models.models(eq(event.workspaceId()), anyList()))
                 .thenReturn(List.of(new BoundModelSlot("review", ModelKind.CHAT, null)));
 

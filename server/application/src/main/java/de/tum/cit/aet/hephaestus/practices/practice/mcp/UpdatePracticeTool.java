@@ -60,8 +60,8 @@ class UpdatePracticeTool implements McpTool {
                 new McpTools.Text(
                         "update_practice",
                         "Change a practice",
-                        "Changes to the name, guidance.whyItMatters, criteria, evidence, applicability, attribution,"
-                                + " scans or reviewedBy save the whole edit beside the current version."
+                        "Changes to the name, guidance.whyItMatters, criteria, evidence, applicability, attribution"
+                                + " or reviewedBy save the whole edit beside the current version."
                                 + " Pass proposedVersionId as practiceVersionId to try_practice. It is null when the edit"
                                 + " applied directly; an earlier saved edit then stays, and"
                                 + " list_practice_proposals lists it."
@@ -70,7 +70,7 @@ class UpdatePracticeTool implements McpTool {
                                 + " version number, so the next version in use can skip a number. Other edits apply directly. Name"
                                 + " the expectedVersionId from get_practice; if the practice changed since, nothing is saved."
                                 + " Set reviewedBy.by to NOBODY, with humanReason null and the current limits, when"
-                                + " nobody reviews the practice: it keeps its reads, scan and limits unused. A change of reviewedBy.by alone"
+                                + " nobody reviews the practice: it keeps its reads and limits unused. A change of reviewedBy.by alone"
                                 + " needs no trial. Go back from NOBODY with use_practice_version and the earlier version."
                                 + " To pause a practice without changing it, use set_practice_state."),
                 INPUT_SCHEMA,

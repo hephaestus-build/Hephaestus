@@ -139,38 +139,6 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
                 .isEqualTo(ReviewJobCancellationReason.PERSON_DATA_ERASED);
     }
 
-    /**
-     * A scan's next file whose source no owner attributes fails with that cause, so the scan does not record an
-     * unavailable model. A file that names a restricted person still binds no model, as before.
-     */
-    @Test
-    void shouldNameAnUnattributedSourceOfTheNextScanFile() {
-        var routing = mock(RunModelRoutes.class);
-        var assignments = mock(ReviewJobAssignments.class);
-        var removals = mock(Removals.class);
-        var sources = noSourceSuppression();
-        var job = RuntimeReviewTestData.job();
-        var selected = job.getInput().assignments();
-        when(assignments.load(anyLong(), any(), any()))
-                .thenReturn(List.of(RuntimeReviewTestData.assignment(null, null)));
-        var policy = new ReviewMemberAiPolicy(
-                routing,
-                mock(RunModelAdmission.class),
-                mock(MemberAiPreferences.class),
-                removals,
-                sources,
-                assignments,
-                (workspaceId, reviewId) -> true,
-                mock(BoardReviewRequesters.class));
-
-        when(sources.cause(1, "docs.document", 20)).thenReturn(SourceSuppression.ATTRIBUTION_UNKNOWN);
-        assertThatThrownBy(() -> policy.route(1, job.getReviewId(), selected))
-                .isInstanceOf(ReviewMemberAiPolicy.SourceAttributionUnknown.class);
-        when(sources.cause(1, "docs.document", 20)).thenReturn(SourceSuppression.PERSON_RESTRICTED);
-        assertThat(policy.route(1, job.getReviewId(), selected)).isEmpty();
-        verifyNoInteractions(routing);
-    }
-
     @Test
     void shouldSuppressAJobUnderErasureBeforeItReadsItsAssignments() {
         var assignments = mock(ReviewJobAssignments.class);
@@ -194,7 +162,6 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
         verifyNoInteractions(assignments);
     }
 
-    /** #5527 row 3: no binding, at a claim or for a scan's next file, serves board work that the board switch refuses. */
     @Test
     void shouldBindNoModelForBoardWorkThatTheBoardSwitchRefuses() {
         var routing = mock(RunModelRoutes.class);
@@ -248,7 +215,6 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
         assertThat(policy.permitsReview(own)).isFalse();
     }
 
-    /** #5527 row 12: a rule that cannot be read inside a binding is no answer, so a scan can wait for it. */
     @Test
     void shouldNameARuleThatCannotBeReadInsideABinding() {
         var job = RuntimeReviewTestData.job();

@@ -270,7 +270,7 @@ class GitHubIssueCommentEventHandlerIntegrationTest extends BaseIntegrationTest 
     void shouldAskForAReviewOnlyWhileTheCommentIsStillTheCommand(String earlierDelivery, int reviews) throws Exception {
         String created = "issue_comment.created.pull-request";
         var pull = createTestPullRequest(loadPayload(created).issue().number());
-        items.upsert(new ItemRegistration(workspaceId, ScmItemEvents.PULL_REQUEST, pull.getId(), null, null));
+        items.upsert(new ItemRegistration(workspaceId, ScmItemEvents.PULL_REQUEST, pull.getId(), null));
         if (!"none".equals(earlierDelivery)) {
             var earlier = json(created);
             earlier.put("action", earlierDelivery);
@@ -300,7 +300,7 @@ class GitHubIssueCommentEventHandlerIntegrationTest extends BaseIntegrationTest 
         var command = json("issue_comment.created.pull-request");
         ((ObjectNode) command.get("comment")).put("body", "/hephaestus review");
         var pull = createTestPullRequest(1);
-        items.upsert(new ItemRegistration(workspaceId, ScmItemEvents.PULL_REQUEST, pull.getId(), null, null));
+        items.upsert(new ItemRegistration(workspaceId, ScmItemEvents.PULL_REQUEST, pull.getId(), null));
 
         handleIn(workspaceId, handler, objectMapper.treeToValue(command, GitHubIssueCommentEventDTO.class));
 

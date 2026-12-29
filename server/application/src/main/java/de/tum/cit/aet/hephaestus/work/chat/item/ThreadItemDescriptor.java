@@ -63,11 +63,6 @@ public class ThreadItemDescriptor implements ItemDescriptor {
     }
 
     @Override
-    public Set<ItemKind> memberKinds() {
-        return Set.of();
-    }
-
-    @Override
     public ItemEvidence evidence() {
         // The thread record holds the opening message and its replies.
         return new ItemEvidence(
@@ -85,7 +80,6 @@ public class ThreadItemDescriptor implements ItemDescriptor {
                         "PRIVATE_CONTEXT_NOT_OBSERVED",
                         "The captured thread does not include decisions or context shared outside the conversation.")),
                 List.of(),
-                Set.of(),
                 Set.of(),
                 Set.of());
     }

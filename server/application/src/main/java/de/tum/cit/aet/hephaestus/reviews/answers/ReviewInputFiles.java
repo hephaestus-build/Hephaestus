@@ -129,14 +129,10 @@ public class ReviewInputFiles {
         root.put("kind", item.kind().value());
         root.put(
                 "name",
-                Objects.requireNonNullElse(
-                        item.path(),
-                        record.path("title")
-                                .asString(
-                                        record.path("name").asString(item.kind().value()))));
+                record.path("title")
+                        .asString(record.path("name").asString(item.kind().value())));
         root.set("item", record);
         var review = assignments.review(job);
-        root.put("scope", review.kind() == ReviewKind.SCAN ? "SCAN" : "ITEM");
         root.put("deadline", deadline.toEpochMilli());
         root.put("trial", review.kind() == ReviewKind.TRIAL);
         model(root, model);
@@ -179,7 +175,6 @@ public class ReviewInputFiles {
             throw new IllegalStateException("The saved results have no recorded workflow inputs");
         var input = mapper.createObjectNode();
         input.put("kind", earlier.path("kind").asString());
-        input.put("name", "Feedback").put("scope", "ITEM").put("trial", false);
         var budget = job.getConfigSnapshot().path(ReviewJob.PLANNING_BUDGET);
         input.set("budget", budget.isIntegralNumber() ? budget : mapper.nullNode());
         input.putNull("item").putArray("practices");

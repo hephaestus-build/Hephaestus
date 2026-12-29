@@ -238,7 +238,7 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
         doReturn(new ProductItemQuery.FingerprintRead(CURRENT_SOURCES, null))
                 .when(productItems)
                 .read(
-                        eq(new ItemRef(workspace.getId(), itemId, new ItemKind(itemKind), 42L, null, null)),
+                        eq(new ItemRef(workspace.getId(), itemId, new ItemKind(itemKind), 42L, null)),
                         any(),
                         any(),
                         any());
@@ -273,7 +273,7 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
                      "reviewOn":{"events":["scm.pull_request.updated"],"state":{}},"appliesWhen":null,
                      "reads":{"contract":"3.3.0","sources":[{"source":"scm.pull-request.core","need":"COMPLETE"}]},
                      "reviewedBy":{"by":"HEPHAESTUS","humanReason":null,"limits":[]},
-                     "script":null,"scan":null,"lineNotes":false,
+                     "script":null,"lineNotes":false,
                      "guidance":{"whyItMatters":null,"whatGoodLooksLike":null,"goingWell":null,"visual":null,"guide":null}}
                     """.replace(
                                     "\"state\":{}",
@@ -283,8 +283,8 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
                                                     + mapper.writeValueAsString(value) + "]}"));
             jdbc.update(
                     "INSERT INTO"
-                            + " review_practice(review_id,practice_id,workspace_id,practice_version_id,status,method,capture_decision,level)"
-                            + " VALUES (?,?,?,?,'READY',?::jsonb,?::jsonb,'ITEM')",
+                            + " review_practice(review_id,practice_id,workspace_id,practice_version_id,status,method,capture_decision)"
+                            + " VALUES (?,?,?,?,'READY',?::jsonb,?::jsonb)",
                     reviewId,
                     practiceId,
                     workspace.getId(),
@@ -293,13 +293,11 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
                     mapper.writeValueAsString(Map.of("sourceFingerprints", Map.of(CORE.value(), "a".repeat(64)))));
             jdbc.update(
                     "INSERT INTO"
-                            + " review_item(review_id,practice_id,item_id,item_kind,item_path,workspace_id,item_version,state)"
-                            + " VALUES (?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),(SELECT path FROM item WHERE id=? AND workspace_id=?),?,'v1','LISTED')",
+                            + " review_item(review_id,practice_id,item_id,item_kind,workspace_id,item_version,state)"
+                            + " VALUES (?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,'v1','LISTED')",
                     reviewId,
                     practiceId,
                     itemId,
-                    itemId,
-                    workspace.getId(),
                     itemId,
                     workspace.getId(),
                     workspace.getId());
@@ -325,8 +323,8 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             jdbc.update(
                     "INSERT INTO"
-                            + " review_practice(review_id,practice_id,workspace_id,practice_version_id,status,method,capture_decision,level)"
-                            + " SELECT ?,practice_id,workspace_id,practice_version_id,status,method,capture_decision,level"
+                            + " review_practice(review_id,practice_id,workspace_id,practice_version_id,status,method,capture_decision)"
+                            + " SELECT ?,practice_id,workspace_id,practice_version_id,status,method,capture_decision"
                             + " FROM review_practice WHERE workspace_id=? AND review_id=? AND practice_id=?",
                     reviewId,
                     workspace.getId(),
@@ -334,13 +332,11 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
                     sibling.getPracticeId());
             jdbc.update(
                     "INSERT INTO"
-                            + " review_item(review_id,practice_id,item_id,item_kind,item_path,workspace_id,item_version,state)"
-                            + " VALUES (?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),(SELECT path FROM item WHERE id=? AND workspace_id=?),?,'v1','LISTED')",
+                            + " review_item(review_id,practice_id,item_id,item_kind,workspace_id,item_version,state)"
+                            + " VALUES (?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,'v1','LISTED')",
                     reviewId,
                     sibling.getPracticeId(),
                     itemId,
-                    itemId,
-                    workspace.getId(),
                     itemId,
                     workspace.getId(),
                     workspace.getId());

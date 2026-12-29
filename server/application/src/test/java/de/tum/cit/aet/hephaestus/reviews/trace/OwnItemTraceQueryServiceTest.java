@@ -185,7 +185,7 @@ class OwnItemTraceQueryServiceTest extends BaseUnitTest {
     }
 
     private ReviewRefDTO givenReview(String kind, ReviewOrigin origin, long requester, List<Result> rows) {
-        var item = new ItemRefDTO(Long.toString(ITEM), kind, null, null, "Test work", null, null, null, null, null);
+        var item = new ItemRefDTO(Long.toString(ITEM), kind, null, null, "Test work", null, null, null, null);
         var review = Review.builder()
                 .id(reviewId)
                 .workspaceId(WORKSPACE)

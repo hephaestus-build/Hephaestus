@@ -1164,7 +1164,7 @@ class PullRequestContentSourceTest extends BaseUnitTest {
     private ScmCaptureContext coreWithDiffPlan() {
         var original = request(sampleMetadata());
         var plan = new CaptureRequest(
-                UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(CORE), "3.3.0", 3, null, Set.of(CORE, DIFF));
+                UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(CORE), "3.3.0", 3, Set.of(CORE, DIFF), null);
         return new ScmCaptureContext(
                 original.pinned(), plan, original.work(), ScmCaptureFixtures.fetched(), original.capturedAt());
     }

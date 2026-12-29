@@ -725,7 +725,6 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
 
     private static final CapturedInputs CAPTURED = new CapturedInputs(
             JsonNodeFactory.instance.objectNode().put("title", "Captured"),
-            Map.of(31L, List.of("context/item.json")),
             Instant.parse("2026-10-14T10:00:00Z"),
             REPORT,
             List.of(new UnreadIssue("team/docs#7", UnreadIssue.Reason.NOT_OPENED)));
@@ -988,15 +987,11 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
                                             + " AND classid=2165 AND objid=1 AND NOT granted)",
                                     Boolean.class,
                                     eraserPid.get())));
-                    assertThat(snapshots.copyCheckout(key, head, tree, null, target))
-                            .isTrue();
-                    assertThat(snapshots.copyCheckout(key, head, tree, null, temporary.resolve("cached-copy")))
+                    assertThat(snapshots.copyCheckout(key, head, tree, target)).isTrue();
+                    assertThat(snapshots.copyCheckout(key, head, tree, temporary.resolve("cached-copy")))
                             .isFalse();
-                    assertThat(snapshots.copyCheckout(
-                                    key, head, tree, List.of("src/App.java"), temporary.resolve("scan-copy")))
-                            .isTrue();
                     assertThat(target.resolve("src/App.java")).hasContent(SOURCE);
-                    assertThat(temporary.resolve("scan-copy/src/App.java")).hasContent(SOURCE);
+                    assertThat(temporary.resolve("cached-copy/src/App.java")).hasContent(SOURCE);
                 });
             } finally {
                 Future<?> waitingErasure = erasure.get();
@@ -1433,7 +1428,7 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
                 var directory = new EvidenceDirectory(
                         "repos/reviewed/",
                         snapshot.stagingDir(),
-                        new CheckoutKey(key.repositoryId(), head, snapshot.treeSha(), null, null));
+                        new CheckoutKey(key.repositoryId(), head, snapshot.treeSha(), null));
                 var staged = new LinkedHashMap<>(filesOnDisk);
                 staged.put("repos/reviewed/.git/HEAD", snapshot.stagingDir().resolve(".git/HEAD"));
                 staged.put(

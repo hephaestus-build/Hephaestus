@@ -237,11 +237,9 @@ class ProfileChangeDetectorTest {
     private static Map<Long, ItemRefDTO> items() {
         return Map.of(
                 21L,
-                new ItemRefDTO(
-                        "21", "scm.pull_request", null, null, "Pull or merge request", null, null, null, null, null),
+                new ItemRefDTO("21", "scm.pull_request", null, null, "Pull or merge request", null, null, null, null),
                 22L,
-                new ItemRefDTO(
-                        "22", "scm.pull_request", null, null, "Pull or merge request", null, null, null, null, null));
+                new ItemRefDTO("22", "scm.pull_request", null, null, "Pull or merge request", null, null, null, null));
     }
 
     private static Work work(long id, String at) {

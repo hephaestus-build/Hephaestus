@@ -1148,8 +1148,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 pullItem.getId(),
                 pullItem.getKind(),
                 pullItem.getSourceId(),
-                pullItem.getParentId(),
-                null);
+                pullItem.getParentId());
         var reviewed = new ReviewIntegrationData.Scenario(workspace, scenario.account(), scenario.practice(), pullItem);
         return claim(
                 new ClaimedWork(

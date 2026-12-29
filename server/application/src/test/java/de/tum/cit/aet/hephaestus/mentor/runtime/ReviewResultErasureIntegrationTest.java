@@ -506,8 +506,7 @@ class ReviewResultErasureIntegrationTest extends BaseIntegrationTest {
                 pullItem.getId(),
                 pullItem.getKind(),
                 pullItem.getSourceId(),
-                pullItem.getParentId(),
-                null);
+                pullItem.getParentId());
         return running(
                 origin, scenario, provider, authorNativeId, repository.getNameWithOwner(), number, pullItem, item);
     }

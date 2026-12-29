@@ -1141,8 +1141,7 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
         }
 
         private long registerMergeRequest() {
-            return items.upsert(
-                            new ItemRegistration(workspaceId, ScmItemEvents.PULL_REQUEST, savedPr.getId(), null, null))
+            return items.upsert(new ItemRegistration(workspaceId, ScmItemEvents.PULL_REQUEST, savedPr.getId(), null))
                     .itemId();
         }
 

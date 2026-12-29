@@ -91,16 +91,7 @@ public final class ReviewTestData {
                 .recordedAt(at)
                 .build();
         var item = new ItemRefDTO(
-                Long.toString(itemId),
-                kind.value(),
-                null,
-                null,
-                "Work " + itemId,
-                "Work " + itemId,
-                null,
-                null,
-                null,
-                null);
+                Long.toString(itemId), kind.value(), null, null, "Work " + itemId, "Work " + itemId, null, null, null);
         return new ResultView(
                 result.facts(),
                 practice,

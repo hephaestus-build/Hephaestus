@@ -28,16 +28,13 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.BiFunction;
 import java.util.function.Consumer;
-import java.util.function.Function;
 import java.util.zip.GZIPInputStream;
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
@@ -46,41 +43,13 @@ import tools.jackson.databind.node.ObjectNode;
  * and measures it over HTTP, as the container does: it reads its workspace from the gateway, starts each assigned
  * practice, asks the review model once through the proxy, stages a result for each practice that started, seals them,
  * and ends its run. Only the model's judgement is a stub: each started practice is MET, citing the
- * pull request's title, or the first element of a board unless a test names the lines ({@link #citeBoardLines}). In
- * a scan, {@link #judgeFiles} decides each file for each practice, and the sandbox pulls each file's run in turn.
+ * pull request's title, or the first element of a board unless a test names the lines ({@link #citeBoardLines}).
  */
 final class ReviewSandboxStub implements SandboxClaims {
 
     /** What the runner did, in order; a test reads it to see what reached the gateway. */
     record Call(String path, int status, String body) {}
 
-    /**
-     * The model's judgement of one file, or of the repository, for one practice: met, not met with one problem, or
-     * could not determine with one open question. Each cites the first line of the judged text in {@code source}.
-     */
-    record Judgement(String outcome, @Nullable String problem, String source) {
-        static Judgement met() {
-            return new Judgement("MET", null, TREE);
-        }
-
-        static Judgement notMet(String problem) {
-            return new Judgement("NOT_MET", problem, TREE);
-        }
-
-        static Judgement couldNotDetermine(String question) {
-            return new Judgement("COULD_NOT_DETERMINE", question, TREE);
-        }
-
-        /** Not met, with its problem cited in {@code source}, which the practice may not have read. */
-        static Judgement notMetCiting(String problem, String source) {
-            return new Judgement("NOT_MET", problem, source);
-        }
-    }
-
-    /** A file that a scan's sandbox judged for a practice. */
-    record Judged(String practiceSlug, String path) {}
-
-    private static final String TREE = "scm.repository.tree";
     /** The source whose text is the whole work: a captured board. */
     private static final String SNAPSHOT_ELEMENTS = "design.work.elements";
 
@@ -132,9 +101,6 @@ final class ReviewSandboxStub implements SandboxClaims {
     private final AtomicReference<@Nullable Loss> loss = new AtomicReference<>();
     private volatile Consumer<String> afterLostAttempt = runId -> {};
     private volatile Runnable beforeDeadline = () -> {};
-    private volatile @Nullable BiFunction<String, String, Judgement> files;
-    private volatile Function<String, Judgement> repository = slug -> Judgement.met();
-    final List<Judged> judged = new CopyOnWriteArrayList<>();
     /** The lines of the board version that each judgement cites; empty for the first element's. */
     private volatile List<String> boardLines = List.of();
 
@@ -198,40 +164,17 @@ final class ReviewSandboxStub implements SandboxClaims {
     }
 
     /** Forgets the sandboxes and judgements of earlier tests, whose rows the workspace fixture has deleted. */
-    void resetScan() {
+    void reset() {
         words = null;
         claims.clear();
         measured.clear();
         served.clear();
         calls.clear();
-        judged.clear();
-        files = null;
-        repository = slug -> Judgement.met();
     }
 
     /** The sandbox meets each practice and cites the line {@code quoted}. */
     void quote(String quoted) {
         words = quoted;
-    }
-
-    /**
-     * The sandbox measures scans: it judges each assigned file with {@code judgement}, given the practice's slug and
-     * the file's path, and reads the pinned file completely, as a scan's MET needs.
-     */
-    void judgeFiles(BiFunction<String, String, Judgement> judgement) {
-        calls.clear();
-        judged.clear();
-        files = judgement;
-        repository = slug -> Judgement.met();
-    }
-
-    /**
-     * In a scan, the sandbox judges the repository's own pair of each practice of the repository with {@code
-     * judgement}, given the practice's slug; it cites the first line of the first file it captured. Until a test says
-     * otherwise, the repository meets each practice. Call it after {@link #judgeFiles}.
-     */
-    void judgeRepository(Function<String, Judgement> judgement) {
-        repository = judgement;
     }
 
     /**
@@ -360,7 +303,7 @@ final class ReviewSandboxStub implements SandboxClaims {
                 measured.remove(claim.name());
                 if (lost != Loss.AFTER_FIRST_STAGE_AT_DEADLINE && lost != Loss.AFTER_FEEDBACK)
                     afterLostAttempt.accept(runId);
-            } else if (files != null) measured.remove(claim.name());
+            }
         }
     }
 
@@ -380,7 +323,6 @@ final class ReviewSandboxStub implements SandboxClaims {
             var extent = source.path("state").path("extent");
             if (extent.isString()) extents.put(reviewId, extent.asString());
         }
-        var scan = files;
         beforeStart.run();
         for (var practice : input.path("practices")) {
             String slug = practice.path("key").asString();
@@ -427,17 +369,7 @@ final class ReviewSandboxStub implements SandboxClaims {
             }
             ObjectNode fixture;
             if (words != null) fixture = quoting(manifest, workspace, Objects.requireNonNull(words));
-            else if (scan == null) fixture = judge(manifest, workspace);
-            else {
-                String path = input.path("item").path("path").asString(null);
-                judged.add(new Judged(slug, path == null ? "" : path));
-                fixture = file(
-                        manifest,
-                        workspace,
-                        path,
-                        path == null ? repository.apply(slug) : scan.apply(slug, path),
-                        mapper.createArrayNode());
-            }
+            else fixture = judge(manifest, workspace);
             var end = mapper.createObjectNode();
             var results = end.putArray("results");
             if (practice.path("people").isEmpty())
@@ -673,89 +605,6 @@ final class ReviewSandboxStub implements SandboxClaims {
                 .put("failedReads", 0)
                 .put("complete", true)
                 .putArray("receipts");
-        return candidate;
-    }
-
-    /**
-     * A scan's judgement of its assigned file, or of the repository when {@code assigned} is null, as the runner stages
-     * it: one complete read of the pinned file, and a citation of its first line, on the result when it is met or
-     * undetermined and on its problem when it is not met.
-     */
-    private ObjectNode file(
-            JsonNode manifest,
-            Map<String, byte[]> workspace,
-            @Nullable String assigned,
-            Judgement judgement,
-            ArrayNode receipts) {
-        @Nullable String witness = null;
-        for (JsonNode file : manifest.path("files"))
-            if (witness == null && file.path("kind").asString().equals(TREE))
-                witness = file.path("file").path("path").asString();
-        @Nullable JsonNode text = null;
-        for (JsonNode captured : manifest.path("citableTexts"))
-            if (text == null
-                    && captured.path("source").asString().equals(TREE)
-                    && (assigned == null || captured.path("path").asString().equals(assigned))
-                    && captured.path("commit").isString()) text = captured;
-        if (witness == null || text == null)
-            throw new IllegalStateException("The capture holds no pinned text of " + assigned + ": " + manifest);
-        String path = text.path("path").asString();
-        String commit = text.path("commit").asString();
-        byte[] bytes = Objects.requireNonNull(
-                workspace.get(text.path("stagedPath").asString()), "The workspace holds no copy of " + path);
-        String quote = new String(bytes, StandardCharsets.UTF_8).split("\n", 2)[0];
-        receipts.addObject()
-                .put("sourceKind", TREE)
-                .put("sourcePath", witness)
-                .put("path", path)
-                .put("version", commit)
-                .put("status", "COMPLETE")
-                .put("contentDigest", text.path("sha256").asString());
-        boolean notMet = judgement.outcome().equals("NOT_MET");
-        var candidate = mapper.createObjectNode()
-                .put("outcome", judgement.outcome())
-                .put(
-                        "summary",
-                        notMet
-                                ? Objects.requireNonNull(judgement.problem())
-                                : judgement.outcome().equals("MET")
-                                        ? "The file meets the practice"
-                                        : "The file leaves the practice open")
-                .put("explanation", "The file's first line shows it.");
-        var citations = candidate.putArray("citations");
-        var citation = mapper.createObjectNode()
-                .put("sourceKind", judgement.source())
-                .put("sourcePath", witness)
-                .put("path", path)
-                .put("commit", commit)
-                .put("startLine", 1)
-                .put("endLine", 1)
-                .put("quote", quote);
-        var evidence = candidate.putObject("evidence");
-        if (!notMet) citations.add(citation);
-        else {
-            var problem = candidate
-                    .putArray("problems")
-                    .addObject()
-                    .put("severity", "MAJOR")
-                    .put("summary", Objects.requireNonNull(judgement.problem()))
-                    .put("explanation", "The file's first line does not meet the criterion.");
-            problem.putArray("citations").add(citation);
-            problem.putObject("basis").put("type", "state").put("explanation", "The file is in this state now.");
-        }
-        if (judgement.outcome().equals("COULD_NOT_DETERMINE"))
-            evidence.putArray("openQuestions")
-                    .addObject()
-                    .put("openQuestion", Objects.requireNonNull(judgement.problem()))
-                    .put("wouldSettleIt", "The rule that the repository's default branch enforces.");
-        var coverage = candidate
-                .putObject("coverage")
-                .put("source", "host")
-                .put("reads", receipts.size())
-                .put("truncatedReads", 0)
-                .put("failedReads", 0)
-                .put("complete", true);
-        coverage.set("receipts", receipts.deepCopy());
         return candidate;
     }
 

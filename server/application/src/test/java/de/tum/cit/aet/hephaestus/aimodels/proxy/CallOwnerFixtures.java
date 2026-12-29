@@ -35,7 +35,7 @@ final class CallOwnerFixtures {
                 complete(AttemptCallScope.class, given, CallSource.values()),
                 complete(AttemptCallBilling.class, given, CallSource.values()),
                 complete(AttemptCallFence.class, given, CallSource.values()),
-                complete(AttemptCallLimits.class, given, CallSource.REVIEW, CallSource.MENTOR));
+                complete(AttemptCallLimits.class, given, CallSource.MENTOR));
     }
 
     /** The first given owner of each source. */

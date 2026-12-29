@@ -88,12 +88,9 @@ public class ReviewDetailQueryService {
                 runtimeDTO,
                 usage == null ? new ReviewCostDTO(null, false, false) : cost(usage),
                 usage == null ? null : ReviewRunDetails.of(review, () -> details(usage)),
-                null,
                 s.progress(),
                 s.versionKind(),
                 s.audience(),
-                s.coverage(),
-                s.change(),
                 shown ? state : state.statusOnly(),
                 shown ? notes : List.of());
     }

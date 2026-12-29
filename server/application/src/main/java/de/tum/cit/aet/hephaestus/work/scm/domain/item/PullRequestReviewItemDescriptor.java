@@ -52,11 +52,6 @@ public class PullRequestReviewItemDescriptor implements ItemDescriptor {
     }
 
     @Override
-    public Set<ItemKind> memberKinds() {
-        return Set.of();
-    }
-
-    @Override
     public ItemEvidence evidence() {
         // The change and its checks are context for a submitted review.
         return new ItemEvidence(
@@ -79,7 +74,6 @@ public class PullRequestReviewItemDescriptor implements ItemDescriptor {
                         "scm.review-threads",
                         "scm.review-decision-bodies",
                         "scm.inline-review-comments",
-                        "scm.general-review-comments"),
-                Set.of());
+                        "scm.general-review-comments"));
     }
 }

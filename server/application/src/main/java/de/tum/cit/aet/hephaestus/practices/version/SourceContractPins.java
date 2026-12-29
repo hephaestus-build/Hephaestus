@@ -14,7 +14,7 @@ import org.springframework.stereotype.Component;
  * The source-contract pins that a saved definition keeps. The review digest covers a pin, so a pin that moves without a
  * changed source would make every result of the practice old. A save therefore keeps the pin of the version before it
  * while the sources stay the same and the current contract accepts that pin (item-source-contract.mdx, Compatible
- * earlier versions). The reads of the item and the reads of a scan each keep their own pin.
+ * earlier versions).
  */
 @Component
 @RequiredArgsConstructor
@@ -49,13 +49,12 @@ public class SourceContractPins {
 
     /** A definition to save without a version before it: an earlier pin moves unless the definition is bundled. */
     public PracticeDefinition forNew(PracticeDefinition definition) {
-        return isBundled(definition) ? definition : withPins(definition, SourceContractPins::moved);
+        return isBundled(definition) ? definition : with(definition, moved(definition.reads()));
     }
 
     /**
      * The definition that an edit of {@code current} saves. Changed sources pin the current contract, unless the
-     * definition is bundled. A bundled definition that already kept one pin still counts as bundled, so the result of
-     * this method is its own result.
+     * definition is bundled.
      */
     public PracticeDefinition forEdit(PracticeDefinition current, PracticeDefinition requested) {
         boolean fromBundled = bundled.catalog().practices().stream()
@@ -77,7 +76,7 @@ public class SourceContractPins {
 
     /** The definition with every accepted pin at the current contract. Only for comparison, never to save. */
     public PracticeDefinition comparable(PracticeDefinition definition) {
-        return withPins(definition, reads -> accepts(reads) ? moved(reads) : reads);
+        return accepts(definition.reads()) ? with(definition, moved(definition.reads())) : definition;
     }
 
     /** Whether two definitions are the same, apart from accepted pins of the same sources. */
@@ -85,13 +84,10 @@ public class SourceContractPins {
         return comparable(one).equals(comparable(other));
     }
 
-    /** The definition with each combination of accepted pins: every form that {@link #same} takes as this definition. */
+    /** The definition with each accepted pin: every form that {@link #same} takes as this definition. */
     public List<PracticeDefinition> acceptedForms(PracticeDefinition definition) {
-        var scan = definition.scan();
         return acceptedPins(definition.reads())
-                .flatMap(reads -> scan == null
-                        ? Stream.of(with(definition, reads, null))
-                        : acceptedPins(scan.reads()).map(scanReads -> with(definition, reads, scanReads)))
+                .map(reads -> with(definition, reads))
                 .toList();
     }
 
@@ -117,22 +113,11 @@ public class SourceContractPins {
 
     private PracticeDefinition keepingPins(
             PracticeDefinition current, PracticeDefinition requested, UnaryOperator<PracticeReads> changed) {
-        var scan = requested.scan();
-        var currentScan = current.scan();
-        return with(
-                requested,
-                kept(current.reads(), requested.reads(), changed),
-                scan == null ? null : kept(currentScan == null ? null : currentScan.reads(), scan.reads(), changed));
-    }
-
-    private PracticeReads kept(
-            @Nullable PracticeReads current, PracticeReads requested, UnaryOperator<PracticeReads> changed) {
-        return current != null
-                        && current.sources().equals(requested.sources())
-                        && accepts(current)
-                        && accepts(requested)
-                ? current
-                : changed.apply(requested);
+        var reads = current.reads();
+        var next = requested.reads();
+        return reads.sources().equals(next.sources()) && accepts(reads) && accepts(next)
+                ? with(requested, reads)
+                : with(requested, changed.apply(next));
     }
 
     private boolean accepts(PracticeReads reads) {
@@ -147,14 +132,7 @@ public class SourceContractPins {
                 : reads;
     }
 
-    private static PracticeDefinition withPins(PracticeDefinition definition, UnaryOperator<PracticeReads> pin) {
-        var scan = definition.scan();
-        return with(definition, pin.apply(definition.reads()), scan == null ? null : pin.apply(scan.reads()));
-    }
-
-    private static PracticeDefinition with(
-            PracticeDefinition definition, PracticeReads reads, @Nullable PracticeReads scanReads) {
-        var scan = definition.scan();
+    private static PracticeDefinition with(PracticeDefinition definition, PracticeReads reads) {
         return new PracticeDefinition(
                 definition.name(),
                 definition.reviewOn(),
@@ -164,10 +142,6 @@ public class SourceContractPins {
                 definition.reviewedBy(),
                 definition.criteria(),
                 definition.script(),
-                scan == null || scanReads == null
-                        ? null
-                        : new ScanDefinition(
-                                scan.itemKind(), scan.include(), scan.exclude(), scan.context(), scanReads),
                 definition.lineNotes(),
                 definition.guidance());
     }

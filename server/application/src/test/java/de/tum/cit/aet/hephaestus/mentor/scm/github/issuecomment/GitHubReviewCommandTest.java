@@ -99,8 +99,8 @@ class GitHubReviewCommandTest extends BaseUnitTest {
         lenient().when(pullRequests.findByRepositoryIdAndNumber(60L, 1)).thenReturn(Optional.of(pullRequest));
         lenient()
                 .when(items.find(WORKSPACE_ID, PULL_REQUEST_ID))
-                .thenReturn(Optional.of(new ItemRef(
-                        WORKSPACE_ID, ITEM_ID, new ItemKind("scm.pull_request"), PULL_REQUEST_ID, null, null)));
+                .thenReturn(Optional.of(
+                        new ItemRef(WORKSPACE_ID, ITEM_ID, new ItemKind("scm.pull_request"), PULL_REQUEST_ID, null)));
     }
 
     @Test

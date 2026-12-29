@@ -188,7 +188,7 @@ class GitLabMergeRequestErasureIntegrationTest extends BaseIntegrationTest {
 
     private long item(long workspace, ItemKind kind, long source, @Nullable Long parent) {
         return Objects.requireNonNull(
-                transactions.execute(status -> items.upsert(new ItemRegistration(workspace, kind, source, parent, null))
+                transactions.execute(status -> items.upsert(new ItemRegistration(workspace, kind, source, parent))
                         .itemId()));
     }
 

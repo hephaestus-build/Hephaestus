@@ -10,11 +10,13 @@ import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
 import de.tum.cit.aet.hephaestus.practices.contract.VersionAt;
 import de.tum.cit.aet.hephaestus.practices.contract.VersionFacts;
 import de.tum.cit.aet.hephaestus.practices.practice.feedbackmode.FeedbackModeResolver;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersion;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.practices.version.QuestionChanges;
 import java.time.Instant;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -27,6 +29,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 @Component
 @RequiredArgsConstructor
@@ -36,6 +39,23 @@ class PracticeContractAdapter implements Practices, PracticeVersions {
     private final PracticeVersionRepository versions;
     private final PracticeGroupRepository groups;
     private final ReviewPracticeFilterRepository filters;
+    private final JsonMapper json;
+
+    @Override
+    public Map<Long, Set<String>> declaredSources(long workspaceId, Set<Long> versionIds) {
+        if (versionIds.isEmpty()) return Map.of();
+        var result = new HashMap<Long, Set<String>>();
+        for (var row : versions.findQuestions(workspaceId, versionIds)) {
+            var definition = PracticeDefinition.readable(json, row.definition());
+            if (definition == null) continue;
+            result.put(
+                    row.versionId(),
+                    definition.reads().sources().stream()
+                            .map(read -> read.source().value())
+                            .collect(Collectors.toUnmodifiableSet()));
+        }
+        return Map.copyOf(result);
+    }
 
     @Override
     public Map<Long, VersionFacts> versions(long workspaceId, Set<Long> versionIds) {
@@ -158,7 +178,6 @@ class PracticeContractAdapter implements Practices, PracticeVersions {
                 version.getName(),
                 version.getMeaningKey(),
                 currentMeaningKey,
-                text(definition.path("scan"), "itemKind"),
                 text(definition, "about"),
                 text(guidance, "whyItMatters"),
                 text(guidance, "whatGoodLooksLike"));

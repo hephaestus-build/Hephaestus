@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.adapter.PracticesPrivacyRepository.LockedReview;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewTermination;
-import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReportService;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultErasureCause;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
@@ -39,7 +38,6 @@ class DerivedResultEraser {
     private final ReviewTermination termination;
     private final ReviewCopies copies;
     private final FeedbackErasure erasure;
-    private final ScanReportService reports;
     private final ResultRepository results;
     private final ConversationContextLocks context;
     private final ItemIndexService items;
@@ -141,7 +139,6 @@ class DerivedResultEraser {
         if (cause != ResultErasureCause.RETENTION) context.requireExcluded(ws);
         if (ids.isEmpty()) return 0;
         var selected = ids.toArray(UUID[]::new);
-        reports.eraseResultReferences(ws, ids);
         results.lockInIdOrder(ws, selected);
         privateCalls.clearEarlierResults(ws, ids);
         int erased = erasure.eraseBasedOn(ws, ids, cause);

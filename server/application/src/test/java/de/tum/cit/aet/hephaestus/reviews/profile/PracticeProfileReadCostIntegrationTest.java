@@ -502,7 +502,6 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
                         original.reviewedBy(),
                         original.criteria(),
                         original.script(),
-                        original.scan(),
                         original.lineNotes(),
                         new PracticeGuidance("Present reason.", "Present example.", null, null, null)),
                 null);
@@ -840,7 +839,6 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
                 .practiceVersionId(version == null ? null : version.getId())
                 .itemId(scenario.item().getId())
                 .itemKind(scenario.item().getKind().value())
-                .itemPath(scenario.item().getPath())
                 .developerId(scenario.account().getId())
                 .outcome(ResultOutcome.NOT_MET)
                 .evidenceVersion((short) 1)
@@ -903,7 +901,6 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
                 original.reviewedBy(),
                 original.criteria(),
                 original.script(),
-                original.scan(),
                 original.lineNotes(),
                 original.guidance());
         return practiceVersions.create(new PracticeVersionService.NewPractice(

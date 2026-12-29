@@ -108,7 +108,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
-import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorQuery;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.work.spi.SyncContextProvider.SyncContext;
@@ -166,7 +165,6 @@ import tools.jackson.databind.ObjectMapper;
  */
 class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
     private static final String URL = "https://gitlab.example.test";
-    private static final String COMMIT = "c".repeat(40);
 
     @Autowired
     private ItemIndexService writer;
@@ -226,9 +224,6 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private IssueEvidenceVersion issueVersions;
-
-    @Autowired
-    private ScmFileVersions fileVersions;
 
     @Autowired
     private ScmContributorQueryRepository contributorQueries;
@@ -292,7 +287,6 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
     private final GitRepositoryManager git = mock(GitRepositoryManager.class);
     private final GitCredentials credentials = mock(GitCredentials.class);
     private final ScmDiffVersionSource diffVersions = mock(ScmDiffVersionSource.class);
-    private final ScmGitTree tree = mock(ScmGitTree.class);
 
     /** Whether a transaction was active at each credential mint and each fetch, in order. */
     private final List<Boolean> transactionAtProvider = new CopyOnWriteArrayList<>();
@@ -315,9 +309,6 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 })
                 .when(git)
                 .ensureRepository(any(), anyString(), any());
-        when(tree.resolve(any(), eq("refs/heads/main"))).thenReturn(COMMIT);
-        when(tree.inventory(any(), eq(COMMIT)))
-                .thenReturn(List.of(new ScmFileVersions.Entry("src/a.ts", "100644", "d".repeat(40))));
         when(git.reviewBase(any(), anyString(), anyString())).thenAnswer(call -> call.getArgument(1));
         var built = pipeline(git);
         sources = built.sources();
@@ -333,7 +324,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
     }
 
     private Pipeline pipeline(GitRepositoryManager git, @Nullable GitTreeSnapshots snapshots) {
-        var access = new ScmRepositoryAccess(sourceConnections, items, repositories, credentials, git, providerLookup);
+        var access = new ScmRepositoryAccess(sourceConnections, repositories, providerLookup);
         var preparer =
                 new ReviewRepositoryPreparer(git, pulls, sourceConnections, credentials, repositories, providerLookup);
         // Built on the provider double, so that linked work reads this test's mirror rather than a disabled one.
@@ -363,13 +354,10 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 List.of(diffVersions),
                 Clock.systemUTC());
         var service = new ScmItemService(
-                mock(PersonDataCopyRecorder.class),
                 items,
                 access,
                 workLookup,
                 issueVersions,
-                tree,
-                fileVersions,
                 mapper,
                 capture,
                 occasionEvidence,
@@ -442,8 +430,8 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                                 List.of()))
                         : Mono.error(new IllegalStateException("Provider unavailable")));
         var selected = ScmDiscussionSource.PULL_REQUEST;
-        var request = new CaptureRequest(
-                UUID.randomUUID(), UUID.randomUUID(), 1, selected, "3.3.0", 3, null, selected, event);
+        var request =
+                new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 1, selected, "3.3.0", 3, selected, event);
         var pinned = sources.pinOccasion(item, version, event);
 
         var captured = sources.capture(pinned, request);
@@ -641,7 +629,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         issue.setUpdatedAt(Instant.now());
         issue.setHtmlUrl(fixture.repository().getHtmlUrl() + "/-/issues/9");
         long id = issues.saveAndFlush(issue).getId();
-        return writer.upsert(new ItemRegistration(root.workspaceId(), ScmItemEvents.ISSUE, id, root.itemId(), null));
+        return writer.upsert(new ItemRegistration(root.workspaceId(), ScmItemEvents.ISSUE, id, root.itemId()));
     }
 
     @ParameterizedTest
@@ -686,8 +674,8 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 call -> Mono.just(GraphQlResponses.of(
                         Map.of("project", Map.of("issue", Map.of("id", parent, "notes", page))), List.of())));
         var selected = Set.of(IssueContentSource.COMMENTS);
-        var request = new CaptureRequest(
-                UUID.randomUUID(), UUID.randomUUID(), 1, selected, "3.3.0", 3, null, selected, event);
+        var request =
+                new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 1, selected, "3.3.0", 3, selected, event);
 
         var captured = sources.capture(sources.pinOccasion(item, version, event), request);
 
@@ -1001,49 +989,6 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         verify(mergeRequests, times(2)).countMergeRequests(workspaceId, path);
         verify(targets).restartCompletedBackfill(workspaceId, target.id(), total, total, true);
         verify(handle, never()).reportWarnings();
-    }
-
-    @Test
-    void shouldSyncTheMirrorWithNoTransactionWhenARepositoryOrFilePinOrCaptureFetches() {
-        var root = repositoryItem(fixture());
-        var file = writer.upsert(
-                new ItemRegistration(root.workspaceId(), ScmItemEvents.FILE, null, root.itemId(), "src/a.ts"));
-
-        var repository = sources.pin(root, null);
-        var pinnedFile = sources.pin(file, null);
-        sources.capture(repository, new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(), "3.3.0", 3));
-
-        assertThat(repository.version().value()).isEqualTo(COMMIT);
-        assertThat(pinnedFile.version().baseVersion()).isEqualTo(COMMIT);
-        assertThat(transactionAtProvider).isNotEmpty().containsOnly(false);
-    }
-
-    @Test
-    void shouldRefuseToSyncTheMirrorWhenTheCallerHoldsATransaction() {
-        var root = repositoryItem(fixture());
-
-        assertThatThrownBy(() -> new TransactionTemplate(transactions).execute(status -> sources.pin(root, null)))
-                .isInstanceOf(IllegalStateException.class);
-        assertThat(transactionAtProvider).isEmpty();
-    }
-
-    @Test
-    void shouldPinACommitOfTheMirrorWithoutAFetchWhenTheCallerHoldsATransaction() {
-        var root = repositoryItem(fixture());
-        var version = new ItemVersion(COMMIT, null);
-        when(git.isRepositoryCloned(any())).thenReturn(true);
-        when(git.commitExists(any(), eq(COMMIT))).thenReturn(true);
-
-        var pinned = new TransactionTemplate(transactions).execute(status -> sources.pin(root, version));
-
-        assertThat(pinned).isNotNull();
-        assertThat(pinned.version()).isEqualTo(version);
-        assertThat(sources.pin(root, version).version()).isEqualTo(version);
-        assertThat(transactionAtProvider).isEmpty();
-
-        when(git.commitExists(any(), eq(COMMIT))).thenReturn(false);
-        sources.pin(root, version);
-        assertThat(transactionAtProvider).isNotEmpty().containsOnly(false);
     }
 
     @Test
@@ -1515,8 +1460,8 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         pull.setHeadRefName("topic");
         pull.setBaseRefName("main");
         pull = pulls.saveAndFlush(pull);
-        return writer.upsert(new ItemRegistration(
-                root.workspaceId(), ScmItemEvents.PULL_REQUEST, pull.getId(), root.itemId(), null));
+        return writer.upsert(
+                new ItemRegistration(root.workspaceId(), ScmItemEvents.PULL_REQUEST, pull.getId(), root.itemId()));
     }
 
     private ItemRef repositoryItem(Fixture fixture) {
@@ -1524,7 +1469,6 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 fixture.workspaceId(),
                 ScmItemEvents.REPOSITORY,
                 fixture.repository().getId(),
-                null,
                 null));
     }
 }

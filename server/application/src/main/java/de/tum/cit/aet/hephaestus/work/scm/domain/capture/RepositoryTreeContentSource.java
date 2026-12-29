@@ -89,8 +89,7 @@ public class RepositoryTreeContentSource {
                                     range.key().repositoryId(),
                                     snapshot.commitSha(),
                                     snapshot.treeSha(),
-                                    request.work().number(),
-                                    null))),
+                                    request.work().number()))),
                     List.of(),
                     citable);
         } catch (RuntimeException | Error failure) {

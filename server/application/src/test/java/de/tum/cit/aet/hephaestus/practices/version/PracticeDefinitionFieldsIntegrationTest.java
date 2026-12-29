@@ -12,7 +12,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.practices.contract.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import java.lang.reflect.RecordComponent;
 import java.util.Arrays;
@@ -40,7 +39,6 @@ class PracticeDefinitionFieldsIntegrationTest extends AbstractWorkspaceIntegrati
     @Test
     void shouldNoticeAChangeOfEachFieldAsTheTableSays() {
         var base = definition();
-        var reads = base.reads();
         var people = with(base, "reviewedBy", new ReviewedBy(ReviewedByKind.PEOPLE, limit("taste"), List.of()));
         var changes = List.of(
                 new Change("name", base, rename(base, "Another name"), true, true),
@@ -81,16 +79,6 @@ class PracticeDefinitionFieldsIntegrationTest extends AbstractWorkspaceIntegrati
                         true),
                 new Change("criteria", base, withCriteria(base, "Another criterion."), true, true),
                 new Change("script", base, with(base, "script", "export default () => [];"), true, true),
-                new Change(
-                        "scan",
-                        base,
-                        with(
-                                base,
-                                "scan",
-                                new ScanDefinition(
-                                        new ItemKind("scm.file"), List.of("docs/**"), List.of(), List.of(), reads)),
-                        true,
-                        true),
                 new Change("lineNotes", base, withLineNotes(base, false), false, false),
                 new Change(
                         "guidance.whyItMatters",

@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.aimodels.usage;
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.call.AttemptCallBilling.PracticeSession;
-import de.tum.cit.aet.hephaestus.agentruns.run.model.AttemptWork;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.agentruns.usage.ModelCallFailure;
@@ -152,7 +151,7 @@ public class LlmUsageRecorder {
 
     /** Serializes reservations for the same job. The lock ends at the receipt insert, before the provider call. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public boolean agentHasRoom(OpenCall call, AttemptWork limit) {
+    public boolean agentHasRoom(OpenCall call, int modelCallLimit) {
         long workspaceId = Objects.requireNonNull(call.workspaceId());
         var session = Objects.requireNonNull(call.session());
         usageRepository.lockPracticeCalls(workspaceId, call.sourceId());
@@ -162,7 +161,7 @@ public class LlmUsageRecorder {
                         call.sourceId(),
                         call.sourceAttempt(),
                         Objects.requireNonNull(session.stepId()))
-                < limit.modelCallsOfAgent();
+                < modelCallLimit;
     }
 
     /**

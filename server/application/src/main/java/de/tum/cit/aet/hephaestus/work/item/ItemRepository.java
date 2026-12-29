@@ -27,19 +27,6 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
 
     List<Item> findByWorkspaceIdAndIdIn(long workspaceId, List<Long> ids);
 
-    /** The path of each of the workspace's items among {@code ids}, in one read however many there are. */
-    @Query(
-            value = "SELECT id, COALESCE(path, '') AS path FROM item WHERE workspace_id = :workspaceId"
-                    + " AND id = ANY(CAST(:ids AS bigint[]))",
-            nativeQuery = true)
-    List<ItemPath> paths(@Param("workspaceId") long workspaceId, @Param("ids") Long[] ids);
-
-    interface ItemPath {
-        long getId();
-
-        String getPath();
-    }
-
     @Query(
             value = "SELECT * FROM item WHERE workspace_id = :workspaceId AND kind = :kind AND source_id = :sourceId",
             nativeQuery = true)
@@ -88,8 +75,6 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
         long getSourceId();
     }
 
-    Optional<Item> findByWorkspaceIdAndParentIdAndPath(long workspaceId, long parentId, String path);
-
     @WorkspaceAgnostic(
             "Instance-wide repository exclusion finds the workspaces that hold its work; each withdraws under its own lock")
     @Query(value = """
@@ -116,14 +101,13 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
     @Modifying
     @Query(
             value =
-                    "INSERT INTO item(workspace_id, kind, source_id, parent_id, path, created_at) VALUES (:workspaceId, :kind, :sourceId, :parentId, :path, :at) ON CONFLICT DO NOTHING",
+                    "INSERT INTO item(workspace_id, kind, source_id, parent_id, created_at) VALUES (:workspaceId, :kind, :sourceId, :parentId, :at) ON CONFLICT DO NOTHING",
             nativeQuery = true)
     int insertIfAbsent(
             @Param("workspaceId") long workspaceId,
             @Param("kind") String kind,
-            @Param("sourceId") @Nullable Long sourceId,
+            @Param("sourceId") long sourceId,
             @Param("parentId") @Nullable Long parentId,
-            @Param("path") @Nullable String path,
             @Param("at") Instant at);
 
     /** Every child of one item, removed or not: a removed item can still have live items below it. */

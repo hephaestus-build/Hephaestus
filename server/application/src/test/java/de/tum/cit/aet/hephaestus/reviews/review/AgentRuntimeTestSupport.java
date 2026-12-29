@@ -70,16 +70,16 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 public class AgentRuntimeTestSupport implements InitializingBean, DisposableBean {
 
-    /** The review model's context window and output bound, which a scan's budget reserves per call. */
-    static final int CONTEXT_WINDOW = 128_000;
+    /** The review model's context window and output bound. */
+    private static final int CONTEXT_WINDOW = 128_000;
 
-    static final int MAX_OUTPUT_TOKENS = 4_096;
+    private static final int MAX_OUTPUT_TOKENS = 4_096;
 
-    /** The prompt tokens that each stub answer reports unless a test sets more. */
-    static final int PROMPT_TOKENS = 12;
+    /** The prompt tokens that each stub answer reports. */
+    private static final int PROMPT_TOKENS = 12;
 
     /** The review model's price per million tokens: input, output, cache read and cache write. */
-    static final LlmPriceSnapshot PRICE = new LlmPriceSnapshot(
+    private static final LlmPriceSnapshot PRICE = new LlmPriceSnapshot(
             UsageFundingSource.WORKSPACE,
             UsagePricingState.PRICED,
             null,
@@ -99,7 +99,6 @@ public class AgentRuntimeTestSupport implements InitializingBean, DisposableBean
     }
 
     private final MockWebServer provider = new MockWebServer();
-    private volatile int promptTokens = PROMPT_TOKENS;
     private final AtomicReference<@Nullable Runnable> duringModelCall = new AtomicReference<>();
     private volatile @Nullable ToolAnswer toolAnswer;
     private final InstanceLlmSettingsRepository instanceLlmSettings;
@@ -129,7 +128,7 @@ public class AgentRuntimeTestSupport implements InitializingBean, DisposableBean
                             {"id":"stub","object":"chat.completion","created":1,"model":"review",
                              "choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","content":"MET"}}],
                              "usage":{"prompt_tokens":%d,"completion_tokens":3,"total_tokens":%d}}
-                            """.formatted(promptTokens, promptTokens + 3));
+                            """.formatted(PROMPT_TOKENS, PROMPT_TOKENS + 3));
             }
         });
         provider.start();
@@ -138,11 +137,6 @@ public class AgentRuntimeTestSupport implements InitializingBean, DisposableBean
     @Override
     public void destroy() {
         provider.close();
-    }
-
-    /** Each later stub answer reports {@code tokens} prompt tokens, so each model call costs what they are worth. */
-    void reportPromptTokens(int tokens) {
-        promptTokens = tokens;
     }
 
     /** Each later request that offers the tool {@code name} is answered with a call of it with {@code arguments}. */
@@ -169,8 +163,8 @@ public class AgentRuntimeTestSupport implements InitializingBean, DisposableBean
                 """.formatted(
                         mapper.writeValueAsString(tool.name()),
                         mapper.writeValueAsString(tool.arguments()),
-                        promptTokens,
-                        promptTokens + 3);
+                        PROMPT_TOKENS,
+                        PROMPT_TOKENS + 3);
     }
 
     private static MockResponse json(String body) {

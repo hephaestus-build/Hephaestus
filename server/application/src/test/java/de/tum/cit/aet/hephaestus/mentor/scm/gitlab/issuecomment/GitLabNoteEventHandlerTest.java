@@ -356,7 +356,7 @@ class GitLabNoteEventHandlerTest extends BaseUnitTest {
             when(issueCommentProcessor.resolveParent(any(), any())).thenReturn(pullRequest);
             lenient()
                     .when(pullRequestItems.find(1L, 77L))
-                    .thenReturn(Optional.of(new ItemRef(1L, 88L, new ItemKind("scm.pull_request"), 77L, null, null)));
+                    .thenReturn(Optional.of(new ItemRef(1L, 88L, new ItemKind("scm.pull_request"), 77L, null)));
         }
 
         @Test

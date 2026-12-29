@@ -183,7 +183,7 @@ class ReviewPublishedPreparationTest extends BaseUnitTest {
                     CheckoutKey key = invocation.getArgument(1);
                     Path target = invocation.getArgument(2);
                     Predicate<Path> verified = invocation.getArgument(3);
-                    snapshots.copyCheckout(KEY, key.commit(), key.tree(), key.paths(), target);
+                    snapshots.copyCheckout(KEY, key.commit(), key.tree(), target);
                     if (!verified.test(target))
                         throw new CheckoutUnverifiedException(
                                 CheckoutUnverifiedException.Reason.MISMATCH, "Checkout content differs");
@@ -245,7 +245,7 @@ class ReviewPublishedPreparationTest extends BaseUnitTest {
                         List.of(new EvidenceDirectory(
                                 CHECKOUT,
                                 snapshot.stagingDir(),
-                                new CheckoutKey(KEY.repositoryId(), head, snapshot.treeSha(), null, null)))),
+                                new CheckoutKey(KEY.repositoryId(), head, snapshot.treeSha(), null)))),
                 RuntimeJobTestData.readyReport(manifest.itemKind(), manifest.capturedAt()));
     }
 
@@ -353,7 +353,7 @@ class ReviewPublishedPreparationTest extends BaseUnitTest {
             program.set(new PracticeSandboxSpec(
                     changed.equals("image") ? "agent:new" : old.image(),
                     changed.equals("command") ? List.of("node", "--new-runtime-flag", "runner.js") : old.command(),
-                    changed.equals("environment") ? Map.of("PRACTICE_MODEL_CALLS", "1") : old.environment(),
+                    changed.equals("environment") ? Map.of("WORKFLOW_OPTION", "1") : old.environment(),
                     changed.equals("files") ? program("new").inputFiles() : old.inputFiles(),
                     "irrelevant-live-credential",
                     old.promptDigest()));

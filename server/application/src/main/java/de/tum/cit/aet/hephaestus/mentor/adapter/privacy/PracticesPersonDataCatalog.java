@@ -21,7 +21,6 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyLocations;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackResultErasure;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.model.EvidenceVersion;
-import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReferenceErasure;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
@@ -259,7 +258,6 @@ public class PracticesPersonDataCatalog
     private final PersonConversationReplies replies;
     private final FeedbackCopyLocations locations;
     private final PersonBindings bindings;
-    private final ScanReferenceErasure reports;
     private final FeedbackResultErasure lateFeedback;
     private final ObjectProvider<SlackReplyDeletion> slackReplyDeletion;
     private final ConversationContextLocks context;
@@ -499,8 +497,7 @@ public class PracticesPersonDataCatalog
                                 "review_item_copied_identity",
                                 "review_id,practice_id,item_id,made_change",
                                 1000),
-                        new ScanReportReferencePersonDataStore(
-                                reports,
+                        new ReviewItemPersonDataStore(
                                 jdbc,
                                 mapper,
                                 bindings,
@@ -516,7 +513,7 @@ public class PracticesPersonDataCatalog
                                         + NAMED_THE_PERSON + " AND NOT EXISTS(SELECT FROM result r WHERE"
                                         + " (r.workspace_id,r.review_id,r.practice_id,r.item_id)="
                                         + "(m.workspace_id,m.review_id,m.practice_id,m.item_id)))",
-                                "workspace_id,review_id,practice_id,item_id,item_kind,item_path,item_version,state,job_id,attempted_at,reason,detail",
+                                "workspace_id,review_id,practice_id,item_id,item_kind,item_version,state,job_id,attempted_at,reason,detail",
                                 "workspace_id,review_id,practice_id,item_id",
                                 "",
                                 -175),
@@ -545,7 +542,7 @@ public class PracticesPersonDataCatalog
                                 "result",
                                 "result",
                                 "t.id IN(" + RESULT_IDS + ")",
-                                "id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,item_path,item_version,person_account_id,outcome,summary,explanation,severity,evidence,example,facts,evidence_version,recorded_at,ended_at,end_reason",
+                                "id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,item_version,person_account_id,outcome,summary,explanation,severity,evidence,example,facts,evidence_version,recorded_at,ended_at,end_reason",
                                 "id,workspace_id",
                                 "",
                                 -150) {

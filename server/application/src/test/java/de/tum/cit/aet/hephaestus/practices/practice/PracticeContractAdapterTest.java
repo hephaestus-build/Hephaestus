@@ -9,6 +9,7 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import tools.jackson.databind.json.JsonMapper;
 
 class PracticeContractAdapterTest extends BaseUnitTest {
     private static final long WORKSPACE = 1L;
@@ -25,6 +26,9 @@ class PracticeContractAdapterTest extends BaseUnitTest {
     @Mock
     private ReviewPracticeFilterRepository filters;
 
+    @Mock
+    private JsonMapper json;
+
     @InjectMocks
     private PracticeContractAdapter contract;
 
@@ -32,7 +36,8 @@ class PracticeContractAdapterTest extends BaseUnitTest {
     void shouldReadNothingWhenNoIdIsAsked() {
         assertThat(contract.practices(WORKSPACE, Set.of())).isEmpty();
         assertThat(contract.versions(WORKSPACE, Set.of())).isEmpty();
+        assertThat(contract.declaredSources(WORKSPACE, Set.of())).isEmpty();
         assertThat(contract.bySlug(WORKSPACE, null, null)).isEmpty();
-        verifyNoInteractions(practices, versions, groups, filters);
+        verifyNoInteractions(practices, versions, groups, filters, json);
     }
 }

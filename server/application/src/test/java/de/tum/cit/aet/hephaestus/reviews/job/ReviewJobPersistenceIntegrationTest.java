@@ -5,8 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.agentruns.AgentCapacityProperties;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunReaper;
-import de.tum.cit.aet.hephaestus.agentruns.run.model.ReviewSpend;
-import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmConnection;
@@ -79,9 +77,6 @@ class ReviewJobPersistenceIntegrationTest extends BaseIntegrationTest {
     private ReviewRuntimeQuery runtimeQuery;
 
     @Autowired
-    private RunModelUsage modelUsage;
-
-    @Autowired
     private WorkspaceRepository workspaceRepository;
 
     @Autowired
@@ -125,8 +120,6 @@ class ReviewJobPersistenceIntegrationTest extends BaseIntegrationTest {
                 });
         assertThat(runtime.timingJobs(other.getId(), List.of(job.getReviewId())))
                 .isEmpty();
-        assertThat(modelUsage.reviewSpend(workspace.getId(), job.getReviewId()))
-                .isEqualTo(new ReviewSpend(BigDecimal.ZERO, true));
         UUID call = openCall(id, epochOf(id));
         jdbc.update(
                 "UPDATE llm_usage_event SET call_state='ENDED', input_tokens=900, output_tokens=400,"

@@ -1202,8 +1202,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 workspace.getId(),
                 earlier.item().kind(),
                 next.getId(),
-                earlier.item().parentId(),
-                null));
+                earlier.item().parentId()));
         var current = new Work(workspace, nextItem, next, earlier.developer());
         for (var work : List.of(earlier, current))
             jdbc.update(
@@ -1280,9 +1279,6 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .anySatisfy(call -> assertThat(call.path()).isEqualTo("completions"))
                 .anySatisfy(call -> assertThat(call.path()).isEqualTo("end"));
         assertThat(reviewed.practice()).as(reviewed.calls()).containsEntry("status", "DONE");
-        assertThat(reviewed.practice())
-                .as("an item review reviews the item itself")
-                .containsEntry("level", "ITEM");
         assertThat(reviewed.outcomes()).as(reviewed.calls()).containsExactly("MET");
         assertThat(reviewed.review()).containsEntry("status", "COMPLETE").containsEntry("stop_reason", null);
         assertThat(reviewed.currentness())
@@ -2335,7 +2331,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var practice = wholeDiscussion(work, "discussion");
         long workspace = Objects.requireNonNull(work.workspace().getId());
         var board = itemWriter.upsert(new ItemRegistration(
-                workspace, new ItemKind(ItemKind.CAPTURED_BOARD), BoardRows.board(workspace), null, null));
+                workspace, new ItemKind(ItemKind.CAPTURED_BOARD), BoardRows.board(workspace), null));
 
         keep(work, board, practice, admin)
                 .expectStatus()
@@ -2646,8 +2642,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 work.workspace().getId(),
                 ScmItemEvents.PULL_REQUEST_REVIEW,
                 decision,
-                work.item().itemId(),
-                null));
+                work.item().itemId()));
         var comment = new Entry(Kind.ISSUE_COMMENT, nativeId);
         var approval = new Entry(Kind.REVIEW_DECISION, nativeId);
         var line = new Entry(Kind.INLINE_COMMENT, nativeId);
@@ -2749,7 +2744,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long pull = work.pull().getId();
         long issueId = linkedIssue(work);
         var issue = itemWriter.upsert(new ItemRegistration(
-                ws, ScmItemEvents.ISSUE, issueId, work.item().parentId(), null));
+                ws, ScmItemEvents.ISSUE, issueId, work.item().parentId()));
         var reviewId = Objects.requireNonNull(jdbc.queryForObject(
                 """
             INSERT INTO pull_request_review(native_id,provider_id,pull_request_id,author_id,submitted_at,state,is_dismissed,body,commit_id)
@@ -2762,7 +2757,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 member(work, "reviewer", Membership.WorkspaceRole.MEMBER).getId(),
                 work.pull().getHeadRefOid()));
         var review = itemWriter.upsert(new ItemRegistration(
-                ws, ScmItemEvents.PULL_REQUEST_REVIEW, reviewId, work.item().itemId(), null));
+                ws, ScmItemEvents.PULL_REQUEST_REVIEW, reviewId, work.item().itemId()));
         var issuePractice = practiceVersions.create(new PracticeVersionService.NewPractice(
                 ws,
                 "issue",
@@ -2785,7 +2780,6 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         base.reviewedBy(),
                         base.criteria(),
                         base.script(),
-                        base.scan(),
                         base.lineNotes(),
                         base.guidance()),
                 null,
@@ -2982,10 +2976,10 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         Workspace workspace = workspace(developer, provider, deliver);
         Repository repository = repository(workspace, provider);
         PullRequest pull = pullRequest(repository, developer);
-        ItemRef holder = itemWriter.upsert(new ItemRegistration(
-                workspace.getId(), new ItemKind("scm.repository"), repository.getId(), null, null));
+        ItemRef holder = itemWriter.upsert(
+                new ItemRegistration(workspace.getId(), new ItemKind("scm.repository"), repository.getId(), null));
         ItemRef item = itemWriter.upsert(new ItemRegistration(
-                workspace.getId(), new ItemKind("scm.pull_request"), pull.getId(), holder.itemId(), null));
+                workspace.getId(), new ItemKind("scm.pull_request"), pull.getId(), holder.itemId()));
         return new Work(workspace, item, pull, developer);
     }
 
@@ -3029,7 +3023,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         return new Reviewed(
                 jdbc.queryForMap("SELECT status, stop_reason FROM review WHERE id = ?", reviewId),
                 jdbc.queryForMap(
-                        "SELECT status, reason, level FROM review_practice WHERE review_id = ? AND practice_id = ?",
+                        "SELECT status, reason FROM review_practice WHERE review_id = ? AND practice_id = ?",
                         reviewId,
                         practice.getId()),
                 jdbc.queryForList(
@@ -3082,13 +3076,10 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 null,
                 null,
                 null,
-                null,
                 Arrays.stream(practices).map(Practice::getId).toList(),
                 Set.of(),
                 Set.of(),
                 commentAnswer,
-                null,
-                null,
                 null,
                 null));
     }
@@ -3280,7 +3271,6 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 base.reviewedBy(),
                 base.criteria(),
                 base.script(),
-                base.scan(),
                 base.lineNotes(),
                 base.guidance());
         Practice practice = practiceVersions.create(

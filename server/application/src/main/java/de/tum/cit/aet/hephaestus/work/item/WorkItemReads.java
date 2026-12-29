@@ -1,14 +1,12 @@
 package de.tum.cit.aet.hephaestus.work.item;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.work.contract.ScanFiles;
 import de.tum.cit.aet.hephaestus.work.contract.WorkEvents;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -18,10 +16,8 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
 
-interface WorkItemReads extends Repository<Item, Long>, WorkItems, WorkEvents, ScanFiles {
+interface WorkItemReads extends Repository<Item, Long>, WorkItems, WorkEvents {
     @Override
     default Map<Long, String> kinds(long workspaceId, Set<Long> itemIds) {
         if (itemIds.isEmpty()) return Map.of();
@@ -41,25 +37,6 @@ interface WorkItemReads extends Repository<Item, Long>, WorkItems, WorkEvents, S
     }
 
     @Override
-    @Transactional(propagation = Propagation.MANDATORY)
-    @Query(value = """
-        SELECT id FROM item WHERE workspace_id=:workspaceId AND parent_id=:parentId AND kind='scm.file'
-        AND removed_at IS NULL AND created_at<:before ORDER BY id FOR UPDATE
-        """, nativeQuery = true)
-    List<Long> lockPreviousFiles(long workspaceId, long parentId, Instant before);
-
-    @Query(
-            value = "SELECT COUNT(*) FROM item WHERE workspace_id=:workspaceId AND parent_id=:parentId"
-                    + " AND kind='scm.file' AND id=ANY(CAST(:ids AS bigint[]))",
-            nativeQuery = true)
-    long countFiles(long workspaceId, long parentId, Long[] ids);
-
-    @Override
-    default long countSelectedFiles(long workspaceId, long parentId, Set<Long> itemIds) {
-        return itemIds.isEmpty() ? 0 : countFiles(workspaceId, parentId, itemIds.toArray(Long[]::new));
-    }
-
-    @Override
     @Query(value = """
         WITH RECURSIVE ancestry AS (SELECT id,kind,parent_id FROM item WHERE workspace_id=:workspaceId AND
         id=:itemId UNION SELECT parent.id,parent.kind,parent.parent_id FROM item parent JOIN
@@ -75,12 +52,6 @@ interface WorkItemReads extends Repository<Item, Long>, WorkItems, WorkEvents, S
                     + " AND source_id=:sourceId AND removed_at IS NULL",
             nativeQuery = true)
     List<Long> activeRepositoryIds(long workspaceId, long sourceId);
-
-    @Query(
-            value = "SELECT i.id FROM item i WHERE i.workspace_id=:workspaceId AND i.kind=:kind"
-                    + " AND i.removed_at IS NULL ORDER BY i.id",
-            nativeQuery = true)
-    List<Long> scopeItems(long workspaceId, String kind, Pageable page);
 
     @Query(value = """
         SELECT i.id FROM item i WHERE i.workspace_id=:workspaceId AND i.kind=:kind AND i.removed_at IS NULL
@@ -221,12 +192,9 @@ interface WorkItemReads extends Repository<Item, Long>, WorkItems, WorkEvents, S
     }
 
     @Override
-    default List<Long> scopeItems(
-            long workspaceId, String kind, @Nullable Instant from, @Nullable Instant to, int limit) {
+    default List<Long> scopeItems(long workspaceId, String kind, Instant from, Instant to, int limit) {
         var page = PageRequest.of(0, limit);
-        return from == null
-                ? scopeItems(workspaceId, kind, page)
-                : scopeItemsInWindow(workspaceId, kind, from, Objects.requireNonNull(to), page);
+        return scopeItemsInWindow(workspaceId, kind, from, to, page);
     }
 
     interface EventFact {
@@ -243,7 +211,7 @@ interface WorkItemReads extends Repository<Item, Long>, WorkItems, WorkEvents, S
     }
 
     @Query(
-            value = "SELECT id,kind,source_id AS sourceId,parent_id AS parentId,path,removed_at AS removedAt"
+            value = "SELECT id,kind,source_id AS sourceId,parent_id AS parentId,removed_at AS removedAt"
                     + " FROM item WHERE workspace_id=:ws AND id = ANY(CAST(:ids AS bigint[]))",
             nativeQuery = true)
     List<ItemRow> readItems(long ws, Long[] ids);
@@ -253,12 +221,7 @@ interface WorkItemReads extends Repository<Item, Long>, WorkItems, WorkEvents, S
         if (itemIds.isEmpty()) return List.of();
         return readItems(workspaceId, itemIds.toArray(Long[]::new)).stream()
                 .map(row -> new Stored(
-                        row.getId(),
-                        row.getKind(),
-                        row.getSourceId(),
-                        row.getParentId(),
-                        row.getPath(),
-                        row.getRemovedAt()))
+                        row.getId(), row.getKind(), row.getSourceId(), row.getParentId(), row.getRemovedAt()))
                 .toList();
     }
 
@@ -275,14 +238,10 @@ interface WorkItemReads extends Repository<Item, Long>, WorkItems, WorkEvents, S
 
         String getKind();
 
-        @Nullable
         Long getSourceId();
 
         @Nullable
         Long getParentId();
-
-        @Nullable
-        String getPath();
 
         @Nullable
         Instant getRemovedAt();

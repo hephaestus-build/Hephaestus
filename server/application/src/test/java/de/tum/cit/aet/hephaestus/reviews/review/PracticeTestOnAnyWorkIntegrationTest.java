@@ -11,9 +11,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonActFixture;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.calibration.review.PracticeTrialService;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialDTO;
@@ -25,17 +23,13 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
-import de.tum.cit.aet.hephaestus.mentor.adapter.privacy.PracticesPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackParticipantConsentService;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackPersonErasureService;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
-import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepFixtures;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView;
@@ -43,9 +37,7 @@ import de.tum.cit.aet.hephaestus.reviews.trace.ReviewStepsService;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallDTO.ContentState;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
-import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
-import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -72,23 +64,20 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.reactive.server.WebTestClient;
-import org.springframework.util.FileSystemUtils;
-import tools.jackson.databind.JsonNode;
 
 /**
  * An admin tests a practice on work that no pull request holds: first on the live work, then two versions on one saved
- * copy of it. The sandbox and the providers are the doubles of {@link ScanEndToEndFixtures}.
+ * copy of it. The sandbox and the providers run as test doubles.
  */
 @Tag("integration")
-class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
+class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
     private static final String WORDS = "We return cups to the shelf.";
     private static final String THREAD_TS = "1700000000.000001";
     private static final String REPLY_TS = "1700000001.000001";
 
     private enum Kind {
         THREAD("chat.thread"),
-        DOCUMENT("docs.document"),
-        REPOSITORY("scm.repository");
+        DOCUMENT("docs.document");
 
         private final String item;
 
@@ -102,9 +91,6 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
     }
 
     private record Tried(long workspace, String slug, long admin, ItemRef item, Practice practice) {}
-
-    @Autowired
-    private AgentRuntimeTestSupport runtime;
 
     @Autowired
     private WebTestClient client;
@@ -165,24 +151,16 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
 
     @ParameterizedTest
     @EnumSource(Kind.class)
-    void shouldTestAPracticeOnTheWorkAndCompareItsVersionsOnOneSavedCopy(Kind kind, @Autowired FabricLayout layout)
-            throws Exception {
+    void shouldTestAPracticeOnTheWorkAndCompareItsVersionsOnOneSavedCopy(Kind kind) throws Exception {
         var tried = tried(kind);
 
         assertTried(start(tried));
 
         var saved = save(tried);
-        var mirror = layout.root()
-                .resolve("mirrors")
-                .resolve(Long.toString(tried.workspace()))
-                .resolve(tried.item().sourceId() + ".git");
-        if (kind == Kind.REPOSITORY)
-            assertThat(FileSystemUtils.deleteRecursively(mirror)).isTrue();
         var act = PersonActFixture.self(tried.admin());
         assertThat(cases.list(act, tried.workspace(), null, 10).content())
                 .extracting(SavedCaseDTO::caseRef)
                 .containsExactly(saved.caseRef());
-        if (kind == Kind.REPOSITORY) assertThat(mirror).doesNotExist();
         var second = versions.append(
                 tried.practice(),
                 DefinitionTestFixtures.withCriteria(
@@ -202,7 +180,6 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
                                 Objects.requireNonNull(second.getId()).toString())));
         assertThat(started.reviewIds()).hasSize(2);
         for (var compared : started.reviewIds()) assertTried(compared);
-        if (kind == Kind.REPOSITORY) assertThat(mirror).isDirectory();
         assertThat(comparisons
                         .report(act, tried.workspace(), started.comparisonId())
                         .models())
@@ -254,24 +231,6 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
                 .containsEntry("state", "WITHHELD")
                 .containsEntry("reason", "NOT_RUN");
         assertThat(hasReport(trial)).isFalse();
-    }
-
-    @Test
-    void shouldEndAnOpenTrialAndItsCaseWhenTheRepositoryLeavesTheWorkspace() throws Exception {
-        var tried = tried(Kind.REPOSITORY);
-        save(tried);
-        var trial = start(tried);
-        assertThat(jdbc.update("DELETE FROM repository_to_monitor WHERE workspace_id=?", tried.workspace()))
-                .isOne();
-        assertThat(permission.ask(run(tried, trial)))
-                .isEqualTo(new ReviewPermission.Never(ReviewPermission.Why.GONE, null));
-        runtime.settle(trial);
-        assertThat(jdbc.queryForObject("SELECT status FROM review WHERE id=?", String.class, trial))
-                .isEqualTo("CANCELLED");
-        assertThat(hasReport(trial)).isFalse();
-        purge();
-        assertThat(storedCases(tried)).isZero();
-        assertThat(refusal(tried)).contains("work-unreadable.item-not-visible");
     }
 
     private TrialDTO read(Tried tried, UUID trial) {
@@ -431,53 +390,6 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
         assertThat(hasReport(open)).isFalse();
     }
 
-    @Test
-    void shouldExportAndEraseCopiesForAContributorOfTheRepository(
-            @Autowired EvidenceFolderPersonDataCatalog captures, @Autowired PracticesPersonDataCatalog practices)
-            throws Exception {
-        var tried = tried(Kind.REPOSITORY);
-        long contributor = Objects.requireNonNull(
-                persistUser("contributor-" + System.nanoTime()).getId());
-        new SchemaRowSeeder(jdbc)
-                .insert(
-                        "git_commit",
-                        Map.of(
-                                "repository_id",
-                                Objects.requireNonNull(tried.item().sourceId()),
-                                "sha",
-                                "a".repeat(40),
-                                "author_id",
-                                contributor,
-                                "message",
-                                "Return the cups"));
-        var person = new PersonScope(null, List.of(), List.of(contributor));
-        save(tried);
-        var trial = start(tried);
-        assertTried(trial);
-        var reports = store(practices, "trial");
-        var casesOfPerson = store(captures, "calibration_capture");
-        transactions.run(() -> assertThat(casesOfPerson.erase(casesOfPerson.select(person), person))
-                .isOne());
-        assertThat(storedCases(tried)).isZero();
-        transactions.run(() -> {
-            var selected = reports.select(person);
-            assertThat(reports.export(selected, person)).singleElement().satisfies(row -> {
-                assertThat(row.path("id").asString()).isEqualTo(trial.toString());
-                assertThat(row.has("report")).isFalse();
-            });
-            assertThat(reports.erase(selected, person)).isOne();
-        });
-        assertThat(hasReport(trial)).isFalse();
-    }
-
-    private static PersonDataCatalog.Store store(PersonDataCatalog catalog, String name) {
-        return catalog.contributors().stream()
-                .filter(c -> c.store().equals(name))
-                .map(PersonDataCatalog.Store.class::cast)
-                .findFirst()
-                .orElseThrow();
-    }
-
     /** An edit keeps the message, as for a comment on a pull request. */
     @ParameterizedTest
     @ValueSource(strings = {"", "A reply"})
@@ -505,41 +417,6 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
                 .isEmpty();
         purge();
         assertThat(storedCases(tried)).isZero();
-    }
-
-    /** Only a scan runs such a practice, on each file that it lists. */
-    @Test
-    void shouldRefuseToTestAPracticeForFilesOnTheWholeRepositoryOrOnOneFile() throws Exception {
-        var upstream = upstream(Map.of("src/Main.java", WORDS + "\n"));
-        var workspace = upstream.workspace();
-        long admin = claimed(accountId(upstream.admin()));
-        var files = practice(workspace, "clear-files", List.of("src/**"), List.of());
-        var file = items.upsert(new ItemRegistration(
-                workspace.getId(),
-                new ItemKind("scm.file"),
-                null,
-                upstream.repository().itemId(),
-                "src/Main.java"));
-        assertThat(refusal(new Tried(
-                        workspace.getId(), workspace.getWorkspaceSlug(), admin, upstream.repository(), files)))
-                .contains("trial.refused.other-kind");
-        assertThat(refusal(new Tried(workspace.getId(), workspace.getWorkspaceSlug(), admin, file, files)))
-                .contains("review.refused.trial-kind-unreadable");
-    }
-
-    private String refusal(Tried tried) {
-        return Objects.requireNonNull(client.post()
-                        .uri("/workspaces/{slug}/practice-trials", tried.slug())
-                        .headers(h -> h.setBearerAuth("mock-jwt-user-sub-" + tried.admin()))
-                        .header("Idempotency-Key", UUID.randomUUID().toString())
-                        .bodyValue(target(tried))
-                        .exchange()
-                        .expectStatus()
-                        .isEqualTo(422)
-                        .expectBody(JsonNode.class)
-                        .returnResult()
-                        .getResponseBody())
-                .toString();
     }
 
     private void assertTried(UUID trial) {
@@ -586,39 +463,22 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
     }
 
     private Tried tried(Kind kind) throws Exception {
-        var upstream = upstream(Map.of("src/Main.java", WORDS + "\n"));
-        var workspace = upstream.workspace();
-        long admin = claimed(accountId(upstream.admin()));
+        var trial = trialWorkspace();
+        var workspace = trial.workspace();
+        long admin = claimed(accountId(trial.admin()));
         var item = switch (kind) {
             case THREAD -> thread(workspace);
             case DOCUMENT -> document(workspace);
-            case REPOSITORY -> upstream.repository();
         };
-        var base = DefinitionTestFixtures.definition(kind.item(), "Name the decision", "Name the decision.", null);
-        var definition = base.about() != null
-                ? base
-                : new PracticeDefinition(
-                        base.name(),
-                        new ReviewOn(List.of(), Map.of()),
-                        null,
-                        null,
-                        base.reads(),
-                        base.reviewedBy(),
-                        base.criteria(),
-                        null,
-                        null,
-                        false,
-                        base.guidance());
+        var definition =
+                DefinitionTestFixtures.definition(kind.item(), "Name the decision", "Name the decision.", null);
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(), "decision", kind.item(), definition, null, 0, null));
-        if (kind == Kind.REPOSITORY) {
-            sandbox.judgeFiles((slug, path) -> ReviewSandboxStub.Judgement.met());
-            sandbox.judgeRepository(slug -> ReviewSandboxStub.Judgement.notMet("No file names the decision"));
-        } else sandbox.quote(WORDS);
+        sandbox.quote(WORDS);
         return new Tried(workspace.getId(), workspace.getWorkspaceSlug(), admin, item, practice);
     }
 
-    /** What hides the work: the consent of the channel, the connection, or the access to the repository. */
+    /** What hides the work: the consent of the channel or the connection. */
     private void endAccess(Kind kind, Tried tried) {
         switch (kind) {
             case THREAD ->
@@ -628,11 +488,6 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
             case DOCUMENT ->
                 jdbc.update(
                         "UPDATE connection SET state='DISCONNECTED' WHERE workspace_id=? AND kind='OUTLINE'",
-                        tried.workspace());
-            case REPOSITORY ->
-                jdbc.update(
-                        "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=NULL,"
-                                + " public_observation_at=NULL WHERE workspace_id=?",
                         tried.workspace());
         }
     }
@@ -659,7 +514,7 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
         jdbc.update("UPDATE slack_message SET author_account_id=? WHERE workspace_id=?", author, id);
         long thread = Objects.requireNonNull(
                 jdbc.queryForObject("SELECT id FROM slack_thread WHERE workspace_id=?", Long.class, id));
-        return items.upsert(new ItemRegistration(id, Kind.THREAD.item(), thread, null, null));
+        return items.upsert(new ItemRegistration(id, Kind.THREAD.item(), thread, null));
     }
 
     private ItemRef document(Workspace workspace) {
@@ -680,8 +535,7 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
         document.setCreatedBySubject("creator");
         document.setCreatedByName("Creator");
         document = documents.saveAndFlush(document);
-        return items.upsert(
-                new ItemRegistration(workspace.getId(), Kind.DOCUMENT.item(), document.getId(), null, null));
+        return items.upsert(new ItemRegistration(workspace.getId(), Kind.DOCUMENT.item(), document.getId(), null));
     }
 
     private void link(Account account, IdentityProvider provider, String subject, @Nullable String team) {

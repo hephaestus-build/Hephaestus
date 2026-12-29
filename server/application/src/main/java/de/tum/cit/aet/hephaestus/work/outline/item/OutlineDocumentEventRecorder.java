@@ -55,7 +55,7 @@ public class OutlineDocumentEventRecorder {
         if (event == null || !locks.share(grant.workspaceId(), grant.connection())) return Optional.empty();
         long workspaceId = grant.workspaceId();
         if (!attempt.claim("outline.document.event." + document.id())) return Optional.empty();
-        var item = items.upsert(new ItemRegistration(workspaceId, DocumentEvents.DOCUMENT, document.id(), null, null));
+        var item = items.upsert(new ItemRegistration(workspaceId, DocumentEvents.DOCUMENT, document.id(), null));
         var version = DocumentEvents.version(
                 document.title(), hash, document.archivedAt() != null, document.createdBySubject());
         return Optional.of(items.record(new ItemEventInput(

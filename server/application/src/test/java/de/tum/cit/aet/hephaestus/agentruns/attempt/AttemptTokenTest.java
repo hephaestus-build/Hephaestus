@@ -85,7 +85,7 @@ class AttemptTokenTest extends BaseUnitTest {
                 Arguments.of(
                         "an unknown kind",
                         AttemptJwt.Kind.REVIEW,
-                        Map.<String, Object>of(AttemptTokenIssuer.KIND_CLAIM, "SCAN")),
+                        Map.<String, Object>of(AttemptTokenIssuer.KIND_CLAIM, "UNKNOWN")),
                 Arguments.of(
                         "an epoch before the first claim",
                         AttemptJwt.Kind.TURN,

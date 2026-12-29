@@ -543,9 +543,9 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
         var finding = data.operationalResult(readableWork(), ResultOutcome.MET, now);
         var second = UUID.randomUUID();
         jdbc.sql("""
-            INSERT INTO result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,item_path,
+            INSERT INTO result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,
                    item_version,person_account_id,outcome,evidence,facts,recorded_at)
-            SELECT :id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,item_path,
+            SELECT :id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,
                    item_version,:other,outcome,evidence,facts,recorded_at
               FROM result WHERE workspace_id=:ws AND id=:first
             """)

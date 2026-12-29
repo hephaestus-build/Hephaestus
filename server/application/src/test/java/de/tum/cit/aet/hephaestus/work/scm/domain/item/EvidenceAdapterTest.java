@@ -108,9 +108,9 @@ class EvidenceAdapterTest extends BaseUnitTest {
         when(reviews.findById(REVIEW)).thenReturn(Optional.of(review));
         var item = item(ScmItemEvents.PULL_REQUEST_REVIEW, REVIEW);
         when(items.parent(item, ScmItemEvents.PULL_REQUEST))
-                .thenReturn(new ItemRef(WORKSPACE, PARENT, ScmItemEvents.PULL_REQUEST, WORK, null, null))
-                .thenReturn(new ItemRef(WORKSPACE, PARENT, ScmItemEvents.PULL_REQUEST, WORK, null, null))
-                .thenReturn(new ItemRef(WORKSPACE, PARENT, ScmItemEvents.PULL_REQUEST, WORK + 5, null, null));
+                .thenReturn(new ItemRef(WORKSPACE, PARENT, ScmItemEvents.PULL_REQUEST, WORK, null))
+                .thenReturn(new ItemRef(WORKSPACE, PARENT, ScmItemEvents.PULL_REQUEST, WORK, null))
+                .thenReturn(new ItemRef(WORKSPACE, PARENT, ScmItemEvents.PULL_REQUEST, WORK + 5, null));
 
         assertThat(place(VERSION).orElseThrow().subject()).isEqualTo("group/project!23");
         assertThat(evidence.work(WORKSPACE, ITEM).orElseThrow().itemId()).isEqualTo(PARENT);
@@ -190,7 +190,7 @@ class EvidenceAdapterTest extends BaseUnitTest {
     }
 
     private ItemRef item(ItemKind kind, long sourceId) {
-        var item = new ItemRef(WORKSPACE, ITEM, kind, sourceId, PARENT, null);
+        var item = new ItemRef(WORKSPACE, ITEM, kind, sourceId, PARENT);
         when(items.find(WORKSPACE, ITEM)).thenReturn(Optional.of(item));
         return item;
     }

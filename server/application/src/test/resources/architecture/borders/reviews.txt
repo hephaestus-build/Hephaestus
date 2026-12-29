@@ -26,7 +26,6 @@ Practices ReviewLimit
 Practices ReviewOn
 Practices ReviewPracticeQueries
 Practices ReviewedBy
-Practices ScanDefinition
 Practices UncapturableReads
 Practices UnofferedItemCapabilities
 Practices practice reads

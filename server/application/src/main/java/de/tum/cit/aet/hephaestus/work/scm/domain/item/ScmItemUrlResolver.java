@@ -43,6 +43,6 @@ public class ScmItemUrlResolver implements ItemUrlResolver {
         if (matches.size() != 1) return Optional.empty();
         var match = matches.getFirst();
         return Optional.of(
-                new ItemRef(workspaceId, match.getId(), work.kind(), match.getSourceId(), match.getParentId(), null));
+                new ItemRef(workspaceId, match.getId(), work.kind(), match.getSourceId(), match.getParentId()));
     }
 }

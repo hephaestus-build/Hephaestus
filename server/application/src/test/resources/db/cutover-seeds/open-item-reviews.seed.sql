@@ -13,7 +13,7 @@ VALUES (978513, 978510, 978512, 1, '{
     "reviewedBy":{"by":"HEPHAESTUS","limits":[],"humanReason":null},
     "guidance":{"guide":null,"visual":null,"goingWell":null,"whyItMatters":null,"whatGoodLooksLike":null},
     "script":null, "scan":null, "lineNotes":false, "appliesWhen":null
-}');
+}'::jsonb - CASE WHEN to_regclass('public.uk_review_scan_active_workspace') IS NULL THEN 'scan' ELSE '' END);
 DO $$
 DECLARE
     converted boolean := EXISTS (SELECT FROM databasechangelog WHERE id = '1798273079099-1');
@@ -49,9 +49,11 @@ BEGIN
                     CASE WHEN status <> 'QUEUED' THEN now() END);
         END IF;
     END LOOP;
-    INSERT INTO review_practice (review_id, workspace_id, practice_id, practice_version_id, level, status, reason)
-    VALUES (queued, 978510, 978512, 978513, 'ITEM', CASE WHEN converted THEN 'WITHHELD' ELSE 'QUEUED' END,
-            CASE WHEN converted THEN 'CANCELLED' END);
+    INSERT INTO review_practice
+    SELECT * FROM jsonb_populate_record(NULL::review_practice, jsonb_build_object(
+        'review_id', queued, 'workspace_id', 978510, 'practice_id', 978512, 'practice_version_id', 978513,
+        'level', 'ITEM', 'status', CASE WHEN converted THEN 'WITHHELD' ELSE 'QUEUED' END,
+        'reason', CASE WHEN converted THEN 'CANCELLED' END));
     detail := CASE WHEN converted THEN '{"developerId":42,"withholdingMessage":"The review ended before this practice was measured."}'::jsonb
                    ELSE '{"developerId":42}'::jsonb END;
     IF records_item_kind THEN

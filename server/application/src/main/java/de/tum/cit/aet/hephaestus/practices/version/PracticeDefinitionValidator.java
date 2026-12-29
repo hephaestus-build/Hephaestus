@@ -46,6 +46,8 @@ public class PracticeDefinitionValidator {
 
     private void validate(ItemKind kind, PracticeDefinition definition, boolean bundled) {
         var descriptor = items.require(kind);
+        if (!descriptor.reviewable())
+            throw new InvalidInputException("Choose a kind of work that Hephaestus can review.");
         var capabilities = descriptor.reviewCapabilities();
         text(definition.name(), 3, 128, "practice name");
         text(definition.criteria(), 1, 50_000, "criteria");
@@ -77,12 +79,9 @@ public class PracticeDefinitionValidator {
                 throw new InvalidInputException("Choose values offered for this review state dimension.");
             }
         });
-        // Every reviewer keeps the reads and scan, so a reviewer change can be undone; only Hephaestus uses
-        // them.
+        // Keep the reads so that choosing Hephaestus again restores them.
         boolean automated = definition.reviewedBy().by() == ReviewedByKind.HEPHAESTUS;
         validateReads(kind, definition.reads(), automated, bundled);
-        var scan = definition.scan();
-        if (scan != null) validateScan(kind, scan, automated, bundled);
         if (definition.appliesWhen() != null) {
             for (var clause : definition.appliesWhen().anyOf()) {
                 String aspect = clause.changedPath() != null
@@ -111,13 +110,6 @@ public class PracticeDefinitionValidator {
             PracticeGuidanceRules.validate(guidance.guide());
             guidance(guidance.guide().markdown());
         }
-    }
-
-    private void validateScan(ItemKind kind, ScanDefinition scan, boolean automated, boolean bundled) {
-        if (!items.require(kind).reviewCapabilities().scanItemKinds().contains(scan.itemKind())) {
-            throw new InvalidInputException("This item kind does not support the selected scan item kind.");
-        }
-        validateReads(scan.itemKind(), scan.reads(), automated, bundled);
     }
 
     private void validateReads(ItemKind kind, PracticeReads reads, boolean automated, boolean bundled) {

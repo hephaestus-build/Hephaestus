@@ -30,18 +30,16 @@ public class ReviewJobEventListener {
     public void onReviewRequested(ReviewRequested event) {
         var review = reviews.find(event.workspaceId(), event.reviewId())
                 .orElseThrow(() -> new IllegalStateException("The requested review is unavailable"));
-        if (review.kind().checksOneItem()) {
-            var selected = assignments.executable(
-                    review.workspaceId(), review.id(), review.item().itemId());
-            if (selected.isEmpty()) {
-                var now = Instant.now();
-                reviews.complete(
-                        review.workspaceId(),
-                        review.id(),
-                        new ReviewCompletion(ReviewStatus.PARTIAL, ReviewStopReason.READINESS_REFUSED, now, now));
-                return;
-            }
-            queue.enqueue(review, review.item().itemId(), selected);
+        var selected = assignments.executable(
+                review.workspaceId(), review.id(), review.item().itemId());
+        if (selected.isEmpty()) {
+            var now = Instant.now();
+            reviews.complete(
+                    review.workspaceId(),
+                    review.id(),
+                    new ReviewCompletion(ReviewStatus.PARTIAL, ReviewStopReason.READINESS_REFUSED, now, now));
+            return;
         }
+        queue.enqueue(review, review.item().itemId(), selected);
     }
 }

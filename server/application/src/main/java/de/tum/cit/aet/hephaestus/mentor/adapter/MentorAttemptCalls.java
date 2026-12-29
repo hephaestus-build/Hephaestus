@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewUse;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -100,19 +99,16 @@ class MentorAttemptCalls implements AttemptCallScope, AttemptCallBilling, Attemp
 
     /** The proxy allows at most twice the calls that the board runner can make in a lease epoch. */
     @Override
-    public Hold hold(CallAttempt attempt, Call call) {
+    public void check(CallAttempt attempt) {
         Source source = sourceOf(attempt);
         // A lapsed lease is refused by the ownership check.
-        if (source == null) return Hold.NONE;
+        if (source == null) return;
         long workspace = attempt.workspaceId();
         if (source.workspaceId() != workspace
-                || reviews.find(workspace, source.reviewId())
-                        .filter(found -> found.kind() != ReviewKind.SCAN)
-                        .isEmpty()) throw new Refused(Reason.BUDGET);
+                || reviews.find(workspace, source.reviewId()).isEmpty()) throw new Refused(Reason.BUDGET);
         long most = (long) WORK_MARGIN * BOARD_CALLS_PER_EPOCH;
         if (usage.mentorAttemptCalls(workspace, attempt.id(), attempt.number()) >= most)
             throw new Refused(Reason.WORK_SPENT);
-        return Hold.NONE;
     }
 
     /** The owner of the attempt while its lease holds at the call's epoch; null after that. */

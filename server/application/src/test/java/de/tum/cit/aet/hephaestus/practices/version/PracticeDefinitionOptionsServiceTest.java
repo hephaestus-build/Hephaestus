@@ -12,12 +12,11 @@ import de.tum.cit.aet.hephaestus.work.chat.item.ThreadItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCatalog;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceContract;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceContractVersion;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestReviewItemDescriptor;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.RepositoryItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventCoverage;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventDefinition;
@@ -45,6 +44,7 @@ class PracticeDefinitionOptionsServiceTest extends BaseUnitTest {
         when(sources.current()).thenReturn(catalog);
         when(catalog.version()).thenReturn(new SourceContractVersion("3.3.0"));
         when(catalog.sources()).thenReturn(List.of());
+        when(descriptor.reviewable()).thenReturn(true);
         when(descriptor.kind()).thenReturn(new ItemKind("scm.pull_request"));
         when(descriptor.words())
                 .thenReturn(new ItemDescriptor.WorkWords(
@@ -54,7 +54,7 @@ class PracticeDefinitionOptionsServiceTest extends BaseUnitTest {
         when(descriptor.roles()).thenReturn(Set.of(AboutRole.AUTHOR));
         when(descriptor.events()).thenReturn(List.of(event));
         when(descriptor.reviewCapabilities())
-                .thenReturn(new ReviewCapabilities(List.of(), List.of(), Set.of(), Set.of(), Set.of()));
+                .thenReturn(new ReviewCapabilities(List.of(), List.of(), Set.of(), Set.of()));
         when(event.name()).thenReturn(name);
         when(event.displayName()).thenReturn("Opened");
         when(event.bindableForAuthoring()).thenReturn(true);
@@ -70,34 +70,14 @@ class PracticeDefinitionOptionsServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldKeepScanOnlySourcesOutOfTheParentItemReadOptions() {
+    void shouldOfferTheRepositoryTreeAsPullRequestEvidenceWithoutOfferingARepositoryReview() {
+        var items =
+                new ItemDescriptorRegistry(List.of(new PullRequestItemDescriptor(), new RepositoryItemDescriptor()));
         var registry = new ClasspathSourceCatalogRegistry(JsonMapper.builder().build(), Clock.systemUTC());
-        var tree = registry.requireSource(new SourceKind("scm.repository.tree"));
-        var fileOnly = new SourceContract(
-                new SourceKind("custom.file.content"),
-                tree.displayName(),
-                tree.description(),
-                tree.selectionScope(),
-                Set.of("scm.file"),
-                tree.defaultRequirement(),
-                tree.authority(),
-                tree.identityPolicy(),
-                tree.completenessPolicy(),
-                tree.requiredQuality(),
-                tree.privacyClass(),
-                tree.supportedAbsenceStates(),
-                tree.retentionPolicy(),
-                tree.erasurePolicy(),
-                tree.useDecisionIds(),
-                tree.citation());
-        var sources = mock(ClasspathSourceCatalogRegistry.class);
-        when(sources.current()).thenReturn(new SourceCatalog(registry.current().version(), List.of(fileOnly)));
-        var items = mock(ItemDescriptorRegistry.class);
-        when(items.all()).thenReturn(List.of(new PullRequestItemDescriptor()));
-        var result = new PracticeDefinitionOptionsService(items, sources, mock(ItemEventCoverage.class)).options(null);
+        var result = new PracticeDefinitionOptionsService(items, registry, mock(ItemEventCoverage.class)).options(null);
         assertThat(result.itemTypes()).singleElement().satisfies(type -> {
-            assertThat(type.scanItemKinds()).contains("scm.file");
-            assertThat(type.readSources()).isEmpty();
+            assertThat(type.kind()).isEqualTo("scm.pull_request");
+            assertThat(type.readSources()).extracting(source -> source.source()).contains("scm.repository.tree");
         });
     }
 

@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.mentor.context.providers.conversation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.assertj.core.api.Assertions.entry;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
@@ -13,7 +12,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
@@ -30,7 +28,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
-import de.tum.cit.aet.hephaestus.reviews.scan.ScanReportTestData;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
@@ -44,7 +41,6 @@ import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest;
-import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
@@ -52,7 +48,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
@@ -62,7 +57,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.function.IntConsumer;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -83,9 +77,6 @@ import tools.jackson.databind.json.JsonMapper;
 class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
     @Autowired
     ReviewIntegrationData data;
-
-    @Autowired
-    ScanReportTestData scans;
 
     @Autowired
     ReviewAttemptsContentSource attempts;
@@ -186,10 +177,10 @@ class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
         pull.setCreatedAt(Instant.now());
         pull.setUpdatedAt(Instant.now());
         pulls.saveAndFlush(pull);
-        var parent = itemIndex.upsert(
-                new ItemRegistration(workspace(), ScmItemEvents.REPOSITORY, repository.getId(), null, null));
+        var parent =
+                itemIndex.upsert(new ItemRegistration(workspace(), ScmItemEvents.REPOSITORY, repository.getId(), null));
         var work = itemIndex.upsert(
-                new ItemRegistration(workspace(), ScmItemEvents.PULL_REQUEST, pull.getId(), parent.itemId(), null));
+                new ItemRegistration(workspace(), ScmItemEvents.PULL_REQUEST, pull.getId(), parent.itemId()));
         scenario = new Scenario(
                 workspace,
                 scenario.account(),
@@ -236,7 +227,6 @@ class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
                 .reviewId(review.getId())
                 .practiceId(scenario.practice().getId())
                 .practiceVersionId(scenario.practice().getCurrentVersion().getId())
-                .level(PracticeLevel.ITEM)
                 .build());
         if (boundJob != null) retainedRun(boundJob, review.getId(), List.of());
         items.saveAndFlush(ReviewItem.builder()
@@ -245,7 +235,6 @@ class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
                 .practiceId(scenario.practice().getId())
                 .itemId(scenario.item().getId())
                 .itemKind(scenario.item().getKind().value())
-                .itemPath(scenario.item().getPath())
                 .itemVersion(review.getItemVersion())
                 .jobId(boundJob)
                 .build());
@@ -337,7 +326,6 @@ class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
                 .reviewId(reviewId)
                 .practiceId(practice.getId())
                 .practiceVersionId(practice.getCurrentVersion().getId())
-                .level(PracticeLevel.ITEM)
                 .build());
         var member = items.saveAndFlush(ReviewItem.builder()
                 .workspaceId(workspace())
@@ -345,7 +333,6 @@ class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
                 .practiceId(practice.getId())
                 .itemId(scenario.item().getId())
                 .itemKind(scenario.item().getKind().value())
-                .itemPath(scenario.item().getPath())
                 .itemVersion("retained-work-version")
                 .state(state == ReviewItemState.JUDGED ? ReviewItemState.LISTED : state)
                 .reason(reason)
@@ -363,9 +350,9 @@ class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
         if (state == ReviewItemState.JUDGED) {
             var result = UUID.randomUUID();
             jdbc.sql("""
-                INSERT INTO result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,item_path,item_version,person_account_id,
+                INSERT INTO result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,item_version,person_account_id,
                     outcome,evidence,facts,recorded_at)
-                VALUES(:id,:ws,:review,:practice,:version,:item,(SELECT kind FROM item WHERE id=:item AND workspace_id=:ws),(SELECT path FROM item WHERE id=:item AND workspace_id=:ws),:itemVersion,:developer,'MET','{}'::jsonb,'{}'::jsonb,now())
+                VALUES(:id,:ws,:review,:practice,:version,:item,(SELECT kind FROM item WHERE id=:item AND workspace_id=:ws),:itemVersion,:developer,'MET','{}'::jsonb,'{}'::jsonb,now())
                 """)
                     .param("id", result)
                     .param("ws", workspace())
@@ -461,45 +448,6 @@ class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
         assertThat(many.value().path("coverage").path("attributionComplete").asBoolean())
                 .isTrue();
         assertThat(many.cost().statements()).isEqualTo(few.cost().statements());
-    }
-
-    @Test
-    void shouldReadAScanRunsOwnFileRowsWhateverTheFileListOfItsScan() {
-        var scan = scans.scenario();
-        var review = scans.scan(scan, ReviewStatus.COMPLETE, Instant.now());
-        long ws = scan.owner().workspace().getId();
-        long requester = Objects.requireNonNull(scan.owner().account().getId());
-        var run = new ReviewAssignmentId(
-                review.getId(), scan.owner().practice().getId(), scan.file().getId());
-        var job = UUID.randomUUID();
-        jdbc.sql("""
-            INSERT INTO review_job(id,review_id,workspace_id,status,run_id,attempt,processing_status,trace_id,input,config_snapshot,
-                submitted_at,started_at,completed_at)
-            VALUES(:job,:review,:ws,'COMPLETED',:run,(SELECT lease_epoch-1 FROM agent_run WHERE id=:run),'DONE',:trace,CAST(:input AS jsonb),'{}'::jsonb,now(),now(),now())
-            """)
-                .param("job", job)
-                .param("run", RuntimeJobTestData.insertRun(jdbc, ws, review.getId(), "COMPLETED", 1))
-                .param("review", review.getId())
-                .param("ws", ws)
-                .param("trace", job.toString().replace("-", ""))
-                .param(
-                        "input",
-                        json.writeValueAsString(json.createObjectNode()
-                                .put("itemId", run.itemId())
-                                .set("assignments", json.valueToTree(List.of(run)))))
-                .update();
-        IntConsumer listFiles = count -> {
-            for (int file = 0; file < count; file++)
-                scanMember(scan, review, scanFile(scan, "src/Listed" + UUID.randomUUID() + ".java"));
-        };
-        listFiles.accept(2);
-        var few = reads.measure(() -> attempts.overview(ws, requester));
-        listFiles.accept(27);
-        var many = reads.measure(() -> attempts.overview(ws, requester));
-
-        assertThat(many.value().path("coverage").path("attributionComplete").asBoolean())
-                .isTrue();
-        assertThat(many.cost()).isEqualTo(few.cost());
     }
 
     @Test
@@ -761,73 +709,5 @@ class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
         member(reviewId, alsoJudged, jobId, ReviewItemState.JUDGED, null, developerId);
 
         assertReadAsRecorded(jobId, "COMPLETE", null, new Counts(2, 2, 0, 0));
-    }
-
-    /** Another file of the scan's repository. */
-    private long scanFile(ScanReportTestData.Scenario scan, String path) {
-        var file = new Item();
-        file.setWorkspaceId(scan.owner().workspace().getId());
-        file.setKind(new ItemKind("scm.file"));
-        file.setParentId(scan.repository().getId());
-        file.setPath(path);
-        file.setCreatedAt(Instant.now().minusSeconds(7200));
-        return productItems.saveAndFlush(file).getId();
-    }
-
-    /** The scan's listed member for one more file, attributed to nobody as a scan's members are. */
-    private void scanMember(ScanReportTestData.Scenario scan, Review review, long fileId) {
-        var workItem = productItems
-                .findByIdAndWorkspaceId(fileId, review.getWorkspaceId())
-                .orElseThrow();
-        items.saveAndFlush(ReviewItem.builder()
-                .workspaceId(review.getWorkspaceId())
-                .reviewId(review.getId())
-                .practiceId(scan.owner().practice().getId())
-                .itemId(fileId)
-                .itemKind(workItem.getKind().value())
-                .itemPath(workItem.getPath())
-                .itemVersion(ScanReportTestData.version())
-                .build());
-    }
-
-    @Test
-    void shouldReadOnlyTheAskedPairsOfItsOwnWorkspaceWhenScansShareTheirItems() {
-        var scan = scans.scenario();
-        var foreign = scans.scenario();
-        var now = Instant.now();
-        var complete = scans.scan(scan, ReviewStatus.COMPLETE, now);
-        var running = scans.scan(scan, ReviewStatus.RUNNING, now);
-        var outside = scans.scan(foreign, ReviewStatus.COMPLETE, now);
-        long fileX = scan.file().getId();
-        long fileY = scanFile(scan, "src/Other.java");
-        long fileZ = scanFile(scan, "src/Sibling.java");
-        for (var review : List.of(complete, running)) {
-            scanMember(scan, review, fileY);
-            scanMember(scan, review, fileZ);
-        }
-        long ws = scan.owner().workspace().getId();
-        long practiceId = scan.owner().practice().getId();
-        long requester = Objects.requireNonNull(scan.owner().account().getId());
-
-        assertThat(items.findByWorkspaceIdAndReviewedItems(
-                        ws,
-                        new UUID[] {complete.getId(), running.getId(), outside.getId()},
-                        new Long[] {fileX, fileY, foreign.file().getId()}))
-                .as("only the asked pairs of this workspace: no sibling, no crossed pair, no other workspace's row")
-                .extracting(row -> new ReviewAssignmentId(row.getReviewId(), row.getPracticeId(), row.getItemId()))
-                .containsExactlyInAnyOrder(
-                        new ReviewAssignmentId(complete.getId(), practiceId, fileX),
-                        new ReviewAssignmentId(running.getId(), practiceId, fileY));
-
-        var completeX = new ReviewAssignmentQuery.ReviewedItem(complete.getId(), fileX);
-        var runningY = new ReviewAssignmentQuery.ReviewedItem(running.getId(), fileY);
-        var outsideFile = new ReviewAssignmentQuery.ReviewedItem(
-                outside.getId(), foreign.file().getId());
-        assertThat(assignments.recorded(ws, requester, List.of(completeX, runningY, outsideFile)))
-                .as("each scan's own state for its asked file; a scan's members name no developer, so nothing is"
-                        + " counted; another workspace's review is not answered")
-                .containsOnly(
-                        entry(completeX, new ReviewAssignmentQuery.Recorded(ReviewStatus.COMPLETE, null, null)),
-                        entry(runningY, new ReviewAssignmentQuery.Recorded(ReviewStatus.RUNNING, null, null)));
     }
 }

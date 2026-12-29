@@ -208,7 +208,6 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
                         fixture.item().itemId(),
                         ThreadEvents.THREAD,
                         fixture.item().sourceId(),
-                        null,
                         null),
                 ItemCaptureCode.ITEM_NOT_VISIBLE);
     }
@@ -808,7 +807,6 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
                             definition.reviewedBy(),
                             definition.criteria(),
                             definition.script(),
-                            definition.scan(),
                             definition.lineNotes(),
                             definition.guidance()),
                     null,
@@ -927,7 +925,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
             message(workspaceId, teamId, first, "U1", "1700000002.000000", "Third turn");
             message(workspaceId, teamId, second, "U2", "1700000003.000000", "Fourth turn");
         }
-        var item = items.upsert(new ItemRegistration(workspaceId, ThreadEvents.THREAD, thread.getId(), null, null));
+        var item = items.upsert(new ItemRegistration(workspaceId, ThreadEvents.THREAD, thread.getId(), null));
         return new Fixture(item, second, Objects.requireNonNull(provider.getId()), teamId);
     }
 

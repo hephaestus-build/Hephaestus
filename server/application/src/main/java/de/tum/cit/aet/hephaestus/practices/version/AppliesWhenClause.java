@@ -28,11 +28,27 @@ public record AppliesWhenClause(
         }
         if (changedPath != null) {
             changedPath = canonical(changedPath);
-            changedPath.forEach(ScanDefinition::validatePath);
+            changedPath.forEach(AppliesWhenClause::validatePath);
         }
         if (diffContains != null) diffContains = canonical(diffContains);
         if (hasItems != null && (hasItems.isBlank() || hasItems.length() > 4096)) {
             throw new InvalidInputException("Name the collection this condition reads.");
+        }
+    }
+
+    private static void validatePath(String value) {
+        if (value.startsWith("/")
+                || value.matches("^[A-Za-z]:.*")
+                || value.contains("\\")
+                || value.indexOf(0) >= 0
+                || value.contains("{")
+                || value.contains("}")) {
+            throw new InvalidInputException("Use a relative path without brace expansion.");
+        }
+        for (String part : value.split("/", -1)) {
+            if (part.isEmpty() || part.equals(".") || part.equals("..") || part.equals(".git")) {
+                throw new InvalidInputException("Paths cannot contain empty, dot, parent or .git components.");
+            }
         }
     }
 

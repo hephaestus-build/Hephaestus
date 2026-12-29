@@ -24,6 +24,4 @@ public record ItemRefDTO(
 
         @Nullable String container,
 
-        @Nullable String path,
-
         @Nullable Instant removedAt) {}

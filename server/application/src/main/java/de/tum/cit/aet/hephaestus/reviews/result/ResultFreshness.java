@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultValidity;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCaptureDecision;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
@@ -155,14 +154,9 @@ public class ResultFreshness implements FreshnessRead {
         var expected = new HashMap<UUID, Map<SourceKind, String>>();
         var capturedAt = new HashMap<UUID, Instant>();
         var workByResult = new HashMap<UUID, WorkRead>();
-        var frozen = new HashSet<UUID>();
         for (var result : rows) {
             var producingCapture = Optional.ofNullable(
                     byCapture.get(new CaptureKey(result.reviewId(), result.practiceId(), result.itemId())));
-            // A scan reads its frozen scope, never the repository's current default branch.
-            if (producingCapture
-                    .filter(value -> value.reviewKind() == ReviewKind.SCAN)
-                    .isPresent()) frozen.add(result.id());
             workByResult.put(result.id(), WorkRead.of(result.itemId(), producingCapture.orElse(null)));
             var decision = producingCapture.stream()
                     .map(ResultSourceCapture::decision)
@@ -172,13 +166,13 @@ public class ResultFreshness implements FreshnessRead {
                     result.id(), decision.map(ResultFreshness::fingerprints).orElse(Map.of()));
             decision.map(ResultFreshness::decidedAt).ifPresent(at -> capturedAt.put(result.id(), at));
         }
-        // Only a live result of work that still exists compares its sources. An ended result is stale, and a scan's
-        // result is frozen. Read all the kinds that share an item, occasion and submitted version together. Each
+        // Only a live result of work that still exists compares its sources.
+        // Read all the kinds that share an item, occasion and submitted version together. Each
         // kind's fingerprint is independent. If the combined read leaves a result's kind unanswered, read just that
         // result's kinds so a source failure affects only the results that compare it.
         var kindsByRead = new LinkedHashMap<WorkRead, Set<SourceKind>>();
         for (var result : rows)
-            if (result.endReason() == null && refs.containsKey(result.itemId()) && !frozen.contains(result.id()))
+            if (result.endReason() == null && refs.containsKey(result.itemId()))
                 kindsByRead
                         .computeIfAbsent(Objects.requireNonNull(workByResult.get(result.id())), read -> new HashSet<>())
                         .addAll(Objects.requireNonNull(expected.get(result.id()))
@@ -194,10 +188,6 @@ public class ResultFreshness implements FreshnessRead {
                         ? ResultEndReason.REMOVED
                         : ResultEndReason.valueOf(result.endReason());
                 states.put(result.id(), Freshness.ended(reason, readAt));
-                continue;
-            }
-            if (frozen.contains(result.id())) {
-                states.put(result.id(), Freshness.current(readAt));
                 continue;
             }
             var compared = expected.getOrDefault(result.id(), Map.of());
@@ -245,7 +235,7 @@ public class ResultFreshness implements FreshnessRead {
     /**
      * Brings this server's copy of what a freshness read of these results reads up to date with the provider, so that a
      * read after it does not answer from a mirror that another server filled or that this one evicted. It may
-     * call the provider, so it runs with no transaction. A scan reads its frozen scope and needs nothing.
+     * call the provider, so it runs with no transaction.
      */
     public void sync(long workspaceId, Collection<Result> rows) {
         requireNoTransaction();
@@ -259,7 +249,6 @@ public class ResultFreshness implements FreshnessRead {
                         owned.stream().map(Result::getReviewId).distinct().toArray(UUID[]::new),
                         owned.stream().map(Result::getItemId).distinct().toArray(Long[]::new))
                 .stream()
-                .filter(capture -> capture.reviewKind() != ReviewKind.SCAN)
                 .collect(Collectors.toMap(
                         capture -> new CaptureKey(capture.reviewId(), capture.practiceId(), capture.itemId()),
                         capture -> capture));

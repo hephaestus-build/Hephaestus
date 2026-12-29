@@ -31,7 +31,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
 import java.util.List;
@@ -98,15 +97,6 @@ public class PracticeTrialService {
         return reviews.request(trial);
     }
 
-    /** Whether only a scan reviews the kind, such as a file, for a practice of the item that holds it. */
-    private boolean isReviewedOnlyByScans(ItemKind kind) {
-        return descriptors
-                .descriptorFor(kind)
-                .map(descriptor ->
-                        descriptor.reviewCapabilities().scanItemKinds().contains(kind))
-                .orElse(false);
-    }
-
     private ReviewRequest.ReviewRequestBuilder trialRequest(
             long workspaceId, StartTrialRequestDTO request, long accountId) {
         // A draft practice exists to be tried, so the trial reads drafts too.
@@ -114,7 +104,7 @@ public class PracticeTrialService {
                 .findFirst()
                 .orElseThrow(() -> new EntityNotFoundException("Practice", request.practiceSlug()));
         var item = item(workspaceId, request);
-        if (item.kind().isCapturedWork() || isReviewedOnlyByScans(item.kind()))
+        if (item.kind().isCapturedWork() || !descriptors.require(item.kind()).reviewable())
             throw new ReviewRequestRejected(
                     ReviewRequestRejected.Reason.ITEM_INELIGIBLE, ReviewRefusal.TRIAL_KIND_UNREADABLE);
         return ReviewRequest.builder()
@@ -206,9 +196,7 @@ public class PracticeTrialService {
         // The report outlives the removal of the work that it read, on the web too.
         var item = items.findAlsoRemoved(workspaceId, trial.itemId()).orElse(null);
         if (item == null
-                || (item.sourceId() != null
-                        && sourceSuppressions.isSuppressed(
-                                workspaceId, item.kind().value(), item.sourceId()))) return false;
+                || sourceSuppressions.isSuppressed(workspaceId, item.kind().value(), item.sourceId())) return false;
         var developers = Set.copyOf(trials.people(workspaceId, trialId));
         return removals.removedAccounts(developers).isEmpty();
     }

@@ -63,10 +63,6 @@ public class LlmProxyController {
                             + " take, or the request has a query string other than beta=true on /v1/messages. The body is"
                             + " text",
             content = @Content)
-    @ApiResponse(
-            responseCode = "402",
-            description = "The budget of the scan does not permit the call",
-            content = @Content(mediaType = "application/problem+json", schema = @Schema(ref = "Problem")))
     @ApiResponse(responseCode = "403", description = "This sandbox may not make this call", content = @Content)
     @ApiResponse(
             responseCode = "404",

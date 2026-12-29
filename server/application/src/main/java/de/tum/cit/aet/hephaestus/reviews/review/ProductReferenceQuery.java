@@ -90,7 +90,6 @@ public class ProductReferenceQuery {
                             label == null || forModel ? null : label.title(),
                             label == null ? null : label.url(),
                             label == null || (forModel && label.number() == null) ? null : label.container(),
-                            ref.path(),
                             item.removedAt()));
         }));
     }

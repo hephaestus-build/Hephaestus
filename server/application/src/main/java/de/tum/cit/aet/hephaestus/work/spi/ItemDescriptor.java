@@ -29,8 +29,6 @@ public interface ItemDescriptor {
 
     boolean reviewable();
 
-    Set<ItemKind> memberKinds();
-
     ItemEvidence evidence();
 
     ReviewCapabilities reviewCapabilities();

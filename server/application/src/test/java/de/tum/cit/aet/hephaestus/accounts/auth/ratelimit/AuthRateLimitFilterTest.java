@@ -218,7 +218,6 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
                         Map.entry("editPracticeCaseNote", "start-work"),
                         Map.entry("planPracticeComparison", "start-work"),
                         Map.entry("startPracticeComparison", "start-work"),
-                        Map.entry("reviewRepository", "start-work"),
                         Map.entry("submitInstanceProductFeedback", "start-work"),
                         Map.entry("submitWorkspaceProductFeedback", "start-work"),
                         Map.entry("adminExportAuthEvents", "file-export"),
@@ -226,7 +225,6 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
                         Map.entry("createReviewBatch", "start-work"),
                         Map.entry("createReviewSchedule", "start-work"),
                         Map.entry("updateReviewSchedule", "start-work"),
-                        Map.entry("exportReviewSarif", "file-export"),
                         Map.entry("releaseResearchDataset", "file-export")));
     }
 

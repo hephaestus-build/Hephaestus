@@ -436,7 +436,6 @@ class PracticeReviewProxyLiveLlmTest extends AbstractWorkspaceIntegrationTest {
                 base.reviewedBy(),
                 base.criteria(),
                 base.script(),
-                base.scan(),
                 base.lineNotes(),
                 base.guidance());
         Practice practice = runtimePracticeVersions.create(new PracticeVersionService.NewPractice(
@@ -554,10 +553,10 @@ class PracticeReviewProxyLiveLlmTest extends AbstractWorkspaceIntegrationTest {
                 workDir.resolve(SandboxLayout.MANIFEST_PATH),
                 objectMapper.writeValueAsBytes(snapshot.path("manifest")));
 
-        var holder = itemWriter.upsert(new ItemRegistration(
-                job.getWorkspaceId(), new ItemKind("scm.repository"), repository.getId(), null, null));
+        var holder = itemWriter.upsert(
+                new ItemRegistration(job.getWorkspaceId(), new ItemKind("scm.repository"), repository.getId(), null));
         var item = itemWriter.upsert(new ItemRegistration(
-                job.getWorkspaceId(), new ItemKind("scm.pull_request"), pullRequestId, holder.itemId(), null));
+                job.getWorkspaceId(), new ItemKind("scm.pull_request"), pullRequestId, holder.itemId()));
         var source = itemSources.stream()
                 .filter(candidate -> candidate.supports(item))
                 .findFirst()
@@ -575,12 +574,9 @@ class PracticeReviewProxyLiveLlmTest extends AbstractWorkspaceIntegrationTest {
                 null,
                 null,
                 null,
-                null,
                 List.of(job.getInput().assignments().getFirst().practiceId()),
                 Set.of(),
                 Set.of(),
-                null,
-                null,
                 null,
                 null,
                 null));

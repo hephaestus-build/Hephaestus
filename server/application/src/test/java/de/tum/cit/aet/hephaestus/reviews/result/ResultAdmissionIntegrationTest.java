@@ -115,7 +115,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
-import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -447,13 +446,12 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"scm.repository", "scm.file", "slack.thread", "outline.document"})
+    @ValueSource(strings = {"slack.thread", "outline.document"})
     void shouldKeepOtherSourceContractsWithoutMaterializingTheirCurrentSource(String kind) {
         var item = itemIndex.upsert(new ItemRegistration(
                 scenario.workspace().getId(),
                 new ItemKind(kind),
                 UUID.randomUUID().getMostSignificantBits() & Long.MAX_VALUE,
-                null,
                 null));
         doThrow(new AssertionError("Current source materialization is outside this work contract"))
                 .when(productItems)
@@ -1475,27 +1473,6 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
     }
 
     @Test
-    void shouldCheckThePinnedScanAgainBeforeItWritesAResult() {
-        var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
-        long ws = pending.review().getWorkspaceId();
-        var reviewId = pending.review().getId();
-        running(pending, 1);
-        var candidate = admissions.candidate(pending, ResultOutcome.NOT_MET);
-        // The assignment is recorded, but the practice now claims a file that its definition does not scan.
-        assertThat(jdbc.sql("UPDATE review_practice SET level='MEMBER' WHERE workspace_id=:ws AND review_id=:review")
-                        .param("ws", ws)
-                        .param("review", reviewId)
-                        .update())
-                .isOne();
-
-        assertThatThrownBy(() -> store.admit(ws, reviewId, pending.jobId(), 1, List.of(candidate)))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("outside the pinned scan");
-        assertThat(results.findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(ws, reviewId))
-                .isEmpty();
-    }
-
-    @Test
     void shouldRefuseInTheDatabaseAResultForATrial() {
         var request = admissions.pending(scenario, Instant.now(), scenarioAccountId);
         var saved = admit(request, ResultOutcome.NOT_MET).resultIds().getFirst();
@@ -1986,7 +1963,6 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 definition.reviewedBy(),
                 definition.criteria(),
                 definition.script(),
-                definition.scan(),
                 definition.lineNotes(),
                 definition.guidance()));
         when(models.models(eq(scenario.workspace().getId()), anyList()))
@@ -2012,7 +1988,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                         .build())
                 .build();
         doReturn(pinned).when(productItems).pin(eq(ref), isNull());
-        when(budget.canRequest(workspace, ReviewKind.ITEM, null)).thenReturn(true);
+        when(budget.canRequest(workspace)).thenReturn(true);
         when(models.models(workspace, List.of()))
                 .thenReturn(List.of(new BoundModelSlot("review", ModelKind.CHAT, null)));
         return service.request(new ReviewRequest(
@@ -2026,12 +2002,9 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 null,
                 null,
                 null,
-                null,
                 List.of(scenario.practice().getId()),
                 Set.of(),
                 Set.of(),
-                null,
-                null,
                 null,
                 null,
                 null));
@@ -2049,7 +2022,6 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 original.reviewedBy(),
                 original.criteria(),
                 original.script(),
-                original.scan(),
                 original.lineNotes(),
                 original.guidance()));
         var pending = admissions.pending(scenario, Instant.now(), null);
@@ -2116,7 +2088,6 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 definition.reviewedBy(),
                 definition.criteria(),
                 definition.script(),
-                definition.scan(),
                 definition.lineNotes(),
                 definition.guidance()));
         long workspace = scenario.workspace().getId();
@@ -2139,7 +2110,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         doReturn(new ProductItemQuery.CurrentWorkVersion.Known(version.value()))
                 .when(productItems)
                 .currentWorkVersion(workspace, ref.itemId());
-        when(budget.canRequest(workspace, ReviewKind.ITEM, null)).thenReturn(true);
+        when(budget.canRequest(workspace)).thenReturn(true);
         when(models.models(eq(workspace), anyList()))
                 .thenReturn(List.of(new BoundModelSlot(
                         "review",
@@ -2312,11 +2283,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 "openai_completions",
                 "test-model",
                 null,
-                Map.of(
-                        "practiceModelCalls",
-                        JsonNodeFactory.instance.numberNode(36L),
-                        "practiceOutputTokens",
-                        JsonNodeFactory.instance.numberNode(48000L)));
+                Map.of("practiceOutputTokens", JsonNodeFactory.instance.numberNode(48000L)));
         var slots = List.of(new BoundModelSlot("review", ModelKind.CHAT, model));
         when(models.models(eq(input.workspaceId()), anyList())).thenReturn(slots);
         var expected = new ReviewMethod(1, reviews.modelDigest(json.writeValueAsString(slots)), slots);
@@ -2338,7 +2305,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
     @Test
     void shouldRecordBudgetWaitingAndStartTheSameEventAfterBudgetBecomesAvailable() {
         var input = eventInput();
-        when(budget.canRequest(input.workspaceId(), ReviewKind.ITEM, null)).thenReturn(false);
+        when(budget.canRequest(input.workspaceId())).thenReturn(false);
         var offeredAt = Instant.now();
         var id = itemEvents.record(input);
         var waiting = eventRows
@@ -2356,7 +2323,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         var laterAt = Instant.now();
         var later =
                 data.result(scenario, ResultOutcome.MET, laterAt, laterAt, Objects.requireNonNull(input.itemVersion()));
-        when(budget.canRequest(input.workspaceId(), ReviewKind.ITEM, null)).thenReturn(true);
+        when(budget.canRequest(input.workspaceId())).thenReturn(true);
         new TransactionTemplate(transactions)
                 .executeWithoutResult(ignored ->
                         publishedEvents.publishEvent(new ItemEventOffered(input.workspaceId(), id, input.itemId())));
@@ -2388,43 +2355,6 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         assertThat(decision.getReason()).isEqualTo(ReviewRequestReason.PRACTICES_DISABLED);
         assertThat(decision.getRetryAt()).isNull();
         assertThat(reviews.findByWorkspaceIdAndEventId(input.workspaceId(), id)).isEmpty();
-    }
-
-    @Test
-    void shouldRejectAnUnmonitoredRepositoryAsIneligible() {
-        long workspace = scenario.workspace().getId();
-        long itemId = jdbc.sql("""
-            INSERT INTO item(workspace_id,kind,source_id,created_at)
-            VALUES (:workspace,'scm.repository',:source,now()) RETURNING id
-            """)
-                .param("workspace", workspace)
-                .param("source", scenario.item().getSourceId())
-                .query(Long.class)
-                .single();
-        var ref = productItems.require(workspace, itemId);
-        var pinned = ItemFixtures.snapshot(ref, Map.of("defaultBranch", "main"))
-                .version(new ItemVersion("a".repeat(40), null))
-                .build();
-        doReturn(pinned).when(productItems).pin(eq(ref), isNull());
-        when(budget.canRequest(workspace, ReviewKind.SCAN, BigDecimal.ONE)).thenReturn(true);
-        var request = ReviewRequest.builder()
-                .workspaceId(workspace)
-                .itemId(itemId)
-                .kind(ReviewKind.SCAN)
-                .budgetUsd(BigDecimal.ONE)
-                .origin(ReviewOrigin.REQUEST)
-                .requestedById(scenarioAccountId)
-                .requestKey(UUID.randomUUID())
-                .requestDigest("b".repeat(64))
-                .practiceIds(List.of())
-                .build();
-        assertThatThrownBy(() -> service.request(request))
-                .isInstanceOfSatisfying(ReviewRequestRejected.class, refusal -> {
-                    assertThat(refusal.reason()).isEqualTo(ReviewRequestRejected.Reason.ITEM_INELIGIBLE);
-                    assertThat(refusal.getStatusCode().value()).isEqualTo(422);
-                });
-        assertThat(reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDescIdDesc(workspace, itemId))
-                .isEmpty();
     }
 
     @Test
@@ -2682,7 +2612,6 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 .reviewId(newer.review().getId())
                 .practiceId(owed)
                 .practiceVersionId(pinned.getPracticeVersionId())
-                .level(pinned.getLevel())
                 .status(ReviewPracticeStatus.QUEUED)
                 .itemsListed(1)
                 .listingComplete(true)

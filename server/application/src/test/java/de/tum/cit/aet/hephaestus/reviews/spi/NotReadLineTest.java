@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.work.docs.item.DocumentItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.FileItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.IssueItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestReviewItemDescriptor;
@@ -61,7 +60,6 @@ class NotReadLineTest extends BaseUnitTest {
             new PullRequestItemDescriptor(),
             new PullRequestReviewItemDescriptor(),
             new IssueItemDescriptor(),
-            new FileItemDescriptor(),
             new RepositoryItemDescriptor(),
             new DocumentItemDescriptor(),
             new ThreadItemDescriptor(),

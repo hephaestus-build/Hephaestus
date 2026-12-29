@@ -93,7 +93,6 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
                 review.getItemId(),
                 scenario.item().getKind(),
                 scenario.item().getSourceId(),
-                null,
                 null);
         var source = new SourceKind("scm.pull-request.core");
         jdbc.update(
@@ -313,7 +312,6 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
                 review.getItemId(),
                 scenario.item().getKind(),
                 scenario.item().getSourceId(),
-                null,
                 null);
         var source = new SourceKind("scm.pull-request.core");
         jdbc.update(
@@ -327,7 +325,7 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
     }
 
     private double ended(String status, String reason) {
-        return meters.counter(PracticeMetrics.REVIEW_ENDED, "kind", "item", "status", status, "reason", reason)
+        return meters.counter(PracticeMetrics.REVIEW_ENDED, "status", status, "reason", reason)
                 .count();
     }
 
@@ -340,7 +338,6 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
                 scenario.item().getId(),
                 scenario.item().getKind(),
                 scenario.item().getSourceId(),
-                null,
                 null);
         var version = new ItemVersion("closure-selection", null);
         var pinned = new ItemSnapshot(
@@ -351,7 +348,7 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
                 List.of(),
                 new ItemLabel(ref.itemId(), "Work", "Work", "pull request", 1, null, null, IntegrationKind.GITHUB));
         doReturn(pinned).when(productItems).pin(ref, version);
-        doReturn(true).when(budget).canRequest(workspace, ReviewKind.ITEM, null);
+        doReturn(true).when(budget).canRequest(workspace);
         doReturn(List.of(new BoundModelSlot("review", ModelKind.CHAT, null)))
                 .when(models)
                 .models(workspace, List.of());

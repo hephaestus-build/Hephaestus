@@ -467,7 +467,6 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
                                 fixture.item().itemId(),
                                 DocumentEvents.DOCUMENT,
                                 fixture.item().sourceId(),
-                                null,
                                 null),
                         SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY,
                         human))
@@ -558,7 +557,6 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
                         fixture.item().itemId(),
                         DocumentEvents.DOCUMENT,
                         fixture.item().sourceId(),
-                        null,
                         null),
                 ItemCaptureCode.ITEM_NOT_VISIBLE);
     }
@@ -589,8 +587,8 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
         document.setCreatedByName("Creator");
         document.setCollaboratorSubjects(List.of("collaborator"));
         document = documents.saveAndFlush(document);
-        var item = items.upsert(
-                new ItemRegistration(workspace.getId(), DocumentEvents.DOCUMENT, document.getId(), null, null));
+        var item =
+                items.upsert(new ItemRegistration(workspace.getId(), DocumentEvents.DOCUMENT, document.getId(), null));
         return new ReadableDocument(item, collaborator, providerId, team);
     }
 
@@ -706,7 +704,7 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
     }
 
     private static ItemRef item(long workspaceId, OutlineDocument document) {
-        return new ItemRef(workspaceId, document.getId(), DocumentEvents.DOCUMENT, document.getId(), null, null);
+        return new ItemRef(workspaceId, document.getId(), DocumentEvents.DOCUMENT, document.getId(), null);
     }
 
     private void collection(

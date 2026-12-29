@@ -72,7 +72,7 @@ public class WorkflowFeedbackStore {
             throw new IllegalArgumentException("Feedback needs one review and distinct work or page destinations.");
         var review = reviews.lockByIdAndWorkspaceId(reviewId, workspaceId)
                 .orElseThrow(() -> new EntityNotFoundException("Review", reviewId.toString()));
-        if (review.getKind() != ReviewKind.ITEM) throw conflict("A scan cannot prepare developer feedback.");
+        if (review.getKind() != ReviewKind.ITEM) throw conflict("A trial cannot prepare developer feedback.");
         if (review.getStatus() != ReviewStatus.RUNNING
                 && drafts.stream()
                         .anyMatch(draft -> feedback.findByIdAndWorkspaceId(draft.id(), workspaceId)

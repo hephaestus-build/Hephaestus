@@ -194,7 +194,7 @@ public class ReviewLiveQueryService {
                     var count = counts.get(row.getPracticeId());
                     boolean counted = grant.scope() == Scope.PRACTICES_AND_COUNTS;
                     long listed = count == null ? 0 : count.getListed();
-                    var stage = ReviewPracticeSummaries.stage(review, row, count);
+                    var stage = ReviewPracticeSummaries.stage(row, count);
                     long pending = count == null ? 0 : count.getPending();
                     return new ReviewLivePracticeDTO(
                             Objects.requireNonNull(slugs.get(row.getPracticeId()))

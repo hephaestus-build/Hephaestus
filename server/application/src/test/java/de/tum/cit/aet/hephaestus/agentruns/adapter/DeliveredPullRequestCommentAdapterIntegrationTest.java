@@ -110,10 +110,9 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
     @Test
     void shouldFindOnlySummariesOfTheSameIssueAcrossWorkspacesEvenAfterRetraction() {
         for (var scope : Set.of(workspace, elsewhere)) {
-            var parent =
-                    itemWriter.upsert(new ItemRegistration(scope.getId(), ScmItemEvents.REPOSITORY, 42L, null, null));
-            var item = itemWriter.upsert(
-                    new ItemRegistration(scope.getId(), ScmItemEvents.ISSUE, 44L, parent.itemId(), null));
+            var parent = itemWriter.upsert(new ItemRegistration(scope.getId(), ScmItemEvents.REPOSITORY, 42L, null));
+            var item =
+                    itemWriter.upsert(new ItemRegistration(scope.getId(), ScmItemEvents.ISSUE, 44L, parent.itemId()));
             var summary =
                     RetainedFeedbackTestData.onWork(jdbc, feedback, item, recipientAccountId, FeedbackState.DELIVERED);
             copy(summary, FeedbackCopyKind.SUMMARY, scope.getWorkspaceSlug(), null);
@@ -140,7 +139,7 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
     void shouldReadTheToolOfRemovedWorkOnlyInItsOwnWorkspace() {
         var work = pullRequest(ensureGitLabProvider(), 90_001L, 7);
         var item = itemWriter.upsert(
-                new ItemRegistration(workspace.getId(), ScmItemEvents.PULL_REQUEST, work.getId(), null, null));
+                new ItemRegistration(workspace.getId(), ScmItemEvents.PULL_REQUEST, work.getId(), null));
         jdbc.update("UPDATE item SET removed_at=now() WHERE workspace_id=? AND id=?", workspace.getId(), item.itemId());
         assertThat(origins.origin(workspace.getId(), item.itemId()))
                 .isEqualTo(new ItemOrigins.Origin("scm.pull_request", "GITLAB"));
@@ -248,8 +247,7 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
             var work = pullRequest(provider, 94_001L, 7);
             var other = pullRequest(provider, 94_002L, 8);
             for (var scope : Set.of(workspace, elsewhere)) {
-                itemWriter.upsert(
-                        new ItemRegistration(scope.getId(), ScmItemEvents.PULL_REQUEST, work.getId(), null, null));
+                itemWriter.upsert(new ItemRegistration(scope.getId(), ScmItemEvents.PULL_REQUEST, work.getId(), null));
             }
             general(work, 101, "Edited command");
             inline(work, 201);
@@ -334,7 +332,7 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
 
     private Feedback save(Workspace scope, PullRequest work, FeedbackState state) {
         var item = itemWriter.upsert(
-                new ItemRegistration(scope.getId(), new ItemKind("scm.pull_request"), work.getId(), null, null));
+                new ItemRegistration(scope.getId(), new ItemKind("scm.pull_request"), work.getId(), null));
         return RetainedFeedbackTestData.onWork(jdbc, feedback, item, recipientAccountId, state);
     }
 

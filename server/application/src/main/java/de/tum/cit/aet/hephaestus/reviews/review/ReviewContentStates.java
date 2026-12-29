@@ -32,7 +32,6 @@ public final class ReviewContentStates {
                 null,
                 null,
                 null,
-                null,
                 dayOrNull(item.removedAt()));
     }
 

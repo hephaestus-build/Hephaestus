@@ -56,12 +56,7 @@ public class FeedbackTargetResolver {
             throw new TargetUnavailable(FeedbackStopReason.ITEM_GONE);
         var row = rows.getFirst();
         var item = new ItemRef(
-                feedback.getWorkspaceId(),
-                itemId,
-                new ItemKind(row.kind()),
-                row.sourceId(),
-                row.parentId(),
-                row.path());
+                feedback.getWorkspaceId(), itemId, new ItemKind(row.kind()), row.sourceId(), row.parentId());
         var review = reviews.target(feedback.getWorkspaceId(), feedback.getReviewId())
                 .orElseThrow();
         var version = new ItemVersion(Objects.requireNonNull(review.itemVersion()), review.baseVersion());

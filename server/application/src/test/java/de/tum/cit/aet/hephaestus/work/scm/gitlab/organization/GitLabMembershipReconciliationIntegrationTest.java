@@ -885,8 +885,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         repository.setDefaultBranch("main");
         repository = repositories.saveAndFlush(repository);
         long repositoryItemId = itemWriter
-                .upsert(new ItemRegistration(
-                        workspace.getId(), ScmItemEvents.REPOSITORY, repository.getId(), null, null))
+                .upsert(new ItemRegistration(workspace.getId(), ScmItemEvents.REPOSITORY, repository.getId(), null))
                 .itemId();
         RepositoryToMonitor monitor = new RepositoryToMonitor();
         monitor.setNameWithOwner(project);

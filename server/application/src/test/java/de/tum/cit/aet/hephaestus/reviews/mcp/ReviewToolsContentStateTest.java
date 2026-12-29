@@ -83,7 +83,7 @@ class ReviewToolsContentStateTest {
                 UUID.randomUUID(),
                 state,
                 ReviewKind.ITEM,
-                new ItemRefDTO("9001", "design.board", null, null, "Board", null, null, null, null, null),
+                new ItemRefDTO("9001", "design.board", null, null, "Board", null, null, null, null),
                 null,
                 ReviewOrigin.REQUEST,
                 ReviewStatus.COMPLETE,
@@ -103,9 +103,7 @@ class ReviewToolsContentStateTest {
                 null,
                 null,
                 ReviewVersionKind.SUBMITTED_VERSION,
-                ReviewAudience.BOARD,
-                List.of(),
-                null);
+                ReviewAudience.BOARD);
     }
 
     private static ReviewDetailDTO detail(ReviewSummaryDTO s) {
@@ -135,12 +133,9 @@ class ReviewToolsContentStateTest {
                 null,
                 new ReviewCostDTO(null, false, false),
                 new ReviewUsageDTO(0, 0, 0, List.of()),
-                null,
                 s.progress(),
                 s.versionKind(),
                 s.audience(),
-                s.coverage(),
-                s.change(),
                 new ReviewLiveDTO(s.status(), false, s.stopReason(), List.of(), null),
                 List.of());
     }

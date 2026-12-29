@@ -139,19 +139,12 @@ class PracticeVersionServiceTest extends BaseUnitTest {
         missingAbout.remove("about");
         var missingSourceContract = definition();
         ((ObjectNode) missingSourceContract.path("reads")).putNull("contract");
-        var missingScanReads = definition();
-        var scan = missingScanReads.putObject("scan");
-        scan.put("itemKind", "scm.file");
-        scan.putArray("include").add("**/*.ts");
-        scan.putArray("exclude");
-        scan.putArray("context").add("**/*");
         var missingLimitCode = definition();
         ((ObjectNode) missingLimitCode.path("reviewedBy"))
                 .putArray("limits")
                 .addObject()
                 .put("description", "A previously recorded limitation.");
-        return Stream.of(
-                missingName, missingReviewer, missingAbout, missingSourceContract, missingScanReads, missingLimitCode);
+        return Stream.of(missingName, missingReviewer, missingAbout, missingSourceContract, missingLimitCode);
     }
 
     private static ObjectNode definition() {

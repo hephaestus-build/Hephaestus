@@ -85,14 +85,8 @@ final class McpTrialCodes {
                     LEGACY_FAILURE,
                     EXECUTION_INCOMPLETE,
                     CALL_UNKNOWN,
-                    SUSPECT_LISTING,
-                    USAGE_UNVERIFIABLE,
                     DEADLINE,
-                    ENUMERATION_FAILED,
-                    ENUMERATION_LIMIT,
-                    NO_SCAN_PRACTICES,
                     MODEL_UNAVAILABLE,
-                    ERROR,
                     LEGACY_SCOPE_UNKNOWN,
                     NO_SANDBOX_ROOM,
                     COMPOSITION_UNCONFIRMED,
@@ -101,8 +95,7 @@ final class McpTrialCodes {
             case WORKFLOW_FAILED -> Step.FIX_WORKFLOW;
             // A person's cancel and a runtime cancel both write CANCELLED. No code writes CANCELLED_BY_ADMIN as a stop.
             case ENGINE_CHANGED, CANCELLED, CANCELLED_BY_ADMIN -> Step.CANCELLED;
-            case STALE_ROLLOUT_REVISION, REPLACED, MODEL_CHANGED, CONTRACT_CHANGED, SOURCES_MOVED, AUTHORITY_CHANGED ->
-                Step.CHANGED;
+            case STALE_ROLLOUT_REVISION, REPLACED, CONTRACT_CHANGED, SOURCES_MOVED, AUTHORITY_CHANGED -> Step.CHANGED;
             case LINKED_WORK_NOT_ACCESSIBLE, READINESS_REFUSED, EVIDENCE_TOO_LARGE, EVIDENCE_NOT_READ -> Step.EVIDENCE;
             case BUDGET -> Step.BUDGET;
             case PRACTICES_DISABLED -> Step.PRACTICES_DISABLED;

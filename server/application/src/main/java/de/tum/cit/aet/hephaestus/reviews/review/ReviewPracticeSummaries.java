@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVersionFacts;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewItemCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPracticeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPracticeStage;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewResultCountsDTO;
@@ -93,7 +92,7 @@ class ReviewPracticeSummaries {
                                 .slug();
                         var v = PracticeVersionFacts.pinned(versionById, a.getPracticeId(), a.getPracticeVersionId());
                         var count = stored.get(a.getPracticeId());
-                        var stage = stage(review, a, count);
+                        var stage = stage(a, count);
                         return new ReviewPracticeDTO(
                                 slug,
                                 practiceName(v),
@@ -104,34 +103,15 @@ class ReviewPracticeSummaries {
                                 stage,
                                 ReviewWithholdings.shownToStaff(
                                         review.getAudience(), a.shownReason(refusals.get(a.getPracticeId()))),
-                                itemCounts(review, count),
-                                results.apply(a.getPracticeId()),
-                                a.getLevel());
+                                results.apply(a.getPracticeId()));
                     })
                     .toList();
         }
     }
 
-    /**
-     * Where one practice of the review stands. A scan has no progress, because it lists its items in pages, so its
-     * practices keep their stored status.
-     */
-    static ReviewPracticeStage stage(
-            Review review, ReviewPractice practice, ReviewItemRepository.@Nullable PracticeCounts stored) {
-        if (stored == null || !review.getKind().checksOneItem() || !stored.getEnded())
-            return ReviewPracticeStage.of(practice.getStatus(), false, false);
+    static ReviewPracticeStage stage(ReviewPractice practice, ReviewItemRepository.@Nullable PracticeCounts stored) {
+        if (stored == null || !stored.getEnded()) return ReviewPracticeStage.of(practice.getStatus(), false, false);
         return ReviewPracticeStage.of(practice.getStatus(), true, stored.getReviewed() > 0);
-    }
-
-    /**
-     * One practice's planned pairs by what became of them: a pending pair is not reviewed once the review closed. */
-    static ReviewItemCountsDTO itemCounts(Review review, ReviewItemRepository.@Nullable PracticeCounts stored) {
-        if (stored == null) return new ReviewItemCountsDTO(0, 0, 0, 0);
-        return new ReviewItemCountsDTO(
-                Math.toIntExact(stored.getListed()),
-                Math.toIntExact(stored.getReviewed()),
-                Math.toIntExact(stored.getWithheld()),
-                review.getStatus().isTerminal() ? Math.toIntExact(stored.getPending()) : 0);
     }
 
     /** The name of the practice version that a review pinned. */

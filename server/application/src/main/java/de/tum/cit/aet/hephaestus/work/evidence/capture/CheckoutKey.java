@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.evidence.capture;
 
-import java.util.List;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
@@ -11,20 +10,17 @@ import org.jspecify.annotations.Nullable;
  * files come from the capture.
  *
  * @param review the review whose provider ref reaches a commit that no branch holds, such as a fork's head
- * @param paths the files of a scan's partial checkout, which has no {@code .git}; null for the whole tree
  */
 public record CheckoutKey(
         long repositoryId,
         String commit,
         String tree,
-        @Nullable Integer review,
-        @Nullable List<String> paths) {
+        @Nullable Integer review) {
     private static final Pattern OBJECT_ID = Pattern.compile("[0-9a-f]{40}|[0-9a-f]{64}");
 
     public CheckoutKey {
         if (repositoryId <= 0
                 || !OBJECT_ID.matcher(commit).matches()
                 || !OBJECT_ID.matcher(tree).matches()) throw new IllegalArgumentException("Invalid checkout key");
-        paths = paths == null ? null : paths.stream().sorted().distinct().toList();
     }
 }

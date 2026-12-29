@@ -63,7 +63,9 @@ BEGIN
         PERFORM pg_temp.put('practice', base || jsonb_build_object('id', 979800 + seeded.n, 'slug', 'team-projects-' || seeded.n,
             'kind', seeded.kind, 'current_version_id', 979800 + seeded.n, 'state', 'ACTIVE'));
         PERFORM pg_temp.put('practice_version', base || jsonb_build_object('id', 979800 + seeded.n, 'practice_id', 979800 + seeded.n,
-            'number', 1, 'definition', seeded.definition::jsonb, 'meaning_key', 979800 + seeded.n));
+            'number', 1, 'definition', seeded.definition::jsonb
+                - CASE WHEN to_regclass('public.uk_review_scan_active_workspace') IS NULL THEN 'scan' ELSE '' END,
+            'meaning_key', 979800 + seeded.n));
     END LOOP;
 
     IF teams THEN

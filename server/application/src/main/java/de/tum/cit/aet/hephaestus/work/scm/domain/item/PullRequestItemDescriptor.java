@@ -76,11 +76,6 @@ public class PullRequestItemDescriptor implements ItemDescriptor {
     }
 
     @Override
-    public Set<ItemKind> memberKinds() {
-        return Set.of(ScmItemEvents.PULL_REQUEST_REVIEW);
-    }
-
-    @Override
     public ItemEvidence evidence() {
         // Checks, linked work and the repository tree are context.
         var sources = new HashSet<>(ScmDiscussionSource.PULL_REQUEST);
@@ -120,7 +115,6 @@ public class PullRequestItemDescriptor implements ItemDescriptor {
                         "scm.review-threads",
                         "scm.review-decision-bodies",
                         "scm.inline-review-comments",
-                        "scm.general-review-comments"),
-                Set.of(ScmItemEvents.FILE));
+                        "scm.general-review-comments"));
     }
 }

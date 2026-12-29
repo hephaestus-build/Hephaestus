@@ -1497,9 +1497,9 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
     private ItemRef item(Workspace workspace, Issue issue) {
         var sourceRepository = Objects.requireNonNull(issue.getRepository());
         var repository = itemWriter.upsert(new ItemRegistration(
-                workspace.getId(), new ItemKind("scm.repository"), sourceRepository.getId(), null, null));
-        return itemWriter.upsert(new ItemRegistration(
-                workspace.getId(), new ItemKind("scm.issue"), issue.getId(), repository.itemId(), null));
+                workspace.getId(), new ItemKind("scm.repository"), sourceRepository.getId(), null));
+        return itemWriter.upsert(
+                new ItemRegistration(workspace.getId(), new ItemKind("scm.issue"), issue.getId(), repository.itemId()));
     }
 
     /**

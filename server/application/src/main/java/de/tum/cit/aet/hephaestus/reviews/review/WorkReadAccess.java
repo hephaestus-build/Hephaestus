@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
-import de.tum.cit.aet.hephaestus.work.registry.ScanScopes;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import java.util.HashMap;
@@ -23,7 +22,6 @@ import org.springframework.stereotype.Component;
 @NamedInterface(name = "review", propagate = false)
 public class WorkReadAccess {
     private final ProductItemQuery items;
-    private final ScanScopes scanScopes;
     private final RepositoryReadAccess repositories;
 
     /** Check the work again when an external client opens a finding, including each source of feedback. */
@@ -38,7 +36,7 @@ public class WorkReadAccess {
         var level = found.values().stream().toList();
         while (!level.isEmpty()) {
             var parents = level.stream()
-                    .filter(item -> item.kind().isRepositoryWork() && !scanScopes.contains(item.kind()))
+                    .filter(item -> item.kind().isRepositoryWork() && !repositories.isRepository(item.kind()))
                     .map(ItemRef::parentId)
                     .filter(Objects::nonNull)
                     .filter(id -> !found.containsKey(id))
@@ -57,10 +55,9 @@ public class WorkReadAccess {
                 continue;
             }
             var seen = new HashSet<Long>();
-            while (item != null && !scanScopes.contains(item.kind()) && seen.add(item.itemId()))
+            while (item != null && !repositories.isRepository(item.kind()) && seen.add(item.itemId()))
                 item = found.get(item.parentId());
-            if (item != null && scanScopes.contains(item.kind()) && item.sourceId() != null)
-                byItem.put(id, item.sourceId());
+            if (item != null && repositories.isRepository(item.kind())) byItem.put(id, item.sourceId());
         }
         if (!byItem.isEmpty()) {
             var confirmed =
@@ -82,7 +79,7 @@ public class WorkReadAccess {
     public boolean permits(long workspaceId, long itemId, long accountId) {
         var item = items.findAlsoRemoved(workspaceId, itemId).orElse(null);
         if (item == null || !item.kind().isRepositoryWork()) return false;
-        while (!scanScopes.contains(item.kind())) {
+        while (!repositories.isRepository(item.kind())) {
             var parent = item.parentId();
             item = parent == null
                     ? null
@@ -90,9 +87,8 @@ public class WorkReadAccess {
             if (item == null) return false;
         }
         var repository = item.sourceId();
-        return repository != null
-                && !repositories
-                        .confirmedForAll(workspaceId, Set.of(repository), () -> List.of(accountId))
-                        .isEmpty();
+        return !repositories
+                .confirmedForAll(workspaceId, Set.of(repository), () -> List.of(accountId))
+                .isEmpty();
     }
 }

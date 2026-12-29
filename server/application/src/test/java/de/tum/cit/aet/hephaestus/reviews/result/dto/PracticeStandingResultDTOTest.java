@@ -14,8 +14,7 @@ import tools.jackson.databind.json.JsonMapper;
 class PracticeStandingResultDTOTest extends BaseUnitTest {
     @Test
     void wireUsesCanonicalItemIdentityAndOrigin() {
-        var item = new ItemRefDTO(
-                "9223372036854775807", "scm.file", "1", null, "src/Main.java", null, null, null, "src/Main.java", null);
+        var item = new ItemRefDTO("9223372036854775807", "scm.pull_request", "1", null, "#42", null, null, null, null);
         var dto = new PracticeStandingResultDTO(
                 UUID.randomUUID(),
                 "Recorded result",

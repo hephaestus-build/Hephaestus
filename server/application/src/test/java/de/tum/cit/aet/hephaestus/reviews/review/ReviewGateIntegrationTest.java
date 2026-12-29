@@ -136,7 +136,6 @@ class ReviewGateIntegrationTest extends BaseIntegrationTest {
                                 scenario.item().getId(),
                                 scenario.item().getKind(),
                                 scenario.item().getSourceId(),
-                                null,
                                 null),
                         Map.of())
                 .integration(new WorkspaceConnectionRef(IntegrationKind.GITHUB, 1, "Test", 1L))

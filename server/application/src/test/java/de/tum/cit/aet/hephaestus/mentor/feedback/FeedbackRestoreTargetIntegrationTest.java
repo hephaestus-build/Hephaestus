@@ -113,14 +113,13 @@ class FeedbackRestoreTargetIntegrationTest extends AbstractFeedbackIntegrationTe
         work.setCreatedAt(AT);
         var storedWork = issues.saveAndFlush(work);
         var holder = itemIndex.upsert(
-                new ItemRegistration(workspace.getId(), ScmItemEvents.REPOSITORY, stored.getId(), null, null));
+                new ItemRegistration(workspace.getId(), ScmItemEvents.REPOSITORY, stored.getId(), null));
         return itemIndex
                 .upsert(new ItemRegistration(
                         workspace.getId(),
                         pullRequest ? ScmItemEvents.PULL_REQUEST : ScmItemEvents.ISSUE,
                         storedWork.getId(),
-                        holder.itemId(),
-                        null))
+                        holder.itemId()))
                 .itemId();
     }
 }

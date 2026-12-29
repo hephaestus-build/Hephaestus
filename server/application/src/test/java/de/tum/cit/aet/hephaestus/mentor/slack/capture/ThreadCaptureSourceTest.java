@@ -337,7 +337,7 @@ class ThreadCaptureSourceTest extends BaseUnitTest {
     }
 
     private static ItemSnapshot snapshot(ItemVersion version) {
-        var item = new ItemRef(7L, 41L, ThreadEvents.THREAD, 19L, null, null);
+        var item = new ItemRef(7L, 41L, ThreadEvents.THREAD, 19L, null);
         return ItemFixtures.snapshot(item, Map.of())
                 .version(version)
                 .integration(new WorkspaceConnectionRef(IntegrationKind.SLACK, 7L, "T1", 21L))

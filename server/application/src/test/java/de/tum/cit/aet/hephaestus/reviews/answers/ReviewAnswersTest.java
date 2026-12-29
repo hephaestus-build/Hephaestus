@@ -12,7 +12,6 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReadSource;
@@ -165,7 +164,7 @@ class ReviewAnswersTest extends BaseUnitTest {
 
     @Test
     void refusesToQuoteTheMarkerThatReplacedAWritersWords() throws IOException {
-        var item = new ItemRef(1, 2, new ItemKind("chat.thread"), 9L, null, null);
+        var item = new ItemRef(1, 2, new ItemKind("chat.thread"), 9L, null);
         var assignment = assignment(item, new ItemVersion("thread:1", null), 7L, THREAD);
         register(THREAD, "thread.txt", "thread.txt", "Visible words.\n" + LeftOutWords.MARKER);
         var captured = captured(item.kind(), List.of(LeftOutWords.LIMITATION)).new Capture(files, assignment);
@@ -179,7 +178,7 @@ class ReviewAnswersTest extends BaseUnitTest {
 
     @Test
     void aPersonFromAnotherWorkspaceIsNotAFrozenHolder() throws IOException {
-        var item = new ItemRef(1, 2, new ItemKind("chat.thread"), 9L, null, null);
+        var item = new ItemRef(1, 2, new ItemKind("chat.thread"), 9L, null);
         var assignment = assignment(item, new ItemVersion("thread:1", null), 7L, THREAD);
         register(THREAD, "thread.txt", "thread.txt", "Read this");
         var captured = captured(item.kind(), List.of()).new Capture(files, assignment);
@@ -271,7 +270,7 @@ class ReviewAnswersTest extends BaseUnitTest {
 
     @Test
     void addedLineUsesTheCapturedMergeBaseWhenTheTargetIsAhead() throws IOException {
-        var item = new ItemRef(1, 2, new ItemKind("scm.pull_request"), 9L, null, null);
+        var item = new ItemRef(1, 2, new ItemKind("scm.pull_request"), 9L, null);
         var assignment = assignment(item, ScmVersion.pullRequest(BASE, HEAD, "Improve logs", ""), null, DIFF);
         String diff = """
                 diff --git a/log.txt b/log.txt
@@ -299,7 +298,7 @@ class ReviewAnswersTest extends BaseUnitTest {
 
     private static ReviewAssignmentSnapshot document(SourceKind source) {
         return assignment(
-                new ItemRef(1, 2, new ItemKind("docs.document"), 9L, null, null),
+                new ItemRef(1, 2, new ItemKind("docs.document"), 9L, null),
                 new ItemVersion("docs:1", null),
                 null,
                 source);
@@ -312,14 +311,12 @@ class ReviewAnswersTest extends BaseUnitTest {
 
     private static ReviewAssignmentSnapshot assignment(
             ItemRef item, ItemVersion version, @Nullable Long person, SourceKind source, ReadNeed need) {
-        var level = item.path() == null ? PracticeLevel.ITEM : PracticeLevel.MEMBER;
         var definition = mock(PracticeDefinition.class);
         lenient()
-                .when(definition.reads(level))
+                .when(definition.reads())
                 .thenReturn(new PracticeReads("3.2.0", List.of(new PracticeReadSource(source, need))));
         var practice = mock(PinnedPractice.class);
         lenient().when(practice.definition()).thenReturn(definition);
-        lenient().when(practice.level()).thenReturn(level);
         lenient().when(practice.practiceVersionId()).thenReturn(32L);
         return new ReviewAssignmentSnapshot(
                 new ReviewAssignmentId(UUID.randomUUID(), 31, 2),

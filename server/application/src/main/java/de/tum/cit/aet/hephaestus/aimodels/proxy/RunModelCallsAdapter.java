@@ -44,7 +44,7 @@ import tools.jackson.databind.node.ObjectNode;
 class RunModelCallsAdapter implements RunModelCalls {
     private static final int MAX_RESPONSE_BYTES = 1024 * 1024;
 
-    /** The call guard refused the call: the review is gone, is a scan, or belongs to another workspace. */
+    /** The call guard refused the call: the review is gone or belongs to another workspace. */
     static final String REVIEW_UNAVAILABLE = "REVIEW_UNAVAILABLE";
 
     /** The attempt has made the most model calls that its lease epoch may take. */

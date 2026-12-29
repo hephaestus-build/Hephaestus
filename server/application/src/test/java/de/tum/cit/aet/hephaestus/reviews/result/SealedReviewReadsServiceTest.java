@@ -83,7 +83,7 @@ class SealedReviewReadsServiceTest extends BaseUnitTest {
         lenient().when(result.isAdmissibleProof()).thenReturn(true);
         lenient().when(results.findOfBoardReview(WORKSPACE, ITEM, review)).thenReturn(List.of(result));
         lenient().when(removals.held(eq(Removals.Held.RESULT), any())).thenReturn(Set.of());
-        var item = new ItemRef(WORKSPACE, ITEM, new ItemKind(ItemKind.CAPTURED_BOARD), BOARD, null, null);
+        var item = new ItemRef(WORKSPACE, ITEM, new ItemKind(ItemKind.CAPTURED_BOARD), BOARD, null);
         lenient()
                 .when(items.findSource(WORKSPACE, ItemKind.CAPTURED_BOARD, BOARD))
                 .thenReturn(Optional.of(item));
@@ -118,7 +118,6 @@ class SealedReviewReadsServiceTest extends BaseUnitTest {
                                 title,
                                 PRACTICE_VERSION,
                                 PRACTICE_VERSION,
-                                null,
                                 null,
                                 null,
                                 null)));

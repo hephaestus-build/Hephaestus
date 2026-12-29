@@ -27,7 +27,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 class ReviewFreshnessServiceTest extends BaseUnitTest {
     private static final long WORKSPACE = 17;
-    private static final ItemRef ITEM = new ItemRef(WORKSPACE, 3, new ItemKind("scm.pull_request"), 5L, null, null);
+    private static final ItemRef ITEM = new ItemRef(WORKSPACE, 3, new ItemKind("scm.pull_request"), 5L, null);
     private static final ReviewAssignmentId PRACTICE = new ReviewAssignmentId(UUID.randomUUID(), 9, 3);
 
     @Mock

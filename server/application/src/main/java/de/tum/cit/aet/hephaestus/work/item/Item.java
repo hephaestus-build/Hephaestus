@@ -20,10 +20,14 @@ import org.jspecify.annotations.Nullable;
 @Entity
 @Table(
         name = "item",
-        uniqueConstraints =
-                @UniqueConstraint(
-                        name = "uk_item_workspace",
-                        columnNames = {"id", "workspace_id"}))
+        uniqueConstraints = {
+            @UniqueConstraint(
+                    name = "uk_item_source",
+                    columnNames = {"workspace_id", "kind", "source_id"}),
+            @UniqueConstraint(
+                    name = "uk_item_workspace",
+                    columnNames = {"id", "workspace_id"})
+        })
 @Getter
 @Setter
 @NoArgsConstructor
@@ -46,8 +50,7 @@ public class Item {
     @Column(name = "parent_id")
     private Long parentId;
 
-    @Nullable
-    @Column(name = "source_id")
+    @Column(name = "source_id", nullable = false)
     private Long sourceId;
 
     /**
@@ -61,10 +64,6 @@ public class Item {
     @Nullable
     @Column(name = "source_native_id")
     private Long sourceNativeId;
-
-    @Nullable
-    @Column(name = "path", columnDefinition = "text")
-    private String path;
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;

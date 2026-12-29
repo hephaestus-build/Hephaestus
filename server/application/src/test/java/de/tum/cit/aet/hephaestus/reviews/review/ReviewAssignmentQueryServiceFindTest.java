@@ -6,7 +6,6 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVersionFacts;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
@@ -26,13 +25,11 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
-/** The version that one pair of a review pins: a file within the scanned commit, or the item at its own version. */
 class ReviewAssignmentQueryServiceFindTest extends BaseUnitTest {
     private static final long WORKSPACE = 1;
     private static final long PRACTICE = 31;
@@ -57,33 +54,17 @@ class ReviewAssignmentQueryServiceFindTest extends BaseUnitTest {
             mock(AccountMembershipQuery.class),
             mock(ResultSourceAuthorization.class));
 
-    @ParameterizedTest(name = "{0} review, {1} pair, readable: {7}")
-    @CsvSource({
-        // A file of a scan is versioned within the scanned commit.
-        "SCAN, MEMBER, scm.file, file-version, , file-version, scanned-commit, true",
-        // The repository's own pair of a scan is the repository at the commit, on no other version.
-        "SCAN, ITEM, scm.repository, scanned-commit, , scanned-commit, , true",
-        // An item review's pair keeps the review's base.
-        "ITEM, ITEM, scm.pull_request, head-version, base-version, head-version, base-version, true",
-        "ITEM, ITEM, scm.pull_request, head-version, base-version, , , false",
-    })
-    void shouldPinThePairWithinTheScannedCommitOnlyWhenItIsAFileOfTheScan(
-            ReviewKind kind,
-            PracticeLevel level,
-            String itemKind,
-            String pairVersion,
-            @Nullable String reviewBase,
-            @Nullable String expectedValue,
-            @Nullable String expectedBase,
-            boolean readable) {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldKeepTheBaseVersionWhenThePracticeIsReadable(boolean readable) {
         when(reviews.findByIdAndWorkspaceId(REVIEW, WORKSPACE))
                 .thenReturn(Optional.of(Review.builder()
                         .id(REVIEW)
                         .workspaceId(WORKSPACE)
                         .itemId(ITEM)
-                        .kind(kind)
-                        .itemVersion(kind == ReviewKind.SCAN ? "scanned-commit" : "head-version")
-                        .baseVersion(reviewBase)
+                        .kind(ReviewKind.ITEM)
+                        .itemVersion("head-version")
+                        .baseVersion("base-version")
                         .build()));
         when(assignments.findByWorkspaceIdAndReviewIdAndPracticeIdIn(WORKSPACE, REVIEW, List.of(PRACTICE)))
                 .thenReturn(List.of(ReviewPractice.builder()
@@ -91,18 +72,15 @@ class ReviewAssignmentQueryServiceFindTest extends BaseUnitTest {
                         .workspaceId(WORKSPACE)
                         .practiceId(PRACTICE)
                         .practiceVersionId(VERSION)
-                        .level(level)
                         .method(new ReviewMethod(1, "b".repeat(64), List.of()))
                         .build()));
-        var detail = json.createObjectNode();
         when(items.findByWorkspaceIdAndReviewIdAndItemIdAndPracticeIdIn(WORKSPACE, REVIEW, ITEM, List.of(PRACTICE)))
                 .thenReturn(List.of(ReviewItem.builder()
                         .workspaceId(WORKSPACE)
                         .reviewId(REVIEW)
                         .practiceId(PRACTICE)
                         .itemId(ITEM)
-                        .itemVersion(pairVersion)
-                        .detail(detail)
+                        .itemVersion("head-version")
                         .build()));
         var definition = (ObjectNode) json.valueToTree(
                 RuntimeReviewTestData.assignment(null, null).practice().definition());
@@ -112,17 +90,16 @@ class ReviewAssignmentQueryServiceFindTest extends BaseUnitTest {
                 WORKSPACE, VERSION, PRACTICE, "merge-rule", 1, null, "v6:" + "c".repeat(64), VERSION, definition);
         when(practices.versions(WORKSPACE, Set.of(VERSION))).thenReturn(Map.of(VERSION, version));
         when(itemQuery.find(WORKSPACE, ITEM))
-                .thenReturn(Optional.of(new ItemRef(WORKSPACE, ITEM, new ItemKind(itemKind), 70L, null, null)));
+                .thenReturn(Optional.of(new ItemRef(WORKSPACE, ITEM, new ItemKind("scm.pull_request"), 70L, null)));
 
         var found = service.find(WORKSPACE, new ReviewAssignmentId(REVIEW, PRACTICE, ITEM));
 
-        if (expectedValue == null) {
+        if (!readable) {
             assertThat(found).isEmpty();
             return;
         }
-        assertThat(found).hasValueSatisfying(assignment -> {
-            assertThat(assignment.version()).isEqualTo(new ItemVersion(expectedValue, expectedBase));
-            assertThat(assignment.practice().level()).isEqualTo(level);
-        });
+        assertThat(found)
+                .hasValueSatisfying(assignment ->
+                        assertThat(assignment.version()).isEqualTo(new ItemVersion("head-version", "base-version")));
     }
 }

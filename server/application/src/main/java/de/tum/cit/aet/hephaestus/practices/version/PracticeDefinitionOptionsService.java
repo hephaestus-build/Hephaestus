@@ -29,7 +29,10 @@ public class PracticeDefinitionOptionsService {
 
     public PracticeDefinitionOptionsDTO options(@Nullable Long workspaceId) {
         return new PracticeDefinitionOptionsDTO(
-                items.all().stream().map(item -> options(item, workspaceId)).toList(),
+                items.all().stream()
+                        .filter(ItemDescriptor::reviewable)
+                        .map(item -> options(item, workspaceId))
+                        .toList(),
                 sources.current().version().value());
     }
 
@@ -70,11 +73,6 @@ public class PracticeDefinitionOptionsService {
                                 dimension.values().stream()
                                         .map(value -> new StateDimensionDTO.Value(value.value(), value.displayName()))
                                         .toList()))
-                        .toList(),
-                !capabilities.scanItemKinds().isEmpty(),
-                capabilities.scanItemKinds().stream()
-                        .map(kind -> kind.value())
-                        .sorted()
                         .toList(),
                 capabilities.appliesWhenSupportedAspects().stream()
                         .sorted()

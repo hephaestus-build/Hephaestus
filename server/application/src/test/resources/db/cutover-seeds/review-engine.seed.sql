@@ -19,7 +19,7 @@ BEGIN
         "reviewedBy":{"by":"HEPHAESTUS","limits":[],"humanReason":null},
         "guidance":{"guide":null,"visual":null,"goingWell":null,"whyItMatters":null,"whatGoodLooksLike":null},
         "script":null, "scan":null, "lineNotes":false, "appliesWhen":null
-    }');
+    }'::jsonb - CASE WHEN to_regclass('public.uk_review_scan_active_workspace') IS NULL THEN 'scan' ELSE '' END);
     -- Let the insert trigger set the version's meaning key. Only then bypass immutability and result admission.
     SET LOCAL session_replication_role = replica;
     IF to_regclass('public.workflow_version') IS NOT NULL AND NOT converted THEN

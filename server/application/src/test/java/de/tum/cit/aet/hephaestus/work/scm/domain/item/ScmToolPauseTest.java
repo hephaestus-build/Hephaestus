@@ -26,6 +26,6 @@ class ScmToolPauseTest extends BaseUnitTest {
     }
 
     private static ItemRef item(String kind) {
-        return new ItemRef(1, 2, new ItemKind(kind), 3L, null, null);
+        return new ItemRef(1, 2, new ItemKind(kind), 3L, null);
     }
 }

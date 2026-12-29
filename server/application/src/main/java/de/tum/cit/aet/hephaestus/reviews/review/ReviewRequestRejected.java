@@ -16,14 +16,11 @@ public final class ReviewRequestRejected extends ErrorResponseException {
     @NamedInterface(name = "review", propagate = false)
     public enum Reason {
         REQUEST_CONFLICT,
-        REF_UNSUPPORTED,
         VERSION_CHANGED,
         WORKSPACE_INACTIVE,
-        SCAN_ACTIVE,
         BUDGET_UNAVAILABLE,
         ITEM_INELIGIBLE,
         MODEL_UNAVAILABLE,
-        SOURCE_UNAVAILABLE,
         /** A practice came to read another source while the review was requested; the same request can pass now. */
         PRACTICES_CHANGED,
         /**
@@ -44,8 +41,6 @@ public final class ReviewRequestRejected extends ErrorResponseException {
         public boolean transientReason() {
             return this == BUDGET_UNAVAILABLE
                     || this == MODEL_UNAVAILABLE
-                    || this == SOURCE_UNAVAILABLE
-                    || this == SCAN_ACTIVE
                     || this == PRACTICES_CHANGED
                     || this == ERASURE_RUNNING
                     || this == REQUESTER_QUOTA_EXHAUSTED;
@@ -158,15 +153,11 @@ public final class ReviewRequestRejected extends ErrorResponseException {
 
     private static HttpStatus status(Reason reason) {
         return switch (reason) {
-            case REQUEST_CONFLICT,
-                    VERSION_CHANGED,
-                    WORKSPACE_INACTIVE,
-                    SCAN_ACTIVE,
-                    PRACTICES_CHANGED,
-                    ERASURE_RUNNING -> HttpStatus.CONFLICT;
+            case REQUEST_CONFLICT, VERSION_CHANGED, WORKSPACE_INACTIVE, PRACTICES_CHANGED, ERASURE_RUNNING ->
+                HttpStatus.CONFLICT;
             case BUDGET_UNAVAILABLE, TRIAL_ACTIVE, REQUESTER_QUOTA_EXHAUSTED -> HttpStatus.TOO_MANY_REQUESTS;
-            case ITEM_INELIGIBLE, REF_UNSUPPORTED, MEMBER_AI_DECLINED -> HttpStatus.UNPROCESSABLE_CONTENT;
-            case MODEL_UNAVAILABLE, SOURCE_UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
+            case ITEM_INELIGIBLE, MEMBER_AI_DECLINED -> HttpStatus.UNPROCESSABLE_CONTENT;
+            case MODEL_UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
         };
     }
 

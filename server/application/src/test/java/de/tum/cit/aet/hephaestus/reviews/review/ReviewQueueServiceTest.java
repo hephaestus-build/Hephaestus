@@ -85,7 +85,6 @@ class ReviewQueueServiceTest extends BaseUnitTest {
                 "A change",
                 "https://example.test/project/pull/5",
                 "example/project",
-                null,
                 null);
     }
 }

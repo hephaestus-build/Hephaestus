@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCaptureDecision;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewFence;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewPracticeStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
@@ -146,14 +145,8 @@ public class ReviewAssignmentStoreService
                 throw new IllegalArgumentException("The invocation owns no membership for this practice.");
             if (members.stream().anyMatch(m -> m.getState() != ReviewItemState.LISTED))
                 throw new IllegalStateException("Capture cannot rewrite terminal membership.");
-            if (review.getKind().checksOneItem()) {
-                assignment.setCaptureDecision(decision.facts());
-                assignment.decideCapture(decision.status(), decision.reason());
-            } else if (assignment.getStatus() == ReviewPracticeStatus.QUEUED
-                    || assignment.getStatus() == ReviewPracticeStatus.READY) {
-                // A scan records capture per file; its practice runs from the first file a server captures.
-                assignment.start();
-            }
+            assignment.setCaptureDecision(decision.facts());
+            assignment.decideCapture(decision.status(), decision.reason());
             boolean refused = decision.status() == ReviewPracticeStatus.WITHHELD
                     || decision.status() == ReviewPracticeStatus.FAILED;
             if (refused && (decision.reason() == null || decision.reason().isBlank()))
@@ -167,7 +160,6 @@ public class ReviewAssignmentStoreService
                 custodies.record(locked, detail, copied);
                 // The pair is the requested scope. Capture and admission can each narrow it independently.
                 detail.put("captureStatus", decision.status().name());
-                if (review.getKind() == ReviewKind.SCAN) detail.set("captureDecision", decision.facts());
                 if (!refused) locked.setEvidenceCopyId(copyId);
                 locked.setDetail(detail);
                 if (refused) {

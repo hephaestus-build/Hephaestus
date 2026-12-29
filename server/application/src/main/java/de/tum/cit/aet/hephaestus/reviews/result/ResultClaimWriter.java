@@ -65,7 +65,6 @@ public class ResultClaimWriter {
                 .practiceVersionId(c.practiceVersionId())
                 .itemId(c.itemId())
                 .itemKind(item.kind().value())
-                .itemPath(item.path())
                 .itemVersion(c.itemVersion())
                 .developerId(c.developerId())
                 .outcome(c.outcome())
@@ -102,7 +101,7 @@ public class ResultClaimWriter {
         var outcome = result.getOutcome();
         TransactionCallbacks.afterCommit(() -> trust.recorded(outcome));
         var ids = c.problems().stream().map(child -> UUID.randomUUID()).toList();
-        var identities = identities(item, review, result.getId(), c, ids);
+        var identities = identities(result.getId(), c, ids);
         var written = new ArrayList<Problem>();
         for (int index = 0; index < ids.size(); index++) {
             var child = c.problems().get(index);
@@ -145,23 +144,14 @@ public class ResultClaimWriter {
                 .compareTo(new ReviewOrder(previous.getOrderedAt(), current.getRecordedAt(), previous.getId()));
     }
 
-    /**
-     * Each problem's identity by its id, as a later comparison matches it: a file's against its own file, a problem of
-     * the reviewed item itself by its first citation. A problem that has none is absent. The database confines an item-level
-     * pair to the reviewed item. ReviewScanStoreService and ResultAdmissionWriter check that a scan member is a file
-     * of the reviewed repository.
-     */
-    private Map<UUID, String> identities(
-            ItemRef item, Review review, UUID resultId, ResultCandidate c, List<UUID> ids) {
+    private Map<UUID, String> identities(UUID resultId, ResultCandidate c, List<UUID> ids) {
         var snapshots = new ArrayList<AdmittedProblemSnapshot>();
         for (int index = 0; index < ids.size(); index++)
             snapshots.add(
                     new AdmittedProblemSnapshot(ids.get(index), c.problems().get(index)));
         snapshots.sort(Comparator.comparingInt(problem -> problem.candidate().position()));
         var result = new AdmittedResultSnapshot(resultId, c, snapshots);
-        var byIdentity = c.itemId() != review.getItemId()
-                ? comparison.identities(result, Objects.requireNonNullElse(item.path(), ""))
-                : comparison.itemIdentities(result);
+        var byIdentity = comparison.itemIdentities(result);
         var identities = new HashMap<UUID, String>();
         byIdentity.forEach((identity, problem) -> identities.put(problem.id(), identity));
         return identities;

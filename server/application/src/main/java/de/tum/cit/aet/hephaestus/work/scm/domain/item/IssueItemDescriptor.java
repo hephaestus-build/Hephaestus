@@ -55,11 +55,6 @@ public class IssueItemDescriptor implements ItemDescriptor {
     }
 
     @Override
-    public Set<ItemKind> memberKinds() {
-        return Set.of();
-    }
-
-    @Override
     public ItemEvidence evidence() {
         return new ItemEvidence(
                 "contracts/items/scm/issue.schema.json",
@@ -80,7 +75,6 @@ public class IssueItemDescriptor implements ItemDescriptor {
                         "State",
                         List.of(new ReviewStateValue("OPEN", "Open"), new ReviewStateValue("CLOSED", "Closed")),
                         Set.of("OPEN", "CLOSED"))),
-                Set.of(),
                 Set.of(),
                 Set.of());
     }

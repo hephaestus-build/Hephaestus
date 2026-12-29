@@ -60,12 +60,11 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
     @Query(value = """
         SELECT i.kind, provider.type AS tool
         FROM item i
-          LEFT JOIN item holder ON holder.id=i.parent_id AND holder.workspace_id=i.workspace_id
           LEFT JOIN pull_request_review pr ON i.kind='scm.pull_request_review' AND pr.id=i.source_id
           LEFT JOIN issue work ON work.id=CASE WHEN i.kind='scm.pull_request_review' THEN pr.pull_request_id
             WHEN i.kind IN ('scm.issue','scm.pull_request') THEN i.source_id END
           LEFT JOIN repository repo ON repo.id=CASE i.kind WHEN 'scm.repository' THEN i.source_id
-            WHEN 'scm.file' THEN holder.source_id ELSE work.repository_id END
+            ELSE work.repository_id END
           LEFT JOIN identity_provider_view provider ON provider.id=repo.provider_id
         WHERE i.workspace_id=:workspaceId AND i.id=:itemId
         """, nativeQuery = true)
@@ -104,15 +103,14 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
         WITH selected AS (SELECT * FROM item WHERE workspace_id=:workspaceId AND id IN (:ids))
         SELECT idx.id,
           CASE idx.kind WHEN :#{#kinds.repository()} THEN repository.name_with_owner
-            WHEN :#{#kinds.file()} THEN idx.path WHEN :#{#kinds.review()} THEN 'Review of '||work.title
+            WHEN :#{#kinds.review()} THEN 'Review of '||work.title
             ELSE work.title END AS title,
-          CASE idx.kind WHEN :#{#kinds.repository()} THEN 'repository' WHEN :#{#kinds.file()} THEN 'file'
+          CASE idx.kind WHEN :#{#kinds.repository()} THEN 'repository'
             WHEN :#{#kinds.review()} THEN 'review' WHEN :#{#kinds.issue()} THEN 'issue'
             ELSE CASE provider.type WHEN 'GITLAB' THEN 'merge request' ELSE 'pull request' END END AS noun,
           work.number, repository.name_with_owner AS container, provider.type AS provider_type,
           CASE WHEN idx.removed_at IS NOT NULL OR work.deleted_at IS NOT NULL THEN NULL
             WHEN idx.kind=:#{#kinds.repository()} THEN repository.html_url
-            WHEN idx.kind=:#{#kinds.file()} THEN NULL
             WHEN idx.kind=:#{#kinds.review()} THEN review.html_url
             ELSE work.html_url END AS url
         FROM selected idx
@@ -121,18 +119,18 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
         LEFT JOIN issue work ON work.id=CASE WHEN idx.kind=:#{#kinds.review()} THEN review.pull_request_id
           WHEN idx.kind IN (:#{#kinds.issue()},:#{#kinds.pullRequest()}) THEN idx.source_id END
         JOIN repository ON repository.id=CASE idx.kind WHEN :#{#kinds.repository()} THEN idx.source_id
-          WHEN :#{#kinds.file()} THEN holder.source_id ELSE work.repository_id END
+          ELSE work.repository_id END
         JOIN identity_provider_view provider ON provider.id=repository.provider_id
         WHERE provider.type IN ('GITHUB','GITLAB') AND (
           (idx.kind=:#{#kinds.issue()} AND work.issue_type='ISSUE')
           OR (idx.kind=:#{#kinds.pullRequest()} AND work.issue_type='PULL_REQUEST')
           OR (idx.kind=:#{#kinds.review()} AND holder.kind=:#{#kinds.pullRequest()} AND holder.source_id=review.pull_request_id)
-          OR idx.kind=:#{#kinds.repository()} OR (idx.kind=:#{#kinds.file()} AND holder.kind=:#{#kinds.repository()}))
+          OR idx.kind=:#{#kinds.repository()})
         """, nativeQuery = true)
     List<LabelRow> labels(
             @Param("workspaceId") long workspaceId, @Param("ids") List<Long> ids, @Param("kinds") KindNames kinds);
 
-    record KindNames(String repository, String file, String review, String pullRequest, String issue) {}
+    record KindNames(String repository, String review, String pullRequest, String issue) {}
 
     @Query(value = """
                 SELECT i.id, work.id AS pull_id, work.issue_type, work.merged_at, work.repository_id,

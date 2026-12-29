@@ -32,7 +32,7 @@ abstract class ItemReadContractTest extends ConnectedManifestContractTest {
     void shouldRecheckEachBoundaryForBothAudiences(Denial denial) {
         var connection = activeConnection(11L);
         var read = readableItem(connection);
-        var item = new ItemRef(WORKSPACE, 17L, read.kind(), SOURCE, null, null);
+        var item = new ItemRef(WORKSPACE, 17L, read.kind(), SOURCE, null);
         var purpose = SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW;
         assertThat(read.access().kinds())
                 .isEqualTo(manifest().reviewContribution().observes());
@@ -47,7 +47,7 @@ abstract class ItemReadContractTest extends ConnectedManifestContractTest {
         }
         read.restrict().accept(denial);
         long workspace = denial == Denial.OTHER_WORKSPACE ? WORKSPACE + 1 : WORKSPACE;
-        var denied = new ItemRef(workspace, 17L, read.kind(), SOURCE, null, null);
+        var denied = new ItemRef(workspace, 17L, read.kind(), SOURCE, null);
         for (var audience : SourceReadAudience.values()) {
             assertThat(read.access().permits(denied, purpose, audience))
                     .as("%s for %s", denial, audience)

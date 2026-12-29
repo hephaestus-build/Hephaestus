@@ -8,7 +8,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.registry.ScanScopes;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
@@ -29,15 +28,14 @@ class WorkReadAccessTest extends BaseUnitTest {
     private static final long PULL_REQUEST = 51;
 
     private final ProductItemQuery items = mock(ProductItemQuery.class);
-    private final ScanScopes scopes = mock(ScanScopes.class);
     private final RepositoryReadAccess repositories = mock(RepositoryReadAccess.class);
-    private final WorkReadAccess access = new WorkReadAccess(items, scopes, repositories);
+    private final WorkReadAccess access = new WorkReadAccess(items, repositories);
 
     @BeforeEach
     void setUp() {
         when(items.findAlsoRemoved(eq(WORKSPACE), anyLong())).thenReturn(Optional.empty());
-        when(scopes.contains(new ItemKind("scm.repository"))).thenReturn(true);
         item(REPOSITORY_ITEM, "scm.repository", REPOSITORY, null);
+        when(repositories.isRepository(new ItemKind("scm.repository"))).thenReturn(true);
         when(repositories.confirmedForAll(eq(WORKSPACE), any(), any())).thenReturn(Set.of());
     }
 
@@ -74,6 +72,6 @@ class WorkReadAccessTest extends BaseUnitTest {
 
     private void item(long id, String kind, long source, @Nullable Long parent) {
         when(items.findAlsoRemoved(WORKSPACE, id))
-                .thenReturn(Optional.of(new ItemRef(WORKSPACE, id, new ItemKind(kind), source, parent, null)));
+                .thenReturn(Optional.of(new ItemRef(WORKSPACE, id, new ItemKind(kind), source, parent)));
     }
 }

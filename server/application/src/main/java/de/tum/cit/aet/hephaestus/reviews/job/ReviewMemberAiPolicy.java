@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.JobPreparationException;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewRequesters;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.SharedWorkAiCheck;
 import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
@@ -41,10 +40,7 @@ import tools.jackson.databind.JsonNode;
 @RequiredArgsConstructor
 // The claim reads this policy inside its own transaction and fails a job whose frozen inputs are unavailable. Marking
 // that transaction rollback-only for the exception would undo the failure, so the job would be claimed again forever.
-// A scan closes in the transaction that read its next file's binding: an unattributed source must not undo it either.
-@Transactional(
-        readOnly = true,
-        noRollbackFor = {JobPreparationException.class, ReviewMemberAiPolicy.SourceAttributionUnknown.class})
+@Transactional(readOnly = true, noRollbackFor = JobPreparationException.class)
 @NamedInterface(name = "jobs", propagate = false)
 public class ReviewMemberAiPolicy {
     private final RunModelRoutes routing;
@@ -66,23 +62,6 @@ public class ReviewMemberAiPolicy {
         if (!permitsReview(job, assigned) || !permitsSharedWork(job.getWorkspaceId(), job.getReviewId()))
             return Optional.empty();
         return scope(job, assigned).route(routing, job.getWorkspaceId());
-    }
-
-    /**
-     * As {@link #route(ReviewJob)}, for the assignments that a scan selects next. It throws
-     * {@link SourceAttributionUnknown} when no owner attributes the kind of a selected source, so that the scan records
-     * that cause and not an unavailable model.
-     */
-    public Optional<ModelRoute> route(long workspaceId, UUID reviewId, List<ReviewAssignmentId> selected) {
-        if (!permitsSharedWork(workspaceId, reviewId)) return Optional.empty();
-        var pinned = assignments.load(
-                workspaceId, reviewId, new ReviewJobInput(selected.getFirst().itemId(), selected));
-        var cause = suppressionCause(workspaceId, pinned);
-        if (cause == ReviewJobCancellationReason.PERSON_ATTRIBUTION_UNKNOWN) throw new SourceAttributionUnknown();
-        if (cause != null) return Optional.empty();
-        // A scan is never a board review, so it has no requester whose choice decides.
-        var people = people(pinned);
-        return permitsAi(people) ? ReviewModelScope.of(null, people).route(routing, workspaceId) : Optional.empty();
     }
 
     /**
@@ -120,16 +99,6 @@ public class ReviewMemberAiPolicy {
 
         public BoardSwitchUnreadable(Throwable cause) {
             super("The board review switch could not be read", cause);
-        }
-    }
-
-    /** No owner attributes the kind of a source that a scan selected: nothing was erased, and no model may read it. */
-    public static final class SourceAttributionUnknown extends RuntimeException {
-        @Serial
-        private static final long serialVersionUID = 1L;
-
-        public SourceAttributionUnknown() {
-            super("No owner attributes the kind of a selected source");
         }
     }
 

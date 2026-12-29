@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.practices.catalog.BundledPracticeCatalog;
 import de.tum.cit.aet.hephaestus.practices.catalog.BundledPracticeCatalogLoader;
+import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeState;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -63,13 +64,6 @@ class SourceContractPinsIntegrationTest extends AbstractWorkspaceIntegrationTest
                             sources, definition.reads(), document.kind().value()))
                     .as(entry.slug())
                     .isNull();
-            var scan = definition.scan();
-            if (scan != null) {
-                assertThat(UncapturableReads.of(
-                                sources, scan.reads(), scan.itemKind().value()))
-                        .as(entry.slug())
-                        .isNull();
-            }
         }
     }
 
@@ -94,10 +88,9 @@ class SourceContractPinsIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
-    /** The practice also scans files, so the digest covers the pins of both reads. */
     @Test
     void shouldKeepTheReviewDigestWhenACosmeticChangeIsSavedOnEachWritePath() {
-        var document = scanning();
+        var document = withSeveralSources();
         var bundledDigest = digest.of(document.definition());
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 workspace,
@@ -129,20 +122,22 @@ class SourceContractPinsIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     @Test
     void shouldPinTheCurrentContractWhenAnEditChangesTheSources() {
-        var document = scanning();
+        var document = withSeveralSources();
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 workspace, "sources", document.kind(), document.definition(), null, 0, null));
         var original = document.definition();
         var fewer = new PracticeReads(
                 original.reads().contract(),
-                original.reads().sources().stream().limit(1).toList());
+                original.reads().sources().stream()
+                        .filter(read -> read.need() != ReadNeed.OPTIONAL)
+                        .limit(1)
+                        .toList());
         assertThat(fewer).isNotEqualTo(original.reads());
 
         var edited = versions.definitionOf(versions.append(practice, withReads(original, fewer), null));
 
         assertThat(edited.reads())
                 .isEqualTo(new PracticeReads(ClasspathSourceCatalogRegistry.CURRENT_VERSION_VALUE, fewer.sources()));
-        assertThat(edited.scan()).isEqualTo(original.scan());
     }
 
     @Test
@@ -234,15 +229,14 @@ class SourceContractPinsIntegrationTest extends AbstractWorkspaceIntegrationTest
     private CatalogPracticeDocument first() {
         return bundled.catalog().practices().stream()
                 .map(BundledPracticeCatalog.BundledEntry::definition)
-                .filter(document -> document.definition().scan() == null)
                 .findFirst()
                 .orElseThrow();
     }
 
-    private CatalogPracticeDocument scanning() {
+    private CatalogPracticeDocument withSeveralSources() {
         return bundled.catalog().practices().stream()
                 .map(BundledPracticeCatalog.BundledEntry::definition)
-                .filter(document -> document.definition().scan() != null)
+                .filter(document -> document.definition().reads().sources().size() > 1)
                 .findFirst()
                 .orElseThrow();
     }
@@ -257,7 +251,6 @@ class SourceContractPinsIntegrationTest extends AbstractWorkspaceIntegrationTest
                 definition.reviewedBy(),
                 definition.criteria(),
                 definition.script(),
-                definition.scan(),
                 definition.lineNotes(),
                 definition.guidance());
     }
@@ -272,7 +265,6 @@ class SourceContractPinsIntegrationTest extends AbstractWorkspaceIntegrationTest
                 definition.reviewedBy(),
                 criteria,
                 definition.script(),
-                definition.scan(),
                 definition.lineNotes(),
                 definition.guidance());
     }

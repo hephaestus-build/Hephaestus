@@ -187,8 +187,8 @@ class ProxyCallLedger {
                 try {
                     var bill = bill(attempt, session);
                     var open = runCall(billed, attempt, runId, bound, bill);
-                    if (bill.limit() != null
-                            && !recorder.agentHasRoom(open, bill.limit())
+                    if (bill.modelCallLimit() != null
+                            && !recorder.agentHasRoom(open, bill.modelCallLimit())
                             && !bound.equals(Bound.NOT_SENT)) throw new BudgetHeld(ProxyRefusal.AGENT_LIMIT, null);
                     return write(routing, bound, open);
                 } catch (StepRefused refused) {

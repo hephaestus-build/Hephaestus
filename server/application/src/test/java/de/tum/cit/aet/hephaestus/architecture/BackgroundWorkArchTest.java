@@ -61,8 +61,6 @@ class BackgroundWorkArchTest extends HephaestusArchitectureTest {
             "renews and fences the permits that this process's model calls hold, and wakes the calls that wait for one",
             "de.tum.cit.aet.hephaestus.agentruns.gateway.AgentNextWaits.start",
             "wakes the sandbox next requests that wait on this process; each woken request claims its own run",
-            "de.tum.cit.aet.hephaestus.reviews.call.ScanCallLeases.<init>",
-            "renews the scan call leases that this process's calls hold",
             "de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTimeline$PartialAnswersConfiguration.conversationPartialAnswers",
             "keeps the partial answers of running turns, which conversation reads and live streams return");
 

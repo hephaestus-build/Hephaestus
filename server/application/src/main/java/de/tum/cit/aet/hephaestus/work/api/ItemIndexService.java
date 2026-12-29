@@ -68,20 +68,6 @@ public class ItemIndexService {
         return Map.copyOf(found);
     }
 
-    /**
-     * The path of each of the workspace's items among {@code itemIds}, keyed by id, in one read that takes any number of
-     * ids. An item without a path has the empty path, and an unknown id is absent.
-     */
-    @Transactional(readOnly = true)
-    public Map<Long, String> paths(long workspaceId, Collection<Long> itemIds) {
-        if (itemIds.isEmpty()) return Map.of();
-        var paths = new HashMap<Long, String>();
-        repository
-                .paths(workspaceId, itemIds.toArray(Long[]::new))
-                .forEach(row -> paths.put(row.getId(), row.getPath()));
-        return paths;
-    }
-
     /** {@link #find} of many items in one read, keyed by id; an unknown id is absent. */
     @Transactional(readOnly = true)
     public Map<Long, IndexedItem> findAllIndexed(long workspaceId, Collection<Long> itemIds) {
@@ -141,20 +127,11 @@ public class ItemIndexService {
                 registration.kind().value(),
                 registration.sourceId(),
                 parentId,
-                registration.path(),
                 clock.instant());
         Long sourceId = registration.sourceId();
-        Item item = sourceId != null
-                ? repository
-                        .findSource(
-                                registration.workspaceId(), registration.kind().value(), sourceId)
-                        .orElseThrow()
-                : repository
-                        .findByWorkspaceIdAndParentIdAndPath(
-                                registration.workspaceId(),
-                                Objects.requireNonNull(parentId),
-                                Objects.requireNonNull(registration.path()))
-                        .orElseThrow();
+        Item item = repository
+                .findSource(registration.workspaceId(), registration.kind().value(), sourceId)
+                .orElseThrow();
         if (!item.getKind().equals(registration.kind()) || !Objects.equals(item.getParentId(), parentId))
             throw new IllegalArgumentException("Item identity and parent are immutable");
         return ref(item);
@@ -202,12 +179,6 @@ public class ItemIndexService {
     }
 
     public static ItemRef ref(Item item) {
-        return new ItemRef(
-                item.getWorkspaceId(),
-                item.getId(),
-                item.getKind(),
-                item.getSourceId(),
-                item.getParentId(),
-                item.getPath());
+        return new ItemRef(item.getWorkspaceId(), item.getId(), item.getKind(), item.getSourceId(), item.getParentId());
     }
 }

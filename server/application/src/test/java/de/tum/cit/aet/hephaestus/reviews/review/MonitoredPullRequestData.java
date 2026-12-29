@@ -120,10 +120,10 @@ public class MonitoredPullRequestData {
         pull.setHeadRefName("topic");
         pull.setBaseRefName("main");
         pull = pulls.saveAndFlush(pull);
-        var parent = items.upsert(new ItemRegistration(
-                seed.workspace().getId(), ScmItemEvents.REPOSITORY, repository.getId(), null, null));
+        var parent = items.upsert(
+                new ItemRegistration(seed.workspace().getId(), ScmItemEvents.REPOSITORY, repository.getId(), null));
         var item = items.upsert(new ItemRegistration(
-                seed.workspace().getId(), ScmItemEvents.PULL_REQUEST, pull.getId(), parent.itemId(), null));
+                seed.workspace().getId(), ScmItemEvents.PULL_REQUEST, pull.getId(), parent.itemId()));
         return new ReviewIntegrationData.Scenario(
                 seed.workspace(),
                 seed.account(),

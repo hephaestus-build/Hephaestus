@@ -640,13 +640,13 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
     void shouldRemoveLiveWorkBelowARemovedItemWhenTheWorkspaceHasNoActivity() {
         long item = heldIn(workspace, PRIVATE_ID, 91L);
         long below = number(
-                "INSERT INTO item(workspace_id, kind, parent_id, path, created_at) VALUES (?, 'scm.file', ?,"
-                        + " 'README.md', now()) RETURNING id",
+                "INSERT INTO item(workspace_id, kind, parent_id, source_id, created_at) VALUES (?, 'scm.pull_request_review', ?,"
+                        + " 92, now()) RETURNING id",
                 workspace.getId(),
                 item);
         jdbc.update(
                 "INSERT INTO item_event(id, workspace_id, item_id, name, occurred_at, found_by, item_version,"
-                        + " evidence, evidence_expires_at) VALUES (?, ?, ?, 'scm.file.changed', now(), 'WEBHOOK',"
+                        + " evidence, evidence_expires_at) VALUES (?, ?, ?, 'scm.pull_request_review.submitted', now(), 'WEBHOOK',"
                         + " 'v1', '{\"body\":\"The words\"}'::jsonb, now() + interval '1 day')",
                 UUID.randomUUID(),
                 workspace.getId(),

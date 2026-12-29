@@ -254,7 +254,6 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     static Stream<Arguments> changesOfTheQuestion() {
-        var reads = "{\"contract\":\"3.3.0\",\"sources\":[{\"source\":\"scm.repository.tree\",\"need\":\"REQUIRED\"}]}";
         return Stream.of(
                 Arguments.of("{name}", "\"Describe the risk\""),
                 Arguments.of("{guidance,whyItMatters}", "\"Reviewers see the risk.\""),
@@ -264,10 +263,6 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
                 Arguments.of("{reviewedBy,limits}", "[{\"code\":\"no-runtime\",\"description\":\"Nothing is run.\"}]"),
                 Arguments.of("{criteria}", "\"Name the risk.\""),
                 Arguments.of("{script}", "\"export default {}\""),
-                Arguments.of(
-                        "{scan}",
-                        "{\"itemKind\":\"scm.file\",\"include\":[\"src/**\"],\"exclude\":[],\"context\":[],\"reads\":"
-                                + reads + "}"),
                 Arguments.of("{questions}", "[{\"key\":\"names-risk\",\"text\":\"Does it name the risk?\"}]"));
     }
 

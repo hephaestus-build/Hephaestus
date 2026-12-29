@@ -81,9 +81,6 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         var page = body("/practices/reviews?size=100");
         var hidden = row(page, ofBoard.getReviewId());
         assertHidden(hidden);
-        assertThat(hidden.get("coverage"))
-                .as("a hidden review keeps its coverage")
-                .isNotEmpty();
         assertShown(row(page, shown.getReviewId()));
 
         var byPractice = body(
@@ -279,7 +276,7 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         assertThat(review.get("startedBy").isNull()).isTrue();
         var item = review.get("item");
         assertThat(item.get("label").asString()).isEqualTo(ReviewContentStates.CAPTURED_LABEL);
-        for (var field : new String[] {"title", "url", "container", "path", "parentId"})
+        for (var field : new String[] {"title", "url", "container", "parentId"})
             assertThat(item.path(field).isMissingNode() || item.get(field).isNull())
                     .as(field)
                     .isTrue();

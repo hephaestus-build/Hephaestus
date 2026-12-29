@@ -11,9 +11,9 @@ import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPractices;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeFeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeLocks;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
-import de.tum.cit.aet.hephaestus.practices.contract.ReviewablePractices;
 import de.tum.cit.aet.hephaestus.practices.contract.VersionAt;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
@@ -91,7 +91,7 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
     ReviewPracticeQueries queries;
 
     @Autowired
-    ReviewablePractices reviewable;
+    PracticeVersions practiceVersions;
 
     @Autowired
     Practices contract;
@@ -210,61 +210,27 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     @Test
-    void shouldOmitForeignVersionsWhenReadingContents() {
+    void shouldOmitForeignVersionsWhenReadingDeclaredSources() {
         var own = create("contents-own");
         var foreign = create("contents-foreign");
         long workspace = own.getWorkspaceId();
         long pin = Objects.requireNonNull(own.getCurrentVersion().getId());
         long foreignPin = Objects.requireNonNull(foreign.getCurrentVersion().getId());
 
-        var content = reviewable.contents(workspace, Set.of(pin, foreignPin));
-        assertThat(content).containsOnlyKeys(pin);
-        var version = Objects.requireNonNull(content.get(pin));
-        assertThat(version.practiceId()).isEqualTo(own.getId());
-        assertThat(version.name()).isEqualTo(DefinitionTestFixtures.definition().name());
-        assertThat(version.criteria())
-                .isEqualTo(DefinitionTestFixtures.definition().criteria());
+        assertThat(practiceVersions.declaredSources(workspace, Set.of(pin, foreignPin)))
+                .containsOnlyKeys(pin)
+                .containsEntry(pin, Set.of("scm.pull-request.core"));
     }
 
     @Test
-    void shouldReturnNoContentsWhenOnlyAnUnknownVersionIsRequested() {
+    void shouldReturnNoSourcesWhenOnlyAnUnknownVersionIsRequested() {
         var own = create("contents-unknown");
-        assertThat(reviewable.contents(own.getWorkspaceId(), Set.of(-1L))).isEmpty();
+        assertThat(practiceVersions.declaredSources(own.getWorkspaceId(), Set.of(-1L)))
+                .isEmpty();
     }
 
     @Test
-    void shouldMarkAnUnknownItemKindWithoutEventsOrAboutAsUnsupported() {
-        var own = create("contents-unknown-kind");
-        long workspace = own.getWorkspaceId();
-        var board = versions.create(new PracticeVersionService.NewPractice(
-                workspace,
-                "board",
-                new ItemKind("design.board"),
-                DefinitionTestFixtures.capturedBoard(),
-                null,
-                0,
-                null));
-        long pin = Objects.requireNonNull(board.getCurrentVersion().getId());
-        // Simulate a practice stored when its item kind had a descriptor.
-        transactions.executeWithoutResult(ignored -> {
-            jdbc.execute("SET LOCAL session_replication_role = 'replica'");
-            jdbc.update(
-                    "UPDATE practice SET kind = ? WHERE workspace_id = ? AND id = ?",
-                    "old.board",
-                    workspace,
-                    board.getId());
-        });
-
-        var content = Objects.requireNonNull(
-                reviewable.contents(workspace, Set.of(pin)).get(pin));
-        assertThat(content.about()).isNull();
-        assertThat(content.unsupported().events()).isEmpty();
-        assertThat(content.unsupported().about()).isNull();
-        assertThat(content.unsupported().itemKind()).isTrue();
-    }
-
-    @Test
-    void shouldOmitAnUnreadableHistoricalVersionWhenReadingContents() {
+    void shouldOmitAnUnreadableHistoricalVersionWhenReadingDeclaredSources() {
         var own = create("contents-historical");
         long workspace = own.getWorkspaceId();
         long pin = Objects.requireNonNull(own.getCurrentVersion().getId());
@@ -274,7 +240,8 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
                 FROM practice_version WHERE workspace_id = ? AND id = ? RETURNING id
                 """, Long.class, workspace, pin));
 
-        assertThat(reviewable.contents(workspace, Set.of(pin, old))).containsOnlyKeys(pin);
+        assertThat(practiceVersions.declaredSources(workspace, Set.of(pin, old)))
+                .containsOnlyKeys(pin);
     }
 
     @Test

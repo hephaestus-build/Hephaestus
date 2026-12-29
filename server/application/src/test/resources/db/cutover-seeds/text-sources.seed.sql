@@ -21,7 +21,7 @@ VALUES(976805,976801,976804,1,
    "reviewOn":{"events":["scm.pull_request.opened"],"state":{}},"appliesWhen":null,
    "reads":{"contract":"3.0.0","sources":[{"source":"scm.pull-request.core","need":"COMPLETE"}]},
    "reviewedBy":{"by":"HEPHAESTUS","humanReason":null,"limits":[]},"script":null,"scan":null,
-   "lineNotes":false,"guidance":{"whyItMatters":null,"whatGoodLooksLike":null,"goingWell":null,"visual":null,"guide":null}}');
+   "lineNotes":false,"guidance":{"whyItMatters":null,"whatGoodLooksLike":null,"goingWell":null,"visual":null,"guide":null}}'::jsonb - CASE WHEN to_regclass('public.uk_review_scan_active_workspace') IS NULL THEN 'scan' ELSE '' END);
 has_kind := EXISTS (SELECT FROM information_schema.columns
                     WHERE table_schema='public' AND table_name='review' AND column_name='item_kind');
 EXECUTE format($seed$
@@ -30,8 +30,10 @@ VALUES('00000000-0000-0000-0000-000000976811',976801,976806,'ITEM','native-v1','
        'ITEM_REVISION','PERSONAL'%s)
 $seed$, CASE WHEN has_kind THEN ', item_kind' ELSE '' END,
         CASE WHEN has_kind THEN ', ''scm.pull_request''' ELSE '' END);
-INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status,level)
-VALUES('00000000-0000-0000-0000-000000976811',976801,976804,976805,'READY','ITEM');
+INSERT INTO review_practice
+SELECT * FROM jsonb_populate_record(NULL::review_practice, '{
+    "review_id":"00000000-0000-0000-0000-000000976811","workspace_id":976801,"practice_id":976804,
+    "practice_version_id":976805,"status":"READY","level":"ITEM"}');
 has_kind := EXISTS (SELECT FROM information_schema.columns
                     WHERE table_schema='public' AND table_name='review_item' AND column_name='item_kind');
 EXECUTE format($seed$

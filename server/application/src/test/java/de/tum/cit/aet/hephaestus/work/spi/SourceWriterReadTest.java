@@ -42,8 +42,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 class SourceWriterReadTest extends BaseUnitTest {
     private static final String URL = "https://wiki.example.com";
-    private static final ItemRef ROOT = new ItemRef(1, 2, ScmItemEvents.REPOSITORY, 3L, null, null);
-    private static final ItemRef PULL = new ItemRef(1, 4, ScmItemEvents.PULL_REQUEST, 5L, 2L, null);
+    private static final ItemRef ROOT = new ItemRef(1, 2, ScmItemEvents.REPOSITORY, 3L, null);
+    private static final ItemRef PULL = new ItemRef(1, 4, ScmItemEvents.PULL_REQUEST, 5L, 2L);
     private static final SourceUsePurpose PURPOSE = SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW;
     private static final PersonIdentity AUTHOR = new PersonIdentity(7, "author", "team");
     private final Removals removals = mock();
@@ -158,7 +158,7 @@ class SourceWriterReadTest extends BaseUnitTest {
     @Test
     void shouldRequireTheStoredReviewAndItsPullRequest() {
         pullRequest();
-        var review = new ItemRef(1, 6, ScmItemEvents.PULL_REQUEST_REVIEW, 7L, 4L, null);
+        var review = new ItemRef(1, 6, ScmItemEvents.PULL_REQUEST_REVIEW, 7L, 4L);
         when(items.parent(review, PULL.kind())).thenReturn(PULL);
         var other = new PullRequest();
         other.setId(9L);
@@ -176,16 +176,10 @@ class SourceWriterReadTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseAnUnknownKindAnInvalidReferenceOrAMissingRepository() {
-        assertThat(scm.permits(new ItemRef(1, 2, new ItemKind("other.kind"), 3L, null, null), PURPOSE))
+        assertThat(scm.permits(new ItemRef(1, 2, new ItemKind("other.kind"), 3L, null), PURPOSE))
                 .isFalse();
         verifyNoInteractions(items);
-        for (var item : List.of(
-                new ItemRef(1, 2, ROOT.kind(), 3L, 4L, null),
-                new ItemRef(1, 2, ROOT.kind(), null, 4L, "a.txt"),
-                new ItemRef(1, 4, ScmItemEvents.FILE, 5L, 2L, null),
-                new ItemRef(1, 4, PULL.kind(), null, 2L, "a.txt"))) {
-            assertThat(scm.permits(item, PURPOSE)).isFalse();
-        }
+        assertThat(scm.permits(new ItemRef(1, 2, ROOT.kind(), 3L, 4L), PURPOSE)).isFalse();
         verifyNoInteractions(repositories, people);
         assertThat(scm.permits(ROOT, PURPOSE)).isFalse();
     }

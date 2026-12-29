@@ -154,7 +154,6 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
                 d.reviewedBy(),
                 d.criteria(),
                 d.script(),
-                d.scan(),
                 d.lineNotes(),
                 d.guidance());
         var scenario = context.getBean(ReviewIntegrationData.class).scenario(definition);
@@ -179,11 +178,7 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
                 null);
         var report = RuntimeJobTestData.readyReport("scm.pull_request", Instant.now(), slug);
         var captured = new CapturedInputs(
-                null,
-                Map.of(),
-                Instant.now(),
-                report,
-                List.of(new UnreadIssue("org/docs#7", UnreadIssue.Reason.NO_ACCESS)));
+                null, Instant.now(), report, List.of(new UnreadIssue("org/docs#7", UnreadIssue.Reason.NO_ACCESS)));
         files.beginPersonCapture(job);
         files.prepare(job, evidence, report, new JobEvidenceFiles.Captured(captured, Set.of()), null)
                 .close();

@@ -751,7 +751,7 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
     }
 
     private ReviewRequest request() {
-        when(budget.canRequest(workspace, ReviewKind.ITEM, null)).thenReturn(true);
+        when(budget.canRequest(workspace)).thenReturn(true);
         when(models.models(eq(workspace), anyList()))
                 .thenReturn(List.of(new BoundModelSlot(
                         "review",

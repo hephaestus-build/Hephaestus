@@ -54,7 +54,7 @@ class DocumentItemSourceTest extends BaseUnitTest {
     private final OutlineDocumentProjector projection = mock(OutlineDocumentProjector.class);
     private final DocumentServers activeServers = mock(DocumentServers.class);
     private final OutlineDocumentPermission permission = mock(OutlineDocumentPermission.class);
-    private final ItemRef item = new ItemRef(7L, 41L, DocumentEvents.DOCUMENT, 19L, null, null);
+    private final ItemRef item = new ItemRef(7L, 41L, DocumentEvents.DOCUMENT, 19L, null);
     private final OutlineDocument document = new OutlineDocument();
     private final DocumentServer connection =
             new DocumentServer(21L, 7L, true, "https://wiki.example.com", "https://wiki.example.com", "team-a");
@@ -157,7 +157,7 @@ class DocumentItemSourceTest extends BaseUnitTest {
     @Test
     void shouldSayAnItemOwnedByAnotherWorkspaceIsNotVisibleThere() {
         readyDocument();
-        assertCode(new ItemRef(8L, 41L, DocumentEvents.DOCUMENT, 19L, null, null), ItemCaptureCode.ITEM_NOT_VISIBLE);
+        assertCode(new ItemRef(8L, 41L, DocumentEvents.DOCUMENT, 19L, null), ItemCaptureCode.ITEM_NOT_VISIBLE);
     }
 
     @Test
@@ -237,18 +237,16 @@ class DocumentItemSourceTest extends BaseUnitTest {
         assertThat(source.permits(item, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .isFalse();
         assertThat(source.permits(
-                        new ItemRef(8L, 41L, DocumentEvents.DOCUMENT, 19L, null, null),
+                        new ItemRef(8L, 41L, DocumentEvents.DOCUMENT, 19L, null),
                         SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .isFalse();
     }
 
     @Test
-    void shouldOfferOnlyPrivateDocumentDestinationsAndNoScanMembers() {
+    void shouldOfferOnlyPrivateDocumentDestinations() {
         var descriptor = new DocumentItemDescriptor();
         assertThat(descriptor.copyCapabilities())
                 .containsExactlyInAnyOrder(CopyCapability.PRACTICE_PAGE, CopyCapability.CONVERSATION);
-        assertThat(descriptor.memberKinds()).isEmpty();
-        assertThat(descriptor.reviewCapabilities().scanItemKinds()).isEmpty();
     }
 
     @Test

@@ -61,7 +61,7 @@ class PracticeTrialServiceTest {
     private static final long ITEM = 42;
     private static final UUID TRIAL = UUID.randomUUID();
     private static final long REQUESTER = 3;
-    private static final ItemRef WORK = new ItemRef(WORKSPACE, ITEM, new ItemKind("scm.pull_request"), 9L, null, null);
+    private static final ItemRef WORK = new ItemRef(WORKSPACE, ITEM, new ItemKind("scm.pull_request"), 9L, null);
     private static final ItemCaptureProblemAdvice ADVICE = new ItemCaptureProblemAdvice(new SimpleMeterRegistry());
 
     private final ProductItemQuery items = mock(ProductItemQuery.class);

@@ -341,8 +341,8 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 running ? "RUNNING" : "COMPLETE",
                 running);
         jdbc.update("""
-                INSERT INTO review_practice(review_id,practice_id,workspace_id,practice_version_id,status,level)
-                SELECT ?,practice_id,workspace_id,id,'DONE','ITEM' FROM practice_version WHERE workspace_id=? AND id=?
+                INSERT INTO review_practice(review_id,practice_id,workspace_id,practice_version_id,status)
+                SELECT ?,practice_id,workspace_id,id,'DONE' FROM practice_version WHERE workspace_id=? AND id=?
                 """, id, workspace.getId(), Long.parseLong(versionId));
         return id;
     }
@@ -642,19 +642,10 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 null,
                 WorkflowFacts.empty(),
                 List.of(problem));
-        jdbc.update(
-                """
-                INSERT INTO review_item(workspace_id,review_id,practice_id,item_id,item_kind,item_path,item_version,state,detail)
-                VALUES (?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),(SELECT path FROM item WHERE id=? AND workspace_id=?),'v1','TRIED',NULL)
-                """,
-                workspace.getId(),
-                trial,
-                row.practice(),
-                row.item(),
-                row.item(),
-                workspace.getId(),
-                row.item(),
-                workspace.getId());
+        jdbc.update("""
+                INSERT INTO review_item(workspace_id,review_id,practice_id,item_id,item_kind,item_version,state,detail)
+                VALUES (?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),'v1','TRIED',NULL)
+                """, workspace.getId(), trial, row.practice(), row.item(), row.item(), workspace.getId());
         ReviewPeopleFixtures.author(jdbc, trial, accountId);
         jdbc.update(
                 "UPDATE review SET status = 'COMPLETE', completed_at = now(), report = CAST(? AS jsonb) WHERE workspace_id = ? AND id = ?",

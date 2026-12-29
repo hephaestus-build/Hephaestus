@@ -32,7 +32,6 @@ class ClasspathSourceCatalogRegistryTest extends BaseUnitTest {
         var registry = new ClasspathSourceCatalogRegistry(mapper, clock);
         assertThat(registry.current().version()).isEqualTo(ClasspathSourceCatalogRegistry.CURRENT_VERSION);
         assertThat(registry.catalogDigest()).matches("[0-9a-f]{64}");
-        assertThat(registry.current().sourcesFor("scm.file")).contains(new SourceKind("scm.repository.tree"));
         assertThat(registry.requireSource(new SourceKind("scm.repository.tree"))
                         .citation()
                         .commit())

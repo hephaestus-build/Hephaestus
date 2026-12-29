@@ -35,7 +35,6 @@ public final class DefinitionTestFixtures {
                 new ReviewedBy(ReviewedByKind.HEPHAESTUS, null, List.of()),
                 criteria,
                 null,
-                null,
                 true,
                 new PracticeGuidance(
                         "Makes the change clear.",
@@ -58,7 +57,6 @@ public final class DefinitionTestFixtures {
                 new ReviewedBy(ReviewedByKind.HEPHAESTUS, null, List.of()),
                 "Each decision on the board names the step that leads to it.",
                 null,
-                null,
                 false,
                 new PracticeGuidance(null, null, null, null, null));
     }
@@ -77,7 +75,6 @@ public final class DefinitionTestFixtures {
                 new ReviewedBy(by, null, List.of()),
                 original.criteria(),
                 original.script(),
-                original.scan(),
                 original.lineNotes(),
                 original.guidance());
     }
@@ -100,7 +97,6 @@ public final class DefinitionTestFixtures {
                 original.reviewedBy(),
                 criteria,
                 original.script(),
-                original.scan(),
                 original.lineNotes(),
                 original.guidance());
     }
@@ -116,34 +112,22 @@ public final class DefinitionTestFixtures {
             case "scm.issue" -> "scm.issue.core";
             case "chat.thread" -> "slack.conversation.thread";
             case "docs.document" -> "docs.document.core";
-            case "scm.file", "scm.repository" -> "scm.repository.tree";
             default -> throw new IllegalArgumentException("Unsupported fixture kind");
         };
         return new PracticeDefinition(
                 name,
                 new ReviewOn(List.of(new ItemEventName(kind.value() + "." + event)), Map.of()),
                 null,
-                kind.value().equals("scm.file") || kind.value().equals("scm.repository") ? null : AboutRole.AUTHOR,
+                AboutRole.AUTHOR,
                 new PracticeReads("3.3.0", List.of(new PracticeReadSource(new SourceKind(source), ReadNeed.REQUIRED))),
                 new ReviewedBy(ReviewedByKind.HEPHAESTUS, null, List.of()),
                 criteria,
                 script,
-                null,
                 kind.value().equals("scm.pull_request"),
                 new PracticeGuidance(null, null, null, null, null));
     }
 
-    private static @Nullable ScanDefinition scanOn(@Nullable ScanDefinition scan, String contract) {
-        if (scan == null) return null;
-        return new ScanDefinition(
-                scan.itemKind(),
-                scan.include(),
-                scan.exclude(),
-                scan.context(),
-                new PracticeReads(contract, scan.reads().sources()));
-    }
-
-    /** The same sources, with the pins of the item and of the scan at the current contract. */
+    /** The same sources at the current contract. */
     public static PracticeDefinition onCurrentContract(PracticeDefinition original) {
         return new PracticeDefinition(
                 original.name(),
@@ -154,7 +138,6 @@ public final class DefinitionTestFixtures {
                 original.reviewedBy(),
                 original.criteria(),
                 original.script(),
-                scanOn(original.scan(), "3.3.0"),
                 original.lineNotes(),
                 original.guidance());
     }
@@ -170,7 +153,6 @@ public final class DefinitionTestFixtures {
                 original.reviewedBy(),
                 original.criteria(),
                 original.script(),
-                scanOn(original.scan(), "3.0.0"),
                 original.lineNotes(),
                 original.guidance());
     }
@@ -185,7 +167,6 @@ public final class DefinitionTestFixtures {
                 original.reviewedBy(),
                 original.criteria(),
                 original.script(),
-                original.scan(),
                 original.lineNotes(),
                 original.guidance());
     }
@@ -200,7 +181,6 @@ public final class DefinitionTestFixtures {
                 original.reviewedBy(),
                 original.criteria(),
                 original.script(),
-                original.scan(),
                 original.lineNotes(),
                 original.guidance());
     }
@@ -215,7 +195,6 @@ public final class DefinitionTestFixtures {
                 original.reviewedBy(),
                 original.criteria(),
                 original.script(),
-                original.scan(),
                 lineNotes,
                 original.guidance());
     }
@@ -230,7 +209,6 @@ public final class DefinitionTestFixtures {
                 original.reviewedBy(),
                 original.criteria(),
                 script,
-                original.scan(),
                 original.lineNotes(),
                 original.guidance());
     }

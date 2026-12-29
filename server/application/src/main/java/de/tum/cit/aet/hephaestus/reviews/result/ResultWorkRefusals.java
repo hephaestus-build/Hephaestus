@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.contract.ReviewablePractices;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
 import de.tum.cit.aet.hephaestus.reviews.model.Problem;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.spi.SourceReadAudience;
 import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -40,7 +39,7 @@ import org.springframework.stereotype.Component;
 class ResultWorkRefusals {
     private final List<ItemSourceAccess> access;
     private final SourceSuppressions sources;
-    private final ReviewablePractices practices;
+    private final PracticeVersions practices;
 
     /** What tells which part of its work a result could read. */
     interface SourceReads {
@@ -231,16 +230,10 @@ class ResultWorkRefusals {
     /** The sources each readable version declares. Callers treat an absent version as unknown. */
     Map<Long, Optional<Set<SourceKind>>> declaredSources(long workspaceId, Collection<Long> versionIds) {
         Map<Long, Optional<Set<SourceKind>>> declared = new HashMap<>();
-        practices.contents(workspaceId, Set.copyOf(versionIds)).forEach((id, version) -> {
-            var reads = new ArrayList<>(version.reads().sources());
-            var scan = version.scan();
-            if (scan != null) reads.addAll(scan.reads().sources());
-            declared.put(
-                    id,
-                    Optional.of(reads.stream()
-                            .map(read -> new SourceKind(read.source()))
-                            .collect(Collectors.toSet())));
-        });
+        practices
+                .declaredSources(workspaceId, Set.copyOf(versionIds))
+                .forEach((id, kinds) -> declared.put(
+                        id, Optional.of(kinds.stream().map(SourceKind::new).collect(Collectors.toSet()))));
         return declared;
     }
 }

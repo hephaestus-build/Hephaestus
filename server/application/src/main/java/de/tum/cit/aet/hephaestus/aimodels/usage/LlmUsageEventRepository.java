@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.aimodels.usage;
 
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ReviewCallUsage;
-import de.tum.cit.aet.hephaestus.agentruns.run.model.ReviewSpend;
 import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.agentruns.usage.ModelCallFailure;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
@@ -380,21 +379,6 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
             @Param("stepId") UUID stepId);
 
     /**
-     * The calls of one review attempt on the review's own model, those without reported usage and those still open
-     * included, and the output tokens and charged input tokens of the ended ones. Charged input is what the model read
-     * anew, uncached input and cache writes, as the runner charges a practice's budget: cache reads are not charged.
-     */
-    @Query(value = """
-        SELECT COALESCE(SUM(e.total_calls), 0) AS calls, COALESCE(SUM(e.output_tokens), 0) AS outputTokens,
-               COALESCE(SUM(e.input_tokens + e.cache_write_tokens), 0) AS inputTokens
-        FROM llm_usage_event e
-        WHERE e.workspace_id = :workspaceId AND e.source_type = 'REVIEW_JOB' AND e.source_id = :jobId
-          AND e.source_attempt = :attempt
-        """, nativeQuery = true)
-    ReviewCalls countReviewCalls(
-            @Param("workspaceId") long workspaceId, @Param("jobId") UUID jobId, @Param("attempt") int attempt);
-
-    /**
      * Each attempt's calls for the given reviews. Its cost counts each open or unmeasured call at its upper bound
      * ({@link #SPEND}); it is unknown while one call has neither a price nor a bound.
      */
@@ -466,17 +450,6 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
     }
 
     /**
-     * What a review's calls cost, each open or unmeasured call at its upper bound ({@link #SPEND}); not priced while one
-     * call has neither a price nor a bound.
-     */
-    @Transactional(readOnly = true)
-    @Query(
-            value = "SELECT COALESCE(SUM(" + SPEND + "), 0), COALESCE(bool_and(" + SPEND + " IS NOT NULL), true)"
-                    + " FROM llm_usage_event e WHERE e.workspace_id = :workspaceId AND e.review_id = :reviewId",
-            nativeQuery = true)
-    ReviewSpend reviewSpend(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
-
-    /**
      * The mean of what each of these reviews cost ({@link #SPEND}). A review without a call does not count, and one call
      * of {@link #UNKNOWN} cost leaves the mean unknown.
      */
@@ -518,14 +491,6 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
             @Param("sourceType") String sourceType,
             @Param("sourceId") UUID sourceId,
             @Param("attempt") int attempt);
-
-    interface ReviewCalls {
-        long getCalls();
-
-        long getOutputTokens();
-
-        long getInputTokens();
-    }
 
     /**
      * The runs ({@link #UNPRICED_RUNS}) that a spend total leaves out in part, because one of their rows has neither a

@@ -315,7 +315,6 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
                         "scm.pull_request",
                         "scm.pull_request_review",
                         "scm.repository",
-                        "scm.file",
                         "chat.thread",
                         "docs.document",
                         "design.board");

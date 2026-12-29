@@ -52,7 +52,7 @@ class ResultHistoryContentSourceTest extends BaseUnitTest {
         UUID open = UUID.randomUUID();
         var entry = notMet(
                 id,
-                new ItemRef(1, 41, new ItemKind("scm.pull_request"), 421L, null, null),
+                new ItemRef(1, 41, new ItemKind("scm.pull_request"), 421L, null),
                 Instant.parse("2026-11-01T22:30:48Z"),
                 "v1");
         when(entry.problems())
@@ -93,7 +93,7 @@ class ResultHistoryContentSourceTest extends BaseUnitTest {
     @Test
     void shouldListEachResultWithItsIdAndThePracticePageWordsWhenTheWordsMayBeCopied() {
         var results = mock(ResultHistoryQuery.class);
-        var pullRequest = new ItemRef(1, 41, new ItemKind("scm.pull_request"), 421L, null, null);
+        var pullRequest = new ItemRef(1, 41, new ItemKind("scm.pull_request"), 421L, null);
         UUID shownId = UUID.randomUUID();
         UUID problemId = UUID.randomUUID();
         var shown = notMet(shownId, pullRequest, Instant.parse("2026-11-01T22:30:48Z"), "v1");
@@ -144,7 +144,7 @@ class ResultHistoryContentSourceTest extends BaseUnitTest {
     void shouldShowNoKeyOfAQuoteAnExampleOrASearchInAConversation() {
         var results = mock(ResultHistoryQuery.class);
         UUID id = UUID.randomUUID();
-        var stored = entry(id, new ItemRef(1, 41, new ItemKind("scm.pull_request"), 421L, null, null));
+        var stored = entry(id, new ItemRef(1, 41, new ItemKind("scm.pull_request"), 421L, null));
         var key = "glpat" + "-" + "a1B2c3D4e5F6g7H8i9J0";
         var json = new JsonMapper();
         when(stored.evidence())
@@ -186,8 +186,8 @@ class ResultHistoryContentSourceTest extends BaseUnitTest {
         var labels = mock(RegisteredItemLabels.class);
         UUID named = UUID.randomUUID();
         UUID unnamed = UUID.randomUUID();
-        var pullRequest = new ItemRef(1, 41, new ItemKind("scm.pull_request"), 421L, null, null);
-        var gone = new ItemRef(1, 42, new ItemKind("scm.issue"), 422L, null, null);
+        var pullRequest = new ItemRef(1, 41, new ItemKind("scm.pull_request"), 421L, null);
+        var gone = new ItemRef(1, 42, new ItemKind("scm.issue"), 422L, null);
         var first = entry(named, pullRequest);
         var second = entry(unnamed, gone);
         when(results.forDeveloper(eq(1L), eq(2L), any(), eq(91))).thenReturn(List.of(first, second));
@@ -223,8 +223,8 @@ class ResultHistoryContentSourceTest extends BaseUnitTest {
     void shouldNameTheReviewedWorkByItsReferenceAndNotByItsTitleInOverviewAndDetail() {
         var results = mock(ResultHistoryQuery.class);
         var labels = mock(RegisteredItemLabels.class);
-        var pullRequest = new ItemRef(1, 41, new ItemKind("scm.pull_request"), 421L, null, null);
-        var document = new ItemRef(1, 42, new ItemKind("docs.document"), 422L, null, null);
+        var pullRequest = new ItemRef(1, 41, new ItemKind("scm.pull_request"), 421L, null);
+        var document = new ItemRef(1, 42, new ItemKind("docs.document"), 422L, null);
         UUID numbered = UUID.randomUUID();
         UUID unnumbered = UUID.randomUUID();
         var first = entry(numbered, pullRequest);
@@ -276,7 +276,7 @@ class ResultHistoryContentSourceTest extends BaseUnitTest {
     @Test
     void shouldCarryTheRecordedEndToOverviewAndDetailWhenAResultEnded() {
         var results = mock(ResultHistoryQuery.class);
-        var pullRequest = new ItemRef(1, 41, new ItemKind("scm.pull_request"), 421L, null, null);
+        var pullRequest = new ItemRef(1, 41, new ItemKind("scm.pull_request"), 421L, null);
         UUID endedId = UUID.randomUUID();
         UUID openId = UUID.randomUUID();
         Instant endedAt = Instant.parse("2026-10-15T11:30:00Z");
@@ -329,7 +329,7 @@ class ResultHistoryContentSourceTest extends BaseUnitTest {
         Instant capturedAt = Instant.parse("2026-10-14T08:45:00Z");
         var entry = notMet(
                 id,
-                new ItemRef(1, 41, new ItemKind("scm.pull_request"), 421L, null, null),
+                new ItemRef(1, 41, new ItemKind("scm.pull_request"), 421L, null),
                 Instant.parse("2026-10-14T09:00:00Z"),
                 "opaque-version");
         when(entry.capturedAt()).thenReturn(capturedAt);

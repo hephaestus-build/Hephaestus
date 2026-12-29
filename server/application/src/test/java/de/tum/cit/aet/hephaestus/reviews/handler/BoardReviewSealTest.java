@@ -37,8 +37,8 @@ import org.junit.jupiter.api.Test;
 /** The board seal's authority, pin and inbox event. */
 @Tag("unit")
 class BoardReviewSealTest {
-    private static final ItemRef PULL_REQUEST = new ItemRef(1, 2, new ItemKind("scm.pull_request"), 20L, null, null);
-    private static final ItemRef BOARD_ITEM = new ItemRef(1, 3, new ItemKind("design.board"), 30L, null, null);
+    private static final ItemRef PULL_REQUEST = new ItemRef(1, 2, new ItemKind("scm.pull_request"), 20L, null);
+    private static final ItemRef BOARD_ITEM = new ItemRef(1, 3, new ItemKind("design.board"), 30L, null);
     private static final long BOARD = 30L;
 
     private final ReviewProducerPin pins = mock(ReviewProducerPin.class);

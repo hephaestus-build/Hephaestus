@@ -603,7 +603,7 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
         long workspace = workspaces
                 .save(WorkspaceTestFixtures.activeWorkspace("event-" + UUID.randomUUID()))
                 .getId();
-        var item = writer.upsert(new ItemRegistration(workspace, new ItemKind("scm.pull_request"), 1L, null, null));
+        var item = writer.upsert(new ItemRegistration(workspace, new ItemKind("scm.pull_request"), 1L, null));
         return new ItemEventInput(
                 workspace,
                 item.itemId(),
@@ -643,7 +643,7 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
         long workspace = workspaces
                 .save(WorkspaceTestFixtures.activeWorkspace("event-" + UUID.randomUUID()))
                 .getId();
-        var item = writer.upsert(new ItemRegistration(workspace, new ItemKind("scm.issue"), 1L, null, null));
+        var item = writer.upsert(new ItemRegistration(workspace, new ItemKind("scm.issue"), 1L, null));
         return new ItemEventInput(
                 workspace,
                 item.itemId(),

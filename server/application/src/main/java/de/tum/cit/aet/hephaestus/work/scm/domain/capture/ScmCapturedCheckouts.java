@@ -58,12 +58,12 @@ public class ScmCapturedCheckouts implements CapturedCheckouts {
             boolean built;
             try {
                 if (!holds(repository, key.commit())) fetch(repository, key);
-                built = snapshots.copyCheckout(repository, key.commit(), key.tree(), key.paths(), target);
+                built = snapshots.copyCheckout(repository, key.commit(), key.tree(), target);
             } catch (GitRepositoryManager.MirrorUnavailableException evicted) {
                 // An eviction under disk pressure took the mirror after the check: fetch it once more.
                 FileSystemUtils.deleteRecursively(target);
                 fetch(repository, key);
-                built = snapshots.copyCheckout(repository, key.commit(), key.tree(), key.paths(), target);
+                built = snapshots.copyCheckout(repository, key.commit(), key.tree(), target);
             }
             if (!verified.test(target)) {
                 FileSystemUtils.deleteRecursively(target);

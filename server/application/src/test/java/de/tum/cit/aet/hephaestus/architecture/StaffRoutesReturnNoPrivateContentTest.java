@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.tngtech.archunit.core.domain.JavaClass;
 import de.tum.cit.aet.hephaestus.accounts.access.RequireInstanceAdmin;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryDTO;
-import de.tum.cit.aet.hephaestus.reviews.result.dto.ResultListDTO;
 import java.lang.reflect.AnnotatedElement;
 import java.lang.reflect.Method;
 import java.util.Arrays;
@@ -44,15 +43,6 @@ class StaffRoutesReturnNoPrivateContentTest extends HephaestusArchitectureTest {
             "/practices/results",
             "/practices/feedback/practice-page",
             "/user/personal-goal");
-
-    /**
-     * Shapes that a person's route returns and that carry nothing of the person: the route makes them private by
-     * reading only the person's own rows. Each says why a staff route may return the same shape.
-     */
-    private static final Map<Class<?>, String> SHARED_SHAPES = Map.of(
-            ResultListDTO.class,
-            "one result on one item, with no person; a scan report lists the results of its items (ADR 0125 decision 3,"
-                    + " #4988)");
 
     @Test
     void shouldReturnNoPrivateContentFromAStaffRoute() {
@@ -111,10 +101,6 @@ class StaffRoutesReturnNoPrivateContentTest extends HephaestusArchitectureTest {
                 .filter(StaffRoutesReturnNoPrivateContentTest::isPrivateRoute)
                 .filter(handler -> !StaffResponses.isStaff(handler))
                 .forEach(handler -> contentTypes(ResolvableType.forMethodReturnType(handler), types));
-        assertThat(types)
-                .as("shared shapes that no person's route returns any more: remove them from SHARED_SHAPES")
-                .containsAll(SHARED_SHAPES.keySet());
-        types.removeAll(SHARED_SHAPES.keySet());
         return types;
     }
 

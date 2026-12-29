@@ -29,7 +29,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.SummaryReceipt;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.scm.ScmPersonSourceIdentityContributor;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.FileItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.IssueItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestReviewItemDescriptor;
@@ -44,8 +43,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReviewRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitCredentials;
-import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
@@ -68,13 +65,7 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
     private final RepositoryRepository repositories = mock(RepositoryRepository.class);
     private final ScmItemAccess items = mock(ScmItemAccess.class);
     private final IdentityProviderLookup providers = mock(IdentityProviderLookup.class);
-    private final ScmRepositoryAccess access = new ScmRepositoryAccess(
-            connections,
-            items,
-            repositories,
-            new GitCredentials(List.of()),
-            mock(GitRepositoryManager.class),
-            providers);
+    private final ScmRepositoryAccess access = new ScmRepositoryAccess(connections, repositories, providers);
 
     record Summary(SummaryCommentWriter writer, SummaryReceipt handle) {}
 
@@ -161,7 +152,7 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
         var repository = monitoredRepository(original);
         var integration = access.authorize(WORKSPACE, repository);
         assertThat(integration).isEqualTo(original.toRef());
-        var item = new ItemRef(WORKSPACE, 17L, ScmItemEvents.PULL_REQUEST, 31L, 16L, null);
+        var item = new ItemRef(WORKSPACE, 17L, ScmItemEvents.PULL_REQUEST, 31L, 16L);
         String base = "a".repeat(40), head = "b".repeat(40);
         String subject = "owner/repo" + (manifest().kind() == IntegrationKind.GITLAB ? "!" : "#") + 42;
         var reviewedVersion = ScmVersion.pullRequest(base, head, "Change", null);
@@ -198,8 +189,7 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
     @Test
     void shouldDeclareSubmittedReviewEventsAndDeliveryOnTheirOwnItemKind() {
         var contribution = manifest().reviewContribution();
-        assertThat(contribution.observes())
-                .contains(ScmItemEvents.PULL_REQUEST_REVIEW, ScmItemEvents.REPOSITORY, ScmItemEvents.FILE);
+        assertThat(contribution.observes()).contains(ScmItemEvents.PULL_REQUEST_REVIEW, ScmItemEvents.REPOSITORY);
         assertThat(contribution.raises())
                 .containsKey(ScmItemEvents.PULL_REQUEST_REVIEW_SUBMITTED)
                 .doesNotContainKey(ScmItemEvents.ISSUE_DELETED);
@@ -225,7 +215,6 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
                 new PullRequestItemDescriptor(),
                 new IssueItemDescriptor(),
                 new PullRequestReviewItemDescriptor(),
-                new RepositoryItemDescriptor(),
-                new FileItemDescriptor());
+                new RepositoryItemDescriptor());
     }
 }

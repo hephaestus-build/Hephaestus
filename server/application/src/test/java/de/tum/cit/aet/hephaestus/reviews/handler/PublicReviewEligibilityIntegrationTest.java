@@ -70,7 +70,7 @@ class PublicReviewEligibilityIntegrationTest extends AbstractFeedbackIntegration
         jdbc.update("UPDATE review SET rollout_revision=4 WHERE workspace_id=? AND id=?", workspace.getId(), reviewId);
         SilentModeRows.turnOff(jdbc);
         jdbc.update("UPDATE account SET feedback_delivery_enabled=true WHERE id=?", developerId);
-        var item = new ItemRef(workspace.getId(), itemId, new ItemKind("scm.pull_request"), 42L, null, null);
+        var item = new ItemRef(workspace.getId(), itemId, new ItemKind("scm.pull_request"), 42L, null);
         when(source.supports(item)).thenReturn(true);
         when(source.pin(item, null))
                 .thenReturn(ItemFixtures.snapshot(item, Map.of("state", "open"))

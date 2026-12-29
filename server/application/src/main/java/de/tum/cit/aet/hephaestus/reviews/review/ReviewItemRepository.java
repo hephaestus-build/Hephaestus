@@ -14,7 +14,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
-import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
@@ -136,8 +135,7 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
      * Each item review's practices that its attempts work on, how many of them an attempt ended, and how its items
      * stand. {@link #ENDED} says when an attempt ended a practice.
      * A practice decided at creation, such as one withheld for readiness, has no job and is not counted, so a review
-     * that has not started ends nothing. A scan lists its items in pages, so its practices are not all known yet, and
-     * it has no row here.
+     * that has not started ends nothing.
      */
     @Query(value = """
         SELECT q.id AS reviewId,
@@ -156,7 +154,7 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
             AS ended
           FROM review_item m WHERE m.workspace_id=:ws AND m.review_id IN (:ids)
           GROUP BY m.review_id,m.practice_id) p ON p.review_id=q.id
-        WHERE q.workspace_id=:ws AND q.id IN (:ids) AND q.kind IN ('ITEM','TRIAL')
+        WHERE q.workspace_id=:ws AND q.id IN (:ids)
         GROUP BY q.id
         """, nativeQuery = true)
     List<ReviewProgressCounts> progress(long ws, Collection<UUID> ids);
@@ -179,8 +177,7 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
      * Each practice of the given reviews whose run produced candidates and kept none, because admission refused them,
      * with the reason of one refusal. Closure ends such a practice done and stores no reason
      * ({@link ReviewClosure}); a reader shows this reason in its place. It is read from the membership, so an erasure
-     * that removes the membership removes the reason with it. With an item, only that item's memberships count: a
-     * practice of a scan has one for each file, and one file's refusal says nothing about another.
+     * that removes the membership removes the reason with it.
      */
     @Query(value = """
         SELECT review_id AS reviewId,practice_id AS practiceId,
@@ -215,35 +212,6 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
         UUID getReviewId();
     }
 
-    /**
-     * Every planned pair of one review except a trial's, in one statement. {@code onReviewedItem} tells a pair on the
-     * reviewed item itself from a pair on one of its members, such as a file of a repository.
-     */
-    @Query(value = """
-        SELECT m.item_id AS itemId,m.practice_id AS practiceId,m.state,m.reason,r.id AS resultId,
-          m.item_id=v.item_id AS onReviewedItem
-        FROM review_item m JOIN review v ON v.id=m.review_id AND v.workspace_id=m.workspace_id
-        LEFT JOIN result r ON r.workspace_id=m.workspace_id AND r.review_id=m.review_id AND r.practice_id=m.practice_id AND r.item_id=m.item_id
-        WHERE m.workspace_id=:ws AND m.review_id=:id AND m.state<>'TRIED'
-        """, nativeQuery = true)
-    List<CoveragePair> coveragePairs(long ws, UUID id);
-
-    interface CoveragePair {
-        long getItemId();
-
-        long getPracticeId();
-
-        String getState();
-
-        @Nullable
-        String getReason();
-
-        @Nullable
-        UUID getResultId();
-
-        boolean getOnReviewedItem();
-    }
-
     interface PracticeCounts {
         long getPracticeId();
 
@@ -267,31 +235,12 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
         """, nativeQuery = true)
     boolean multiplePeople(long workspaceId, UUID reviewId);
 
-    long countByWorkspaceIdAndReviewIdAndPracticeId(long workspaceId, UUID reviewId, long practiceId);
-
-    /** The review's listed assignments without a running job, those without a current result first. */
-    @Query(value = """
-        SELECT m.practice_id AS practiceId,m.item_id AS itemId FROM review_item m
-        LEFT JOIN result r ON r.workspace_id=m.workspace_id AND r.item_id=m.item_id
-          AND r.practice_id=m.practice_id AND r.person_account_id IS NULL AND r.ended_at IS NULL
-        WHERE m.workspace_id=:workspaceId AND m.review_id=:reviewId
-        AND m.state='LISTED' AND (m.job_id IS NULL OR m.job_id<>ALL(CAST(:active AS uuid[])))
-        ORDER BY r.recorded_at ASC NULLS FIRST,m.item_path,m.item_id,m.practice_id
-        """, nativeQuery = true)
-    List<PendingAssignment> pending(long workspaceId, UUID reviewId, UUID[] active, Pageable page);
-
     @Query(value = """
         SELECT COUNT(*) AS listed,COUNT(*) FILTER(WHERE state='JUDGED') AS judged,
         COUNT(*) FILTER(WHERE state='WITHHELD') AS withheld
         FROM review_item WHERE workspace_id=:workspaceId AND review_id=:reviewId
         """, nativeQuery = true)
     StateCounts stateCounts(long workspaceId, UUID reviewId);
-
-    interface PendingAssignment {
-        long getPracticeId();
-
-        long getItemId();
-    }
 
     interface StateCounts {
         long getListed();
@@ -417,8 +366,6 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
 
     boolean existsByWorkspaceIdAndReviewIdAndStateIn(
             long workspaceId, UUID reviewId, Collection<ReviewItemState> states);
-
-    List<ReviewItem> findByWorkspaceIdAndReviewIdAndItemIdIn(long workspaceId, UUID reviewId, Collection<Long> itemIds);
 
     Optional<ReviewItem> findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId(
             long workspaceId, UUID reviewId, long practiceId, long itemId);

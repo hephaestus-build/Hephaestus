@@ -46,7 +46,7 @@ class SlackThreadEventSchedulerTest extends BaseUnitTest {
     private final ThreadItemSource source = mock(ThreadItemSource.class);
     private final ItemIndexService items = mock(ItemIndexService.class);
     private final PlatformTransactionManager manager = mock(PlatformTransactionManager.class);
-    private final ItemRef item = new ItemRef(7L, 41L, ThreadEvents.THREAD, 19L, null, null);
+    private final ItemRef item = new ItemRef(7L, 41L, ThreadEvents.THREAD, 19L, null);
     private final ItemVersion version = new ItemVersion("frozen-version", null);
 
     private SlackThreadEventScheduler scheduler() {
@@ -149,7 +149,7 @@ class SlackThreadEventSchedulerTest extends BaseUnitTest {
     void shouldIgnoreAnotherKindBeforeReadingTheThreadWithTheSameId() {
         var threads = mock(SlackThreadRepository.class);
         var watermark = new SlackThreadReviewWatermark(threads, source, candidates);
-        watermark.reviewed(new ItemRef(7L, 41L, new ItemKind("scm.issue"), 19L, null, null), version);
+        watermark.reviewed(new ItemRef(7L, 41L, new ItemKind("scm.issue"), 19L, null), version);
         verifyNoInteractions(threads, source, candidates);
     }
 

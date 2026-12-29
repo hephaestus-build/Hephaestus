@@ -350,10 +350,9 @@ class StaffReadOfRefusedWorkIntegrationTest extends BaseIntegrationTest {
         pull.setHeadRefName("topic");
         pull.setHeadRefOid("a".repeat(40));
         pull = pulls.saveAndFlush(pull);
-        var parent =
-                items.upsert(new ItemRegistration(workspace, ScmItemEvents.REPOSITORY, repository.getId(), null, null));
+        var parent = items.upsert(new ItemRegistration(workspace, ScmItemEvents.REPOSITORY, repository.getId(), null));
         var item = items.upsert(
-                new ItemRegistration(workspace, ScmItemEvents.PULL_REQUEST, pull.getId(), parent.itemId(), null));
+                new ItemRegistration(workspace, ScmItemEvents.PULL_REQUEST, pull.getId(), parent.itemId()));
         var written = new Written(scenario, item.itemId(), writer);
         arrange(given, written);
         return written;
@@ -391,7 +390,7 @@ class StaffReadOfRefusedWorkIntegrationTest extends BaseIntegrationTest {
         message.setAuthorAccountId(writer);
         message.setText(words ? "First turn" : null);
         messages.saveAndFlush(message);
-        var item = items.upsert(new ItemRegistration(workspace, ThreadEvents.THREAD, thread.getId(), null, null));
+        var item = items.upsert(new ItemRegistration(workspace, ThreadEvents.THREAD, thread.getId(), null));
         var written = new Written(scenario, item.itemId(), writer);
         arrange(given, written);
         return written;

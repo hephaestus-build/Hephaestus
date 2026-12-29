@@ -15,6 +15,9 @@ import java.util.function.Supplier;
  * lost: an internal repository and a newer grant have readers that no listing names.
  */
 public interface RepositoryReadAccess {
+    /** Whether the item itself names the repository whose readers can see its work. */
+    boolean isRepository(ItemKind kind);
+
     /**
      * The repositories among {@code repositoryIds} that the workspace monitors and that every account may read. An
      * account without a link to a repository's provider leaves out every repository of it that is not public.

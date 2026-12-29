@@ -16,7 +16,6 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
@@ -133,9 +132,6 @@ public class Review {
     @Column(name = "work_feedback_at")
     private @Nullable Instant workFeedbackAt;
 
-    @Column(name = "budget_usd", precision = 18, scale = 6)
-    private @Nullable BigDecimal budgetUsd;
-
     @Default
     @ColumnDefault("0")
     @Column(name = "rollout_revision", nullable = false)
@@ -167,11 +163,6 @@ public class Review {
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "report", columnDefinition = "jsonb")
     private @Nullable JsonNode report;
-
-    @RawObservationAccess
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "inventory_receipt", columnDefinition = "jsonb")
-    private @Nullable JsonNode inventoryReceipt;
 
     @Column(name = "request_key")
     private @Nullable UUID requestKey;
@@ -214,12 +205,6 @@ public class Review {
     /** Only the native comment id identifies a command for delivery. Earlier reviews have no such id. */
     public Optional<ReviewRequest.CommentAnswer> command() {
         return ReviewCommand.parse(kind, origin, checks.path(COMMENT_ANSWER));
-    }
-
-    /** Whether the scan's inventory listed every file of its commit. */
-    public boolean inventoryComplete() {
-        var receipt = inventoryReceipt;
-        return receipt != null && receipt.path("complete").asBoolean();
     }
 
     /** Starts an admitted review, preserving the first start when a later invocation resumes it. */

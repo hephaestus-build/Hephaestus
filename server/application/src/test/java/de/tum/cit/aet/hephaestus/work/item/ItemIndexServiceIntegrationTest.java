@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
-import de.tum.cit.aet.hephaestus.work.contract.ScanFiles;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
@@ -32,9 +31,6 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
     private WorkItems reads;
 
     @Autowired
-    private ScanFiles files;
-
-    @Autowired
     private ItemRepository items;
 
     @Autowired
@@ -50,7 +46,7 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
     void shouldKeepTheItemLockUntilTheCallerCommitsAndRefuseAnotherWorkspace() {
         long workspace = workspace();
         long foreignWorkspace = workspace();
-        var item = writer.upsert(new ItemRegistration(workspace, new ItemKind("scm.repository"), 1L, null, null));
+        var item = writer.upsert(new ItemRegistration(workspace, new ItemKind("scm.repository"), 1L, null));
         assertThatThrownBy(() -> writer.lock(workspace, item.itemId()))
                 .isInstanceOf(IllegalTransactionStateException.class);
         transactions.executeWithoutResult(status -> {
@@ -75,25 +71,12 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldRequireTheInventoryTransactionBeforeLockingFiles() {
-        long workspace = workspace();
-        var repo = writer.upsert(new ItemRegistration(workspace, new ItemKind("scm.repository"), 1L, null, null));
-        var file = writer.upsert(new ItemRegistration(workspace, new ItemKind("scm.file"), null, repo.itemId(), "f"));
-        Instant before = Instant.now().plusSeconds(1);
-        assertThatThrownBy(() -> files.lockPreviousFiles(workspace, repo.itemId(), before))
-                .isInstanceOf(IllegalTransactionStateException.class);
-        transactions.executeWithoutResult(
-                status -> assertThat(files.lockPreviousFiles(workspace, repo.itemId(), before))
-                        .containsExactly(file.itemId()));
-    }
-
-    @Test
     void shouldReadItemsOnlyInTheirWorkspaceAndReportARemovedOne() {
         long workspace = workspace();
         long foreign = workspace();
-        var kept = writer.upsert(new ItemRegistration(workspace, new ItemKind("scm.issue"), 900000101L, null, null));
-        var removed = writer.upsert(new ItemRegistration(workspace, new ItemKind("scm.issue"), 900000102L, null, null));
-        var other = writer.upsert(new ItemRegistration(foreign, new ItemKind("scm.issue"), 900000103L, null, null));
+        var kept = writer.upsert(new ItemRegistration(workspace, new ItemKind("scm.issue"), 900000101L, null));
+        var removed = writer.upsert(new ItemRegistration(workspace, new ItemKind("scm.issue"), 900000102L, null));
+        var other = writer.upsert(new ItemRegistration(foreign, new ItemKind("scm.issue"), 900000103L, null));
         assertThat(writer.remove(workspace, removed.itemId(), Instant.now())).isTrue();
 
         assertThat(reads.items(workspace, Set.of(kept.itemId(), removed.itemId(), other.itemId())))
@@ -117,11 +100,9 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
         long workspace = workspace();
         long foreign = workspace();
         long sourceId = 900000001L;
-        var pull =
-                writer.upsert(new ItemRegistration(workspace, new ItemKind("scm.pull_request"), sourceId, null, null));
-        var issue = writer.upsert(new ItemRegistration(workspace, new ItemKind("scm.issue"), sourceId, null, null));
-        var other =
-                writer.upsert(new ItemRegistration(foreign, new ItemKind("scm.pull_request"), sourceId, null, null));
+        var pull = writer.upsert(new ItemRegistration(workspace, new ItemKind("scm.pull_request"), sourceId, null));
+        var issue = writer.upsert(new ItemRegistration(workspace, new ItemKind("scm.issue"), sourceId, null));
+        var other = writer.upsert(new ItemRegistration(foreign, new ItemKind("scm.pull_request"), sourceId, null));
         assertThat(pull.itemId()).isNotEqualTo(sourceId);
         assertThat(writer.remove(workspace, pull.itemId(), Instant.now())).isTrue();
         var source = new ItemIndexService.Source("scm.pull_request", sourceId);
@@ -145,8 +126,8 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
         long ofAnotherKind = workspace();
         long first = ThreadLocalRandom.current().nextLong(1_000_000_000_000L, Long.MAX_VALUE / 2);
         var sourceIds = LongStream.range(first, first + 65_536).boxed().toList();
-        writer.upsert(new ItemRegistration(workspace, new ItemKind("scm.repository"), sourceIds.getLast(), null, null));
-        writer.upsert(new ItemRegistration(ofAnotherKind, new ItemKind("scm.issue"), sourceIds.getLast(), null, null));
+        writer.upsert(new ItemRegistration(workspace, new ItemKind("scm.repository"), sourceIds.getLast(), null));
+        writer.upsert(new ItemRegistration(ofAnotherKind, new ItemKind("scm.issue"), sourceIds.getLast(), null));
 
         assertThat(writer.workspacesWithSources(Set.of("scm.repository"), sourceIds))
                 .containsExactly(workspace);
@@ -156,7 +137,7 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepIdentityAcrossRemoveAndRestore() {
         long workspace = workspace();
-        var registration = new ItemRegistration(workspace, new ItemKind("scm.repository"), 1L, null, null);
+        var registration = new ItemRegistration(workspace, new ItemKind("scm.repository"), 1L, null);
         var item = writer.upsert(registration);
         assertThat(writer.upsert(registration)).isEqualTo(item);
         assertThat(writer.remove(workspace, item.itemId(), Instant.now())).isTrue();
@@ -172,50 +153,22 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRejectParentFromAnotherWorkspace() {
         long workspace = workspace();
-        var parent = writer.upsert(new ItemRegistration(workspace, new ItemKind("scm.repository"), 1L, null, null));
+        var parent = writer.upsert(new ItemRegistration(workspace, new ItemKind("scm.repository"), 1L, null));
         long otherWorkspace = workspace();
-        assertThatThrownBy(() -> writer.upsert(new ItemRegistration(
-                        otherWorkspace, new ItemKind("scm.file"), null, parent.itemId(), "src/A.java")))
+        assertThatThrownBy(() -> writer.upsert(
+                        new ItemRegistration(otherWorkspace, new ItemKind("scm.pull_request"), 2L, parent.itemId())))
                 .isInstanceOf(IllegalArgumentException.class);
-    }
-
-    @Test
-    void shouldGiveRenamedPathItsOwnIdentity() {
-        long workspace = workspace();
-        var parent = writer.upsert(new ItemRegistration(workspace, new ItemKind("scm.repository"), 1L, null, null));
-        var oldPath = writer.upsert(
-                new ItemRegistration(workspace, new ItemKind("scm.file"), null, parent.itemId(), "old.java"));
-        var newPath = writer.upsert(
-                new ItemRegistration(workspace, new ItemKind("scm.file"), null, parent.itemId(), "new.java"));
-        assertThat(newPath.itemId()).isNotEqualTo(oldPath.itemId());
-    }
-
-    @Test
-    void shouldKeepPathIdentityWithinItsParent() {
-        long workspace = workspace();
-        var repository = writer.upsert(new ItemRegistration(workspace, new ItemKind("scm.repository"), 1L, null, null));
-        var registration =
-                new ItemRegistration(workspace, new ItemKind("scm.file"), null, repository.itemId(), "src/A.java");
-        var first = writer.upsert(registration);
-        assertThat(writer.upsert(registration)).isEqualTo(first);
-        assertThat(items.findByIdAndWorkspaceId(first.itemId(), workspace))
-                .get()
-                .satisfies(row -> {
-                    assertThat(row.getParentId()).isEqualTo(repository.itemId());
-                    assertThat(row.getPath()).isEqualTo("src/A.java");
-                });
     }
 
     @Test
     void shouldRejectReparentingAnExistingSourceItem() {
         long workspace = workspace();
-        var first = writer.upsert(new ItemRegistration(workspace, new ItemKind("scm.repository"), 1L, null, null));
-        var second = writer.upsert(new ItemRegistration(workspace, new ItemKind("scm.repository"), 2L, null, null));
-        var original =
-                writer.upsert(new ItemRegistration(workspace, new ItemKind("scm.issue"), 3L, first.itemId(), null));
+        var first = writer.upsert(new ItemRegistration(workspace, new ItemKind("scm.repository"), 1L, null));
+        var second = writer.upsert(new ItemRegistration(workspace, new ItemKind("scm.repository"), 2L, null));
+        var original = writer.upsert(new ItemRegistration(workspace, new ItemKind("scm.issue"), 3L, first.itemId()));
 
-        assertThatThrownBy(() -> writer.upsert(
-                        new ItemRegistration(workspace, new ItemKind("scm.issue"), 3L, second.itemId(), null)))
+        assertThatThrownBy(() ->
+                        writer.upsert(new ItemRegistration(workspace, new ItemKind("scm.issue"), 3L, second.itemId())))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThat(items.findByIdAndWorkspaceId(original.itemId(), workspace))
                 .get()
@@ -227,7 +180,7 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
     void shouldRefuseForeignRemoveAndRestoreWithoutChangingTheItem() {
         long workspace = workspace();
         long foreign = workspace();
-        var item = writer.upsert(new ItemRegistration(workspace, new ItemKind("scm.repository"), 1L, null, null));
+        var item = writer.upsert(new ItemRegistration(workspace, new ItemKind("scm.repository"), 1L, null));
         assertThat(writer.remove(foreign, item.itemId(), Instant.now())).isFalse();
         assertThat(items.findByIdAndWorkspaceId(item.itemId(), workspace))
                 .get()

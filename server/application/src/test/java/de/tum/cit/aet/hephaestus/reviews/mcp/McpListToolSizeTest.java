@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpResultSize;
 import de.tum.cit.aet.hephaestus.practices.catalog.mcp.ListCatalogPracticesTool;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.practice.mcp.ListPracticeProposalsTool;
 import de.tum.cit.aet.hephaestus.practices.practice.mcp.ListPracticeVersionsTool;
 import de.tum.cit.aet.hephaestus.practices.practice.mcp.ListPracticesTool;
@@ -23,7 +22,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.QueueStallEv
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.ScopeEvidenceDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.Severity;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.StoppedPracticesEvidenceDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewItemCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPracticeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPracticeStage;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewQueueDTO;
@@ -114,7 +112,6 @@ class McpListToolSizeTest {
                 "t".repeat(255),
                 null,
                 repository,
-                null,
                 null);
         var rows = IntStream.range(0, 5)
                 .mapToObj(index -> new ReviewQueueItemDTO(
@@ -384,9 +381,7 @@ class McpListToolSizeTest {
                 1,
                 status,
                 status == ReviewPracticeStage.WITHHELD ? "A_REASON_CODE_THAT_IS_RATHER_LONG" : null,
-                new ReviewItemCountsDTO(1, 1, 0, 0),
-                new ReviewResultCountsDTO(1, 0, 0, 0),
-                PracticeLevel.ITEM);
+                new ReviewResultCountsDTO(1, 0, 0, 0));
     }
 
     private static ReviewSummaryDTO summary(List<ReviewPracticeDTO> practices) {
@@ -403,7 +398,6 @@ class McpListToolSizeTest {
                         "t".repeat(256),
                         "https://github.com/" + LONGEST_REPOSITORY + "/pull/5747",
                         LONGEST_REPOSITORY,
-                        null,
                         null),
                 null,
                 ReviewOrigin.EVENT,
@@ -424,8 +418,6 @@ class McpListToolSizeTest {
                 null,
                 null,
                 ReviewVersionKind.ITEM_REVISION,
-                ReviewAudience.PERSONAL,
-                List.of(),
-                null);
+                ReviewAudience.PERSONAL);
     }
 }

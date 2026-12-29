@@ -76,7 +76,7 @@ class WorkflowFeedbackReadersTest extends BaseUnitTest {
                 publicPractice.version(),
                 List.of(PERSON),
                 "private-practice",
-                new PinnedPractice(41L, 42L, pin.definition(), pin.reviewDigest(), pin.method(), pin.level()));
+                new PinnedPractice(41L, 42L, pin.definition(), pin.reviewDigest(), pin.method()));
         var publicResult = observation(publicPractice, "Name the affected behavior.");
         var privateResult = observation(privatePractice, "Keep this private result on the page.");
         var snapshots = List.of(publicResult, privateResult);

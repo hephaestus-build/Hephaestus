@@ -94,18 +94,10 @@ public record ReviewDetailDTO(
         ReviewUsageDTO usage,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
-        GeneratedPathReviewDTO generatedPaths,
-
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
         ReviewProgressDTO progress,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewVersionKind versionKind,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewAudience audience,
-
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ReviewCoverageDTO> coverage,
-
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
-        ReviewChangeDTO change,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewLiveDTO live,
 
@@ -115,6 +107,5 @@ public record ReviewDetailDTO(
         List<String> linkedIssueNotes) {
     public ReviewDetailDTO {
         practices = List.copyOf(practices);
-        coverage = List.copyOf(coverage);
     }
 }

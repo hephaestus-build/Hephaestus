@@ -4,24 +4,18 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.PracticeModelPurpose;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelNames;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.ReviewFeedbackCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.PageReadSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.FeedbackAfterReviewDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewChangeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewCoverageDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewItemCountsDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPracticeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewProgressDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewRefDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewResultCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewSummaryDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
-import de.tum.cit.aet.hephaestus.reviews.review.report.FrozenScanReport;
 import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
@@ -39,7 +33,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -226,22 +219,9 @@ public class ReviewSummaryQueryService {
                                     : null,
                             reads.progress.get(review.getId()),
                             review.getVersionKind(),
-                            review.getAudience(),
-                            coverage(practices),
-                            // How a review differs from its baseline is a comparison of content.
-                            shown ? reads.changes.get(review.getId()) : null));
+                            review.getAudience()));
         }
         return summaries;
-    }
-
-    /** The planned pairs of each practice level, summed only within that level (ADR 0167 decision 5). */
-    static List<ReviewCoverageDTO> coverage(List<ReviewPracticeDTO> practices) {
-        var byLevel = new EnumMap<PracticeLevel, ReviewItemCountsDTO>(PracticeLevel.class);
-        for (var practice : practices)
-            byLevel.merge(practice.level(), practice.itemCounts(), ReviewItemCountsDTO::plus);
-        return byLevel.entrySet().stream()
-                .map(level -> new ReviewCoverageDTO(level.getKey(), level.getValue()))
-                .toList();
     }
 
     /** Everything a page of summaries reads, each kind of fact in one query for all of its reviews. */
@@ -253,8 +233,6 @@ public class ReviewSummaryQueryService {
         final Map<UUID, FeedbackAfterReviewDTO> outcomes;
         final ReviewReferences.PageRefs refs;
         final Map<UUID, ReviewProgressDTO> progress;
-        /** How each closed scan with a baseline differs from it. */
-        final Map<UUID, ReviewChangeDTO> changes = new HashMap<>();
 
         SummaryReads(long ws, List<Review> page) {
             var ids = page.stream().map(Review::getId).toList();
@@ -262,54 +240,10 @@ public class ReviewSummaryQueryService {
             progress = progressService.progress(
                     ws, page.stream().collect(Collectors.toMap(Review::getId, Review::getStatus)));
             practices = practiceSummaries.read(ws, ids, false);
-            var scans = page.stream()
-                    .filter(review -> review.getKind() == ReviewKind.SCAN)
-                    .map(Review::getId)
-                    .toList();
-            var itemReviews = page.stream()
-                    .filter(review -> review.getKind() != ReviewKind.SCAN)
-                    .map(Review::getId)
-                    .toList();
-            if (!itemReviews.isEmpty())
-                reviews.itemResultCounts(ws, itemReviews).forEach(this::addResults);
-            if (!scans.isEmpty()) reviews.scanResultCounts(ws, scans).forEach(this::addResults);
+            reviews.itemResultCounts(ws, ids).forEach(this::addResults);
             outcomes = decisions(ws, page, false);
             feedback = feedbackCounts.byReview(ws, ids);
             refs = pageReferences.read(ws, page);
-            readChanges(ws, page);
-        }
-
-        /** The baselines that the frozen reports of the page name, read at once. */
-        private void readChanges(long ws, List<Review> page) {
-            var frozen = new LinkedHashMap<Review, FrozenScanReport>();
-            for (var review : page) {
-                var report = review.getReport();
-                if (review.getKind() == ReviewKind.SCAN
-                        && report != null
-                        && report.path("baselineScanId").isString())
-                    frozen.put(review, json.convertValue(report, FrozenScanReport.class));
-            }
-            var baselineIds = frozen.values().stream()
-                    .map(FrozenScanReport::baselineScanId)
-                    .filter(Objects::nonNull)
-                    .distinct()
-                    .toList();
-            // Read for every page that holds a scan, so that a page costs the same statements whatever it holds.
-            if (page.stream().noneMatch(review -> review.getKind() == ReviewKind.SCAN)) return;
-            var baselines = reviews.findByWorkspaceIdAndIdIn(ws, baselineIds).stream()
-                    .collect(Collectors.toMap(Review::getId, Function.identity()));
-            frozen.forEach((review, report) -> {
-                var baselineId = report.baselineScanId();
-                var baseline = baselineId == null ? null : baselines.get(baselineId);
-                // A baseline that is gone, or that closed without a frozen report, leaves the change unknown.
-                if (baselineId == null || baseline == null || baseline.getReport() == null) return;
-                changes.put(
-                        review.getId(),
-                        report.changeSince(
-                                baselineId,
-                                Objects.equals(review.getItemVersion(), baseline.getItemVersion()),
-                                json.convertValue(baseline.getReport(), FrozenScanReport.class)));
-            });
         }
 
         private void addResults(ReviewRepository.PracticeResultCounts row) {

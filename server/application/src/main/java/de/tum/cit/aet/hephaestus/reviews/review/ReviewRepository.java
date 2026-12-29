@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
-import de.tum.cit.aet.hephaestus.reviews.review.report.ScanMembershipQueries;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
@@ -16,7 +15,6 @@ import java.util.Set;
 import java.util.UUID;
 import org.hibernate.jpa.HibernateHints;
 import org.jspecify.annotations.Nullable;
-import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
@@ -26,9 +24,9 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.modulith.NamedInterface;
 
 @NamedInterface(name = "review", propagate = false)
-public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQueries, ScanMembershipQueries {
-    /** Counts of reviewed work include item reviews and scans. Prefix with the review alias. */
-    String REVIEWED_WORK = "kind IN ('ITEM','SCAN')";
+public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQueries {
+    /** Counts of reviewed work include item reviews. Prefix with the review alias. */
+    String REVIEWED_WORK = "kind = 'ITEM'";
 
     /** A saved trial belongs to its comparison, whose routes check the access to the case: Review.isSavedTrial. */
     String IN_REVIEW_HISTORY = "q.checks->>'savedTrial' IS DISTINCT FROM 'true'";
@@ -158,22 +156,6 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
         """, nativeQuery = true)
     List<PracticeResultCounts> itemResultCounts(long ws, Collection<UUID> ids);
 
-    /**
-     * The result counts of scans, per review and practice: each result a member of the scan retains, once, of those
-     * that {@link BoardAudience#STAFF_RESULT} admits.
-     */
-    @Query(value = """
-        SELECT m.review_id AS reviewId,r.practice_id AS practiceId,
-          COUNT(DISTINCT r.id) FILTER(WHERE r.outcome='MET') AS met,
-          COUNT(DISTINCT r.id) FILTER(WHERE r.outcome='NOT_MET') AS notMet,
-          COUNT(DISTINCT r.id) FILTER(WHERE r.outcome='DOES_NOT_APPLY') AS doesNotApply,
-          COUNT(DISTINCT r.id) FILTER(WHERE r.outcome='COULD_NOT_DETERMINE') AS couldNotDetermine
-        FROM review_item m JOIN result r ON r.review_id=m.review_id AND r.practice_id=m.practice_id AND r.item_id=m.item_id AND r.workspace_id=m.workspace_id
-        WHERE m.workspace_id=:ws AND m.review_id IN (:ids) AND\s""" + BoardAudience.STAFF_RESULT + """
-         GROUP BY m.review_id,r.practice_id
-        """, nativeQuery = true)
-    List<PracticeResultCounts> scanResultCounts(long ws, Collection<UUID> ids);
-
     interface PracticeResultCounts extends ResultCounts {
         UUID getReviewId();
 
@@ -190,33 +172,13 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
         long getCouldNotDetermine();
     }
 
-    @WorkspaceAgnostic("The scan driver discovers active work across workspaces before scoped assignment checks")
-    @Query(
-            value = "SELECT id AS reviewId,workspace_id AS workspaceId FROM review WHERE kind='SCAN'"
-                    + " AND status IN ('QUEUED','RUNNING') ORDER BY created_at,id::text",
-            nativeQuery = true)
-    List<ActiveScanRow> activeScans(Pageable page);
-
-    interface ActiveScanRow {
-        UUID getReviewId();
-
-        long getWorkspaceId();
-    }
-
     @WorkspaceAgnostic("Selects workspaces with expired proof; each workspace is erased in its own scoped transaction")
     @Query(value = """
-        SELECT DISTINCT workspace_id FROM review WHERE kind='SCAN' AND completed_at<=:cutoff AND
-        COALESCE((report->>'expired')::boolean,false)=false UNION SELECT DISTINCT workspace_id
+            SELECT DISTINCT workspace_id
         FROM result WHERE recorded_at<=:cutoff UNION SELECT DISTINCT workspace_id FROM review
         WHERE origin='TRIAL' AND report IS NOT NULL AND completed_at<=:trialCutoff ORDER BY workspace_id
         """, nativeQuery = true)
     List<Long> workspacesWithExpiredProof(Instant cutoff, Instant trialCutoff);
-
-    @Query(value = """
-        SELECT id FROM review WHERE workspace_id=:workspaceId AND kind='SCAN' AND completed_at<=:cutoff
-        AND COALESCE((report->>'expired')::boolean,false)=false ORDER BY id::text
-        """, nativeQuery = true)
-    List<UUID> expiredScanIds(long workspaceId, Instant cutoff);
 
     /**
      * Clears the report of each trial that ended at or before the cutoff: the report is what cites someone's work. The
@@ -443,9 +405,6 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
 
     List<Review> findByWorkspaceIdAndItemIdOrderByOrderedAtDescIdDesc(long workspaceId, long itemId);
 
-    /** The scans of an item, newest first: the candidates for the baseline of a scan (ADR 0167 decision 6). */
-    List<Review> findByWorkspaceIdAndItemIdAndKindOrderByOrderedAtDesc(long workspaceId, long itemId, ReviewKind kind);
-
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT r FROM Review r WHERE r.id = :id AND r.workspaceId = :workspaceId")
     Optional<Review> lockByIdAndWorkspaceId(@Param("id") UUID id, @Param("workspaceId") long workspaceId);
@@ -464,11 +423,6 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
           AND (q.requested_by_id = :reader OR q.kind <> 'TRIAL')
           AND\s""" + IN_REVIEW_HISTORY + " AND NOT " + BoardAudience.REVIEW_HIDDEN, nativeQuery = true)
     Set<UUID> findReadableActiveIds(@Param("workspaceId") long workspaceId, @Param("reader") long reader);
-
-    Optional<Review> findFirstByWorkspaceIdAndKindAndStatusInOrderByCreatedAtAsc(
-            long workspaceId, ReviewKind kind, Collection<ReviewStatus> statuses);
-
-    boolean existsByWorkspaceIdAndKindAndStatusIn(long workspaceId, ReviewKind kind, Collection<ReviewStatus> statuses);
 
     /** The review held against a delete, or nothing when it is gone or a delete holds it. It never waits. */
     @Query(value = """

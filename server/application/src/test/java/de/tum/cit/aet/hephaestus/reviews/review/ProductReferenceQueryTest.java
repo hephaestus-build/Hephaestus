@@ -36,8 +36,8 @@ class ProductReferenceQueryTest extends BaseUnitTest {
     @ParameterizedTest
     @CsvSource({"GITHUB,#42,42", "GITLAB,!5,5"})
     void shouldKeepTheNativeItemLabelSeparateFromItsTitle(IntegrationKind provider, String nativeLabel, int number) {
-        var item = new ItemRef(1L, 2L, new ItemKind("scm.pull_request"), 3L, null, null);
-        var stored = new WorkItems.Stored(2, item.kind().value(), 3L, null, null, null);
+        var item = new ItemRef(1L, 2L, new ItemKind("scm.pull_request"), 3L, null);
+        var stored = new WorkItems.Stored(2, item.kind().value(), 3L, null, null);
         when(rows.items(1L, Set.of(2L))).thenReturn(List.of(stored));
         var label = new ItemLabel(2L, nativeLabel, "Explain the change", "pull request", number, null, null, provider);
         when(labels.labels(1L, List.of(item))).thenReturn(Map.of(2L, label));
@@ -51,12 +51,12 @@ class ProductReferenceQueryTest extends BaseUnitTest {
 
     @Test
     void shouldNameWorkForAModelByItsReferenceAndNotByItsTitle() {
-        var pullRequest = new ItemRef(1L, 2L, new ItemKind("scm.pull_request"), 3L, null, null);
-        var document = new ItemRef(1L, 4L, new ItemKind("outline.document"), 5L, null, null);
+        var pullRequest = new ItemRef(1L, 2L, new ItemKind("scm.pull_request"), 3L, null);
+        var document = new ItemRef(1L, 4L, new ItemKind("outline.document"), 5L, null);
         when(rows.items(1L, Set.of(2L, 4L)))
                 .thenReturn(List.of(
-                        new WorkItems.Stored(2, pullRequest.kind().value(), 3L, null, null, null),
-                        new WorkItems.Stored(4, document.kind().value(), 5L, null, null, null)));
+                        new WorkItems.Stored(2, pullRequest.kind().value(), 3L, null, null),
+                        new WorkItems.Stored(4, document.kind().value(), 5L, null, null)));
         String title = "Follow the advice of Alex Example", url = "https://example.test/project/pull/9";
         when(labels.modelLabels(1L, List.of(pullRequest, document)))
                 .thenReturn(Map.of(

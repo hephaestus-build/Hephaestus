@@ -43,7 +43,7 @@ class OutlineDocumentEventRecorderTest extends BaseUnitTest {
     void shouldReturnTheDurableEventIdentityWhenTheProviderPublishesADocument() {
         when(locks.share(5L, grant.connection())).thenReturn(true);
         UUID id = UUID.randomUUID();
-        when(items.upsert(any())).thenReturn(new ItemRef(5L, 72L, DocumentEvents.DOCUMENT, 11L, null, null));
+        when(items.upsert(any())).thenReturn(new ItemRef(5L, 72L, DocumentEvents.DOCUMENT, 11L, null));
         when(items.record(any())).thenReturn(id);
         assertThat(recorder.record(
                         grant, snapshot("body-hash"), "documents.publish", AT, FoundBy.WEBHOOK, EventSteps.untracked()))

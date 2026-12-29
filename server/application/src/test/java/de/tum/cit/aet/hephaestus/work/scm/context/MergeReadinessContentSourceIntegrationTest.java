@@ -395,7 +395,7 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
     void shouldOmitACommandAnswerWithoutMarkingTheThreadAsFeedback() {
         var mr = mergeRequest(course, 10, true, MergeStateStatus.CLEAN, CheckState.SUCCESS, HEAD);
         retainedItems.upsert(
-                new ItemRegistration(workspace.getId(), new ItemKind("scm.pull_request"), mr.getId(), null, null));
+                new ItemRegistration(workspace.getId(), new ItemKind("scm.pull_request"), mr.getId(), null));
         var discussion = thread(mr, PullRequestReviewThread.State.UNRESOLVED, tutor, "Why this timeout?");
         var command = reply(discussion, student, "/hephaestus review");
         String key = DeliveryKeys.reviewCommandKey(
@@ -1250,7 +1250,7 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
     private void posted(PullRequest mr, String... refs) {
         long accountId = accountId(student);
         var item = retainedItems.upsert(
-                new ItemRegistration(workspace.getId(), new ItemKind("scm.pull_request"), mr.getId(), null, null));
+                new ItemRegistration(workspace.getId(), new ItemKind("scm.pull_request"), mr.getId(), null));
         var feedback = RetainedFeedbackTestData.onWork(
                 jdbcTemplate, feedbackRepository, item, accountId, FeedbackState.DELIVERED);
         int position = 0;

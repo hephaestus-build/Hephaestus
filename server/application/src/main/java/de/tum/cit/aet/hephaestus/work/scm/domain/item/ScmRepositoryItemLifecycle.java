@@ -109,8 +109,7 @@ public class ScmRepositoryItemLifecycle {
                 if (denied.code() == ItemCaptureCode.ITEM_NOT_VISIBLE) continue;
                 throw denied;
             }
-            var item = writer.upsert(
-                    new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, repositoryId, null, null));
+            var item = writer.upsert(new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, repositoryId, null));
             writer.restore(workspaceId, item.itemId());
             work.reconcile(item);
         }

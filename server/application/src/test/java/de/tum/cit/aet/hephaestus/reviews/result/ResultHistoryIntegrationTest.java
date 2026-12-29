@@ -429,7 +429,6 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
                 original.reviewedBy(),
                 "Use the newly revised standard.",
                 original.script(),
-                original.scan(),
                 original.lineNotes(),
                 original.guidance());
         versions.append(scenario.practice(), changed, scenarioAccountId);
@@ -646,7 +645,6 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
                 definition.reviewedBy(),
                 "A different review standard.",
                 definition.script(),
-                definition.scan(),
                 definition.lineNotes(),
                 definition.guidance());
         var appended = versions.append(scenario.practice(), changed, scenarioAccountId);
@@ -689,7 +687,6 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
                 scenario.workspace().getId(),
                 new ItemKind("slack.thread"),
                 ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
-                null,
                 null));
         var thread = new ReviewIntegrationData.Scenario(
                 scenario.workspace(),

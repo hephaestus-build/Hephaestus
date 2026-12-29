@@ -10,14 +10,11 @@ import de.tum.cit.aet.hephaestus.work.docs.item.DocumentItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.FileItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.IssueItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestReviewItemDescriptor;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.RepositoryItemDescriptor;
 import java.time.Clock;
 import java.util.List;
-import java.util.Objects;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
@@ -31,8 +28,6 @@ class BundledPracticeReadRequirementsTest extends BaseUnitTest {
             new PullRequestItemDescriptor(),
             new PullRequestReviewItemDescriptor(),
             new IssueItemDescriptor(),
-            new FileItemDescriptor(),
-            new RepositoryItemDescriptor(),
             new ThreadItemDescriptor(),
             new DocumentItemDescriptor()));
     private final BundledPracticeCatalogLoader loader =
@@ -77,23 +72,5 @@ class BundledPracticeReadRequirementsTest extends BaseUnitTest {
                                 .filter(need -> need.need() == ReadNeed.COMPLETE)
                                 .map(need -> need.source()))
                         .containsExactly(new SourceKind("scm.pull-request.diff")));
-    }
-
-    @Test
-    void shouldCaptureCompleteFileEvidenceForEveryBundledScan() {
-        var scans = loader.catalog().practices().stream()
-                .map(entry -> entry.definition().definition().scan())
-                .filter(Objects::nonNull)
-                .map(Objects::requireNonNull)
-                .toList();
-        assertThat(scans).hasSize(13).allSatisfy(scan -> {
-            assertThat(scan.reads().contract()).isEqualTo(ClasspathSourceCatalogRegistry.EARLIER_VERSIONS.getFirst());
-            assertThat(scan.reads().sources())
-                    .extracting(source -> source.source().value())
-                    .containsExactly("scm.repository.tree");
-            assertThat(scan.reads().sources())
-                    .extracting(source -> source.need())
-                    .containsExactly(ReadNeed.COMPLETE);
-        });
     }
 }

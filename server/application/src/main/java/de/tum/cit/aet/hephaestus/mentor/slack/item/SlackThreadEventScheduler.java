@@ -88,7 +88,7 @@ public class SlackThreadEventScheduler {
                                 < MIN_GROWTH) continue;
                 Boolean recorded = transactions.execute(status -> {
                     var item = items.upsert(new ItemRegistration(
-                            candidate.workspaceId(), ThreadEvents.THREAD, candidate.threadId(), null, null));
+                            candidate.workspaceId(), ThreadEvents.THREAD, candidate.threadId(), null));
                     ItemSnapshot pinned;
                     try {
                         pinned = source.pin(item, null);

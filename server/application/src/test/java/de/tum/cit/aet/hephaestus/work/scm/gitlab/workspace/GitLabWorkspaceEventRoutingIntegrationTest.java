@@ -1793,7 +1793,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         assertThat(issueRepository.findAll()).anyMatch(issue -> NATIVE_ISSUE_ID.equals(issue.getNativeId()));
         Workspace reviewed = workspaceRepository.findById(workspaceId).orElseThrow();
         long repositoryItemId = itemWriter
-                .upsert(new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, project.getId(), null, null))
+                .upsert(new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, project.getId(), null))
                 .itemId();
         assertThat(practiceReviewCoverageService
                         .scope(WorkspacePortFixtures.reviewWorkspace(reviewed))

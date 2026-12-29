@@ -9,17 +9,15 @@ import java.util.stream.Stream;
  * depth of a JSON column. It reads no column name, no JSON key, no number, and no value that is as a whole a UUID.
  *
  * <p>{@link #unsearched} names the places that hold a code, a time, a hash, a signature, or an id that no person or
- * model writes. By decision it also names three places that can hold words: {@code item_path} of a result, and
+ * model writes. By decision it also names two places that can hold words:
  * {@code path} and {@code chat_last_error} of a copy. A place is a column, or a path in a JSON column in which
  * {@code []} stands for each element of an array, and everything inside it is left out too. A column or a field that is
  * not named here is searched.
  */
 enum SearchedText {
-    /** {@code item_path} names the file that the result is about, and an erasure keeps it. */
     RESULT(
             List.of("evidence.citations[]", "evidence.openQuestions[].citation", "example.citation"),
             "item_kind",
-            "item_path",
             "item_version",
             "outcome",
             "severity",
