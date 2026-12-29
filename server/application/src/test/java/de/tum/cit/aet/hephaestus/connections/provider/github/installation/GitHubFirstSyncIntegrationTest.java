@@ -333,7 +333,7 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 "UPDATE sync_job SET status = 'SUCCEEDED', finished_at = now() WHERE workspace_id = ? AND type = 'BACKFILL'",
                 id);
         var retry = ResubmissionOptions.defaults().withMinAge(Duration.ZERO);
-        try (var migration = RunningMigration.start(dataSource)) {
+        try (var _ = RunningMigration.start(dataSource)) {
             failedPublications.resubmit(retry);
             assertJobs(id, INITIAL, "BACKFILL");
         }
