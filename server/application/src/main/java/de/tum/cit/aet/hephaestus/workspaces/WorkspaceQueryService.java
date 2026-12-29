@@ -5,7 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.workspaces.addresses.WorkspaceAddresses;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceAddress;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceListItemDTO;
 import de.tum.cit.aet.hephaestus.workspaces.instance.PublicActivityPolicy;
@@ -17,7 +17,6 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,8 +32,7 @@ public class WorkspaceQueryService {
     private final ConnectedProvider provider;
     private final ModelLinkHosts linkHosts;
     private final PublicActivityPolicy publicActivityPolicy;
-
-    private final String webappUrl;
+    private final WorkspaceAddress addresses;
 
     public WorkspaceQueryService(
             WorkspaceRepository workspaceRepository,
@@ -43,14 +41,14 @@ public class WorkspaceQueryService {
             ConnectedProvider provider,
             ModelLinkHosts linkHosts,
             PublicActivityPolicy publicActivityPolicy,
-            @Value("${hephaestus.webapp.url}") String webappUrl) {
+            WorkspaceAddress addresses) {
         this.workspaceRepository = workspaceRepository;
         this.workspaceMembershipRepository = workspaceMembershipRepository;
         this.accounts = accounts;
         this.provider = provider;
         this.linkHosts = linkHosts;
         this.publicActivityPolicy = publicActivityPolicy;
-        this.webappUrl = webappUrl;
+        this.addresses = addresses;
     }
 
     public WorkspaceDTO createdWorkspace(long workspaceId) {
@@ -59,13 +57,7 @@ public class WorkspaceQueryService {
 
     public WorkspaceDTO toWorkspaceDTO(Workspace workspace) {
         return WorkspaceDTO.from(
-                workspace,
-                provider.find(workspace.getId()).orElse(null),
-                workspaceAddress(workspace.getWorkspaceSlug()));
-    }
-
-    private String workspaceAddress(String slug) {
-        return WorkspaceAddresses.of(webappUrl, slug);
+                workspace, provider.find(workspace.getId()).orElse(null), addresses.of(workspace.getWorkspaceSlug()));
     }
 
     /**
@@ -102,7 +94,7 @@ public class WorkspaceQueryService {
                             listing.map(ConnectedProvider.Listing::kind)
                                     .map(IntegrationKind::scmProviderType)
                                     .orElse(null),
-                            workspaceAddress(workspace.workspaceSlug()),
+                            addresses.of(workspace.workspaceSlug()),
                             publicActivityAllowed,
                             onlyOwned.contains(workspace.id()),
                             listing.map(ConnectedProvider.Listing::linkHosts)

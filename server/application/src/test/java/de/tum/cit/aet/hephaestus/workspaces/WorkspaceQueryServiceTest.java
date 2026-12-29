@@ -50,7 +50,7 @@ class WorkspaceQueryServiceTest extends BaseUnitTest {
                 provider,
                 new ModelLinkHosts(provider, "http://localhost:4200"),
                 publicActivityPolicy,
-                "http://localhost:4200");
+                slug -> "http://localhost:4200/w/" + slug);
     }
 
     @AfterEach
