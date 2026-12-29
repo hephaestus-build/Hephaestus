@@ -960,6 +960,7 @@ jobs:
               - 'server/application/src/main/resources/agent/sandbox-paths.ts'
               - 'server/application/src/main/resources/agent/gateway-*.ts'
               - 'server/application/src/main/resources/agent/turn.ts'
+              - 'server/application/src/main/resources/agent/turn-loop.ts'
               - 'server/application/src/main/resources/agent/conversation-host-protocol.ts'
               - 'server/application/src/main/resources/agent/context-folder.ts'
             postgres-image:
@@ -1073,6 +1074,7 @@ jobs:
               - 'server/application/src/main/java/**/mentor/runtime/**'
               - 'server/application/src/main/java/**/agentruns/run/{AgentRuns,AgentRunRepository}.java'
               - 'server/application/src/main/resources/agent/turn.ts'
+              - 'server/application/src/main/resources/agent/turn-loop.ts'
               - 'server/application/src/main/resources/agent/conversation-host-protocol.ts'
               - 'server/application/src/main/resources/application*.yml'
               - 'docker/agents/**'

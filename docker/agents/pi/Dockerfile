@@ -23,7 +23,7 @@ COPY pi/tsconfig.build.json ./
 COPY --from=agent-runtime driver.ts driver-kinds.ts driver-isolation.ts sandbox-paths.ts review-kind.ts review-server.ts review-agent.ts \
     review-tools.ts pi-model-failure.ts pi-model-call.ts pi-tool-validation.ts \
     gateway-capabilities.ts gateway-init.ts draft-report.ts ./
-COPY --from=agent-runtime turn.ts conversation-host-protocol.ts context-folder.ts pi-agent-sandbox.ts pi-session.ts \
+COPY --from=agent-runtime turn.ts turn-loop.ts conversation-host-protocol.ts context-folder.ts pi-agent-sandbox.ts pi-session.ts \
     pi-error-text.ts pi-provider.ts pi-text.ts gateway-connection.ts ./
 RUN pnpm exec tsc -p tsconfig.build.json
 
