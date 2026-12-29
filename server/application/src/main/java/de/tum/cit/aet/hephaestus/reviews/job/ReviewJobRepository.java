@@ -259,8 +259,10 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
         CASE WHEN jsonb_typeof(j.input->'assignments')='array'
              THEN GREATEST(1, jsonb_array_length(j.input->'assignments')) ELSE 1 END""";
 
+    // Use the same marker as ReviewJob.withoutModel to select the nested model pin for feedback.
     String ACTIVE_MODEL_CONFIG = """
-        CASE WHEN j.config_snapshot->>'feedbackOnly'='true' AND j.config_snapshot->>'programsOnly'='true'
+        CASE WHEN j.config_snapshot->'feedbackOnly'='true'::jsonb AND j.config_snapshot->'programsOnly'='true'::jsonb
+                   AND NOT jsonb_exists(j.config_snapshot, 'model')
              THEN j.config_snapshot->'feedback' ELSE j.config_snapshot END""";
 
     /**
@@ -441,7 +443,7 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
                                 THEN CAST(frozen.connection_id AS bigint) END AS connection_id
                 ) catalog
                 WHERE j.status = 'QUEUED' AND j.admitted_at IS NULL
-                  AND j.config_snapshot->>'feedbackOnly' IS DISTINCT FROM 'true'
+                  AND j.config_snapshot->'feedbackOnly' IS DISTINCT FROM 'true'::jsonb
                   AND r.workspace_id IN (:activeWorkspaces)
                   AND r.kind = 'REVIEW' AND r.state = 'QUEUED' AND r.available_at <= clock_timestamp()
                   AND (r.deferred_until IS NULL OR r.deferred_until <= clock_timestamp())
