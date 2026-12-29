@@ -57,7 +57,10 @@ public class SavedTrialInputs {
 
     public enum State {
         READY,
+        /** A saved case waits for access, with its own deadline. */
         PAUSED,
+        LIVE_PAUSED,
+        REFUSED,
         GONE
     }
 
@@ -69,7 +72,7 @@ public class SavedTrialInputs {
     }
 
     private State currentState(Review row) {
-        if (!row.isSavedTrial()) return stateOf(source.live(row));
+        if (!row.isSavedTrial()) return source.live(row);
         var state = capture(row).map(this::stateOf).orElse(State.GONE);
         if (state == State.PAUSED
                 && row.getStatus() == ReviewStatus.QUEUED
@@ -78,11 +81,7 @@ public class SavedTrialInputs {
     }
 
     private State stateOf(CaseAccess.Capture capture) {
-        return stateOf(access.check(capture, false));
-    }
-
-    private static State stateOf(CaseAccess.Access permission) {
-        return switch (permission) {
+        return switch (access.check(capture, false)) {
             case AVAILABLE -> State.READY;
             case PAUSED -> State.PAUSED;
             case ENDED, DISCUSSION_CHANGED -> State.GONE;
@@ -110,10 +109,10 @@ public class SavedTrialInputs {
     private CaseAccess.Capture readable(long workspace, UUID reviewId) {
         return transactions.read(() -> reviews.findByIdAndWorkspaceId(reviewId, workspace)
                 .flatMap(this::capture)
-                .map(c -> switch (stateOf(c)) {
-                    case READY -> c;
+                .map(c -> switch (access.check(c, false)) {
+                    case AVAILABLE -> c;
                     case PAUSED -> throw new ReviewSourceNotReadyException("Access to this case is paused.");
-                    case GONE -> throw ended();
+                    case ENDED, DISCUSSION_CHANGED -> throw ended();
                 })
                 .orElseThrow(SavedTrialInputs::ended));
     }

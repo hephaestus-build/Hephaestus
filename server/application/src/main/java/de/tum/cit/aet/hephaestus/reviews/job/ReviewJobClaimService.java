@@ -318,11 +318,11 @@ public class ReviewJobClaimService {
             return refuseMemberAi(job);
         }
 
-        // The workspace is paused or closing: the review waits, and no claim takes it before the workspace is back.
-        if (may instanceof Later)
-            return ReviewSourceHold.casePaused(job, assignments)
-                    ? new TrialWait(AgentRunHold.SOURCE_PAUSED)
-                    : ClaimOutcome.WAITS;
+        if (may instanceof Later) {
+            if (ReviewSourceHold.casePaused(job, assignments)) return new TrialWait(AgentRunHold.SOURCE_PAUSED);
+            var hold = sourceHold(job);
+            return hold == null ? ClaimOutcome.WAITS : hold;
+        }
         if (may instanceof Never never && why != Why.HIDDEN) return new NotServed(never.cause());
 
         // Before retries, budget, model and pool: a review that a newer update replaced, or that is provably obsolete,
@@ -341,9 +341,8 @@ public class ReviewJobClaimService {
 
         // Before retries, budget and model: an attempt could read no source, and a composition would withhold its
         // feedback for a refusal that passes.
-        AgentRunHold sourceHold = ReviewSourceHold.reason(job, reviewStart, assignments);
-        if (sourceHold != null)
-            return sourceHold == AgentRunHold.SOURCE_PAUSED ? ClaimOutcome.SOURCE_PAUSED : ClaimOutcome.SOURCE_HELD;
+        var hold = sourceHold(job);
+        if (hold != null) return hold;
 
         boolean retained = assignments.hasStaged(job);
         // Past the retry limit, the run still offers a lost attempt a few times, so that a review with staged results
@@ -425,6 +424,12 @@ public class ReviewJobClaimService {
         jobRepository.save(job);
 
         return new ClaimResult(job, fence, model, itemKind);
+    }
+
+    private @Nullable ClaimOutcome sourceHold(ReviewJob job) {
+        var reason = ReviewSourceHold.reason(job, reviewStart, assignments);
+        if (reason == null) return null;
+        return reason == AgentRunHold.SOURCE_PAUSED ? ClaimOutcome.SOURCE_PAUSED : ClaimOutcome.SOURCE_HELD;
     }
 
     /** Whether the review may start, without a lock; null when the board review switch could not be read. */

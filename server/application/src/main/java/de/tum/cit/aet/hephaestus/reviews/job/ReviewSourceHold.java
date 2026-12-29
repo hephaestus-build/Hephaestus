@@ -44,7 +44,7 @@ class ReviewSourceHold {
     private final ReviewJobAssignments assignments;
 
     /**
-     * Holds the due run for {@link #INTERVAL}, or a paused trial for {@link #TRIAL_INTERVAL}; it spends no attempt.
+     * Holds the due run for {@link #INTERVAL}, or a trial of a paused case for {@link #TRIAL_INTERVAL}; it spends no attempt.
      * Work that the tool refuses is not kept while the review waits.
      */
     @Transactional
@@ -80,13 +80,15 @@ class ReviewSourceHold {
         if (wait == null || assignments.savedTrial(job)) return null;
         boolean paused = wait == SourceWait.PAUSED;
         if (paused) {
-            // A composition reads only what this server stores, and its copy on the work waits in the outbox.
-            if (ResultAdmissionService.isContinuation(job)) return null;
+            // Stored results suffice during a provider suspension. A channel pause also stops new use of its words.
+            if (ResultAdmissionService.isContinuation(job)
+                    && assignments.caseState(job.getWorkspaceId(), job.getReviewId()) != SavedTrialInputs.State.LIVE_PAUSED)
+                return null;
         } else if (job.getSubmittedAt() != null
                 && Duration.between(job.getSubmittedAt(), Instant.now()).compareTo(MAX_JOB_AGE) > 0) return null;
         log.info(
                 "Holding review: {}: jobId={}, workspaceId={}, retryIn={}",
-                paused ? "the provider paused access to the tool" : "the tool refuses access to the work",
+                paused ? "access to the source is paused" : "the tool refuses access to the work",
                 job.getId(),
                 job.getWorkspaceId(),
                 INTERVAL);
