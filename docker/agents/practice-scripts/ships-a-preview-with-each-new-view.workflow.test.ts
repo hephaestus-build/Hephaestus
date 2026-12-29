@@ -56,3 +56,49 @@ void test("an empty Swift capture does not need a model", async () => {
 	assert.equal(result.outcome, "DOES_NOT_APPLY");
 	assert.equal(calls.length, 0);
 });
+
+void test("one discovery per part feeds a separate judgment for each author", async () => {
+	const people = [
+		{ id: "1", name: "Nori", roles: ["AUTHOR"] },
+		{ id: "2", name: "Dana", roles: ["AUTHOR"] },
+	] as const;
+	const view = { ...views[0], evidence: { ...views[0]?.evidence, by: "1", call: "find" } };
+	const { results, calls } = await run({
+		people,
+		parts: [part, { ...part, title: "Other files" }],
+		reply(options, prompt) {
+			if (options.phase === "Find new views") {
+				assert.doesNotMatch(prompt, /Judge the work of person/u);
+				return { views: [view] };
+			}
+			assert.deepEqual(
+				numbered(options).map(({ item }) => item),
+				[view],
+			);
+			return verdicts(options, prompt.includes("person 1.") ? outcomes[1] : outcomes[3]);
+		},
+	});
+	assert.equal(calls.length, 4);
+	assert.deepEqual(
+		results.map(({ person, outcome }) => [person, outcome]),
+		[
+			["1", "NOT_MET"],
+			["2", "DOES_NOT_APPLY"],
+		],
+	);
+});
+
+void test("a failed discovery leaves coverage open but preserves confirmed problems", async () => {
+	for (const verdict of [outcomes[0], outcomes[1]]) {
+		const { result } = await run({
+			parts: [part, { ...part, title: "Unread" }],
+			reply(options) {
+				if (options.label === "Unread") {
+					throw new Error("Read failed");
+				}
+				return options.phase === "Find new views" ? { views } : verdicts(options, verdict);
+			},
+		});
+		assert.equal(result.outcome, verdict.outcome === "MET" ? "COULD_NOT_DETERMINE" : "NOT_MET");
+	}
+});
