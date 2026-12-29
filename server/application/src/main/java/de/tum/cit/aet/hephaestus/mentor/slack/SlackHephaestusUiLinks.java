@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.slack;
 
-import de.tum.cit.aet.hephaestus.workspaces.addresses.WorkspaceAddresses;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceAddress;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -11,9 +11,11 @@ import org.springframework.stereotype.Service;
 public class SlackHephaestusUiLinks {
 
     private final String webappUrl;
+    private final WorkspaceAddress addresses;
 
-    public SlackHephaestusUiLinks(@Value("${hephaestus.webapp.url:}") String webappUrl) {
+    public SlackHephaestusUiLinks(@Value("${hephaestus.webapp.url:}") String webappUrl, WorkspaceAddress addresses) {
         this.webappUrl = normalize(webappUrl);
+        this.addresses = addresses;
     }
 
     public String userSettingsUrl() {
@@ -28,7 +30,7 @@ public class SlackHephaestusUiLinks {
      * instance has no webapp address. It names no request, because the page cannot open one that was asked in Slack.
      */
     public String conversationUrl(String workspaceSlug) {
-        return webappUrl.isBlank() ? "" : WorkspaceAddresses.of(webappUrl, workspaceSlug) + "/conversation";
+        return webappUrl.isBlank() ? "" : addresses.of(workspaceSlug) + "/conversation";
     }
 
     /** A message in the developer's Hephaestus conversation; empty when the instance has no webapp address. */
@@ -36,7 +38,7 @@ public class SlackHephaestusUiLinks {
         if (webappUrl.isBlank()) {
             return "";
         }
-        return WorkspaceAddresses.of(webappUrl, workspaceSlug) + "/conversation?entry=" + entryId;
+        return addresses.of(workspaceSlug) + "/conversation?entry=" + entryId;
     }
 
     private static String normalize(String url) {

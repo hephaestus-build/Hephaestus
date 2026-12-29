@@ -36,6 +36,7 @@
             "workspaces::authority",
             "workspaces::authorization",
             "workspaces::context",
+            "workspaces::contract",
             "workspaces::events",
             "workspaces::spi",
         })

@@ -1,7 +1,9 @@
 package de.tum.cit.aet.hephaestus.reviews.review.admission;
 
 import java.io.Serial;
+import org.springframework.modulith.NamedInterface;
 
+@NamedInterface(name = "admission", propagate = false)
 public class JobDeliveryException extends RuntimeException {
 
     @Serial

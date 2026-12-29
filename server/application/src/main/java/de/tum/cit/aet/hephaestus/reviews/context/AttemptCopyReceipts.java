@@ -85,7 +85,7 @@ public class AttemptCopyReceipts {
         jobs.findByIdAndWorkspaceId(identity.jobId(), identity.workspaceId())
                 .filter(job ->
                         directory(layout.jobsRoot(), job).equals(root) && !ResultAdmissionService.isAdmitted(job))
-                .filter(job -> !submittedVersionEnded(job))
+                .filter(job -> !submittedVersionEnded(job.getWorkspaceId(), job.getReviewId()))
                 .ifPresent(job -> rebuild(job, identity));
     }
 
@@ -106,13 +106,13 @@ public class AttemptCopyReceipts {
                     }));
         } catch (CheckoutUnverifiedException failure) {
             // A version that ended during the rebuild can take its recorded files with it. That ends no attempt.
-            if (!submittedVersionEnded(job)) throw failure;
+            if (!submittedVersionEnded(job.getWorkspaceId(), job.getReviewId())) throw failure;
         }
     }
 
-    private boolean submittedVersionEnded(ReviewJob job) {
-        return Boolean.TRUE.equals(
-                transactions.execute(status -> writeGuard.holdsEndedVersion(job.getWorkspaceId(), job.getReviewId())));
+    /** Whether the version that a team submitted for the review was withdrawn or has expired. */
+    public boolean submittedVersionEnded(long workspaceId, UUID reviewId) {
+        return writeGuard.versionEnded(workspaceId, reviewId);
     }
 
     /** See {@link EvidenceReceipts#completeReceipt}. */
@@ -148,14 +148,19 @@ public class AttemptCopyReceipts {
         return choices.anyRefusesAi(receipts.writers(jobId, workspaceId, attempt));
     }
 
+    /** Asks the same and holds each writer's choice until the transaction ends. A choice that is being written refuses the lock. */
+    public boolean writerRefusesAiHeld(UUID jobId, long workspaceId, int attempt) {
+        return choices.anyRefusesAiHeld(receipts.writers(jobId, workspaceId, attempt));
+    }
+
     /** The same for the captures that the job sealed its results from. */
     public boolean writerRefusesAi(ReviewJob sealed) {
         return writerRefusesAi(sealed.getId(), sealed.getWorkspaceId(), ResultAdmissionService.citationAttempt(sealed));
     }
 
     /** See {@link EvidenceCaptures#adoptWriters}. */
-    public void adoptWriters(ResultAdmissionService.AdmissionIdentity identity, Collection<UUID> stagedCopies) {
-        captures.adoptWriters(identity.jobId(), identity.workspaceId(), identity.attempt(), stagedCopies);
+    public void adoptWriters(ResultAdmissionService.AdmissionIdentity identity, Collection<UUID> savedCopies) {
+        captures.adoptWriters(identity.jobId(), identity.workspaceId(), identity.attempt(), savedCopies);
     }
 
     /** See {@link EvidenceReceipts#vouchesForOriginalCopy}. */

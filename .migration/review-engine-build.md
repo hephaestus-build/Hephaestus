@@ -3,8 +3,7 @@
 - **When:** in the window
 - **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, run the migration, then start every role on the new release.
 
-The migration marks open reviews. Each one ends when the new release next picks it up, before a model works on it.
-A review that waits for a source, a budget or a model thus stays open until its wait ends.
+The migration cancels open reviews, including reviews that wait for a source, a budget or a model.
 Hephaestus keeps finished results and sends no new feedback for these reviews.
 Let reviews finish before the stop if you need their feedback.
 

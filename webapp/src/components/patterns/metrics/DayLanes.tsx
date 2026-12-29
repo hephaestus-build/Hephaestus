@@ -8,8 +8,8 @@ import { Slider, SliderControl, SliderThumb, SliderTrack } from "@/components/ui
 
 import { Hatch } from "./bar-chart";
 
-/** What a part of a bar says. Only `failure` and `attention` carry a second cue, the hatch. */
-export type LaneTone = "ink" | "quiet" | "success" | "attention" | "failure";
+/** The segments of a bar and their keys use the same palette. */
+export type LaneTone = keyof typeof TONE;
 
 export interface LaneBar {
 	/** `null` draws a gap: the server withholds this figure, which is not zero. */
@@ -69,9 +69,15 @@ export interface DayLanesProps {
 	describe: (index: number) => string;
 }
 
-const TONE: Record<LaneTone, string> = {
+const TONE = {
 	ink: "text-chart-3/65",
 	quiet: "text-chart-3/25",
+	active: "text-chart-2",
+	partial: "text-chart-5",
+	inactive: "text-muted-foreground",
+	stopped: "text-muted-foreground",
+	timeout: "text-chart-1",
+	retries: "text-destructive",
 	success: "text-success",
 	attention: "text-warning",
 	failure: "text-destructive",
@@ -92,7 +98,7 @@ export function LaneKey({ tone }: { tone: LaneTone }) {
 
 function ToneHatch({ tone }: { tone: LaneTone }) {
 	return (
-		(tone === "attention" || tone === "failure") && (
+		(tone === "attention" || tone === "failure" || tone === "stopped") && (
 			<span className="text-background">
 				<Hatch />
 			</span>

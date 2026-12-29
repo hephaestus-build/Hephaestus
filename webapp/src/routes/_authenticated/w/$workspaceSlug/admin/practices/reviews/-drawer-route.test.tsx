@@ -4,7 +4,11 @@ import { HttpResponse, http } from "msw";
 import { beforeAll, afterEach, assert, beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "@/lib/toast";
 
-import { getPracticeTrialQueryKey, getReviewQueryKey } from "@/api/@tanstack/react-query.gen";
+import {
+	getPracticeTrialQueryKey,
+	getReviewCallQueryKey,
+	getReviewQueryKey,
+} from "@/api/@tanstack/react-query.gen";
 import type {
 	ReviewDetail,
 	ReviewLineage,
@@ -27,8 +31,12 @@ import {
 	LINEAGE_REVIEW_ID,
 	storyLineage,
 } from "@/areas/reviews/admin/practice-reviews/lineage-fixtures";
+import {
+	answeredCall,
+	callJournal,
+	reviewCalls,
+} from "@/areas/reviews/admin/practice-reviews/review-call-fixtures";
 import { ACTIVE_REVIEW_POLL_MS } from "@/areas/reviews/admin/practice-reviews/review-search";
-import { reviewSteps } from "@/areas/reviews/admin/practice-reviews/review-step-fixtures";
 import { itemTrace } from "@/areas/reviews/practice-trace/fixtures";
 import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
@@ -720,29 +728,42 @@ it("shows the answer of this practice test only while the trial read allows it",
 	expect(requestsTo(`/practice-trials/${id}`)).toHaveLength(2);
 });
 
-describe("the steps of a review", () => {
-	it("stand on its sheet by name and state, read for this review of this workspace", async () => {
+describe("the calls of a review", () => {
+	it("reads the nested journal and opens call details only while they are available", async () => {
+		const reviewId = reviewDetailCompleted.id;
+		const path = { workspaceSlug: "acme", reviewId, callId: answeredCall.id };
+
+		const detailPath = `*/workspaces/acme/practices/reviews/${reviewId}/calls/${path.callId}`;
 		server.use(
-			http.get(
-				`*/workspaces/:workspaceSlug/practices/reviews/${reviewDetailCompleted.id}/steps`,
-				() =>
-					HttpResponse.json({
-						reviewId: reviewDetailCompleted.id,
-						contentState: "SHOWN",
-						steps: reviewSteps,
-					}),
+			http.get(`*/workspaces/acme/practices/reviews/${reviewId}/calls`, () =>
+				HttpResponse.json(callJournal(reviewId, reviewCalls)),
 			),
+			http.get(detailPath, () => HttpResponse.json(answeredCall)),
 		);
-		renderRouteAtWithRouter(`${REVIEWS}?detail=review:${reviewDetailCompleted.id}`);
-		const steps = await screen.findByRole(
+		const { queryClient } = renderRouteAtWithRouter(`${REVIEWS}?detail=review:${reviewId}`);
+		const calls = await screen.findByRole(
 			"list",
-			{ name: "Steps inside check-change" },
+			{ name: "Calls inside Check the change" },
 			ROUTE_RENDER_WAIT,
 		);
-		const rows = within(steps).getAllByRole("listitem");
-		expect(rows).toHaveLength(3);
-		expect(rows[0]?.textContent).toMatch(/^read-linked-issue.*Done/u);
-		expect(rows[2]?.textContent).toMatch(/^check-practice.*Say how to verify the change.*Done/u);
+		const rows = within(calls).getAllByRole("listitem");
+		expect(rows).toHaveLength(2);
+		expect(rows[0]?.textContent).toMatch(/^Check issue link.*Done/u);
+		expect(rows[1]?.textContent).toMatch(/^Check verification.*Done/u);
+		await userEvent
+			.setup()
+			.click(within(calls).getByRole("button", { name: "Call details for Check issue link" }));
+		await screen.findByText(/The change links issue 42/u);
+		server.use(
+			http.get(detailPath, () =>
+				HttpResponse.json({ ...answeredCall, contentState: "DELETED", answer: null }),
+			),
+		);
+		await act(async () => {
+			await queryClient.invalidateQueries({ queryKey: getReviewCallQueryKey({ path }) });
+		});
+		await screen.findByText("The details of this call are no longer available.");
+		expect(screen.queryByText(/The change links issue 42/u)).toBeNull();
 	});
 });
 

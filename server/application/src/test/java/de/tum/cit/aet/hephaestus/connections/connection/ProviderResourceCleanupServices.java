@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.locks.ClusterLock;
 import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -111,7 +112,7 @@ public final class ProviderResourceCleanupServices {
                 registrations,
                 beans.getBean(ConnectionWebhooks.class),
                 beans.getBean(WorkspaceProviderAccounts.class),
-                beans.getBean(WorkspaceSummaryQuery.class),
+                beans.getBean(Workspaces.class),
                 beans.getBean(ConnectedRepositories.class),
                 beans.getBean(ConnectionProblemService.class),
                 beans.getBean(ClusterLock.class),

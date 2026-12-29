@@ -10,7 +10,7 @@ public enum ProxyRefusal {
     /** The budget that funds the call does not permit it. */
     BUDGET,
     /** The practice of the step has reached the gateway limit for calls or tokens. */
-    PRACTICE_BUDGET,
+    AGENT_LIMIT,
     /** The step or its practice does not match the work of the attempt. */
     STEP_REFUSED,
     /**

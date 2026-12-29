@@ -113,7 +113,7 @@ class ReviewPracticeFiltersIntegrationTest extends BaseIntegrationTest {
                 .extracting(Review::getId)
                 .containsExactly(scan.getId());
         assertThat(scans.countMatching(ws, filter, false)).isOne();
-        assertThat(scans.items(scan, null, 1, new ItemFilter(slug, null, null, null, null)))
+        assertThat(scans.items(scan, null, 1, new ItemFilter(slug, null, null, null)))
                 .singleElement()
                 .satisfies(item -> assertThat(item.resultId()).isEqualTo(file.getId()));
         var first = scans.problems(scan, null, 1, open(slug)).getFirst();
@@ -287,8 +287,7 @@ class ReviewPracticeFiltersIntegrationTest extends BaseIntegrationTest {
     private void checkSlugPages(@Nullable String practice) {
         var filter = new ReviewFilterParams(null, null, null, null, practice, null, null, null, null, null, null);
         var reviewsPage = statements.measure(() -> scans.search(ws, filter, false, PAGE));
-        var items =
-                statements.measure(() -> scans.items(scan, null, 20, new ItemFilter(practice, null, null, null, null)));
+        var items = statements.measure(() -> scans.items(scan, null, 20, new ItemFilter(practice, null, null, null)));
         String lookup = "SELECT p.id FROM practice p";
         if (practice != null) {
             var absent = new SqlParameterValue(Types.VARCHAR, null);

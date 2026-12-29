@@ -675,6 +675,7 @@ export {
 	getRestoreNoticeQueryKey,
 } from "./react-query/getRestoreNotice.gen.js";
 export { getReviewOptions, getReviewQueryKey } from "./react-query/getReview.gen.js";
+export { getReviewCallOptions, getReviewCallQueryKey } from "./react-query/getReviewCall.gen.js";
 export {
 	getReviewFeedbackOptions,
 	getReviewFeedbackQueryKey,
@@ -712,7 +713,6 @@ export {
 	getReviewSettingsOptions,
 	getReviewSettingsQueryKey,
 } from "./react-query/getReviewSettings.gen.js";
-export { getReviewStepOptions, getReviewStepQueryKey } from "./react-query/getReviewStep.gen.js";
 export {
 	getReviewTabCountsOptions,
 	getReviewTabCountsQueryKey,
@@ -895,15 +895,15 @@ export {
 	listMyProductFeedbackQueryKey,
 } from "./react-query/listMyProductFeedback.gen.js";
 export {
+	listMyReviewCallsOptions,
+	listMyReviewCallsQueryKey,
+} from "./react-query/listMyReviewCalls.gen.js";
+export {
 	listMyReviewsInfiniteOptions,
 	listMyReviewsInfiniteQueryKey,
 	listMyReviewsOptions,
 	listMyReviewsQueryKey,
 } from "./react-query/listMyReviews.gen.js";
-export {
-	listMyReviewStepsOptions,
-	listMyReviewStepsQueryKey,
-} from "./react-query/listMyReviewSteps.gen.js";
 export {
 	listOutlineCollectionCandidatesOptions,
 	listOutlineCollectionCandidatesQueryKey,
@@ -986,6 +986,10 @@ export {
 	listReviewBatchesQueryKey,
 } from "./react-query/listReviewBatches.gen.js";
 export {
+	listReviewCallsOptions,
+	listReviewCallsQueryKey,
+} from "./react-query/listReviewCalls.gen.js";
+export {
 	listReviewedPracticesOptions,
 	listReviewedPracticesQueryKey,
 } from "./react-query/listReviewedPractices.gen.js";
@@ -1039,10 +1043,6 @@ export {
 	listReviewSchedulesOptions,
 	listReviewSchedulesQueryKey,
 } from "./react-query/listReviewSchedules.gen.js";
-export {
-	listReviewStepsOptions,
-	listReviewStepsQueryKey,
-} from "./react-query/listReviewSteps.gen.js";
 export { listSessionsOptions, listSessionsQueryKey } from "./react-query/listSessions.gen.js";
 export {
 	listSlackChannelCandidatesOptions,

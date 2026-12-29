@@ -45,6 +45,9 @@ export const Normal = meta.story({
 		const practices = canvas.getByRole("list", { name: "Practices" });
 		await expect(practices.children).toHaveLength(8);
 		await expect(practices.lastElementChild).toHaveTextContent("No results");
+		await expect(canvas.getByRole("list", { name: "Mentoring in numbers" })).toHaveTextContent(
+			"2 runs timed out",
+		);
 	},
 });
 
@@ -148,7 +151,15 @@ export const CardOpensActivity = meta.story({
 });
 
 /** The page that every card opens: all measures on one axis, each with all its parts. */
-export const Activity = meta.story({ args: { page: "activity" } });
+export const Activity = meta.story({
+	args: { page: "activity" },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("list", { name: "Highlights" })).toHaveTextContent(
+			"“Errors carry their context” accounts for 19 of 35 results marked “Not met”.",
+		);
+		await expect(canvas.getByRole("link", { name: "Open results" })).toBeVisible();
+	},
+});
 
 export const ActivityYear = meta.story({
 	args: { page: "activity", initialRange: "1y" },

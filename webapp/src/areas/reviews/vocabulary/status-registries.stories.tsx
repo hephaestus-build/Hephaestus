@@ -2,7 +2,7 @@ import preview from "#.storybook/preview";
 
 import { StatusGallery } from "@/stories/status-gallery";
 import { DELIVERY_STATE_DEFS } from "./delivery-state-defs";
-import { REVIEW_STEP_STATE_DEFS } from "./review-step-defs";
+import { REVIEW_CALL_STATE_DEFS, WAITING_CALL } from "./review-call-defs";
 import { WITHHOLDING_FAMILY_DEFS } from "./withholding-defs";
 
 /**
@@ -18,7 +18,10 @@ export const EveryRegistry = meta.story({
 		<div className="space-y-6">
 			<StatusGallery heading="Delivery" defs={DELIVERY_STATE_DEFS} />
 			<StatusGallery heading="Why withheld" defs={WITHHOLDING_FAMILY_DEFS} />
-			<StatusGallery heading="Steps of a review" defs={REVIEW_STEP_STATE_DEFS} />
+			<StatusGallery
+				heading="Review calls"
+				defs={{ WAITING: WAITING_CALL, ...REVIEW_CALL_STATE_DEFS }}
+			/>
 		</div>
 	),
 	play: async ({ canvas }) => {
@@ -28,6 +31,7 @@ export const EveryRegistry = meta.story({
 		canvas.getByText("Withheld");
 		canvas.getByText("The work moved on");
 		canvas.getByText("Result out of date");
-		canvas.getByText("Interrupted");
+		canvas.getByText("Waiting");
+		canvas.getByText("Stopped");
 	},
 });

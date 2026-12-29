@@ -14,9 +14,8 @@ import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextReques
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest.Access;
 import de.tum.cit.aet.hephaestus.work.spi.ConversationWorkQuery;
 import de.tum.cit.aet.hephaestus.work.spi.ConversationWorkQuery.Reach;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSummaryFixtures;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceFacts;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -38,7 +37,7 @@ class WorkspaceContentSourceTest extends BaseUnitTest {
     AccountSummaryQuery accounts;
 
     @Mock
-    WorkspaceRepository workspaceRepository;
+    Workspaces workspaces;
 
     @Mock
     ConversationWorkQuery queryRepository;
@@ -50,17 +49,13 @@ class WorkspaceContentSourceTest extends BaseUnitTest {
 
     @BeforeEach
     void connectedInstance() {
-        provider = new WorkspaceContentSource(
-                accounts, WorkspaceSummaryFixtures.summaries(workspaceRepository), queryRepository, objectMapper);
+        provider = new WorkspaceContentSource(accounts, workspaces, queryRepository, objectMapper);
         lenient().when(queryRepository.reach(1L, 2L)).thenReturn(Reach.READABLE);
         lenient()
                 .when(accounts.findAllByIds(List.of(2L)))
                 .thenReturn(Map.of(2L, new AccountSummaryQuery.AccountSummary(2, "Octo", null)));
-        Workspace ws = new Workspace();
-        ws.setId(1L);
-        ws.setWorkspaceSlug("acme");
-        ws.setDisplayName("Acme");
-        lenient().when(workspaceRepository.findById(eq(1L))).thenReturn(Optional.of(ws));
+        var ws = new WorkspaceFacts(1L, "acme", "Acme", false, WorkspaceFacts.State.ACTIVE);
+        lenient().when(workspaces.find(1L)).thenReturn(Optional.of(ws));
     }
 
     @Test

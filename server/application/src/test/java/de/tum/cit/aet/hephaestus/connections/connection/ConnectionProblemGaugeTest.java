@@ -10,7 +10,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.Act
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ActiveWorkspaceIds;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSummaryFixtures;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
@@ -36,7 +37,7 @@ class ConnectionProblemGaugeTest extends BaseUnitTest {
     private ConnectionRepository connections;
 
     @Mock
-    private ActiveWorkspaceIds workspaces;
+    private Workspaces workspaces;
 
     @Mock
     private IntegrationCatalog tools;
@@ -44,7 +45,8 @@ class ConnectionProblemGaugeTest extends BaseUnitTest {
     @Test
     @DisplayName("each connection of an active workspace counts, and one of a suspended workspace does not")
     void shouldCountOnlyConnectionsOfActiveWorkspaces() {
-        when(workspaces.activeWorkspaceIds()).thenReturn(List.of(1L, 2L));
+        when(workspaces.active())
+                .thenReturn(List.of(WorkspaceSummaryFixtures.team(1L), WorkspaceSummaryFixtures.team(2L)));
         when(connections.findActiveRows(anyCollection()))
                 .thenReturn(List.of(refused(1L), refused(2L), refused(SUSPENDED)));
 
@@ -54,7 +56,7 @@ class ConnectionProblemGaugeTest extends BaseUnitTest {
     @Test
     @DisplayName("a connection counts for each of its problems, also for a credential that cannot be read")
     void shouldCountAConnectionForEachOfItsProblems() {
-        when(workspaces.activeWorkspaceIds()).thenReturn(List.of(1L));
+        when(workspaces.active()).thenReturn(List.of(WorkspaceSummaryFixtures.team(1L)));
         when(connections.findActiveRows(anyCollection()))
                 .thenReturn(List.of(gitlab(
                         1L,

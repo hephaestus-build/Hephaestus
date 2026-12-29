@@ -203,7 +203,7 @@ const withheldPractice: ReviewPractice = {
 	number: 1,
 	status: "WITHHELD",
 	reason: "The practice reads the review threads, and the provider did not return them.",
-	itemCounts: { listed: 1, reviewed: 0, reused: 0, withheld: 1, notReviewed: 0 },
+	itemCounts: { listed: 1, reviewed: 0, withheld: 1, notReviewed: 0 },
 	results: { met: 0, notMet: 0, doesNotApply: 0, couldNotDetermine: 0 },
 	level: "ITEM",
 };
@@ -512,7 +512,7 @@ function richResults(firstRecordedAt: Date): ReviewResultDetail[] {
 			acceptedAt: null,
 			markedIncorrectAt: null,
 			example: null,
-			coverage: null,
+			facts: null,
 		});
 	});
 }
@@ -670,7 +670,7 @@ export const richReviewFixture = (() => {
 			number: 1,
 			status: "DONE",
 			reason: null,
-			itemCounts: { listed: 1, reviewed: 1, reused: 0, withheld: 0, notReviewed: 0 },
+			itemCounts: { listed: 1, reviewed: 1, withheld: 0, notReviewed: 0 },
 			results: resultCounts([result.outcome]),
 			level: "ITEM",
 		})),

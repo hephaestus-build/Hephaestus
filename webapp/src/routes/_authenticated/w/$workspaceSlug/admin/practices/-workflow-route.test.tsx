@@ -1,7 +1,11 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { beforeAll, beforeEach, expect, it } from "vitest";
-import { reviewStep } from "@/areas/reviews/admin/practice-reviews/review-step-fixtures";
+import {
+	callDetails,
+	callJournal,
+	reviewCall,
+} from "@/areas/reviews/admin/practice-reviews/review-call-fixtures";
 import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { stringifySearch } from "@/lib/router-search";
 import { definitionOf } from "@/mocks/fixtures/practice";
@@ -573,25 +577,19 @@ function runningTest() {
 	const starts: unknown[] = [];
 	const keys: (string | null)[] = [];
 	let cancelled = false;
-	const step = reviewStep("answer", { id: "s1" });
-	const denied = reviewStep("read", {
-		id: "s2",
-		kind: "READ",
+	const call = reviewCall("Check the answer", { id: "c1" });
+	const denied = reviewCall("Read linked work", {
+		id: "c2",
+		kind: "WORKFLOW",
 		state: "FAILED",
-		reason: "READ_DENIED",
+		failureReason: "NO_ACCESS",
+		contentState: "HIDDEN",
 	});
-	const steps = "*/workspaces/acme/practices/reviews/review-1/steps";
+	const calls = "*/workspaces/acme/practices/reviews/review-1/calls";
 	server.use(
-		http.get(steps, () =>
-			HttpResponse.json({ reviewId: "review-1", contentState: "SHOWN", steps: [step, denied] }),
-		),
-		http.get(`${steps}/s1`, () =>
-			HttpResponse.json({
-				step,
-				output: { answer: "A stored answer" },
-				error: null,
-				loopKey: null,
-			}),
+		http.get(calls, () => HttpResponse.json(callJournal("review-1", [call, denied]))),
+		http.get(`${calls}/c1`, () =>
+			HttpResponse.json({ ...callDetails(call), answer: { answer: "A stored answer" } }),
 		),
 		http.get(casesPath, ({ request }) =>
 			HttpResponse.json(
@@ -645,10 +643,10 @@ it("follows an empty page, repeats a failed start with the same key, then cancel
 	await press("Start test");
 	await screen.findByText("Try the same start again.");
 	await press("Start test");
-	await press("View steps");
-	await press(/Open answer/u);
+	await press("View review calls");
+	await press(/Call details for Check the answer/u);
 	await screen.findByText(/A stored answer/u);
-	expect(screen.queryByRole("button", { name: /Open read/u })).toBeNull();
+	expect(screen.queryByRole("button", { name: /Call details for Read linked work/u })).toBeNull();
 	await press(/Cancel test/u);
 	await screen.findByText("You cancelled this test.");
 	const request = { caseRef: saved.caseRef, practiceVersionIds: [draft.id] };

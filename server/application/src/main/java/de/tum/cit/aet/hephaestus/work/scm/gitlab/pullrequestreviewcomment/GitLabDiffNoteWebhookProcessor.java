@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreviewcomment;
 
 import de.tum.cit.aet.hephaestus.platform.metrics.ReviewRefusalRecorder;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
@@ -223,7 +224,8 @@ public class GitLabDiffNoteWebhookProcessor extends BaseGitLabProcessor {
                 Objects.requireNonNull(context.scopeId()),
                 false,
                 attrs.authorId());
-        PullRequestReviewComment comment = reviewCommentProcessor.findOrCreateComment(noteData, commentContext);
+        PullRequestReviewComment comment =
+                reviewCommentProcessor.findOrCreateComment(noteData, commentContext, CommentRead.UNCONFIRMED);
 
         if (comment != null) {
             log.debug("Processed diff note webhook: noteId={}, mrIid={}", attrs.id(), embeddedMr.iid());

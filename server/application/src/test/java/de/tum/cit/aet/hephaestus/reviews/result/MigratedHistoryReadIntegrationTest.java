@@ -385,7 +385,10 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
         long workspaceId = scenario.workspace().getId();
         var purpose = SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW;
         // What the erasure's review_item step leaves: no review item names whose words the result copied.
-        jdbc.update("DELETE FROM review_item WHERE workspace_id=? AND result_id=?", workspaceId, result.getId());
+        jdbc.update(
+                "DELETE FROM review_item WHERE workspace_id=? AND (workspace_id,review_id,practice_id,item_id)=(SELECT workspace_id,review_id,practice_id,item_id FROM result WHERE id=?)",
+                workspaceId,
+                result.getId());
         // Each read that the stopped erasure closes below serves the row before any request exists.
         assertThat(authorization.permitsAllHistory(workspaceId, facts(List.of(stored(result))), purpose))
                 .containsExactly(result.getId());
@@ -444,7 +447,7 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
 
         assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM review_item WHERE workspace_id=? AND result_id=?",
+                        "SELECT count(*) FROM review_item WHERE workspace_id=? AND (workspace_id,review_id,practice_id,item_id)=(SELECT workspace_id,review_id,practice_id,item_id FROM result WHERE id=?)",
                         Long.class,
                         workspaceId,
                         result.getId()))
@@ -465,7 +468,10 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
         var result = data.result(scenario, ResultOutcome.MET, Instant.now());
         migrated(result, Objects.requireNonNull(result.getEvidence()).toString());
         long workspaceId = scenario.workspace().getId();
-        jdbc.update("DELETE FROM review_item WHERE workspace_id=? AND result_id=?", workspaceId, result.getId());
+        jdbc.update(
+                "DELETE FROM review_item WHERE workspace_id=? AND (workspace_id,review_id,practice_id,item_id)=(SELECT workspace_id,review_id,practice_id,item_id FROM result WHERE id=?)",
+                workspaceId,
+                result.getId());
         var read = facts(List.of(stored(result)));
 
         historical("DELETE FROM result WHERE workspace_id=? AND id=?", workspaceId, result.getId());
@@ -600,11 +606,11 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
                 legacy.getId());
         var ended = data.result(scenario, ResultOutcome.NOT_MET, at.plusSeconds(1));
         historical(
-                "UPDATE result SET coverage=NULL,ended_at=recorded_at,end_reason='REPLACED' WHERE workspace_id=? AND id=?",
+                "UPDATE result SET facts=NULL,ended_at=recorded_at,end_reason='REPLACED' WHERE workspace_id=? AND id=?",
                 ws,
                 ended.getId());
         var missing = data.result(scenario, ResultOutcome.NOT_MET, at.plusSeconds(2));
-        historical("UPDATE result SET coverage=NULL WHERE workspace_id=? AND id=?", ws, missing.getId());
+        historical("UPDATE result SET facts=NULL WHERE workspace_id=? AND id=?", ws, missing.getId());
         for (var state : Currentness.values()) {
             var filter = new ResultQueryFilter(
                     null,
@@ -726,7 +732,7 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
         var rows = chain(4);
         // The newest keeps current proof; complete custody lets processing purposes admit it too.
         historical(
-                "UPDATE review_item SET detail=CAST(? AS jsonb) WHERE workspace_id=? AND result_id=?",
+                "UPDATE review_item SET detail=CAST(? AS jsonb) WHERE workspace_id=? AND (workspace_id,review_id,practice_id,item_id)=(SELECT workspace_id,review_id,practice_id,item_id FROM result WHERE id=?)",
                 retainedCustody(true),
                 workspaceId,
                 rows.getLast().getId());
@@ -777,35 +783,6 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
                 .isInstanceOf(IllegalStateException.class);
         when(source.permits(any(), any(), any())).thenReturn(false);
         assertThat(authorization.permitsHumanStanding(workspaceId, facts(rows))).isEmpty();
-    }
-
-    @Test
-    void shouldRefuseOnlyTheResultWhoseRetainedCustodyConflictsWhenReadTogether() {
-        long workspaceId = scenario.workspace().getId();
-        var rows = chain(2);
-        var older = rows.getFirst();
-        var newer = rows.getLast();
-        migrated(newer, Objects.requireNonNull(newer.getEvidence()).toString());
-        historical(
-                "UPDATE review_item SET detail=CAST(? AS jsonb) WHERE workspace_id=? AND result_id=?",
-                retainedCustody(true),
-                workspaceId,
-                older.getId());
-        var both = List.of(stored(older), stored(newer));
-        assertThat(authorization.permitsHumanStanding(workspaceId, facts(both)))
-                .containsExactlyInAnyOrder(older.getId(), newer.getId());
-
-        // Another review's assignment reuses the older result with a different receipt, and stops producing the newer.
-        historical(
-                "UPDATE review_item SET result_id=?,detail=CAST(? AS jsonb) WHERE workspace_id=? AND result_id=?",
-                older.getId(),
-                retainedCustody(false),
-                workspaceId,
-                newer.getId());
-        var conflicted = List.of(stored(older), stored(newer));
-        assertThat(authorization.permitsHumanStanding(workspaceId, facts(conflicted)))
-                .containsExactly(newer.getId());
-        assertThat(singleReads(workspaceId, conflicted)).containsExactly(newer.getId());
     }
 
     @Test
@@ -1169,7 +1146,7 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
     private UUID producingJob(Result result) {
         var job = data.job(result);
         jdbc.update(
-                "UPDATE review_item SET job_id=? WHERE workspace_id=? AND result_id=?",
+                "UPDATE review_item SET job_id=? WHERE workspace_id=? AND (workspace_id,review_id,practice_id,item_id)=(SELECT workspace_id,review_id,practice_id,item_id FROM result WHERE id=?)",
                 job,
                 scenario.workspace().getId(),
                 result.getId());

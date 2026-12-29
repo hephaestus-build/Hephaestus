@@ -4,7 +4,7 @@ import { SignInProviderButton } from "@/components/patterns/access/SignInProvide
 import { Alert, AlertTitle, AlertDescription, AlertAction } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { DEV_PROVIDER_TYPE, isSignInProvider } from "@/lib/sign-in-providers";
+import { isSignInProvider } from "@/lib/sign-in-providers";
 
 export type SignInOptions =
 	| { status: "loading" }
@@ -44,9 +44,7 @@ export function SignInButtons({ options, onSignIn, onDevSignIn }: SignInButtonsP
 	}
 	const { providers } = options;
 	const oauthProviders = providers.filter(isSignInProvider);
-	const hasDevSignIn = providers.some(
-		(provider) => provider.providerType?.toUpperCase() === DEV_PROVIDER_TYPE,
-	);
+	const hasDevSignIn = providers.some((provider) => provider.use === "DEV_SIGN_IN");
 	if (oauthProviders.length === 0 && !hasDevSignIn) {
 		return (
 			<Alert>

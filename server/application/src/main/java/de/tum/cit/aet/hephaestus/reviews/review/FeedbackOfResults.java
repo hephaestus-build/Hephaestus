@@ -17,9 +17,6 @@ import org.springframework.modulith.NamedInterface;
  */
 @NamedInterface(name = "review", propagate = false)
 public interface FeedbackOfResults {
-    /** The reason that staff can read in feedback counts, with personal causes grouped together. */
-    String stopReasonForStaff(String stored);
-
     /** Feedback after the reviews the caller admitted. Only a personal route asks for the reader's own record. */
     Map<UUID, FeedbackAfterReviewDTO> afterReviews(long workspaceId, Collection<UUID> reviewIds, boolean own);
 
