@@ -332,15 +332,25 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
     }
 
     private UUID oldEvent(ItemEventInput work, Instant occurredAt) {
-        return writer.record(new ItemEventInput(
-                work.workspaceId(),
-                work.itemId(),
-                work.name(),
-                UUID.randomUUID().toString(),
-                occurredAt,
-                FoundBy.WEBHOOK,
-                null,
-                null));
+        // Publishing these historical events would leave overdue occasions for the shared review pass.
+        var id = UUID.randomUUID();
+        transactions.executeWithoutResult(status -> assertThat(events.insertIfAbsent(
+                        id,
+                        work.workspaceId(),
+                        work.itemId(),
+                        work.name().value(),
+                        UUID.randomUUID().toString(),
+                        null,
+                        occurredAt,
+                        work.foundBy().name(),
+                        null,
+                        null,
+                        null,
+                        null,
+                        null))
+                .isOne());
+        assertThat(decisions.find(work.workspaceId(), id)).isEmpty();
+        return id;
     }
 
     private void review(ItemEventInput work, UUID event) {
