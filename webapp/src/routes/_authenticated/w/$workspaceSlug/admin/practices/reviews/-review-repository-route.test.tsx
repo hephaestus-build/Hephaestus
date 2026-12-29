@@ -61,8 +61,9 @@ const accepted = () => HttpResponse.json({ reviewId: STARTED.id }, { status: 202
 
 async function openDialog(user: ReturnType<typeof userEvent.setup>) {
 	await user.click(
-		await screen.findByRole("button", { name: "Review repository" }, ROUTE_RENDER_WAIT),
+		await screen.findByRole("button", { name: "Start a review" }, ROUTE_RENDER_WAIT),
 	);
+	await user.click(await screen.findByRole("menuitem", { name: "Review repository" }));
 	const dialog = within(await screen.findByRole("dialog", { name: "Review repository" }));
 	await waitFor(() =>
 		expect(dialog.getByRole("combobox").getAttribute("aria-disabled")).not.toBe("true"),

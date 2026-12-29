@@ -640,7 +640,7 @@ describe("practice profile route", () => {
 		await screen.findByRole("heading", { level: 4, name: "How to do it" }, SETTLE_WAIT);
 		await waitFor(() => expect(screen.queryByText(explanation)).toBeNull());
 		expect(search()).toMatchObject({ practiceTab: "guide", observation: observation.id });
-		fireEvent.click(screen.getByRole("tab", { name: /^Observations/u }));
+		fireEvent.click(screen.getByRole("tab", { name: /^Results/u }));
 		await screen.findByText(explanation, undefined, SETTLE_WAIT);
 
 		await chooseLast30Days();

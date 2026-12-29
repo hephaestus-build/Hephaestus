@@ -252,7 +252,8 @@ describe("the overview's range across the tabs", () => {
 		await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/reviews"));
 		expect(router.state.location.search).not.toHaveProperty("range");
 
-		await userEvent.click(within(tabs).getByRole("link", { name: /^Overview/u }));
+		const listTabs = screen.getByRole("navigation", { name: "Reviews" });
+		await userEvent.click(within(listTabs).getByRole("link", { name: /^Overview/u }));
 		await waitFor(() => expect(router.state.location.pathname).toBe(OVERVIEW));
 		await waitFor(
 			() => expect(router.state.location.search).toMatchObject({ range: "all" }),

@@ -288,6 +288,7 @@ describe("practice review list routes", () => {
 		await userEvent.click(within(tabs).getByRole("link", { name: /^All reviews/u }));
 		await waitFor(() => expect(reviewUrls.length).toBeGreaterThan(0));
 		expect(reviewUrls.at(-1)?.searchParams.get("sort")).toBeNull();
+		await userEvent.click(await screen.findByRole("button", { name: "More filters" }));
 		await userEvent.click(
 			within(screen.getByRole("group", { name: "Applies to every list" })).getByRole("combobox", {
 				name: "Sort",

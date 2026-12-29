@@ -961,6 +961,9 @@ export function workspaceHandlers() {
 				reviews: [ownItemTrace.review],
 			}),
 		),
+		http.get(`*/workspaces/:workspaceSlug/my-reviews/${ownItemTrace.review.id}/steps`, () =>
+			HttpResponse.json({ reviewId: ownItemTrace.review.id, contentState: "SHOWN", steps: [] }),
+		),
 		http.get(`*/workspaces/:workspaceSlug/my-reviews/${ownItemTrace.review.id}`, () =>
 			HttpResponse.json({
 				...ownItemTrace,

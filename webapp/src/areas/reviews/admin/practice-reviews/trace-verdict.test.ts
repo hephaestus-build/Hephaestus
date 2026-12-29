@@ -36,12 +36,10 @@ describe("traceVerdict on every state", () => {
 		entries.map((entry) => [group, entry.key, entry] as const),
 	);
 
-	it.each(cases)("%s / %s says one sentence and ends the path", (_group, _key, entry) => {
+	it.each(cases)("%s / %s explains the outcome and ends the path", (_group, _key, entry) => {
 		for (const node of nodesOf(entry.lineage)) {
 			const { sentence, end } = traceVerdict(entry.lineage, node);
 			expect(sentence).toMatch(/^[A-Z].*\.$/u);
-			// One sentence: no full stop before the last one.
-			expect(sentence.slice(0, -1)).not.toMatch(/\.\s/u);
 			expect(end.reason.length).toBeGreaterThan(0);
 		}
 	});

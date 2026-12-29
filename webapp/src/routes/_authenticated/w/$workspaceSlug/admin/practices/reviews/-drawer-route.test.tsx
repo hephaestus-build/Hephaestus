@@ -668,8 +668,18 @@ const readsOf = (reviewId: string) =>
 const listReads = () =>
 	requestsTo("/practices/reviews").filter((url) => url.searchParams.get("size") !== "1");
 
-/** The name of a piece of work inside a sentence. */
-const lowerFirst = (name: string) => `${name.charAt(0).toLowerCase()}${name.slice(1)}`;
+async function rowRequest(label: string, action = "Request review") {
+	const [trigger] = await screen.findAllByRole(
+		"button",
+		{
+			name: (name) => name.startsWith(`More actions for review of ${label},`),
+		},
+		ROUTE_RENDER_WAIT,
+	);
+	assert(trigger);
+	await userEvent.click(trigger);
+	return screen.findByRole("menuitem", { name: action });
+}
 
 it("shows the answer of this practice test only while the trial read allows it", async () => {
 	const { id } = reviewDetailCompleted;
@@ -797,7 +807,7 @@ describe("the way to a review an accepted ask created", () => {
 			return only;
 		}, ROUTE_RENDER_WAIT);
 
-	it("asks from a row of the filtered table on one key press, and says why an ask over the budget started nothing", async () => {
+	it("explains a refused request, blocks a duplicate from the row menu and links to the new review", async () => {
 		const budgetSpent =
 			"This workspace’s monthly AI budget does not allow another review now. A workspace admin can see why, and how to resume, under AI models → Usage and budget.";
 		const answer = deferred();
@@ -817,47 +827,32 @@ describe("the way to a review an accepted ask created", () => {
 			},
 		);
 		const { router } = renderRouteAtWithRouter(`${REVIEWS}?status=["PARTIAL"]`);
-		const work = lowerFirst(itemName(base.item));
-		const [button] = await screen.findAllByRole(
-			"button",
-			{ name: `Request review of ${work}` },
-			ROUTE_RENDER_WAIT,
-		);
-		assert(button !== undefined);
-		await userEvent.click(button);
+		await userEvent.click(await rowRequest(base.item.label));
 		await screen.findByText(budgetSpent, undefined, ROUTE_RENDER_WAIT);
 		screen.getByText("Couldn’t request the review");
 		expect(screen.queryByRole("note")).toBeNull();
 
-		await waitFor(() => expect(button.getAttribute("aria-disabled")).toBeNull());
 		const before = listReads().length;
-		button.focus();
+		const retry = await rowRequest(base.item.label);
+		retry.focus();
 		await userEvent.keyboard("{Enter}");
 		await waitFor(() => expect(bodies).toHaveLength(2), ROUTE_RENDER_WAIT);
 		expect(screen.queryByRole("alertdialog")).toBeNull();
-		// While the answer is out, the same button keeps the focus and its name says it is asking.
-		await waitFor(() => expect(button.getAttribute("aria-disabled")).toBe("true"));
-		expect(document.activeElement).toBe(button);
-		expect(screen.getAllByRole("button", { name: `Requesting review of ${work}` })).toContain(
-			button,
-		);
-		// A second press while it waits asks nothing.
+		const sending = await rowRequest(base.item.label, "Requesting review…");
+		expect(sending.getAttribute("aria-disabled")).toBe("true");
+		sending.focus();
 		await userEvent.keyboard("{Enter}");
+		await userEvent.keyboard("{Escape}");
 
 		answer.resolve();
 		const note = await screen.findByRole("note", undefined, ROUTE_RENDER_WAIT);
 		expect(bodies).toStrictEqual([{ itemId: base.item.id }, { itemId: base.item.id }]);
 		await waitFor(() => expect(listReads().length).toBeGreaterThan(before), ROUTE_RENDER_WAIT);
-		await waitFor(() => expect(button.getAttribute("aria-disabled")).toBeNull());
 		expect(router.state.location.search).not.toHaveProperty("detail");
-
-		// The list does not show the new review, and it has already finished.
-		await userEvent.click(within(note).getByRole("link", { name: "View requested review" }));
-		await opens(router, `review:${NEW_ID}`);
-		await sheetReading("Complete");
-		expect(new URLSearchParams(router.state.location.searchStr).getAll("status")).toStrictEqual([
-			"PARTIAL",
-		]);
+		expect(
+			within(note).getByRole("link", { name: "View requested review" }).getAttribute("href"),
+		).toBe(`/w/acme/reviews/${NEW_ID}`);
+		expect(router.state.location.search).toMatchObject({ status: ["PARTIAL"] });
 		expect(bodies).toHaveLength(2);
 	});
 
@@ -998,7 +993,7 @@ describe("the way to a review an accepted ask created", () => {
 		);
 		const { queryClient } = renderRouteAtWithRouter(REVIEWS);
 		for (const [index, review] of [first, second].entries()) {
-			await askFrom(document.body, `Request review of ${lowerFirst(itemName(review.item))}`);
+			await userEvent.click(await rowRequest(review.item.label));
 			await waitFor(() => expect(bodies).toHaveLength(index + 1));
 		}
 		await screen.findByRole("note", undefined, ROUTE_RENDER_WAIT);
@@ -1043,7 +1038,7 @@ describe("the way to a review an accepted ask created", () => {
 				} satisfies ReviewRequestOutcome);
 			},
 		);
-		const elsewhere = "/w/other/admin/practices/reviews";
+		const elsewhere = "/w/other/reviews";
 		const { router, queryClient } = renderRouteAtWithRouter(OLD_SHEET);
 		const askAndLeave = async (asks: number) => {
 			await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/reviews"));

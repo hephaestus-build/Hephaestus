@@ -178,6 +178,8 @@ const OPENED_ELSEWHERE = new Set([
 	"/pair",
 	"/verify-passkey",
 	"/w/$workspaceSlug/feedback/$itemId",
+	// A saved link redirects to Reviews of your work.
+	"/w/$workspaceSlug/my-reviews",
 	// The workspace switcher.
 	"/workspaces/new",
 	"/workspaces/new/github",
