@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.connections.provider.outline.webhook;
 
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent.Subscription;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineDeletion;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventResources;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventType;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -95,7 +94,7 @@ public class OutlineSubjectKeyDeriver {
 
     private static List<String> resources(JsonNode payload) {
         String event = textOrEmpty(payload, "event");
-        if (OutlineDeletion.isReportedBy(event)) return List.of();
+        if (OutlineEventType.reportsDeletion(event)) return List.of();
         JsonNode about = payload.path("payload");
         OutlineEventType type = OutlineEventType.of(event).orElse(null);
         var resources = new ArrayList<String>();

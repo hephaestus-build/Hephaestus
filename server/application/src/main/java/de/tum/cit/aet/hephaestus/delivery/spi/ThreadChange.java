@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.delivery.spi;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
-/** What a provider did with an ask to resolve or reopen the thread of an owned note. */
+/** What a provider did with an ask to resolve the thread of an owned note. */
 public record ThreadChange(
         UUID copyId, Outcome outcome, @Nullable String reason) {
     public enum Outcome {
@@ -17,7 +17,7 @@ public record ThreadChange(
         WRITTEN_BY_ANOTHER_ACCOUNT,
         /** A person replied after the owned note. Hephaestus does not resolve a conversation that a person continues. */
         REPLIED,
-        /** Another account resolved the thread, or a reopen cannot prove that the current one did: a person owns its state. */
+        /** Another account resolved the thread and owns its state. */
         TAKEN,
         /** Silent Mode or a critical rate limit holds outbound writes: nothing was written. */
         DEFERRED,

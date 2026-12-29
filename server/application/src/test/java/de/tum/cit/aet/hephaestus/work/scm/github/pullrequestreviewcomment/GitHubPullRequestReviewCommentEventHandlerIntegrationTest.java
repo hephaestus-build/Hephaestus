@@ -90,6 +90,8 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
     private Repository testRepository;
     private PullRequest testPullRequest = new PullRequest();
 
+    private long workspaceId;
+
     @BeforeEach
     void setUp() {
         databaseTestUtils.cleanDatabase();
@@ -138,7 +140,7 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
         workspace.setOrganizationId(org.getId());
         workspace.setAccountLogin("HephaestusTest");
         workspace.setAccountType(AccountType.ORG);
-        workspaceRepository.save(workspace);
+        workspaceId = workspaceRepository.save(workspace).getId();
     }
 
     private void createTestPullRequest(Long prId, int number) {
@@ -172,7 +174,7 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
         assertThat(commentRepository.findByNativeIdAndProviderId(event.comment().id(), gitProviderId()))
                 .isEmpty();
 
-        handle(handler, event);
+        handleIn(workspaceId, handler, event);
 
         // Then - verify comment is created with required fields
         assertThat(commentRepository.findByNativeIdAndProviderId(event.comment().id(), gitProviderId()))
@@ -198,12 +200,12 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
         createTestPullRequest(
                 required(createEvent.pullRequest().getDatabaseId()),
                 createEvent.pullRequest().number());
-        handle(handler, createEvent);
+        handleIn(workspaceId, handler, createEvent);
 
         // Load edited event
         GitHubPullRequestReviewCommentEventDTO editEvent = loadPayload("pull_request_review_comment.edited");
 
-        handle(handler, editEvent);
+        handleIn(workspaceId, handler, editEvent);
 
         assertThat(commentRepository.findByNativeIdAndProviderId(
                         editEvent.comment().id(), gitProviderId()))
@@ -220,12 +222,12 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
         createTestPullRequest(
                 required(createEvent.pullRequest().getDatabaseId()),
                 createEvent.pullRequest().number());
-        handle(handler, createEvent);
+        handleIn(workspaceId, handler, createEvent);
         GitHubPullRequestReviewCommentEventDTO editEvent = loadPayload("pull_request_review_comment.edited");
-        handle(handler, editEvent);
+        handleIn(workspaceId, handler, editEvent);
 
         // The created payload, delivered as an edit, carries the older words and the older updated_at.
-        handle(handler, loadPayload("pull_request_review_comment.created", "edited"));
+        handleIn(workspaceId, handler, loadPayload("pull_request_review_comment.created", "edited"));
 
         assertThat(commentRepository.findByNativeIdAndProviderId(
                         editEvent.comment().id(), gitProviderId()))
@@ -243,7 +245,7 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
         createTestPullRequest(
                 required(createEvent.pullRequest().getDatabaseId()),
                 createEvent.pullRequest().number());
-        handle(handler, createEvent);
+        handleIn(workspaceId, handler, createEvent);
 
         // Verify it exists
         assertThat(commentRepository.findByNativeIdAndProviderId(
@@ -253,8 +255,8 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
         // Load deleted event
         GitHubPullRequestReviewCommentEventDTO deleteEvent = loadPayload("pull_request_review_comment.deleted");
 
-        handle(handler, deleteEvent);
-        handle(handler, deleteEvent);
+        handleIn(workspaceId, handler, deleteEvent);
+        handleIn(workspaceId, handler, deleteEvent);
 
         assertThat(commentRepository.findByNativeIdAndProviderId(
                         deleteEvent.comment().id(), gitProviderId()))
@@ -280,11 +282,11 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
         createTestPullRequest(
                 required(createEvent.pullRequest().getDatabaseId()),
                 createEvent.pullRequest().number());
-        if (storedBefore) handle(handler, createEvent);
-        handle(handler, loadPayload("pull_request_review_comment.created", "deleted"));
+        if (storedBefore) handleIn(workspaceId, handler, createEvent);
+        handleIn(workspaceId, handler, loadPayload("pull_request_review_comment.created", "deleted"));
         long threads = storedThreads();
 
-        handle(handler, createEvent);
+        handleIn(workspaceId, handler, createEvent);
 
         assertThat(commentRepository.findByNativeIdAndProviderId(
                         createEvent.comment().id(), gitProviderId()))
@@ -307,8 +309,8 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
         var thread = persistThreadWithRootAndReply();
         var deleteEvent = loadPayload("pull_request_review_comment.deleted");
 
-        handle(handler, deleteEvent);
-        handle(handler, deleteEvent);
+        handleIn(workspaceId, handler, deleteEvent);
+        handleIn(workspaceId, handler, deleteEvent);
 
         assertRootDeletedAndReplyKept(thread);
         assertThat(publications.inRepository(ScmDomainEvent.ReviewCommentDeleted.class, testRepository.getId()))
@@ -322,10 +324,10 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
         var stored = persistThreadWithRootAndReply();
         var deletion = loadPayload("pull_request_review_comment.deleted");
         long replyId = deletion.comment().id() + 1;
-        if (deleteFirst) handle(handler, deletion);
+        if (deleteFirst) handleIn(workspaceId, handler, deletion);
 
         syncReply(replyId);
-        if (!deleteFirst) handle(handler, deletion);
+        if (!deleteFirst) handleIn(workspaceId, handler, deletion);
         syncReply(replyId);
 
         assertThat(storedThreads()).isOne();
@@ -345,7 +347,7 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
         var stored = persistThreadWithRootAndReply();
         var deletion = loadPayload("pull_request_review_comment.deleted");
         long nextId = deletion.comment().id() + 2;
-        handle(handler, deletion);
+        handleIn(workspaceId, handler, deletion);
         transactions.executeWithoutResult(status -> {
             threadRepository.completeNodeId(stored.threadId(), "PRRT_original");
             commentRepository.deleteByNativeIdAndProviderId(nextId - 1, gitProviderId());
@@ -378,7 +380,7 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
 
         var stored = storeRootAndReply();
         assertThat(required(copy.getId())).isLessThan(stored.threadId());
-        handle(handler, deletion);
+        handleIn(workspaceId, handler, deletion);
         transactions.executeWithoutResult(
                 status -> threadRepository.completeNodeId(stored.threadId(), "PRRT_original"));
 
@@ -438,7 +440,7 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
     private StoredThread storeRootAndReply() throws IOException {
         ObjectNode json = loadPayloadObject("pull_request_review_comment.created");
         var createEvent = objectMapper.treeToValue(json, GitHubPullRequestReviewCommentEventDTO.class);
-        handle(handler, createEvent);
+        handleIn(workspaceId, handler, createEvent);
 
         long rootNativeId = createEvent.comment().id();
         long replyNativeId = rootNativeId + 1;
@@ -447,7 +449,7 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
         replyJson.put("node_id", "PRRC_reply");
         replyJson.put("in_reply_to_id", rootNativeId);
         replyJson.put("body", "Reply to the root comment");
-        handle(handler, objectMapper.treeToValue(json, GitHubPullRequestReviewCommentEventDTO.class));
+        handleIn(workspaceId, handler, objectMapper.treeToValue(json, GitHubPullRequestReviewCommentEventDTO.class));
 
         return required(transactions.execute(status -> {
             var root = commentRepository

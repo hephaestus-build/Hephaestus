@@ -23,8 +23,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorde
 import de.tum.cit.aet.hephaestus.connections.connection.ProviderUninstalls;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.StoredConnection;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
-import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationDispatchScope;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackTokenAnswer;
@@ -311,7 +311,12 @@ class SlackBotTokenRevocationServiceTest extends BaseUnitTest {
     void shouldFailWithoutTheWorkspaceOfTheEvent() {
         var service = service();
 
-        assertThatThrownBy(() -> service.onUninstall(TEAM, "app_uninstalled", "EvNoWorkspace", EventSteps.untracked()))
+        assertThatThrownBy(() -> service.onUninstall(
+                        new Event("slack", "removal", null, Instant.EPOCH, "", null),
+                        TEAM,
+                        "app_uninstalled",
+                        "EvNoWorkspace",
+                        EventSteps.untracked()))
                 .isInstanceOf(IllegalStateException.class);
 
         verifyNoInteractions(tokens);
@@ -437,10 +442,12 @@ class SlackBotTokenRevocationServiceTest extends BaseUnitTest {
     /** The consumer runs each event in the scope of its workspace. */
     private static void uninstall(
             SlackBotTokenRevocationService service, String eventType, String eventId, Instant receivedAt) {
-        new IntegrationDispatchScope(WORKSPACE).call(() -> {
-            service.onUninstall(TEAM, eventType, eventId, TestEventAttempt.receivedAt(receivedAt));
-            return null;
-        });
+        service.onUninstall(
+                new Event("slack", "removal", WORKSPACE, Instant.EPOCH, "", null),
+                TEAM,
+                eventType,
+                eventId,
+                TestEventAttempt.receivedAt(receivedAt));
     }
 
     private void assertNothingEnded() {

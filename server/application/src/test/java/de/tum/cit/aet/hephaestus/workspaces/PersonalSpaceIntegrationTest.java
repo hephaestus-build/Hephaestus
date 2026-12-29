@@ -177,7 +177,6 @@ class PersonalSpaceIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(workspaces.findAllByAccountLoginIgnoreCase(slug))
                 .as("provider routing")
                 .isEmpty();
-        assertThat(workspaces.findByAccountLoginIgnoreCase(slug)).isEmpty();
         assertThat(workspaces.findAllByKind(WorkspaceKind.TEAM))
                 .as("startup activation")
                 .noneMatch(workspace -> workspace.getId() == spaceId);

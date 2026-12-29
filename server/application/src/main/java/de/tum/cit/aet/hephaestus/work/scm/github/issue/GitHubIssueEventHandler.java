@@ -68,11 +68,11 @@ public class GitHubIssueEventHandler extends WorkEventHandling<GitHubIssueEventD
         var issue = event.issue();
         Long nativeId = issue == null ? null : issue.getDatabaseId();
         if (event.actionType() == GitHubEventAction.Issue.DELETED && nativeId != null)
-            waitingEvents.end(GitHubEventResources.issue(nativeId), attempt);
-        writeOnce(attempt, () -> handleEvent(event));
+            waitingEvents.end(delivery, GitHubEventResources.issue(nativeId), attempt);
+        writeOnce(attempt, () -> handleEvent(delivery, event));
     }
 
-    private void handleEvent(GitHubIssueEventDTO event) {
+    private void handleEvent(Event delivery, GitHubIssueEventDTO event) {
         GitHubIssueDTO issueDto = event.issue();
 
         if (issueDto == null) {
@@ -86,7 +86,8 @@ public class GitHubIssueEventHandler extends WorkEventHandling<GitHubIssueEventD
                 issueDto.number(),
                 event.repository() != null ? sanitizeForLog(event.repository().fullName()) : "unknown");
 
-        ProcessingContext context = contextFactory.forWebhookEvent(event).orElse(null);
+        ProcessingContext context =
+                contextFactory.forWebhookEvent(delivery, event).orElse(null);
         if (context == null) {
             return;
         }

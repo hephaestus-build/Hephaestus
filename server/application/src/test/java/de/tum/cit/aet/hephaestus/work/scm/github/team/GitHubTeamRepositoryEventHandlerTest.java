@@ -1,15 +1,18 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.team;
 
-import static de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt.handle;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.verify;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.github.team.dto.GitHubTeamEventDTO;
+import java.time.Instant;
 import java.util.Locale;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
@@ -49,8 +52,9 @@ class GitHubTeamRepositoryEventHandlerTest extends BaseUnitTest {
                         + "\"organization\":{\"login\":\"acme\"},\"repository\":{\"id\":9,\"full_name\":\"acme/widgets\"}}",
                 GitHubTeamEventDTO.class);
 
-        handle(handler, event);
+        var delivery = new Event(handler.tool(), handler.eventName(), 42L, Instant.EPOCH, "", null);
+        handler.handlePayload(delivery, event, EventSteps.untracked());
 
-        verify(delegate).dispatchTeamEvent(eq(event), any());
+        verify(delegate).dispatchTeamEvent(same(delivery), eq(event), any());
     }
 }

@@ -84,6 +84,8 @@ class GitHubLabelEventHandlerIntegrationTest extends BaseIntegrationTest {
     private Repository testRepository;
     private IdentityProvider gitProvider;
 
+    private long workspaceId;
+
     @BeforeEach
     void setUp() {
         databaseTestUtils.cleanDatabase();
@@ -133,7 +135,7 @@ class GitHubLabelEventHandlerIntegrationTest extends BaseIntegrationTest {
         workspace.setOrganizationId(org.getId());
         workspace.setAccountLogin(FIXTURE_ORG_LOGIN);
         workspace.setAccountType(AccountType.ORG);
-        workspaceRepository.save(workspace);
+        workspaceId = workspaceRepository.save(workspace).getId();
     }
 
     @Test
@@ -147,7 +149,7 @@ class GitHubLabelEventHandlerIntegrationTest extends BaseIntegrationTest {
         assertThat(labelRepository.findByNativeIdAndProviderId(FIXTURE_LABEL_ID, providerId()))
                 .isEmpty();
 
-        handle(handler, event);
+        handleIn(workspaceId, handler, event);
 
         Label label = labelRepository
                 .findByNativeIdAndProviderId(FIXTURE_LABEL_ID, providerId())
@@ -183,7 +185,7 @@ class GitHubLabelEventHandlerIntegrationTest extends BaseIntegrationTest {
         existingLabel.setRepository(testRepository);
         labelRepository.save(existingLabel);
 
-        handle(handler, event);
+        handleIn(workspaceId, handler, event);
 
         Label label = labelRepository
                 .findByNativeIdAndProviderId(labelId, providerId())
@@ -216,7 +218,7 @@ class GitHubLabelEventHandlerIntegrationTest extends BaseIntegrationTest {
         assertThat(labelRepository.findByNativeIdAndProviderId(labelId, providerId()))
                 .isPresent();
 
-        handle(handler, event);
+        handleIn(workspaceId, handler, event);
 
         assertThat(labelRepository.findByNativeIdAndProviderId(labelId, providerId()))
                 .isEmpty();
@@ -248,7 +250,7 @@ class GitHubLabelEventHandlerIntegrationTest extends BaseIntegrationTest {
         void shouldHandleNullLabelGracefully() {
             GitHubLabelEventDTO event = new GitHubLabelEventDTO("created", null, createTestRepoRef(), null);
 
-            assertThatCode(() -> handle(handler, event)).doesNotThrowAnyException();
+            assertThatCode(() -> handleIn(workspaceId, handler, event)).doesNotThrowAnyException();
 
             // No labels should be created
             assertThat(labelRepository.count()).isZero();
@@ -260,7 +262,7 @@ class GitHubLabelEventHandlerIntegrationTest extends BaseIntegrationTest {
                     new GitHubLabelDTO(999999L, "LA_test", "test-label", "Test description", "ff0000", null, null);
             GitHubLabelEventDTO event = new GitHubLabelEventDTO("created", labelDto, null, null);
 
-            assertThatCode(() -> handle(handler, event)).doesNotThrowAnyException();
+            assertThatCode(() -> handleIn(workspaceId, handler, event)).doesNotThrowAnyException();
         }
 
         @Test
@@ -276,7 +278,7 @@ class GitHubLabelEventHandlerIntegrationTest extends BaseIntegrationTest {
                     null);
             GitHubLabelEventDTO event = new GitHubLabelEventDTO("created", labelDto, createTestRepoRef(), null);
 
-            handle(handler, event);
+            handleIn(workspaceId, handler, event);
 
             assertThat(labelRepository.findByNativeIdAndProviderId(labelId, providerId()))
                     .isPresent()
@@ -308,7 +310,7 @@ class GitHubLabelEventHandlerIntegrationTest extends BaseIntegrationTest {
                     null,
                     null);
             GitHubLabelEventDTO event = new GitHubLabelEventDTO("edited", labelDto, createTestRepoRef(), null);
-            handle(handler, event);
+            handleIn(workspaceId, handler, event);
 
             assertThat(labelRepository.findByNativeIdAndProviderId(labelId, providerId()))
                     .isPresent()
@@ -321,8 +323,8 @@ class GitHubLabelEventHandlerIntegrationTest extends BaseIntegrationTest {
         void shouldHandleIdempotentCreation() throws Exception {
             GitHubLabelEventDTO event = loadPayload("label.created");
 
-            handle(handler, event);
-            handle(handler, event);
+            handleIn(workspaceId, handler, event);
+            handleIn(workspaceId, handler, event);
 
             assertThat(labelRepository.findByNativeIdAndProviderId(FIXTURE_LABEL_ID, providerId()))
                     .isPresent();
@@ -335,7 +337,7 @@ class GitHubLabelEventHandlerIntegrationTest extends BaseIntegrationTest {
             assertThat(labelRepository.findByNativeIdAndProviderId(FIXTURE_LABEL_ID, providerId()))
                     .isEmpty();
 
-            assertThatCode(() -> handle(handler, event)).doesNotThrowAnyException();
+            assertThatCode(() -> handleIn(workspaceId, handler, event)).doesNotThrowAnyException();
         }
 
         @Test
@@ -348,7 +350,7 @@ class GitHubLabelEventHandlerIntegrationTest extends BaseIntegrationTest {
                     createTestRepoRef(),
                     null);
 
-            assertThatCode(() -> handle(handler, event)).doesNotThrowAnyException();
+            assertThatCode(() -> handleIn(workspaceId, handler, event)).doesNotThrowAnyException();
         }
     }
 
@@ -361,7 +363,7 @@ class GitHubLabelEventHandlerIntegrationTest extends BaseIntegrationTest {
         void shouldAssociateLabelWithRepository() throws Exception {
             GitHubLabelEventDTO event = loadPayload("label.created");
 
-            handle(handler, event);
+            handleIn(workspaceId, handler, event);
 
             transactionTemplate.executeWithoutResult(status -> {
                 assertThat(labelRepository.findByNativeIdAndProviderId(FIXTURE_LABEL_ID, providerId()))
@@ -378,7 +380,7 @@ class GitHubLabelEventHandlerIntegrationTest extends BaseIntegrationTest {
         @Test
         void shouldFindLabelByRepositoryAndName() throws Exception {
             GitHubLabelEventDTO event = loadPayload("label.created");
-            handle(handler, event);
+            handleIn(workspaceId, handler, event);
 
             assertNotNull(event.label());
             var foundLabel = labelRepository.findByRepositoryIdAndName(
@@ -400,7 +402,7 @@ class GitHubLabelEventHandlerIntegrationTest extends BaseIntegrationTest {
         @Test
         void shouldPreserveLabelIssueRelationshipsAfterEdit() throws Exception {
             GitHubLabelEventDTO createEvent = loadPayload("label.created");
-            handle(handler, createEvent);
+            handleIn(workspaceId, handler, createEvent);
 
             Label label = labelRepository
                     .findByNativeIdAndProviderId(FIXTURE_LABEL_ID, providerId())
@@ -429,7 +431,7 @@ class GitHubLabelEventHandlerIntegrationTest extends BaseIntegrationTest {
                     null,
                     null);
             GitHubLabelEventDTO editEvent = new GitHubLabelEventDTO("edited", editedDto, createTestRepoRef(), null);
-            handle(handler, editEvent);
+            handleIn(workspaceId, handler, editEvent);
 
             // Use TransactionTemplate for lazy loading assertions
             transactionTemplate.executeWithoutResult(status -> {
@@ -450,7 +452,7 @@ class GitHubLabelEventHandlerIntegrationTest extends BaseIntegrationTest {
         assertThat(workspaceScopedTables.isManyToManyJoinTable("issue_label")).isTrue();
         assertThat(workspaceScopedTables.isManyToManyJoinTable("issue")).isFalse();
 
-        handle(handler, loadPayload("label.created"));
+        handleIn(workspaceId, handler, loadPayload("label.created"));
         Label label = labelRepository
                 .findByNativeIdAndProviderId(FIXTURE_LABEL_ID, providerId())
                 .orElseThrow();

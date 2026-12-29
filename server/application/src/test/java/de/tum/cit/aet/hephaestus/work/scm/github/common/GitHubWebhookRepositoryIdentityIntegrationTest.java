@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -73,7 +74,9 @@ class GitHubWebhookRepositoryIdentityIntegrationTest extends BaseIntegrationTest
         repository(gitlab, nativeId, owner + "/target");
         var sibling = repository(github, nativeId + 1, owner + "/sibling");
 
-        var context = contexts.forWebhookEvent(event(sibling.getNativeId(), sibling.getNameWithOwner()));
+        var context = contexts.forWebhookEvent(
+                new Event("github", "fixture", null, Instant.EPOCH, "", null),
+                event(sibling.getNativeId(), sibling.getNameWithOwner()));
 
         assertThat(context).hasValueSatisfying(selected -> {
             var repository = Objects.requireNonNull(selected.repository());
@@ -90,7 +93,9 @@ class GitHubWebhookRepositoryIdentityIntegrationTest extends BaseIntegrationTest
                         foreign.getNameWithOwner(), Objects.requireNonNull(github.getId())))
                 .isEmpty();
 
-        var context = contexts.forWebhookEvent(event(nativeId, foreign.getNameWithOwner()));
+        var context = contexts.forWebhookEvent(
+                new Event("github", "fixture", null, Instant.EPOCH, "", null),
+                event(nativeId, foreign.getNameWithOwner()));
 
         assertThat(context)
                 .as("a GitHub delivery must not select the GitLab row at its path")
@@ -103,7 +108,9 @@ class GitHubWebhookRepositoryIdentityIntegrationTest extends BaseIntegrationTest
         var correct = repository(github, nativeId, foreign.getNameWithOwner());
         assertThat(correct.getId()).isNotEqualTo(foreign.getId());
 
-        var context = contexts.forWebhookEvent(event(correct.getNativeId(), correct.getNameWithOwner()));
+        var context = contexts.forWebhookEvent(
+                new Event("github", "fixture", null, Instant.EPOCH, "", null),
+                event(correct.getNativeId(), correct.getNameWithOwner()));
 
         assertThat(context).hasValueSatisfying(selected -> {
             assertThat(Objects.requireNonNull(selected.repository()).getId()).isEqualTo(correct.getId());
@@ -115,7 +122,9 @@ class GitHubWebhookRepositoryIdentityIntegrationTest extends BaseIntegrationTest
     void shouldSelectTheRepositoryByItsGitHubIdWhenItsStoredNameIsStale() {
         var renamed = repository(github, nativeId, owner + "/sibling");
 
-        var context = contexts.forWebhookEvent(event(renamed.getNativeId(), owner + "/target"));
+        var context = contexts.forWebhookEvent(
+                new Event("github", "fixture", null, Instant.EPOCH, "", null),
+                event(renamed.getNativeId(), owner + "/target"));
 
         assertThat(context)
                 .hasValueSatisfying(selected -> assertThat(
@@ -127,7 +136,8 @@ class GitHubWebhookRepositoryIdentityIntegrationTest extends BaseIntegrationTest
     void shouldIgnoreTheRepositoryThatHeldTheNameBeforeARenameWhenAnotherRepositoryTakesIt() {
         var renamedAway = repository(github, nativeId, owner + "/target");
 
-        var context = contexts.forWebhookEvent(event(nativeId + 1, owner + "/target"));
+        var context = contexts.forWebhookEvent(
+                new Event("github", "fixture", null, Instant.EPOCH, "", null), event(nativeId + 1, owner + "/target"));
 
         assertThat(context)
                 .as("a delivery for the new repository must not select row %s", renamedAway.getId())

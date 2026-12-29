@@ -67,7 +67,7 @@ class AccountServiceTest extends BaseUnitTest {
                 accountRepository,
                 identityRepository,
                 sessionRevocation,
-                new AuthEventLogger(auditWriter),
+                new AuthEventLogger(auditWriter, _ -> false),
                 eventPublisher,
                 clock,
                 providers,

@@ -1,20 +1,17 @@
 package de.tum.cit.aet.hephaestus.reviews.metrics;
 
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.Locale;
-import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 
 /**
- * Whether people trust the results: what reviews conclude, what people mark, and how developers answer. A practice is
+ * Whether people trust the results: what reviews conclude and what people mark. A practice is
  * no label, because each workspace can add practices. Call these after the commit.
  */
 @Component
-@NamedInterface(name = "review", propagate = false)
 public class PracticeTrustMeters {
 
     private final MeterRegistry registry;
@@ -27,7 +24,6 @@ public class PracticeTrustMeters {
             markedCounter(kind, false);
             markedCounter(kind, true);
         }
-        for (FeedbackResolution resolution : FeedbackResolution.values()) respondedCounter(resolution);
     }
 
     public void recorded(ResultOutcome outcome) {
@@ -38,10 +34,6 @@ public class PracticeTrustMeters {
         markedCounter(kind, removed).increment();
     }
 
-    public void responded(FeedbackResolution resolution) {
-        respondedCounter(resolution).increment();
-    }
-
     private Counter recordedCounter(ResultOutcome outcome) {
         return registry.counter(PracticeMetrics.RESULT_RECORDED, "outcome", label(outcome));
     }
@@ -49,14 +41,6 @@ public class PracticeTrustMeters {
     private Counter markedCounter(ResultMarkKind kind, boolean removed) {
         return registry.counter(
                 PracticeMetrics.RESULT_MARKED, "kind", label(kind), "change", removed ? "removed" : "set");
-    }
-
-    private Counter respondedCounter(FeedbackResolution resolution) {
-        String shown = switch (resolution) {
-            case ADDRESSED -> "addressed";
-            case DISAGREE, NOT_APPLICABLE -> "other";
-        };
-        return registry.counter(PracticeMetrics.FEEDBACK_RESPONSE, "resolution", shown);
     }
 
     private static String label(Enum<?> value) {

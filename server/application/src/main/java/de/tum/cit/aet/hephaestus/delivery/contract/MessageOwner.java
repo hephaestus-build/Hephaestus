@@ -54,17 +54,17 @@ public interface MessageOwner {
     }
 
     interface Threads {
-        Destination place(long workspaceId, UUID id, int generation, boolean resolved, boolean check);
+        Destination place(long workspaceId, UUID id, int generation, boolean check);
 
         /** Refreshes the server URL and subject from stored work after the write fence, without contacting the tool. */
         Destination current(ThreadPlace pinned);
 
         /** Locks the person and the work before the owner row. REPLAN keeps the request open for a new address. */
-        Permission mayGo(long workspaceId, UUID id, ThreadPlace place, boolean resolved, int generation);
+        Permission mayGo(long workspaceId, UUID id, ThreadPlace place, int generation);
 
         boolean hold(long workspaceId, UUID id);
 
-        void ended(long workspaceId, UUID id, boolean resolved, End end);
+        void ended(long workspaceId, UUID id, End end);
 
         void taken(long workspaceId, UUID id);
     }

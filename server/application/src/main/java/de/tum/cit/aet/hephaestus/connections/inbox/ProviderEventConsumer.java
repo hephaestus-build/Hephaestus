@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException.WorkspacePaused;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -65,7 +67,7 @@ public class ProviderEventConsumer {
     private final ProviderEventStore store;
     private final ProviderEventClaimers.Slots slots;
     private final ProviderEventHandlerResolver resolver;
-    private final List<ProviderEventInterceptor> providerEventInterceptors;
+    private final List<ProviderEventProof> proofs;
     private final ProviderEventDispatch inbox;
     private final ProviderEventErrorHandler failures;
     private final EventTraceContext traceContext;
@@ -88,7 +90,7 @@ public class ProviderEventConsumer {
     public ProviderEventConsumer(
             ProviderEventStore store,
             ProviderEventHandlerResolver resolver,
-            List<ProviderEventInterceptor> providerEventInterceptors,
+            List<ProviderEventProof> proofs,
             ProviderEventDispatch inbox,
             ProviderEventErrorHandler failures,
             EventTraceContext traceContext,
@@ -101,7 +103,7 @@ public class ProviderEventConsumer {
         this.store = store;
         this.slots = new ProviderEventClaimers.Slots(properties.concurrency(), resolver);
         this.resolver = resolver;
-        this.providerEventInterceptors = providerEventInterceptors;
+        this.proofs = proofs;
         this.inbox = inbox;
         this.failures = failures;
         this.traceContext = traceContext;
@@ -226,7 +228,7 @@ public class ProviderEventConsumer {
         ProviderEvent event = claimed.event();
         metrics.received(event, claimed.attempt());
         AtomicReference<@Nullable Throwable> failure = new AtomicReference<>();
-        AtomicReference<@Nullable Dispatch> handled = new AtomicReference<>();
+        AtomicReference<ProviderEventDispatch.@Nullable Outcome> handled = new AtomicReference<>();
         Runnable handler = () -> traceContext.process(event, () -> {
             try {
                 handled.set(dispatch(claimed));
@@ -263,7 +265,7 @@ public class ProviderEventConsumer {
             failed(claimed, thrown, start);
             return;
         }
-        Dispatch result = handled.get();
+        ProviderEventDispatch.Outcome result = handled.get();
         if (result == null) {
             // The handler was disabled between selection and dispatch. Preserve the due time and retry budget.
             if (!store.release(claimed.id(), claimed.leaseEpoch())) dropIfFenced(claimed, start);
@@ -273,7 +275,7 @@ public class ProviderEventConsumer {
             waitForResume(claimed, start);
             return;
         }
-        if (!result.admitted()) {
+        if (!result.handled()) {
             metrics.handled(event, ProviderEventMetrics.Outcome.SKIPPED, System.nanoTime() - start);
             return;
         }
@@ -289,8 +291,6 @@ public class ProviderEventConsumer {
         }
     }
 
-    private record Dispatch(EventHandler handler, boolean admitted, boolean erased) {}
-
     private static final class UnparseableEventSubjectException extends PayloadParsingException {
         @Serial
         private static final long serialVersionUID = 1L;
@@ -300,42 +300,42 @@ public class ProviderEventConsumer {
         }
     }
 
-    @Nullable
-    private Dispatch dispatch(ProviderEventStore.Claimed claimed) {
+    private ProviderEventDispatch.@Nullable Outcome dispatch(ProviderEventStore.Claimed claimed) {
         ProviderEvent event = claimed.event();
-        return new IntegrationDispatchScope(claimed.workspaceId()).call(() -> {
+        return new DispatchWorkspaceLog(claimed.workspaceId()).call(() -> {
             Optional<EventHandler> handler = resolver.dispatch(event.subject());
             if (handler.isEmpty()) {
                 if (resolver.parse(event.subject()).isEmpty()) throw new UnparseableEventSubjectException();
                 return null;
             }
             EventHandler resolved = handler.get();
-            Optional<ProviderEventInterceptor> interceptor = providerEventInterceptors.stream()
+            var proof = proofs.stream()
                     .filter(candidate -> candidate.owns(event.subject()))
-                    .findFirst();
-            boolean[] admitted = {true};
-            boolean erased = inbox.dispatch(claimed, resolved, (attempt, handling) -> {
-                if (interceptor.isEmpty()) handling.run();
-                else admitted[0] = interceptor.get().admit(claimed.workspaceId(), event, attempt, handling);
-            });
-            if (!admitted[0]) {
+                    .findFirst()
+                    .orElse(null);
+            Event.Connection connection = proof == null ? null : proof.prove(claimed.workspaceId(), event);
+            var outcome = proof != null && connection == null
+                    ? new ProviderEventDispatch.Outcome(resolved, false, false)
+                    : inbox.dispatch(claimed, resolved, connection);
+            if (!outcome.handled()) {
                 log.info(
                         "Skipped event: reason=routeNotAdmitted, scopeId={}, route={}",
                         claimed.workspaceId(),
                         ProviderEvent.routeLabel(event.subject()));
             }
-            return new Dispatch(resolved, admitted[0], erased);
+            return outcome;
         });
     }
 
     private void failed(ProviderEventStore.Claimed claimed, Throwable thrown, long start) {
         if (dropIfFenced(claimed, start)) return;
         ProviderEvent event = claimed.event();
-        if (ProviderEventErrorHandler.diagnosticCause(thrown) instanceof ProviderEventPausedException) {
+        Throwable cause = ProviderEventErrorHandler.diagnosticCause(thrown);
+        if (cause instanceof ProviderEventPausedException || cause instanceof WorkspacePaused) {
             waitForResume(claimed, start);
             return;
         }
-        if (ProviderEventErrorHandler.diagnosticCause(thrown) instanceof ProviderEventBusyException busy) {
+        if (cause instanceof ProviderEventBusyException busy) {
             if (!retryContention(claimed, thrown, start)) return;
             log.atDebug()
                     .addKeyValue("event.name", "integration.event.retry")

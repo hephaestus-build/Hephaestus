@@ -20,4 +20,13 @@ public class ConnectionEndedException extends RuntimeException {
     public ConnectionEndedException(long workspaceId) {
         super("The connection that authorized the call ended: workspaceId=" + workspaceId);
     }
+    /** The workspace can resume without changing the connection. */
+    public static final class WorkspacePaused extends ConnectionEndedException {
+        @Serial
+        private static final long serialVersionUID = 1L;
+
+        public WorkspacePaused(long workspaceId) {
+            super(workspaceId);
+        }
+    }
 }

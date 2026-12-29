@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -95,7 +96,18 @@ public final class BoardReviewRows {
             String state,
             @Nullable String stopReason,
             boolean delivered) {
-        UUID id = feedbackRow(review, basis, destination, state, stopReason, delivered);
+        return feedbackAt(review, basis, destination, state, stopReason, delivered, basis.getRecordedAt());
+    }
+
+    UUID feedbackAt(
+            UUID review,
+            Result basis,
+            String destination,
+            String state,
+            @Nullable String stopReason,
+            boolean delivered,
+            Instant createdAt) {
+        UUID id = feedbackRow(review, basis, destination, state, stopReason, delivered, createdAt);
         basis(id, basis);
         return id;
     }
@@ -106,9 +118,10 @@ public final class BoardReviewRows {
             String destination,
             String state,
             @Nullable String stopReason,
-            boolean delivered) {
+            boolean delivered,
+            Instant createdAt) {
         UUID id = UUID.randomUUID();
-        var at = Timestamp.from(basis.getRecordedAt());
+        var at = Timestamp.from(createdAt);
         jdbc.sql(
                         "INSERT INTO feedback(id, workspace_id, review_id, item_id,item_kind, person_account_id, destination, state,"
                                 + " stop_reason, body, checks, created_at, delivered_at) VALUES (:id, :ws, :review, :item,(SELECT kind FROM item WHERE id=:item AND workspace_id=:ws),"
