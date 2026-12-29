@@ -7,7 +7,7 @@ import { strict as assert } from "node:assert";
 import { test } from "node:test";
 
 import { asArray, asRecord } from "../lib/json.ts";
-import { OPERATIONS, requestFor, type Input, type Operation } from "./api-description.ts";
+import { requestFor, type Input, type Operation } from "./api-description.ts";
 import { everyRecordWithClient, unknownLike } from "./every-record.ts";
 import { tellsApart, type Pair, type Values } from "./routes.ts";
 import { Person } from "./server.ts";
@@ -41,9 +41,6 @@ const NEEDS: Readonly<Record<string, string>> = {
 	[`PATCH ${HERE}/feedback-settings header If-Match`]: "feedbackSettingsEtag",
 	[`PATCH ${HERE}/practice-settings header If-Match`]: "practiceSettingsEtag",
 	[`PUT ${HERE}/onboarding/settings body revision`]: "onboardingRevision",
-	...Object.fromEntries(
-		OPERATIONS.map(({ name }) => [`${name} body definition.reads.contract`, "contract"]),
-	),
 };
 
 const valueOf = (values: Values, operation: Operation, input: Input) => {

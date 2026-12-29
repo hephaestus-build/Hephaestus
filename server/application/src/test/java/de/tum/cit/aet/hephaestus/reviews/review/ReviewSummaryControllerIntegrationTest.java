@@ -6,10 +6,13 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewChangeDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewDifference;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
 import de.tum.cit.aet.hephaestus.reviews.scan.ScanReportTestData;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
@@ -47,6 +50,8 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
     @Autowired
@@ -185,6 +190,44 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
         assertThat(manyTrace.value().reviews()).hasSize(10);
         assertThat(manyList.cost().statements()).isEqualTo(fewList.cost().statements());
         assertThat(manyTrace.cost().statements()).isEqualTo(fewTrace.cost().statements());
+    }
+
+    @Test
+    void shouldKeepTheSetupAfterAGuidanceEditWhenTheEarlierScanIsOnAnotherPage(@Autowired JsonMapper json) {
+        var scanned = scans.scenario();
+        var ws = scanned.owner().workspace().getId();
+        var earlier = scans.scan(scanned, ReviewStatus.COMPLETE, Instant.now().minusSeconds(120));
+        var before = scans.result(scanned, earlier);
+        // The baseline froze before the upgrade changed the digest of each stored version.
+        jdbc.sql("""
+                UPDATE review SET report = jsonb_set(report, '{practices,0,reviewDigest}', '"v6:old"')
+                WHERE workspace_id = :ws AND id = :id
+                """).param("ws", ws).param("id", earlier.getId()).update();
+
+        var practice = scanned.owner().practice();
+        var edited = practice.getCurrentVersion().getDefinition();
+        ((ObjectNode) edited.path("guidance")).put("goingWell", "You name the issue.");
+        versions.append(practice, json.treeToValue(edited, PracticeDefinition.class), null);
+        var later = scans.scan(scanned, ReviewStatus.COMPLETE, Instant.now().minusSeconds(60));
+        var after = scans.result(scanned, later);
+        assertThat(after.getPracticeVersionId()).isNotEqualTo(before.getPracticeVersionId());
+
+        var everything = new ReviewFilterParams(null, null, null, null, null, null, null, null, null, null);
+        var page = summaries.list(ws, everything, PageRequest.of(0, 1));
+        assertThat(jdbc.sql("""
+                        SELECT report #>> '{practices,0,reviewDigest}' FROM review
+                        WHERE workspace_id = :ws AND id = :id
+                        """)
+                        .param("ws", ws)
+                        .param("id", earlier.getId())
+                        .query(String.class)
+                        .single())
+                .isEqualTo("v6:old");
+        assertThat(page.getContent()).singleElement().satisfies(summary -> {
+            assertThat(summary.id()).isEqualTo(later.getId());
+            assertThat(summary.change())
+                    .isEqualTo(new ReviewChangeDTO(earlier.getId(), ReviewDifference.SAME, ReviewDifference.SAME));
+        });
     }
 
     private Practice practice() {

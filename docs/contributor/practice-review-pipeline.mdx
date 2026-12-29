@@ -402,7 +402,7 @@ An event review's practice start reads its sources again under the occasion's ow
 An assignee added after the work opened changes no version, so it changes no source.
 
 Submitted reviews use the same source comparison and retain normal claim ordering.
-Repository and file scans keep their frozen source contract.
+Repository and file scans keep the evidence that the server captured for the scan.
 
 Git freshness is the pull request's own commit pair.
 A pull request's checkout holds the reviewed commit, the review base and their history, and no branch or tag.
@@ -754,8 +754,8 @@ The person who asked sees only that Hephaestus could not read the work.
 A practice of an item review stays Queued until capture records it as Ready or Withheld.
 The request does not make it Ready.
 
-Before capture, the server compares each practice's pinned reads with the current source catalog.
-A practice that pins another source contract, or reads a source that the catalog does not have or does not apply to the item, records `source_contract_unsupported`.
+Before capture, the server checks each source that the practice reads against the current source catalog.
+If the catalog does not offer a source for the item kind, the server records `source_contract_unsupported`, even for an optional source.
 That practice is withheld, and its sources are not captured.
 The other practices are captured and run.
 

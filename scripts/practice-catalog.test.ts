@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { globSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { asArray, asRecord } from "./lib/json.ts";
-import { practiceIndex } from "./lib/practice-folders.ts";
+import { practiceIndex, practiceText } from "./lib/practice-folders.ts";
 import { shippedPractices } from "./lib/shipped-practices.ts";
 
 const catalogue = shippedPractices;
@@ -65,5 +65,33 @@ for (const [name, text] of [
 ] as const) {
 	void test(`a mistyped key of ${name} is refused`, () => {
 		assert.throws(() => practiceIndex(text), /unrecognized_keys/u);
+	});
+}
+
+for (const indent of ["", "  "]) {
+	void test(`a contract in ${indent ? "scan" : "item"} reads tells the author how to fix the file`, () => {
+		const text = `---
+format: hephaestus.practice/1
+group: design
+kind: scm.pull_request
+name: Explain why
+reviewOn: { events: [] }
+reviewedBy: { by: HEPHAESTUS }
+reads:
+  sources: []
+scan:
+  reads:
+    sources: []
+---
+Give a reason.
+`;
+		const pinned = text.replace(
+			`\n${indent}reads:`,
+			`\n${indent}reads:\n${indent}  contract: 3.0.0`,
+		);
+		assert.throws(
+			() => practiceText("design", "why", pinned),
+			/Remove the contract line from reads\./u,
+		);
 	});
 }

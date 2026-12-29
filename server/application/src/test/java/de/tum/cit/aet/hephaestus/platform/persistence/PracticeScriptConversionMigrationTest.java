@@ -214,9 +214,15 @@ class PracticeScriptConversionMigrationTest {
             offers.set(offer.slug(), json.valueToTree(offer.definition()));
         execute(db, WORKSPACES + """
                 CREATE TABLE offer AS SELECT * FROM jsonb_each($doc$%s$doc$::jsonb) WITH ORDINALITY AS o(slug, doc, id);
+                WITH pinned AS (
+                    SELECT id, slug, jsonb_set(doc - 'workflow', '{definition,reads,contract}', '"3.0.0"') AS doc
+                    FROM offer
+                )
                 INSERT INTO practice(id, workspace_id, slug, kind, current_version_id, state, catalog_slug, catalog_base)
                 SELECT id, 901, slug, doc->>'kind', 1000 + id, 'ACTIVE', slug,
-                    jsonb_set(doc - 'workflow', '{definition,script}', '"export default {};"') FROM offer;
+                    jsonb_set(CASE WHEN doc #> '{definition,scan}' = 'null' THEN doc
+                                   ELSE jsonb_set(doc, '{definition,scan,reads,contract}', '"3.0.0"') END,
+                              '{definition,script}', '"export default {};"') FROM pinned;
                 INSERT INTO practice_version(id, workspace_id, practice_id, number, definition, meaning_key)
                 SELECT 1000 + id, workspace_id, id, 1, catalog_base->'definition', 1000 + id FROM practice;
                 """.formatted(json.writeValueAsString(offers)));

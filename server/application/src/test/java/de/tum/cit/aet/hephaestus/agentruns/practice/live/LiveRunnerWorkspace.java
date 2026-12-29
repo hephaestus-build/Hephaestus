@@ -20,7 +20,6 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeReads;
 import de.tum.cit.aet.hephaestus.reviews.handler.EvidenceSnapshotFixtures;
 import de.tum.cit.aet.hephaestus.reviews.practice.PracticePiAdapter;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewProperties;
-import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -258,11 +257,9 @@ final class LiveRunnerWorkspace {
                 base.reviewOn(),
                 base.appliesWhen(),
                 base.about(),
-                new PracticeReads(
-                        ClasspathSourceCatalogRegistry.CURRENT_VERSION.value(),
-                        List.of(
-                                new PracticeReadSource(new SourceKind("scm.pull-request.diff"), ReadNeed.COMPLETE),
-                                new PracticeReadSource(new SourceKind("scm.repository.tree"), ReadNeed.OPTIONAL))),
+                new PracticeReads(List.of(
+                        new PracticeReadSource(new SourceKind("scm.pull-request.diff"), ReadNeed.COMPLETE),
+                        new PracticeReadSource(new SourceKind("scm.repository.tree"), ReadNeed.OPTIONAL))),
                 base.reviewedBy(),
                 base.criteria(),
                 base.script(),

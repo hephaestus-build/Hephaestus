@@ -179,7 +179,7 @@ public class PracticeService {
             throw new StalePracticeVersionException(
                     Objects.requireNonNull(practice.getCurrentVersion().getId()).toString());
         }
-        var definition = versions.asEdit(practice, request.definition().toDefinition());
+        var definition = request.definition().toDefinition();
         var actor = SecurityUtils.getCurrentAccountId().orElseThrow();
         var current = versions.definitionOf(practice.getCurrentVersion());
         // Who reviews decides if Hephaestus checks the work at all, so a client puts that in use with its own scope.

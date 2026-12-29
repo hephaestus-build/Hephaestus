@@ -71,7 +71,6 @@ appliesWhen:
   otherwise: the change touches no test or source path covered by this check and has no test marker
 about: AUTHOR
 reads:
-  contract: 3.0.0
   sources:
     - source: scm.pull-request.core
       need: COMPLETE

@@ -1,15 +1,23 @@
 {
 	"$schema": "https://json-schema.org/draft/2020-12/schema",
-	"$id": "hephaestus:reviewed-by:3.0.0",
+	"$id": "hephaestus:reviewed-by:3.4.0",
 	"title": "Reviewed by",
 	"description": "Who reviews a practice, why a person is needed, and the limits of automated review.",
 	"type": "object",
 	"additionalProperties": false,
-	"required": ["by", "humanReason", "limits"],
+	"required": [
+		"by",
+		"humanReason",
+		"limits"
+	],
 	"properties": {
 		"by": {
 			"description": "Whether Hephaestus, people, or nobody reviews this practice.",
-			"enum": ["HEPHAESTUS", "PEOPLE", "NOBODY"]
+			"enum": [
+				"HEPHAESTUS",
+				"PEOPLE",
+				"NOBODY"
+			]
 		},
 		"humanReason": {
 			"description": "Reason this practice needs a person when reviewed by people; otherwise null.",
@@ -17,7 +25,10 @@
 				{
 					"type": "object",
 					"additionalProperties": false,
-					"required": ["code", "description"],
+					"required": [
+						"code",
+						"description"
+					],
 					"properties": {
 						"code": {
 							"type": "string",
@@ -42,7 +53,10 @@
 			"items": {
 				"type": "object",
 				"additionalProperties": false,
-				"required": ["code", "description"],
+				"required": [
+					"code",
+					"description"
+				],
 				"properties": {
 					"code": {
 						"type": "string",
@@ -74,7 +88,10 @@
 					"humanReason": {
 						"type": "object",
 						"additionalProperties": false,
-						"required": ["code", "description"],
+						"required": [
+							"code",
+							"description"
+						],
 						"properties": {
 							"code": {
 								"type": "string",

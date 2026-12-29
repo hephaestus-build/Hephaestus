@@ -78,7 +78,6 @@ public class PracticeFiles {
             "visual", "the description of the visual");
     private static final Map<String, String> FILE_LABELS =
             Map.of(GUIDE, "the guide", VISUAL, "the visual", SCRIPT, "the script");
-    private static final String UNKNOWN_FIELD = "Unknown field: ";
     private static final Set<String> REQUIRED_KEYS =
             Set.of("format", "name", "kind", "reviewOn", "about", "reads", "reviewedBy");
     private static final Set<String> GUIDANCE_KEYS =
@@ -411,14 +410,11 @@ public class PracticeFiles {
                 return new Read(List.of(locations.at(
                         pointer,
                         PracticeFileProblemDTO.UNKNOWN_KEY,
-                        "Remove the key " + unknown.getPropertyName() + ".")));
-            // ClosedPracticeInput refuses an unknown nested key from its any-setter, with the key in its message.
+                        ClosedPracticeInput.UnknownField.messageFor(unknown.getPropertyName()))));
+            if (cause instanceof ClosedPracticeInput.UnknownField unknown)
+                return new Read(
+                        List.of(locations.at(pointer, PracticeFileProblemDTO.UNKNOWN_KEY, unknown.getMessage())));
             var reason = cause instanceof IllegalArgumentException invalid ? invalid.getMessage() : null;
-            if (reason != null && reason.startsWith(UNKNOWN_FIELD))
-                return new Read(List.of(locations.at(
-                        pointer,
-                        PracticeFileProblemDTO.UNKNOWN_KEY,
-                        "Remove the key " + reason.substring(UNKNOWN_FIELD.length()) + ".")));
             var message = reason != null
                     ? reason
                     : "Check the value of " + name + ". It does not have the form that the practice editor saves.";
@@ -427,8 +423,7 @@ public class PracticeFiles {
         var guidanceProblem = guidanceProblem(authored.guidance());
         if (guidanceProblem != null) return new Read(List.of(guidanceProblem));
         try {
-            // A folder written before the current contract reads while its sources are unchanged.
-            validator.validateBundled(Objects.requireNonNull(kind), authored);
+            validator.validate(Objects.requireNonNull(kind), authored);
         } catch (IllegalArgumentException invalid) {
             return refused(
                     PRACTICE,

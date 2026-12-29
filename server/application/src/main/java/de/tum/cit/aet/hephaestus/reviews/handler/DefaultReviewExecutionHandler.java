@@ -399,7 +399,6 @@ public class DefaultReviewExecutionHandler {
         return new UnsupportedReads(
                 assignment.practiceSlug(),
                 clock.instant(),
-                uncapturable.contract(),
                 uncapturable.currentContract(),
                 itemKind,
                 uncapturable.sources());
@@ -409,7 +408,6 @@ public class DefaultReviewExecutionHandler {
     private record UnsupportedReads(
             String practiceSlug,
             Instant decidedAt,
-            String sourceContract,
             String currentSourceContract,
             String itemKind,
             List<PracticeReadSource> unsupportedSources) {}

@@ -4499,7 +4499,6 @@ export const zPracticeReadSource = z.object({
 });
 
 export const zPracticeReads = z.object({
-	contract: z.string(),
 	sources: z.array(zPracticeReadSource),
 });
 
@@ -8226,7 +8225,6 @@ export const zPracticeItemTypeOption = z.object({
 
 export const zPracticeDefinitionOptions = z.object({
 	itemTypes: z.array(zPracticeItemTypeOption),
-	sourceContract: z.string(),
 });
 
 export const zVerifyPasskeyRequest = z.object({

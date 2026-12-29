@@ -11743,11 +11743,8 @@ export const PracticeDefinitionOptionsSchema = {
 				$ref: "#/components/schemas/PracticeItemTypeOption",
 			},
 		},
-		sourceContract: {
-			type: "string",
-		},
 	},
-	required: ["itemTypes", "sourceContract"],
+	required: ["itemTypes"],
 } as const;
 
 export const PracticeDeliveryStatusSchema = {
@@ -12724,9 +12721,6 @@ export const PracticeReadSourceSchema = {
 export const PracticeReadsSchema = {
 	type: "object",
 	properties: {
-		contract: {
-			type: "string",
-		},
 		sources: {
 			type: "array",
 			items: {
@@ -12734,7 +12728,7 @@ export const PracticeReadsSchema = {
 			},
 		},
 	},
-	required: ["contract", "sources"],
+	required: ["sources"],
 } as const;
 
 export const PracticeReleaseChoiceSchema = {

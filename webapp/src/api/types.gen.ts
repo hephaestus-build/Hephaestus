@@ -6103,7 +6103,6 @@ export type PracticeDefinitionInput = {
 
 export type PracticeDefinitionOptions = {
 	itemTypes: Array<PracticeItemTypeOption>;
-	sourceContract: string;
 };
 
 export type PracticeDeliveryStatus = "ACTIVE" | "PAUSED";
@@ -6452,7 +6451,6 @@ export type PracticeReadSource = {
 };
 
 export type PracticeReads = {
-	contract: string;
 	sources: Array<PracticeReadSource>;
 };
 

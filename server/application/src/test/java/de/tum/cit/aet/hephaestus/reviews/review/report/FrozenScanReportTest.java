@@ -13,7 +13,9 @@ import de.tum.cit.aet.hephaestus.reviews.spi.RemovalGuardState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewPracticeStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
@@ -31,8 +33,39 @@ class FrozenScanReportTest extends BaseUnitTest {
         var baseline = report(List.of(practice(version, digest, Comparison.FIRST_SCAN)));
         var report = report(List.of(practice("2", "v7:two", comparison)));
 
-        assertThat(report.changeSince(UUID.randomUUID(), true, baseline).setup())
+        assertThat(report.changeSince(UUID.randomUUID(), true, baseline, Map.of())
+                        .setup())
                 .isEqualTo(expected);
+    }
+
+    @Test
+    void shouldKeepTheSetupAfterAGuidanceEditAcrossADigestUpgrade() {
+        var baseline = report(List.of(practice("1", "v6:old", Comparison.FIRST_SCAN)));
+        var later = report(List.of(practice("2", "v7:same", Comparison.COMPARABLE)));
+
+        assertThat(later.changeSince(UUID.randomUUID(), true, baseline, Map.of("1", "v7:same", "2", "v7:same"))
+                        .setup())
+                .isEqualTo(ReviewDifference.SAME);
+    }
+
+    @Test
+    void shouldDetectACorrectionEvenWhenBothReportsRecordedTheSameDigest() {
+        var baseline = report(List.of(practice("1", "v6:old", Comparison.FIRST_SCAN)));
+        var later = report(List.of(practice("2", "v6:old", Comparison.COMPARABLE)));
+
+        assertThat(later.changeSince(UUID.randomUUID(), true, baseline, Map.of("1", "v7:one", "2", "v7:two"))
+                        .setup())
+                .isEqualTo(ReviewDifference.CHANGED);
+    }
+
+    @Test
+    void shouldUseTheRecordedDigestOnlyForTheMissingVersion() {
+        var baseline = report(List.of(practice("1", "v7:same", Comparison.FIRST_SCAN)));
+        var later = report(List.of(practice("2", "v6:old", Comparison.COMPARABLE)));
+
+        assertThat(later.changeSince(UUID.randomUUID(), true, baseline, Map.of("2", "v7:same"))
+                        .setup())
+                .isEqualTo(ReviewDifference.SAME);
     }
 
     private static ScanPracticeReportDTO practice(String version, String digest, Comparison comparison) {
