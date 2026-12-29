@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.accounts.mcp.McpScope;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.StubClientMetadataSource;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
@@ -651,6 +652,25 @@ class McpAuthorizationConformanceIntegrationTest extends RealAuthIntegrationTest
     }
 
     @Test
+    void shouldExcludePermissionsOfAnotherClientInTheSameWorkspace() {
+        flow.connect(cookie, slug);
+        String otherClient = "https://other.example/mcp-client.json";
+        StubClientMetadataSource.serve(otherClient, """
+                {"client_id": "%s", "client_name": "Other client", "token_endpoint_auth_method": "none",
+                 "redirect_uris": ["%s"], "grant_types": ["authorization_code", "refresh_token"]}
+                """.formatted(otherClient, McpAuthorizationFlow.LOOPBACK_REDIRECT));
+        var parameters = flow.parameters(slug, McpAuthorizationFlow.newPkce(), McpAuthorizationFlow.LOOPBACK_REDIRECT);
+        parameters.put("client_id", otherClient);
+        var pending = McpAuthorizationFlow.consentRequest(flow.authorize(cookie, parameters));
+
+        assertThat(authorization
+                        .consentRequest(pending, accountId)
+                        .orElseThrow()
+                        .currentScopes())
+                .isEmpty();
+    }
+
+    @Test
     void shouldRequireFreshConsentToPublishAndRevokeItOnDisconnect() {
         var old = McpAuthorizationFlow.newPkce();
         var draft = requestFor("practices:write", old);
@@ -835,6 +855,15 @@ class McpAuthorizationConformanceIntegrationTest extends RealAuthIntegrationTest
         Workspace original = workspaceRepository.findByWorkspaceSlug(slug).orElseThrow();
         original.setWorkspaceSlug(slug + "-renamed");
         workspaceRepository.save(original);
+
+        var parameters = flow.parameters(
+                slug + "-renamed", McpAuthorizationFlow.newPkce(), McpAuthorizationFlow.LOOPBACK_REDIRECT);
+        var pending = McpAuthorizationFlow.consentRequest(flow.authorize(cookie, parameters));
+        assertThat(authorization
+                        .consentRequest(pending, accountId)
+                        .orElseThrow()
+                        .currentScopes())
+                .isEmpty();
 
         // No workspace answers to the old slug any more; the new slug is not the token's audience.
         flow.callTool(tokens.accessToken(), slug, LIST_TOOLS)

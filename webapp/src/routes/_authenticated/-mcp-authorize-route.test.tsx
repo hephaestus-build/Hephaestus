@@ -174,6 +174,9 @@ describe("the MCP consent route", () => {
 		renderRouteAt(`/mcp/authorize?request=${REQUEST_ID}`);
 		const allow = await screen.findByRole("button", { name: "Allow" }, ROUTE_RENDER_WAIT);
 		expect(screen.getByText("Current permissions")).not.toBeNull();
+		expect(
+			screen.getByText(/The new connection gets only the permissions you select below/u),
+		).not.toBeNull();
 		expect(screen.getByText("Read practices")).not.toBeNull();
 		expect(
 			screen

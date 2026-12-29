@@ -103,6 +103,9 @@ export const AdditionalPermission = meta.story({
 	render: (args) => <ChoosingScopes {...args} />,
 	play: async ({ canvas, userEvent, args }) => {
 		await expect(canvas.getByText("Read practices, Change practices")).toBeVisible();
+		await expect(
+			canvas.getByText(/Different installations can have different permissions/u),
+		).toBeVisible();
 		const publish = canvas.getByRole("checkbox", {
 			name: "Publish and use practice versions (new)",
 		});

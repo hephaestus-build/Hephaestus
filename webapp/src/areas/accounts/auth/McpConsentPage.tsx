@@ -191,7 +191,7 @@ function Request({
 				<DescriptionListRow label="Client host">
 					<bdi className="font-medium">{request.clientHost}</bdi>
 				</DescriptionListRow>
-				<DescriptionListRow label="Client’s own name">
+				<DescriptionListRow label="Name supplied by the client">
 					<bdi>{request.clientName}</bdi>
 				</DescriptionListRow>
 				<DescriptionListRow label="Workspace">{request.workspaceName}</DescriptionListRow>
@@ -206,8 +206,9 @@ function Request({
 			</DescriptionList>
 			{currentScopes.length > 0 && (
 				<p className="text-sm text-muted-foreground">
-					These permissions apply across your connections to this client in this workspace. Your
-					choice here affects only the new connection.
+					This list combines permissions from your connections to this client in this workspace.
+					Different installations can have different permissions. The new connection gets only the
+					permissions you select below.
 				</p>
 			)}
 			<FieldSet>
