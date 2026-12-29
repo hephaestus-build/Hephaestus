@@ -38,6 +38,7 @@ import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.BooleanNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /** The journal of a running review. */
@@ -216,8 +217,10 @@ public class ReviewStepController {
             one.set("sources", words(part.path("sources"), "part sources"));
         }
         if (bytes(kept) <= TRACE_BYTES) return kept;
-        // The prompt is text. Keep a prefix and show that the remaining trace fields were omitted.
-        kept.remove("data");
+        // Keep the dependency on the work answer even when the remaining trace fields are too large.
+        if (BooleanNode.TRUE.equals(kept.path("data").path("onWork")))
+            kept.putObject("data").put("onWork", true);
+        else kept.remove("data");
         kept.putArray("parts");
         kept.put("truncated", true);
         String masked = ReviewStepContent.masked(prompt);

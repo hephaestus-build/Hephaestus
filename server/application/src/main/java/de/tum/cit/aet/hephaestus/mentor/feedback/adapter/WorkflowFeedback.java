@@ -142,7 +142,8 @@ public class WorkflowFeedback implements AfterReview {
                         && row.body() != null
                         && row.copiesRecorded()
                         && row.copyAuthorityComplete()
-                        && row.destination() == WorkflowFeedbackReaders.destination(Place.PAGE))
+                        && (row.destination() == WorkflowFeedbackReaders.destination(Place.PAGE)
+                                || row.destination() == WorkflowFeedbackReaders.destination(Place.WORK)))
                 .map(FeedbackHistoryEntry::feedbackId)
                 .collect(Collectors.toUnmodifiableSet());
     }

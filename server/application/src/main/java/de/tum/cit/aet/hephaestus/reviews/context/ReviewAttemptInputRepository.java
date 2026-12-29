@@ -54,9 +54,13 @@ public interface ReviewAttemptInputRepository extends Repository<ReviewAttemptIn
         SELECT i.content FROM review_attempt_input i
         JOIN review_job j ON j.id=i.job_id AND j.workspace_id=i.workspace_id AND j.evidence_copy_id=i.copy_id
         WHERE i.workspace_id=:workspaceId AND i.job_id=:jobId AND i.path=:path
+          AND octet_length(i.content) <= :maxBytes
         """, nativeQuery = true)
     byte @Nullable [] findContent(
-            @Param("workspaceId") long workspaceId, @Param("jobId") UUID jobId, @Param("path") String path);
+            @Param("workspaceId") long workspaceId,
+            @Param("jobId") UUID jobId,
+            @Param("path") String path,
+            @Param("maxBytes") long maxBytes);
 
     @Modifying
     @Query(value = """

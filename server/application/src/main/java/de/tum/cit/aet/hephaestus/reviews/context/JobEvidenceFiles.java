@@ -563,11 +563,11 @@ public class JobEvidenceFiles {
     }
 
     /** A feedback-only attempt can read its retained change without rebuilding a checkout. */
-    Optional<byte[]> retainedFile(ReviewJob job, String path) {
+    Optional<byte[]> retainedFile(ReviewJob job, String path, long maxBytes) {
         return attemptInputs.list(job).stream()
                 .filter(file -> file.path().equals(path))
                 .findFirst()
-                .map(file -> attemptInputs.content(job, file.path()));
+                .map(file -> attemptInputs.content(job, file.path(), maxBytes));
     }
 
     private boolean live(ReviewJob job) {

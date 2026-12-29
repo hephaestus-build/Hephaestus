@@ -417,14 +417,38 @@ interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
     Set<UUID> visibleOrigins(
             @Param("workspaceId") long workspaceId, @Param("id") UUID id, @Param("origins") Set<UUID> origins);
 
+    // The page call's history includes the work reader's earlier feedback only if it read that answer.
+    String FEEDBACK_BINDINGS = """
+        CROSS JOIN LATERAL (
+          SELECT s.content->'feedbackReader' AS recorded,
+                 j.capture->'feedbackReaders'->CAST(:reader AS text) AS planned
+        ) binding
+        CROSS JOIN LATERAL (
+          SELECT CASE WHEN binding.planned->>'place'='PAGE'
+              AND s.content->'asked'->'data'->'onWork'='true'::jsonb
+            THEN (binding.planned->'history') || COALESCE((
+              SELECT work.value->'history' FROM jsonb_each(j.capture->'feedbackReaders') AS work
+              WHERE work.value->>'place'='WORK' AND (work.value->'person')=(binding.planned->'person')
+            ), '[]'::jsonb)
+            ELSE binding.planned->'history'
+          END AS ids
+        ) history
+        """;
+
+    String FEEDBACK_BINDING_MATCHES = """
+        AND (binding.recorded - 'history')=(binding.planned - 'history')
+        AND (binding.recorded->'history') @> history.ids AND (binding.recorded->'history') <@ history.ids
+        """;
+
     @NativeQuery("""
         SELECT EXISTS (
             SELECT FROM review_step s
             JOIN review_job j ON j.workspace_id=s.workspace_id AND j.id=s.job_id
+        """ + FEEDBACK_BINDINGS + """
             WHERE s.workspace_id=:workspaceId AND s.job_id=:jobId AND s.evidence_copy_id=j.evidence_copy_id
               AND s.status='SUCCEEDED' AND s.kind='AGENT'
               AND s.reader_key=:reader
-              AND s.content->'feedbackReader'=jsonb_extract_path(j.capture, 'feedbackReaders', CAST(:reader AS text))
+        """ + FEEDBACK_BINDING_MATCHES + """
               AND s.content->'answer'=CAST(:answer AS jsonb))
         """)
     boolean acceptedFeedbackAnswer(long workspaceId, UUID jobId, UUID reader, String answer);
@@ -432,9 +456,10 @@ interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
     @NativeQuery("""
         SELECT s.reason FROM review_step s
         JOIN review_job j ON j.workspace_id=s.workspace_id AND j.id=s.job_id
+        """ + FEEDBACK_BINDINGS + """
         WHERE s.workspace_id=:workspaceId AND s.job_id=:jobId AND s.evidence_copy_id=j.evidence_copy_id
           AND s.reader_key=:reader AND s.reason IS NOT NULL AND s.status='FAILED'
-          AND s.content->'feedbackReader'=jsonb_extract_path(j.capture, 'feedbackReaders', CAST(:reader AS text))
+        """ + FEEDBACK_BINDING_MATCHES + """
         ORDER BY s.ended_at DESC LIMIT 1
         """)
     Optional<String> failedFeedbackReason(long workspaceId, UUID jobId, UUID reader);

@@ -16,6 +16,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.SqlArrayValue;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 public final class ReviewStepFixtures {
@@ -111,6 +112,34 @@ public final class ReviewStepFixtures {
                         job,
                         workspace);
         return id;
+    }
+
+    public static UUID answeredFeedback(
+            ApplicationContext context, UUID jobId, UUID reader, JsonNode data, JsonNode answer) {
+        var job = context.getBean(ReviewJobRepository.class).findById(jobId).orElseThrow();
+        var fence = RuntimeJobTestData.fence(PostgreSQLTestContainer.ownerJdbc(), job);
+        var journal = context.getBean(ReviewSteps.class);
+        var json = new JsonMapper();
+        var asked = json.createObjectNode().set("data", data);
+        var call = journal.begin(
+                        fence,
+                        new ReviewSteps.Begin(
+                                CanonicalDigest.sha256Hex(reader.toString()),
+                                null,
+                                ReviewStepKind.AGENT,
+                                null,
+                                null,
+                                ReviewStepView.Model.STRONG,
+                                null,
+                                asked),
+                        reader)
+                .id();
+        journal.start(fence, call);
+        journal.end(
+                fence,
+                call,
+                new ReviewSteps.Finish(null, json.createObjectNode().set("answer", answer)));
+        return call;
     }
 
     public static List<UUID> agents(ReviewJob job, List<Long> practices) {

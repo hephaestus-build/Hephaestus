@@ -93,16 +93,15 @@ public class EvidenceFileReads {
                 .map(entry -> entry.file())
                 .filter(file -> file.path().equals(path) && file.bytes() <= TEXT_READ_LIMIT)
                 .findFirst()
-                .flatMap(file -> folders.retainedFile(job, path).map(bytes -> {
-                    if (bytes.length > TEXT_READ_LIMIT)
-                        throw new IllegalArgumentException("Captured text exceeds its read bound");
-                    requireDigest(file.sha256(), ProvenanceDigest.sha256Hex(bytes));
-                    try {
-                        return decoder().decode(ByteBuffer.wrap(bytes)).toString();
-                    } catch (IOException failure) {
-                        throw new UncheckedIOException(failure);
-                    }
-                }));
+                .flatMap(file -> folders.retainedFile(job, path, TEXT_READ_LIMIT)
+                        .map(bytes -> {
+                            requireDigest(file.sha256(), ProvenanceDigest.sha256Hex(bytes));
+                            try {
+                                return decoder().decode(ByteBuffer.wrap(bytes)).toString();
+                            } catch (IOException failure) {
+                                throw new UncheckedIOException(failure);
+                            }
+                        }));
     }
 
     private void requireFolder(ReviewJob job, boolean localOnly) {

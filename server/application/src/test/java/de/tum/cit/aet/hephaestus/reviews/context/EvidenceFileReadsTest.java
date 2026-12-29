@@ -129,11 +129,12 @@ class EvidenceFileReadsTest extends BaseUnitTest {
         var job = job();
         var folders = mock(JobEvidenceFiles.class);
         recordPinnedChange(job, BYTES.length);
-        when(folders.retainedFile(job, "context/change.json")).thenReturn(Optional.of(BYTES));
+        when(folders.retainedFile(job, "context/change.json", 32 * 1024 * 1024L))
+                .thenReturn(Optional.of(BYTES));
 
         assertThat(reads(folders).pinnedChange(job)).contains("Captured text\n");
-        verify(folders).retainedFile(job, "context/change.json");
-        verify(folders, never()).retainedFile(job, "repos/reviewed/uncited.txt");
+        verify(folders).retainedFile(job, "context/change.json", 32 * 1024 * 1024L);
+        verify(folders, never()).retainedFile(job, "repos/reviewed/uncited.txt", 32 * 1024 * 1024L);
     }
 
     @Test
@@ -143,7 +144,7 @@ class EvidenceFileReadsTest extends BaseUnitTest {
         recordPinnedChange(job, 32 * 1024 * 1024L + 1);
 
         assertThat(reads(folders).pinnedChange(job)).isEmpty();
-        verify(folders, never()).retainedFile(job, "context/change.json");
+        verify(folders, never()).retainedFile(job, "context/change.json", 32 * 1024 * 1024L);
     }
 
     private void recordPinnedChange(ReviewJob job, long bytes) {
