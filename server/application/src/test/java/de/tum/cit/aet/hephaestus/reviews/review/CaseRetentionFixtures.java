@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import static org.mockito.Mockito.mock;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.CleanupRuns;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SavedCaseExpiryRuns;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Clock;
 import java.time.Duration;
@@ -15,11 +15,11 @@ public final class CaseRetentionFixtures {
     private CaseRetentionFixtures() {}
 
     /** Finds no saved case, and reports the end of each pass to {@code runs}. */
-    public static CaseRetention withoutCases(SavedCaseExpiryRuns runs) {
+    public static CaseRetention withoutCases(CleanupRuns.Cleanup runs) {
         return new CaseRetention(
                 mock(PersonDataCopyFence.class),
                 mock(WorkspaceLocks.class),
-                runs,
+                name -> runs,
                 mock(OwnerScope.class),
                 mock(CaseRows.class),
                 mock(CaseAccess.class),

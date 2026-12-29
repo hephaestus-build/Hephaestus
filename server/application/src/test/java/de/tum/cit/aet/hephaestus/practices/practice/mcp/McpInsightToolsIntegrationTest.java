@@ -276,7 +276,7 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
     void shouldFollowADisagreementToTheProblemQuoteAndCallAndLoseAccessWithTheRepository() {
         var work = readableWork();
         var copyId = UUID.randomUUID();
-        var finding = data.operationalResult(work, ResultOutcome.NOT_MET, now, copyId);
+        var finding = data.operationalResult(work, ResultOutcome.NOT_MET, now, now, copyId);
         long ws = finding.getWorkspaceId();
         var job = recordedJob(finding);
         var origin = ReviewStepFixtures.store(ws, job, "judge", ReviewStepView.State.SUCCEEDED, """

@@ -73,7 +73,7 @@ class GitLabThreadResolutionTest extends BaseUnitTest {
         var change = writer(new ReplacedGitLabConnection(1L).credentials());
 
         assertThat(read.readResolved(TARGET, copy())).isNull();
-        assertThat(change.resolveThread(TARGET, copy(), true, "1").outcome()).isEqualTo(ThreadChange.Outcome.TRANSIENT);
+        assertThat(change.resolveThread(TARGET, copy(), "1").outcome()).isEqualTo(ThreadChange.Outcome.TRANSIENT);
 
         assertThat(rest.calls()).isEmpty();
     }
@@ -82,7 +82,7 @@ class GitLabThreadResolutionTest extends BaseUnitTest {
     void shouldDeferTheChangeWhileGitLabLimitsTheRead() {
         rest.answer(429, Map.of());
 
-        assertThat(writer.resolveThread(TARGET, copy(), true, "1").outcome()).isEqualTo(ThreadChange.Outcome.DEFERRED);
+        assertThat(writer.resolveThread(TARGET, copy(), "1").outcome()).isEqualTo(ThreadChange.Outcome.DEFERRED);
         assertThat(writer.readResolved(TARGET, copy()))
                 .as("the state is unknown")
                 .isNull();
@@ -94,7 +94,7 @@ class GitLabThreadResolutionTest extends BaseUnitTest {
         rest.answer(200, discussion(false, BOT));
         rest.answer(429, Map.of());
 
-        assertThat(writer.resolveThread(TARGET, copy(), true, "1").outcome()).isEqualTo(ThreadChange.Outcome.DEFERRED);
+        assertThat(writer.resolveThread(TARGET, copy(), "1").outcome()).isEqualTo(ThreadChange.Outcome.DEFERRED);
         assertThat(rest.calls()).as("the change leaves once").hasSize(2);
     }
 
@@ -104,7 +104,7 @@ class GitLabThreadResolutionTest extends BaseUnitTest {
 
         assertThat(writer.actor(TARGET)).isNull();
         assertThat(writer.readResolved(TARGET, copy())).isNull();
-        assertThat(writer.resolveThread(TARGET, copy(), true, "1").outcome()).isEqualTo(ThreadChange.Outcome.TRANSIENT);
+        assertThat(writer.resolveThread(TARGET, copy(), "1").outcome()).isEqualTo(ThreadChange.Outcome.TRANSIENT);
         assertThat(rest.calls()).isEmpty();
     }
 
@@ -113,22 +113,12 @@ class GitLabThreadResolutionTest extends BaseUnitTest {
         rest.answer(200, discussion(false, BOT));
         rest.answer(200, discussion(true, BOT));
 
-        assertThat(writer.resolveThread(TARGET, copy(), true, "1").outcome()).isEqualTo(ThreadChange.Outcome.DONE);
+        assertThat(writer.resolveThread(TARGET, copy(), "1").outcome()).isEqualTo(ThreadChange.Outcome.DONE);
         var put = rest.calls().getLast();
         assertThat(put.method()).isEqualTo(HttpMethod.PUT);
         assertThat(put.path()).isEqualTo(PATH);
         assertThat(put.json()).containsEntry("resolved", true);
         verify(egressGuard).deliveryAllowed("gitlab.resolve-feedback-thread");
-    }
-
-    @Test
-    void shouldReopenADiscussionItResolved() {
-        rest.answer(200, discussion(true, BOT));
-        rest.answer(200, discussion(false, BOT));
-
-        assertThat(writer.resolveThread(TARGET, copy(), false, "1").outcome()).isEqualTo(ThreadChange.Outcome.DONE);
-        assertThat(rest.calls().getLast().json()).containsEntry("resolved", false);
-        verify(egressGuard).deliveryAllowed("gitlab.reopen-feedback-thread");
     }
 
     /** Silent Mode engages after the writer's own check: the shared REST exchange refuses the write before it is sent. */
@@ -139,7 +129,7 @@ class GitLabThreadResolutionTest extends BaseUnitTest {
                 .when(egressGuard)
                 .requireDeliveryAllowed("scm.rest.gitlab.put");
 
-        var change = writer.resolveThread(TARGET, copy(), true, "1");
+        var change = writer.resolveThread(TARGET, copy(), "1");
 
         assertThat(change.outcome()).isEqualTo(ThreadChange.Outcome.DEFERRED);
         assertThat(rest.calls()).extracting(ScriptedGitLabRest.Call::method).containsOnly(HttpMethod.GET);
@@ -149,7 +139,7 @@ class GitLabThreadResolutionTest extends BaseUnitTest {
     void shouldCountADiscussionAlreadyInTheAskedStateAsDoneWithoutWriting() {
         rest.answer(200, discussion(true, BOT));
 
-        assertThat(writer.resolveThread(TARGET, copy(), true, "1").outcome()).isEqualTo(ThreadChange.Outcome.DONE);
+        assertThat(writer.resolveThread(TARGET, copy(), "1").outcome()).isEqualTo(ThreadChange.Outcome.DONE);
         assertThat(rest.calls()).extracting(ScriptedGitLabRest.Call::method).containsOnly(HttpMethod.GET);
         verify(egressGuard, never()).deliveryAllowed(anyString());
     }
@@ -158,7 +148,7 @@ class GitLabThreadResolutionTest extends BaseUnitTest {
     void shouldNotChangeADiscussionThatAnotherAuthorStarted() {
         rest.answer(200, discussion(false, 2));
 
-        assertThat(writer.resolveThread(TARGET, copy(), true, "1").outcome())
+        assertThat(writer.resolveThread(TARGET, copy(), "1").outcome())
                 .isEqualTo(ThreadChange.Outcome.WRITTEN_BY_ANOTHER_ACCOUNT);
         assertThat(rest.calls()).extracting(ScriptedGitLabRest.Call::method).containsOnly(HttpMethod.GET);
     }
@@ -167,7 +157,7 @@ class GitLabThreadResolutionTest extends BaseUnitTest {
     void shouldNotResolveADiscussionWhereAPersonRepliedAfterTheNote() {
         rest.answer(200, replied(false));
 
-        assertThat(writer.resolveThread(TARGET, copy(), true, "1").outcome()).isEqualTo(ThreadChange.Outcome.REPLIED);
+        assertThat(writer.resolveThread(TARGET, copy(), "1").outcome()).isEqualTo(ThreadChange.Outcome.REPLIED);
         assertThat(rest.calls()).extracting(ScriptedGitLabRest.Call::method).containsOnly(HttpMethod.GET);
     }
 
@@ -176,17 +166,16 @@ class GitLabThreadResolutionTest extends BaseUnitTest {
         when(egressGuard.deliveryAllowed(anyString())).thenReturn(false);
         rest.answer(200, discussion(false, BOT));
 
-        assertThat(writer.resolveThread(TARGET, copy(), true, "1").outcome()).isEqualTo(ThreadChange.Outcome.DEFERRED);
+        assertThat(writer.resolveThread(TARGET, copy(), "1").outcome()).isEqualTo(ThreadChange.Outcome.DEFERRED);
         assertThat(rest.calls()).extracting(ScriptedGitLabRest.Call::method).containsOnly(HttpMethod.GET);
     }
 
     @Test
-    void shouldNeitherReopenNorClaimADiscussionThatAPersonResolved() {
+    void shouldNotClaimADiscussionThatAPersonResolved() {
         rest.answer(200, discussion(true, BOT, 2));
         rest.answer(200, discussion(true, BOT, 2));
 
-        assertThat(writer.resolveThread(TARGET, copy(), false, "1").outcome()).isEqualTo(ThreadChange.Outcome.TAKEN);
-        assertThat(writer.resolveThread(TARGET, copy(), true, "1").outcome()).isEqualTo(ThreadChange.Outcome.TAKEN);
+        assertThat(writer.resolveThread(TARGET, copy(), "1").outcome()).isEqualTo(ThreadChange.Outcome.TAKEN);
         assertThat(rest.calls()).extracting(ScriptedGitLabRest.Call::method).containsOnly(HttpMethod.GET);
     }
 
@@ -194,7 +183,7 @@ class GitLabThreadResolutionTest extends BaseUnitTest {
     void shouldReadAgainWhenTheDiscussionReadFails() {
         rest.answer(503, Map.of("message", "Service unavailable"));
 
-        assertThat(writer.resolveThread(TARGET, copy(), true, "1").outcome()).isEqualTo(ThreadChange.Outcome.TRANSIENT);
+        assertThat(writer.resolveThread(TARGET, copy(), "1").outcome()).isEqualTo(ThreadChange.Outcome.TRANSIENT);
         assertThat(rest.calls()).extracting(ScriptedGitLabRest.Call::method).containsOnly(HttpMethod.GET);
     }
 
@@ -203,7 +192,7 @@ class GitLabThreadResolutionTest extends BaseUnitTest {
         rest.answer(200, withNote(discussion(true, BOT), 5303064, BOT, false));
         rest.answer(200, withNote(discussion(true, BOT), 5303064, BOT, true));
 
-        assertThat(writer.resolveThread(TARGET, copy(), true, "1").outcome()).isEqualTo(ThreadChange.Outcome.DONE);
+        assertThat(writer.resolveThread(TARGET, copy(), "1").outcome()).isEqualTo(ThreadChange.Outcome.DONE);
         assertThat(rest.calls().getLast().method()).isEqualTo(HttpMethod.PUT);
     }
 
@@ -211,7 +200,7 @@ class GitLabThreadResolutionTest extends BaseUnitTest {
     void shouldNotResolveADiscussionWhereAPersonRepliedBeforeALaterNoteOfTheAccount() {
         rest.answer(200, withNote(replied(false), 5303065, BOT, false));
 
-        assertThat(writer.resolveThread(TARGET, copy(), true, "1").outcome()).isEqualTo(ThreadChange.Outcome.REPLIED);
+        assertThat(writer.resolveThread(TARGET, copy(), "1").outcome()).isEqualTo(ThreadChange.Outcome.REPLIED);
         assertThat(rest.calls()).extracting(ScriptedGitLabRest.Call::method).containsOnly(HttpMethod.GET);
     }
 
@@ -238,7 +227,7 @@ class GitLabThreadResolutionTest extends BaseUnitTest {
         rest.answer(404, "{\"message\":\"404 Not found\"}");
         rest.answer(200, Map.of("iid", 42));
 
-        assertThat(writer.resolveThread(TARGET, copy(), true, "1").outcome()).isEqualTo(ThreadChange.Outcome.GONE);
+        assertThat(writer.resolveThread(TARGET, copy(), "1").outcome()).isEqualTo(ThreadChange.Outcome.GONE);
     }
 
     @Test
@@ -246,7 +235,7 @@ class GitLabThreadResolutionTest extends BaseUnitTest {
         rest.answer(200, discussion(false, BOT));
         rest.answer(200, discussion(false, BOT));
 
-        assertThat(writer.resolveThread(TARGET, copy(), true, "1").outcome()).isEqualTo(ThreadChange.Outcome.TRANSIENT);
+        assertThat(writer.resolveThread(TARGET, copy(), "1").outcome()).isEqualTo(ThreadChange.Outcome.TRANSIENT);
     }
 
     @Test
@@ -254,12 +243,6 @@ class GitLabThreadResolutionTest extends BaseUnitTest {
         rest.answer(200, Map.of("id", 77));
 
         assertThat(writer.actor(TARGET)).isEqualTo("77");
-    }
-
-    @Test
-    void shouldDeclareWhetherItReopensThreads() {
-        // GitLab does not name the account that reopened a discussion.
-        assertThat(writer.reopensThreads()).isFalse();
     }
 
     private GitLabThreadResolutionWriter writer(StoredCredentials connections) {
