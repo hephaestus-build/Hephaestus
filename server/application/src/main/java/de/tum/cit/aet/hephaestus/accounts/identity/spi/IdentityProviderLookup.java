@@ -34,7 +34,9 @@ public interface IdentityProviderLookup {
 
     /** Whether the workspace has an active source at this provider origin. An OIDC issuer is no source. */
     interface WorkspaceSources {
-        boolean hasActiveSourceInstance(long workspaceId, IdentityProviderType type, String origin);
+        List<Source> activeSources(long workspaceId);
+
+        record Source(long connectionId, IntegrationKind kind, String origin, String teamId) {}
     }
 
     record Provider(long id, IdentityProviderType type, String serverUrl) {}

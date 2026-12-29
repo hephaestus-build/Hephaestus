@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.spi;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -34,7 +35,7 @@ public interface GitProviderRegistry {
             String displayName,
             boolean human) {}
 
-    boolean visibleInWorkspace(long providerId, long workspaceId);
+    Map<IdentityKey, ProviderReference.Origin> visibleOrigins(long workspaceId, Collection<IdentityKey> keys);
 
     Map<IdentityKey, IdentityProfile> profiles(Collection<IdentityKey> identities);
 

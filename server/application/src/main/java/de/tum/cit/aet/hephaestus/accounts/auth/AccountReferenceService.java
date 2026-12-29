@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.dto.AccountRefDTO;
 import de.tum.cit.aet.hephaestus.accounts.auth.dto.ProviderIdentityRefDTO;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
@@ -12,7 +13,6 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.modulith.NamedInterface;
@@ -37,7 +37,7 @@ public class AccountReferenceService {
         }
         var links = identities.activeLinksForAccount(accountId);
         var visibleProviders = visibleProviders(workspaceId, links);
-        return describe(account, links, visibleProviders, profiles(links, visibleProviders));
+        return describe(account, links, visibleProviders, profiles(visibleProviders));
     }
 
     @Transactional(readOnly = true)
@@ -50,7 +50,7 @@ public class AccountReferenceService {
         var pageIdentities = identities.activeLinksForAccounts(visibleAccountIds);
         var links = pageIdentities.values().stream().flatMap(List::stream).toList();
         var visibleProviders = visibleProviders(workspaceId, links);
-        var profiles = profiles(links, visibleProviders);
+        var profiles = profiles(visibleProviders);
         return pageAccounts.entrySet().stream()
                 .collect(Collectors.toUnmodifiableMap(
                         Map.Entry::getKey,
@@ -67,21 +67,15 @@ public class AccountReferenceService {
         return new AccountRefDTO(Long.toString(account.id()), account.status(), null, null, List.of());
     }
 
-    private Map<Long, String> visibleProviders(long workspaceId, List<AccountIdentityQuery.IdentityView> links) {
-        return links.stream()
-                .map(AccountIdentityQuery.IdentityView::providerId)
-                .distinct()
-                .filter(id -> providers.visibleInWorkspace(id, workspaceId))
-                .collect(Collectors.toUnmodifiableMap(Function.identity(), providers::providerTypeName));
+    private Map<GitProviderRegistry.IdentityKey, ProviderReference.Origin> visibleProviders(
+            long workspaceId, List<AccountIdentityQuery.IdentityView> links) {
+        return providers.visibleOrigins(
+                workspaceId, links.stream().map(AccountReferenceService::key).collect(Collectors.toSet()));
     }
 
     private Map<GitProviderRegistry.IdentityKey, GitProviderRegistry.IdentityProfile> profiles(
-            List<AccountIdentityQuery.IdentityView> links, Map<Long, String> visibleProviders) {
-        var keys = links.stream()
-                .filter(link -> visibleProviders.containsKey(link.providerId()))
-                .map(AccountReferenceService::key)
-                .collect(Collectors.toSet());
-        return keys.isEmpty() ? Map.of() : providers.profiles(keys);
+            Map<GitProviderRegistry.IdentityKey, ProviderReference.Origin> visibleProviders) {
+        return visibleProviders.isEmpty() ? Map.of() : providers.profiles(visibleProviders.keySet());
     }
 
     private static GitProviderRegistry.IdentityKey key(AccountIdentityQuery.IdentityView link) {
@@ -91,21 +85,25 @@ public class AccountReferenceService {
     private AccountRefDTO describe(
             People.AccountView account,
             List<AccountIdentityQuery.IdentityView> links,
-            Map<Long, String> visibleProviders,
+            Map<GitProviderRegistry.IdentityKey, ProviderReference.Origin> visibleProviders,
             Map<GitProviderRegistry.IdentityKey, GitProviderRegistry.IdentityProfile> mirrorProfiles) {
         var profiles = links.stream()
-                .filter(identity -> visibleProviders.containsKey(identity.providerId()))
+                .filter(identity -> visibleProviders.containsKey(key(identity)))
                 .map(identity -> {
                     var profile = mirrorProfiles.get(key(identity));
-                    return new ProviderIdentityRefDTO(
-                            Objects.requireNonNull(visibleProviders.get(identity.providerId())),
+                    var origin = Objects.requireNonNull(visibleProviders.get(key(identity)));
+                    return new ProviderIdentityRefDTO(origin.person(
+                            identity.identityId().toString(),
                             profile == null ? null : profile.login(),
                             profile == null ? null : profile.displayName(),
-                            profile == null ? null : profile.avatarUrl());
+                            profile == null ? null : profile.avatarUrl()));
                 })
                 .toList();
         String avatar = profiles.stream()
-                .map(ProviderIdentityRefDTO::avatarUrl)
+                .map(ProviderIdentityRefDTO::reference)
+                .filter(ProviderReference.Visible.class::isInstance)
+                .map(ProviderReference.Visible.class::cast)
+                .map(ProviderReference.Visible::avatarUrl)
                 .filter(Objects::nonNull)
                 .findFirst()
                 .orElse(null);
