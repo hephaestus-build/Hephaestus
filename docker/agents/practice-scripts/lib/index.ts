@@ -118,7 +118,11 @@ export function judge(practice: Practice, person?: Person | null): string {
 	return `Decide whether the work meets this practice.${person ? ` Judge the work of person ${person.id}.` : ""}
 First, does the practice apply? Look for what it is about.
 DOES_NOT_APPLY: The work holds nothing of what the practice is about. Say what is not there. Something good or bad beside it does not make the practice apply.
-If it applies, judge what the practice asks for in the work as a whole.
+${
+	person
+		? "Use the rest of the work as context. Judge only what this person did or said. If the practice asks them to explain something, find the explanation in this person's own words. Do not supply it yourself or take it from someone else."
+		: "If it applies, judge what the practice asks for in the work as a whole."
+}
 MET: The work does what the practice asks for. It does not have to be perfect.
 NOT_MET: The work lacks or contradicts what the practice asks for, and a quote shows it. A side remark does not decide, and a weakness that the practice does not ask about is no problem.
 COULD_NOT_DETERMINE: What decides is not in the work that you got, or the work leaves it open. Ask the question that settles it.

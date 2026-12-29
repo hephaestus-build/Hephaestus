@@ -65,6 +65,10 @@ void test("the default workflow judges two reviewers of one practice", async () 
 
 	assert.match(prompts[0] ?? "", /Judge the work of person a1\./u);
 	assert.match(prompts[1] ?? "", /Judge the work of person b2\./u);
+	for (const prompt of prompts) {
+		assert.match(prompt, /this person's own words/u);
+		assert.doesNotMatch(prompt, /the work as a whole/u);
+	}
 	assert.deepEqual(
 		results.map(({ practice: key, person }) => [key, person]),
 		[
@@ -95,8 +99,10 @@ void test("notes that no agent chose from reach the judge", async () => {
 	const results = await defaultReview(
 		practice,
 		parts,
-		async (_prompt, { label, phase, data } = {}) => {
+		async (prompt, { label, phase, data } = {}) => {
 			if (phase === "Judge") {
+				assert.match(prompt, /the work as a whole/u);
+				assert.doesNotMatch(prompt, /this person's own words/u);
 				judged.push(data);
 				return { outcome: "MET", reason: "The text says why." };
 			}
