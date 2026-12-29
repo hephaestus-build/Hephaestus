@@ -112,7 +112,9 @@ final class IssueReferences {
             }
 
             private void destination(Node node, String url, String separator) {
-                if (!HOST.matcher(url).find()) return;
+                // CommonMark decodes entities in a query. Only the issue address must appear verbatim.
+                var address = LINK.matcher(url);
+                if (!address.lookingAt() || address.group("host") == null) return;
                 var spans = node.getSourceSpans();
                 if (spans.isEmpty()) return;
                 int start = spans.getFirst().getInputIndex();
@@ -121,8 +123,8 @@ final class IssueReferences {
                 // An autolink is already present in its text. A destination can start on the next line.
                 int offset = source.indexOf(separator);
                 if (offset < 0) return;
-                int at = source.indexOf(url, offset + separator.length());
-                if (at >= 0) collectLinks(field, visible, start + at, start + at + url.length());
+                int at = source.indexOf(address.group(), offset + separator.length());
+                if (at >= 0) collectLinks(field, visible, start + at, start + at + address.end());
             }
         });
     }

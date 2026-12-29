@@ -225,7 +225,7 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
 
     @Test
     void shouldLocateMarkdownDestinationsAcrossLinesAndInDefinitions() throws Exception {
-        String body = "See [issue][ticket] and [another](\nhttps://scm.example/owner/repo/issues/9)."
+        String body = "See [issue][ticket] and [another](\nhttps://scm.example/owner/repo/issues/9?x=1&amp;y=2)."
                 + "\n\n[ticket]: https://scm.example/owner/repo/issues/7"
                 + "\n[unused]: https://scm.example/owner/repo/issues/10";
         pullRequestWithBody(body);
