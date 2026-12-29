@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoun
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
@@ -764,8 +765,10 @@ public class GitHubPullRequestSyncService {
             // same entity, same table as issue comments. Keyed by PR number, which the processor
             // resolves against the PullRequest rows the IssueRepository lookup skips.
             EmbeddedCommentsDTO embeddedComments = prWithReviews.embeddedComments();
+            var branch = prWithReviews.pullRequest().head();
+            var commentRead = new CommentRead(branch == null ? null : branch.sha(), true);
             for (GitHubCommentDTO commentDTO : embeddedComments.comments()) {
-                if (issueCommentProcessor.process(commentDTO, entity.getNumber(), context) != null) {
+                if (issueCommentProcessor.process(commentDTO, entity.getNumber(), context, commentRead) != null) {
                     commentsSynced++;
                 }
             }

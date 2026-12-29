@@ -17,9 +17,8 @@ import de.tum.cit.aet.hephaestus.work.scm.context.RecentAuthoredWorkContentSourc
 import de.tum.cit.aet.hephaestus.work.scm.context.ScmConversationWorkQuery;
 import de.tum.cit.aet.hephaestus.work.spi.ConversationUserCounts;
 import de.tum.cit.aet.hephaestus.work.spi.ConversationWorkQuery;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSummaryFixtures;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceFacts;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
@@ -52,13 +51,11 @@ class ConversationPersonalContextFreshnessTest extends BaseUnitTest {
                 yield new UserContentSource(accounts, queries, mapper);
             }
             case WORKSPACE -> {
-                var workspaces = mock(WorkspaceRepository.class);
-                var workspace = new Workspace();
-                workspace.setId(1L);
-                workspace.setWorkspaceSlug("context-freshness");
-                when(workspaces.findById(1L)).thenReturn(Optional.of(workspace));
-                yield new WorkspaceContentSource(
-                        accounts, WorkspaceSummaryFixtures.summaries(workspaces), queries, mapper);
+                var workspaces = mock(Workspaces.class);
+                var workspace =
+                        new WorkspaceFacts(1L, "context-freshness", "Context", false, WorkspaceFacts.State.ACTIVE);
+                when(workspaces.find(1L)).thenReturn(Optional.of(workspace));
+                yield new WorkspaceContentSource(accounts, workspaces, queries, mapper);
             }
             case AUTHORED_WORK ->
                 new RecentAuthoredWorkContentSource(

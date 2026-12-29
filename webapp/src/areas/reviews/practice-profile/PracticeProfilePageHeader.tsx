@@ -52,23 +52,11 @@ export interface PracticeProfilePageHeaderProps {
 export const PRACTICE_PROFILE_TITLE = entryLabel("practice-profile");
 
 /**
- * What a first visit needs to know, in the page's own voice: what is reviewed. Each part of the page
- * explains itself in an (i) beside it.
+ * What a first visit needs to know, in the page's own voice: what is reviewed, and who reads an answer. A rating
+ * saves at once, so the page says so before it. Each part of the page explains itself in an (i) beside it.
  */
-export const PRACTICE_PROFILE_INTRO = "See how your recent work meets your workspace’s practices.";
-
-/**
- * Who can see what on the Practice profile. The (i) beside the intro says it, from here.
- */
-export const PROFILE_AUDIENCE =
-	"Only you can open your Practices page and read your responses, including disagreements. Workspace admins see practice results without your name. Anyone with access to the work can read feedback posted there.";
-
-/** Who can see the page: a fact the reader keeps, so it stays beside the intro (onboarding rule 9). */
-const AUDIENCE_INFO = (
-	<InfoTip label="Who can see this page">
-		<p>{PROFILE_AUDIENCE}</p>
-	</InfoTip>
-);
+export const PRACTICE_PROFILE_INTRO =
+	"See how your recent work meets your workspace’s practices. Your workspace admins can read your new answers to feedback.";
 
 /** What the ring and its counts mean, beside them. The registry's sentence for each standing stays on its badge. */
 const STANDING_INFO = (
@@ -105,11 +93,7 @@ export function PracticeProfilePageHeader({
 		<div className="flex min-w-0 flex-col gap-5">
 			<PageHeader
 				title={PRACTICE_PROFILE_TITLE}
-				description={
-					<>
-						{PRACTICE_PROFILE_INTRO} {AUDIENCE_INFO}
-					</>
-				}
+				description={PRACTICE_PROFILE_INTRO}
 				status={
 					loading ? (
 						<Skeleton className="h-6 w-64 max-w-full @max-md/page-header:h-11" />

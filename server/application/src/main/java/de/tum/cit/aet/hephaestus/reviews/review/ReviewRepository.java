@@ -30,9 +30,8 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
     /** Counts of reviewed work include item reviews and scans. Prefix with the review alias. */
     String REVIEWED_WORK = "kind IN ('ITEM','SCAN')";
 
-    /** SQL counterpart of Review.hiddenFromReviewHistory. The case may already have ended. */
-    String IN_REVIEW_HISTORY = "(q." + REVIEWED_WORK
-            + " OR (q.requested_by_id=:reader AND q.checks->>'savedTrial' IS DISTINCT FROM 'true'))";
+    /** A saved trial belongs to its comparison, whose routes check the access to the case: Review.isSavedTrial. */
+    String IN_REVIEW_HISTORY = "q.checks->>'savedTrial' IS DISTINCT FROM 'true'";
 
     /** With a later review, only an earlier review whose queued feedback that personal review can replace. */
     @Query(value = """
@@ -259,7 +258,7 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
         SELECT new de.tum.cit.aet.hephaestus.reviews.review.TrialReviews$TrialRun(
             p.practiceVersionId, r.id,
             CASE WHEN cast(function('jsonb_extract_path_text', r.checks, 'savedTrial') AS String) = 'true'
-                 THEN null ELSE r.requestedById END,
+                 THEN true ELSE false END,
             r.status, p.status, r.createdAt)
         FROM Review r JOIN ReviewPractice p ON p.workspaceId = r.workspaceId AND p.reviewId = r.id
         WHERE r.workspaceId = :workspaceId AND r.origin = de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin.TRIAL
@@ -477,6 +476,7 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
     @Query(value = """
         SELECT q.id FROM review q
         WHERE q.workspace_id = :workspaceId AND q.status IN ('QUEUED','RUNNING')
+          AND (q.requested_by_id = :reader OR q.kind <> 'TRIAL')
           AND\s""" + IN_REVIEW_HISTORY + " AND NOT " + BoardAudience.REVIEW_HIDDEN, nativeQuery = true)
     Set<UUID> findReadableActiveIds(@Param("workspaceId") long workspaceId, @Param("reader") long reader);
 

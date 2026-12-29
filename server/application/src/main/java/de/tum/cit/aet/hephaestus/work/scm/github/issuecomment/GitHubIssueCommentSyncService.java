@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoun
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
@@ -180,7 +181,7 @@ public class GitHubIssueCommentSyncService {
 
         HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId, syncProperties.graphqlTimeout());
 
-        List<GHIssueComment> fetched = new ArrayList<>();
+        List<FetchedComment> fetched = new ArrayList<>();
         boolean deletedFromGitHub = false;
         int commentsReceived = 0;
         String cursor = startCursor;
@@ -274,7 +275,13 @@ public class GitHubIssueCommentSyncService {
                 }
                 commentsReceived += connection.getNodes().size();
 
-                fetched.addAll(connection.getNodes());
+                var read = CommentRead.UNCONFIRMED;
+                if (isPullRequest) {
+                    var head = response.field(parentPath + ".headRefOid");
+                    read = new CommentRead(
+                            head.getErrors().isEmpty() && head.getValue() instanceof String sha ? sha : null, true);
+                }
+                for (var node : connection.getNodes()) fetched.add(new FetchedComment(node, read));
 
                 GHPageInfo pageInfo = connection.getPageInfo();
                 hasMore = pageInfo != null && Boolean.TRUE.equals(pageInfo.getHasNextPage());
@@ -334,16 +341,18 @@ public class GitHubIssueCommentSyncService {
         return SyncResult.ofListRead(hasMore, rateLimited, totalSynced);
     }
 
+    private record FetchedComment(GHIssueComment node, CommentRead read) {}
+
     /** Stores the comments GitHub returned for one issue or pull request; the caller runs it in one transaction. */
-    private int storeComments(List<GHIssueComment> comments, Long repositoryId, int issueNumber, Long scopeId) {
+    private int storeComments(List<FetchedComment> comments, Long repositoryId, int issueNumber, Long scopeId) {
         Repository repository = repositoryRepository
                 .findByIdWithOrganization(repositoryId)
                 .orElseThrow(() -> new IllegalStateException("Repository no longer exists during comment sync"));
         ProcessingContext context = ProcessingContext.forSync(scopeId, repository, IdentityProviderType.GITHUB);
         int stored = 0;
-        for (var graphQlComment : comments) {
-            GitHubCommentDTO dto = GitHubCommentDTO.fromIssueComment(graphQlComment);
-            if (dto != null && commentProcessor.process(dto, issueNumber, context) != null) {
+        for (var comment : comments) {
+            GitHubCommentDTO dto = GitHubCommentDTO.fromIssueComment(comment.node());
+            if (dto != null && commentProcessor.process(dto, issueNumber, context, comment.read()) != null) {
                 stored++;
             }
         }

@@ -3,8 +3,6 @@ package de.tum.cit.aet.hephaestus.workspaces;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.people.People.AccountView;
-import de.tum.cit.aet.hephaestus.platform.counts.ShownCount;
-import de.tum.cit.aet.hephaestus.platform.counts.SmallCounts;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository.MemberCount;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository.WorkspaceOwner;
@@ -52,7 +50,7 @@ public class WorkspaceAdminService {
                         ws,
                         Objects.requireNonNull(listings.get(ws.getId())).kind(),
                         owners.get(ws.getId()),
-                        memberCount(members.getOrDefault(ws.getId(), 0L))))
+                        Math.toIntExact(members.getOrDefault(ws.getId(), 0L))))
                 .toList();
     }
 
@@ -69,20 +67,8 @@ public class WorkspaceAdminService {
         return acting;
     }
 
-    /**
-     * The members the workspace's member list shows: zero is shown, one to four are withheld. An instance admin cannot
-     * open that list in most workspaces that are not active, so a small count there would tell about few people whom
-     * the admin cannot see.
-     */
-    private static @Nullable ShownCount memberCount(long members) {
-        return SmallCounts.count(Math.toIntExact(members));
-    }
-
     private static AdminWorkspaceViewDTO toView(
-            Workspace ws,
-            @Nullable IntegrationKind source,
-            @Nullable AccountView owner,
-            @Nullable ShownCount memberCount) {
+            Workspace ws, @Nullable IntegrationKind source, @Nullable AccountView owner, int memberCount) {
         return new AdminWorkspaceViewDTO(
                 ws.getId(),
                 ws.getWorkspaceSlug(),
