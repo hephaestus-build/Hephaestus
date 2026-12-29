@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoun
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -485,7 +486,8 @@ public class GitHubIssueSyncService {
             // Process embedded comments
             EmbeddedCommentsDTO embeddedComments = issueWithComments.embeddedComments();
             for (GitHubCommentDTO commentDTO : embeddedComments.comments()) {
-                if (commentProcessor.process(commentDTO, entity.getNumber(), context) != null) {
+                if (commentProcessor.process(commentDTO, entity.getNumber(), context, CommentRead.UNCONFIRMED)
+                        != null) {
                     commentsSynced++;
                 }
             }
