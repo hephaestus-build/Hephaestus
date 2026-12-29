@@ -216,6 +216,8 @@ class ActiveConnectionAccessDatabaseTest {
                             owner,
                             "SELECT relname FROM pg_class WHERE oid = to_regclass('public.active_connection_access')"))
                     .isEmpty();
+            PracticeMigrationFixture.upgradeOnly(liquibase, "prod", CHANGELOG);
+            assertThat(answers(role)).isEqualTo(before);
         }
     }
 
