@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.agentruns.runtime;
 
-import de.tum.cit.aet.hephaestus.work.evidence.capture.EvidenceDirectory;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -13,7 +12,6 @@ import java.security.DigestInputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
-import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.UUID;
@@ -64,15 +62,19 @@ public final class ProvenanceDigest {
 
     /** Hashes the complete folder, including every object of its full-history repository checkouts. */
     public static String inputsDigestHex(
-            Map<String, byte[]> scaffolding, Map<String, Path> files, List<EvidenceDirectory> directories, UUID jobId) {
+            Map<String, byte[]> scaffolding, Map<String, Path> files, Map<String, Path> directories, UUID jobId) {
         var paths = new TreeMap<>(files);
         try {
-            for (var directory : directories) {
-                try (var entries = Files.walk(directory.source())) {
+            for (var directory : directories.entrySet()) {
+                try (var entries = Files.walk(directory.getValue())) {
                     for (var file : entries.filter(path -> Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS))
                             .toList()) {
-                        String path = directory.target()
-                                + directory.source().relativize(file).toString().replace('\\', '/');
+                        String path = directory.getKey()
+                                + directory
+                                        .getValue()
+                                        .relativize(file)
+                                        .toString()
+                                        .replace('\\', '/');
                         var previous = paths.putIfAbsent(path, file);
                         if (previous != null && !previous.equals(file)) {
                             throw new IllegalArgumentException("Conflicting folder input: " + path);

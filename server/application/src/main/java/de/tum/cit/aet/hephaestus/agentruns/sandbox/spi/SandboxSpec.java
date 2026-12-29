@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.agentruns.sandbox.spi;
 
-import de.tum.cit.aet.hephaestus.work.evidence.capture.EvidenceDirectory;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
@@ -22,7 +21,7 @@ import org.jspecify.annotations.Nullable;
  * @param workDeadline when the work must end, if earlier than {@code resourceLimits.maxRuntime()} from the start
  * @param inputFiles files to place in /workspace (relative path → content)
  * @param inputFilesOnDisk inputs staged by host path and streamed into the sandbox, never read into this process
- * @param inputDirectories captured evidence directories, streamed into the sandbox the same way
+ * @param inputDirectories directories (relative target ending in / → host path), streamed into the sandbox the same way
  */
 public record SandboxSpec(
         UUID jobId,
@@ -35,7 +34,7 @@ public record SandboxSpec(
         @Nullable Instant workDeadline,
         Map<String, byte[]> inputFiles,
         Map<String, Path> inputFilesOnDisk,
-        List<EvidenceDirectory> inputDirectories) {
+        Map<String, Path> inputDirectories) {
     public SandboxSpec {
         Objects.requireNonNull(jobId, "jobId must not be null");
         Objects.requireNonNull(image, "image must not be null");
@@ -54,7 +53,7 @@ public record SandboxSpec(
         environment = Map.copyOf(environment);
         inputFiles = Map.copyOf(inputFiles);
         inputFilesOnDisk = Map.copyOf(inputFilesOnDisk);
-        inputDirectories = List.copyOf(inputDirectories);
+        inputDirectories = Map.copyOf(inputDirectories);
     }
 
     @Override
