@@ -298,7 +298,8 @@ A scheduled batch pauses as a whole if the review model is unavailable or the wo
 
 For programs in an item review, the job records the available review model for the feedback step.
 The feedback claim checks that this model can still read the work.
-If the job has no model or the claim refuses it, the review keeps its results, records that feedback had no model, and starts no second sandbox.
+If the job has no model or the claim refuses it, the review keeps its results.
+It records that feedback had no model and starts no second sandbox.
 
 The gateway refuses a model call that names a practice without models.
 For a measurement that uses no model, the gateway also refuses calls that name no practice.
@@ -1047,6 +1048,7 @@ After the last practice ends, the server checks whether the review has a reader 
 If it has one, the same run waits for a new sandbox. The server takes back the sandbox that measured the work.
 The new sandbox opens a feedback-only claim and asks for its readers.
 A review with feedback off or with no reader ends in the sandbox that measured it.
+
 A reader names one person and one place: on the work or on the practice page.
 The server selects the eligible results and earlier feedback for that person and place.
 It includes only public results and public history for a reader on the work.
