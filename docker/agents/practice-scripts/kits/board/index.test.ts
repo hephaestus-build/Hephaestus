@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 
 import { createWork } from "../../lib/work.ts";
+import { boardRecordSchema } from "../design/records.ts";
 import type { BoardTableView, BoardTreeNode } from "./index.ts";
-import { boardRecordSchema } from "./records.ts";
 
 const item = {
 	id: "9223372036854775807",

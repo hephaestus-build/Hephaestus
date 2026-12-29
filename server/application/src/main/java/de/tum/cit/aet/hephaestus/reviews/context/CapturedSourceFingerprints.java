@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.agentruns.context;
+package de.tum.cit.aet.hephaestus.reviews.context;
 
 import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.CapturedSource;
@@ -12,11 +12,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
-import org.springframework.modulith.NamedInterface;
 import tools.jackson.databind.ObjectMapper;
 
 /** The fingerprint of every source that the captured session could read. */
-@NamedInterface(name = "history", propagate = false)
 public final class CapturedSourceFingerprints {
     private static final String CHECKOUTS = "repos/";
 

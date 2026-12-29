@@ -30,7 +30,7 @@ registerHooks({
 });
 
 type Options = AgentOptions & { schema?: z.ZodType; check?: Check<never> };
-type Reply = (options: Options) => unknown;
+type Reply = (options: Options, prompt: string) => unknown;
 export const met = {
 	outcome: "MET",
 	reason: "The fixture meets the practice.",
@@ -52,6 +52,7 @@ export const commit = (letter: string, fields: Record<string, unknown> = {}) => 
 });
 
 interface Fixture {
+	primary?: { kind: string; name: string; value: unknown };
 	people?: readonly Person[];
 	by?: Record<string, string>;
 	metadata?: Record<string, unknown>;
@@ -81,32 +82,42 @@ export function fixture(slug: string) {
 	};
 	const load = import(new URL(`${slug}/workflow.ts`, directory).href);
 
-	const makeWork = ({ metadata, records, diff, parts, by, people = practice.people }: Fixture) =>
+	const makeWork = ({
+		primary,
+		metadata,
+		records,
+		diff,
+		parts,
+		by,
+		people = practice.people,
+	}: Fixture) =>
 		createWork(
-			"scm.pull_request",
+			primary?.kind ?? "scm.pull_request",
 			"Sample change",
 			by ?? Object.fromEntries(people.map((person) => [person.name, person.id])),
 			{
-				primary: capture("metadata.json", {
-					basis: { other_fields: "CAPTURE" },
-					pr_number: 7,
-					pr_url: "https://forge.example/team/app/pull/7",
-					repository_full_name: "team/app",
-					source_branch: "invoice-balance",
-					target_branch: "main",
-					commit_sha: sha("a"),
-					title: "Sample change",
-					body: "",
-					state: "MERGED",
-					is_merged: true,
-					is_draft: false,
-					merged_by: "nori",
-					merged_at: merge,
-					author: "nori",
-					labels: [],
-					assignees: [],
-					...metadata,
-				}),
+				primary: primary
+					? capture(primary.name, primary.value)
+					: capture("metadata.json", {
+							basis: { other_fields: "CAPTURE" },
+							pr_number: 7,
+							pr_url: "https://forge.example/team/app/pull/7",
+							repository_full_name: "team/app",
+							source_branch: "invoice-balance",
+							target_branch: "main",
+							commit_sha: sha("a"),
+							title: "Sample change",
+							body: "",
+							state: "MERGED",
+							is_merged: true,
+							is_draft: false,
+							merged_by: "nori",
+							merged_at: merge,
+							author: "nori",
+							labels: [],
+							assignees: [],
+							...metadata,
+						}),
 				item: { author: "nori" },
 				diff: { path: "diff.patch", text: diff ?? "" },
 				markChange: () => {
@@ -125,6 +136,7 @@ export function fixture(slug: string) {
 	let current = makeWork({});
 	let reply: Reply;
 	const calls: Options[] = [];
+	const corrections: string[] = [];
 	bindWorkflow({
 		work: {
 			kind: current.kind,
@@ -145,13 +157,14 @@ export function fixture(slug: string) {
 		workflow: () => {
 			throw new Error("Unexpected workflow call.");
 		},
-		async agent(_prompt, options = {}) {
+		async agent(prompt, options = {}) {
 			calls.push(options);
-			const response = await reply(options);
+			const response = await reply(options, prompt);
 			const parsed: unknown = options.schema?.parse(response) ?? response;
 			if (options.check !== undefined) {
 				const reason: unknown = Reflect.apply(options.check, undefined, [parsed]);
 				if (typeof reason === "string") {
+					corrections.push(reason);
 					throw new Error(reason);
 				}
 			}
@@ -161,6 +174,7 @@ export function fixture(slug: string) {
 	return async (input: Fixture) => {
 		current = makeWork(input);
 		calls.length = 0;
+		corrections.length = 0;
 		reply =
 			input.reply ??
 			(() => {
@@ -176,6 +190,7 @@ export function fixture(slug: string) {
 				return reviewResult.parse(results[0]);
 			},
 			calls: [...calls],
+			corrections: [...corrections],
 		};
 	};
 }

@@ -42,6 +42,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.connections.connection.RepositorySelection;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.contract.ProviderWriteGuard;
+import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventClaimers;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventNotifications;
@@ -141,7 +142,6 @@ import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActivationService;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceDTO;
@@ -2699,12 +2699,12 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     /** The scope sync with discovery and issue types, and no other GitLab sync service. */
     private GitLabScopeSync scopeSyncWithoutRepositoryServices() {
         SyncTargetProvider syncTargets = beans.getBean(SyncTargetProvider.class);
-        WorkspaceActorSelector actorSelector = beans.getBean(WorkspaceActorSelector.class);
+        RepositorySources repositorySources = beans.getBean(RepositorySources.class);
         GitLabRepositorySync repositorySync = new GitLabRepositorySync(
                 syncTargets,
                 repositoryRepository,
                 beans.getBean(GitLabGraphQlClientProvider.class),
-                actorSelector,
+                repositorySources,
                 projectSyncService,
                 beans.getBean(ActivityLedgerRepair.class),
                 admission,

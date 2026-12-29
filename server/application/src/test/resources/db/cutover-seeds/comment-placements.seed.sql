@@ -87,6 +87,9 @@ END $$;
 DO $$
 DECLARE
     t record;
+    supports_reopen boolean := EXISTS (
+        SELECT FROM information_schema.columns
+        WHERE table_schema='public' AND table_name='thread_message' AND column_name='reopens');
 BEGIN
  FOR t IN SELECT * FROM (VALUES
     (1,false,'DONE',NULL,NULL,'GITHUB',true,false),
@@ -108,11 +111,14 @@ BEGIN
     ELSE
         INSERT INTO feedback_thread_resolution(id,workspace_id,item_id,thread_ref,copy_id,changed_at,stop_reason)
         VALUES (('00000000-0000-0000-0000-00000098412'||t.n)::uuid,984100,984100+least(t.n,6),'thread-'||t.n,
-            ('00000000-0000-0000-0000-00000098411'||least(t.n,6))::uuid,now(),t.reason);
-        INSERT INTO thread_message(id,workspace_id,generation,wanted,seen,actor,provider,reopens,resolve_written)
-        VALUES (('00000000-0000-0000-0000-00000098412'||t.n)::uuid,984100,t.n,
-            CASE WHEN t.n<>1 THEN t.resolved END,CASE WHEN t.n IN (2,3,8) THEN t.resolved END,
-            t.actor,t.provider,t.reopens,t.written);
+            ('00000000-0000-0000-0000-00000098411'||least(t.n,6))::uuid,now(),
+            CASE WHEN t.n=4 AND NOT supports_reopen THEN 'WITHDRAWN' ELSE t.reason END);
+        INSERT INTO thread_message
+        SELECT receipt.* FROM jsonb_populate_record(NULL::thread_message, jsonb_build_object(
+            'id','00000000-0000-0000-0000-00000098412'||t.n,'workspace_id',984100,'generation',t.n,
+            'wanted',CASE WHEN t.n<>1 AND (t.n<>4 OR supports_reopen) THEN t.resolved END,
+            'seen',CASE WHEN t.n IN (2,3,8) THEN t.resolved END,
+            'actor',t.actor,'provider',t.provider,'reopens',t.reopens,'resolve_written',t.written)) receipt;
     END IF;
  END LOOP;
 END $$;

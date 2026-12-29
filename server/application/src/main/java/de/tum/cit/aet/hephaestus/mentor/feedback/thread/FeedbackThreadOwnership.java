@@ -51,7 +51,7 @@ public class FeedbackThreadOwnership {
                     event.mismatchProvider(),
                     actor == null ? "none" : "other");
         }
-        meters.record(event.resolved(), FeedbackThreadStopReason.HUMAN_CONTROLLED);
+        meters.record(FeedbackThreadStopReason.HUMAN_CONTROLLED);
         row.record(FeedbackThreadStopReason.HUMAN_CONTROLLED, clock.instant());
         return false;
     }

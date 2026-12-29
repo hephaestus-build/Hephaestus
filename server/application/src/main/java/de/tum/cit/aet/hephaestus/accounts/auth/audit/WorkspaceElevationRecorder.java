@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.accounts.auth.audit;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceElevationAudit;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Duration;
 import org.springframework.stereotype.Component;
@@ -21,9 +20,9 @@ import org.springframework.stereotype.Component;
  */
 @ConditionalOnServerRole
 @Component
-public class WorkspaceElevationAuditAdapter implements WorkspaceElevationAudit {
+public class WorkspaceElevationRecorder {
 
-    static final Duration DEDUP_WINDOW = Duration.ofMinutes(15);
+    private static final Duration DEDUP_WINDOW = Duration.ofMinutes(15);
 
     private static final int MAX_TRACKED_WINDOWS = 10_000;
 
@@ -34,12 +33,11 @@ public class WorkspaceElevationAuditAdapter implements WorkspaceElevationAudit {
             .maximumSize(MAX_TRACKED_WINDOWS)
             .build();
 
-    public WorkspaceElevationAuditAdapter(AuthEventLogger authEventLogger) {
+    WorkspaceElevationRecorder(AuthEventLogger authEventLogger) {
         this.authEventLogger = authEventLogger;
     }
 
-    @Override
-    public void recordElevatedAccess(long accountId, long workspaceId) {
+    public void record(long accountId, long workspaceId) {
         String window = accountId + ":" + workspaceId;
         if (recordedWindows.getIfPresent(window) != null) {
             return;

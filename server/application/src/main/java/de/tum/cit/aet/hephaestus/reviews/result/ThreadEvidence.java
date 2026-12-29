@@ -9,7 +9,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
 
 /**
- * What the Mentor reads to decide whether a thread on the work resolves or reopens: the result that occasioned the
+ * What the Mentor reads to decide whether to resolve a thread on the work: the result that occasioned the
  * decision, the results that a note rests on, and the problem lineage that later results recorded. It decides neither
  * the audience nor the use of their sources.
  */
@@ -23,12 +23,6 @@ public interface ThreadEvidence {
 
     /** The facts of the workspace's results among {@code resultIds}, which decide a standing, in no order. */
     List<ResultFacts> deciding(long workspaceId, Collection<UUID> resultIds);
-
-    /**
-     * Whether {@code resultId} proved one of {@code problemIds} no longer present, as
-     * {@link ProblemLineageRepository#namesAny} reads it.
-     */
-    boolean namesAny(long workspaceId, UUID resultId, Collection<UUID> problemIds);
 
     /** Where each of {@code problemIds} stands now. A problem without standing has no row. */
     List<Standing> standing(long workspaceId, Collection<UUID> problemIds);

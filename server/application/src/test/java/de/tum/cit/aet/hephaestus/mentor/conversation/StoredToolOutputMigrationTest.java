@@ -334,7 +334,7 @@ class StoredToolOutputMigrationTest {
     }
 
     private static void upgrade(TestDatabase database) throws Exception {
-        PostgreSQLTestContainer.migrateDatabase(database, "prod");
+        PostgreSQLTestContainer.migrateDatabase(PostgreSQLTestContainer.asOwner(database), "prod");
     }
 
     /** Runs the change sets again, as after a run that stopped before Liquibase recorded them. */
