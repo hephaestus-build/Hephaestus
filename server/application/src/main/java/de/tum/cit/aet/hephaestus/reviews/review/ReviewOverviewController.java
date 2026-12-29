@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.time.TimeBucketSize;
 import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
 import de.tum.cit.aet.hephaestus.platform.time.TimeRangeFilterParams;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO;
@@ -20,6 +21,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.time.Clock;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
@@ -58,7 +60,7 @@ public class ReviewOverviewController {
             summary = "Count practice reviews, results and feedback in a time range",
             description = "In total, over time and by practice. Reviews count by when they were created, a board"
                     + " review by the UTC day of it, results by when they were recorded"
-                    + " and feedback by when it was created. The range is split into UTC days, weeks or months, by"
+                    + " and feedback by when it was created. By default the range is split into UTC days, weeks or months, by"
                     + " its length. Review and result counts are exact. Results exclude board reviews and Calibration."
                     + " Feedback counts include only readable pieces."
                     + WHOLE_DAYS,
@@ -77,11 +79,22 @@ public class ReviewOverviewController {
             @Parameter(description = ALL_TIME_DESCRIPTION) @RequestParam(defaultValue = "false") boolean allTime,
             @Parameter(description = "Exclude Calibration tests from the review counts")
                     @RequestParam(defaultValue = "false")
-                    boolean liveOnly) {
+                    boolean liveOnly,
+            @Parameter(
+                            description =
+                                    "Override the interval. HOUR requires one UTC day. Board reviews stay at the start of their UTC day.")
+                    @RequestParam(required = false)
+                    @Nullable
+                    TimeBucketSize bucket) {
         Long reader = liveOnly ? null : SecurityUtils.getCurrentAccountId().orElseThrow();
-        TimeRange counted =
-                allTime ? overviewService.allTime(workspaceContext.id(), reader, range.to()) : range.toRange(clock);
-        return ResponseEntity.ok(overviewService.overview(workspaceContext.id(), reader, counted));
+        TimeRange counted = (allTime
+                        ? overviewService.allTime(workspaceContext.id(), reader, range.to())
+                        : range.toRange(clock))
+                .utcDays();
+        if (bucket == TimeBucketSize.HOUR) {
+            TimeRangeFilterParams.requireSingleDay(counted);
+        }
+        return ResponseEntity.ok(overviewService.overview(workspaceContext.id(), reader, counted, bucket));
     }
 
     @GetMapping("/timing")

@@ -7,7 +7,7 @@ import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
 @JsonInclude(JsonInclude.Include.ALWAYS)
-@Schema(description = "One UTC day, week or month of workspace activity.")
+@Schema(description = "One UTC hour, day, week or month of workspace activity.")
 public record ReviewBucketDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant start,
 
@@ -28,5 +28,9 @@ public record ReviewBucketDTO(
             Map<String, Integer> reviews,
             Map<String, Integer> workKinds,
             Map<String, Integer> results,
+
+            @Schema(description = "Nonzero result counts by practice slug and outcome, recorded in this interval.")
+            Map<String, Map<String, Integer>> resultsByPractice,
+
             Map<String, Integer> feedback) {}
 }

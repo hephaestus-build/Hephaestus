@@ -318,7 +318,7 @@ function History({
 								timed out
 							</span>
 						)}
-						{cancelled > 0 && <span>{cancelled.toLocaleString()} cancelled</span>}
+						{cancelled > 0 && <span>{cancelled.toLocaleString()} canceled</span>}
 					</div>
 				)}
 			</CardContent>

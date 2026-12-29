@@ -33,6 +33,12 @@ public record TimeRangeFilterParams(
         return new TimeRangeFilterParams(from, end);
     }
 
+    public static void requireSingleDay(TimeRange range) {
+        if (Duration.between(range.from(), range.to()).compareTo(Duration.ofDays(1)) > 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Select one UTC day for hourly counts.");
+        }
+    }
+
     /** The range with its defaults filled in; a backwards or too wide range is rejected. */
     public TimeRange toRange(Clock clock) {
         Instant end = to != null ? to : clock.instant();

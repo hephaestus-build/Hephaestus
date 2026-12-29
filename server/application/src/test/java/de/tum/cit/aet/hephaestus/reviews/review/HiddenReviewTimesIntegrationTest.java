@@ -288,6 +288,10 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
 
         assertThat(overviewReviews(body(aroundIt))).isEqualTo(5);
         assertThat(overviewReviews(body(dayBefore))).isZero();
+        var hours = body(aroundIt + "&bucket=HOUR").get("buckets");
+        assertThat(hours.get(0).get("reviews").asInt()).isOne();
+        assertThat(hours.get(0).get("results").asInt()).isZero();
+        assertThat(hours.get(10).get("reviews").asInt()).isZero();
     }
 
     /** R17: the timing of the reviews leaves out a hidden review, whose durations are exact timings. */

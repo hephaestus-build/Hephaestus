@@ -44,7 +44,7 @@ class ReviewOverviewServiceTest extends BaseUnitTest {
         feedbackRows(feedback(null, FeedbackState.DELIVERED, 5), feedback(null, FeedbackState.FAILED, 1));
         buckets(bucket(1, 5), failedBucket());
 
-        var overview = service.overview(WORKSPACE, 7L, new TimeRange(START, END));
+        var overview = service.overview(WORKSPACE, 7L, new TimeRange(START, END), null);
 
         var feedback = overview.feedback();
         assertThat(feedback).isNotNull();
@@ -61,7 +61,7 @@ class ReviewOverviewServiceTest extends BaseUnitTest {
         feedbackRows(feedback(null, FeedbackState.DELIVERED, 6));
         buckets(bucket(1, 5), bucket(2, 1));
 
-        var overview = service.overview(WORKSPACE, 7L, new TimeRange(START, END));
+        var overview = service.overview(WORKSPACE, 7L, new TimeRange(START, END), null);
 
         assertThat(overview.feedback()).isNotNull();
         assertThat(overview.buckets().getFirst().feedback()).isEqualTo(5);
@@ -77,7 +77,7 @@ class ReviewOverviewServiceTest extends BaseUnitTest {
                 feedback(3L, FeedbackState.DELIVERED, 5));
         buckets(bucket(1, 6));
 
-        var overview = service.overview(WORKSPACE, 7L, new TimeRange(START, END));
+        var overview = service.overview(WORKSPACE, 7L, new TimeRange(START, END), null);
 
         var feedback = overview.feedback();
         assertThat(feedback).isNotNull();
@@ -108,7 +108,7 @@ class ReviewOverviewServiceTest extends BaseUnitTest {
                 practice(11L, "tests-first", "Tests first"));
         when(practices.inUse(WORKSPACE)).thenReturn(listed);
 
-        var overview = service.overview(WORKSPACE, 7L, new TimeRange(START, END));
+        var overview = service.overview(WORKSPACE, 7L, new TimeRange(START, END), null);
 
         assertThat(overview.practices())
                 .extracting(ReviewPracticeCountsDTO::practiceSlug)

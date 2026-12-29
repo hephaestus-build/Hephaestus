@@ -12,7 +12,7 @@ const defs = [
 		{ ...statuses.PARTIAL, icon: ArrowRightIcon, badgeVariant: "secondary" },
 		"continued in another run",
 	],
-	["CANCELLED", statuses.CANCELLED, "cancelled"],
+	["CANCELLED", statuses.CANCELLED, "canceled"],
 	["FAILED", statuses.FAILED, "failed"],
 	["ATTEMPTS_EXHAUSTED", statuses.FAILED, "failed after retries"],
 	["NOT_STARTED", statuses.FAILED, "waited too long"],

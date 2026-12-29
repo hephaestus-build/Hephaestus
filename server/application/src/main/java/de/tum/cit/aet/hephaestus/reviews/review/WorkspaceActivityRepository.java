@@ -25,7 +25,7 @@ interface WorkspaceActivityRepository extends Repository<Review, UUID> {
             FROM review WHERE workspace_id=:ws AND kind='TRIAL' AND created_at>=:start AND created_at<:end
         )
         SELECT count(DISTINCT rp.practice_id) AS practices, count(DISTINCT rp.practice_version_id) AS versions,
-               date_trunc('day',q.created_at,'UTC') AS day, count(*) AS amount,
+               date_trunc(:unit,q.created_at,'UTC') AS day, count(*) AS amount,
                count(DISTINCT q.saved_case_id) AS "savedCases",
                count(DISTINCT q.comparison) FILTER (WHERE q.tests>1) AS comparisons,
                count(*) FILTER (WHERE q.status='QUEUED') AS queued,
@@ -36,10 +36,10 @@ interface WorkspaceActivityRepository extends Repository<Review, UUID> {
                count(*) FILTER (WHERE q.status='CANCELLED') AS cancelled
           FROM trials q
           LEFT JOIN review_practice rp ON rp.workspace_id=q.workspace_id AND rp.review_id=q.id
-         GROUP BY GROUPING SETS ((), (date_trunc('day',q.created_at,'UTC')))
+         GROUP BY GROUPING SETS ((), (3))
          ORDER BY day
         """, nativeQuery = true)
-    List<PracticeTests> practiceTests(long ws, Instant start, Instant end);
+    List<PracticeTests> practiceTests(long ws, Instant start, Instant end, String unit);
 
     interface PracticeTests {
         @Nullable
@@ -68,9 +68,9 @@ interface WorkspaceActivityRepository extends Repository<Review, UUID> {
         long getCancelled();
     }
 
-    /** One row per UTC day, operation and outcome. Time between claims is not measured separately. */
+    /** One row per UTC interval, operation and outcome. Time between claims is not measured separately. */
     @Query(value = """
-        SELECT date_trunc('day',a.created_at,'UTC') AS day,
+        SELECT date_trunc(CASE WHEN q.audience='BOARD' THEN 'day' ELSE :unit END,a.created_at,'UTC') AS day,
           CASE WHEN q.kind='TRIAL' THEN 'CALIBRATION'
                WHEN a.kind IN ('TURN','ANSWER') THEN 'TURN'
                WHEN a.kind='FEEDBACK' THEN 'FEEDBACK'
@@ -90,7 +90,7 @@ interface WorkspaceActivityRepository extends Repository<Review, UUID> {
           AND a.created_at>=:start AND a.created_at<:end
         GROUP BY 1,2,3,4 ORDER BY 1,2,3,4
         """, nativeQuery = true)
-    List<RunDay> runDays(long ws, Instant start, Instant end);
+    List<RunDay> runDays(long ws, Instant start, Instant end, String unit);
 
     interface RunDay {
         Instant getDay();
