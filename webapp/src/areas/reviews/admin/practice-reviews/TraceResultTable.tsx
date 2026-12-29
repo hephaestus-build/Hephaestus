@@ -420,7 +420,7 @@ function TraceProblems({
 			<Collapsible defaultOpen={defaultOpen} className="min-w-0">
 				<CollapsibleTrigger
 					aria-label={`${summary}, of observation ${String(number)}`}
-					className="group inline-flex min-h-6 items-center gap-1 rounded-sm px-1 text-muted-foreground hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
+					className="group inline-flex min-h-6 items-center gap-1 rounded-sm px-1 text-muted-foreground hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
 				>
 					<ChevronRightIcon
 						aria-hidden
@@ -473,7 +473,7 @@ function TraceProblemList({
 								onClick={() => {
 									open({ kind: "problem", id: problem.id });
 								}}
-								className="flex w-full min-w-0 items-baseline gap-1.5 rounded-sm px-1 py-0.5 text-left hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
+								className="flex w-full min-w-0 items-baseline gap-1.5 rounded-sm px-1 py-0.5 text-left hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
 							>
 								{words}
 							</button>

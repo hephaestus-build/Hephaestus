@@ -10,8 +10,8 @@ import org.jspecify.annotations.Nullable;
  * @param names the logins, display names and Git names of {@code userIds} when the scope was resolved. They find no
  *     person: they only tell whether a text still names this one. A request keeps them, because the restriction of an
  *     erased person removes their profile before the erasure reads the last texts.
- * @param derivedResultIds results of other developers that go with the person, although no copy record names them:
- *     {@link PersonEvidenceErasure#resultsWithoutMakers}
+ * @param derivedResultIds results of other developers that go with the person, although no copy record names them.
+ *     The module Reviews finds them
  */
 public record PersonScope(
         @Nullable Long accountId,
@@ -72,5 +72,34 @@ public record PersonScope(
         // A request that the previous release froze has neither.
         names = names == null ? List.of() : List.copyOf(names);
         derivedResultIds = derivedResultIds == null ? List.of() : List.copyOf(derivedResultIds);
+    }
+
+    /** This person with the sources that name them. */
+    public PersonScope withSources(
+            List<Long> conversationIds, List<Long> outlineDocumentIds, List<Long> scmArtifactIds) {
+        return new PersonScope(
+                accountId,
+                identities,
+                userIds,
+                conversationIds,
+                outlineDocumentIds,
+                scmArtifactIds,
+                derivedJobIds,
+                names,
+                derivedResultIds);
+    }
+
+    /** This person with the review jobs and results that go with them. */
+    public PersonScope withEvidence(List<UUID> derivedJobIds, List<UUID> derivedResultIds) {
+        return new PersonScope(
+                accountId,
+                identities,
+                userIds,
+                conversationIds,
+                outlineDocumentIds,
+                scmArtifactIds,
+                derivedJobIds,
+                names,
+                derivedResultIds);
     }
 }

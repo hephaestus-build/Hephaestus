@@ -156,7 +156,7 @@ export function Step({
 			{at === undefined || !showTimes || timeInside ? (
 				<span />
 			) : (
-				<span className="flex flex-col items-end text-right leading-tight text-muted-foreground">
+				<span className="flex flex-col items-end text-right text-muted-foreground">
 					<StepTime at={at} previous={gapFrom} />
 					{gapFrom !== undefined && (
 						<span className={cn("text-xs tabular-nums", slow && "font-medium text-warning")}>

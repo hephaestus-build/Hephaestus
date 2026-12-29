@@ -95,7 +95,7 @@ export function DateRangeFacet({ title, value, onChange }: DateRangeFacetProps) 
 				initialFocus="[data-slot='calendar-day'][tabindex='0']"
 			>
 				<PopoverTitle className="sr-only">Choose a {title.toLowerCase()} date range</PopoverTitle>
-				<div className="min-h-0 overflow-y-auto p-2">
+				<div className="min-h-0 overflow-y-auto overscroll-contain p-2">
 					<Calendar
 						today={today}
 						// This facet filters events that already happened.

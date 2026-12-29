@@ -60,8 +60,7 @@ public class ResearchDisclosurePersonDataCatalog implements PersonDataCatalog, R
                         "t.account_id=:account",
                         "id,disclosure_id,workspace_id,participant_key,removal_required_at,removal_reason,removed_at",
                         "id",
-                        "account_id=NULL",
-                        -140) {
+                        "account_id=NULL") {
                     @Override
                     public long erase(PersonDataSelection selection, PersonScope frozenScope) {
                         var accountId = frozenScope.accountId();
@@ -81,7 +80,6 @@ public class ResearchDisclosurePersonDataCatalog implements PersonDataCatalog, R
                         "t.created_by_account_id=:account",
                         "id,workspace_id,purpose,schema_version,window_from,window_to,created_at,use_until,closed_at,closure",
                         "id",
-                        "created_by_account_id=NULL",
-                        -140));
+                        "created_by_account_id=NULL"));
     }
 }

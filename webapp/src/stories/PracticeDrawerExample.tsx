@@ -80,7 +80,7 @@ export function PracticeDrawerExample({ startDepth = 1 }: { startDepth?: number 
 										</Button>
 									</div>
 								) : (
-									<div className="max-w-prose space-y-6 leading-relaxed">
+									<div className="max-w-prose space-y-6">
 										<section className="space-y-2">
 											<h3 className="font-medium">From the description</h3>
 											<blockquote className="rounded-lg bg-muted p-4">

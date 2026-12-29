@@ -26,7 +26,7 @@ function Guide() {
 					<TabsTrigger value="areas">Areas</TabsTrigger>
 				</TabsList>
 				<TabsContent value="tasks">
-					<p className="mb-6 leading-relaxed text-muted-foreground">
+					<p className="mb-6 text-muted-foreground">
 						Open each step in Canvas to try the controls and inspect the result.
 					</p>
 					<div className="space-y-8">
@@ -79,7 +79,7 @@ function Guide() {
 					</div>
 				</TabsContent>
 				<TabsContent value="reuse">
-					<p className="mb-4 leading-relaxed text-muted-foreground">
+					<p className="mb-4 text-muted-foreground">
 						Compare a primitive, a shared pattern and a working example in the product.
 					</p>
 					<div className="divide-y border-y">
@@ -102,14 +102,14 @@ function Guide() {
 											</li>
 										))}
 									</ul>
-									<p className="leading-relaxed text-pretty text-muted-foreground">{reason}</p>
+									<p className="text-pretty text-muted-foreground">{reason}</p>
 								</div>
 							</section>
 						))}
 					</div>
 				</TabsContent>
 				<TabsContent value="areas">
-					<p className="mb-4 leading-relaxed text-muted-foreground">
+					<p className="mb-4 text-muted-foreground">
 						Product groups pages and their parts by area. Filter by the page or drawer-level tag to
 						compare them across areas.
 					</p>

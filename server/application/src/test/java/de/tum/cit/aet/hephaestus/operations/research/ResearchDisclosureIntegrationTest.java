@@ -12,7 +12,8 @@ import de.tum.cit.aet.hephaestus.accounts.auth.consent.ResearchConsentTestSuppor
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.ResearchParticipationQuery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
-import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRegistry;
+import de.tum.cit.aet.hephaestus.accounts.privacy.TestDataOwner;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
@@ -34,7 +35,6 @@ import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipPageQuery;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RecoveredResearchPeriods;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeBlockedException;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.sql.Timestamp;
@@ -854,7 +854,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
     }
 
     @Autowired
-    private PersonDataRegistry personData;
+    private List<PersonDataCatalog> personDataCatalogs;
 
     @Test
     void shouldKeepAProtectedRecoveryReceiptWhenAClosedReleaseDisappearsFromAnExistingPreview() {
@@ -865,7 +865,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         var dataset = release(workspace, Instant.now().plus(30, ChronoUnit.DAYS))
                 .disclosure()
                 .getId();
-        var journalStore = personData.stores().stream()
+        var journalStore = TestDataOwner.contributors(personDataCatalogs).stream()
                 .filter(store -> store.store().equals("privacy_journal"))
                 .findFirst()
                 .orElseThrow();
@@ -988,9 +988,8 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
                         write(() -> recorder.recordRemoved(dataset, List.of(withdrawnKey), withdrawing, Instant.now())))
                 .isInstanceOf(ResponseStatusException.class);
         var purge = new ResearchDisclosureWorkspacePurge(disclosures);
-        assertThatThrownBy(() -> purge.verifyQuiescent(workspace))
-                .isInstanceOf(WorkspacePurgeBlockedException.class)
-                .hasMessage(
+        assertThat(purge.reasonToWait(workspace))
+                .contains(
                         "This workspace has a released research dataset that is not closed. Record that the researchers"
                                 + " deleted or anonymized it, then try again.");
 
@@ -1009,7 +1008,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         assertThat(subjects.findForDisclosure(workspace, dataset)).isEmpty();
         assertThat(disclosures.findById(dataset).orElseThrow().getClosure())
                 .isEqualTo(ResearchDisclosure.Closure.DESTROYED);
-        purge.verifyQuiescent(workspace);
+        assertThat(purge.reasonToWait(workspace)).isEmpty();
         assertThat(write(() -> recorder.detectRemovals(Instant.now()))).isEmpty();
     }
 

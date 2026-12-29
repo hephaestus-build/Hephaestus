@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.NativeId;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
@@ -63,7 +64,7 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
     private PrivacyJournalProperties properties;
 
     @Autowired
-    private PersonDataRegistry registry;
+    private List<PersonDataCatalog> personDataCatalogs;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -299,7 +300,7 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
                             "subjectLinks",
                             List.of(new ResearchSubjectReference(659L, "released-row", 17L))));
         });
-        var store = registry.stores().stream()
+        var store = TestDataOwner.contributors(personDataCatalogs).stream()
                 .filter(s -> s.store().equals(CorePrivacyPersonDataCatalog.PRIVACY_JOURNAL))
                 .findFirst()
                 .orElseThrow();
@@ -397,7 +398,7 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
                             Instant.now()));
         });
 
-        var store = registry.stores().stream()
+        var store = TestDataOwner.contributors(personDataCatalogs).stream()
                 .filter(s -> s.store().equals(CorePrivacyPersonDataCatalog.PRIVACY_JOURNAL))
                 .findFirst()
                 .orElseThrow();

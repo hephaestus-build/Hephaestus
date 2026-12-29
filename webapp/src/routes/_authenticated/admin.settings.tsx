@@ -656,7 +656,7 @@ function WorkspaceSettingsPage() {
 						id: "passkeys",
 						label: "Passkeys",
 						icon: <KeyRound aria-hidden />,
-						content: <PasskeySettings {...passkeys} look="page" />,
+						content: <PasskeySettings {...passkeys} level={2} />,
 					},
 				]}
 			/>

@@ -63,8 +63,7 @@ async function expectAdminsNamed() {
 export const Default = meta.story({ play: expectAdminsNamed });
 
 /**
- * The panel is not modal: the page behind it keeps working and is not blurred, so the person can
- * look at what they report on. Escape tucks the panel into the corner; the draft stays.
+ * Escape sets the panel aside and keeps the draft.
  */
 export const EscapeMinimizes = meta.story({
 	play: async ({ args, canvas }) => {
@@ -355,11 +354,21 @@ export const EscapeClosesInnermostFirst = meta.story({
 	},
 });
 
+/** A phone shows the panel over the whole page. Tab from Send stays in the panel. */
+export const TabStaysInFullScreenPanel = meta.story({
+	...onAPage,
+	globals: { viewport: { value: "reflow" } },
+	play: async () => {
+		const dialog = await openByKeyboard();
+		await tabToSend(dialog);
+		await userEvent.tab();
+		await expect(within(dialog).getByRole("button", { name: "Minimize" })).toHaveFocus();
+	},
+});
+
 /**
- * The panel is not modal, so focus is not held in it. It sits in the Tab order right after the
- * button that opened it: Tab from Send reaches the rest of the page, and Shift+Tab from
- * Minimize reaches the button. The panel stays open, and the button or its shortcut
- * brings focus back to the text.
+ * On a wide screen, Tab from Send reaches the page. Shift+Tab from Minimize reaches the opener.
+ * The panel stays open and the shortcut brings focus back to the text.
  */
 export const TabReachesThePage = meta.story({
 	...onAPage,

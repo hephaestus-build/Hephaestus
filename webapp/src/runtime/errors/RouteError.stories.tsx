@@ -17,7 +17,7 @@ const meta = preview.meta({
 export const Default = meta.story({
 	play: async ({ canvas }) => {
 		const alert = canvas.getByRole("alert");
-		await expect(alert).toHaveTextContent("We could not load this page");
+		await expect(alert).toHaveTextContent("Couldn’t load this page");
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
 		await expect(alert).not.toHaveTextContent("render failed");
 	},

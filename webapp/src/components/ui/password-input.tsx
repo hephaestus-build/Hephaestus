@@ -50,7 +50,7 @@ function PasswordInputControl({
 	return (
 		<PasswordInputControlPrimitive
 			className={cn(
-				"h-full min-w-0 flex-1 bg-transparent py-1 ps-2.5 pe-1.5 text-base outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed md:text-sm",
+				"h-full min-w-0 flex-1 bg-transparent py-1 ps-2.5 pe-1.5 text-base outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed pointer-fine:text-sm",
 				className,
 			)}
 			{...props}
