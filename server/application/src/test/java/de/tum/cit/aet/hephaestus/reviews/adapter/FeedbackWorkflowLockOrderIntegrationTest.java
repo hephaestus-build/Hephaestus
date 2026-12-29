@@ -154,12 +154,15 @@ class FeedbackWorkflowLockOrderIntegrationTest extends BaseIntegrationTest {
 
     private WriteRound writeRound() {
         var thread = thread(data.scenario(PULL_REQUEST, DefinitionTestFixtures.definition()));
+        long person = thread.scenario().account().getId();
+        jdbc.update("""
+                WITH provider AS (INSERT INTO identity_provider(type,server_url) VALUES ('GITLAB',?) RETURNING id)
+                INSERT INTO identity(account_id,provider_id,provider_user_key,linked_via)
+                SELECT ?,id,?,'MANUAL' FROM provider
+                """, "https://" + UUID.randomUUID() + ".example.test", person, Long.toString(person));
         var result = data.result(thread.scenario(), ResultOutcome.NOT_MET, Instant.now(), ReviewStatus.RUNNING);
         var draft = draft(
-                result.getWorkspaceId(),
-                result.getReviewId(),
-                thread.scenario().account().getId(),
-                new FeedbackBasisInput(result.getId(), null, 0));
+                result.getWorkspaceId(), result.getReviewId(), person, new FeedbackBasisInput(result.getId(), null, 0));
         return new WriteRound(thread, result, draft);
     }
 

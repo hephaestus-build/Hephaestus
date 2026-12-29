@@ -50,16 +50,19 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
     interface FeedbackReaderOutcome {
         long getAccountId();
 
+        String getPlace();
+
         String getOutcome();
     }
 
     @NativeQuery("""
-        SELECT DISTINCT CAST(o.value->>'person' AS bigint) AS "accountId", o.value->>'outcome' AS outcome
+        SELECT DISTINCT CAST(o.value->>'person' AS bigint) AS "accountId",
+          o.value->>'place' AS place, o.value->>'outcome' AS outcome
         FROM review_job j CROSS JOIN LATERAL jsonb_each(
             CASE WHEN jsonb_typeof(j.capture->'feedbackOutcomes')='object' THEN j.capture->'feedbackOutcomes' END) o
         WHERE j.workspace_id=:workspaceId AND j.review_id=:reviewId
           AND (CAST(:accountId AS bigint) IS NULL OR CAST(o.value->>'person' AS bigint)=:accountId)
-          AND o.value->>'outcome' IN ('WRITTEN','NOTHING_TO_SAY','FAILED')
+          AND o.value->>'outcome' IN ('WRITTEN','NOTHING_TO_SAY','FAILED','WITHHELD')
         """)
     List<FeedbackReaderOutcome> feedbackReaderOutcomes(
             @Param("workspaceId") long workspaceId,
