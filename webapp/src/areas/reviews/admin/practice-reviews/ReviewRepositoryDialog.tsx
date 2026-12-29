@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { AlertCircleIcon } from "lucide-react";
 import { type SubmitEvent, useState } from "react";
 
-import type { RepositoryReviewHistory } from "@/api/types.gen";
+import type { RepositoryReviewHistory, ReviewCost } from "@/api/types.gen";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -30,10 +30,9 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { MonitoredRepositoryOptions } from "@/hooks/use-monitored-repositories";
 import { formatDate } from "@/lib/dates";
-import { formatCapUsd } from "@/lib/money";
+import { formatCapUsd, formatCostUsd } from "@/lib/money";
 import { formatNumber } from "@/lib/numbers";
 import { reviewBudgetError } from "@/lib/review-budget";
-import { costText } from "./review-usage";
 
 export interface RepositoryReviewInput {
 	repositoryItemId: string;
@@ -73,6 +72,16 @@ export function ReviewRepositoryDialog({ open, onClose, ...form }: ReviewReposit
 	);
 }
 
+function lastReviewCost(cost: ReviewCost | null) {
+	if (cost === null) {
+		return "no usage recorded";
+	}
+	if (!cost.priced || cost.costUsd === null) {
+		return "not known, some usage has no price";
+	}
+	return `${cost.includesUpperBound ? "up to " : ""}${formatCostUsd(Number(cost.costUsd))}`;
+}
+
 function historyText(history: ReviewRepositoryDialogProps["history"]) {
 	if (history === "loading") {
 		return "Loading the last review…";
@@ -81,16 +90,13 @@ function historyText(history: ReviewRepositoryDialogProps["history"]) {
 		return "We could not load the last review.";
 	}
 	if (history === null) {
-		return "No review of this repository has ended yet. The file count is known only after the review starts.";
+		return "No review of this repository has ended yet.";
 	}
 	const files =
 		history.files === null
 			? "File count unknown"
 			: `${formatNumber(history.files)} ${history.files === 1 ? "file" : "files"} listed`;
-	const cost = history.cost === null ? "No usage recorded" : costText(history.cost, null);
-	const incomplete =
-		history.status === "COMPLETE" ? "" : " Some files may lack results for one or more practices.";
-	return `Last review on ${formatDate(history.createdAt)} · ${files} · Cost: ${cost}.${incomplete}`;
+	return `Last review on ${formatDate(history.createdAt)} · ${files} · Cost: ${lastReviewCost(history.cost)}.`;
 }
 
 function ReviewRepositoryForm({
@@ -164,9 +170,16 @@ function ReviewRepositoryForm({
 								</Select>
 								{chosen !== null && (
 									<FieldDescription aria-live="polite">
-										{historyText(history)}{" "}
-										{history !== null &&
-											"A new review reads all matching files again, even if they have not changed."}
+										<span className="block">{historyText(history)}</span>
+										<span className="block">
+											{typeof history === "object" &&
+												history !== null &&
+												history.status !== "COMPLETE" &&
+												"Some files may lack results for one or more practices. "}
+											{history === null
+												? "The file count is known only after the review starts."
+												: "A new review reads all matching files again, even if they have not changed."}
+										</span>
 									</FieldDescription>
 								)}
 							</>

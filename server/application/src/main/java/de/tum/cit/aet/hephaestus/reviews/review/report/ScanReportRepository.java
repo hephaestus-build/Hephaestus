@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review.report;
 
+import de.tum.cit.aet.hephaestus.reviews.review.BoardAudience;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import java.time.Instant;
 import java.util.Collection;
@@ -15,16 +16,12 @@ public interface ScanReportRepository extends Repository<Review, UUID> {
     /** A closed report keeps its file count after the individual rows expire. */
     @Query(value = """
         SELECT v.id, v.created_at AS createdAt, v.status,
-          COALESCE(CAST(v.report->'recordedCounts'->>'files' AS integer),
-            CASE WHEN NOT COALESCE(CAST(v.report->>'expired' AS boolean), false) THEN
-              (SELECT COUNT(DISTINCT m.item_id) FROM review_item m
-               WHERE m.workspace_id=:ws AND m.review_id=v.id AND m.item_id<>v.item_id)
-            END) AS files
+          CAST(v.report->'recordedCounts'->>'files' AS bigint) AS files,
+          COALESCE(CAST(v.report->>'expired' AS boolean), false) AS expired
         FROM review v
-        WHERE v.workspace_id=:ws AND v.item_id=:repository AND v.kind='SCAN' AND v.audience='OPERATIONAL'
-          AND v.completed_at IS NOT NULL
-        ORDER BY v.created_at DESC, v.id DESC LIMIT 1
-        """, nativeQuery = true)
+        WHERE v.workspace_id=:ws AND v.item_id=:repository AND v.kind='SCAN'
+          AND v.completed_at IS NOT NULL AND
+        """ + BoardAudience.REVIEW_V + " ORDER BY v.created_at DESC, v.id DESC LIMIT 1", nativeQuery = true)
     Optional<LastScan> lastScan(long ws, long repository);
 
     interface LastScan {
@@ -36,6 +33,8 @@ public interface ScanReportRepository extends Repository<Review, UUID> {
 
         @Nullable
         Long getFiles();
+
+        boolean getExpired();
     }
 
     @Query(value = """

@@ -33,18 +33,21 @@ public class ScanReportQueryService {
     private final ScanReportService reports;
     private final ProductReferenceQuery references;
     private final WorkReadAccess access;
-
     private final ScanReportRepository rows;
     private final ReviewRuntimeQuery runtime;
 
     public RepositoryReviewHistoryDTO history(long workspaceId, long repositoryItemId) {
         var last = rows.lastScan(workspaceId, repositoryItemId).orElse(null);
         if (last == null) return new RepositoryReviewHistoryDTO(null);
+        Long files = last.getFiles();
+        if (files == null && !last.getExpired()) {
+            files = rows.counts(workspaceId, last.getId(), null).getFiles();
+        }
         var usage = runtime.usage(workspaceId, last.getId());
         return new RepositoryReviewHistoryDTO(new LastRepositoryReviewDTO(
                 last.getCreatedAt(),
                 ReviewStatus.valueOf(last.getStatus()),
-                last.getFiles(),
+                files,
                 usage.attempts().isEmpty() ? null : ReviewCostDTO.from(usage)));
     }
 
