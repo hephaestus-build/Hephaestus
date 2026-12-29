@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
+import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobConflictException;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRequest;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
@@ -21,7 +22,10 @@ import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.core.task.TaskRejectedException;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.TransactionException;
 
 /** Hands the start of a workspace to the sync of the tool that it is connected to. */
 @Component
@@ -74,9 +78,13 @@ class WorkspaceSyncStarter implements WorkspaceSyncStart {
             }
             trigger.syncOnStartup(workspace.id(), fullSync);
             log.info("Completed monitoring: workspaceId={}", workspace.id());
-        } catch (SyncJobConflictException busy) {
-            // The registry redelivers the resume after a job that cannot read the roster.
-            throw busy;
+        } catch (SyncJobConflictException
+                | TaskRejectedException
+                | DataAccessException
+                | TransactionException
+                | MaintenanceInProgressException later) {
+            // Leave the resume open while another job or a temporary failure prevents the roster read.
+            throw later;
         } catch (Exception e) {
             log.error(
                     "Failed monitoring: workspaceId={}, errorType={}",

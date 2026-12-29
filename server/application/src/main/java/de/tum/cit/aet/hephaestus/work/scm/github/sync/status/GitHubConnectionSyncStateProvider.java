@@ -171,7 +171,6 @@ public class GitHubConnectionSyncStateProvider implements ConnectionSyncStatePro
                 backfillPercent);
     }
 
-    @Nullable
     private static @Nullable Instant latestNonNull(@Nullable Instant... candidates) {
         Instant latest = null;
         for (Instant candidate : candidates) {

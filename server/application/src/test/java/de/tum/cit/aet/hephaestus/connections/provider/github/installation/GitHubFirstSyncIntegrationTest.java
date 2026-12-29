@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAp
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationEventDTO.GitHubAccountDTO;
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationEventDTO.GitHubInstallationDTO;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.StubInstallationRepositoryListing;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
@@ -56,6 +57,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
+import javax.sql.DataSource;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -155,6 +157,9 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private FailedEventPublications failedPublications;
+
+    @Autowired
+    private DataSource dataSource;
 
     @Autowired
     private RecordedConnections recordedConnections;
@@ -327,7 +332,12 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
         jdbc.update(
                 "UPDATE sync_job SET status = 'SUCCEEDED', finished_at = now() WHERE workspace_id = ? AND type = 'BACKFILL'",
                 id);
-        failedPublications.resubmit(ResubmissionOptions.defaults().withMinAge(Duration.ZERO));
+        var retry = ResubmissionOptions.defaults().withMinAge(Duration.ZERO);
+        try (var migration = RunningMigration.start(dataSource)) {
+            failedPublications.resubmit(retry);
+            assertJobs(id, INITIAL, "BACKFILL");
+        }
+        failedPublications.resubmit(retry);
 
         assertJobs(id, INITIAL, "BACKFILL", INITIAL);
         verify(dataSync, times(2)).syncAllRepositories(eq(id), any());
