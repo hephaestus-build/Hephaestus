@@ -1339,6 +1339,8 @@ jobs:
               - 'docs/contributor/practice-feedback-language.mdx'
               - 'docs/contributor/composition-label-rubric.mdx'
               - 'scripts/feedback-eval-gate.ts'
+              - 'scripts/run-feedback-eval.ts'
+              - '.github/workflows/feedback-eval-panel.yml'
               - 'scripts/feedback-eval/**'
 
   Changesets:

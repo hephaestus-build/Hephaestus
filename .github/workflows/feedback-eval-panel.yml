@@ -8,6 +8,12 @@ name: CI / Feedback eval panel
 
 on:
   workflow_dispatch:
+    inputs:
+      cases:
+        description: Synthetic cases to run
+        type: choice
+        options: [panel, proof]
+        default: panel
   pull_request:
     # Only adding the label starts a run, against the head at that moment. A later push starts nothing: remove
     # the label and add it again to run on the new head.
@@ -59,8 +65,7 @@ jobs:
             echo "docs/contributor/ci-cd.mdx § CI model connection lists the settings."
           } >> "$GITHUB_STEP_SUMMARY"
 
-      # A configured endpoint that is down would fail every composition only after a Gradle start and a connect timeout
-      # each, for hours, while the run holds the shared endpoint lock. One bounded request finds it in seconds.
+      # One bounded request checks the endpoint before the panel takes its shared model slot.
       - if: steps.check.outputs.configured == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -86,8 +91,7 @@ jobs:
     name: Model panel
     needs: [provider]
     if: needs.provider.outputs.configured == 'true'
-    # One composer at a time on the shared endpoint, and none cancels another: each run was started by a person and may already have spent model calls. On
-    # the job, not the workflow: a run for an unrelated label never enters the group.
+    # Each run may have spent model calls. Keep the shared model slot until the job finishes.
     concurrency:
       group: ci-model-endpoint
       cancel-in-progress: false
@@ -104,16 +108,21 @@ jobs:
         with:
           install: "frozen"
 
-      - uses: ./.github/actions/setup-caches
+      - name: Check the published cases
+        run: node scripts/feedback-eval-gate.ts --output "$RUNNER_TEMP/feedback-eval-panel"
 
-      # A person started this run, so it composes the whole panel.
-      - name: Compose the panel
+      - name: Run the feedback workflow
         id: gate
         env:
+          FEEDBACK_CASES: ${{ inputs.cases || 'panel' }}
           HEPHAESTUS_LIVE_LLM_BASE_URL: ${{ secrets.CI_LLM_BASE_URL }}
           HEPHAESTUS_LIVE_LLM_MODEL: ${{ vars.CI_LLM_MODEL }}
           HEPHAESTUS_LIVE_LLM_API_KEY: ${{ secrets.CI_LLM_API_KEY }}
-        run: node scripts/feedback-eval-gate.ts --model --output "$RUNNER_TEMP/feedback-eval-panel"
+        run: node scripts/run-feedback-eval.ts --set "$FEEDBACK_CASES" --output "$RUNNER_TEMP/feedback-eval-panel"
+
+      - name: Score the panel
+        if: inputs.cases != 'proof'
+        run: node scripts/feedback-eval-gate.ts --run "$RUNNER_TEMP/feedback-eval-panel/compositions.json" --output "$RUNNER_TEMP/feedback-eval-panel"
 
       - name: Keep the panel result
         if: ${{ !cancelled() }}
