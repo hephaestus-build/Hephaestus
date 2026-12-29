@@ -795,6 +795,8 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
     void shouldAdmitDoesNotApplyWithTheAuthoredReasonWhenChangedPathsDoNotMatch() {
         var pending = pending();
         var job = jobs.findById(pending.jobId()).orElseThrow();
+        var copy = UUID.fromString("976b7d77-2b4a-4a46-8246-051119d32cd7");
+        when(files.beginPersonCapture(job)).thenReturn(copy);
         var handler = handler(job, true, Set.of("src/Main.java"));
         try (var prepared = handler.prepareInputs(job)) {
             assertThat(prepared.folderIndex()).isNotNull();
@@ -808,8 +810,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
         var recorded = onlyResult(job);
         assertThat(recorded.getOutcome()).isEqualTo(ResultOutcome.DOES_NOT_APPLY);
         assertThat(recorded.getExplanation()).isEqualTo(OTHERWISE);
-        var copy =
-                Objects.requireNonNull(jobs.findById(job.getId()).orElseThrow().getEvidenceCopyId());
+        assertThat(checkedOn(pending)).containsExactly(copy);
         assertThat(recorded.getEvidenceCopyId()).isEqualTo(copy);
         assertThat(recorded.getPracticeVersionId())
                 .isEqualTo(pending.scenario().practice().getCurrentVersion().getId());
