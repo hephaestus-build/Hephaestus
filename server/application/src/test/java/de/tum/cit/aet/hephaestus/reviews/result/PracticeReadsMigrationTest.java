@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.platform.persistence.PracticeMigrationFixture;
+import de.tum.cit.aet.hephaestus.practices.catalog.ShippedCatalogFixture;
+import de.tum.cit.aet.hephaestus.practices.version.CatalogPracticeDocument;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.UncapturableReads;
 import de.tum.cit.aet.hephaestus.reviews.result.trend.PracticeTrendService;
@@ -23,6 +25,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
@@ -61,6 +64,8 @@ class PracticeReadsMigrationTest {
     void shouldKeepHistoryAndRefreshBothSetsOfReadsOnlyOnce() throws Exception {
         var database = PracticeMigrationFixture.historyBefore("prod", CHANGELOG);
         execute(database, resource("seed"));
+        var jdbc = new JdbcTemplate(PracticeMigrationFixture.dataSource(database));
+        var shipped = adoptShippedPractice(jdbc);
         var expect = resource("expect");
         // Give three released results different contexts. Only the fixture setup bypasses the version guard.
         execute(database, """
@@ -89,6 +94,7 @@ class PracticeReadsMigrationTest {
         var migration = "BEGIN;\n" + PracticeMigrationFixture.statement(CHANGELOG, 1) + "\nCOMMIT;";
         execute(database, migration);
         execute(database, expect);
+        assertCatalogCopies(jdbc, shipped);
         assertThat(standings(database)).isEqualTo(standings);
         assertThat(column(database, HISTORY)).isEqualTo(before);
         assertThat(column(database, """
@@ -121,12 +127,80 @@ class PracticeReadsMigrationTest {
                 """)).hasStackTraceContaining("practice versions are immutable");
     }
 
+    private static CatalogPracticeDocument adoptShippedPractice(JdbcTemplate jdbc) {
+        var entry = ShippedCatalogFixture.LOADER.catalog().practices().stream()
+                .filter(item -> item.definition().definition().scan() != null
+                        && item.definition().workflow() == null)
+                .findFirst()
+                .orElseThrow();
+        jdbc.update("""
+                INSERT INTO workspace(id, slug, display_name, account_login, account_type, status)
+                VALUES (978870, 'adoptions', 'Adoptions', 'adoptions', 'ORG', 'ACTIVE')
+                """);
+        jdbc.update("""
+                INSERT INTO catalog_entry(entry_type, slug, kind, definition, base)
+                SELECT 'PRACTICE', ?, doc->>'kind', doc - 'kind', doc
+                FROM (SELECT jsonb_set(jsonb_set(?::jsonb, '{definition,reads,contract}', '"3.0.0"'),
+                    '{definition,scan,reads,contract}', '"3.0.0"') AS doc) shipped
+                """, entry.slug(), JsonMapper.builder().build().writeValueAsString(entry.definition()));
+        jdbc.update("""
+                WITH copies AS (
+                    INSERT INTO practice(id, workspace_id, slug, kind, current_version_id, catalog_slug, catalog_base)
+                    SELECT n, 978870, scenario, e.kind, n, e.slug,
+                        CASE WHEN scenario = 'behind' THEN jsonb_set(e.base, '{definition,criteria}', '"Earlier criteria."')
+                             ELSE e.base END
+                    FROM catalog_entry e CROSS JOIN (VALUES (978871,'unchanged'), (978872,'edited'), (978873,'behind')) AS cases(n,scenario)
+                    WHERE e.entry_type = 'PRACTICE' AND e.slug = ?
+                    RETURNING id, workspace_id, slug, catalog_base
+                )
+                INSERT INTO practice_version(id, workspace_id, practice_id, number, definition)
+                SELECT id, workspace_id, id, 1, CASE WHEN slug = 'edited'
+                    THEN jsonb_set(catalog_base->'definition', '{criteria}', '"Local criteria."')
+                    ELSE catalog_base->'definition' END FROM copies
+                """, entry.slug());
+        return entry.definition();
+    }
+
+    private record Adoption(String slug, PracticeDefinition current, CatalogPracticeDocument base) {}
+
+    private static void assertCatalogCopies(JdbcTemplate jdbc, CatalogPracticeDocument shipped) {
+        var mapper = JsonMapper.builder().build();
+        var offered = shipped.definition();
+        var earlier = offered.withCriteria("Earlier criteria.");
+        var copies = jdbc.query(
+                """
+                SELECT p.slug, v.definition, p.catalog_base
+                FROM practice p JOIN practice_version v ON v.workspace_id = p.workspace_id AND v.id = p.current_version_id
+                JOIN catalog_entry e ON e.entry_type = 'PRACTICE' AND e.slug = p.catalog_slug
+                CROSS JOIN (SELECT ?::jsonb AS doc) shipped
+                WHERE p.workspace_id = 978870 AND e.base = doc AND e.definition = doc - 'kind'
+                  AND v.review_digest = public.practice_review_digest(v.definition)
+                  AND (v.review_digest = public.practice_review_digest(doc->'definition')) = (p.slug = 'unchanged')
+                  AND (public.practice_review_digest(p.catalog_base->'definition') =
+                       public.practice_review_digest(e.definition->'definition')) = (p.slug <> 'behind')
+                ORDER BY p.id
+                """,
+                (row, index) -> new Adoption(
+                        row.getString("slug"),
+                        mapper.readValue(row.getString("definition"), PracticeDefinition.class),
+                        mapper.readValue(row.getString("catalog_base"), CatalogPracticeDocument.class)),
+                mapper.writeValueAsString(shipped));
+        assertThat(copies)
+                .containsExactly(
+                        new Adoption("unchanged", offered, shipped),
+                        new Adoption("edited", offered.withCriteria("Local criteria."), shipped),
+                        new Adoption(
+                                "behind",
+                                earlier,
+                                new CatalogPracticeDocument(shipped.kind(), shipped.groupSlug(), earlier)));
+    }
+
     private record Reading(
             String context,
             long meaningKey,
             PracticeStanding standing,
             TrendDirection trend,
-            @org.jspecify.annotations.Nullable String goingWell,
+            @Nullable String goingWell,
             ResultOutcome outcome) {}
 
     private static List<Reading> standings(TestDatabase database) {

@@ -374,6 +374,8 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
                         DefinitionTestFixtures.authoring(renamed),
                         source.position()),
                 EntityTagPrecondition.parse(EntityTagPrecondition.format(source.etag())));
+        assertThat(presenter.present(workspace.getId(), reset).catalogOrigin().state())
+                .isEqualTo(CatalogEntryState.UPDATE_WAITING);
         var offer = releases.get(ctx, source.slug(), false);
         assertThat(offer.fields())
                 .extracting(PracticeReleaseFieldDTO::field)
