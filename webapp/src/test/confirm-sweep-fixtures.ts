@@ -235,6 +235,9 @@ export const instanceHandlers = [
 	http.get("*/admin/audit", () => HttpResponse.json({ content: [] })),
 	http.get("*/admin/config-audit/count", () => HttpResponse.json({ total: 0 })),
 	http.get("*/admin/config-audit", () => HttpResponse.json({ content: [] })),
+	http.get("*/admin/practice-catalog/definition-options", () =>
+		HttpResponse.json(mockDefinitionOptions),
+	),
 	http.get("*/admin/practice-catalog", () =>
 		HttpResponse.json({
 			groups: [
