@@ -2,17 +2,6 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer.WaitReason;
-import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
-import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission;
-import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
-import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackPersonErasureService;
-import de.tum.cit.aet.hephaestus.mentor.adapter.privacy.PracticesPersonDataCatalog;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
@@ -22,6 +11,10 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonActFixture;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialDTO;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
@@ -29,15 +22,21 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.mentor.adapter.privacy.PracticesPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackThreadTestSupport;
+import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackPersonErasureService;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
+import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
+import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -46,12 +45,12 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer.WaitReason;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicReference;
-import org.springframework.util.FileSystemUtils;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -60,6 +59,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.util.FileSystemUtils;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -137,29 +137,34 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
 
     private UUID start(Tried tried) {
         return Objects.requireNonNull(client.post()
-                .uri("/workspaces/{slug}/practice-trials", tried.slug())
-                .headers(h -> h.setBearerAuth("mock-jwt-user-sub-" + tried.admin()))
-                .header("Idempotency-Key", UUID.randomUUID().toString())
-                .bodyValue(target(tried))
-                .exchange()
-                .expectStatus()
-                .isAccepted()
-                .expectBody(TrialDTO.class)
-                .returnResult()
-                .getResponseBody()).id();
+                        .uri("/workspaces/{slug}/practice-trials", tried.slug())
+                        .headers(h -> h.setBearerAuth("mock-jwt-user-sub-" + tried.admin()))
+                        .header("Idempotency-Key", UUID.randomUUID().toString())
+                        .bodyValue(target(tried))
+                        .exchange()
+                        .expectStatus()
+                        .isAccepted()
+                        .expectBody(TrialDTO.class)
+                        .returnResult()
+                        .getResponseBody())
+                .id();
     }
 
     @ParameterizedTest
     @EnumSource(Kind.class)
-    void shouldTestAPracticeOnTheWorkAndCompareItsVersionsOnOneSavedCopy(Kind kind, @Autowired FabricLayout layout) throws Exception {
+    void shouldTestAPracticeOnTheWorkAndCompareItsVersionsOnOneSavedCopy(Kind kind, @Autowired FabricLayout layout)
+            throws Exception {
         var tried = tried(kind);
 
         assertTried(start(tried));
 
         var saved = save(tried);
-        var mirror = layout.root().resolve("mirrors").resolve(Long.toString(tried.workspace()))
+        var mirror = layout.root()
+                .resolve("mirrors")
+                .resolve(Long.toString(tried.workspace()))
                 .resolve(tried.item().sourceId() + ".git");
-        if (kind == Kind.REPOSITORY) assertThat(FileSystemUtils.deleteRecursively(mirror)).isTrue();
+        if (kind == Kind.REPOSITORY)
+            assertThat(FileSystemUtils.deleteRecursively(mirror)).isTrue();
         var act = PersonActFixture.self(tried.admin());
         assertThat(cases.list(act, tried.workspace(), null, 10).content())
                 .extracting(SavedCaseDTO::caseRef)
@@ -195,18 +200,27 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
         if (kind == Kind.THREAD) {
             purge();
             assertThat(storedCases(tried)).isOne();
-            jdbc.update("UPDATE slack_monitored_channel SET consent_state='ACTIVE' WHERE workspace_id=?", tried.workspace());
+            jdbc.update(
+                    "UPDATE slack_monitored_channel SET consent_state='ACTIVE' WHERE workspace_id=?",
+                    tried.workspace());
             assertThat(cases.list(act, tried.workspace(), null, 10).content())
-                    .extracting(SavedCaseDTO::caseRef).containsExactly(saved.caseRef());
-            jdbc.update("UPDATE slack_monitored_channel SET consent_state='REVOKED' WHERE workspace_id=?", tried.workspace());
+                    .extracting(SavedCaseDTO::caseRef)
+                    .containsExactly(saved.caseRef());
+            jdbc.update(
+                    "UPDATE slack_monitored_channel SET consent_state='REVOKED' WHERE workspace_id=?",
+                    tried.workspace());
             purge();
             assertThat(storedCases(tried)).isZero();
         }
     }
 
     private AgentRunRef run(Tried tried, UUID trial) {
-        return new AgentRunRef(Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT run_id FROM review_job WHERE workspace_id=? AND review_id=?", UUID.class, tried.workspace(), trial)),
+        return new AgentRunRef(
+                Objects.requireNonNull(jdbc.queryForObject(
+                        "SELECT run_id FROM review_job WHERE workspace_id=? AND review_id=?",
+                        UUID.class,
+                        tried.workspace(),
+                        trial)),
                 tried.workspace());
     }
 
@@ -221,9 +235,11 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
         });
         assertThat(next.get()).isEqualTo(new ReviewPermission.Later(WaitReason.PAUSED));
         assertThat(jdbc.queryForMap("SELECT status,stop_reason FROM review WHERE id=?", trial))
-                .containsEntry("status", "CANCELLED").containsEntry("stop_reason", "AUTHORITY_CHANGED");
+                .containsEntry("status", "CANCELLED")
+                .containsEntry("stop_reason", "AUTHORITY_CHANGED");
         assertThat(jdbc.queryForMap("SELECT state,reason FROM review_item WHERE review_id=?", trial))
-                .containsEntry("state", "WITHHELD").containsEntry("reason", "NOT_RUN");
+                .containsEntry("state", "WITHHELD")
+                .containsEntry("reason", "NOT_RUN");
         assertThat(hasReport(trial)).isFalse();
     }
 
@@ -232,10 +248,13 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
         var tried = tried(Kind.REPOSITORY);
         save(tried);
         var trial = start(tried);
-        assertThat(jdbc.update("DELETE FROM repository_to_monitor WHERE workspace_id=?", tried.workspace())).isOne();
-        assertThat(permission.ask(run(tried, trial))).isEqualTo(new ReviewPermission.Never(ReviewPermission.Why.GONE, null));
+        assertThat(jdbc.update("DELETE FROM repository_to_monitor WHERE workspace_id=?", tried.workspace()))
+                .isOne();
+        assertThat(permission.ask(run(tried, trial)))
+                .isEqualTo(new ReviewPermission.Never(ReviewPermission.Why.GONE, null));
         runtime.settle(trial);
-        assertThat(jdbc.queryForObject("SELECT status FROM review WHERE id=?", String.class, trial)).isEqualTo("CANCELLED");
+        assertThat(jdbc.queryForObject("SELECT status FROM review WHERE id=?", String.class, trial))
+                .isEqualTo("CANCELLED");
         assertThat(hasReport(trial)).isFalse();
         purge();
         assertThat(storedCases(tried)).isZero();
@@ -243,7 +262,8 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
     }
 
     private boolean hasReport(UUID trial) {
-        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT report IS NOT NULL FROM review WHERE id=?", Boolean.class, trial));
+        return Boolean.TRUE.equals(
+                jdbc.queryForObject("SELECT report IS NOT NULL FROM review WHERE id=?", Boolean.class, trial));
     }
 
     @ParameterizedTest
@@ -252,13 +272,19 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
             boolean deferred, @Autowired SlackPersonErasureService erasure) throws Exception {
         var tried = tried(Kind.THREAD);
         long ws = tried.workspace();
-        jdbc.update("UPDATE slack_message SET author_slack_user_id='U2',author_account_id=NULL WHERE workspace_id=? AND slack_ts=?", ws, REPLY_TS);
+        jdbc.update(
+                "UPDATE slack_message SET author_slack_user_id='U2',author_account_id=NULL WHERE workspace_id=? AND slack_ts=?",
+                ws,
+                REPLY_TS);
         var complete = start(tried);
         assertTried(complete);
         assertThat(hasReport(complete)).isTrue();
         var open = start(tried);
-        var provider = providers.findByTypeAndServerUrl(IdentityProviderType.SLACK, "https://slack.com").orElseThrow();
-        var team = jdbc.queryForObject("SELECT slack_team_id FROM slack_monitored_channel WHERE workspace_id=?", String.class, ws);
+        var provider = providers
+                .findByTypeAndServerUrl(IdentityProviderType.SLACK, "https://slack.com")
+                .orElseThrow();
+        var team = jdbc.queryForObject(
+                "SELECT slack_team_id FROM slack_monitored_channel WHERE workspace_id=?", String.class, ws);
         var identity = new PersonIdentity(Objects.requireNonNull(provider.getId()), "U2", team);
         sandbox.crashAfterNextStage(ignored -> {
             if (deferred) {
@@ -268,25 +294,38 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
             assertThat(hasReport(complete)).isFalse();
         });
         runtime.settle(open);
-        assertThat(jdbc.queryForObject("SELECT status FROM review WHERE id=?", String.class, open)).isEqualTo("CANCELLED");
+        assertThat(jdbc.queryForObject("SELECT status FROM review WHERE id=?", String.class, open))
+                .isEqualTo("CANCELLED");
         assertThat(hasReport(open)).isFalse();
     }
 
     @Test
     void shouldExportAndEraseCopiesForAContributorOfTheRepository(
-            @Autowired EvidenceFolderPersonDataCatalog captures, @Autowired PracticesPersonDataCatalog practices) throws Exception {
+            @Autowired EvidenceFolderPersonDataCatalog captures, @Autowired PracticesPersonDataCatalog practices)
+            throws Exception {
         var tried = tried(Kind.REPOSITORY);
-        long contributor = Objects.requireNonNull(persistUser("contributor-" + System.nanoTime()).getId());
-        new SchemaRowSeeder(jdbc).insert("git_commit", Map.of(
-                "repository_id", Objects.requireNonNull(tried.item().sourceId()), "sha", "a".repeat(40),
-                "author_id", contributor, "message", "Return the cups"));
+        long contributor = Objects.requireNonNull(
+                persistUser("contributor-" + System.nanoTime()).getId());
+        new SchemaRowSeeder(jdbc)
+                .insert(
+                        "git_commit",
+                        Map.of(
+                                "repository_id",
+                                Objects.requireNonNull(tried.item().sourceId()),
+                                "sha",
+                                "a".repeat(40),
+                                "author_id",
+                                contributor,
+                                "message",
+                                "Return the cups"));
         var person = new PersonScope(null, List.of(), List.of(contributor));
         save(tried);
         var trial = start(tried);
         assertTried(trial);
         var reports = store(practices, "trial");
         var casesOfPerson = store(captures, "calibration_capture");
-        transactions.run(() -> assertThat(casesOfPerson.erase(casesOfPerson.select(person), person)).isOne());
+        transactions.run(() -> assertThat(casesOfPerson.erase(casesOfPerson.select(person), person))
+                .isOne());
         assertThat(storedCases(tried)).isZero();
         transactions.run(() -> {
             var selected = reports.select(person);
@@ -300,8 +339,11 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
     }
 
     private static PersonDataCatalog.Store store(PersonDataCatalog catalog, String name) {
-        return catalog.contributors().stream().filter(c -> c.store().equals(name))
-                .map(PersonDataCatalog.Store.class::cast).findFirst().orElseThrow();
+        return catalog.contributors().stream()
+                .filter(c -> c.store().equals(name))
+                .map(PersonDataCatalog.Store.class::cast)
+                .findFirst()
+                .orElseThrow();
     }
 
     /** An edit keeps the message, as for a comment on a pull request. */
@@ -309,7 +351,11 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
     @ValueSource(strings = {"", "A reply"})
     void shouldEndTheSavedThreadWhenAMessageIsDeletedAndNotWhenItIsEdited(String original) throws Exception {
         var tried = tried(Kind.THREAD);
-        jdbc.update("UPDATE slack_message SET text=? WHERE workspace_id=? AND slack_ts=?", original, tried.workspace(), REPLY_TS);
+        jdbc.update(
+                "UPDATE slack_message SET text=? WHERE workspace_id=? AND slack_ts=?",
+                original,
+                tried.workspace(),
+                REPLY_TS);
         save(tried);
         jdbc.update(
                 "UPDATE slack_message SET text='  ', edited_at=now() WHERE workspace_id=? AND slack_ts=?",

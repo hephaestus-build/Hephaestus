@@ -79,7 +79,8 @@ class ConversationFeedbackErasureIntegrationTest extends BaseIntegrationTest {
     void shouldRefuseAWithdrawalWhoseCallerHoldsNoContextFence() {
         var r = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
 
-        assertThatThrownBy(() -> erasure.eraseConversationFeedbackAboutUser(r.getWorkspaceId(), scenarioAccountId, null))
+        assertThatThrownBy(
+                        () -> erasure.eraseConversationFeedbackAboutUser(r.getWorkspaceId(), scenarioAccountId, null))
                 .isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(() -> transactions.executeWithoutResult(status -> {
                     // A shared hold, as a turn's handoff takes it, is not enough.

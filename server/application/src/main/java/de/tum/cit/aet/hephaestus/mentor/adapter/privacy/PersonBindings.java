@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentor.adapter.privacy;
 
-import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipWorkspaces;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
@@ -11,6 +10,7 @@ import de.tum.cit.aet.hephaestus.mentor.adapter.CopiedIdentityMatch;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewRequesters;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -46,7 +46,8 @@ public class PersonBindings {
             AccountMembershipWorkspaces memberships,
             ItemIndexService items,
             List<PersonSourceIdentityContributor> sources,
-            BoardReviewRequesters boardReviews, RecordedScmWork work) {
+            BoardReviewRequesters boardReviews,
+            RecordedScmWork work) {
         this.identities = identities;
         this.memberships = memberships;
         this.items = items;
@@ -79,7 +80,9 @@ public class PersonBindings {
 
     Map<String, Object> forTrials(PersonScope person, ObjectMapper mapper) {
         var parameters = of(person, mapper);
-        parameters.put("repositories", new SqlArrayValue("bigint", work.commitRepositoriesOf(person).toArray()));
+        parameters.put(
+                "repositories",
+                new SqlArrayValue("bigint", work.commitRepositoriesOf(person).toArray()));
         return parameters;
     }
 

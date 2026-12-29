@@ -10,7 +10,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.reviews.review.report.TrialReport;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceAdminAssurance;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.StartTrialRequestDTO;
@@ -27,6 +26,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.TrialReviews;
 import de.tum.cit.aet.hephaestus.reviews.review.TrialReviews.Trial;
 import de.tum.cit.aet.hephaestus.reviews.review.TrialReviews.TrialItem;
 import de.tum.cit.aet.hephaestus.reviews.review.TrialReviews.TrialPractice;
+import de.tum.cit.aet.hephaestus.reviews.review.report.TrialReport;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
@@ -87,8 +87,7 @@ class PracticeTrialServiceTest {
     @BeforeEach
     void setUp() {
         when(practices.bySlug(WORKSPACE, "cup-return", null)).thenReturn(Set.of(7L));
-        when(items.require(WORKSPACE, ITEM))
-                .thenReturn(WORK);
+        when(items.require(WORKSPACE, ITEM)).thenReturn(WORK);
     }
 
     @Test
@@ -141,9 +140,7 @@ class PracticeTrialServiceTest {
                                 null,
                                 JsonNodeFactory.instance.objectNode().put("developerId", developer)))
                         .toList());
-        when(items.findAlsoRemoved(WORKSPACE, ITEM))
-                .thenReturn(
-                        Optional.of(WORK));
+        when(items.findAlsoRemoved(WORKSPACE, ITEM)).thenReturn(Optional.of(WORK));
         var loaded = service.get(WORKSPACE, TRIAL, REQUESTER);
         assertThat(service.forClient(WORKSPACE, loaded, REQUESTER).mayReadDetail())
                 .isTrue();
@@ -171,8 +168,18 @@ class PracticeTrialServiceTest {
     void shouldReturnTheClearedReportWhenErasureFinishedAfterTheFirstRead() {
         givenPracticeVersion();
         var trial = individualWorkTrial();
-        var before = new Trial(TRIAL, trial.origin(), REQUESTER, trial.audience(), ITEM, trial.itemVersion(),
-                trial.versionKind(), trial.status(), null, trial.createdAt(), trial.completedAt(),
+        var before = new Trial(
+                TRIAL,
+                trial.origin(),
+                REQUESTER,
+                trial.audience(),
+                ITEM,
+                trial.itemVersion(),
+                trial.versionKind(),
+                trial.status(),
+                null,
+                trial.createdAt(),
+                trial.completedAt(),
                 JsonMapper.builder().build().valueToTree(TrialReport.empty()));
         when(trials.find(WORKSPACE, TRIAL)).thenReturn(Optional.of(before));
         var loaded = service.get(WORKSPACE, TRIAL, REQUESTER);

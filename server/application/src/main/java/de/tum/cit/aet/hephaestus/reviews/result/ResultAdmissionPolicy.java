@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.reviews.result;
 
-import de.tum.cit.aet.hephaestus.reviews.review.SavedTrialInputs;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewCoverageService;
+import de.tum.cit.aet.hephaestus.reviews.review.SavedTrialInputs;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
@@ -41,8 +41,7 @@ public class ResultAdmissionPolicy {
                 : !coverage.admitsWork(workspaceId, people.scope(), review.getItemId())
                         ? ReviewWithholdings.OUTSIDE_REVIEW_SCOPE
                         : null;
-        if (scopeReason == null && !inputs.available(review))
-            scopeReason = ReviewStopReason.READINESS_REFUSED.name();
+        if (scopeReason == null && !inputs.available(review)) scopeReason = ReviewStopReason.READINESS_REFUSED.name();
         var authority = custody.find(workspaceId, List.of(jobId));
         return new Assessment(
                 boardRefused,

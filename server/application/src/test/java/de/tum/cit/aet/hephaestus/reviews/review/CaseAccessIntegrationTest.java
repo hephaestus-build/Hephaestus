@@ -128,10 +128,27 @@ class CaseAccessIntegrationTest extends BaseIntegrationTest {
     }
 
     private Access repositoryAccess(ItemRef repository, long connection) {
-        var dependencies = new Dependencies(1L, repository.kind().value(), connection, List.of(), List.of(),
-                List.of(), List.of(), Set.of(), capture.dependencies().sourceRepositories(), List.of());
-        var saved = new Capture(capture.id(), capture.workspace(), capture.account(), repository.itemId(),
-                "a".repeat(40), capture.capturedAt(), capture.expiresAt(), capture.digest(), dependencies);
+        var dependencies = new Dependencies(
+                1L,
+                repository.kind().value(),
+                connection,
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                Set.of(),
+                capture.dependencies().sourceRepositories(),
+                List.of());
+        var saved = new Capture(
+                capture.id(),
+                capture.workspace(),
+                capture.account(),
+                repository.itemId(),
+                "a".repeat(40),
+                capture.capturedAt(),
+                capture.expiresAt(),
+                capture.digest(),
+                dependencies);
         return transactions.read(() -> access.check(saved, false));
     }
 

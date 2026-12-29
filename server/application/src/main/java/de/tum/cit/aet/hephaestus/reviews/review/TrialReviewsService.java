@@ -34,8 +34,7 @@ class TrialReviewsService implements TrialReviews {
     public Optional<Trial> find(long workspaceId, UUID reviewId) {
         return reviews.findByIdAndWorkspaceId(reviewId, workspaceId)
                 .filter(row -> !row.isSavedTrial()
-                        || (!row.isTrialOfAnother(PersonAct.fromPrincipal().requireSelf())
-                                && saved.available(row)))
+                        || (!row.isTrialOfAnother(PersonAct.fromPrincipal().requireSelf()) && saved.available(row)))
                 .map(review -> new Trial(
                         review.getId(),
                         review.getOrigin(),

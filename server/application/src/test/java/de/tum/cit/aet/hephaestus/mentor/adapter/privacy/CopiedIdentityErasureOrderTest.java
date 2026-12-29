@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.mentor.adapter.privacy;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipWorkspaces;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
@@ -18,6 +17,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackResultErasure;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReferenceErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewRequesters;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
 import java.util.List;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -46,8 +46,9 @@ class CopiedIdentityErasureOrderTest {
                                 mock(AccountMembershipWorkspaces.class),
                                 mock(ItemIndexService.class),
                                 List.of(),
-                                mock(BoardReviewRequesters.class), mock(RecordedScmWork.class)),
-                mock(ScanReferenceErasure.class),
+                                mock(BoardReviewRequesters.class),
+                                mock(RecordedScmWork.class)),
+                        mock(ScanReferenceErasure.class),
                         mock(FeedbackResultErasure.class),
                         new StaticListableBeanFactory().getBeanProvider(SlackReplyDeletion.class),
                         mock(ConversationContextLocks.class),

@@ -93,8 +93,7 @@ public class ScmRepositoryAccess {
         items.require(item);
         if (file ? item.path() == null : item.sourceId() == null) throw ScmItemAccess.invisible();
         ItemRef holder = file ? items.parent(item, ScmItemEvents.REPOSITORY) : item;
-        Repository repository =
-                require(Objects.requireNonNull(holder.sourceId()));
+        Repository repository = require(Objects.requireNonNull(holder.sourceId()));
         return remote(item.workspaceId(), repository);
     }
 

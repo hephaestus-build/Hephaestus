@@ -10,7 +10,6 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipWorkspaces;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
@@ -26,6 +25,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackResultErasure;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReferenceErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewRequesters;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
 import java.sql.ResultSet;
 import java.util.List;
 import java.util.Map;
@@ -66,8 +66,9 @@ class ResultStepLockOrderTest {
                                 mock(AccountMembershipWorkspaces.class),
                                 mock(ItemIndexService.class),
                                 List.of(),
-                                mock(BoardReviewRequesters.class), mock(RecordedScmWork.class)),
-                mock(ScanReferenceErasure.class),
+                                mock(BoardReviewRequesters.class),
+                                mock(RecordedScmWork.class)),
+                        mock(ScanReferenceErasure.class),
                         lateFeedback,
                         new StaticListableBeanFactory().getBeanProvider(SlackReplyDeletion.class),
                         context,

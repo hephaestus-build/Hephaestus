@@ -16,7 +16,8 @@ import org.jspecify.annotations.Nullable;
 record ErasedWork(
         String kinds,
         @Nullable Collection<Long> sources,
-        @Nullable Long person, @Nullable String copiedPerson) {
+        @Nullable Long person,
+        @Nullable String copiedPerson) {
     static final ErasedWork CODE = new ErasedWork("scm.%", null, null, null);
     static final ErasedWork DOCUMENTS = new ErasedWork("docs.%", null, null, null);
     static final ErasedWork THREADS = new ErasedWork("chat.%", null, null, null);

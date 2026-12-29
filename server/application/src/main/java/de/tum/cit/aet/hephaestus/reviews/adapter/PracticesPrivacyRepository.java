@@ -44,7 +44,8 @@ interface PracticesPrivacyRepository extends Repository<Result, UUID> {
               AND (:everySource OR q.item_id=ANY(CAST(:itemIds AS bigint[])))
             ) ORDER BY v.id FOR UPDATE
         """, nativeQuery = true)
-    List<LockedReview> lockReviews(long ws, String kinds, boolean everySource, Long[] itemIds, @Nullable Long person, @Nullable String copied);
+    List<LockedReview> lockReviews(
+            long ws, String kinds, boolean everySource, Long[] itemIds, @Nullable Long person, @Nullable String copied);
 
     @Query(value = """
         SELECT id FROM review WHERE workspace_id=:ws AND saved_case_id IS NOT NULL AND item_kind LIKE :kinds

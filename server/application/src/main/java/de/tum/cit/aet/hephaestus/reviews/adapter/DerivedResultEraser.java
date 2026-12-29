@@ -101,7 +101,8 @@ class DerivedResultEraser {
     }
 
     private List<LockedReview> stop(long ws, ErasedWork work, Long[] itemIds) {
-        var reviews = rows.lockReviews(ws, work.kinds(), work.everySource(), itemIds, work.person(), work.copiedPerson());
+        var reviews =
+                rows.lockReviews(ws, work.kinds(), work.everySource(), itemIds, work.person(), work.copiedPerson());
         var ended = new ArrayList<UUID>();
         for (var review : reviews)
             if (ReviewStatus.valueOf(review.getStatus()).isTerminal()) ended.add(review.getId());

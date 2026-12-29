@@ -69,7 +69,8 @@ class DerivedResultEraserOrderTest {
         var ended = review("COMPLETE");
         var resumed = review("PARTIAL");
         var work = ErasedWork.DOCUMENTS;
-        when(rows.lockReviews(WORKSPACE, "docs.%", true, new Long[0], null, null)).thenReturn(List.of(open, ended, resumed));
+        when(rows.lockReviews(WORKSPACE, "docs.%", true, new Long[0], null, null))
+                .thenReturn(List.of(open, ended, resumed));
         when(rows.reviewsWithOpenJob(WORKSPACE, new UUID[] {ended.getId(), resumed.getId()}))
                 .thenReturn(List.of(resumed.getId()));
 

@@ -63,7 +63,9 @@ public class SavedTrialInputs {
 
     @Transactional(readOnly = true)
     public State state(long workspace, UUID review) {
-        return reviews.findByIdAndWorkspaceId(review, workspace).map(this::currentState).orElse(State.GONE);
+        return reviews.findByIdAndWorkspaceId(review, workspace)
+                .map(this::currentState)
+                .orElse(State.GONE);
     }
 
     private State currentState(Review row) {

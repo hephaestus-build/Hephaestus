@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.events;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.StoredTeam;
@@ -98,8 +98,13 @@ public class SlackPersonErasureService {
     }
 
     private static @Nullable PersonCopyIdentity copied(@Nullable PersonIdentity subject) {
-        return subject == null ? null : new PersonCopyIdentity(
-                "SLACK", SlackConversationIdentityResolver.SLACK_SERVER_URL, subject.subject(), subject.teamId());
+        return subject == null
+                ? null
+                : new PersonCopyIdentity(
+                        "SLACK",
+                        SlackConversationIdentityResolver.SLACK_SERVER_URL,
+                        subject.subject(),
+                        subject.teamId());
     }
 
     private void erasePersonInternal(long workspaceId, @Nullable Long accountId, @Nullable String slackUserId) {
@@ -116,7 +121,8 @@ public class SlackPersonErasureService {
         boolean later = false;
         if (accountId != null || subject != null) {
             if (contextFence.tryExclude(workspaceId)) {
-                derived = conversationFeedbackErasure.eraseConversationFeedbackAboutUser(workspaceId, accountId, copied(subject));
+                derived = conversationFeedbackErasure.eraseConversationFeedbackAboutUser(
+                        workspaceId, accountId, copied(subject));
             } else {
                 later = true;
                 events.publishEvent(new OptOutResultErasure(workspaceId, accountId, subject));
@@ -152,7 +158,8 @@ public class SlackPersonErasureService {
         long workspaceId = event.workspaceId();
         contextFence.exclude(List.of(workspaceId));
         PersonIdentity subject = event.subjectIdentity();
-        int derived = conversationFeedbackErasure.eraseConversationFeedbackAboutUser(workspaceId, event.accountId(), copied(subject));
+        int derived = conversationFeedbackErasure.eraseConversationFeedbackAboutUser(
+                workspaceId, event.accountId(), copied(subject));
         Long current = subject == null
                 ? null
                 : identities

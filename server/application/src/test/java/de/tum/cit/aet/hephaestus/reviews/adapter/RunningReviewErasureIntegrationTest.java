@@ -279,7 +279,9 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
     @Test
     void shouldWithholdAnOrdinaryThreadResultWhileTheChannelIsPaused() {
         var review = reviewOfOldThread();
-        jdbc.update("UPDATE slack_monitored_channel SET consent_state='PAUSED' WHERE workspace_id=? AND slack_channel_id='C-OLD'", workspace);
+        jdbc.update(
+                "UPDATE slack_monitored_channel SET consent_state='PAUSED' WHERE workspace_id=? AND slack_channel_id='C-OLD'",
+                workspace);
         var refused = new AtomicReference<@Nullable RuntimeException>();
         storeResult(review, refused, () -> {});
         assertThat(refused.get()).isNull();

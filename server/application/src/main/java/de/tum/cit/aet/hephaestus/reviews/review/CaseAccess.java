@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
@@ -107,9 +107,12 @@ class CaseAccess {
             version = new ItemVersion(capture.version(), null);
         } else if (items.isScanScope(item.kind())) {
             // The source authorized the repository. CaseEvidence fetches and verifies the saved tree on the worker.
-            return connections.findActive(ws)
-                    .filter(active -> Objects.equals(active.connectionId(), deps.connection()))
-                    .isPresent() ? Access.AVAILABLE : Access.ENDED;
+            return connections
+                            .findActive(ws)
+                            .filter(active -> Objects.equals(active.connectionId(), deps.connection()))
+                            .isPresent()
+                    ? Access.AVAILABLE
+                    : Access.ENDED;
         }
         try {
             var current = items.pin(item, version);

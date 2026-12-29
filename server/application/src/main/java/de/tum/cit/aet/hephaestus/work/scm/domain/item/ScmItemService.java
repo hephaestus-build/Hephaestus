@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.cache.SnapshotMemo;
@@ -406,8 +406,7 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
     }
 
     private ItemSnapshot repository(ItemRef item, @Nullable ItemVersion requested) {
-        Repository repository =
-                repositories.require(Objects.requireNonNull(item.sourceId()));
+        Repository repository = repositories.require(Objects.requireNonNull(item.sourceId()));
         WorkspaceConnectionRef integration = repositories.authorize(item.workspaceId(), repository);
         var key = repositories.remote(item.workspaceId(), repository).key();
         if (requested == null && repository.getDefaultBranch() == null) throw versionUnavailable();
