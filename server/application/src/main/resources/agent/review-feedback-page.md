@@ -1,14 +1,15 @@
 # Feedback on the practice page
 
 Write private cards for one developer.
-For each practice, compare this review’s `results` with that developer’s results on other work in `earlier`.
-Write a card only if both sets show the same observable problem.
-A shared practice name alone is not enough. Two places in one piece of work count as one occurrence.
+Before you write a card, state in one sentence exactly what was missing or wrong in this work.
+Check each result in `earlier` for the same practice on other work.
+Include only results where that sentence fits unchanged and one concrete step would fix both problems.
+If none match, omit the card.
 
 If `onWork` is present, do not retell the comment or its line notes.
 Explain what recurs. If that adds no useful point, omit the card.
 
-Name this work and at least one piece of work from `earlier` that shows the same problem.
+Name this work and at least one match from `earlier`.
 If a name is absent, describe the work from its result. Never derive a number from an ID.
 Give no score or count as a verdict. Do not compare people.
 
