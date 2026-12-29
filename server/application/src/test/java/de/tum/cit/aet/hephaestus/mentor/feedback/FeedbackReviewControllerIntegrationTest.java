@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendState;
-import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponse;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckFacts;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
@@ -15,9 +14,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardReviewRows;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackUsefulness;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
@@ -42,6 +39,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -246,37 +244,37 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                 .isEqualTo("This page is past the end of the list. Ask for a lower page.");
     }
 
-    /** ADR 0125 decision 1: a staff feedback read says nothing of the developer's answer, whatever that answer is. */
     @Test
     @WithAdminUser
-    void shouldSayNothingOfADevelopersAnswerOnFeedbackThatNamesThem() {
-        var disagreed = answered(FeedbackResolution.DISAGREE, FeedbackUsefulness.UNHELPFUL, "The rule allows this.");
-        var notApplicable = answered(FeedbackResolution.NOT_APPLICABLE, null, "This file is generated.");
-        var unanswered = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
+    void shouldShowTheDetailOnlyToAPersonWhoIsAnAdminOfTheWorkspaceNow() {
+        var parent = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.DELIVERED, AT);
+        String mentor = "mock-jwt-token-for-mentor-user";
+        var membership = ensureMembership(workspace, persistUser("mentor"), Membership.WorkspaceRole.MEMBER);
+        opensTheDetail(parent, mentor, HttpStatus.FORBIDDEN);
+        for (var role : List.of(Membership.WorkspaceRole.ADMIN, Membership.WorkspaceRole.MEMBER)) {
+            membership.setRole(role);
+            workspaceMembershipRepository.saveAndFlush(membership);
+            opensTheDetail(
+                    parent, mentor, role == Membership.WorkspaceRole.ADMIN ? HttpStatus.OK : HttpStatus.FORBIDDEN);
+        }
 
-        for (var parent : List.of(disagreed, notApplicable, unanswered)) {
-            detail(parent)
-                    .jsonPath("$.person")
-                    .exists()
-                    .jsonPath("$.answer")
-                    .doesNotExist()
-                    .jsonPath("$.disagreedAt")
-                    .doesNotExist();
-        }
-        // The removed filter changes nothing, so it selects nobody.
-        for (String query : List.of("?disagreed=true", "?disagreed=false", "")) {
-            client.get()
-                    .uri(route() + query)
-                    .headers(TestAuthUtils.withCurrentUser())
-                    .exchange()
-                    .expectStatus()
-                    .isOk()
-                    .expectBody()
-                    .jsonPath("$.totalElements")
-                    .isEqualTo(3)
-                    .jsonPath("$.content[0].disagreedAt")
-                    .doesNotExist();
-        }
+        // The signed-in user is also an instance admin, which does not replace the membership.
+        detail(parent);
+        jdbc.update(
+                "UPDATE membership SET left_at = now() WHERE workspace_id = ? AND account_id = ?",
+                workspace.getId(),
+                developerId);
+        opensTheDetail(parent, TestAuthUtils.getCurrentUserToken(), HttpStatus.FORBIDDEN);
+    }
+
+    private void opensTheDetail(Feedback parent, String token, HttpStatus expected) {
+        client.get()
+                .uri(route() + "/" + parent.getId())
+                .headers(headers -> headers.setBearerAuth(token))
+                .exchange()
+                .expectStatus()
+                .isEqualTo(expected)
+                .expectBody(Void.class);
     }
 
     /** A developer's answer holds later feedback back, so its reason reads as one with reasons that need no answer. */
@@ -613,38 +611,6 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                 .expectBody()
                 .jsonPath("$.totalElements")
                 .isEqualTo(total);
-    }
-
-    private Feedback answered(
-            @Nullable FeedbackResolution resolution, @Nullable FeedbackUsefulness usefulness, String comment) {
-        return answered(resolution, usefulness, comment, AT);
-    }
-
-    private Feedback answered(
-            @Nullable FeedbackResolution resolution,
-            @Nullable FeedbackUsefulness usefulness,
-            String comment,
-            Instant at) {
-        var parent = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
-        respond(parent, resolution, usefulness, comment, at);
-        return parent;
-    }
-
-    private void respond(
-            Feedback parent,
-            @Nullable FeedbackResolution resolution,
-            @Nullable FeedbackUsefulness usefulness,
-            @Nullable String comment,
-            Instant at) {
-        responses.saveAndFlush(FeedbackResponse.builder()
-                .id(UUID.randomUUID())
-                .workspaceId(workspace.getId())
-                .feedbackId(parent.getId())
-                .resolution(resolution)
-                .usefulness(usefulness)
-                .comment(comment)
-                .createdAt(at)
-                .build());
     }
 
     private WebTestClient.BodyContentSpec detail(Feedback parent) {

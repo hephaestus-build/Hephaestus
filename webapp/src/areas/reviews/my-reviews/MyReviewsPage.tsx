@@ -76,7 +76,7 @@ function progress({ detail, steps, profile }: Pick<Props, "detail" | "steps" | "
 						const def = definitionFor(REVIEW_PRACTICE_STATUS_DEFS, p.status);
 						const reason =
 							p.reason === "CONSENT_WITHHELD" || p.reason === "ROLE_UNAVAILABLE"
-								? "The reason for withholding this practice is private."
+								? "It was not reviewed. This says nothing about the work."
 								: reviewReasonSentence(p.reason ?? null);
 						return (
 							<li key={p.slug} className="space-y-1 py-3">
