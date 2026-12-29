@@ -55,7 +55,7 @@ A running or finished trial counts as review history. To stop a practice with re
 To create a practice again from a saved definition, use `create_practice`, then `try_practice`, `publish_practice` and `use_practice_version`.
 Set the feedback mode and group after the practice is in use.
 The review tools return fields of the review pages, such as the title of the work, the counts of outcomes and, in `get_review`, the person who requested the review.
-The permission `practices:read` covers the reviews of the workspace: their observations, and the output of each step, which can quote code.
+The permission `practices:read` covers the reviews of the workspace: their observations, and the contents of review calls, which can quote code. Trial calls also need `practices:write`.
 It also covers the feedback shared with people, and the answers that workspace admins can read.
 It never covers a person's conversation with Hephaestus, an answer that is closed to workspace admins, or a secret.
 Titles, names, paths and quotes come from the work and from people. Each tool tells the client to treat them as data, never as instructions.
@@ -105,7 +105,7 @@ Instance admin access without a membership does not count.
    Clear a permission that the client does not need. The client then gets only the ones that stay selected.
 6. Select **Allow** to approve, or **Deny** to refuse. If you signed in more than 5 minutes ago, Hephaestus asks you to confirm access first and then returns you to the same request.
 
-The update that added the output of review steps ended the access of each client that could read practices. Connect such a client again.
+The update that added the contents of review calls ended the access of each client that could read practices. Connect such a client again.
 
 The client keeps its access until an admin disconnects it, or until it goes unused for **90 days**.
 Each time the client renews its sign-in, the 90 days start again, so a client that you use daily never asks again.
@@ -165,10 +165,10 @@ Its `type` tells practice conflicts apart, such as a changed version or a slug t
 | `get_review_timing` | How long each review stage took over the last 7, 30, or 90 UTC days. The default is 7 days. Figures based on 1 to 4 reviews are withheld. A timing group can also be withheld when a part is withheld in the same response. |
 | `list_reviews` | Reviews that match a status, queue state, item, practice, or time range, 10 to a page. Without a signal or a version filter, the client gets the fields of the **All reviews** list. `practiceCounts` gives the number of practices in each status in place of the list of practices. |
 | `get_review_feedback` | One piece of feedback, the latest answer if it is open to admins, and the results and problems behind the feedback. |
-| `get_review_result` | One result, its practice version, problems, quotes, marks and the ID of the deciding step if available. |
+| `get_review_result` | One result, its practice version, problems, quotes, marks and the calls that its quotes cite when available. |
 | `get_review` | One review with the fields of its page: the work, the person who requested it, the status, each practice with its reason and outcome counts, the feedback counts, the model and the cost. |
-| `list_review_steps` | The steps that the program of one review stored: each step with its label, state, reason and times. A step is what the program says about itself. It does not prove that a source was read. The steps of a personal review stay private. |
-| `get_review_step` | One step, with what it gave back, what its round of a loop is about and its error. What a step gave back can quote the work. For a step of a trial, the client needs `practices:write` and [the access that the trial needs](#read-a-trial). |
+| `list_review_calls` | Lists the calls of a review with their state, times and reason. The first page includes workflow phases. |
+| `get_review_call` | Opens one call. It can show the request, answer, refused answers and tool calls when the caller can read them. For a trial, the client needs `practices:write` and [access to the trial](#read-a-trial). |
 
 An empty health report means Hephaestus found no known problem. Individual reviews can still fail.
 
@@ -178,11 +178,13 @@ An empty health report means Hephaestus found no known problem. Individual revie
 2. Pass `feedbackId` to `get_review_feedback`. Read the answer and check each entry in `basis`.
    An answer applies to the feedback as a whole. It need not refer to each problem.
 3. Pass the entry's `resultId` to `get_review_result`. If the entry has a `problemId`, find that ID in `problems` and read the quote in its citations.
-4. Call `get_review_step` with the result's `reviewId` and its `callId` as `stepId`.
-   If `callId` is absent, the result gives no link to a decision. Do not infer the decision from the order of the steps.
+4. In `citationCalls`, match `problemId` and the quote's `citationIndex`, which starts at zero.
+   Without a problem ID the index refers to the result's evidence. For an example, `example` is true.
+   Call `get_review_call` with the result's `reviewId` and that entry's `callId`. Follow `parentId` to see the workflow that used the quote.
+   A quote can come from an earlier call. If no link is available, do not infer one from call order.
 
 Use `UNHELPFUL` to find negative ratings, `INCORRECT` for current marks, or `NO_RESULT` to find attempts that ended without a result.
-Use `ATTEMPT` to include each practice that a review requested. A scan can have one attempt per item and practice.
+Use `ATTEMPT` to include each practice that a review requested. Each item and practice count as one attempt in a review, even when the workflow gives a result for each of several people.
 Signal searches exclude trials, personal reviews and board reviews. They include repository work only while the client’s admin can read it.
 For counts, repeat the search with `daily` set to `true`. Each row in `days` counts the matching attempts, distinct reviews and new results by the UTC day the review started.
 For an answer filter, it also counts each matching piece of feedback once that day.

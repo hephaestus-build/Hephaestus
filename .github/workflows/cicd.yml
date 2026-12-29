@@ -64,7 +64,7 @@ jobs:
       # execute Unit and Architecture; generated-artifact drift stays on every selected server PR.
       migration-only: ${{ github.event_name == 'pull_request' && steps.opt_in.outputs.light != 'true' && steps.opt_in.outputs.full == 'false' && steps.release_candidate.outputs.release-candidate != 'true' && steps.filter.outputs.migrations == 'true' && steps.filter.outputs.non-migration != 'true' }}
       # A layer of a stack runs only format, lint, types, prose, the quality legs' own tests and, for a
-      # server change, the server package and Unit. The merge group, which runs everything, is the
+      # server change, the server package, Generated API and Unit. The merge group, which runs everything, is the
       # verdict on the stack: ci-cd.mdx § Light tier for stacked layers.
       light-tier: ${{ steps.opt_in.outputs.light == 'true' }}
       # `later` when this run leaves the migration order against main to the ready run and the merge group.
@@ -1328,7 +1328,7 @@ jobs:
               - 'server/gradlew*'
               - 'scripts/check-gradle-verification-metadata.ts'
             # What the feedback eval gate checks: the prompts and the writing guide they include, the
-            # practice catalog and its scripts, the composer, and the gate with its fixed case set.
+            # practice catalog, the composer, and the gate with its fixed case set.
             # feedback-eval-panel.yml composes when a person starts it.
             feedback-eval:
               - 'server/application/src/main/resources/agent/*.md'
@@ -1344,8 +1344,6 @@ jobs:
               - 'docs/contributor/composition-label-rubric.mdx'
               - 'scripts/feedback-eval-gate.ts'
               - 'scripts/feedback-eval/**'
-              # G6 runs the practice-script corpus and its snapshots.
-              - 'docker/agents/practice-scripts/**'
 
   Changesets:
     name: "Release notes"
@@ -1846,21 +1844,22 @@ jobs:
     uses: ./.github/workflows/ci-build.yml
     needs: [detect-changes, server-package, server-test-classes]
     # The explicit status function preserves a selected build when an ancestor was skipped. A layer of a
-    # stack packages the server only for Unit. `server-test-classes` is skipped when no suite here reads it.
-    if: ${{ !cancelled() && needs.detect-changes.result == 'success' && needs.server-package.result == 'success' && needs.server-test-classes.result != 'failure' && needs.detect-changes.outputs.light-tier != 'true' }}
+    # stack runs only Generated API here. `server-test-classes` is skipped when no suite here reads it.
+    if: ${{ !cancelled() && needs.detect-changes.result == 'success' && needs.server-package.result == 'success' && needs.server-test-classes.result != 'failure' }}
     permissions:
       contents: read
       actions: read
       packages: read
     with:
-      postgres_base_sha: ${{ github.event.pull_request.base.sha || needs.detect-changes.outputs.merge-group-base || github.sha }}
+      # The base of a stacked layer published no image, as for the server tests below.
+      postgres_base_sha: ${{ needs.detect-changes.outputs.alias-base || github.event.pull_request.base.sha || needs.detect-changes.outputs.merge-group-base || github.sha }}
       contracts_changed: ${{ (github.event_name != 'push' || needs.detect-changes.outputs.version-bump == 'true') && (needs.detect-changes.outputs.server == 'true' || needs.detect-changes.outputs.api-clients == 'true' || needs.detect-changes.outputs.postgres-image == 'true' || needs.detect-changes.outputs.postgres-drill == 'true' || needs.detect-changes.outputs.build-config == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
       postgres_image_changed: ${{ (needs.detect-changes.outputs.postgres-image == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
       queue_tier: ${{ needs.detect-changes.outputs.queue-tier }}
-      # A rename-only head and a draft leave database tests and drills to a later run.
-      migrations_changed: ${{ needs.detect-changes.outputs.rename-only != 'true' && needs.detect-changes.outputs.draft-tier != 'true' && needs.detect-changes.outputs.migrations-changed == 'true' && 'true' || 'false' }}
+      # A rename-only head, a draft and a layer of a stack leave database tests and drills to a later run.
+      migrations_changed: ${{ needs.detect-changes.outputs.light-tier != 'true' && needs.detect-changes.outputs.rename-only != 'true' && needs.detect-changes.outputs.draft-tier != 'true' && needs.detect-changes.outputs.migrations-changed == 'true' && 'true' || 'false' }}
       # A pull request that changes what the drills read runs them, so their failure shows before the merge group.
-      drill_inputs_changed: ${{ needs.detect-changes.outputs.rename-only != 'true' && needs.detect-changes.outputs.draft-tier != 'true' && needs.detect-changes.outputs.postgres-drill == 'true' && 'true' || 'false' }}
+      drill_inputs_changed: ${{ needs.detect-changes.outputs.light-tier != 'true' && needs.detect-changes.outputs.rename-only != 'true' && needs.detect-changes.outputs.draft-tier != 'true' && needs.detect-changes.outputs.postgres-drill == 'true' && 'true' || 'false' }}
       # A run that selects the shards (`full-integration`) also runs the database tests, and so does a ready
       # pull request that changes a repository. A rename-only head has `full-integration` false already;
       # its own clause keeps that guard if the shard rule changes.

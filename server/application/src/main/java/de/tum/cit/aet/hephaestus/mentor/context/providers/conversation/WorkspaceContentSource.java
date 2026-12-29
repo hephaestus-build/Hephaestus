@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextPaths;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest;
 import de.tum.cit.aet.hephaestus.work.spi.ConversationWorkQuery;
 import de.tum.cit.aet.hephaestus.work.spi.ConversationWorkQuery.Reach;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -45,7 +45,7 @@ public class WorkspaceContentSource implements ContentSource {
     private static final int REVIEW_WAIT_URGENCY_DAYS = 3;
 
     private final AccountSummaryQuery accounts;
-    private final WorkspaceSummaryQuery workspaceSummaries;
+    private final Workspaces workspaceSummaries;
     private final ConversationWorkQuery queryRepository;
     private final ObjectMapper objectMapper;
 
@@ -76,7 +76,7 @@ public class WorkspaceContentSource implements ContentSource {
 
     private ObjectNode description(Long workspaceId) {
         var workspace = workspaceSummaries
-                .findById(workspaceId)
+                .find(workspaceId)
                 .orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceId.toString()));
 
         ObjectNode root = objectMapper.createObjectNode();

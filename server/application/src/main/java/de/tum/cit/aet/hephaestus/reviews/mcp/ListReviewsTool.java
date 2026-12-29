@@ -78,7 +78,7 @@ class ListReviewsTool implements McpTool {
              "properties": {"page": {"type": "integer"}, "hasMore": {"type": "boolean"},
                "days":{"type":"array","items":{"type":"object","description":"UTC day, distinct reviews, attempts, distinct new results and distinct matching feedback for answer filters."}},
                "reviews": {"type": "array", "items": {"type": "object",
-                 "description": "With a signal, one assignment per item and matching feedbackId, with reviewId, practiceSlug, practiceVersionId, status, itemState and resultId when present. Otherwise one review with the fields of the page's list. results counts its outcomes. practiceCounts says how many of its practices have each status; get_review lists each practice. contentState HIDDEN: a board review, which counts no practices"}}}}
+                 "description": "With a signal, one row per matching result and feedbackId, or per assignment without a result, with reviewId, practiceSlug, practiceVersionId, status, itemState and resultId when present. Otherwise one review with the fields of the page's list. results counts its outcomes. practiceCounts says how many of its practices have each status; get_review lists each practice. contentState HIDDEN: a board review, which counts no practices"}}}}
             """;
 
     private final ReviewSummaryQueryService reviews;

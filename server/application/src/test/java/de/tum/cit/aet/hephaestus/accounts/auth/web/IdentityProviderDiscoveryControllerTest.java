@@ -69,24 +69,35 @@ class IdentityProviderDiscoveryControllerTest extends BaseUnitTest {
     }
 
     @Test
-    @DisplayName("the login_provider row's type is the only source — an Outline instance never reads as GitLab")
-    void rowTypeIsTheProviderType() {
-        // A self-hosted Outline's /oauth/authorize is URL-shaped exactly like a GitLab's; only the row
-        // type can classify it. Misclassifying as GITLAB would render a public login button for a
-        // link-only provider (the SPA filters on providerType).
+    @DisplayName("The registered provider determines how the client can use each option")
+    void rowTypeDeterminesUse() {
         var catalog = mock(IdentityProviderCatalog.class);
         var providers = mock(LoginProviderService.class);
+        // The authorization URL alone cannot distinguish Outline from GitLab.
         when(catalog.listRegistrations())
-                .thenReturn(List.of(registration("p", "https://wiki.example.com/oauth/authorize")));
-        when(providers.listEnabled()).thenReturn(List.of(provider("p", LoginProvider.ProviderType.OUTLINE)));
+                .thenReturn(List.of(
+                        registration("wiki", "https://wiki.example.com/oauth/authorize"),
+                        registration("code", "https://code.example.com/oauth/authorize"),
+                        registration("design", "https://www.figma.com/oauth")));
+        when(providers.listEnabled())
+                .thenReturn(List.of(
+                        provider("wiki", LoginProvider.ProviderType.OUTLINE),
+                        provider("code", LoginProvider.ProviderType.GITLAB),
+                        provider("design", LoginProvider.ProviderType.FIGMA)));
 
         var views = new IdentityProviderDiscoveryController(catalog, providers, mock(DevLoginService.class))
                 .list()
                 .getBody();
 
         assertThat(views)
-                .extracting(IdentityProviderViewDTO::registrationId, IdentityProviderViewDTO::providerType)
-                .containsExactly(tuple("p", "OUTLINE"));
+                .extracting(
+                        IdentityProviderViewDTO::registrationId,
+                        IdentityProviderViewDTO::providerType,
+                        IdentityProviderViewDTO::use)
+                .containsExactly(
+                        tuple("wiki", "OUTLINE", IdentityProviderUse.LINK_ONLY),
+                        tuple("code", "GITLAB", IdentityProviderUse.SIGN_IN),
+                        tuple("design", "FIGMA", IdentityProviderUse.SIGN_IN));
     }
 
     @Test

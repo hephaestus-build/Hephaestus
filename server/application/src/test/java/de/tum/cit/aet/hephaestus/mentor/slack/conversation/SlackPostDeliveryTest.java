@@ -21,7 +21,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.slack.onboarding.SlackOnboardingService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.ModelLinkHosts;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -48,7 +48,7 @@ class SlackPostDeliveryTest extends BaseUnitTest {
                         mock(ConversationTurnCompletion.class),
                         mock(ModelLinkHosts.class),
                         mapper,
-                        mock(WorkspaceSummaryQuery.class),
+                        mock(Workspaces.class),
                         EgressGuards.open(),
                         mock(SlackReplyRemoval.class),
                         beans.getBeanProvider(SlackOnboardingService.class),

@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.WorkReadAccess;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.PracticeReviewOutputController;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewResultQueryService;
-import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepQuery;
+import de.tum.cit.aet.hephaestus.reviews.trace.ReviewStepsService;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireWorkspaceAdminMembership;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
 import io.modelcontextprotocol.spec.McpSchema;
@@ -28,12 +28,12 @@ import tools.jackson.databind.json.JsonMapper;
 class GetReviewResultTool implements McpTool {
     private final ReviewResultQueryService service;
     private final WorkReadAccess work;
-    private final ReviewStepQuery steps;
+    private final ReviewStepsService steps;
     private final JsonMapper mapper;
     private final McpSchema.Tool definition;
 
     GetReviewResultTool(
-            ReviewResultQueryService service, WorkReadAccess work, ReviewStepQuery steps, JsonMapper mapper) {
+            ReviewResultQueryService service, WorkReadAccess work, ReviewStepsService steps, JsonMapper mapper) {
         this.service = service;
         this.work = work;
         this.steps = steps;
@@ -43,8 +43,9 @@ class GetReviewResultTool implements McpTool {
                 "get_review_result",
                 "Get review result",
                 "Returns one result with its practice version, problems, marks and evidence. Match problemId to"
-                        + " problems[].id. Read the citations for the quote. Pass reviewId and callId as reviewId and stepId"
-                        + " to get_review_step. An absent callId means the deciding step is unknown or hidden."
+                        + " problems[].id. Match citationCalls by problemId and zero-based citationIndex. Without a problem,"
+                        + " the index is in evidence.citations, or example is true. Pass reviewId and callId to get_review_call."
+                        + " Follow parentId to the workflow. A quote's source can differ from the final decision."
                         + " For a large answer, repeat with offset set to nextOffset and join the json strings in order."
                         + McpTools.OUTSIDE_TEXT,
                 """
@@ -52,7 +53,7 @@ class GetReviewResultTool implements McpTool {
                   "properties":{"resultId":{"type":"string","format":"uuid"},"offset":{"type":"integer","minimum":0}}}
                 """,
                 """
-                {"type":"object","description":"id, reviewId, outcome, practiceVersionId, problems, evidence, marks and optional callId. Large answers return json and optional nextOffset."}
+                {"type":"object","description":"id, reviewId, outcome, practiceVersionId, problems, evidence, marks and citationCalls with callId, optional problemId, citationIndex and example. Large answers return json and optional nextOffset."}
                 """);
     }
 
@@ -95,7 +96,10 @@ class GetReviewResultTool implements McpTool {
                         "coverage",
                         "evidenceHidden",
                         "marks"));
-        if (!result.evidenceHidden()) steps.decision(ws, result.id()).ifPresent(id -> fields.put("callId", id));
+        if (!result.evidenceHidden())
+            fields.put(
+                    "citationCalls",
+                    steps.citationCalls(ws, result.reviewId(), result.id(), result.practiceSlug(), account));
         work.requireReadable(ws, Set.of(Long.parseLong(result.item().id())), account);
         return McpTools.detail(mapper, fields, McpTools.optionalInt(arguments, "offset", 0));
     }

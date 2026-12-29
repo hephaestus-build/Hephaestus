@@ -241,25 +241,6 @@ public class EvidenceReceipts {
         }
     }
 
-    /** Whether a server may keep the attempt's debug transcript. */
-    public enum TraceCustody {
-        /** The attempt's READY receipt indexes every person its copied rows may name. */
-        INDEXED,
-        /** The receipt is READY, but a copied row depends on a receipt that cannot vouch for its own copies. */
-        UNINDEXED_DEPENDENCY,
-        /** No READY receipt exists for the attempt: it was erased or purged. */
-        NOT_HELD
-    }
-
-    public TraceCustody traceCustody(UUID jobId, long workspaceId, int attempt) {
-        var dependencies = jdbc.queryForList("""
-                SELECT COALESCE(payload->>'dependencies','') FROM person_evidence_copy
-                WHERE job_id=? AND workspace_id=? AND state='READY' AND payload->>'attempt'=?
-                """, String.class, jobId, workspaceId, Integer.toString(attempt));
-        if (dependencies.size() != 1) return TraceCustody.NOT_HELD;
-        return COMPLETE.equals(dependencies.getFirst()) ? TraceCustody.INDEXED : TraceCustody.UNINDEXED_DEPENDENCY;
-    }
-
     /**
      * The receipt of an attempt's capture, only if it is ready and indexes every person its copied rows may name: the
      * one receipt that can vouch for inputs retained from that attempt.

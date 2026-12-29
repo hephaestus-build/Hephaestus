@@ -55,20 +55,17 @@ public class ScanComparisonService {
                         .findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId(
                                 review.getWorkspaceId(), review.getId(), key.practiceId(), key.itemId())
                         .orElseThrow();
-                var result = results.findByIdAndWorkspaceId(
-                                Objects.requireNonNull(member.getResultId()), review.getWorkspaceId())
-                        .orElseThrow();
+                var result = results.ofAssignment(
+                                review.getWorkspaceId(), review.getId(), key.practiceId(), key.itemId())
+                        .getFirst();
                 var rows = new ArrayList<Result>();
                 rows.add(result);
-                var priorMember = baseline == null
+                var previous = baseline == null
                         ? null
-                        : memberships
-                                .findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId(
-                                        review.getWorkspaceId(), baseline.getId(), key.practiceId(), key.itemId())
-                                .orElse(null);
-                var previous = priorMember == null || priorMember.getResultId() == null
-                        ? null
-                        : results.findByIdAndWorkspaceId(priorMember.getResultId(), review.getWorkspaceId())
+                        : results
+                                .ofAssignment(review.getWorkspaceId(), baseline.getId(), key.practiceId(), key.itemId())
+                                .stream()
+                                .findFirst()
                                 .orElse(null);
                 if (previous != null) rows.add(previous);
                 var allowed = eligibility.permitted(review, rows);
@@ -130,7 +127,6 @@ public class ScanComparisonService {
                     detach(row);
                 }
                 detach(member);
-                if (priorMember != null) detach(priorMember);
             }
             if (pairs.size() < READ_BATCH) break;
             after = pairs.getLast();

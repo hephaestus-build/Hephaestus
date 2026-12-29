@@ -66,6 +66,6 @@ public class PracticeFileController {
             WorkspaceContext ctx,
             @PathVariable String practiceSlug,
             @RequestBody @Valid PracticeFileCheckRequestDTO request) {
-        return files.check(practiceSlug, request.files());
+        return files.check(ctx.id(), practiceSlug, request.files());
     }
 }

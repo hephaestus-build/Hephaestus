@@ -89,19 +89,6 @@ const limits = {
 	memory: options.memory ?? templateLimits.memory,
 	cpus: options.cpus ?? templateLimits.cpus,
 };
-const GIT_SECURITY = [
-	["core.hooksPath", "/nonexistent"],
-	["core.fsmonitor", "false"],
-	["core.sshCommand", ""],
-	["core.askPass", ""],
-	["core.editor", ""],
-	["core.pager", "cat"],
-	["core.gitProxy", ""],
-	["sequence.editor", ""],
-	["credential.helper", ""],
-	["diff.external", ""],
-	["protocol.ext.allow", "never"],
-];
 const RLIMITS = ["/usr/bin/prlimit", "--nofile=1024:1024", "--core=0:0", "--"];
 const REPO = "/workspace/repos/reviewed";
 
@@ -115,10 +102,12 @@ function required(value: string | undefined, name: string): string {
 // ---------------------------------------------------------------- staged workspace
 
 const spec = asRecord(parseJson(await readFile(`${stage}.spec.json`, "utf8")), "spec");
-const specCommand = asStringArray(spec.command, "spec.command");
-const specEnvironment = asRecord(spec.environment, "spec.environment");
+const input = asRecord(
+	parseJson(await readFile(path.join(stage, "review.json"), "utf8")),
+	"review",
+);
 const toolCalls = footprintReadCalls(
-	asString(specEnvironment.PI_PRACTICE_MODEL_CALLS, "PI_PRACTICE_MODEL_CALLS"),
+	Number(asRecord(input.limits, "limits").modelCallsOfAgent),
 	options["tool-calls"],
 );
 const change = asRecord(
@@ -128,14 +117,6 @@ const change = asRecord(
 const baseSha = asString(change.base_sha, "base_sha");
 const headSha = asString(change.head_sha, "head_sha");
 const repoFiles = await readableFiles();
-const firstLines = new Map<string, { line: number; text: string }>();
-for (const file of repoFiles) {
-	const content = await readFile(path.join(stage, "repos/reviewed", file), "utf8");
-	const lines = content.split("\n");
-	const index = lines.findIndex((line) => line.trim().length > 3);
-	firstLines.set(file, { line: index + 1, text: (lines[index] ?? "").trim() });
-}
-
 async function readableFiles(): Promise<string[]> {
 	const listing = await output("git", ["-C", path.join(stage, "repos/reviewed"), "ls-files", "-z"]);
 	const files: string[] = [];
@@ -153,7 +134,8 @@ async function readableFiles(): Promise<string[]> {
 	return files;
 }
 
-const practices = asStringArray(spec.practices, "spec.practices").length;
+const keys = asStringArray(spec.practices, "spec.practices");
+const practices = keys.length;
 
 const work = await workDirectory(options.work);
 const archive = path.join(work, "workspace.tar.gz");
@@ -173,6 +155,18 @@ async function workDirectory(dir: string | undefined): Promise<string> {
 
 /** Writes the staged workspace as the archive that the gateway serves; returns its size. */
 async function packWorkspace(): Promise<number> {
+	// Keep the shipped review workflow and give each practice exactly one agent to measure.
+	const workflow = `import { agent, result } from "@hephaestus/workflow";
+ export const meta = {name:"Footprint", phases:[]};
+ export default async ({practices}) => [await agent(practices[0].text, {schema:result})];`;
+	input.workflows = {
+		default: {
+			digest: createHash("sha256").update(workflow).digest("hex"),
+			files: { "workflow.ts": workflow },
+		},
+	};
+	input.deadline = Date.now() + Math.min(budgetSeconds, workSeconds) * 1000;
+	await writeFile(path.join(work, "review.json"), JSON.stringify(input));
 	const listing = await output("ls", ["-A", stage]);
 	const entries = listing.split("\n").filter(Boolean);
 	// The image's GNU tar writes the archive as the gateway does: plain relative names, no host metadata.
@@ -181,6 +175,8 @@ async function packWorkspace(): Promise<number> {
 		"--rm",
 		"-v",
 		`${stage}:/src:ro`,
+		"-v",
+		`${work}/review.json:/src/review.json:ro`,
 		"-w",
 		"/src",
 		"--entrypoint",
@@ -217,12 +213,8 @@ interface ModelStats {
 	promptBytesMax: number;
 }
 const modelStats: ModelStats = { calls: 0, toolCalls: 0, submits: 0, promptBytesMax: 0 };
-const sessions = new Set<string>();
-/** The result uploads per session, which the verdict reads. */
-const uploads = new Map<string, number>();
-function recordUpload(session = "") {
-	uploads.set(session, (uploads.get(session) ?? 0) + 1);
-}
+const sessions = new Map<string, Set<string>>();
+const finished = new Set<string>();
 
 async function body(request: IncomingMessage): Promise<Buffer> {
 	const chunks: Buffer[] = [];
@@ -242,8 +234,8 @@ function nextStep(
 		(m) => isRecord(m) && m.role === "assistant" && Array.isArray(m.tool_calls),
 	).length;
 	const has = (name: string) => tools.includes(name);
-	// A model follows the runner's steering. A user message after its first call is a steer, such as the nudge to
-	// record the result before the practice's input-token budget ends, so it submits instead of exploring further.
+	// A model follows the runner's steering. A user message after its first call is a steer, such as the request
+	// to call the answer tool, so it submits instead of exploring further.
 	const firstCall = messages.findIndex((m) => isRecord(m) && m.role === "assistant");
 	const steered =
 		firstCall !== -1 && messages.slice(firstCall).some((m) => isRecord(m) && m.role === "user");
@@ -260,32 +252,24 @@ function nextStep(
 			`git -C ${REPO} log --oneline --all | wc -l && rg --files ${REPO} | wc -l`,
 			`git -C ${REPO} blame -w ${headSha} -- ${pick} | head -300`,
 		];
-		// A model reads the change first; the runner refuses a result from a session that did not.
+		// Read the change before the source files.
 		if (done === 0 && has("read")) {
-			return { name: "read", args: { path: "work/change/diff.patch" } };
+			return { name: "read", args: { path: "context/change.json" } };
 		}
 		if (has("read") && (done % 2 === 1 || !has("bash"))) {
 			return { name: "read", args: { path: `${REPO}/${pick}` } };
 		}
 		return { name: "bash", args: { command: commands[done % commands.length] } };
 	}
-	if (has("submit_result") && done < toolCalls + 3) {
-		// Cites the first line of the file this session read first, so the runner admits the result.
-		const first = repoFiles[(seed + 7) % Math.max(1, repoFiles.length)] ?? "README.md";
-		const cited = firstLines.get(first) ?? { line: 1, text: "" };
+	if (has("answer") && done < toolCalls + 3) {
 		return {
-			name: "submit_result",
+			name: "answer",
 			args: {
-				outcome: "COULD_NOT_DETERMINE",
-				summary: "The stand-in model cannot decide this practice.",
-				explanation: "The benchmark stand-in model does not judge the practice.",
-				citations: [{ path: first, startLine: cited.line, quote: cited.text }],
-				evidence: {
-					openQuestions: [
-						{
-							openQuestion: "Does the change meet the practice?",
-							wouldSettleIt: "A real model's reading of the change.",
-						},
+				answer: {
+					outcome: "COULD_NOT_DETERMINE",
+					reason: "The benchmark does not judge the practice.",
+					open: [
+						{ question: "Does the change meet the practice?", settledBy: "A practice assessment." },
 					],
 				},
 			},
@@ -329,7 +313,7 @@ async function completions(request: IncomingMessage, response: ServerResponse) {
 		.digest()
 		.readUInt32BE(0);
 	const step = nextStep(messages, tools, seed);
-	if (step?.name === "submit_result") {
+	if (step?.name === "answer") {
 		modelStats.submits += 1;
 	} else if (step !== null) {
 		modelStats.toolCalls += 1;
@@ -393,12 +377,7 @@ async function completions(request: IncomingMessage, response: ServerResponse) {
 	response.end("data: [DONE]\n\n");
 }
 
-async function serveRuntime(
-	request: IncomingMessage,
-	response: ServerResponse,
-	session: string | undefined,
-	route: string,
-) {
+async function serveRuntime(request: IncomingMessage, response: ServerResponse, route: string) {
 	if (request.method === "GET" && route === "") {
 		response.writeHead(200, { "content-type": "application/json" });
 		response.end(JSON.stringify({ protocolVersion: 4, workspaceByteBudget: 512 * 1024 * 1024 }));
@@ -409,66 +388,60 @@ async function serveRuntime(
 			"content-length": String(size),
 		});
 		createReadStream(archive).pipe(response);
-	} else if (request.method === "POST" && route === "/result") {
-		const uploaded = await body(request);
-		recordUpload(session);
-		response.writeHead(204, {
-			etag: `"${createHash("sha256").update(uploaded).digest("hex")}"`,
-		});
-		response.end();
 	} else {
 		response.writeHead(404).end();
 	}
 }
 
-/** The stand-in's answer on a result admission route of the gateway. */
-function admissionAnswer(route: string, bytes: Buffer): unknown {
-	const digest = createHash("sha256").update(bytes).digest("hex");
-	if (route === "admit-results") {
-		// Admission is the server's; the stand-in admits nothing and withholds nothing.
-		return { contractVersion: 4, admissionDigest: digest, admitted: [], withheld: [] };
+async function endCall(request: IncomingMessage, response: ServerResponse) {
+	const bytes = await body(request);
+	const end = bytes.length === 0 ? undefined : parseJson(bytes.toString("utf8"));
+	if (isRecord(end) && "answer" in end) {
+		const stored = { value: end.answer, facts: end.facts, did: end.did, tokens: end.tokens ?? 0 };
+		response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(stored));
+	} else {
+		response.writeHead(204).end();
 	}
-	const request = asRecord(parseJson(bytes.toString("utf8")), `${route} request`);
-	if (route === "check-result") {
-		// The stand-in finds nothing to correct, so each result is kept as the session submitted it.
-		const result: unknown = Array.isArray(request.results) ? request.results[0] : undefined;
-		const practiceSlug = asString(asRecord(result, "checked result").practiceSlug, "practice slug");
-		return { practiceSlug, refusals: [] };
-	}
-	if (route === "start-practice") {
-		// The staged sources are the whole review, so every practice stays current.
-		return { practiceSlug: asString(request.practiceSlug, "practice slug"), current: true };
-	}
-	const { results, nonResults } = request;
-	if (
-		!Array.isArray(results) ||
-		!Array.isArray(nonResults) ||
-		results.length + nonResults.length !== 1
-	) {
-		throw new Error("Stage one completed practice");
-	}
-	const practiceSlug = asString(
-		asRecord(results[0] ?? nonResults[0], "staged practice").practiceSlug,
-		"practice slug",
-	);
-	return { practiceSlug, digest };
 }
 
 async function serve(request: IncomingMessage, response: ServerResponse) {
 	const url = new URL(request.url ?? "/", "http://gateway");
-	const runtime = /^\/internal\/llm\/runtime\/(?<session>[^/]+)(?<route>\/.*)?$/u.exec(
-		url.pathname,
-	)?.groups;
-	const admission = /\/(?<route>start-practice|check-result|stage-result|admit-results)$/u.exec(
-		url.pathname,
-	)?.groups?.route;
+	const id = request.headers["x-agent-run"];
+	const saved = typeof id === "string" ? sessions.get(id) : undefined;
+	if (
+		saved === undefined ||
+		(!url.pathname.startsWith(`/internal/agent/runs/${String(id)}/`) &&
+			url.pathname !== "/internal/llm/chat/completions")
+	) {
+		response.writeHead(404).end();
+		return;
+	}
+	const route = url.pathname.slice(`/internal/agent/runs/${String(id)}/`.length);
+	const json = (value: unknown) =>
+		response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(value));
 	try {
-		if (runtime !== undefined && sessions.has(runtime.session ?? "")) {
-			await serveRuntime(request, response, runtime.session, runtime.route ?? "");
-		} else if (request.method === "POST" && admission !== undefined) {
-			const answer = admissionAnswer(admission, await body(request));
-			response.writeHead(200, { "content-type": "application/json" });
-			response.end(JSON.stringify(answer));
+		if (route === "runtime" || route === "runtime/workspace") {
+			await serveRuntime(request, response, route.slice("runtime".length));
+		} else if (route === "review/calls") {
+			await body(request);
+			json({ id: randomUUID() });
+		} else if (route.startsWith("review/calls/")) {
+			await endCall(request, response);
+		} else if (route.startsWith("review/results/")) {
+			const bytes = await body(request);
+			const result = asRecord(parseJson(bytes.toString("utf8")), "practice result");
+			const key = decodeURIComponent(route.slice("review/results/".length));
+			if (!keys.includes(key) || !Array.isArray(result.results) || result.results.length !== 1) {
+				response.writeHead(422).end();
+				return;
+			}
+			saved.add(key);
+			response.writeHead(204).end();
+		} else if (route === "review/end") {
+			if (saved.size === practices) {
+				finished.add(String(id));
+			}
+			response.writeHead(204).end();
 		} else if (request.method === "POST" && url.pathname.endsWith("/chat/completions")) {
 			await completions(request, response);
 		} else {
@@ -628,7 +601,7 @@ interface ReviewRun {
 	runtimeMs: number;
 	startMs: number;
 	diskBytes: Record<string, number>;
-	uploads: number;
+	finished: boolean;
 	log: string;
 }
 
@@ -636,40 +609,20 @@ interface ReviewRun {
 const containers = new Set<string>();
 const volumesCreated = new Set<string>();
 
-/** The sandbox's Git settings, which reach every side of the Pod. */
-function gitEnvironment(): Record<string, string> {
-	const env: Record<string, string> = {};
-	for (const [index, [key, value]] of GIT_SECURITY.entries()) {
-		env[`GIT_CONFIG_KEY_${index}`] = key ?? "";
-		env[`GIT_CONFIG_VALUE_${index}`] = value ?? "";
-	}
-	env.GIT_CONFIG_COUNT = String(GIT_SECURITY.length);
-	env.GIT_TERMINAL_PROMPT = "0";
-	env.GIT_ATTR_NOSYSTEM = "1";
-	return env;
+// The benchmark supplies the one lease directly. The image's review kind downloads the archive and runs the host.
+const measure = `
+import { runWorkflowReview } from "/opt/pi-sdk/review-kind.js";
+const [url,runId,seconds] = process.argv.slice(1);
+const result = await runWorkflowReview({
+ assignment: {runId,epoch:1,kind:"REVIEW",deadline:null,leasedUntil:Date.now()+Number(seconds)*1000},
+ gateway:{url,headers:{authorization:"Bearer footprint-token","x-agent-run":runId,"x-agent-epoch":"1"}},
+ signal:AbortSignal.timeout(Number(seconds)*1000)
+});
+if(result.leaseLost || result.outcome!=="completed"){
+ console.error(result.cause ?? "Review did not complete");
+ process.exitCode = 1;
 }
-
-function environment(sessionId: string): string[] {
-	const env: Record<string, string> = {};
-	for (const [key, value] of Object.entries(specEnvironment)) {
-		env[key] = String(value);
-	}
-	Object.assign(env, gitEnvironment());
-	const gateway = gatewayUrl();
-	env.LLM_PROXY_URL = `${gateway}/internal/llm`;
-	env.LLM_PROXY_TOKEN = "footprint-token";
-	env.LLM_PROXY_CLAIM = JSON.stringify({ "x-agent-run": sessionId, "x-agent-epoch": "1" });
-	env.SANDBOX_RUNTIME_URL = `${gateway}/internal/llm/runtime/${sessionId}`;
-	const deadline = Date.now() + workSeconds * 1000;
-	env.SANDBOX_WORK_DEADLINE_MS = String(deadline);
-	env.SANDBOX_UPLOAD_DEADLINE_MS = String(deadline + 120_000);
-	// The live staging's budget is a test's; a review's is the binding's.
-	env.AGENT_BUDGET_MS = String(budgetSeconds * 1000);
-	if (options["node-options"] !== "") {
-		env.NODE_OPTIONS = options["node-options"];
-	}
-	return Object.entries(env).flatMap(([key, value]) => ["--env", `${key}=${value}`]);
-}
+`;
 
 function podFlags(name: string, volumes: string[]): string[] {
 	const flags = [
@@ -726,7 +679,7 @@ async function container(
 
 async function review(index: number): Promise<ReviewRun> {
 	const sessionId = randomUUID();
-	sessions.add(sessionId);
+	sessions.set(sessionId, new Set());
 	const volumes = DISK_VOLUMES.map((_, v) => `${runId}-${index}-v${v}`);
 	for (const volume of volumes) {
 		await run("docker", ["volume", "create", volume], { stdout: "ignore" });
@@ -748,41 +701,21 @@ async function review(index: number): Promise<ReviewRun> {
 	const startMs = Date.now();
 	const runtime = await container(`review-${index}/runtime`, `${runId}-${index}-runtime`, [
 		...podFlags(`${runId}-${index}-runtime`, volumes),
-		...environment(sessionId),
+		...(options["node-options"] === "" ? [] : ["--env", `NODE_OPTIONS=${options["node-options"]}`]),
 		"--entrypoint",
 		RLIMITS[0] ?? "",
 		image,
 		...RLIMITS.slice(1),
-		"sh",
-		"-c",
-		// Each program takes the sandbox token on its standard input, as the review kind passes it (review-measure.ts).
-		`ln -s /opt/pi-sdk/node_modules /workspace/node_modules && node /opt/pi-sdk/gateway-init.js <<TOKEN && exec "$@" <<TOKEN
-$LLM_PROXY_TOKEN
-TOKEN
-$LLM_PROXY_TOKEN
-TOKEN`,
-		"--",
 		"node",
 		"--disable-sigusr1",
-		"/opt/pi-sdk/gateway-run.js",
-		...specCommand,
+		"--no-global-search-paths",
+		"--input-type=module",
+		"--eval",
+		measure,
+		gatewayUrl(),
+		sessionId,
+		String(workSeconds),
 	]);
-	// What the review left in `out/`: its result, its coverage and its reports.
-	await run("docker", [
-		"run",
-		"--rm",
-		"--user",
-		"0",
-		"-v",
-		`${volumes[DISK_VOLUMES.indexOf("/workspace")] ?? ""}:/workspace:ro`,
-		"-v",
-		`${path.resolve(work)}:/copy`,
-		"--entrypoint",
-		"sh",
-		image,
-		"-c",
-		`mkdir -p /copy/out-${String(index)} && cp -R /workspace/out/. /copy/out-${String(index)}/ && chmod -R a+rX /copy/out-${String(index)}`,
-	]).catch(() => undefined);
 	const disk: Record<string, number> = {};
 	const du = await output("docker", [
 		"run",
@@ -811,7 +744,7 @@ TOKEN`,
 		runtimeMs: runtime.ms,
 		startMs,
 		diskBytes: disk,
-		uploads: uploads.get(sessionId) ?? 0,
+		finished: finished.has(sessionId),
 		log: `${runId}-${index}-runtime.log`,
 	};
 }

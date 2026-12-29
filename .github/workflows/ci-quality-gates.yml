@@ -203,7 +203,10 @@ jobs:
       - name: Resolve the pull request's base
         id: pr_base
         if: github.event_name == 'pull_request'
-        run: echo "sha=$(git rev-parse --verify HEAD^1)" >> "$GITHUB_OUTPUT"
+        # The ref of the merge commit is refs/pull/<number>/merge.
+        run: |
+          echo "sha=$(git rev-parse --verify HEAD^1)" >> "$GITHUB_OUTPUT"
+          echo "url=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/pull/${GITHUB_REF_NAME%%/*}" >> "$GITHUB_OUTPUT"
 
       # A pull request that only adds or edits pending changesets skips the tooling tests. No test may
       # read one, so a read fails here, also in a child process. A test that handles the error stays green.
@@ -217,9 +220,11 @@ jobs:
           LEG: ${{ env.QUALITY_LEG }}
           PR_BASE_SHA: ${{ steps.pr_base.outputs.sha }}
           # A merge group's bundle budget starts where the group leaves main, so a group behind another
-          # judges the pull requests ahead of it too, each against the entry before it. A pull request uses
-          # its merge base.
-          BUNDLE_BASE: ${{ inputs.merge_group_base }}
+          # judges the pull requests ahead of it too, each against the entry before it. A pull request starts at
+          # its own base, so a layer of a stack does not count the growth of the layer below.
+          BUNDLE_BASE: ${{ inputs.merge_group_base || steps.pr_base.outputs.sha }}
+          BUNDLE_ACCEPTED_BY: ${{ steps.pr_base.outputs.url }}
+          BUNDLE_PROPOSAL: ${{ runner.temp }}/bundle-record
           ALERT_RULES_CHANGED: ${{ inputs.alert_rules_changed }}
           HEPHAESTUS_NODE_TEST_SHARD: ${{ env.NODE_TEST_SHARD }}
         # 15 minutes, under the job's 20: a hung task is named in the log and the summary before the
@@ -241,6 +246,16 @@ jobs:
       - name: Task report
         if: ${{ !cancelled() }}
         run: vp run --last-details | node scripts/report-task-run.ts
+
+      - name: Keep the proposed bundle record
+        if: env.QUALITY_LEG == 'webapp' && failure() && github.event_name == 'pull_request'
+        uses: ./.github/actions/upload-artifact-retry
+        with:
+          required: "false"
+          name: bundle-record
+          path: ${{ runner.temp }}/bundle-record
+          retention-days: "7"
+          if-no-files-found: ignore
 
       # A shard with failing tests still writes its blob, so the report names the failures.
       - name: Upload the web app's test shard

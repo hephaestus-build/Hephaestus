@@ -385,12 +385,12 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(receipts.writers(job.getId(), job.getWorkspaceId(), 0)).containsExactly(writer("42"));
     }
 
-    /** A seal takes over practices that earlier attempts staged, so its receipt names the writers of those captures too. */
+    /** An earlier attempt that saved results adds its writers to the receipt of the last capture. Another one adds nobody. */
     @Test
-    void shouldAdoptTheWritersOfTheCapturesThatASealTakesOver() {
+    void shouldAdoptTheWritersOfTheCapturesWhoseResultsAReviewHolds() {
         var job = job("adopted-writers");
         int sealing = job.getAttempt() + 2;
-        UUID unmarked = receipt(
+        var saved = receipt(
                 job, "READY", Map.of("attempt", job.getAttempt(), "identities", List.of(writer("41"), writer("42"))));
         receipt(
                 job,
@@ -402,7 +402,7 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
                         List.of(writer("49")),
                         "writers",
                         List.of(writer("49"))));
-        UUID sealed = receipt(
+        receipt(
                 job,
                 "READY",
                 Map.of(
@@ -416,7 +416,7 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
 
         // The attempt that seals never finished its own capture, so later calls read the receipt before it.
         receipt(job, "CAPTURING", Map.of("attempt", sealing + 1, "identities", List.of()));
-        evidence.captures().adoptWriters(job.getId(), job.getWorkspaceId(), sealing + 1, List.of(sealed, unmarked));
+        evidence.captures().adoptWriters(job.getId(), job.getWorkspaceId(), sealing + 1, List.of(saved));
 
         assertThat(evidence.receipts().writers(job.getId(), job.getWorkspaceId(), sealing + 1))
                 .containsExactlyInAnyOrder(writer("41"), writer("42"), writer("43"));
@@ -673,8 +673,8 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(identities(unvouched))
                 .as("what it does name still indexes erasure")
                 .contains("https://legacy.example#8");
-        assertThat(evidence.receipts().traceCustody(unvouched.getId(), workspace.getId(), 0))
-                .isEqualTo(EvidenceReceipts.TraceCustody.UNINDEXED_DEPENDENCY);
+        assertThat(evidence.receipts().completeReceipt(unvouched.getId(), workspace.getId(), 0))
+                .isEmpty();
     }
 
     /** A second attempt can read the first one's inputs, so the maker stays one, also if they only commented since. */
@@ -937,8 +937,8 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
             assertThat(payload(running).path("dependencies").asString())
                     .as("refused words never entered the attempt's copy")
                     .isEqualTo("COMPLETE");
-            assertThat(evidence.receipts().traceCustody(running.getId(), workspace.getId(), 0))
-                    .isEqualTo(EvidenceReceipts.TraceCustody.INDEXED);
+            assertThat(evidence.receipts().completeReceipt(running.getId(), workspace.getId(), 0))
+                    .isPresent();
 
             jdbc.update("UPDATE person_evidence_copy SET state='ERASED' WHERE job_id=?", running.getId());
             String before = payload(running).toString();
@@ -955,8 +955,8 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
                             "SELECT state FROM person_evidence_copy WHERE job_id=?", String.class, running.getId()))
                     .isEqualTo("ERASED");
             assertThat(payload(running).toString()).isEqualTo(before);
-            assertThat(evidence.receipts().traceCustody(running.getId(), workspace.getId(), 0))
-                    .isEqualTo(EvidenceReceipts.TraceCustody.NOT_HELD);
+            assertThat(evidence.receipts().completeReceipt(running.getId(), workspace.getId(), 0))
+                    .isEmpty();
         }
     }
 
@@ -1563,34 +1563,9 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
         var otherFolder = root.resolve("jobs")
                 .resolve(Long.toString(unrelated.getWorkspaceId()))
                 .resolve(unrelated.getId().toString());
-        var files = new JobEvidenceFiles(
-                new FabricLayout(root.toString()),
-                jobs,
-                Clock.systemUTC(),
-                evidence.catalog(),
-                evidence.receipts(),
-                evidence.captures(),
-                mock(AttemptInputs.class));
-        files.bind(first.getId(), 0, "synthetic-indexed-image")
-                .accept(Map.of(
-                        "traces/manifest.json",
-                        "{\"sessions\":[],\"sessionScanTruncated\":false}".getBytes(StandardCharsets.UTF_8),
-                        "traces/0001.jsonl",
-                        "{\"type\":\"session\",\"cwd\":\"SYNTHETIC-TRACE-CANARY\"}\n"
-                                .getBytes(StandardCharsets.UTF_8)));
-        Path trace;
-        try (var retained = Files.list(firstFolder)) {
-            var traces = retained.filter(
-                            folder -> folder.getFileName().toString().endsWith(".trace"))
-                    .toList();
-            assertThat(traces).hasSize(1);
-            trace = traces.getFirst();
-        }
-        assertThat(trace.resolve("0001.jsonl")).exists();
-        assertThat(mapper.readTree(Files.readString(trace.resolve("record.json")))
-                        .path("retention")
-                        .asString())
-                .isEqualTo("NATIVE_TRANSCRIPT");
+        var trace = Files.createDirectories(firstFolder.resolve("0-" + "0".repeat(64) + ".trace"));
+        Files.writeString(trace.resolve("record.json"), "{\"retention\":\"NATIVE_TRANSCRIPT\"}");
+        Files.writeString(trace.resolve("0001.jsonl"), "SYNTHETIC-TRACE-CANARY");
         Files.createDirectories(firstFolder.resolve(".failed.preparing-orphan"));
         Files.writeString(firstFolder.resolve(".failed.preparing-orphan/copied.txt"), "ORPHAN-PROFILE-CANARY");
         var person = new PersonScope(

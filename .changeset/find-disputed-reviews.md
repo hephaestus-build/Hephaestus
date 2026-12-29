@@ -2,4 +2,4 @@
 "hephaestus": minor
 ---
 
-Workspace admins can use `list_reviews` in an MCP client to find disputed results and attempts that ended without a result. They can count matches by day and follow a disagreement through `get_review_feedback` and `get_review_result` to the quote and the step that made the decision, if the review recorded it.
+Workspace admins can use `list_reviews` in an MCP client to find disputed results and attempts that ended without a result. They can count matches by day and follow a disagreement through `get_review_feedback` and `get_review_result` to the quote and the call it cites, if the review kept it.

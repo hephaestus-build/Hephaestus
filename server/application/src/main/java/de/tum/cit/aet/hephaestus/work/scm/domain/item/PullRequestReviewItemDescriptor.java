@@ -32,15 +32,8 @@ public class PullRequestReviewItemDescriptor implements ItemDescriptor {
 
     @Override
     public List<ItemEventDefinition> events() {
-        return List.of(ScmEventSources.declare(
-                ScmItemEvents.PULL_REQUEST_REVIEW_SUBMITTED,
-                "Review submitted",
-                Set.of(
-                        ScmEventSources.GITHUB_PULL_REQUEST_REVIEW,
-                        ScmEventSources.GITLAB_MERGE_REQUEST,
-                        ScmEventSources.GITLAB_NOTE),
-                true,
-                true));
+        return List.of(
+                ScmItemEvents.declare(ScmItemEvents.PULL_REQUEST_REVIEW_SUBMITTED, "Review submitted", true, true));
     }
 
     @Override

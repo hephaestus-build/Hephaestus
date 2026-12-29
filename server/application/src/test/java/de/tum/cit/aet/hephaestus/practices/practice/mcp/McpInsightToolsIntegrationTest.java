@@ -7,16 +7,18 @@ import de.tum.cit.aet.hephaestus.accounts.auth.mcp.McpAuthorizationFlow;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepFixtures;
-import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepStatus;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
@@ -29,22 +31,25 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationContext;
+import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import tools.jackson.databind.JsonNode;
 
+@Import(ReviewAdmissionData.class)
 @TestPropertySource(properties = "hephaestus.auth.dev-login-enabled=true")
 class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
 
     private static final String QUEUE = "get_review_queue";
     private static final String TIMING = "get_review_timing";
     private static final String HEALTH = "get_review_health";
-    private static final String STEPS = "list_review_steps";
+    private static final String CALLS = "list_review_calls";
     private static final String LIST = "list_reviews";
     private static final String RESULT = "get_review_result";
     private static final String FEEDBACK = "get_review_feedback";
-    private static final String STEP = "get_review_step";
+    private static final String CALL = "get_review_call";
 
     @Autowired
     private WebTestClient webTestClient;
@@ -247,22 +252,45 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
-    void shouldFollowADisagreementToTheProblemQuoteAndDecisionAndLoseAccessWithTheRepository() {
+    void shouldFollowADisagreementToTheProblemQuoteAndCallAndLoseAccessWithTheRepository() {
         var work = readableWork();
         var finding = data.operationalResult(work, ResultOutcome.NOT_MET, now);
         long ws = finding.getWorkspaceId();
         var job = data.job(finding);
         ReviewStepFixtures.copied(ws, job, "[]", "[]");
-        var decision =
-                ReviewStepFixtures.store(ws, job, "judge", ReviewStepStatus.SUCCEEDED, "{\"output\":\"NOT_MET\"}");
-        ReviewStepFixtures.store(ws, job, "later", ReviewStepStatus.SUCCEEDED, "{\"output\":\"unrelated\"}");
+        var origin = ReviewStepFixtures.store(ws, job, "judge", ReviewStepView.State.SUCCEEDED, """
+            {"asked":{"workflow":"review","practices":["%s"],"people":[]},
+             "answer":[{"practice":"%s","outcome":"NOT_MET","problems":[{"evidence":[{"path":"src/Main.java","line":1,"quote":"changed();"}]}]}]}
+            """.formatted(
+                        work.practice().getSlug(), work.practice().getSlug()));
+        var otherCopy = ReviewStepFixtures.store(ws, job, "later", ReviewStepView.State.SUCCEEDED, """
+            {"asked":{"workflow":"review","practices":["%s"],"people":[]},"answer":"unrelated"}
+            """.formatted(
+                        work.practice().getSlug()));
         jdbc.sql("""
-            UPDATE review_item SET job_id=:job, detail=detail || '{"stepPath":"judge"}'::jsonb
-            WHERE workspace_id=:ws AND review_id=:review AND result_id=:result
+            UPDATE review_item SET job_id=:job
+            WHERE workspace_id=:ws AND review_id=:review AND practice_id=:practice AND item_id=:item
             """)
                 .param("job", job)
                 .param("ws", ws)
                 .param("review", finding.getReviewId())
+                .param("practice", finding.getPracticeId())
+                .param("item", finding.getItemId())
+                .update();
+        jdbc.sql("""
+            UPDATE result SET evidence_copy_id=(SELECT evidence_copy_id FROM review_step WHERE workspace_id=:ws AND id=:origin)
+            WHERE workspace_id=:ws AND id=:result
+            """)
+                .param("ws", ws)
+                .param("origin", origin)
+                .param("result", finding.getId())
+                .update();
+        jdbc.sql("""
+            UPDATE problem SET citations=jsonb_set(citations,'{0,call}',to_jsonb(CAST(:origin AS text)))
+            WHERE workspace_id=:ws AND result_id=:result
+            """)
+                .param("ws", ws)
+                .param("origin", origin)
                 .param("result", finding.getId())
                 .update();
         var shared = feedback(finding, "ON_WORK", true, "This branch already handles the change.");
@@ -286,16 +314,30 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
         var problem = detail.path("problems").path(0);
         assertThat(problem.path("id")).isEqualTo(link.path("problemId"));
         assertThat(problem.path("citations").path(0).path("quote").asString()).isEqualTo("changed();");
-        assertThat(detail.path("callId").asString()).isEqualTo(decision.toString());
-        String step = "{\"reviewId\":\"%s\",\"stepId\":\"%s\"}"
+        var citation = detail.path("citationCalls").path(0);
+        assertThat(citation.path("problemId")).isEqualTo(problem.path("id"));
+        assertThat(citation.path("citationIndex").asInt()).isZero();
+        assertThat(citation.path("callId").asString()).isEqualTo(origin.toString());
+        String step = "{\"reviewId\":\"%s\",\"callId\":\"%s\"}"
                 .formatted(
                         detail.path("reviewId").asString(),
-                        detail.path("callId").asString());
-        var call = result(STEP, step);
-        assertThat(call.path("output").asString()).isEqualTo("NOT_MET");
+                        citation.path("callId").asString());
+        var call = result(CALL, step);
+        assertThat(call.path("practiceSlugs").path(0).asString())
+                .isEqualTo(work.practice().getSlug());
+        assertThat(call.path("answer").path(0).path("outcome").asString()).isEqualTo("NOT_MET");
         assertThat(List.of(matches, counts, feedback, detail, call).toString())
                 .doesNotContain("PRIVATE_CONVERSATION", hidden.toString());
         assertRefused(FEEDBACK, "{\"feedbackId\":\"%s\"}".formatted(hidden));
+        jdbc.sql("""
+            UPDATE problem SET citations=jsonb_set(citations,'{0,call}',to_jsonb(CAST(:origin AS text)))
+            WHERE workspace_id=:ws AND result_id=:result
+            """)
+                .param("ws", ws)
+                .param("origin", otherCopy)
+                .param("result", finding.getId())
+                .update();
+        assertThat(result(RESULT, details).path("citationCalls").isEmpty()).isTrue();
 
         jdbc.sql(
                         "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=NULL,public_observation_at=NULL WHERE workspace_id=:ws")
@@ -303,7 +345,7 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
                 .update();
         assertRefused(FEEDBACK, piece);
         assertRefused(RESULT, details);
-        assertRefused(STEP, step);
+        assertRefused(CALL, step);
         assertThat(result(LIST, "{" + filter + "}").path("reviews").isEmpty()).isTrue();
         assertThat(result(LIST, "{" + filter + ",\"daily\":true}").path("days").isEmpty())
                 .isTrue();
@@ -381,8 +423,35 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
                         .isEmpty())
                 .isTrue();
         assertThat(result(RESULT, "{\"resultId\":\"%s\"}".formatted(finding.getId()))
-                        .has("callId"))
-                .isFalse();
+                        .path("citationCalls")
+                        .isEmpty())
+                .isTrue();
+    }
+
+    @Test
+    void shouldCountOneAttemptWhenTheWorkflowReturnsAResultForEachPerson() {
+        var finding = data.operationalResult(readableWork(), ResultOutcome.MET, now);
+        var second = UUID.randomUUID();
+        jdbc.sql("""
+            INSERT INTO result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,item_path,
+                   item_version,person_account_id,outcome,evidence,facts,recorded_at)
+            SELECT :id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,item_path,
+                   item_version,:other,outcome,evidence,facts,recorded_at
+              FROM result WHERE workspace_id=:ws AND id=:first
+            """)
+                .param("id", second)
+                .param("other", McpAuthorizationFlow.accountId(signedInCookie))
+                .param("ws", finding.getWorkspaceId())
+                .param("first", finding.getId())
+                .update();
+        var rows = result(LIST, "{\"signal\":\"MET\"}").path("reviews");
+        assertThat(rows.values())
+                .extracting(row -> row.path("resultId").asString())
+                .containsExactlyInAnyOrder(finding.getId().toString(), second.toString());
+        var day =
+                result(LIST, "{\"signal\":\"MET\",\"daily\":true}").path("days").path(0);
+        assertThat(day.path("attempts").asLong()).isOne();
+        assertThat(day.path("results").asLong()).isEqualTo(2);
     }
 
     @Test
@@ -390,12 +459,13 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
         var finding = data.operationalResult(readableWork(), ResultOutcome.NOT_MET, now);
         // Old assignments could keep the results but have no single result link.
         assertThat(jdbc.sql("""
-            UPDATE review_item SET state='WITHHELD', reason='LEGACY_AMBIGUOUS_RESULTS', result_id=NULL
-            WHERE workspace_id=:ws AND review_id=:review AND result_id=:result
+            UPDATE review_item SET state='WITHHELD', reason='LEGACY_AMBIGUOUS_RESULTS'
+            WHERE workspace_id=:ws AND review_id=:review AND practice_id=:practice AND item_id=:item
             """)
                         .param("ws", finding.getWorkspaceId())
                         .param("review", finding.getReviewId())
-                        .param("result", finding.getId())
+                        .param("practice", finding.getPracticeId())
+                        .param("item", finding.getItemId())
                         .update())
                 .isOne();
         assertThat(result(LIST, "{\"signal\":\"ATTEMPT\"}").path("reviews").size())
@@ -405,55 +475,70 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
+    void shouldOpenACallWrittenByTheWorkflowJournal(
+            @Autowired ReviewAdmissionData admissions, @Autowired ApplicationContext context) {
+        var work = readableWork();
+        var pending =
+                admissions.onCloudModel(admissions.about(work, work.account().getId(), ReviewAudience.OPERATIONAL));
+        var slug = work.practice().getSlug();
+        var id = ReviewStepFixtures.workflow(context, pending.jobId(), slug);
+        var call = result(
+                CALL,
+                "{\"reviewId\":\"%s\",\"callId\":\"%s\"}"
+                        .formatted(pending.review().getId(), id));
+        assertThat(call.path("id").asString()).isEqualTo(id.toString());
+        assertThat(call.path("practiceSlugs").path(0).asString()).isEqualTo(slug);
+        assertThat(call.path("asked").path("practices").path(0).asString()).isEqualTo(slug);
+        assertThat(call.path("answer").path(0).path("practice").asString()).isEqualTo(slug);
+    }
+
+    @Test
     void shouldGiveTheStepsOfAReviewAndWhatOneStepGaveBack() {
         String words = "SENTINEL_WORDS_OF_THE_WORK";
         var review = data.operationalResult(readableWork(), ResultOutcome.MET, now);
         long workspace = Objects.requireNonNull(local.workspace().getId());
         var job = data.job(review);
         ReviewStepFixtures.copied(workspace, job, "[]", "[]");
-        // A round has its number, counted over all steps, in both answers.
-        ReviewStepFixtures.store(workspace, job, "read[" + "a".repeat(32) + "]", ReviewStepStatus.SUCCEEDED, null);
+        ReviewStepFixtures.store(workspace, job, "read", ReviewStepView.State.SUCCEEDED, null);
         var step = ReviewStepFixtures.store(
                 workspace,
                 job,
-                "read[" + "b".repeat(32) + "]",
-                ReviewStepStatus.SUCCEEDED,
-                "{\"key\":\"%s\",\"output\":\"%s\",\"error\":\"%s\"}".formatted(words, words, words));
+                "judge",
+                ReviewStepView.State.SUCCEEDED,
+                "{\"label\":\"Judge\",\"answer\":\"%s\"}".formatted(words));
 
-        JsonNode list = result(STEPS, "{\"reviewId\":\"%s\"}".formatted(review.getReviewId()));
-        JsonNode one = result(STEP, "{\"reviewId\":\"%s\",\"stepId\":\"%s\"}".formatted(review.getReviewId(), step));
+        JsonNode list = result(CALLS, "{\"reviewId\":\"%s\"}".formatted(review.getReviewId()));
+        JsonNode one = result(CALL, "{\"reviewId\":\"%s\",\"callId\":\"%s\"}".formatted(review.getReviewId(), step));
 
         assertThat(list.path("contentState").asString()).isEqualTo("SHOWN");
-        assertThat(list.path("steps").valueStream().map(row -> row.path("path").asString()))
-                .containsExactly("read[1]", "read[2]");
-        assertThat(list.path("steps").path(1)).isEqualTo(one.path("step"));
-        assertThat(one.path("step").path("id").asString()).isEqualTo(step.toString());
-        assertThat(one.path("loopKey").asString()).isEqualTo(words);
-        assertThat(one.path("output").asString()).isEqualTo(words);
+        assertThat(list.path("calls").path(1).path("id").asString()).isEqualTo(step.toString());
         assertThat(list.toString()).doesNotContain(words);
+        assertThat(one.path("id").asString()).isEqualTo(step.toString());
+        assertThat(one.path("contentState").asString()).isEqualTo("KEPT");
+        assertThat(one.path("answer").asString()).isEqualTo(words);
 
         var foreign = data.operationalResult(data.inAnotherWorkspace(local), ResultOutcome.MET, now);
-        assertRefused(STEPS, "{\"reviewId\":\"%s\"}".formatted(foreign.getReviewId()));
+        assertRefused(CALLS, "{\"reviewId\":\"%s\"}".formatted(foreign.getReviewId()));
         var foreignStep = ReviewStepFixtures.store(
-                foreign.getWorkspaceId(), data.job(foreign), "read", ReviewStepStatus.SUCCEEDED, null);
+                foreign.getWorkspaceId(), data.job(foreign), "read", ReviewStepView.State.SUCCEEDED, null);
         for (var asked : List.of(
                 List.of(foreign.getReviewId(), foreignStep),
                 List.of(foreign.getReviewId(), step),
                 List.of(review.getReviewId(), foreignStep)))
-            assertRefused(STEP, "{\"reviewId\":\"%s\",\"stepId\":\"%s\"}".formatted(asked.getFirst(), asked.getLast()));
+            assertRefused(CALL, "{\"reviewId\":\"%s\",\"callId\":\"%s\"}".formatted(asked.getFirst(), asked.getLast()));
     }
 
     @Test
     void shouldGiveNoStepsOfAPersonalReview() {
         var review = data.result(data.onOtherWork(local), ResultOutcome.MET, now);
         var step = ReviewStepFixtures.store(
-                review.getWorkspaceId(), data.job(review), "read", ReviewStepStatus.SUCCEEDED, null);
+                review.getWorkspaceId(), data.job(review), "read", ReviewStepView.State.SUCCEEDED, null);
 
-        JsonNode list = result(STEPS, "{\"reviewId\":\"%s\"}".formatted(review.getReviewId()));
+        JsonNode list = result(CALLS, "{\"reviewId\":\"%s\"}".formatted(review.getReviewId()));
 
         assertThat(list.path("contentState").asString()).isEqualTo("HIDDEN");
-        assertThat(list.path("steps").isEmpty()).isTrue();
-        assertRefused(STEP, "{\"reviewId\":\"%s\",\"stepId\":\"%s\"}".formatted(review.getReviewId(), step));
+        assertThat(list.path("calls").isEmpty()).isTrue();
+        assertRefused(CALL, "{\"reviewId\":\"%s\",\"callId\":\"%s\"}".formatted(review.getReviewId(), step));
     }
 
     @Test

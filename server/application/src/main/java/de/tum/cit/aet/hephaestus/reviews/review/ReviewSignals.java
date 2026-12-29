@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.reviews.result.PageReadSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAnswers;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireWorkspaceAdminMembership;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -177,7 +178,10 @@ public class ReviewSignals {
         return new Day(
                 day,
                 attempts.stream().map(Attempt::reviewId).distinct().count(),
-                attempts.size(),
+                attempts.stream()
+                        .map(a -> new ReviewAssignmentId(a.reviewId(), a.practiceId(), a.itemId()))
+                        .distinct()
+                        .count(),
                 results.size(),
                 feedback.size());
     }

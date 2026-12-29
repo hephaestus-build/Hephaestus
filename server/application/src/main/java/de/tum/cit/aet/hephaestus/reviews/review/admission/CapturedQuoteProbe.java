@@ -29,14 +29,14 @@ import java.util.stream.Collectors;
  * Leading and trailing blanks of each line are ignored, so a reindented line is still present. The search of one citation
  * reads at most {@link #SEARCH_BUDGET_CHARS} characters; past that it cannot say.
  */
-final class CapturedQuoteProbe implements CapturedTextProbe {
+public final class CapturedQuoteProbe implements CapturedTextProbe {
     static final long SEARCH_BUDGET_CHARS = 16L * 1024 * 1024;
 
     private final CapturedEvidence captured;
     private final ReviewEvidence files;
     private long read;
 
-    CapturedQuoteProbe(CapturedEvidence captured, ReviewEvidence files) {
+    public CapturedQuoteProbe(CapturedEvidence captured, ReviewEvidence files) {
         this.captured = captured;
         this.files = files;
     }
@@ -45,8 +45,7 @@ final class CapturedQuoteProbe implements CapturedTextProbe {
     public Presence presence(EvidenceCitation cited) {
         read = 0;
         var kind = cited.sourceKind();
-        if (cited.side() == CitationSide.OLD || !captured.capturedWhole(kind) || captured.leftPartOut(kind))
-            return Presence.UNKNOWN;
+        if (cited.side() == CitationSide.OLD || !captured.capturedWhole(kind)) return Presence.UNKNOWN;
         List<CitableText> versions = captured.texts(kind).stream()
                 .filter(text -> text.commit() != null)
                 .toList();
@@ -62,7 +61,7 @@ final class CapturedQuoteProbe implements CapturedTextProbe {
         var found = search(atPath, quote);
         if (found != Presence.GONE) return found;
         boolean change = versions.stream().anyMatch(text -> text.side() == CitationSide.OLD);
-        if (!change) return atPath.isEmpty() ? Presence.UNKNOWN : Presence.GONE;
+        if (!change) return Presence.GONE;
         return search(
                 reviewed.stream()
                         .filter(text -> !text.path().equals(cited.path()))

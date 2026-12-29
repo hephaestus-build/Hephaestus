@@ -2,6 +2,9 @@ package de.tum.cit.aet.hephaestus.reviews.job;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService.AdmissionIdentity;
+import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -29,8 +32,7 @@ public class AttemptServerErrors {
     /** A request of the review sandbox that this server answers. */
     @NamedInterface(name = "jobs", propagate = false)
     public enum Request {
-        START("started a practice"),
-        STAGE("staged a result"),
+        SAVE("saved a result"),
         ADMIT("admitted the results");
 
         private final String phrase;
@@ -40,11 +42,17 @@ public class AttemptServerErrors {
         }
     }
 
+    private final Counter errors;
     private final ReviewJobRepository jobs;
     private final ObjectMapper mapper;
     private final TransactionTemplate transactions;
 
-    AttemptServerErrors(ReviewJobRepository jobs, ObjectMapper mapper, PlatformTransactionManager transactions) {
+    AttemptServerErrors(
+            ReviewJobRepository jobs,
+            ObjectMapper mapper,
+            PlatformTransactionManager transactions,
+            MeterRegistry registry) {
+        errors = registry.counter(PracticeMetrics.AGENT_JOB_SERVER_ERROR);
         this.jobs = jobs;
         this.mapper = mapper;
         this.transactions = new TransactionTemplate(transactions);
@@ -52,6 +60,12 @@ public class AttemptServerErrors {
 
     /** Best effort: the answer to the sandbox stays the server's error whether or not this records it. */
     public void record(AdmissionIdentity identity, Request request, RuntimeException failure) {
+        errors.increment();
+        log.error(
+                "The server refused a review's results: jobId={}, request={}, failure={}",
+                identity.jobId(),
+                request,
+                failure.getClass().getSimpleName());
         var kind =
                 PreparationFailure.of(PreparationFailure.Stage.INPUTS, failure).kind();
         String diagnosis = mapper.createObjectNode()
