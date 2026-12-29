@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityScope;
 import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityWorkCursor;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.AuthorAssociation;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
@@ -290,12 +291,14 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
         @Test
         void shouldMoveAReplayedCommentToTheStoredPullRequestWithoutAnEvent() {
             GitHubCommentDTO dto = createCommentDTO(TEST_COMMENT_ID, "On the pull request");
-            IssueComment first = Objects.requireNonNull(processor.process(dto, 42, createContext()));
+            IssueComment first =
+                    Objects.requireNonNull(processor.process(dto, 42, createContext(), CommentRead.UNCONFIRMED));
             assertThat(parentOf(first)).isEqualTo(testIssue.getId());
             PullRequest pr = storedPullRequest(testRepository, 42, TEST_ISSUE_ID + 1);
             eventListener.clear();
 
-            IssueComment replayed = Objects.requireNonNull(processor.process(dto, 42, createContext()));
+            IssueComment replayed =
+                    Objects.requireNonNull(processor.process(dto, 42, createContext(), CommentRead.UNCONFIRMED));
 
             assertThat(replayed.getId()).isEqualTo(first.getId());
             assertThat(reloaded(replayed).getNativeId()).isEqualTo(TEST_COMMENT_ID);
@@ -342,7 +345,8 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
                                     createCommentDTO(5L, "Comment 5"),
                                     42,
                                     ProcessingContext.forSync(
-                                            testWorkspace.getId(), gitlabRepository, IdentityProviderType.GITLAB)))
+                                            testWorkspace.getId(), gitlabRepository, IdentityProviderType.GITLAB),
+                                    CommentRead.UNCONFIRMED))
                             .getIssue())
                     .isNotNull()
                     .extracting(Issue::getId)
@@ -448,7 +452,7 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
             GitHubCommentDTO dto = createCommentDTO(TEST_COMMENT_ID, "This is a test comment.");
             ProcessingContext context = createContext();
 
-            IssueComment result = processor.process(dto, testIssue.getNumber(), context);
+            IssueComment result = processor.process(dto, testIssue.getNumber(), context, CommentRead.UNCONFIRMED);
 
             assertNotNull(result);
             assertThat(result.getNativeId()).isEqualTo(TEST_COMMENT_ID);
@@ -469,7 +473,8 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
 
         @Test
         void shouldHandleNullDTO() {
-            IssueComment result = processor.process(null, testIssue.getNumber(), createContext());
+            IssueComment result =
+                    processor.process(null, testIssue.getNumber(), createContext(), CommentRead.UNCONFIRMED);
 
             assertThat(result).isNull();
             assertThat(eventListener.inRepository(ScmDomainEvent.CommentCreated.class, testRepository.getId()))
@@ -480,7 +485,7 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
         void shouldHandleMissingIssue() {
             GitHubCommentDTO dto = createCommentDTO(TEST_COMMENT_ID, "Test");
 
-            IssueComment result = processor.process(dto, 999999, createContext());
+            IssueComment result = processor.process(dto, 999999, createContext(), CommentRead.UNCONFIRMED);
 
             assertThat(result).isNull();
             assertThat(eventListener.inRepository(ScmDomainEvent.CommentCreated.class, testRepository.getId()))
@@ -507,7 +512,7 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
             GitHubCommentDTO dto = createCommentDTO(TEST_COMMENT_ID, "Updated body");
             ProcessingContext context = createContext();
 
-            IssueComment result = processor.process(dto, testIssue.getNumber(), context);
+            IssueComment result = processor.process(dto, testIssue.getNumber(), context, CommentRead.UNCONFIRMED);
 
             assertNotNull(result);
             assertThat(result.getBody()).isEqualTo("Updated body");
@@ -540,7 +545,7 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
             // Process with same data
             GitHubCommentDTO dto = createCommentDTO(TEST_COMMENT_ID, "Same body");
 
-            processor.process(dto, testIssue.getNumber(), createContext());
+            processor.process(dto, testIssue.getNumber(), createContext(), CommentRead.UNCONFIRMED);
 
             // No events should be published for unchanged data
             assertThat(eventListener.inRepository(ScmDomainEvent.CommentCreated.class, testRepository.getId()))
@@ -890,24 +895,34 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
         void shouldNotStoreADeletedItemAgain(boolean storedBefore) {
             GitHubCommentDTO dto = createCommentDTO(TEST_COMMENT_ID, "Deleted on GitHub");
             if (storedBefore)
-                assertThat(processor.process(dto, 42, createContext())).isNotNull();
+                assertThat(processor.process(dto, 42, createContext(), CommentRead.UNCONFIRMED))
+                        .isNotNull();
             processor.delete(dto, createContext());
             eventListener.clear();
 
-            assertThat(processor.process(dto, 42, createContext())).isNull();
+            assertThat(processor.process(dto, 42, createContext(), CommentRead.UNCONFIRMED))
+                    .isNull();
 
             assertThat(commentRepository.findByNativeIdAndProviderId(TEST_COMMENT_ID, githubProviderId()))
                     .isEmpty();
             assertThat(eventListener.inRepository(ScmDomainEvent.CommentCreated.class, testRepository.getId()))
                     .isEmpty();
-            assertThat(processor.process(createCommentDTO(TEST_COMMENT_ID + 1, "Still there"), 42, createContext()))
+            assertThat(processor.process(
+                            createCommentDTO(TEST_COMMENT_ID + 1, "Still there"),
+                            42,
+                            createContext(),
+                            CommentRead.UNCONFIRMED))
                     .isNotNull();
         }
 
         @Test
         void shouldDeleteTheCommentThatASyncStoresAtTheSameTime() {
             CompletableFuture<Void> deletion = transactionTemplate.execute(status -> {
-                processor.process(createCommentDTO(TEST_COMMENT_ID, "Read before the deletion"), 42, createContext());
+                processor.process(
+                        createCommentDTO(TEST_COMMENT_ID, "Read before the deletion"),
+                        42,
+                        createContext(),
+                        CommentRead.UNCONFIRMED);
                 var waiting = CompletableFuture.runAsync(
                         () -> processor.delete(createCommentDTO(TEST_COMMENT_ID, "Deleted"), createContext()));
                 awaitSessionThatWaitsForThisOne();
@@ -924,7 +939,10 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
             CompletableFuture<Boolean> skipped = transactionTemplate.execute(status -> {
                 processor.delete(createCommentDTO(TEST_COMMENT_ID, "Deleted"), createContext());
                 var waiting = CompletableFuture.supplyAsync(() -> processor.process(
-                                createCommentDTO(TEST_COMMENT_ID, "Read before the deletion"), 42, createContext())
+                                createCommentDTO(TEST_COMMENT_ID, "Read before the deletion"),
+                                42,
+                                createContext(),
+                                CommentRead.UNCONFIRMED)
                         == null);
                 awaitSessionThatWaitsForThisOne();
                 return waiting;

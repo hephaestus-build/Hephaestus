@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.UnstoredNotes;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
@@ -265,7 +266,8 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
                                         review,
                                         workspaceId,
                                         false,
-                                        3L)))
+                                        3L),
+                                CommentRead.UNCONFIRMED))
                         .isNotNull();
             return review.getId();
         }));
@@ -350,7 +352,8 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
                                 null,
                                 workspaceId,
                                 true,
-                                2L)))
+                                2L),
+                        CommentRead.UNCONFIRMED))
                 .isNotNull();
     }
 
@@ -808,7 +811,8 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
                                     review,
                                     workspaceId,
                                     false,
-                                    3L)))
+                                    3L),
+                            CommentRead.UNCONFIRMED))
                     .isNotNull();
             return review.getId();
         }));
@@ -937,6 +941,7 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
                 .thenReturn(true);
         var parentId = mock(ClientResponseField.class);
         when(response.field("project.mergeRequest.id")).thenReturn(parentId);
+        when(response.field("project.mergeRequest.diffHeadSha")).thenReturn(mock(ClientResponseField.class));
         when(parentId.getValue()).thenReturn("gid://gitlab/MergeRequest/1");
         when(response.field("project.mergeRequest.discussions.nodes")).thenReturn(nodes);
         when(nodes.toEntityList(Map.class)).thenReturn(List.of(discussion));
