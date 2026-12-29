@@ -71,11 +71,11 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.web.ConversationReplicaStre
 import de.tum.cit.aet.hephaestus.platform.errors.GlobalControllerAdvice;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.work.contract.AgentContextChangedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.workspaces.event.AgentContextChangedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryWithdrawnFromWorkspaceEvent;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;

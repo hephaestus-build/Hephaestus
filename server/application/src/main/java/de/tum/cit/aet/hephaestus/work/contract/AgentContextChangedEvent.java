@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.workspaces.event;
+package de.tum.cit.aet.hephaestus.work.contract;
 
 /**
  * What an agent may read for the workspace changed while it may run: a repository was hidden from contributions or

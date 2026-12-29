@@ -32,6 +32,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class ReviewTimingFactsQueryService implements ReviewTimingFactsQuery {
     private static final int PAGE_SIZE = 1000;
     private final ReviewTimingRepository repository;
+    private final ReviewFeedbackCounts feedback;
     private final WorkItems work;
     private final WorkEvents history;
     private final ItemMergeTimeQuery mergeTimes;
@@ -84,7 +85,7 @@ public class ReviewTimingFactsQueryService implements ReviewTimingFactsQuery {
                 if (fact.startedByMerge()) startedByMerge.add(fact.reviewId());
             }
         }
-        var withheld = repository.withheldAfterMerge(workspaceId, from, to);
+        var withheld = feedback.withheldAfterMerge(workspaceId, from, to);
         return new ReviewTimingFacts(
                 asked,
                 askedReviews,
@@ -92,8 +93,8 @@ public class ReviewTimingFactsQueryService implements ReviewTimingFactsQuery {
                 finishedAskedReviews,
                 afterMerge,
                 startedByMerge,
-                withheld.getPieces(),
-                withheld.getReviews());
+                withheld.pieces(),
+                withheld.reviews());
     }
 
     @Override
@@ -105,6 +106,10 @@ public class ReviewTimingFactsQueryService implements ReviewTimingFactsQuery {
         var output = new ArrayList<ReviewTimingFact>();
         for (int start = 0; start < ids.size(); start += PAGE_SIZE) {
             var page = repository.timelines(workspaceId, ids.subList(start, Math.min(start + PAGE_SIZE, ids.size())));
+            if (page.isEmpty()) continue;
+            var pageIds =
+                    page.stream().map(ReviewTimingRepository.TimelineRow::getId).toList();
+            var first = feedback.firstTimes(workspaceId, pageIds);
             var itemIds = page.stream()
                     .map(ReviewTimingRepository.TimelineRow::getItemId)
                     .collect(Collectors.toSet());
@@ -122,7 +127,7 @@ public class ReviewTimingFactsQueryService implements ReviewTimingFactsQuery {
                 var item = items.get(entry.getItemId());
                 if (item == null) continue;
                 var eventId = entry.getEventId();
-                rows.add(row(item, entry, eventId == null ? null : events.get(eventId)));
+                rows.add(row(item, entry, eventId == null ? null : events.get(eventId), first.get(entry.getId())));
             }
             var merged = mergeTimes.mergedAt(
                     workspaceId, rows.stream().map(Row::item).distinct().toList());
@@ -146,7 +151,10 @@ public class ReviewTimingFactsQueryService implements ReviewTimingFactsQuery {
     }
 
     private static Row row(
-            ItemRef item, ReviewTimingRepository.TimelineRow row, WorkEvents.@Nullable Recorded candidate) {
+            ItemRef item,
+            ReviewTimingRepository.TimelineRow row,
+            WorkEvents.@Nullable Recorded candidate,
+            ReviewFeedbackCounts.@Nullable FirstTimes first) {
         var completed = row.getCompletedAt();
         var origin = ReviewOrigin.valueOf(row.getOrigin());
         var event = origin == ReviewOrigin.EVENT && candidate != null && candidate.itemId() == item.itemId()
@@ -161,8 +169,8 @@ public class ReviewTimingFactsQueryService implements ReviewTimingFactsQuery {
                         event == null ? null : changedAtTheTool(event),
                         completed,
                         row.getWorkFeedbackAt(),
-                        row.getFirstPostedAt(),
-                        row.getFirstReadAt(),
+                        first == null ? null : first.postedAt(),
+                        first == null ? null : first.readAt(),
                         null,
                         completed != null
                                 && (row.getStatus().equals("COMPLETE")

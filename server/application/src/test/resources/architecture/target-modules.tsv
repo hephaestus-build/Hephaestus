@@ -90,13 +90,11 @@ reviews.adapter.ConversationFeedbackErasureAdapter	Mentor
 reviews.composer	Mentor
 reviews.events	Mentor
 reviews.feedback	Mentor
-reviews.result.DeterministicGroupGuidanceComposer	Mentor
 reviews.result.FeedbackViews	Mentor
 reviews.result.FeedbackViewsService	Mentor
 reviews.result.ResultCommunicationRepository	Mentor
 reviews.result.ResultFeedback	Mentor
 reviews.result.SealedFeedbackMode	Mentor
-reviews.result.dto.FeedbackSourceCountDTO	Mentor
 reviews.review.CompositionTrace	Mentor
 reviews.review.CopyAssignment	Mentor
 reviews.review.CopyAssignments	Mentor
@@ -105,7 +103,6 @@ reviews.review.DeliveryTarget	Mentor
 reviews.review.FeedbackReviews	Mentor
 reviews.review.FeedbackReviewsService	Mentor
 reviews.review.ReviewCommandListener	Mentor
-reviews.review.ReviewFeedbackCounts	Mentor
 reviews.review.ReviewFeedbackTabCount	Mentor
 reviews.review.model.ReviewCommand	Mentor
 reviews.spi.ConversationFeedbackErasure	Mentor
