@@ -233,6 +233,38 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
         return teamRepository.save(team);
     }
 
+    @Test
+    @WithMentorUser
+    void shouldCountOnlyMentoringCallsInTheSelectedWorkspaceForAnOverlappingMember() {
+        recordTurnCall(workspaceA, tenantA.turnId(), 42);
+        recordTurnCall(workspaceB, tenantB.turnId(), 108);
+        webTestClient
+                .get()
+                .uri("/workspaces/{slug}/llm/usage/mentoring?allTime=true", workspaceA.getWorkspaceSlug())
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.rows.length()")
+                .isEqualTo(1)
+                .jsonPath("$.rows[0].person")
+                .isNotEmpty()
+                .jsonPath("$.rows[0].tokens")
+                .isEqualTo(42)
+                .jsonPath("$.total.runs")
+                .isEqualTo(1);
+    }
+
+    private void recordTurnCall(Workspace workspace, UUID turn, int tokens) {
+        jdbc.update("""
+                INSERT INTO llm_usage_event (id, workspace_id, job_type, source_type, source_id, model_kind,
+                    input_tokens, pricing_state, funding_source, cost_usd, started_at, occurred_at)
+                VALUES (gen_random_uuid(), ?, 'CONVERSATION_TURN', 'CONVERSATION_TURN', ?, 'CHAT',
+                    ?, 'PRICED', 'INSTANCE', 0, now() - interval '1 minute', now() - interval '1 minute')
+                """, workspace.getId(), turn, tokens);
+    }
+
     @Nested
     @DisplayName("Practices catalog")
     class Practices {

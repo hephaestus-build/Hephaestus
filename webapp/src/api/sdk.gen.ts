@@ -203,6 +203,7 @@ export { getMentoringActivity } from "./sdk/getMentoringActivity.gen.js";
 export { getMentoringDeliverySummary } from "./sdk/getMentoringDeliverySummary.gen.js";
 export { getMentoringPlan } from "./sdk/getMentoringPlan.gen.js";
 export { getMentoringPlanVersion } from "./sdk/getMentoringPlanVersion.gen.js";
+export { getMentoringUsage } from "./sdk/getMentoringUsage.gen.js";
 export { getNotificationPreferences } from "./sdk/getNotificationPreferences.gen.js";
 export { getOpenWork } from "./sdk/getOpenWork.gen.js";
 export { getOperatorStatement } from "./sdk/getOperatorStatement.gen.js";

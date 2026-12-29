@@ -4,7 +4,7 @@ import preview from "#.storybook/preview";
 import { InlineLink } from "@/components/ui/inline-link";
 import { withStandardPage } from "@/stories/decorators";
 
-import { rows } from "./mentoring-fixtures";
+import { rows, usage, noUsage } from "./mentoring-fixtures";
 import { MentoringChatPage } from "./MentoringChatPage";
 import { MentoringRuns } from "./MentoringRuns";
 
@@ -23,6 +23,7 @@ const meta = preview.meta({
 		workspaceSlug: "demo",
 		runs: (
 			<MentoringRuns
+				usage={usage}
 				workspaceSlug="orbit"
 				filters={{ range: "30d" }}
 				onChange={fn()}
@@ -59,6 +60,7 @@ export const Empty = meta.story({
 	args: {
 		runs: (
 			<MentoringRuns
+				usage={noUsage}
 				workspaceSlug="orbit"
 				filters={{ range: "30d" }}
 				onChange={fn()}

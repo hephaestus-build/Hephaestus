@@ -772,6 +772,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /workspaces/{workspaceSlug}/llm/usage/mentoring",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /workspaces/{workspaceSlug}/llm/usage/period",
 		"access": "internal"
 	},

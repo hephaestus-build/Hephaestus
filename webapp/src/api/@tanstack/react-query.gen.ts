@@ -497,6 +497,10 @@ export {
 	getMentoringPlanVersionQueryKey,
 } from "./react-query/getMentoringPlanVersion.gen.js";
 export {
+	getMentoringUsageOptions,
+	getMentoringUsageQueryKey,
+} from "./react-query/getMentoringUsage.gen.js";
+export {
 	getNotificationPreferencesOptions,
 	getNotificationPreferencesQueryKey,
 } from "./react-query/getNotificationPreferences.gen.js";
