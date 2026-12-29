@@ -32,7 +32,7 @@ interface UsageReleaseRepository extends Repository<Review, UUID> {
                 FROM generate_series(CAST(:from AS timestamp), CAST(:through AS timestamp), INTERVAL '6 months') AS s
             ),
             reviews AS (
-                SELECT p.period, r.id, r.workspace_id
+                SELECT p.period, r.id, r.workspace_id, r.item_kind
                 FROM review r
                 JOIN periods p ON r.created_at >= p.starts AND r.created_at < p.ends
                 WHERE r.""" + ReviewRepository.REVIEWED_WORK + " AND " + BoardAudience.REVIEW_R + "\n" + """
@@ -46,8 +46,7 @@ interface UsageReleaseRepository extends Repository<Review, UUID> {
                 SELECT r.period, 'REVIEWED_WORK', r.workspace_id, count(DISTINCT ri.item_id)
                 FROM reviews r
                 JOIN review_item ri ON ri.review_id = r.id AND ri.workspace_id = r.workspace_id
-                JOIN practice pr ON pr.id = ri.practice_id AND pr.workspace_id = ri.workspace_id
-                WHERE ri.state='JUDGED' AND pr.kind = 'scm.pull_request'
+                WHERE ri.state='JUDGED' AND r.item_kind = 'scm.pull_request'
                 GROUP BY r.period, r.workspace_id
                 UNION ALL
                 SELECT p.period, 'REVIEWED_PEOPLE', res.workspace_id, count(DISTINCT res.person_account_id)

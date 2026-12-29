@@ -42,4 +42,3 @@ Practices ReviewedBy
 Practices ScanDefinition
 Practices UncapturableReads
 Practices UnofferedItemCapabilities
-Practices practice reads

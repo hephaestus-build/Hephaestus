@@ -12,7 +12,9 @@ import de.tum.cit.aet.hephaestus.operations.settings.spi.UsagePeriod;
 import de.tum.cit.aet.hephaestus.reviews.contract.Reviews;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
+import de.tum.cit.aet.hephaestus.reviews.scan.ScanReportTestData;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -54,6 +56,9 @@ class UsageReleaseIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ReviewIntegrationData data;
+
+    @Autowired
+    private ScanReportTestData scans;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -137,6 +142,23 @@ class UsageReleaseIntegrationTest extends BaseIntegrationTest {
         assertThat(figures.figure(UsageFigure.REVIEWED_WORK)).isEqualTo(20L);
         assertThat(figures.figure(UsageFigure.PRACTICE_REVIEWS)).isEqualTo(20L);
         assertThat(figures.figure(UsageFigure.FEEDBACK_DELIVERED)).isEqualTo(20L);
+    }
+
+    @Test
+    void shouldCountEachPullRequestOncePerWorkspaceAndExcludeScannedFiles() {
+        var scenario = scans.scenario();
+        var scan = scans.scan(scenario, ReviewStatus.COMPLETE, DURING);
+        var second = scans.filePractice(scenario, scan, null);
+        scans.result(scenario, scan);
+
+        var first = scenario.owner();
+        data.result(first, ResultOutcome.MET, DURING);
+        data.result(new Scenario(first.workspace(), first.account(), second, first.item()), ResultOutcome.MET, DURING);
+        data.result(data.inAnotherWorkspace(first), ResultOutcome.MET, DURING);
+
+        assertThat(reviews.usage(PERIOD.start(), PERIOD.start()))
+                .filteredOn(figure -> figure.figure() == Reviews.Figure.REVIEWED_WORK)
+                .containsExactly(new Reviews.Usage("2025-04", Reviews.Figure.REVIEWED_WORK, 2, 2, 1));
     }
 
     @Test

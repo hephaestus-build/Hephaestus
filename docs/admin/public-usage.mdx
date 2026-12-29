@@ -22,6 +22,9 @@ The page is off by default.
 - A period shows figures only if it counts at least 5 workspaces and at least 5 developers. Otherwise the page shows "Not enough activity to publish."
 - The server rounds each count down. Below 1,000, it rounds to a multiple of 10. From 1,000, it rounds to a multiple of 100. A count that rounds to zero is not shown.
 - A figure that one workspace makes up more than a third of is not shown.
+- Reviewed work counts each pull request or merge request once per workspace and half-year.
+  At least one practice must give a judgment.
+  Repository scans do not add files to this figure.
 - Trials count nowhere.
 
 A hidden figure reads "Not published". The page does not tell why.

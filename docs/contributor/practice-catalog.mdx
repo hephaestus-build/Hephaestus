@@ -232,8 +232,8 @@ The server role also provides `FeedbackPractices` for the Mentor and the researc
 `list` gives the practices that a conversation can use, in catalog order.
 `bundleMatches` lets the research export compare each recorded version with the catalog that this release ships.
 
-The usage report counts reviewed work across workspaces in one query.
-It reads only `workspace_id`, `id` and `kind` from `practice`.
+The usage report uses `review.item_kind` to count pull requests and merge requests.
+A practice that also checks files in a repository scan does not add those files to the count.
 
 `meanings` gives the [meaning key](#meaning-key) of each version of a practice.
 `meaningKeysAt` gives the key in use for each practice at the specified time.
