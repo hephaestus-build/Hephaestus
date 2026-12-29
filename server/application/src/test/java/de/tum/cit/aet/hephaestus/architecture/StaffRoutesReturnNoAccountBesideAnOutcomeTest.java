@@ -88,7 +88,8 @@ class StaffRoutesReturnNoAccountBesideAnOutcomeTest extends HephaestusArchitectu
             "FeedbackReviewController.recheck", FEEDBACK_DETAIL,
             "FeedbackReviewController.retry", FEEDBACK_DETAIL,
             "PracticeReviewOutputController.result", MARKED_BY,
-            "RepositoryReviewController.getReviewReport", REQUESTED_BY);
+            "RepositoryReviewController.getReviewReport", REQUESTED_BY,
+            "ReviewDetailController.get", Set.of("ReviewDetailDTO.requestedBy"));
 
     @Test
     void shouldReturnNoAccountBesideAnOutcomeFromAStaffRoute() {

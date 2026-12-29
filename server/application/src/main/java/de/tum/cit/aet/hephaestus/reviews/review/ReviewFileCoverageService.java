@@ -64,10 +64,11 @@ public class ReviewFileCoverageService {
     private final ItemIndexService items;
     private final ScanReportService scanReports;
     private final ResultFactsQuery results;
+    private final WorkReadAccess access;
 
     public ReviewFileCoverageDTO coverage(long workspaceId, UUID reviewId, long readerAccountId) {
         var review = reviews.findByIdAndWorkspaceId(reviewId, workspaceId)
-                .filter(found -> readable(found, readerAccountId))
+                .filter(found -> access.permitsInHistory(found, readerAccountId) && BoardAudience.shown(found))
                 .orElseThrow(() -> new EntityNotFoundException("Review", reviewId.toString()));
         var rows = assignments.findByWorkspaceIdAndReviewIdOrderByPracticeIdAsc(workspaceId, reviewId).stream()
                 .toList();
@@ -133,14 +134,6 @@ public class ReviewFileCoverageService {
                 excluded == null ? null : excluded.stream().limit(CAP).toList(),
                 excluded == null ? null : excluded.size(),
                 excluded == null ? null : excluded.size() > CAP);
-    }
-
-    /**
-     * Whether the reader may read the review's coverage: a board review never, and a trial only for the admin who started
-     * it.
-     */
-    private static boolean readable(Review review, long readerAccountId) {
-        return !review.hiddenFromReviewHistory(readerAccountId) && BoardAudience.shown(review);
     }
 
     private static ReviewPairDTO pair(Review review, CoveragePair row, String slug, Set<UUID> readable) {

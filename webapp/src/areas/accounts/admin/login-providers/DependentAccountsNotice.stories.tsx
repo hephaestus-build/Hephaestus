@@ -23,12 +23,13 @@ export const Disable = meta.story({
 	},
 });
 
-/** The server leaves out a count of 1 to 4, and the warning still says that people depend on it. */
-export const FewAccounts = meta.story({
-	args: { accounts: { status: "ready", count: undefined } },
+export const OneAccount = meta.story({
+	args: { accounts: { status: "ready", count: 1 } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("1 to 4 accounts sign in only with this provider")).toBeVisible();
-		await expect(canvas.queryByText(/^No account/u)).toBeNull();
+		await expect(canvas.getByText("1 account signs in only with this provider")).toBeVisible();
+		await expect(
+			canvas.getByText("This account can’t sign in until you enable the provider again."),
+		).toBeVisible();
 	},
 });
 

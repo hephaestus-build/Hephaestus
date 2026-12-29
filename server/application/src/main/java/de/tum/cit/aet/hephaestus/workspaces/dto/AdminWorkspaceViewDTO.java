@@ -34,7 +34,7 @@ public record AdminWorkspaceViewDTO(
                         + " appoints one where it has none")
         boolean hasOwner,
 
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "Members on the workspace member list")
-        long memberCount,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "Members the workspace's member list shows")
+        int memberCount,
 
         @NonNull Instant createdAt) {}

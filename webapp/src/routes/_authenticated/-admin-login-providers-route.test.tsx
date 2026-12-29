@@ -285,7 +285,7 @@ describe("accounts that depend on a provider for sign-in", () => {
 		expect(counted).toStrictEqual([]);
 	});
 	it("are counted again for each confirmation, before a disable and before a delete", async () => {
-		let count: number | undefined = 12;
+		let count = 12;
 		const writes: ProviderWrite[] = [];
 		serveProviderList(answerBothProviders);
 		const counted = serveDependentAccounts(() => HttpResponse.json({ count }));
@@ -310,13 +310,12 @@ describe("accounts that depend on a provider for sign-in", () => {
 		await waitFor(() => expect(writes).toHaveLength(1));
 		await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
 
-		// The server leaves out a count of 1 to 4.
-		count = undefined;
+		count = 2;
 		fireEvent.click(await screen.findByRole("button", { name: "Delete ACME GitLab" }));
 		const third = await screen.findByRole("alertdialog", {
 			name: "Delete provider “ACME GitLab”?",
 		});
-		await within(third).findByText("1 to 4 accounts sign in only with this provider");
+		await within(third).findByText("2 accounts sign in only with this provider");
 		expect(counted).toStrictEqual(["github", "github", "gitlab-acme"]);
 		expect(writes).toStrictEqual([
 			{ method: "PATCH", path: "/admin/login-providers/github", body: { enabled: false } },

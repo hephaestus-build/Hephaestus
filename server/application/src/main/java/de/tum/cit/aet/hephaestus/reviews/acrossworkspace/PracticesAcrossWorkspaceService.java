@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.acrossworkspace;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
-import de.tum.cit.aet.hephaestus.platform.counts.SmallCounts;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
@@ -143,7 +142,7 @@ public class PracticesAcrossWorkspaceService {
                 .toList();
         return new PracticesAcrossWorkspaceTilesDTO(
                 window,
-                SmallCounts.count(inWindow.withAStanding().size()),
+                inWindow.withAStanding().size(),
                 yours.practices().size(),
                 inWindow.includesEarlierReviews(),
                 tile(yours, others, PracticesAcrossWorkspaceService::reviewedWork),
@@ -206,16 +205,14 @@ public class PracticesAcrossWorkspaceService {
         }
 
         /**
-         * Whether the page says that some standings rest on earlier reviews. It is a fact about the developers who
-         * have that basis, so it needs as many of them as a count does: one known developer would be identified.
+         * Whether some standings that the page shows rest on earlier reviews.
          */
         boolean includesEarlierReviews() {
-            return SmallCounts.enough(withAStanding.stream()
-                    .filter(developer -> snapshotOf(developer).practices().values().stream()
-                            .map(practice -> practice.dto().basis())
-                            .filter(Objects::nonNull)
-                            .anyMatch(StandingBasis::isEarlierReviews))
-                    .count());
+            return withAStanding.stream()
+                    .flatMap(developer -> snapshotOf(developer).practices().values().stream())
+                    .map(practice -> practice.dto().basis())
+                    .filter(Objects::nonNull)
+                    .anyMatch(StandingBasis::isEarlierReviews);
         }
     }
 

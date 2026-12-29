@@ -39,7 +39,7 @@ export default function PracticeProposals({
 	const versions = Object.fromEntries(
 		(practices.data ?? []).map(({ currentVersion }) => [currentVersion.id, currentVersion]),
 	);
-	const trialId = selected?.trialState === "ANSWERED" ? selected.ownTrialId : undefined;
+	const trialId = selected?.trialState === "ANSWERED" ? selected.trialId : undefined;
 	const [result] = useQueries({
 		queries: (trialId === undefined ? [] : [trialId]).map((id) => ({
 			...getPracticeTrialOptions({ path: { workspaceSlug, trialId: id } }),
@@ -100,7 +100,11 @@ export default function PracticeProposals({
 				state={panelState(proposals, (rows) => ({ status: "ready" as const, proposals: rows }))}
 				selected={selected}
 				versions={versions}
-				result={result && panelState(result, (trial) => ({ status: "ready" as const, trial }))}
+				result={
+					result && problemStatusOf(result.error) !== 404
+						? panelState(result, (trial) => ({ status: "ready" as const, trial }))
+						: undefined
+				}
 				workflow={workflow}
 				onSelect={select}
 

@@ -51,7 +51,7 @@ public class WorkspaceAdminService {
                         ws,
                         Objects.requireNonNull(listings.get(ws.getId())).kind(),
                         owners.get(ws.getId()),
-                        members.getOrDefault(ws.getId(), 0L)))
+                        Math.toIntExact(members.getOrDefault(ws.getId(), 0L))))
                 .toList();
     }
 
@@ -72,7 +72,7 @@ public class WorkspaceAdminService {
                     long members = membershipRepository.countViewableMembersOfTeamWorkspaces(id).stream()
                             .mapToLong(MemberCount::members)
                             .sum();
-                    return toView(workspace, providerKind, owner, members);
+                    return toView(workspace, providerKind, owner, Math.toIntExact(members));
                 });
     }
 
@@ -90,7 +90,7 @@ public class WorkspaceAdminService {
     }
 
     private static AdminWorkspaceViewDTO toView(
-            Workspace ws, @Nullable IntegrationKind source, @Nullable AccountView owner, long memberCount) {
+            Workspace ws, @Nullable IntegrationKind source, @Nullable AccountView owner, int memberCount) {
         return new AdminWorkspaceViewDTO(
                 ws.getId(),
                 ws.getWorkspaceSlug(),

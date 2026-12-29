@@ -101,7 +101,7 @@ class ResearchDisclosureRecorder {
             }
         }
         if (participantKeys.size() < research.minPeople()) {
-            throw new ResearchTooFewParticipantsException(research.minPeople());
+            throw new ResearchTooFewParticipantsException(participantKeys.size(), research.minPeople());
         }
         var disclosure = disclosures.save(ResearchDisclosure.builder()
                 .id(release.datasetId())

@@ -233,7 +233,7 @@ public class PracticeChanges {
         requireCurrent(unpublished);
         // Comparing the checks below needs a definition that this release can read.
         unpublished.forEach(this::requireRunnable);
-        Map<Long, PracticeTrials.Tried> tried = catalog.isEmpty() ? trials.tried(ctx.id(), ids, account) : Map.of();
+        Map<Long, PracticeTrials.Tried> tried = catalog.isEmpty() ? trials.tried(ctx.id(), ids) : Map.of();
         var used = versionRows.findUsed(ctx.id(), ids);
         return selection.stream()
                 .map(answered -> {

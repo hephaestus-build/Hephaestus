@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.practices.practice;
 
-import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.PinnedWorkflow;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeTrialState;
@@ -38,8 +37,6 @@ import tools.jackson.databind.json.JsonMapper;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class PracticeVersionStatuses {
-    /** No account has this ID. A read without a signed-in person gets no trial of its own. */
-    private static final long NOBODY = 0;
 
     private final PracticeVersionRepository rows;
     private final PracticeVersionService versions;
@@ -58,8 +55,7 @@ public class PracticeVersionStatuses {
         var ids = byId.keySet();
         var published = publications.of(workspaceId, ids);
         var used = rows.findUsed(workspaceId, ids);
-        var tried = trials.tried(
-                workspaceId, ids, SecurityUtils.getCurrentAccountId().orElse(NOBODY));
+        var tried = trials.tried(workspaceId, ids);
         var pinned = workflows.pinned(workspaceId, ids);
         return byId.entrySet().stream()
                 .collect(Collectors.toUnmodifiableMap(
@@ -105,7 +101,7 @@ public class PracticeVersionStatuses {
         return new PracticeVersionStatusDTO(
                 state,
                 testState,
-                tried == null ? null : tried.ownTrialId(),
+                tried == null ? null : tried.trialId(),
                 workflow(practice, definition, pinned == null ? null : WorkflowPackageDTO.of(pinned)),
                 compared && change == PracticeChange.CHECK,
                 false,
