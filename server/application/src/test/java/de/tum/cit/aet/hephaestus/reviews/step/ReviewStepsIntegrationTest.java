@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.AfterReview;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
 import java.util.List;
@@ -214,6 +215,33 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
                 SELECT count(*) FROM review_step WHERE workspace_id=? AND job_id=? AND reader_key=?
                 """, Long.class, workspace, pending.jobId(), reader))
                 .isZero();
+    }
+
+    @Test
+    void shouldKeepACallClearedWhenItsEarlierFeedbackIsErasedBeforeTheAnswer() {
+        long workspace = pending.review().getWorkspaceId();
+        long person = Objects.requireNonNull(pending.scenario().account().getId());
+        var earlier = UUID.randomUUID();
+        var earlierReview = admissions.about(pending.scenario(), person, ReviewAudience.OPERATIONAL);
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        owner.update("""
+                INSERT INTO feedback(id,workspace_id,review_id,person_account_id,destination,state,body,delivered_at)
+                VALUES (?,?,?,?,'PRACTICE_PAGE','DELIVERED','Earlier private text',now())
+                """, earlier, workspace, earlierReview.review().getId(), person);
+        var reader = pageReader(List.of(earlier));
+        var call = journal.begin(fence(), feedbackCall("open-feedback"), reader).id();
+        journal.start(fence(), call);
+
+        assertThat(owner.update("DELETE FROM feedback WHERE workspace_id=? AND id=?", workspace, earlier))
+                .isEqualTo(1);
+        String content = "SELECT content::text FROM review_step WHERE workspace_id=? AND id=?";
+        assertThat(owner.queryForObject(content, String.class, workspace, call)).isNull();
+
+        assertThatThrownBy(() -> end(call, "Answer depends on erased feedback"))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        failure -> assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT));
+        assertThat(owner.queryForObject(content, String.class, workspace, call)).isNull();
     }
 
     @Test

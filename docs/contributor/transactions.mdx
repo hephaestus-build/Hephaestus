@@ -488,7 +488,8 @@ Each of these takes a pair of locks against the table. Do not add one without it
   Each hold takes shared locks in ID order.
   `holdForBoard` also locks the results of the problems that the feedback names.
   A second statement checks the locked results for incorrect marks and loss of text.
-- A feedback call shares its earlier feedback rows in ID order before it locks the journal key, then locks the step (`ReviewSteps.begin`).
+- `ReviewSteps.begin` locks the reader's earlier feedback rows `FOR SHARE` in ID order.
+  It then takes the advisory lock for the journal key before it locks the step row.
   A deletion of feedback holds the feedback row when it clears the contents of the calls that read it.
 - The transaction that stores workflow feedback takes the shared copy fence before it locks the job and the review.
   It holds every result that a text rests on before it writes the feedback (`Results.hold`).
