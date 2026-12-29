@@ -1,0 +1,214 @@
+.view {
+	gap: 0;
+	inline-size: 100%;
+	container-type: inline-size;
+}
+.header {
+	border-block-end: var(--sl-line-1) solid var(--edge);
+	padding-inline: var(--sl-space-16);
+	container-type: inline-size;
+	inline-size: 100%;
+}
+.title {
+	display: flex;
+	align-items: center;
+	gap: var(--sl-space-8);
+	min-height: var(--sl-size-header);
+	flex-wrap: wrap;
+	padding-block: var(--sl-space-4);
+}
+.title > div {
+	max-inline-size: min(100%, max(var(--sl-message-min), 50%));
+}
+.topic {
+	flex: 1;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	min-inline-size: var(--sl-flex-basis);
+	font-size: var(--sl-type-detail);
+	color: var(--meta);
+}
+.actions {
+	display: inline-flex;
+	gap: var(--sl-space-9);
+	align-items: center;
+	margin-inline-start: auto;
+}
+.view .composer {
+	padding-inline: var(--sl-space-20);
+}
+.composer {
+	padding: var(--sl-space-8) var(--sl-space-16) var(--sl-space-16);
+}
+@container (max-width:27rem) {
+	.title > .actions {
+		display: none;
+	}
+	.title > .topic {
+		flex-basis: 100%;
+		order: 1;
+	}
+	.title > div {
+		max-inline-size: calc(100% - var(--sl-size-reply));
+	}
+}
+@container (max-width:18rem) {
+	.title > svg {
+		display: none;
+	}
+	.title > div {
+		max-inline-size: 100%;
+	}
+}
+
+.tabs,
+.tabs span {
+	display: flex;
+	align-items: center;
+	gap: var(--sl-space-5);
+}
+.tabs {
+	min-height: var(--sl-size-tab);
+	gap: 0 var(--sl-space-16);
+	flex-wrap: wrap;
+	font-size: var(--sl-type-detail);
+	color: var(--meta);
+}
+.tabs span {
+	padding-block: var(--sl-space-10);
+	line-height: 1.35;
+}
+.tabs span:first-child svg {
+	fill: currentColor;
+}
+.tabs span:first-child {
+	box-shadow: inset 0 calc(-1 * var(--sl-space-2)) var(--plum);
+	font-weight: 900;
+	color: var(--ink);
+}
+.feed {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 0;
+	padding-block: var(--sl-space-8);
+}
+.view[data-register="compact"] .header {
+	padding: 0 0 var(--sl-space-6);
+}
+.view[data-register="compact"] .feed {
+	padding: var(--sl-space-8) 0;
+	gap: var(--sl-space-9);
+}
+.file {
+	margin-block-start: var(--sl-space-6);
+}
+.unread,
+.date,
+.date span {
+	display: flex;
+	align-items: center;
+	gap: var(--sl-space-8);
+	font-size: var(--sl-type-detail);
+	font-weight: 700;
+}
+.unread {
+	color: var(--red);
+}
+.date span {
+	gap: var(--sl-space-4);
+	padding: var(--sl-space-4) var(--sl-space-16);
+	min-height: var(--sl-size-day);
+	border-radius: var(--sl-round);
+	box-shadow: 0 var(--sl-space-1) var(--sl-space-2) var(--wash-shadow);
+	border: var(--sl-line-1) solid var(--edge);
+	background: var(--paper);
+}
+.unread::before,
+.unread::after,
+.date::before,
+.date::after {
+	content: "";
+	flex: 1;
+	border-block-start: var(--sl-line-1) solid var(--edge);
+}
+.unread::before,
+.unread::after {
+	border-color: currentColor;
+}
+.unread::after {
+	flex: 0 1 4%;
+}
+.date {
+	gap: 0;
+}
+@container (max-width:16rem) {
+	.tabs {
+		gap: var(--sl-space-7);
+	}
+	.tabs span svg {
+		display: none;
+	}
+	.feed {
+		padding-block: var(--sl-space-6);
+	}
+}
+@media (forced-colors: active) {
+	.tabs span:first-child {
+		border-block-end: var(--sl-line-2) solid Highlight;
+	}
+}
+
+.thread {
+	gap: var(--sl-space-4);
+}
+@container (min-width:21rem) {
+	.desktop .title > .actions {
+		display: inline-flex;
+	}
+}
+.desktop > section {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	min-inline-size: 0;
+}
+.desktop :is(.thread, .view, .feed) {
+	display: flex;
+	flex-direction: column;
+}
+.desktop .feed {
+	flex: 1;
+}
+.desktop :is(.thread, .feed) > .composer {
+	margin-block-start: auto;
+}
+.threadHead,
+.divider {
+	display: flex;
+	align-items: center;
+	padding-inline: var(--sl-space-16);
+	flex-wrap: wrap;
+	gap: var(--sl-space-12);
+}
+.threadHead {
+	min-height: var(--sl-size-header);
+	line-height: 1.3;
+	padding-block: var(--sl-space-4);
+	border-block-end: var(--sl-line-1) solid var(--edge);
+}
+.threadHead b {
+	font-size: var(--sl-type-subhead);
+	color: var(--author);
+}
+.thread .divider {
+	gap: var(--sl-space-12);
+	padding-block: var(--sl-space-4);
+}
+.thread[data-register="compact"] {
+	gap: var(--sl-space-6);
+}
+.thread[data-register="compact"] .threadHead,
+.thread[data-register="compact"] .divider,
+.thread[data-register="compact"] .composer {
+	padding-inline: 0;
+}

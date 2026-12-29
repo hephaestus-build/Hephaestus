@@ -1,0 +1,116 @@
+.guide {
+	display: grid;
+	gap: var(--gh-24);
+	grid-template-columns: minmax(0, 1fr);
+}
+.paper {
+	background: var(--gh-canvas);
+	padding: min(2%, var(--gh-12));
+	border-radius: var(--gh-radius);
+	min-width: 0;
+	width: 100%;
+}
+.caption {
+	font-size: var(--gh-caption);
+}
+.guide h1 {
+	font-weight: var(--gh-heavy);
+	font-size: var(--gh-display);
+	line-height: 1.25;
+}
+.guide h2 {
+	font-size: var(--gh-title);
+	line-height: 1.25;
+	font-weight: var(--gh-heavy);
+}
+.guide h3 {
+	font-size: var(--gh-heading);
+	font-weight: var(--gh-heavy);
+}
+.guide :where(h1, h2, h3, p) {
+	margin: 0;
+}
+.guide :is(a:not([target]), a[target="_top"]) {
+	color: var(--gh-link);
+	text-decoration: underline;
+	text-underline-offset: var(--gh-3);
+}
+.guide a:focus-visible {
+	outline: var(--gh-ring);
+	outline-offset: var(--gh-2);
+}
+.cards {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+	gap: var(--gh-12);
+}
+.card {
+	background: var(--gh-canvas);
+	border: var(--gh-1) solid var(--gh-border);
+	border-radius: var(--gh-radius);
+	padding: var(--gh-16);
+}
+.icon svg {
+	flex-shrink: 0;
+}
+.scale {
+	height: var(--gh-16);
+	width: var(--measure);
+	background: var(--gh-link);
+}
+.color {
+	background: var(--sample);
+	width: var(--gh-20);
+	height: var(--gh-20);
+	border-radius: var(--gh-radius);
+	border: var(--gh-1) solid var(--gh-outline);
+}
+
+.raised {
+	box-shadow: var(--gh-raised);
+}
+.overlay {
+	box-shadow: var(--gh-shadow);
+	background: var(--gh-overlay);
+}
+
+.font {
+	font-size: var(--size);
+	line-height: var(--leading);
+	font-weight: var(--weight);
+}
+.pair,
+.group {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+	gap: var(--gh-12);
+}
+.group {
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+}
+.guide section,
+.guide header {
+	min-width: 0;
+}
+.rule {
+	border-block-start: var(--gh-1) solid var(--gh-muted-border);
+	padding-block-start: var(--gh-8);
+}
+.step {
+	display: grid;
+	grid-template-columns: 9ch 6ch auto;
+	gap: var(--gh-8);
+	align-items: center;
+}
+.corner {
+	background: var(--gh-subtle);
+	border: var(--gh-1) solid var(--gh-border);
+	border-radius: var(--corner, var(--gh-radius));
+	padding: var(--gh-8) var(--gh-12);
+	text-align: center;
+}
+.ring {
+	outline: var(--gh-ring);
+	outline-offset: var(--gh-2);
+	margin: var(--gh-4);
+}

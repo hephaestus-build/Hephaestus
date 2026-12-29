@@ -1,0 +1,34 @@
+.logo {
+	fill: #000;
+	max-inline-size: 100%;
+	block-size: auto;
+}
+:global(.dark) .logo {
+	fill: #fff;
+}
+:global(.dark .light) .logo {
+	fill: #000;
+}
+
+.pink {
+	fill: #e3066a;
+}
+.blue {
+	fill: #00b3ff;
+}
+.green {
+	fill: #41b658;
+}
+.yellow {
+	fill: #fcc003;
+}
+
+.clearance {
+	justify-self: start;
+	max-inline-size: 100%;
+	padding: calc(var(--sl-height) / 2);
+	border: 1px dashed var(--muted-foreground);
+}
+.clearance svg {
+	display: block;
+}

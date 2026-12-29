@@ -1,0 +1,5 @@
+.channel {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--sl-space-4);
+}

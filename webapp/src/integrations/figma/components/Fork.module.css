@@ -1,0 +1,68 @@
+.fork {
+	position: relative;
+	display: block;
+	width: 100%;
+	height: 100%;
+}
+.fork svg {
+	height: 100%;
+	width: 100%;
+	fill: none;
+	stroke: var(--graphite);
+}
+.fork path {
+	vector-effect: non-scaling-stroke;
+	stroke-width: var(--wire-stroke, var(--jam-wire));
+}
+.fork .wide {
+	display: none;
+}
+.fork bdi,
+.fork i {
+	position: absolute;
+	transform: translate(-50%, -50%);
+	left: 25%;
+}
+.fork bdi {
+	top: 60%;
+	padding: 0 var(--gap-xs);
+	background: var(--paper);
+	font-weight: 500;
+	max-width: 45%;
+	text-align: center;
+}
+.fork i {
+	top: 95%;
+	width: var(--gap);
+	height: var(--gap);
+	border: solid var(--graphite);
+	border-width: 0 var(--jam-wire) var(--jam-wire) 0;
+	transform: translate(-50%, -50%) rotate(45deg);
+}
+.fork bdi:last-of-type,
+.fork i:last-child {
+	left: 75%;
+}
+@container (width >= 30rem) {
+	.fork .wide {
+		display: block;
+	}
+	.fork .narrow {
+		display: none;
+	}
+	.fork bdi,
+	.fork bdi:last-of-type {
+		left: 60%;
+		top: 25%;
+	}
+	.fork i,
+	.fork i:last-child {
+		left: 95%;
+		top: 25%;
+		transform: translate(-50%, -50%) rotate(-45deg);
+	}
+	.fork bdi:last-of-type,
+	.fork i:last-child {
+		top: 75%;
+	}
+}

@@ -1,0 +1,69 @@
+.flow {
+	display: grid;
+	justify-items: center;
+	align-items: center;
+	grid-template-columns: minmax(0, 1fr);
+	grid-template-rows: auto var(--toolbar) auto 5.5rem auto;
+}
+.flow > .arrow {
+	position: relative;
+	height: 100%;
+	width: var(--jam-wire);
+	background: var(--graphite);
+}
+.arrow::after {
+	content: "";
+	position: absolute;
+	inset: auto auto var(--gap-xs) 50%;
+	width: var(--gap);
+	height: var(--gap);
+	border: solid var(--graphite);
+	border-width: 0 var(--jam-wire) var(--jam-wire) 0;
+	transform: translateX(-50%) rotate(45deg);
+}
+.exits {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	width: 100%;
+	align-items: start;
+}
+.exits > div {
+	display: grid;
+	justify-items: center;
+	padding-inline: var(--gap-xs);
+}
+.exits > div > span:last-child {
+	min-width: 0;
+	padding: var(--gap);
+}
+@container (width >= 30rem) {
+	.flow {
+		grid-template-columns: minmax(0, 1fr) var(--gap-xxl) 1.15fr 1fr 1.25fr;
+		grid-template-rows: 10rem;
+	}
+	.flow > span:first-child,
+	.flow > span:nth-child(3) {
+		width: 100%;
+		min-width: 0;
+	}
+	.flow > .arrow {
+		height: var(--jam-wire);
+		width: 100%;
+	}
+	.arrow::after {
+		inset: 50% var(--gap-xs) auto auto;
+		transform: translateY(-50%) rotate(-45deg);
+	}
+	.exits {
+		height: 100%;
+		grid-template-columns: minmax(0, 1fr);
+		grid-template-rows: 1fr 1fr;
+		align-items: center;
+	}
+	.exits > div {
+		padding-inline: 0;
+	}
+	.exits > div > span:last-child {
+		width: 100%;
+	}
+}

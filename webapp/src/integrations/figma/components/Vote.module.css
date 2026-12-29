@@ -1,0 +1,96 @@
+.stamp {
+	position: relative;
+	display: inline-flex;
+}
+.stamp > svg:last-of-type {
+	position: absolute;
+	width: 46%;
+	inset: auto 0 8% auto;
+	fill: var(--spark);
+	stroke: var(--on-color);
+	stroke-width: 2;
+}
+.count {
+	display: inline-flex;
+	font-size: var(--heading);
+	background: var(--paper);
+	border-radius: var(--gap-xl);
+	box-shadow: var(--lift);
+	padding: var(--gap-s) var(--gap-m);
+}
+.wheel {
+	display: inline-grid;
+	justify-items: center;
+	inline-size: 7.75rem;
+	gap: var(--gap);
+}
+.wheel strong {
+	padding: var(--gap-xs) var(--gap);
+	border-radius: var(--radius-s) var(--radius-s) 0 0;
+	background: var(--warning);
+	color: var(--popup);
+}
+.ring {
+	display: grid;
+	grid-template-columns: repeat(3, 2.4rem);
+	grid-template-rows: repeat(3, 2.4rem);
+	place-items: center;
+	border: var(--hairline) solid var(--warning);
+	padding: var(--space-3);
+	border-radius: 50%;
+	box-shadow: var(--lift);
+	background: repeating-conic-gradient(from 22.5deg, var(--line) 0 1deg, transparent 1deg 45deg)
+		var(--paper);
+}
+.ring > :nth-child(1) {
+	grid-area: 1/2;
+	transform: translateY(-28%);
+}
+.ring > :nth-child(2) {
+	grid-area: 1/3;
+	transform: translate(-35%, 35%);
+}
+.ring > :nth-child(3) {
+	grid-area: 2/3;
+	transform: translateX(28%);
+}
+.ring > :nth-child(4) {
+	grid-area: 3/3;
+	transform: translate(-35%, -35%);
+}
+.ring > :nth-child(5) {
+	grid-area: 3/2;
+	transform: translateY(28%);
+}
+.ring > :nth-child(6) {
+	grid-area: 3/1;
+	transform: translate(35%, -35%);
+}
+.ring > :nth-child(7) {
+	grid-area: 2/1;
+	transform: translateX(-22%);
+	width: var(--space-18);
+	height: var(--space-18);
+}
+.ring > :nth-child(8) {
+	grid-area: 1/1;
+	transform: translate(35%, 35%);
+}
+.dot {
+	border-radius: 50%;
+	background: var(--positive);
+	border: var(--gap-xxs) solid var(--on-color);
+	box-shadow: var(--edge);
+}
+.ring > svg {
+	grid-area: 2/2;
+	width: var(--toolbar);
+	height: var(--toolbar);
+	color: var(--popup);
+	padding: var(--gap-l);
+	background: var(--warning);
+	border-radius: 50%;
+	outline: var(--focus) solid var(--warning);
+	outline-offset: var(--gap-xxs);
+	box-shadow: 0 0 0 var(--gap-xxs) var(--paper);
+}
