@@ -34,7 +34,9 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 class ScmRepositoryAccessTest extends BaseUnitTest {
     @ParameterizedTest
-    @EnumSource(value = IdentityProviderType.class, names = {"OIDC", "SLACK"})
+    @EnumSource(
+            value = IdentityProviderType.class,
+            names = {"OIDC", "SLACK"})
     void shouldRefuseNonScmProvidersBeforeLookingUpAConnection(IdentityProviderType type) {
         var connections = mock(ActiveConnections.class);
         var repositories = mock(RepositoryRepository.class);
