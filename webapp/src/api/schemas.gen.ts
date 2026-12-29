@@ -134,7 +134,6 @@ export const ActionKindSchema = {
 		"WORK_THREAD",
 		"SLACK_POST",
 		"SLACK_NOTICE",
-		"MENTOR_EFFECT",
 		"SLACK_JOIN",
 		"SLACK_CONSENT",
 	],

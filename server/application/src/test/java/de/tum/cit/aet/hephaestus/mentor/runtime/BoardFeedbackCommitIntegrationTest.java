@@ -74,6 +74,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -286,6 +287,26 @@ class BoardFeedbackCommitIntegrationTest extends BaseIntegrationTest {
     private double taken(String disposition, String reason) {
         return registry.counter(MentorMetrics.REVIEW_EVENT, "disposition", disposition, "reason", reason)
                 .count();
+    }
+
+    @Test
+    void shouldLeaveAReviewPendingWhileAPurgeHoldsTheWorkspace() {
+        owner.execute((ConnectionCallback<Integer>) connection -> {
+            connection.setAutoCommit(false);
+            try (var hold = connection.prepareStatement("SELECT id FROM workspace WHERE id = ? FOR NO KEY UPDATE")) {
+                hold.setLong(1, workspace);
+                hold.executeQuery().close();
+                assertThat(intakePass.admit(board, 10)).isZero();
+                assertThat(event()).containsExactly("PENDING:null");
+                assertThat(attemptsOfTheBoard()).isEmpty();
+            } finally {
+                connection.rollback();
+                connection.setAutoCommit(true);
+            }
+            return 0;
+        });
+        takeUp();
+        assertThat(event()).containsExactly("OPENED:null");
     }
 
     /**

@@ -226,9 +226,6 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
                 .thenAnswer(invocation -> new PersonIdentity(slackProviderId, invocation.getArgument(1), TEAM));
         when(identityResolver.resolveActiveAccountId(any(Long.class), any(), any()))
                 .thenReturn(Optional.empty());
-        when(identityResolver.resolveLinkedAccountId(any(), anyString()))
-                .thenAnswer(invocation -> accountIdentities.resolveAccountId(
-                        slackProviderId, invocation.getArgument(1), invocation.getArgument(0)));
         when(identityResolver.resolveLinkHolderAccountId(any(), anyString()))
                 .thenAnswer(invocation -> accountIdentities.resolveHolderAccountId(
                         slackProviderId, invocation.getArgument(1), invocation.getArgument(0)));

@@ -22,12 +22,7 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
-/**
- * The bounded reads of a held guard, and what they count, and the Slack personal context grant on the capture and
- * recheck side (the grant cases of BL-SLACK-INTAKE, numbered as there). The database cases, with a row lock on a
- * separate transaction, are in {@link LocalMentorAuthorizationIntegrationTest} and
- * {@link LocalMentorAuthorizationSlackIntegrationTest}.
- */
+/** The bounded reads of a held authority guard and what they count. */
 @Tag("unit")
 class LocalMentorAuthorizationTest {
     private static final long ACCOUNT = 11;

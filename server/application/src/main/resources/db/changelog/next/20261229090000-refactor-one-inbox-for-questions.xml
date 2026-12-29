@@ -31,6 +31,9 @@ UPDATE public.person_data_request
       AND jsonb_exists_any(CAST(completed_json AS jsonb), ARRAY['mentor_effect', 'mentor_event', 'mentor_attempt_basis_edge', 'mentor_attempt_basis',
         'mentor_attempt', 'mentor_request', 'reply_coverage', 'mentor_source', 'mentor_owner', 'mentor_message',
         'mentor_place']);
+UPDATE public.person_data_request
+    SET waiting_for = NULL, waiting_since = NULL, next_check_at = NULL
+    WHERE state = 'ERASING' AND waiting_for = 'MENTOR_RETRACT';
 ALTER TABLE public.person_data_request ENABLE TRIGGER trg_person_data_request_reselected_exports;
 
 DROP FUNCTION public.mentor_effect_action_owner(uuid);

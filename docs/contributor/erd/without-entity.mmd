@@ -43,14 +43,6 @@ erDiagram
         TIMESTAMPTZ last_resubmission_date
     }
 
-    ReplyCoverage {
-        BIGINT workspace_id PK
-        TEXT source_key PK
-        BIGINT account_id FK "NOT NULL"
-        UUID request_id FK "NOT NULL"
-        TEXT delivery_key "NOT NULL"
-    }
-
     RestoreBarrier {
         SMALLINT id PK
         TIMESTAMPTZ held_since
@@ -87,7 +79,6 @@ erDiagram
 
     Account["Account · Accounts"]
     Feedback["Feedback · Mentor"]
-    MentorRequest["MentorRequest · Mentor"]
     Workspace["Workspace · Workspaces"]
 
     %% Relationships
@@ -98,7 +89,6 @@ erDiagram
     Feedback ||--o{ CardCommand : copy_feedback_id
     Feedback ||--o{ CardCommand : feedback_id
     Workspace ||--o{ CardCommand : has
-    MentorRequest ||--o{ ReplyCoverage : references
     Account ||--o{ SupportShare : account_id
     Account ||--o{ SupportShare : recipient_account_id
     Workspace ||--o{ SupportShare : has
@@ -111,5 +101,4 @@ erDiagram
 
     class Account referenceEntity
     class Feedback referenceEntity
-    class MentorRequest referenceEntity
     class Workspace referenceEntity

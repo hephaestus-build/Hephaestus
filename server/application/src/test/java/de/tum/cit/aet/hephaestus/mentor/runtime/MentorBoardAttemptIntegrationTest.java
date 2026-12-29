@@ -154,6 +154,56 @@ class MentorBoardAttemptIntegrationTest extends BaseIntegrationTest {
                 .isZero();
     }
 
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "mentor_event",
+                "mentor_request",
+                "mentor_attempt",
+                "mentor_attempt_basis",
+                "mentor_attempt_basis_edge"
+            })
+    void shouldDenyReadsAndWritesOutsideTheBoundBoard(String table) {
+        long workspace = workspace();
+        Owner target = board(workspace);
+        UUID id = opened(workspace, target).get(table);
+        String key = table.startsWith("mentor_attempt_basis") ? "attempt_id" : "id";
+        String row = Objects.requireNonNull(owner.queryForObject(
+                "SELECT to_jsonb(entry)::text FROM " + table + " AS entry WHERE " + key + " = ?", String.class, id));
+        long boardId = Objects.requireNonNull(target.board());
+        long otherBoard = Objects.requireNonNull(board(workspace).board());
+        long otherWorkspace = workspace();
+
+        refusesForeignRow(table, key, id, row, workspace, otherBoard);
+        refusesForeignRow(table, key, id, row, otherWorkspace, boardId);
+    }
+
+    private void refusesForeignRow(String table, String key, UUID id, String row, long workspace, long board) {
+        var transaction = new TransactionTemplate(transactions);
+        transaction.executeWithoutResult(status -> {
+            status.setRollbackOnly();
+            owners.ofBoardJob(workspace, board);
+            assertThat(jdbc.queryForObject("SELECT current_user", String.class)).isEqualTo("hephaestus_app");
+            assertThat(jdbc.queryForObject(
+                            "SELECT count(*) FROM " + table + " WHERE " + key + " = ?", Integer.class, id))
+                    .isZero();
+            assertThat(jdbc.update("UPDATE " + table + " SET " + key + " = " + key + " WHERE " + key + " = ?", id))
+                    .isZero();
+            assertThat(jdbc.update("DELETE FROM " + table + " WHERE " + key + " = ?", id))
+                    .isZero();
+        });
+        assertThatThrownBy(() -> transaction.executeWithoutResult(status -> {
+                    status.setRollbackOnly();
+                    owners.ofBoardJob(workspace, board);
+                    jdbc.update(
+                            "INSERT INTO " + table + " SELECT * FROM jsonb_populate_record(NULL::" + table
+                                    + ", CAST(? AS jsonb))",
+                            row);
+                }))
+                .rootCause()
+                .hasMessageContaining("row-level security");
+    }
+
     /** An opened review: the event names its request, whose attempt has a basis with one edge. */
     private Review opened(long workspace, Owner who) {
         UUID review = review(workspace);

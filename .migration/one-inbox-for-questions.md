@@ -5,5 +5,7 @@
 
 The migration drops the unused question inbox and its delivery records. It also removes the producer and author columns from the provider event inbox. The release removes the `HephaestusMentorAnswerTextMissing` alert and the `mentor_effect_answer_missing_total` counter. Conversations, goals and board feedback stay.
 
+An earlier server could store runtime records for personal and work-place reviews when it enabled `hephaestus.practice-review.feedback-producer.allow-mentor-before-advice-erasure` and listed workspaces in `mentor-workspace-ids`. The upgrade deletes those runtime records. Only servers that enabled the setting can lose these records. Reviews, results and feedback texts stay. The earlier review-writer change removed both settings.
+
 To return to the previous version, restore the verified backup with the previous release.
 [If migration fails](https://docs.hephaestus.build/admin/upgrade#if-migration-fails) has the steps.

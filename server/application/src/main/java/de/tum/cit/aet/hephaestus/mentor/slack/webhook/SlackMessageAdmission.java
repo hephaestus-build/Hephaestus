@@ -104,28 +104,31 @@ class SlackMessageAdmission implements ProviderEventAdmission<JsonNode> {
         var event = envelope.path("event");
         var previous = event.path("previous_message");
         String deliveredTeam = envelope.has("team_id")
-                ? envelope.path("team_id").asString("")
-                : envelope.path("authorizations").path(0).path("team_id").asString("");
-        String channel = event.path("channel").asString("");
-        String channelType = text(event, "channel_type");
-        String deletedAt = event.path("deleted_ts").asString("");
-        String revision = event.path("event_ts").asString("");
-        String thread = previous.path("thread_ts").asString(null);
-        return "event_callback".equals(envelope.path("type").asString(""))
-                && ID.matcher(envelope.path("event_id").asString("")).matches()
+                ? text(envelope, "team_id")
+                : text(envelope.path("authorizations").path(0), "team_id");
+        String eventId = text(envelope, "event_id");
+        String channel = text(event, "channel");
+        String deletedAt = text(event, "deleted_ts");
+        String revision = text(event, "event_ts");
+        String thread = text(previous, "thread_ts");
+        return "event_callback".equals(text(envelope, "type"))
+                && eventId != null
+                && ID.matcher(eventId).matches()
                 && team.equals(deliveredTeam)
-                && "message".equals(event.path("type").asString(""))
-                && "message_deleted".equals(event.path("subtype").asString(""))
+                && "message".equals(text(event, "type"))
+                && "message_deleted".equals(text(event, "subtype"))
+                && channel != null
                 && channel.startsWith("D")
                 && ID.matcher(channel).matches()
-                && (channelType == null || "im".equals(channelType))
-                && (!previous.has("channel")
-                        || channel.equals(previous.path("channel").asString("")))
+                && (!event.has("channel_type") || "im".equals(text(event, "channel_type")))
+                && (!previous.has("channel") || channel.equals(text(previous, "channel")))
                 && bot.equals(text(previous, "user"))
+                && deletedAt != null
                 && TIMESTAMP.matcher(deletedAt).matches()
-                && (!previous.has("ts") || deletedAt.equals(previous.path("ts").asString("")))
+                && (!previous.has("ts") || deletedAt.equals(text(previous, "ts")))
                 && (!previous.has("thread_ts")
                         || (thread != null && TIMESTAMP.matcher(thread).matches() && thread.compareTo(deletedAt) <= 0))
+                && revision != null
                 && TIMESTAMP.matcher(revision).matches()
                 && revision.compareTo(deletedAt) >= 0;
     }

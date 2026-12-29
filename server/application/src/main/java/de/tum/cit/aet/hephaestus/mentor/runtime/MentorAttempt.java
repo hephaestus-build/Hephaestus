@@ -154,8 +154,6 @@ public class MentorAttempt {
         PROVIDER_REFUSED,
         /** The provider did not answer the last call of the last claim, or answered it with a server error or a limit. */
         PROVIDER_UNAVAILABLE,
-        /** Another Slack post already answers the request's source, so the attempt posts nothing. */
-        ALREADY_ANSWERED,
         /** The sealed review failed or was cancelled, so there is nothing final to decide. */
         REVIEW_NOT_COMPLETED
     }

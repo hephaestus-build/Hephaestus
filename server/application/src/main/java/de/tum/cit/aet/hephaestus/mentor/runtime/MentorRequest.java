@@ -116,8 +116,6 @@ public class MentorRequest {
         PROVIDER_REFUSED,
         /** The provider did not answer the last call of the last claim, or answered it with a server error or a limit. */
         PROVIDER_UNAVAILABLE,
-        /** Another Slack post already answers the question's source (reply coverage), so this request posts none. */
-        ALREADY_ANSWERED,
         /** The sealed review failed or was cancelled, so there is nothing final to decide. */
         REVIEW_NOT_COMPLETED,
         /** Board reviews are off in the workspace. */
@@ -142,8 +140,7 @@ public class MentorRequest {
         @Override
         public boolean canTransitionTo(State next) {
             return switch (this) {
-                // A queued attempt that runs out of work time before any claim fails its open request. An open
-                // request is answered only by another post that already covers its source: it ends ALREADY_ANSWERED.
+                // A queued attempt that runs out of work time before any claim fails its open request.
                 case OPEN -> next != OPEN && next != CONTINUED;
                 case RUNNING -> next.settled();
                 default -> false;

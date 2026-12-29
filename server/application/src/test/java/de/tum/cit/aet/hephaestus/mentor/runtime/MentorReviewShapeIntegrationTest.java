@@ -158,7 +158,7 @@ class MentorReviewShapeIntegrationTest extends BaseIntegrationTest {
         owner.update("""
                 INSERT INTO mentor_request(id, kind, event_id, review_id, workspace_id, version, state,
                     opened_at, deadline, board_id)
-                VALUES (?, 'REVIEW', ?, ?, ?, 1, 'OPEN', now(), now() + interval '2 hours', 'BOARD', ?)
+                VALUES (?, 'REVIEW', ?, ?, ?, 1, 'OPEN', now(), now() + interval '2 hours', ?)
                 """, request, event, review, workspace, board);
         return request;
     }

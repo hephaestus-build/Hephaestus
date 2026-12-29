@@ -126,15 +126,40 @@ class SlackMessageAdmissionTest extends BaseUnitTest {
         verifyNoInteractions(deletions);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"event_id", "deleted_ts", "event_ts", "thread_ts"})
+    void shouldIgnoreANumericDeletionIdentifierOrTimestamp(String field) {
+        when(slack.findActive(42L)).thenReturn(Optional.of(messageTeam("T1", "UBOT")));
+        var previous = previousMessage();
+        var event = deletion(previous);
+        var envelope = envelope(event);
+        switch (field) {
+            case "event_id" -> envelope.put(field, 123);
+            case "thread_ts" -> previous.put(field, 1790000000.000100);
+            default -> event.put(field, 1790000000.000100);
+        }
+
+        receiveEnvelope(envelope);
+
+        verifyNoInteractions(deletions);
+    }
+
     private Answer receive(ObjectNode event) {
+        return receiveEnvelope(envelope(event));
+    }
+
+    private Answer receiveEnvelope(ObjectNode envelope) {
         var handoff = new SlackMessageAdmission(
                 deletions, slack, channels, new SlackChannelConsentGate(slack, channels), true);
-        var envelope = MAPPER.createObjectNode()
+        return handoff.receive(envelope, arrival);
+    }
+
+    private static ObjectNode envelope(ObjectNode event) {
+        return MAPPER.createObjectNode()
                 .put("type", "event_callback")
                 .put("event_id", "Ev1")
-                .put("team_id", "T1");
-        envelope.set("event", event);
-        return handoff.receive(envelope, arrival);
+                .put("team_id", "T1")
+                .set("event", event);
     }
 
     private static ObjectNode deletion(ObjectNode previous) {

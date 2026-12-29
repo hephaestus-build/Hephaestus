@@ -19,6 +19,10 @@ import org.springframework.data.repository.query.Param;
  */
 @WorkspaceAgnostic("Every statement names the board's workspace; row-level security scopes it to the bound board")
 public interface MentorBoardAttemptRepository extends Repository<MentorAttempt, UUID> {
+    /** Removes the workspace's review requests before the purge deletes its reviews and boards. */
+    @Query(value = "SELECT public.mentor_erase_workspace(:workspaceId)", nativeQuery = true)
+    int eraseWorkspace(@Param("workspaceId") long workspaceId);
+
     /**
      * The boards after ({@code afterWorkspace}, {@code afterBoard}), in that order, with a sealed review that
      * waits for intake or a live request. IDs only: the caller binds each board before it reads a row of it.

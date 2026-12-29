@@ -121,7 +121,6 @@ class LocalMentorAuthorizationIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    /** The audience rows (another workspace, a stale membership, a guest) are in MentorAudienceProofIntegrationTest. */
     @Test
     void shouldRefuseASuspendedOrMissingWorkspace() {
         Workspace suspended = workspaces.save(WorkspaceTestFixtures.activeWorkspace(

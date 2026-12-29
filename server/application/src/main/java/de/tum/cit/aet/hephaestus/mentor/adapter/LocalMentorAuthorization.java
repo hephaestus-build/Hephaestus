@@ -95,7 +95,11 @@ class LocalMentorAuthorization implements MentorAuthorization {
         };
     }
 
-    /** The binding guard, then the grant that the stamp names, if any: the grant is the last authority row. */
+    /**
+     * Reads one guard until a writer no longer holds it, at most {@link #READS} times. The skipped read raised no error,
+     * so the caller's transaction is still usable for the next read. A guard that stays held counts as busy only
+     * when it fails the caller's work; a caller that retries within its own short limit counts it as retried.
+     */
     private <T> Hold<T> hold(Guard guard, OnBusy onBusy, Supplier<Hold<T>> read) {
         for (int reads = 1; ; reads++) {
             Hold<T> hold = read.get();

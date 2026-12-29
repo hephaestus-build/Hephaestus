@@ -56,7 +56,24 @@ class PersonalQuestionInboxMigrationTest {
                     state, revision, created_at, updated_at)
                 VALUES (gen_random_uuid(), 979902, gen_random_uuid(), '00000000-0000-4000-8000-000000000004',
                     'MONDAY', '09:00', 'Europe/Berlin', 'ACTIVE', 1, now(), now());
+                INSERT INTO person_data_request(id, state, scope_json, selections_json, counts_json, completed_json,
+                    waiting_for, waiting_since, next_check_at, created_at, expires_at, version)
+                SELECT gen_random_uuid(), state, '{"accountId":979902}',
+                    '{ "mentor_request": {"rows":[]}, "personal_goal": {"rows":[]} }',
+                    '{ "mentor_request": 2, "personal_goal": 1 }',
+                    '{ "mentor_request": {"count":2}, "personal_goal": {"count":1} }',
+                    CASE WHEN state = 'ERASING' THEN 'MENTOR_RETRACT' END,
+                    CASE WHEN state = 'ERASING' THEN now() END,
+                    CASE WHEN state = 'ERASING' THEN now() + interval '1 minute' END,
+                    now(), now() + interval '1 day', 1
+                FROM (VALUES ('PREVIEW'), ('ERASING'), ('FAILED'), ('COMPLETE')) AS requests(state);
+                INSERT INTO account_export(id, account_id, status, requested_at, completed_at, expires_at, payload)
+                VALUES (979903, 979902, 'READY', now(), now(), now() + interval '1 day', convert_to('export', 'UTF8'));
                 """);
+        var finishedRequest = PracticeMigrationFixture.column(
+                database, "SELECT to_jsonb(request)::text FROM person_data_request request WHERE state = 'COMPLETE'");
+        var finishedExport = PracticeMigrationFixture.column(
+                database, "SELECT to_jsonb(e)::text FROM account_export AS e WHERE id = 979903");
         try (var connection = DriverManager.getConnection(owner.jdbcUrl(), owner.username(), owner.password());
                 var liquibase = new Liquibase(
                         "db/master.xml",
@@ -65,6 +82,24 @@ class PersonalQuestionInboxMigrationTest {
                                 .findCorrectDatabaseImplementation(new JdbcConnection(connection)))) {
             PracticeMigrationFixture.upgradeOnly(liquibase, context, CHANGELOG);
         }
+
+        assertThat(PracticeMigrationFixture.column(database, """
+                SELECT state FROM person_data_request
+                WHERE selections_json::jsonb = '{"personal_goal":{"rows":[]}}'::jsonb
+                  AND counts_json::jsonb = '{"personal_goal":1}'::jsonb
+                  AND completed_json::jsonb = '{"personal_goal":{"count":1}}'::jsonb
+                  AND waiting_for IS NULL AND waiting_since IS NULL AND next_check_at IS NULL
+                """))
+                .containsExactlyInAnyOrder("PREVIEW", "ERASING", "FAILED");
+        assertThat(PracticeMigrationFixture.column(
+                        database,
+                        "SELECT to_jsonb(request)::text FROM person_data_request request WHERE state = 'COMPLETE'"))
+                .hasSize(1)
+                .isEqualTo(finishedRequest);
+        assertThat(PracticeMigrationFixture.column(
+                        database, "SELECT to_jsonb(e)::text FROM account_export AS e WHERE id = 979903"))
+                .hasSize(1)
+                .isEqualTo(finishedExport);
 
         assertThat(PracticeMigrationFixture.column(database, """
                 SELECT id || ':' || coalesce(board_id::text, '') || ':' || version || ':' || state

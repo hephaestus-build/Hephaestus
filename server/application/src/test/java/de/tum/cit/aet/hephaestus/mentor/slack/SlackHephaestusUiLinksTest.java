@@ -24,12 +24,8 @@ class SlackHephaestusUiLinksTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldLinkThePersonalConversationOnTheWorkspaceAddress() {
-        assertThat(links.conversationUrl("acme")).isEqualTo("https://heph.example/w/acme/conversation");
-    }
-
-    @Test
     void shouldLinkNothingWithoutAWebappAddress() {
-        assertThat(new SlackHephaestusUiLinks("").conversationUrl("acme")).isEmpty();
+        assertThat(new SlackHephaestusUiLinks("").conversationEntryUrl("acme", ENTRY))
+                .isEmpty();
     }
 }

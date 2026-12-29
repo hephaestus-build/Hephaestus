@@ -553,10 +553,6 @@ class WaitingWorkTest extends BaseUnitTest {
                             .notFound(new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED))
                             .lost(0, UNCONFIRMED)
                             .never(new ActionResult.Failed(ActionStopReason.REJECTED), REJECTED),
-                    new Sent(ActionKind.SLACK_POST, "slack:<team>:<channel>:<source>")
-                            .notFound(new ActionResult.Absent(WAIT, false))
-                            .lost(1, COMPLETED)
-                            .never(new ActionResult.Failed(ActionStopReason.REJECTED), REJECTED),
                     new Sent(ActionKind.SLACK_JOIN, "slack_join:<workspace>:<channel>:<request>")
                             .repeats()
                             .notFound(new ActionResult.Absent(Duration.ZERO, true))

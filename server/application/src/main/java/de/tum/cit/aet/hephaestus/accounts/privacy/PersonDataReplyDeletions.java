@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService.ListedCopy;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureReplyOutcome;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureReplyRecord;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureReplyRemovals;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalRemoval;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
@@ -272,15 +271,6 @@ class PersonDataReplyDeletions implements ErasureReplyRecord {
                 person);
     }
 
-    /**
-     * Records the copies that a store removed itself, once their step is through, so that a recovery after a restore
-     * does not ask the administrator about them again (#5979).
-     */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void settledRemovals(UUID request, String store, PersonScope person) {
-        journalSettled(removals.settledDigests(request, store), person);
-    }
-
     private void journalSettled(List<String> digests, PersonScope person) {
         for (int from = 0; from < digests.size(); from += DIGESTS_PER_FACT) {
             Map<String, Object> refs = new HashMap<>();
@@ -377,7 +367,7 @@ class PersonDataReplyDeletions implements ErasureReplyRecord {
      */
     @Transactional(readOnly = true)
     public boolean stillDeleting(UUID request) {
-        return removals.stillRemoving(request) || Boolean.TRUE.equals(jdbc.queryForObject("""
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
                 SELECT EXISTS(SELECT 1 FROM person_data_request q
                   JOIN person_data_reply_deletion r ON r.request_id=q.id AND r.outcome IS NULL
                   JOIN agent_action a ON a.ended_at IS NULL
@@ -423,34 +413,10 @@ class PersonDataReplyDeletions implements ErasureReplyRecord {
         removals.forget(request);
     }
 
-    /** What the erasure step of a store that removes copies itself does on this pass ({@link PersonDataExternalRemovals}). */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public Gate removalGate(UUID request, String store, List<ExternalRemoval> removed, @Nullable Evidence recovery) {
-        return removals.gate(request, store, removed, recovery);
-    }
-
-    /** Records a store's removals on the request right after its preparation ({@link PersonDataExternalRemovals}). */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void recordRemovals(UUID request, String store, List<ExternalRemoval> removed) {
-        removals.record(request, store, removed);
-    }
-
-    /** Whether a removal of the store may still run now, so its wait checks again soon. */
-    @Transactional(readOnly = true)
-    public boolean removing(UUID request, String store) {
-        return removals.removing(request, store);
-    }
-
-    /** Takes the removals' current outcomes where the request is locked, for example on the administrator's resume. */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void settleRemovals(UUID request, List<ExternalRemoval> removed) {
-        removals.settle(request, removed);
-    }
-
     /** The copies that the request's stores removed themselves, with who acts on each. */
     @Transactional(readOnly = true)
-    public List<ListedCopy> listedRemovals(UUID request, Map<UUID, ExternalRemoval> live) {
-        return removals.listed(request, live);
+    public List<ListedCopy> listedRemovals(UUID request) {
+        return removals.listed(request);
     }
 
     @Override
