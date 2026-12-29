@@ -262,8 +262,7 @@ function TableRow({
 				"data-[variant=default]:hover:bg-muted/50 motion-safe:transition-colors motion-safe:duration-100",
 				"data-[divider=after]:border-b data-[divider=before]:border-t data-[divider=both]:border-y",
 				"data-[variant=highlighted]:bg-highlight-wash",
-				"@max-2xl/table:grid @max-2xl/table:grid-cols-[minmax(0,1fr)_auto] @max-2xl/table:gap-x-3 @max-2xl/table:gap-y-1.5 @max-2xl/table:px-4 @max-2xl/table:py-3",
-				"@max-2xl/table:[thead>&]:flex @max-2xl/table:[thead>&]:flex-wrap @max-2xl/table:[thead>&]:gap-x-4 @max-2xl/table:[thead>&]:py-1",
+				"@max-2xl/table:stacked-row",
 				className,
 			)}
 			{...props}
@@ -313,8 +312,7 @@ function TableHead({
 				numeric === true && "text-end tabular-nums",
 				variant === "body" && "h-auto py-2.5 align-top whitespace-normal text-foreground",
 				pinned === true && PINNED,
-				"@max-2xl/table:block @max-2xl/table:h-auto @max-2xl/table:w-auto @max-2xl/table:max-w-none @max-2xl/table:min-w-0 @max-2xl/table:p-0 @max-2xl/table:text-start",
-				"@max-2xl/table:[tbody_&]:col-start-1 @max-2xl/table:[tbody_&]:row-start-1 @max-2xl/table:[tbody_&]:self-center @max-2xl/table:[thead_&]:not-has-[button]:sr-only",
+				"@max-2xl/table:stacked-heading @max-2xl/table:stacked-cell @max-2xl/table:text-start",
 				className,
 			)}
 			{...props}
@@ -371,12 +369,11 @@ function TableCell({
 				numeric === true && "text-end tabular-nums",
 				pinned === true && PINNED,
 				actions && "text-end",
-				"@max-2xl/table:relative @max-2xl/table:block @max-2xl/table:h-auto @max-2xl/table:w-auto @max-2xl/table:max-w-none @max-2xl/table:min-w-0 @max-2xl/table:p-0 @max-2xl/table:wrap-anywhere @max-2xl/table:whitespace-normal",
+				"@max-2xl/table:stacked-cell @max-2xl/table:wrap-anywhere @max-2xl/table:whitespace-normal",
 				actions
 					? "@max-2xl/table:col-start-2 @max-2xl/table:row-start-1"
 					: "@max-2xl/table:col-span-full @max-2xl/table:text-start",
-				// The heading still names the cell, so the empty alternative text keeps a screen reader from saying it twice.
-				"@max-2xl/table:data-label:ps-32 @max-2xl/table:data-label:before:absolute @max-2xl/table:data-label:before:start-0 @max-2xl/table:data-label:before:w-28 @max-2xl/table:data-label:before:text-sm @max-2xl/table:data-label:before:font-normal @max-2xl/table:data-label:before:text-muted-foreground @max-2xl/table:data-label:before:content-[attr(data-label)/'']",
+				"@max-2xl/table:data-label:stacked-cell-label",
 				className,
 			)}
 			{...props}

@@ -386,3 +386,57 @@
 		}
 	}
 }
+
+/* `Table stacked` in a narrow container: the row heading and the actions share the first line. */
+@utility stacked-row {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	gap: --spacing(1.5) --spacing(3);
+	padding: --spacing(3) --spacing(4);
+
+	thead > & {
+		display: flex;
+		flex-wrap: wrap;
+		column-gap: --spacing(4);
+		padding-block: --spacing(1);
+	}
+}
+
+@utility stacked-heading {
+	tbody & {
+		grid-area: 1 / 1;
+		align-self: center;
+	}
+
+	/* A column heading stays in view only if it sorts. */
+	thead &:not(:has(button)) {
+		@apply sr-only;
+	}
+}
+
+@utility stacked-cell {
+	display: block;
+	width: auto;
+	min-width: 0;
+	max-width: none;
+	height: auto;
+	padding: 0;
+}
+
+/* The heading of the column stands before the value. The heading cell still names the value, so the empty
+   alternative text keeps a screen reader from saying it twice. */
+@utility stacked-cell-label {
+	position: relative;
+	padding-inline-start: --spacing(32);
+
+	&::before {
+		position: absolute;
+		inset-inline-start: 0;
+		width: --spacing(28);
+		font-size: var(--text-sm);
+		font-weight: var(--font-weight-normal);
+		line-height: var(--text-sm--line-height);
+		color: var(--muted-foreground);
+		content: attr(data-label) / "";
+	}
+}
