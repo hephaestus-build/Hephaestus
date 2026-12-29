@@ -1,7 +1,5 @@
 import { Link } from "@tanstack/react-router";
 
-import { cn } from "cn";
-import { PAGE_GUTTERS } from "@/components/patterns/page/StandardPageSurface";
 import { InlineLink } from "@/components/ui/inline-link";
 import { docUrl } from "@/lib/docs-url";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
@@ -15,8 +13,8 @@ export interface PublicFooterProps {
 /** What a signed-in reader finds under Help, for a reader who has no sidebar. */
 export function PublicFooter({ showPublicUsage = false }: PublicFooterProps) {
 	return (
-		<footer className={cn("border-t py-6 text-sm", PAGE_GUTTERS)}>
-			<div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-10 gap-y-4">
+		<footer className="border-t py-6 text-sm">
+			<div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-10 gap-y-4 px-4 sm:px-6">
 				<nav aria-label="Help" className="flex flex-wrap items-center gap-x-6 gap-y-3">
 					<InlineLink tone="muted" render={<Link to="/about" />}>
 						{PAGE_LABELS.about}

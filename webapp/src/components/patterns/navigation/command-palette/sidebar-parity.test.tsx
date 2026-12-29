@@ -21,7 +21,7 @@ const initialPath = "/w/acme/people";
 type Role = Pick<CommandListInputs, "isAdmin" | "isOwner" | "isAppAdmin" | "showConversation">;
 
 /** The sidebar's links that are no page of their own: the name leads home, and administration has a way back. */
-const NOT_A_PAGE = new Set(["Hephaestus home", "Back to app"]);
+const NOT_A_PAGE = new Set(["Hephaestus home", "Instance administration: back to app"]);
 
 async function accountMenuPages(isAppAdmin: boolean) {
 	const { unmount } = await renderWithRouter(

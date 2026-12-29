@@ -15,7 +15,6 @@ export function InstanceNavigation({ workspaceSlug, waitingReports = 0 }: Instan
 	return (
 		<NavEntries
 			label={PAGE_LABELS["instance-administration"]}
-			showLabel
 			entries={instanceEntries(workspaceSlug)}
 			mark={
 				waitingReports > 0

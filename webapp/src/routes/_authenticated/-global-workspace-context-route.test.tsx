@@ -154,7 +154,11 @@ describe("workspace context on global routes", () => {
 		view.unmount();
 		renderNavigation(href);
 		await adminContext();
-		expect(screen.getByRole("link", { name: "Back to app" }).getAttribute("href")).toBe("/w/beta");
+		expect(
+			screen
+				.getByRole("link", { name: "Instance administration: back to app" })
+				.getAttribute("href"),
+		).toBe("/w/beta");
 	});
 
 	it("returns from actual instance administration to the selected workspace", async () => {
@@ -162,7 +166,7 @@ describe("workspace context on global routes", () => {
 		const { router } = renderNavigation();
 		await screen.findByText("beta|beta|GITLAB");
 		await openInstanceAdministration(user);
-		const back = screen.getByRole("link", { name: "Back to app" });
+		const back = screen.getByRole("link", { name: "Instance administration: back to app" });
 		expect(back.getAttribute("href")).toBe("/w/beta");
 		await user.click(back);
 		await screen.findByRole("heading", { name: "Workspace home" });
@@ -173,6 +177,10 @@ describe("workspace context on global routes", () => {
 	it("keeps the normal app fallback when global context names no eligible membership", async () => {
 		renderNavigation("/admin?chromeWorkspace=missing");
 		await screen.findByRole("heading", { name: "Instance administration page" });
-		expect(screen.getByRole("link", { name: "Back to app" }).getAttribute("href")).toBe("/");
+		expect(
+			screen
+				.getByRole("link", { name: "Instance administration: back to app" })
+				.getAttribute("href"),
+		).toBe("/");
 	});
 });

@@ -1,5 +1,4 @@
 import { SignInButtons, type SignInButtonsProps } from "@/areas/accounts/auth/SignInButtons";
-import { SignInDestination } from "@/areas/accounts/auth/SignInDestination";
 import { SignInNotice } from "@/areas/accounts/auth/SignInNotice";
 import { LegalLinks } from "@/components/patterns/access/LegalLinks";
 import {
@@ -10,7 +9,6 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/components/ui/dialog";
-import { FEEDBACK_TRUST } from "./feedback-trust";
 
 interface LoginDialogProps extends SignInButtonsProps {
 	open: boolean;
@@ -33,14 +31,11 @@ export function LoginDialog({ open, host, onClose, ...signIn }: LoginDialogProps
 			<DialogContent>
 				<DialogHeader className="pe-8">
 					<DialogTitle>Sign in to Hephaestus</DialogTitle>
-					{/* A first-contact surface says that Hephaestus is software and can be wrong (ADR 0124). */}
-					<DialogDescription>
-						<SignInDestination host={host} /> {FEEDBACK_TRUST}
-					</DialogDescription>
+					<DialogDescription>{host}</DialogDescription>
 				</DialogHeader>
 				<DialogBody className="space-y-4">
-					<SignInNotice />
 					<SignInButtons {...signIn} />
+					<SignInNotice />
 					<LegalLinks />
 				</DialogBody>
 			</DialogContent>

@@ -3,16 +3,12 @@ import { cn } from "cn";
 import type { AccountDeletionNotice } from "@/runtime/auth/account-deleted-notice";
 
 import { SignInButtons, type SignInButtonsProps } from "@/areas/accounts/auth/SignInButtons";
-import { SignInDestination } from "@/areas/accounts/auth/SignInDestination";
 import { SignInNotice } from "@/areas/accounts/auth/SignInNotice";
-import { HephaestusLogo } from "@/components/brand/HephaestusLogo";
+import { HephaestusMark } from "@/components/brand/HephaestusMark";
 import { LegalLinks } from "@/components/patterns/access/LegalLinks";
-import { DocLink } from "@/components/patterns/details/DocLink";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { FOCUS_RING } from "@/components/ui/focus";
 import { hasText } from "@/lib/text";
-import { FEEDBACK_TRUST } from "./feedback-trust";
 
 // Never display raw OAuth error parameters; they can contain provider details. A `Map` rather than
 // an object literal, so a code of `__proto__` cannot reach an inherited value.
@@ -81,32 +77,24 @@ export function LoginPage({
 	const errorCopy = hasText(error) ? (ERROR_COPY.get(error) ?? GENERIC_ERROR) : undefined;
 
 	return (
-		<div className="flex min-h-svh flex-col items-center justify-center gap-8 bg-sidebar p-6">
+		<div className="flex min-h-svh flex-col items-center justify-center gap-6 bg-sidebar p-6">
 			<Link
 				to="/"
 				aria-label="Hephaestus home"
-				className={cn(
-					"flex items-center gap-2 rounded-sm font-medium hover:opacity-80",
-					FOCUS_RING,
-				)}
+				className={cn("rounded-xl hover:opacity-80", FOCUS_RING)}
 			>
-				<HephaestusLogo markClassName="size-10" wordmarkClassName="text-2xl" />
+				<HephaestusMark size={88} />
 			</Link>
 
-			<Card className="w-full max-w-md">
-				{/* No `HephaestusMark` here: the brand mark a few pixels above already is Hephaestus. */}
-				<CardHeader>
-					<h1 className="text-2xl type-display">{title}</h1>
-					<CardDescription>
-						<SignInDestination host={host} />
-					</CardDescription>
-					{/* A first-contact page says that Hephaestus is software and can be wrong (ADR 0124). */}
-					<p className="text-sm text-pretty text-muted-foreground">{FEEDBACK_TRUST}</p>
-				</CardHeader>
+			<div className="w-full max-w-sm space-y-6">
+				<header className="space-y-1.5 text-center">
+					<h1 className="text-2xl type-display text-balance">{title}</h1>
+					<p className="text-sm wrap-anywhere text-muted-foreground">{host}</p>
+				</header>
 				{/* Margins rather than `gap` or `space-y`: the live region has to exist before an error
 				    lands in it or nothing is announced, and as a flex or space-y sibling its empty box
 				    would still claim a slot and push the buttons down on every ordinary sign-in. */}
-				<CardContent>
+				<div>
 					{/* A note, not a live region: it is on the page from the first render, and it stays
 					    until the reader leaves, because a deletion notice must not leave on a timer. */}
 					{noticeCopy ? (
@@ -123,14 +111,11 @@ export function LoginPage({
 							</Alert>
 						) : null}
 					</div>
-					<SignInNotice className="mb-4" />
 					<SignInButtons {...signIn} />
-				</CardContent>
-			</Card>
-			<div className="flex flex-col items-center gap-2 text-xs">
-				<DocLink doc="whoCanSeeWhat">Who can see what</DocLink>
-				<LegalLinks />
+				</div>
+				<SignInNotice className="text-center" />
 			</div>
+			<LegalLinks className="justify-center" />
 		</div>
 	);
 }

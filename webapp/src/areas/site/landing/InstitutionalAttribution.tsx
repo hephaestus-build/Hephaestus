@@ -1,8 +1,9 @@
+import aetMarkUrl from "@/brand/aet-mark.webp";
 import { OutboundMark } from "@/components/ui/inline-link";
 
 export function InstitutionalAttribution() {
 	return (
-		<div className="inline-flex w-fit max-w-full items-center justify-center gap-2">
+		<div className="-mx-2 inline-flex w-fit max-w-full items-center justify-center gap-2">
 			<a
 				href="https://aet.cit.tum.de/"
 				target="_blank"
@@ -10,7 +11,7 @@ export function InstitutionalAttribution() {
 				className="inline-flex h-14 items-center gap-2.5 rounded-lg px-2 text-foreground transition-colors hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
 			>
 				<img
-					src="/brand/aet-mark.svg"
+					src={aetMarkUrl}
 					alt=""
 					width="40"
 					height="40"

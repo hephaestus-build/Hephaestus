@@ -49,7 +49,7 @@ public final class SlackConsentBlocks {
 
     /**
      * A notice is a member's first contact, so it says that AI writes what Hephaestus says and can be wrong (ADR 0124),
-     * in the words of the web app's {@code feedback-trust.ts}.
+     * as the note on the sign-in page does.
      */
     private static final String CAN_BE_WRONG_LINE =
             "AI writes those observations and those answers, and can make mistakes. Check them against your work.";

@@ -21,6 +21,8 @@ export interface HephaestusFlameProps extends Partial<FlameControls> {
 	 * and tells nothing, so a page that sets it loses nothing for a reader without a pointer.
 	 */
 	interactive?: boolean;
+	/** Turns the figure round, so that it looks at what stands to its left. Set it once. */
+	mirrored?: boolean;
 	/** The width of the figure. Its height follows. */
 	className?: string;
 }
@@ -44,6 +46,7 @@ export function HephaestusFlame({
 	yaw = FRONT_VIEW.yaw,
 	pitch = FRONT_VIEW.pitch,
 	interactive = false,
+	mirrored = false,
 	className,
 	...overrides
 }: HephaestusFlameProps) {
@@ -77,9 +80,10 @@ export function HephaestusFlame({
 				? undefined
 				: replaceStill(host.current, {
 						className: styles.picture,
+						mirrored,
 						onChange: (next) => show(next),
 					}),
-		[],
+		[mirrored],
 	);
 
 	useEffect(() => () => window.clearTimeout(rest.current), []);
@@ -127,7 +131,12 @@ export function HephaestusFlame({
 		<div
 			ref={host}
 			aria-hidden="true"
-			className={cn("relative aspect-square", interactive && "select-none", className)}
+			className={cn(
+				"relative aspect-square",
+				interactive && "select-none",
+				mirrored && "-scale-x-100",
+				className,
+			)}
 			onPointerEnter={() => {
 				isPointedAt.current = true;
 				move(OPENING);

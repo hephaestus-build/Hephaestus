@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { GitPullRequestArrowIcon, LightbulbIcon, ServerIcon } from "lucide-react";
+import { LightbulbIcon, ServerIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { cn } from "cn";
@@ -12,14 +12,14 @@ import { DocLink } from "@/components/patterns/details/DocLink";
 import { TITLE_LINE } from "@/components/patterns/page/PageHeader";
 import { Section } from "@/components/patterns/page/Section";
 import { Badge } from "@/components/ui/badge";
+import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { InlineLink, OutboundMark } from "@/components/ui/inline-link";
-import { Item, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@/components/ui/item";
 import { docUrl } from "@/lib/docs-url";
 import type { RunningBuild } from "@/lib/running-build";
 import { commitUrl, IDEAS_URL, releaseNotesUrl, REPOSITORY_URL } from "@/lib/source-links";
 import { hasText } from "@/lib/text";
 
-import { type AboutPeopleProps, Contributors, Team } from "./AboutPeople";
+import { type AboutPeopleProps, Contributors, Leads } from "./AboutPeople";
 
 export interface AboutPageProps {
 	reader: SiteReader;
@@ -57,46 +57,55 @@ export function AboutPage({
 				</>
 			}
 		>
-			<Section size="lg" title="Who makes Hephaestus">
-				<div className="flex flex-col items-start gap-x-10 gap-y-4 @2xl/surface:flex-row @2xl/surface:items-center">
-					<p className="flex-1 text-pretty">
-						The Applied Education Technologies research group at the Technical University of Munich
-						develops Hephaestus and{" "}
-						<DocLink doc="research">studies how AI can help people learn</DocLink>.
-					</p>
-					<InstitutionalAttribution />
+			<Section size="lg" title="Team">
+				<div className="space-y-6 @2xl/surface:space-y-8">
+					<div className="flex flex-col items-start gap-x-10 gap-y-4 @2xl/surface:flex-row @2xl/surface:items-center">
+						<p className="flex-1 text-pretty">
+							The{" "}
+							<InlineLink tone="prose" external href="https://aet.cit.tum.de/">
+								Applied Education Technologies
+							</InlineLink>{" "}
+							research group at the{" "}
+							<InlineLink tone="prose" external href="https://www.tum.de/en/">
+								Technical University of Munich
+							</InlineLink>{" "}
+							develops Hephaestus and{" "}
+							<DocLink doc="research">studies how AI can help people learn</DocLink>.
+						</p>
+						<InstitutionalAttribution />
+					</div>
+					<Leads members={people.team} />
+					<Contributors {...people} />
 				</div>
-				<Team members={people.team} />
 			</Section>
 			<Section size="lg" title="Take part">
-				<ul className="grid gap-3 @xl/surface:grid-cols-2">
-					<ProjectLink
-						icon={<GitHubIcon />}
-						title="Read the source"
-						description="Free and open under the MIT license"
-						href={REPOSITORY_URL}
-					/>
-					<ProjectLink
-						icon={<GitPullRequestArrowIcon />}
-						title="Contribute"
-						description="Set up the project and make a change"
-						href={docUrl("contributorGuide")}
-					/>
-					<ProjectLink
+				<ul className="grid gap-3 @2xl/surface:grid-cols-3">
+					<Invitation
 						icon={<LightbulbIcon />}
-						title="Share an idea"
-						description="Suggest what Hephaestus should do next"
+						title="Share your idea"
+						action="Start a discussion"
 						href={IDEAS_URL}
-					/>
-					<ProjectLink
+					>
+						What would help you learn? Tell us what you’re missing.
+					</Invitation>
+					<Invitation
+						icon={<GitHubIcon />}
+						title="Build it with us"
+						action="View on GitHub"
+						href={REPOSITORY_URL}
+					>
+						Hephaestus is free and open source. Read the code and make your first change.
+					</Invitation>
+					<Invitation
 						icon={<ServerIcon />}
-						title="Run your own"
-						description="Install Hephaestus for your team or course"
+						title="Bring it to your team"
+						action="Set it up"
 						href={docUrl("firstSteps")}
-					/>
+					>
+						Run Hephaestus on your own server, for your team or your course.
+					</Invitation>
 				</ul>
 			</Section>
-			<Contributors {...people} />
 		</SiteDocument>
 	);
 }
@@ -110,6 +119,7 @@ function Introduction() {
 			</div>
 			<HephaestusFlame
 				interactive
+				mirrored
 				className="w-44 justify-self-center @2xl/surface:col-start-2 @2xl/surface:row-span-2 @2xl/surface:row-start-1 @2xl/surface:w-64"
 			/>
 			<div className="space-y-4 @2xl/surface:self-start">
@@ -130,34 +140,47 @@ function Introduction() {
 	);
 }
 
-function ProjectLink({
+/** One thing that the reader can do next. The whole card is the link. */
+function Invitation({
 	icon,
 	title,
-	description,
+	action,
 	href,
+	children,
 }: {
 	icon: ReactNode;
 	title: string;
-	description: string;
+	action: string;
 	href: string;
+	children: ReactNode;
 }) {
 	return (
 		<li className="flex">
-			<Item variant="outline" render={<a href={href} target="_blank" rel="noopener noreferrer" />}>
-				<ItemMedia>
-					<span
-						aria-hidden
-						className="flex size-10 items-center justify-center rounded-lg bg-highlight-wash text-highlight [&_svg]:size-5"
-					>
-						{icon}
+			<Card
+				size="sm"
+				variant="interactive"
+				className="w-full"
+				render={<a href={href} target="_blank" rel="noopener noreferrer" />}
+			>
+				<CardHeader className="gap-y-3">
+					<div className="flex items-center gap-3">
+						<span
+							aria-hidden
+							className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-highlight-wash text-highlight [&_svg]:size-5"
+						>
+							{icon}
+						</span>
+						<CardTitle render={<h3>{title}</h3>} />
+					</div>
+					<CardDescription>{children}</CardDescription>
+				</CardHeader>
+				<CardFooter className="mt-auto">
+					<span className="font-medium text-highlight">
+						{action}
+						<OutboundMark />
 					</span>
-				</ItemMedia>
-				<ItemContent>
-					<ItemTitle>{title}</ItemTitle>
-					<ItemDescription>{description}</ItemDescription>
-				</ItemContent>
-				<OutboundMark wordsOnly />
-			</Item>
+				</CardFooter>
+			</Card>
 		</li>
 	);
 }

@@ -13,9 +13,15 @@ export function LegalLinks({ className }: { className?: string }) {
 				className,
 			)}
 		>
-			<LegalLink to="/privacy">Privacy</LegalLink>
-			<LegalLink to="/imprint">Imprint</LegalLink>
-			<LegalLink to="/accessibility">Accessibility</LegalLink>
+			<LegalLink quiet to="/privacy">
+				Privacy
+			</LegalLink>
+			<LegalLink quiet to="/imprint">
+				Imprint
+			</LegalLink>
+			<LegalLink quiet to="/accessibility">
+				Accessibility
+			</LegalLink>
 		</nav>
 	);
 }
@@ -23,15 +29,21 @@ export function LegalLinks({ className }: { className?: string }) {
 /** Keep unsaved consent and setup choices in the original tab. */
 export function LegalLink({
 	to,
+	quiet = false,
 	children,
 }: {
 	to: "/privacy" | "/imprint" | "/accessibility";
+	/** For a row of these links, where three underlines and three arrows would outweigh the page. */
+	quiet?: boolean;
 	children: string;
 }) {
 	return (
-		<InlineLink tone="prose" render={<Link to={to} target="_blank" rel="noopener noreferrer" />}>
+		<InlineLink
+			tone={quiet ? "muted" : "prose"}
+			render={<Link to={to} target="_blank" rel="noopener noreferrer" />}
+		>
 			{children}
-			<OutboundMark />
+			<OutboundMark wordsOnly={quiet} />
 		</InlineLink>
 	);
 }

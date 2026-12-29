@@ -1,4 +1,4 @@
-import { Link } from "@tanstack/react-router";
+import { Link, linkOptions } from "@tanstack/react-router";
 import { type MouseEvent, type ReactNode, useEffect, useRef } from "react";
 
 import type { WorkspaceListItem, Workspace } from "@/api/types.gen";
@@ -28,6 +28,7 @@ import { workspaceAdminEntries } from "@/lib/commands/admin-pages";
 import { memberEntries, nonMemberEntries } from "@/lib/commands/member-pages";
 import type { NavigationEntry } from "@/lib/commands/navigation-entry";
 import { GET_STARTED_ID, getStartedHeading } from "@/lib/get-started-id";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { hasText } from "@/lib/text";
 
 import { NavContextHeader } from "./NavContextHeader";
@@ -42,10 +43,7 @@ export interface AppSidebarProps extends React.ComponentProps<typeof Sidebar> {
 	getStarted?: ReactNode;
 	/** The person's row at the foot, with their menu. */
 	account: ReactNode;
-	/**
-	 * The entries of a second sidebar, such as instance administration, in place of the workspace's. The
-	 * switcher makes room for the way back.
-	 */
+	/** The entries of instance administration, in place of the workspace's. The way back replaces the switcher. */
 	area?: ReactNode;
 	isAdmin: boolean;
 	isOwner?: boolean;
@@ -124,13 +122,14 @@ export function AppSidebar({
 		const workspaceSlug = activeWorkspace?.workspaceSlug;
 		contextHeader = (
 			<NavContextHeader
-				title="Back to app"
+				title={PAGE_LABELS["instance-administration"]}
 				backLink={
-					hasText(workspaceSlug) ? (
-						<Link to="/w/$workspaceSlug" params={{ workspaceSlug }} />
-					) : (
-						<Link to="/" />
-					)
+					<Link
+						{...(hasText(workspaceSlug)
+							? linkOptions({ to: "/w/$workspaceSlug", params: { workspaceSlug } })
+							: linkOptions({ to: "/" }))}
+						aria-label={`${PAGE_LABELS["instance-administration"]}: back to app`}
+					/>
 				}
 			/>
 		);

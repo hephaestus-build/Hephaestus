@@ -39,11 +39,7 @@ export const Default = meta.story({
 			"_blank",
 		);
 		// A first-contact page says that Hephaestus is software and can be wrong.
-		await expect(screen.getByText(/answers can be wrong/u)).toBeVisible();
-		await expect(screen.getByRole("link", { name: /Who can see what/u })).toHaveAttribute(
-			"href",
-			expect.stringMatching(/\/user\/privacy#who-can-see-what$/u),
-		);
+		await expect(screen.getByText(/can make mistakes/u)).toBeVisible();
 	},
 });
 /** After the person deleted their own account: the notice stays until they leave the page. */
