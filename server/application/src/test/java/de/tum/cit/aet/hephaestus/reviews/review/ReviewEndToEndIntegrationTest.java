@@ -1572,6 +1572,24 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(runtime.modelRequests() - providerRequests).isEqualTo(1);
     }
 
+    @Test
+    void shouldRefuseTheMeasuringSandboxTokenAfterItHandsOnToTheFeedbackSandbox() {
+        var work = work(IdentityProviderType.GITHUB);
+        var practice = practice(work.workspace(), Reads.THE_WORK);
+        sandbox.prepare(() -> {});
+        sandbox.checkHandoff();
+        sandbox.pointOutTitle("The title gives no purpose", "Name the purpose of the change in its title.");
+
+        UUID reviewId = requested(work, practice);
+        runtime.settle(reviewId);
+
+        assertThat(reviewRow(reviewId)).containsEntry("status", "COMPLETE");
+        assertThat(sandbox.calls)
+                .filteredOn(call -> call.path().startsWith("retired/"))
+                .hasSize(2)
+                .allSatisfy(call -> assertThat(call.status()).isIn(401, 403, 409, 410));
+    }
+
     /**
      * The pull request moved on before the next attempt. The result still describes the version it measured.
      */

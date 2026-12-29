@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.step.PrivateFeedbackCalls;
 import java.util.Collection;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -31,6 +32,7 @@ public class FeedbackResultErasure {
     private final FeedbackLineages lineages;
     private final FeedbackCopyRepository copies;
     private final AgentActions actions;
+    private final PrivateFeedbackCalls privateCalls;
 
     /** Locks every result that the step reads, before it looks for their feedback. */
     @Transactional(propagation = Propagation.MANDATORY)
@@ -46,6 +48,8 @@ public class FeedbackResultErasure {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public int delete(long workspaceId, Collection<UUID> resultIds, Collection<UUID> feedbackIds) {
+        if (!resultIds.isEmpty())
+            privateCalls.clearContents(workspaceId, privateCalls.jobsReadingEarlierResults(workspaceId, resultIds));
         var citing = lineages.lock(
                 workspaceId, feedback.namedOrCitingResults(workspaceId, distinct(feedbackIds), distinct(resultIds)));
         if (citing.isEmpty()) return 0;

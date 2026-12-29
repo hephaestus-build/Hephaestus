@@ -31,7 +31,8 @@ void test("the live adapter sends reader-specific input and keeps the served mod
 				],
 			};
 		} else if (body.includes("report-import")) {
-			assert.doesNotMatch(body, /marigold|The public retry queue|onWork/u);
+			assert.doesNotMatch(body, /marigold|The public retry queue/u);
+			assert.ok(!body.includes(String.raw`\"onWork\":`));
 			assert.match(body, /Send reports #18.*Report backfill #14/u);
 			answer = {
 				cards: [

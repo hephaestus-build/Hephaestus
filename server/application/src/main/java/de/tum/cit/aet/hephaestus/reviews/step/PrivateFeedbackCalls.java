@@ -21,6 +21,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,6 +33,7 @@ import tools.jackson.databind.json.JsonMapper;
 @ConditionalOnServerRole
 @OwnerScope.StoredOwnerOperation
 @RequiredArgsConstructor
+@NamedInterface(name = "review", propagate = false)
 public class PrivateFeedbackCalls {
     private final OwnerScope owners;
     private final ReviewStepRepository steps;
@@ -57,6 +59,23 @@ public class PrivateFeedbackCalls {
             readable.addAll(readable(workspaceId, accountId, calls));
         }
         return Set.copyOf(readable);
+    }
+
+    /**
+     * The eraser binds an account. Find the affected jobs in a workspace transaction while the erasure holds the
+     * copy fence, then clear their contents in the erasure's own transaction.
+     */
+    @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW)
+    public List<UUID> jobsReadingEarlierResults(long workspaceId, Collection<UUID> resultIds) {
+        if (resultIds.isEmpty()) return List.of();
+        owners.ofWorkspaceJob(workspaceId);
+        return steps.jobsReadingEarlierResults(
+                workspaceId, resultIds.stream().map(UUID::toString).toArray(String[]::new));
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void clearContents(long workspaceId, List<UUID> jobs) {
+        if (!jobs.isEmpty()) steps.clearContents(workspaceId, jobs.toArray(UUID[]::new));
     }
 
     private Set<UUID> readable(long workspaceId, long accountId, List<Binding> calls) {

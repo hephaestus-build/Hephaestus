@@ -6,7 +6,10 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.PracticePageAdmission;
@@ -20,7 +23,9 @@ import de.tum.cit.aet.hephaestus.reviews.handler.PublicReviewEligibility;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultProofMapper;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedProblemSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
@@ -30,6 +35,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.PinnedPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidence;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
@@ -37,6 +43,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.reviews.spi.StateBasis;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -127,6 +134,35 @@ class WorkflowFeedbackReadersTest extends BaseUnitTest {
                 .containsExactly("Earlier public text");
         assertThat(entries.getLast().reader().results().stream().map(AfterReview.StoredResult::id))
                 .containsExactly(publicResult.id(), privateResult.id());
+    }
+
+    @Test
+    void shouldAskForEarlierProofOnlyOfThisWorkspacePersonPracticeAndOtherWork() {
+        var history = mock(ResultHistoryQuery.class);
+        var proofs = mock(ResultProofMapper.class);
+        var earlier = new WorkflowFeedbackEarlier(
+                history, proofs, mock(ProductReferenceQuery.class), mock(ResultRepository.class));
+        var current = row(10, PERSON, 22, 8);
+        var own = row(10, PERSON, 22, 6);
+        var window = new PracticePageSupportReader.Selection(
+                Optional.empty(),
+                List.of(row(11, PERSON, 22, 7), row(10, 4, 22, 5), row(10, PERSON, 23, 4), current, own));
+
+        assertThat(earlier.of(current, "own-practice", window)).isEmpty();
+
+        verify(history).findAll(10, List.of(own.getId()), PERSON, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
+        verifyNoInteractions(proofs);
+    }
+
+    private static Result row(long workspace, long person, long practice, long item) {
+        var row = mock(Result.class);
+        lenient().when(row.getId()).thenReturn(UUID.randomUUID());
+        lenient().when(row.getWorkspaceId()).thenReturn(workspace);
+        lenient().when(row.getDeveloperId()).thenReturn(person);
+        lenient().when(row.getPracticeId()).thenReturn(practice);
+        lenient().when(row.getItemId()).thenReturn(item);
+        lenient().when(row.isAdmissibleProof()).thenReturn(true);
+        return row;
     }
 
     private static AdmittedResultSnapshot observation(ReviewAssignmentSnapshot assignment, String words) {

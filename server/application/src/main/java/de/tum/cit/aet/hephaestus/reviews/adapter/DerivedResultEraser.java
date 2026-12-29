@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReportService;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultErasureCause;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.step.PrivateFeedbackCalls;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import java.util.ArrayList;
 import java.util.List;
@@ -34,6 +35,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class DerivedResultEraser {
     private final PracticesPrivacyRepository rows;
+    private final PrivateFeedbackCalls privateCalls;
     private final ReviewTermination termination;
     private final ReviewCopies copies;
     private final FeedbackErasure erasure;
@@ -139,6 +141,7 @@ class DerivedResultEraser {
         var selected = ids.toArray(UUID[]::new);
         reports.eraseResultReferences(ws, ids);
         results.lockInIdOrder(ws, selected);
+        privateCalls.clearContents(ws, privateCalls.jobsReadingEarlierResults(ws, ids));
         int erased = erasure.eraseBasedOn(ws, ids, cause);
         return erased + rows.deleteResults(ws, selected);
     }

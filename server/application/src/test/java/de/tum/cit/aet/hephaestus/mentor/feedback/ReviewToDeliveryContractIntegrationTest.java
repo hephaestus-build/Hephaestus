@@ -80,8 +80,10 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.JobDeliveryException;
 import de.tum.cit.aet.hephaestus.reviews.spi.AfterReview;
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultErasureCause;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
@@ -1406,6 +1408,109 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 assertThat(admission.sealIfComplete(attempt)).isTrue();
             }
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldBindEachEarlierOccurrenceAndRecheckItBeforeWritingAPrivateCard(boolean losesAuthority) {
+        try (var first = claimedReview(FeedbackMode.AUTOMATIC);
+                var second = otherWork(first, 18);
+                var current = otherWork(first, 19)) {
+            saveAnswers(first.identity(), request(first));
+            assertThat(admission.sealIfComplete(first.identity())).isTrue();
+            saveAnswers(second.identity(), request(second));
+            assertThat(admission.sealIfComplete(second.identity())).isTrue();
+            saveAnswers(current.identity(), request(current));
+            var attempt = current.identity().feedback();
+            var plan = feedbackWriter.readers(attempt, () -> {});
+            var page = plan.stream()
+                    .filter(reader -> reader.place() == AfterReview.Place.PAGE)
+                    .findFirst()
+                    .orElseThrow();
+            var work = plan.stream()
+                    .filter(reader -> reader.place() == AfterReview.Place.WORK)
+                    .findFirst()
+                    .orElseThrow();
+            var oldId = resultIds(first).getFirst();
+            var newerId = resultIds(second).getFirst();
+            var currentId = resultIds(current).getFirst();
+            assertThat(work.earlier()).isNull();
+            assertThat(page.results()).extracting(AfterReview.StoredResult::id).containsExactly(currentId);
+            assertThat(page.earlier()).extracting(AfterReview.EarlierResult::id).containsExactly(newerId, oldId);
+            assertThat(page.earlier()).allSatisfy(earlier -> {
+                assertThat(earlier.practice()).isEqualTo(current.practiceSlug());
+                assertThat(earlier.work()).isNotBlank();
+                assertThat(earlier.problems().getFirst().evidence().getFirst().quote())
+                        .isEqualTo(QUOTE);
+            });
+
+            var answer = mapper.valueToTree(new AfterReview.PageCards(List.of(new AfterReview.Card(
+                    current.practiceSlug(),
+                    "Trace failed exports",
+                    "Both the new export and the earlier changes lose the cause of failures.",
+                    "Preserve the cause when a handler reports an error.",
+                    List.of(currentId)))));
+            feedbackWriter.check(attempt, page.id(), answer, () -> {});
+
+            if (losesAuthority) {
+                jdbc.update(
+                        "UPDATE result SET ended_at=clock_timestamp(),end_reason='WORK_CHANGED' WHERE id=? AND workspace_id=?",
+                        oldId,
+                        current.workspaceId());
+            }
+            feedbackWriter.store(
+                    attempt,
+                    () -> new AfterReview.Pieces(List.of(new AfterReview.Piece(page.id(), answer))),
+                    (id, value) -> id.equals(page.id()) && value.equals(answer),
+                    ignored -> null,
+                    () -> {});
+
+            var id = FeedbackIds.practicePage(
+                    current.workspaceId(), current.reviewId(), current.developerId(), currentId);
+            if (losesAuthority) {
+                var job = jobs.findById(attempt.jobId()).orElseThrow();
+                assertThat(job.getCapture()
+                                .path("feedbackOutcomes")
+                                .path(page.id().toString())
+                                .path("reason")
+                                .asString())
+                        .isEqualTo("EARLIER_RESULTS_UNAVAILABLE");
+                assertThat(feedback.findByIdAndWorkspaceId(id, current.workspaceId()))
+                        .isEmpty();
+                return;
+            }
+
+            assertThat(feedback.findByIdAndWorkspaceId(id, current.workspaceId()))
+                    .isPresent();
+            assertThat(jdbc.queryForList(
+                            "SELECT result_id FROM text_source WHERE workspace_id=? AND feedback_id=? ORDER BY ordinal",
+                            UUID.class,
+                            current.workspaceId(),
+                            id))
+                    .containsExactly(currentId, newerId, oldId);
+            var erasure = context.getBean(FeedbackErasure.class);
+            transactions.executeWithoutResult(status ->
+                    erasure.eraseBasedOn(current.workspaceId(), List.of(oldId), ResultErasureCause.RETENTION));
+            assertThat(feedback.findByIdAndWorkspaceId(id, current.workspaceId()))
+                    .isEmpty();
+        }
+    }
+
+    private ClaimedReview otherWork(ClaimedReview earlier, int number) {
+        var work = earlier.work();
+        return claimPull(
+                work.reviewed(),
+                repositories.findByNameWithOwner(work.repository()).orElseThrow(),
+                items.findById(Objects.requireNonNull(earlier.item().parentId()))
+                        .orElseThrow(),
+                users.findByNativeIdAndProviderId(
+                                work.authorNativeId(), work.provider().getId())
+                        .orElseThrow(),
+                work.authorNativeId(),
+                work.provider(),
+                number,
+                List.of(),
+                false);
     }
 
     private void writeFeedback(ClaimedReview review) {

@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.AfterReview;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.step.PrivateFeedbackCalls;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepFixtures;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -92,6 +93,9 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ExportRunner export;
+
+    @Autowired
+    private PrivateFeedbackCalls privateCalls;
 
     @Autowired
     private PersonDataService personData;
@@ -266,6 +270,49 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo("HIDDEN");
         notFound(ownStep(review, call));
         assertThat(portableFeedbackCalls(reader).isEmpty()).isTrue();
+    }
+
+    @Test
+    void shouldHideAndEraseTheCallThatReadAnEarlierResult() {
+        var review = about(scenario, ReviewAudience.OPERATIONAL);
+        long reader = Objects.requireNonNull(scenario.account().getId());
+        long erased = Objects.requireNonNull(data.member(workspace(scenario)).getId());
+        admin = "mock-jwt-member-" + reader;
+        var call = feedbackCall(review, reader, AfterReview.Place.PAGE, succeeded(review, "root"));
+        recordResultRead(call, scenario);
+        var otherWork = data.onOtherWork(scenario);
+        var other = about(otherWork, ReviewAudience.OPERATIONAL);
+        var otherCall = feedbackCall(other, reader, AfterReview.Place.PAGE, succeeded(other, "root"));
+        var prior = recordResultRead(otherCall, otherWork);
+        long workspace = workspace(scenario);
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        owner.update("""
+                UPDATE review_step SET content=jsonb_set(content,'{feedbackReader,earlier}',
+                    jsonb_build_object(?::text, 'same-practice'))
+                WHERE workspace_id=? AND id=?
+                """, prior.result(), workspace, call);
+
+        assertThat(ok(ownStep(review, call)).toString()).contains(WORDS);
+        holdForErasure(erased, "result", prior.result());
+        notFound(ownStep(review, call));
+        assertThat(portableFeedbackCalls(reader)
+                        .valueStream()
+                        .map(row -> row.path("id").asString()))
+                .doesNotContain(call.toString());
+
+        transactions.executeWithoutResult(status -> {
+            owners.ofJob(erased);
+            var affected = privateCalls.jobsReadingEarlierResults(workspace, List.of(prior.result()));
+            assertThat(affected).containsExactly(review.jobId());
+            privateCalls.clearContents(workspace, affected);
+        });
+        assertThat(owner.queryForList(
+                        "SELECT id FROM review_step WHERE workspace_id=? AND id IN (?,?) AND content IS NOT NULL",
+                        UUID.class,
+                        workspace,
+                        call,
+                        otherCall))
+                .containsExactly(otherCall);
     }
 
     @Test

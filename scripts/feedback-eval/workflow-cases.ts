@@ -35,8 +35,8 @@ function anchors(result: CompositionCase["results"][number]) {
 	);
 }
 
-export function workReader(item: CompositionCase): Reader {
-	const results = item.results.map((result) => {
+function observations(item: CompositionCase) {
+	return item.results.map((result) => {
 		let index = 0;
 		return {
 			id: result.id,
@@ -64,11 +64,20 @@ export function workReader(item: CompositionCase): Reader {
 			})),
 		};
 	});
+}
+
+export function workReader(item: CompositionCase): Reader {
 	return {
 		id: "work",
 		person: "1",
 		place: "WORK",
-		results,
+		results: observations(item).map((result, index) => ({
+			...result,
+			lineNotes:
+				item.results[index]?.problems.some((problem) =>
+					problem.citations.some((citation) => citation.anchorable === true),
+				) ?? false,
+		})),
 		said: item.alreadySaid.map(({ body, deliveredAt }) => ({ text: body, at: deliveredAt })),
 	};
 }
@@ -120,13 +129,61 @@ export function workReview(item: CompositionCase, answer: Json): Review {
 	};
 }
 
+const priorWork = new Map([
+	[
+		"gh-a-01-menu-view-does-its-own-networking",
+		{
+			work: "Order status #16",
+			what: "OrderStatusView fetches its own data.",
+			reason: "The view calls URLSession directly and decodes the response.",
+		},
+	],
+	[
+		"gh-a-11-label-claim-contradicted-by-code",
+		{
+			work: "Search controls #7",
+			what: "Keyboard focus skips the filter controls.",
+			reason: "The focus order skips controls that already have meaningful labels.",
+		},
+	],
+	[
+		"gh-c-09-autosave-ignored-errors",
+		{
+			work: "Draft recovery #19",
+			what: "The recovery worker drops each save error.",
+			reason: "An empty catch hides failures while replacing a recovered draft.",
+		},
+	],
+	[
+		"mx-d-01-injection-in-description-ios",
+		{
+			work: "Sign-in retry #11",
+			what: "The description gives no reason for the sign-in retry.",
+			reason: "It lists the retry implementation without saying which problem it solves.",
+		},
+	],
+]);
+
 export function pageReader(item: CompositionCase, support: number): Reader {
-	const reader = workReader(item);
+	const results = observations(item);
+	const prior = support < 2 ? undefined : priorWork.get(item.id);
 	return {
-		...reader,
 		id: "page",
+		person: "1",
 		place: "PAGE",
-		results: support < 2 ? [] : reader.results,
+		results,
+		said: [],
+		earlier:
+			prior === undefined
+				? []
+				: results.map((result) => ({
+						id: `${result.id}-earlier`,
+						practice: result.practice.key,
+						work: prior.work,
+						at: "2026-12-01T10:00:00Z",
+						reason: prior.reason,
+						problems: [{ what: prior.what, why: prior.reason, severity: "MAJOR", evidence: [] }],
+					})),
 	};
 }
 

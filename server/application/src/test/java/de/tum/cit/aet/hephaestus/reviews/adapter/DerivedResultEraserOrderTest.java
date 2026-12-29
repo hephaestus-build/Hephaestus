@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewTermination;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReportService;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultErasureCause;
+import de.tum.cit.aet.hephaestus.reviews.step.PrivateFeedbackCalls;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.util.List;
@@ -35,6 +36,7 @@ class DerivedResultEraserOrderTest {
 
     private final PracticesPrivacyRepository rows = mock(PracticesPrivacyRepository.class);
     private final FeedbackErasure erasure = mock(FeedbackErasure.class);
+    private final PrivateFeedbackCalls calls = mock(PrivateFeedbackCalls.class);
     private final ScanReportService reports = mock(ScanReportService.class);
     private final ResultRepository results = mock(ResultRepository.class);
     private final ConversationContextLocks context = mock(ConversationContextLocks.class);
@@ -42,7 +44,7 @@ class DerivedResultEraserOrderTest {
     private final ReviewCopies copies = mock(ReviewCopies.class);
     private final ItemIndexService items = mock(ItemIndexService.class);
     private final DerivedResultEraser eraser =
-            new DerivedResultEraser(rows, termination, copies, erasure, reports, results, context, items);
+            new DerivedResultEraser(rows, calls, termination, copies, erasure, reports, results, context, items);
 
     @Test
     void shouldEraseTheFeedbackBetweenTheResultLocksAndTheResultDelete() {
@@ -54,10 +56,12 @@ class DerivedResultEraserOrderTest {
 
         assertThat(eraser.erase(WORKSPACE, ids, ResultErasureCause.WITHDRAWAL)).isEqualTo(5);
 
-        var order = inOrder(context, reports, results, erasure, rows);
+        var order = inOrder(context, reports, results, calls, erasure, rows);
         order.verify(context).requireExcluded(WORKSPACE);
         order.verify(reports).eraseResultReferences(WORKSPACE, ids);
         order.verify(results).lockInIdOrder(WORKSPACE, selected);
+        order.verify(calls).jobsReadingEarlierResults(WORKSPACE, ids);
+        order.verify(calls).clearContents(WORKSPACE, List.of());
         order.verify(erasure).eraseBasedOn(WORKSPACE, ids, ResultErasureCause.WITHDRAWAL);
         order.verify(rows).deleteResults(WORKSPACE, selected);
     }
