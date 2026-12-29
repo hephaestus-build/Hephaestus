@@ -87,13 +87,22 @@ public class ReviewOverviewService {
                 .collect(Collectors.toMap(
                         ReviewOverviewRepository.StatusCount::getStatus,
                         ReviewOverviewRepository.StatusCount::getCount));
+        var piecesByBucket = figures.buckets().stream()
+                .collect(Collectors.groupingBy(
+                        ReviewFeedbackCounts.BucketReview::bucket,
+                        Collectors.summingInt(ReviewFeedbackCounts.BucketReview::pieces)));
         var groupedBuckets = counts
                 .buckets(
                         ws,
                         range.from(),
                         range.to(),
                         starts,
-                        new ReviewOverviewRepository.FeedbackBuckets(figures.buckets()))
+                        figures.buckets().stream()
+                                .map(ReviewFeedbackCounts.BucketReview::reviewId)
+                                .toArray(UUID[]::new),
+                        figures.buckets().stream()
+                                .map(ReviewFeedbackCounts.BucketReview::bucket)
+                                .toArray(Integer[]::new))
                 .stream()
                 .collect(Collectors.toMap(ReviewOverviewRepository.BucketCount::getBucket, b -> b));
         boolean withheldReviewBucket =
@@ -129,7 +138,11 @@ public class ReviewOverviewService {
                 !withheldOutcomes.isEmpty() || withheldMarked || withheldObservationTotals,
                 !withheldStates.isEmpty());
         var timeline = IntStream.range(0, buckets.starts().size())
-                .mapToObj(i -> bucket(buckets.starts().get(i), groupedBuckets.get(i + 1), withheldBreakdowns))
+                .mapToObj(i -> bucket(
+                        buckets.starts().get(i),
+                        groupedBuckets.get(i + 1),
+                        piecesByBucket.getOrDefault(i + 1, 0),
+                        withheldBreakdowns))
                 .toList();
         var reviewsByPractice = cells.stream()
                 .filter(cell -> cell.getPracticeId() != null)
@@ -199,7 +212,7 @@ public class ReviewOverviewService {
     }
 
     private static ReviewBucketDTO bucket(
-            Instant start, ReviewOverviewRepository.@Nullable BucketCount b, WithheldBreakdowns withheld) {
+            Instant start, ReviewOverviewRepository.@Nullable BucketCount b, int pieces, WithheldBreakdowns withheld) {
         if (b == null) {
             return new ReviewBucketDTO(start, 0, 0, 0);
         }
@@ -210,7 +223,7 @@ public class ReviewOverviewService {
                 start,
                 bucketTotal(b.getReviews(), b.getReviews(), withheld.reviews()),
                 bucketTotal(b.getResults(), b.getResultReviews(), withheld.results()),
-                bucketTotal(b.getFeedback(), b.getFeedbackReviews(), withheld.feedback()));
+                bucketTotal(pieces, b.getFeedbackReviews(), withheld.feedback()));
     }
 
     private record WithheldBreakdowns(boolean reviews, boolean results, boolean feedback) {}

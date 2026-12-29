@@ -26,6 +26,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -40,6 +41,7 @@ class ReviewOverviewServiceTest extends BaseUnitTest {
     private final ReviewOverviewRepository repository = mock(ReviewOverviewRepository.class);
     private final ReviewPracticeQueries practices = mock(ReviewPracticeQueries.class);
     private final ReviewFeedbackCounts feedbackCounts = mock(ReviewFeedbackCounts.class);
+    private final List<ReviewFeedbackCounts.BucketReview> feedbackBuckets = new ArrayList<>();
     private final List<StateCount> states = new ArrayList<>();
     private final ReviewOverviewService service =
             new ReviewOverviewService(repository, feedbackCounts, practices, Clock.fixed(END, ZoneOffset.UTC));
@@ -47,7 +49,7 @@ class ReviewOverviewServiceTest extends BaseUnitTest {
     @BeforeEach
     void feedbackOverview() {
         when(feedbackCounts.overview(anyLong(), any(), any(), any()))
-                .thenAnswer(call -> new ReviewFeedbackCounts.Overview(states, List.of(), List.of()));
+                .thenAnswer(call -> new ReviewFeedbackCounts.Overview(states, List.of(), feedbackBuckets));
     }
 
     @Test
@@ -291,7 +293,7 @@ class ReviewOverviewServiceTest extends BaseUnitTest {
     }
 
     private void buckets(BucketCount... rows) {
-        when(repository.buckets(anyLong(), any(), any(), any(), any())).thenReturn(List.of(rows));
+        when(repository.buckets(anyLong(), any(), any(), any(), any(), any())).thenReturn(List.of(rows));
     }
 
     private void cells(CellReviews... rows) {
@@ -348,7 +350,9 @@ class ReviewOverviewServiceTest extends BaseUnitTest {
         when(row.getResults()).thenReturn(results);
         when(row.getResultReviews()).thenReturn(results);
         when(row.getCellReviews()).thenReturn(listed);
-        when(row.getFeedback()).thenReturn(feedback);
+        for (int i = 0; i < feedback; i++) {
+            feedbackBuckets.add(new ReviewFeedbackCounts.BucketReview(index, new UUID(index, i), 1));
+        }
         when(row.getFeedbackReviews()).thenReturn(feedback);
         return row;
     }
