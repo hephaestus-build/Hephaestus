@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { queryLoadState } from "@/lib/panel-state";
 
 import { listGlobalContributorsOptions } from "@/api/@tanstack/react-query.gen";
+import { usePublicUsagePublished } from "@/areas/operations/hooks/use-public-usage-published";
 import { AboutPage } from "@/areas/site/about/AboutPage";
 import { TEAM } from "@/areas/site/about/team";
 import { useSiteReader } from "@/areas/site/hooks/use-site-reader";
@@ -29,6 +30,7 @@ function AboutContainer() {
 		<AboutPage
 			reader={reader}
 			build={environment.build}
+			showPublicUsage={usePublicUsagePublished()}
 			people={{ team: TEAM, contributors, contributorsState: queryLoadState(query) }}
 		/>
 	);

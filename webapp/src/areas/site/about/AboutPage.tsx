@@ -1,3 +1,5 @@
+import { Link } from "@tanstack/react-router";
+
 import type { SiteReader } from "@/areas/site/OperatorText";
 import { SiteDocument } from "@/areas/site/SiteDocument";
 import { HephaestusFlame } from "@/components/brand/HephaestusFlame";
@@ -22,10 +24,12 @@ export interface AboutPageProps {
 	people: AboutPeopleProps;
 	/** What runs on this server. */
 	build: RunningBuild;
+	/** Whether this server publishes Hephaestus in numbers. */
+	showPublicUsage?: boolean;
 }
 
 /** What Hephaestus is, who makes it and how to take part. */
-export function AboutPage({ reader, people, build }: AboutPageProps) {
+export function AboutPage({ reader, people, build, showPublicUsage = false }: AboutPageProps) {
 	const { version, commit } = build;
 	return (
 		<SiteDocument
@@ -45,6 +49,11 @@ export function AboutPage({ reader, people, build }: AboutPageProps) {
 							<InlineLink key="commit" tone="muted" external href={commitUrl(commit)}>
 								<span className="sr-only">Commit </span>
 								<span className="font-mono">{commit.slice(0, 7)}</span>
+							</InlineLink>
+						),
+						showPublicUsage && (
+							<InlineLink key="usage" tone="muted" render={<Link to="/usage" />}>
+								Hephaestus in numbers
 							</InlineLink>
 						),
 					]}

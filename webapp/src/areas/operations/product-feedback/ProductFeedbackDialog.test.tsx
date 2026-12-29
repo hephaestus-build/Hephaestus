@@ -141,6 +141,30 @@ describe("product feedback dialog", () => {
 		expect(message()).toHaveProperty("value", "");
 	});
 
+	it.each(["minimized", "closed"] as const)(
+		"starts at the form again after a question left the panel %s",
+		async (view) => {
+			const user = userEvent.setup();
+			const { props, rerender } = renderDialog();
+			await user.click(screen.getByRole("radio", { name: "Question" }));
+			expect(screen.queryByRole("textbox")).toBeNull();
+			rerender(<ProductFeedbackDialog {...props} view={view} />);
+			rerender(<ProductFeedbackDialog {...props} view="open" />);
+			expect(message()).not.toBeNull();
+		},
+	);
+
+	it("still refuses a blank report after a look at Question", async () => {
+		const user = userEvent.setup();
+		const { props } = renderDialog();
+		await user.type(message(), "   ");
+		await user.click(screen.getByRole("radio", { name: "Question" }));
+		await user.click(screen.getByRole("radio", { name: "Bug" }));
+		await user.click(send());
+		await screen.findByText("Write your feedback before sending.");
+		expect(props.onSubmit).not.toHaveBeenCalled();
+	});
+
 	it("explains an empty submission, focuses the message, and clears the error while writing", async () => {
 		const user = userEvent.setup();
 		renderDialog();

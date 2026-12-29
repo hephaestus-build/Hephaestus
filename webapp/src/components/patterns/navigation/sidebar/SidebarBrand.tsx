@@ -98,6 +98,7 @@ function ToggleButton({ folded }: { folded: boolean }) {
 }
 
 function SearchButton({ onOpen, onPrepare, ref }: ShellSearch) {
+	const { setOpenMobile } = useSidebar();
 	return (
 		<Tooltip shortcut={COMMAND_PALETTE_SHORTCUT.keys[0]}>
 			<TooltipTrigger
@@ -108,7 +109,10 @@ function SearchButton({ onOpen, onPrepare, ref }: ShellSearch) {
 						size="icon-sm"
 						className="max-md:size-11"
 						aria-label="Search pages and actions"
-						onClick={onOpen}
+						onClick={() => {
+							setOpenMobile(false);
+							onOpen();
+						}}
 						onPointerEnter={onPrepare}
 						onFocus={onPrepare}
 					/>

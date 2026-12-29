@@ -1,4 +1,4 @@
-import type { DocumentHeading } from "./document-outline";
+import { type DocumentHeading, plainText } from "./document-outline";
 
 interface MarkdownNode {
 	type: string;
@@ -13,7 +13,9 @@ export function remarkHeadingIds({ headings }: { headings: readonly DocumentHead
 		const left = [...headings];
 		for (const node of tree.children ?? []) {
 			const at =
-				node.type === "heading" ? left.findIndex(({ label }) => label === textOf(node)) : -1;
+				node.type === "heading"
+					? left.findIndex(({ label }) => label === plainText(textOf(node)))
+					: -1;
 			const [heading] = at === -1 ? [] : left.splice(at, 1);
 			if (heading !== undefined) {
 				node.data = { ...node.data, hProperties: { id: heading.id } };

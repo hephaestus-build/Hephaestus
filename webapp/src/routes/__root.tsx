@@ -311,6 +311,10 @@ function SettingsOverlay({ menuButton }: { menuButton: RefObject<HTMLButtonEleme
 			<CatchBoundary
 				getResetKey={() => view ?? "closed"}
 				onCatch={() => {
+					// The closed settings render the same failure once more.
+					if (view === undefined) {
+						return;
+					}
 					showUnavailable("the settings");
 					void navigate({
 						to: ".",

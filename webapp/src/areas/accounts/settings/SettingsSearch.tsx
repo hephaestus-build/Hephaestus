@@ -29,6 +29,7 @@ export interface SettingsSearchProps {
  */
 export function SettingsSearch({ available, onChoose }: SettingsSearchProps) {
 	const [query, setQuery] = useState("");
+	const [open, setOpen] = useState(false);
 	const [field, setField] = useState<HTMLElement | null>(null);
 	const results = findSettings(query, available);
 	return (
@@ -46,9 +47,11 @@ export function SettingsSearch({ available, onChoose }: SettingsSearchProps) {
 					onChoose(chosen.section, chosen.setting);
 				}
 			}}
-			onOpenChange={(open, { reason }) => {
+			open={open && query.trim() !== ""}
+			onOpenChange={(next, { reason }) => {
+				setOpen(next);
 				// Another window can hold the word that the person looks for.
-				if (!open && reason !== "window-blur") {
+				if (!next && reason !== "window-blur") {
 					setQuery("");
 				}
 			}}

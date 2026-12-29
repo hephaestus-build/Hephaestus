@@ -11,7 +11,7 @@ import { captureNavigation, restoreNavigation } from "@/test/navigation";
 import { ObserverStub } from "@/test/observers";
 import { loadRouteCode, renderRouteAtWithRouter, ROUTE_RENDER_WAIT } from "@/test/router-harness";
 
-const PAGE = "/about?source=standalone#about-team-heading";
+const PAGE = "/about?source=standalone#top";
 
 beforeAll(
 	async () => loadRouteCode("/about", "/privacy", "/settings", "/settings/account", "/w/acme"),
@@ -71,7 +71,7 @@ describe("the settings over a page", () => {
 		const router = openPage(PAGE);
 		const { user, settings } = await openFromTheMenu();
 		expect(router.state.location.pathname).toBe("/about");
-		expect(screen.getByText("Who builds it")).not.toBeNull();
+		expect(screen.getByText("Who makes Hephaestus")).not.toBeNull();
 		await waitFor(() => expect(shownAddress()).toBe("/settings"));
 		const { length } = window.history;
 

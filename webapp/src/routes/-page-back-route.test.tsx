@@ -17,7 +17,7 @@ const ACTIVITY = "/w/acme/work?view=yours";
 const CONVERSATION = "/w/acme/conversation";
 const LINKED_MESSAGE = `${CONVERSATION}?entry=e0000000-0000-4000-8000-000000000001`;
 const SETTINGS = "/w/acme/admin/settings";
-const ORIGIN = "/about?source=standalone#about-team-heading";
+const ORIGIN = "/about?source=standalone#top";
 
 const destinations = [PROFILE, "/our-work", "/product-feedback"];
 const adminDestinations = [

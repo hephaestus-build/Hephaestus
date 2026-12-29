@@ -165,7 +165,11 @@ export function OperatorNotice({ outline, title }: OperatorNoticeProps) {
 					<NoticeTitle title={title} updated={outline.facts.updated} />
 				</div>
 			)}
-			{outline.intro !== "" && <OperatorDocument level={level}>{outline.intro}</OperatorDocument>}
+			{outline.intro !== "" && (
+				<OperatorDocument level={level} headings={outline.introHeadings}>
+					{outline.intro}
+				</OperatorDocument>
+			)}
 			{outline.sections.map((section) => (
 				<OperatorSection key={section.id} section={section} level={level} />
 			))}

@@ -143,6 +143,10 @@ export function ProductFeedbackDialog({
 	const [shareChoice, setShareChoice] = useState<boolean>();
 
 	const isQuestion = subject === "QUESTION";
+	if (view !== "open" && isQuestion) {
+		// The next open starts at the form.
+		setSubject(undefined);
+	}
 	const attachedPage = draftPage ?? pagePath;
 	const share = shareChoice ?? (sharing.status === "public" && sharing.remembered);
 
@@ -194,10 +198,6 @@ export function ProductFeedbackDialog({
 					if (next) {
 						onViewChange("open");
 						return;
-					}
-					if (isQuestion) {
-						// The next open starts at the form.
-						setSubject(undefined);
 					}
 					if (details.reason === "escape-key") {
 						setAside();
@@ -302,6 +302,12 @@ export function ProductFeedbackDialog({
 										<Field>
 											<FieldLabel>Your feedback</FieldLabel>
 											<Textarea
+												// A required textarea accepts spaces. Treat a blank report like an empty one.
+												ref={(field) =>
+													field?.setCustomValidity(
+														message !== "" && !message.trim() ? EMPTY_MESSAGE : "",
+													)
+												}
 												controller={messageController}
 												id={`${id}-message`}
 												name="message"
@@ -316,8 +322,6 @@ export function ProductFeedbackDialog({
 												}
 												onChange={(event) => {
 													const next = event.target.value;
-													// A required textarea accepts spaces. Treat a blank report like an empty one.
-													event.currentTarget.setCustomValidity(next.trim() ? "" : EMPTY_MESSAGE);
 													setDraftPage((previous) =>
 														hasText(next) ? (previous ?? pagePath) : undefined,
 													);

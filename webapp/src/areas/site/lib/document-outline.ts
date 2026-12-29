@@ -19,6 +19,8 @@ export interface DocumentOutline {
 	title: string | undefined;
 	/** The text above the first section, without the line of the date. */
 	intro: string;
+	/** The headings in the text above the first section. */
+	introHeadings: DocumentHeading[];
 	sections: DocumentSection[];
 	facts: DocumentFacts;
 }
@@ -36,7 +38,8 @@ const HEADING = /^(?<marks>#{1,6})\s+(?<label>.+?)\s*#*$/u;
 /** `[name]: address` serves the whole document, so each part of it gets a copy. */
 const LINK_DEFINITION = /^ {0,3}\[[^\]]+\]:\s*\S+/u;
 
-const UPDATED = /^[\W_]*last updated:?[\W_]*(?<date>[\p{L}\p{N}][\p{L}\p{N} ,./-]*[\p{L}\p{N}])/imu;
+const UPDATED =
+	/^[\W_]*last updated:?[\W_]*(?=[\p{L}\p{N} ,./-]*\d)(?<date>[\p{L}\p{N}][\p{L}\p{N} ,./-]*[\p{L}\p{N}])/imu;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/u;
 const RESPONSIBLE = /controller|responsib/iu;
 /** A heading about whom to contact, with the text below it. */
@@ -50,8 +53,9 @@ export function documentOutline(markdown: string): DocumentOutline {
 	const title = TITLE.exec(markdown)?.groups?.title?.trim();
 	const text = title === undefined ? markdown : markdown.replace(TITLE, "");
 	const intro: string[] = [];
+	const introHeadings: DocumentHeading[] = [];
 	const sections: (DocumentHeading & { lines: string[]; headings: DocumentHeading[] })[] = [];
-	const ids = new Map<string, number>();
+	const ids = new Set<string>();
 	const definitions: string[] = [];
 	let inCode = false;
 	for (const line of text.split("\n")) {
@@ -70,7 +74,7 @@ export function documentOutline(markdown: string): DocumentOutline {
 		}
 		const section = sections.at(-1);
 		if (heading !== undefined) {
-			section?.headings.push(heading);
+			(section?.headings ?? introHeadings).push(heading);
 		}
 		(section?.lines ?? intro).push(line);
 	}
@@ -79,6 +83,7 @@ export function documentOutline(markdown: string): DocumentOutline {
 	return {
 		title,
 		intro: withoutDate(whole(intro)),
+		introHeadings,
 		sections: sections.map(({ lines, ...section }) => ({ ...section, markdown: whole(lines) })),
 		facts: factsOf(
 			text,
@@ -118,17 +123,23 @@ function withoutDate(text: string): string {
 }
 
 /** The heading with its fragment, made from the words that the reader sees. A repeated one gets a number. */
-function headingOf(label: string, ids: Map<string, number>): DocumentHeading {
-	const id = label
-		.toLowerCase()
-		.replaceAll(/[^\p{L}\p{N}]+/gu, "-")
-		.replaceAll(/^-|-$/gu, "");
-	const count = (ids.get(id) ?? 0) + 1;
-	ids.set(id, count);
-	return { id: count === 1 ? id : `${id}-${count}`, label };
+function headingOf(label: string, ids: Set<string>): DocumentHeading {
+	const words =
+		label
+			.toLowerCase()
+			.replaceAll(/[^\p{L}\p{N}]+/gu, "-")
+			.replaceAll(/^-|-$/gu, "") || "section";
+	let id = words;
+	for (let count = 2; ids.has(id); count += 1) {
+		id = `${words}-${count}`;
+	}
+	ids.add(id);
+	return { id, label };
 }
 
-/** Text without the marks of links, emphasis and code. */
-function plainText(markdown: string): string {
-	return markdown.replaceAll(/\[(?<text>[^\]]*)\]\([^)]*\)/gu, "$<text>").replaceAll(/[*_`]/gu, "");
+/** Text without the marks of links, emphasis and code. An underscore inside a word is no mark. */
+export function plainText(markdown: string): string {
+	return markdown
+		.replaceAll(/\[(?<text>[^\]]*)\]\([^)]*\)/gu, "$<text>")
+		.replaceAll(/[*`]|(?<![\p{L}\p{N}])_+|_+(?![\p{L}\p{N}])/gu, "");
 }

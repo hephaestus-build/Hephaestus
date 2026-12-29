@@ -139,7 +139,11 @@ export const SearchResultFarDown = meta.story({
 export const NothingFound = meta.story({
 	parameters: { router: { initialUrl: "/?settings=account" } },
 	play: async () => {
-		const dialog = await search("billing");
+		const dialog = await search(" ");
+		await userEvent.keyboard("{ArrowDown}");
+		await expect(dialog.queryByText(/^No settings match/u)).toBeNull();
+		await userEvent.keyboard("{Backspace}");
+		await search("billing");
 		await expect(dialog.getByText("No settings match “billing”")).toBeVisible();
 		await userEvent.keyboard("{Escape}");
 		await expect(dialog.getByRole("combobox", { name: "Search settings" })).toHaveValue("");

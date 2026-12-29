@@ -46,6 +46,17 @@ export const Phone = meta.story({
 /** A build without a release number and without a commit. */
 export const DevelopmentBuild = meta.story({ args: { build: { version: "Development build" } } });
 
+/** A server that publishes Hephaestus in numbers links the page here, for people who are signed in too. */
+export const WithNumbers = meta.story({
+	args: { showPublicUsage: true },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("link", { name: "Hephaestus in numbers" })).toHaveAttribute(
+			"href",
+			"/usage",
+		);
+	},
+});
+
 export const ContributorsLoading = meta.story({
 	args: {
 		people: { team: TEAM, contributors: [], contributorsState: { status: "loading" } },

@@ -24,6 +24,14 @@ describe("documentOutline", () => {
 		const { sections } = documentOutline("## Contact\n\n### Contact\n\n## Contact\n");
 		expect(sections.map(({ id }) => id)).toStrictEqual(["contact", "contact-3"]);
 		expect(sections[0]?.headings).toStrictEqual([{ id: "contact-2", label: "Contact" }]);
+		const numbered = documentOutline("## Contact\n\n## Contact\n\n## Contact 2\n").sections;
+		expect(numbered.map(({ id }) => id)).toStrictEqual(["contact", "contact-2", "contact-2-2"]);
+	});
+
+	it("finds a heading above the first section, and keeps an underscore inside a word", () => {
+		const { introHeadings, sections } = documentOutline("### _Contact_\n\n## snake_case name\n");
+		expect(introHeadings).toStrictEqual([{ id: "contact", label: "Contact" }]);
+		expect(sections[0]?.label).toBe("snake_case name");
 	});
 
 	it("leaves out the line of the date and keeps a sentence that states it", () => {
@@ -31,6 +39,7 @@ describe("documentOutline", () => {
 		expect(documentOutline("Last updated: 2026-12-04 (section 3).").intro).toBe(
 			"Last updated: 2026-12-04 (section 3).",
 		);
+		expect(documentOutline("Last updated versions appear here.").facts.updated).toBeUndefined();
 	});
 
 	it("reads no heading inside a code block", () => {
