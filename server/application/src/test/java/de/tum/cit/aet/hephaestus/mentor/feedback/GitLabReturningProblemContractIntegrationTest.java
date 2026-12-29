@@ -194,8 +194,9 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
         // Review 1: the problem is new. The summary and a diff note on the problem reach the merge request.
         UUID first;
         try (var review = claimed(work, "1".repeat(40), 30, QUOTE)) {
-            admitStaged(review, notMet(review));
+            saveStaged(review, notMet(review));
             writeFeedback(review);
+            seal(review);
             ActionTestSupport.drain(executor, jdbc);
             first = FeedbackIds.onWork(work.workspaceId(), review.reviewId(), work.developerId());
         }
@@ -219,7 +220,8 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
 
         // Review 2: the cited code is gone and the review finds no problem. The resolver resolves T1 on GitLab.
         try (var review = claimed(work, "2".repeat(40), 20, FIXED)) {
-            admitStaged(review, met(review));
+            saveStaged(review, met(review));
+            seal(review);
         }
         String lane = "feedback-thread:" + resolution(work, thread);
         ActionTestSupport.due(jdbc, lane);
@@ -230,7 +232,7 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
 
         // Review 3: the problem is back. GitLab never reopens T1, so the same summary and a new note say it again.
         try (var review = claimed(work, "3".repeat(40), 10, QUOTE)) {
-            admitStaged(review, notMet(review));
+            saveStaged(review, notMet(review));
             ActionTestSupport.drain(executor, jdbc);
             assertThat(gitlab.threadWrites(work.iid())).containsExactly(discussion + " resolved=true");
             // The resolved note no longer stands as advice, so its summary words do not hold the new note back.
@@ -256,6 +258,7 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
                     });
 
             writeFeedback(review);
+            seal(review);
             var third = FeedbackIds.onWork(work.workspaceId(), review.reviewId(), work.developerId());
             assertThat(feedback.findByIdAndWorkspaceId(third, work.workspaceId()))
                     .hasValueSatisfying(row -> assertThat(row.getStopReason()).isNull());
@@ -333,8 +336,9 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
     /** Admits and publishes one review of the work whose problem is not met, then runs the send. */
     private UUID publish(Work work) {
         try (var review = claimed(work, "1".repeat(40), 30, QUOTE)) {
-            admitStaged(review, notMet(review));
+            saveStaged(review, notMet(review));
             writeFeedback(review);
+            seal(review);
             ActionTestSupport.drain(executor, jdbc);
             return FeedbackIds.onWork(work.workspaceId(), review.reviewId(), work.developerId());
         }
@@ -623,9 +627,12 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
         return ReviewAnswerFixtures.result(review.practiceSlug(), candidate, review.developerId());
     }
 
-    private void admitStaged(Claimed review, PracticeAnswer result) {
+    private void saveStaged(Claimed review, PracticeAnswer result) {
+        saveAnswers(review.identity(), ReviewAnswerFixtures.answers(List.of(result), List.of()));
+    }
+
+    private void seal(Claimed review) {
         var identity = review.identity();
-        saveAnswers(identity, ReviewAnswerFixtures.answers(List.of(result), List.of()));
         admission.seal(identity, new SealResultsRequestDTO(3, review.reviewId(), identity.jobId(), identity.attempt()));
     }
 
