@@ -680,13 +680,12 @@ async function rowRequest(label: string, action = "Request review") {
 	const [trigger] = await screen.findAllByRole(
 		"button",
 		{
-			name: (name) => name.startsWith(`More actions for review of ${label},`),
+			name: (name) => name.startsWith(`${action} of `) && name.endsWith(label),
 		},
 		ROUTE_RENDER_WAIT,
 	);
 	assert(trigger);
-	await userEvent.click(trigger);
-	return screen.findByRole("menuitem", { name: action });
+	return trigger;
 }
 
 it("shows the answer of this practice test only while the trial read allows it", async () => {
@@ -828,7 +827,7 @@ describe("the way to a review an accepted ask created", () => {
 			return only;
 		}, ROUTE_RENDER_WAIT);
 
-	it("explains a refused request, blocks a duplicate from the row menu and links to the new review", async () => {
+	it("explains a refused request, blocks a duplicate from the row and links to the new review", async () => {
 		const budgetSpent =
 			"This workspace’s monthly AI budget does not allow another review now. A workspace admin can see why, and how to resume, under AI models → Usage and budget.";
 		const answer = deferred();
@@ -859,7 +858,7 @@ describe("the way to a review an accepted ask created", () => {
 		await userEvent.keyboard("{Enter}");
 		await waitFor(() => expect(bodies).toHaveLength(2), ROUTE_RENDER_WAIT);
 		expect(screen.queryByRole("alertdialog")).toBeNull();
-		const sending = await rowRequest(base.item.label, "Requesting review…");
+		const sending = await rowRequest(base.item.label, "Requesting review");
 		expect(sending.getAttribute("aria-disabled")).toBe("true");
 		sending.focus();
 		await userEvent.keyboard("{Enter}");

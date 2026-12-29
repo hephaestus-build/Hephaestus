@@ -1,13 +1,55 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 import { story } from "#screenshot-story";
+import type { ProfileReview } from "@/api/types.gen";
 import { PageBackLink } from "@/components/patterns/details/PageBack";
 import { PracticeFeedbackCard } from "@/components/practice-vocabulary/PracticeFeedbackCard";
 import { Button } from "@/components/ui/button";
+import {
+	detailResult,
+	listedResult,
+	metWithoutSummary,
+	ownFeedback,
+	reviewRef,
+} from "@/stories/practice-detail-story-mock-data";
+import { expectNoPageOverflow } from "@/stories/reflow";
 import { minutesBefore } from "@/stories/story-clock";
-import { WorkPage } from "./WorkPage";
+import { WorkPage, WorkReviews } from "./WorkPage";
+import { WorkReviewComparison } from "./WorkReviewComparison";
 
 const item = { ...story.work.paging, id: "219", removedAt: undefined };
+const reviews = [
+	reviewRef("00000000-0000-4000-8000-000000000221", item, minutesBefore(35)),
+	reviewRef("00000000-0000-4000-8000-000000000220", item, minutesBefore(148)),
+];
+const own: ProfileReview[] = reviews.map((review, index) => ({
+	review,
+	positionOnWork: reviews.length - index,
+	totalOnWork: reviews.length,
+	results: [
+		{
+			...listedResult(detailResult),
+			item,
+			reviewId: review.id,
+			id: review.id.replace(/^0/u, "1"),
+			practiceSlug: story.feedback.verify.practice.slug,
+			practiceName: story.feedback.verify.practice.name,
+			recordedAt: review.createdAt,
+		},
+		{
+			...listedResult(metWithoutSummary),
+			item,
+			reviewId: review.id,
+			id: review.id.replace(/^0/u, "2"),
+			practiceSlug: story.feedback.tests.practice.slug,
+			practiceName: story.feedback.tests.practice.name,
+			outcome: index === 0 ? "MET" : "COULD_NOT_DETERMINE",
+			recordedAt: review.createdAt,
+		},
+	],
+	feedback:
+		index === 0 ? [ownFeedback(story.feedback.verify.id, { deliveredAt: minutesBefore(35) })] : [],
+}));
 const ask = fn();
 const meta = preview.meta({
 	component: WorkPage,
@@ -43,11 +85,21 @@ export const OwnWork = meta.story({
 				}}
 			/>
 		),
-		reviews: <a href="/w/orbit/reviews/review-paging">Completed review</a>,
+		reviews: (
+			<div className="space-y-3">
+				<WorkReviewComparison workspaceSlug="orbit" reviews={own} />
+				<WorkReviews workspaceSlug="orbit" reviews={reviews} own={own} />
+			</div>
+		),
 	},
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Review again" }));
 		await expect(ask).toHaveBeenCalledOnce();
+		await expect(canvas.getByText("Now met")).toBeVisible();
+		for (const link of canvas.getAllByRole("link", { name: /Complete/u })) {
+			await expect(link).toHaveAttribute("href", expect.stringContaining("mine=true"));
+		}
+		await expect(canvas.getByText("GitHub")).toBeVisible();
 		await expect(canvas.getByText(story.feedback.verify.headline)).toBeVisible();
 	},
 });
@@ -60,11 +112,34 @@ export const Colleague = meta.story({
 export const Admin = meta.story({
 	args: {
 		metadata: <p>Only Alex Rivera can read their feedback.</p>,
-		reviews: <p>Completed review</p>,
+		reviews: <WorkReviews workspaceSlug="orbit" reviews={reviews} own={[]} />,
 		history: <p>Pull request opened</p>,
 	},
 });
 export const Loading = meta.story({ args: { state: { status: "loading" } } });
 export const Unavailable = meta.story({
 	args: { state: { status: "error", error: { status: 404 }, pending: false, onRetry: fn() } },
+});
+
+export const DocumentOnPhone = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			item: {
+				id: "823",
+				title: "Handling customer data",
+				label: "Handling customer data",
+				provider: "OUTLINE",
+				kind: "docs.document",
+				container: "Policies",
+			},
+		},
+		reviews: <p>No reviews yet.</p>,
+	},
+	globals: { viewport: { value: "reflow" }, theme: "dark" },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Outline")).toBeVisible();
+		await expect(canvas.getByText("Document")).toBeVisible();
+		await expectNoPageOverflow();
+	},
 });

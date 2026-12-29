@@ -452,7 +452,7 @@ function TraceFilterSelect({
 	const items = [
 		{ value: "all", label: "Every step" },
 		{ value: "feedback", label: "Only feedback" },
-		{ value: "losses", label: "Only what was lost" },
+		{ value: "losses", label: "Stopped or withdrawn feedback" },
 		// A result keeps its number under an outcome filter, and the results step says how many of
 		// all the results it shows.
 		...outcomes.map(({ outcome, count }) => ({

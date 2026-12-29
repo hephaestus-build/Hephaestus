@@ -126,9 +126,10 @@ function useRecordRead(
 				picked,
 				name: panelState(reviewQuery, (review) => ({
 					status: "ready" as const,
+					traceInDrawer: review.kind === "SCAN" || review.contentState !== "SHOWN",
 					name: `Review of ${review.item.label} · ${formatDayTime(review.createdAt, new Date(nowMs))}`,
 				})),
-				trace,
+				trace: !reviewQuery.data || reviewQuery.data.audience === "PERSONAL" ? undefined : trace,
 			};
 		}
 		case "result": {

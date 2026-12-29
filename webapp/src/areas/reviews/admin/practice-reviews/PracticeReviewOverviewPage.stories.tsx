@@ -393,8 +393,8 @@ export const Empty = meta.story({
 		for (const said of [
 			"No reviews queued, running or on hold for budget",
 			"No measured review time in the last 30 days.",
-			"Nothing delivered in the last 30 days",
-			"Nothing withheld in the last 30 days",
+			"No feedback delivered in the last 30 days",
+			"No feedback withheld in the last 30 days",
 			"No practice figures in this range",
 		]) {
 			await expect(canvas.getByText(said)).toBeVisible();

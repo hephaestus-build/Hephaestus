@@ -94,7 +94,7 @@ export const Default = meta.story({
 	play: async ({ canvas, canvasElement }) => {
 		// The title is no link: the Reviews tab opens the same list.
 		await expect(canvas.queryByRole("link", { name: /^Review time/u })).not.toBeInTheDocument();
-		await expect(canvas.getByText(/each stage’s share of total time/u)).toBeVisible();
+		await expect(canvas.getByText("Reviewing · 80% of total time")).toBeVisible();
 		const figure = canvas.getByText("median time to first comment").previousElementSibling;
 		await expect(figure).toHaveTextContent("15 min");
 		await expect(stagesOf(canvas)).toStrictEqual([
@@ -104,8 +104,9 @@ export const Default = meta.story({
 			"Reviewing12 min",
 			"Posting12 s",
 		]);
-		// The slowest tenth is gone; what each stage runs from and to is in the (i).
-		await expect(canvas.queryByText("Slowest 1 in 10")).toBeNull();
+		await expect(canvas.getByText("90th percentile").previousElementSibling).toHaveTextContent(
+			"25 min",
+		);
 		const info = await infoOf(canvas);
 		// One short line a term, each term first and bold.
 		await expect(info).toContain(
@@ -119,6 +120,7 @@ export const Default = meta.story({
 		const terms = await termsOf(canvas);
 		await expect(terms).toEqual([
 			"Median",
+			"90th percentile",
 			"Stages",
 			"Before request",
 			"Queue",
@@ -195,9 +197,9 @@ export const SlowQueue = meta.story({
 				total: { count: 14, medianSeconds: 545, p90Seconds: 1500 },
 				totalShares: {
 					asked: 0,
-					queue: 240 / 545,
+					queue: 300 / 545,
 					preparation: 2 / 545,
-					model: 300 / 545,
+					model: 240 / 545,
 					runUnsplit: 0,
 					posted: 3 / 545,
 				},
@@ -209,11 +211,12 @@ export const SlowQueue = meta.story({
 		await expect(
 			canvas.getByText("median time to first comment").previousElementSibling,
 		).toHaveTextContent("9 min");
+		await expect(canvas.getByText("Queue · 55% of total time")).toBeVisible();
 		await expect(stagesOf(canvas)).toStrictEqual([
 			"Before request0 s",
-			"Queue4 min",
+			"Queue5 min",
 			"Preparation2 s",
-			"Reviewing5 min",
+			"Reviewing4 min",
 			"Posting3 s",
 		]);
 	},
@@ -350,6 +353,9 @@ export const NoComment = meta.story({
 		canvas.getByText("No measured time to a comment on the work in the last 30 days.");
 		await expect(canvas.queryByText(/No review posted/u)).toBeNull();
 		canvas.getByText("median time to finish");
+		await expect(canvas.getByText("90th percentile").previousElementSibling).toHaveTextContent(
+			"20 min",
+		);
 		await expect(canvas.queryByText("median time to first comment")).toBeNull();
 		await expect(await infoOf(canvas)).toContain(
 			"Median of whole reviews, from what started each to the end of the review, as no time to a comment posted on the work was measured.",
@@ -388,6 +394,7 @@ export const OlderReviewsNotSplit = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
+		await expect(canvas.queryByText(/of total time/u)).toBeNull();
 		await expect(stagesOf(canvas)).toStrictEqual([
 			"Before request0 s",
 			"Queue1 min",

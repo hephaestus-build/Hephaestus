@@ -48,7 +48,11 @@ const DOTS: readonly { dot: Dot; label: string; text: string }[] = [
 		label: "Not met or failed",
 		text: "a practice not met, a delivery failed",
 	},
-	{ dot: { tone: "warning" }, label: "Lost or late", text: "withheld, not arrived, a long wait" },
+	{
+		dot: { tone: "warning" },
+		label: "Stopped or delayed",
+		text: "withheld, not arrived, a long wait",
+	},
 	{ dot: { tone: "secondary" }, label: "Open", text: "no outcome yet" },
 	{
 		dot: { tone: "outline", hollow: true },

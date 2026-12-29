@@ -132,6 +132,7 @@ export const TitlesOpenTheirTabs = meta.story({
 		for (const [title, path] of [
 			["Reviews", "/w/demo/reviews"],
 			["Results", "/w/demo/admin/practices/reviews/results"],
+			["View problems", "/w/demo/admin/practices/reviews/problems"],
 			["Feedback", "/w/demo/admin/practices/reviews/feedback"],
 		] as const) {
 			// The link's name is the title alone, not the title twice or with its icon.

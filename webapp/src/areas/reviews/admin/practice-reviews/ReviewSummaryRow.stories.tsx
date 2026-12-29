@@ -1,5 +1,5 @@
 import type { StoryContext } from "@storybook/react-vite";
-import { expect, fn, screen } from "storybook/test";
+import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { ReviewSummary } from "@/api/types.gen";
@@ -42,7 +42,7 @@ const requestReview = fn();
 const meta = preview.meta({
 	component: ReviewSummaryRow,
 	parameters: { layout: "padded", chromatic: { viewports: [320, 1440] } },
-	args: { review: completed },
+	args: { review: completed, workspaceSlug: "orbit" },
 	decorators: [
 		(Story, { args, parameters }: StoryContext<ReviewSummaryRowProps>) => (
 			<div
@@ -63,6 +63,21 @@ const meta = preview.meta({
 	],
 });
 
+export const OutsideWorkspace = meta.story({
+	args: { traceInDrawer: true },
+	play: async ({ canvas }) => {
+		await expect(levelsOpenedBy(canvas.getByRole("link", { name: /^Trace review/u }))).toEqual([
+			`trace:review:${completed.id}`,
+		]);
+	},
+});
+export const Personal = meta.story({
+	args: { review: { ...completed, audience: "PERSONAL" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByRole("link", { name: /^Trace review/u })).toBeNull();
+		await expect(canvas.queryByRole("list", { name: "Results by outcome" })).toBeNull();
+	},
+});
 export const Complete = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Complete").parentElement).toHaveAttribute("title", "Complete");
@@ -71,9 +86,26 @@ export const Complete = meta.story({
 		canvas.getByText("Event");
 		await expect(canvas.getByText(/^Duration /u)).toBeVisible();
 		await expect(canvas.queryByText("Failed")).toBeNull();
-		await expect(levelsOpenedBy(canvas.getByRole("link", { name: /#1423,/u }))).toEqual([
-			`review:${completed.id}`,
-		]);
+		await expect(canvas.getByRole("link", { name: /^(?!Trace ).*#1423,/u })).toHaveAttribute(
+			"href",
+			`/w/orbit/reviews/${completed.id}`,
+		);
+		await expect(canvas.getByRole("link", { name: /^Trace review of #1423,/u })).toHaveAttribute(
+			"href",
+			`/w/orbit/reviews/${completed.id}?view=trace`,
+		);
+		canvas.getByRole("columnheader", { name: "Results" });
+		canvas.getByRole("columnheader", { name: "Feedback" });
+		const results = canvas.getByRole("list", { name: "Results by outcome" });
+		const feedback = canvas.getByRole("list", { name: "Feedback by delivery" });
+		await expect(within(results).getAllByRole("link")[0]).toHaveAttribute(
+			"href",
+			expect.stringContaining(`reviewId=${completed.id}`),
+		);
+		await expect(within(feedback).getAllByRole("link")[0]).toHaveAttribute(
+			"href",
+			expect.stringContaining("/feedback?"),
+		);
 	},
 });
 
@@ -86,7 +118,7 @@ export const BoardReview = meta.story({
 		// Its time is its UTC day (ADR 0125 decision 14): the date, with no clock time.
 		const day = utcDayOf(completed.createdAt);
 		canvas.getByRole("link", {
-			name: new RegExp(`Captured board, ${formatCalendarDate(day)}$`, "u"),
+			name: new RegExp(`^Captured board, ${formatCalendarDate(day)}$`, "u"),
 		});
 		await expect(canvas.getByTitle(UTC_DAY_TITLE)).toHaveTextContent(formatUtcShortDay(day));
 	},
@@ -125,8 +157,9 @@ export const RequestAnotherReview = meta.story({
 	args: { request: { work: "pull request #1423", onRequest: requestReview } },
 	play: async ({ canvas, userEvent }) => {
 		requestReview.mockClear();
-		await userEvent.click(canvas.getByRole("button", { name: /^More actions for/u }));
-		await userEvent.click(await screen.findByRole("menuitem", { name: "Request review" }));
+		await userEvent.click(
+			canvas.getByRole("button", { name: "Request review of pull request #1423" }),
+		);
 		await expect(requestReview).toHaveBeenCalledOnce();
 	},
 });
@@ -137,10 +170,10 @@ export const RequestBlockedWhileRunning = meta.story({
 		request: { work: "pull request #1436", blocked: REQUEST_BLOCKED.active },
 	},
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: /^More actions for/u }));
-		const button = await screen.findByRole("menuitem", { name: /^Request review/u });
+		const button = canvas.getByRole("button", { name: "Request review of pull request #1436" });
 		await expect(button).toHaveAttribute("aria-disabled", "true");
-		await expect(screen.getByText(REQUEST_BLOCKED.active)).toBeVisible();
+		await userEvent.hover(button);
+		await waitFor(async () => expect(screen.getByText(REQUEST_BLOCKED.active)).toBeVisible());
 	},
 });
 
@@ -160,21 +193,21 @@ export const Continuing = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("76 of 200 practices finished")).toBeVisible();
-		canvas.getByText("Continuing");
+		canvas.getByRole("button", { name: "Continuing" });
 	},
 });
 
 export const AConversation = meta.story({
 	args: { review: conversation },
 	play: async ({ canvas }) => {
-		canvas.getByRole("link", { name: /#engineering,/u });
+		canvas.getByRole("link", { name: /^(?!Trace ).*#engineering,/u });
 	},
 });
 
 export const StillRunning = meta.story({
 	args: { review: running },
 	play: async ({ canvas }) => {
-		canvas.getByText("Running");
+		canvas.getByRole("button", { name: "Running" });
 		await expect(canvas.getByText(/^Elapsed /u)).toBeVisible();
 	},
 });
@@ -198,11 +231,9 @@ export const PartialScan = meta.story({
 });
 
 async function expectCompactRow({ canvas }: Pick<StoryContext, "canvas">) {
-	const link = canvas.getByRole("link", { name: /#1423,/u });
+	const link = canvas.getByRole("link", { name: /^(?!Trace ).*#1423,/u });
 	await expect(link).toHaveTextContent(completed.item.title ?? completed.item.label);
-	await expect(
-		canvas.getByRole("button", { name: /^More actions for review of #1423,/u }),
-	).toBeVisible();
+	await expect(canvas.getByRole("button", { name: /^Track review of #1423,/u })).toBeVisible();
 	await expect(canvas.queryByText("Open review")).toBeNull();
 }
 
@@ -231,9 +262,7 @@ export const OpenInThePanel = meta.story({
 export const FeedbackNotWritten = meta.story({
 	args: { review: { ...completed, feedbackAfterReview: { work: "NOT_WRITTEN" } } },
 	play: async ({ canvas }) => {
-		await expect(
-			canvas.getByRole("button", { name: "Complete, feedback not written" }),
-		).toBeVisible();
+		await expect(canvas.getByText("Couldn’t write its comment on the work.")).toBeVisible();
 		await expectNoPageOverflow();
 	},
 });

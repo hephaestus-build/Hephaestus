@@ -23,7 +23,6 @@ import { hasText } from "@/lib/text";
 
 import { firstStartedAt, invocationCompletedAt, latestAttempt } from "./job-utils";
 import {
-	countOf,
 	feedbackOf,
 	isSlowGap,
 	type LineageFeedback,
@@ -419,7 +418,7 @@ function lossBottleneck(
 	}
 	const reached = pieces.filter(reachedDeveloper).length;
 	const [first] = losses;
-	if (losses.length === 1 && first !== undefined && (here?.kind === "feedback" || reached === 0)) {
+	if (losses.length === 1 && first !== undefined) {
 		return {
 			kind: "lost",
 			stage: "feedback",
@@ -429,20 +428,11 @@ function lossBottleneck(
 			...lost(losses),
 		};
 	}
-	if (reached === 0) {
-		return {
-			kind: "lost",
-			stage: "feedback",
-			title: "Delivery losses",
-			text: `${countOf(losses.length, "listed piece", "listed pieces")} of feedback had no delivery — ${lossesByReason(losses)}.`,
-			...lost(losses),
-		};
-	}
 	return {
 		kind: "lost",
 		stage: "feedback",
-		title: "Partly lost",
-		text: `${reached} of ${pieces.length} listed pieces were delivered, with ${countOf(losses.length, "recorded loss", "recorded losses")} — ${lossesByReason(losses)}.`,
+		title: "Feedback delivery",
+		text: `Delivery was recorded for ${reached} of ${pieces.length} pieces. Recorded decisions and failures include ${lossesByReason(losses)}.`,
 		...lost(losses),
 	};
 }

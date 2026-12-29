@@ -2,10 +2,11 @@ import { expect, fn, screen, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { STORY_GROUPS, STORY_PRACTICES } from "./story-scope-sources";
 
-import { withStandardPage, withWidePage } from "@/stories/decorators";
+import { withStandardPage } from "@/stories/decorators";
 import { expectPlaceholderRows } from "@/stories/loading-more";
 import { loadedList } from "@/stories/paged-list";
 import { StatefulPatch } from "@/stories/stateful";
+import { PracticeReviewsLayout } from "./PracticeReviewsLayout";
 
 import { reviewProblems } from "./fixtures";
 import { ProblemsListPage } from "./ProblemsListPage";
@@ -16,7 +17,14 @@ const meta = preview.meta({
 		layout: "fullscreen",
 		chromatic: { viewports: [320, 768, 1440] },
 	},
-	decorators: [withWidePage, withStandardPage],
+	decorators: [
+		(Story) => (
+			<PracticeReviewsLayout workspaceSlug="orbit">
+				<Story />
+			</PracticeReviewsLayout>
+		),
+		withStandardPage,
+	],
 	tags: ["page"],
 	args: {
 		search: { severity: undefined },
@@ -119,7 +127,7 @@ export const RefreshFailed = meta.story({
 		}),
 	},
 	play: async ({ canvas, userEvent }) => {
-		await canvas.findByText("We could not refresh problems");
+		await canvas.findByText("Couldn’t refresh problems");
 		await expect(canvas.getByRole("table").querySelectorAll("tbody tr").length).toBeGreaterThan(0);
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
 		await expect(retryRefresh).toHaveBeenCalledOnce();

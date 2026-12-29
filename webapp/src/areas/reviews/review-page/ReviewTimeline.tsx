@@ -1,169 +1,240 @@
-import type { ReviewCall } from "@/api/types.gen";
-import {
-	callTree,
-	reviewDuration,
-	type CallNode,
-} from "@/areas/reviews/admin/practice-reviews/review-calls";
+import { useEffect, useRef, useState } from "react";
+import type { ReviewCall, Workflow } from "@/api/types.gen";
+import { reviewDuration } from "@/areas/reviews/admin/practice-reviews/review-calls";
 import { Button } from "@/components/ui/button";
-import { Waterfall, type WaterfallData } from "@/components/ui/waterfall";
+import { Input } from "@/components/ui/input";
+import { Waterfall } from "@/components/ui/waterfall";
 import { useNow } from "@/hooks/use-now";
 import { formatNumber } from "@/lib/numbers";
 
+import { branchView, firstReviewFailure, timelineData, type ReviewClock } from "./review-timeline";
 import { ReviewBreakdown } from "./ReviewBreakdown";
 
-interface ReviewTimelineProps {
+export { firstReviewFailure } from "./review-timeline";
+
+interface ReviewTimelineProps extends ReviewClock {
 	practiceNames?: Readonly<Record<string, string>>;
-	createdAt: Date;
 	calls: readonly ReviewCall[];
+	workflows?: readonly Workflow[];
 	selected?: string;
 	onSelect: (id: string | undefined) => void;
 }
 
-export function firstReviewFailure(calls: readonly ReviewCall[]) {
-	const failed = calls.filter((call) => call.state === "FAILED");
-	return failed.sort(
-		(a, b) =>
-			(a.endedAt ?? a.askedAt).getTime() - (b.endedAt ?? b.askedAt).getTime() ||
-			Number(a.kind === "WORKFLOW") - Number(b.kind === "WORKFLOW"),
-	)[0]?.id;
-}
-
-type Span = WaterfallData[number];
-
-function interval(start: number, end: number, origin: number) {
-	return { start: start - origin, duration: Math.max(0, end - start) };
-}
-
-function callState(call: ReviewCall): string | undefined {
-	if (call.state === "FAILED") {
-		return "Failed";
-	}
-	if (call.state === "STOPPED") {
-		return "Stopped";
-	}
-	if (call.state === "RUNNING") {
-		return call.startedAt === null ? "Waiting" : "Running";
-	}
-	return undefined;
-}
-
-function callSpan({ call, phases }: CallNode, origin: number, now: number): Span {
-	const asked = call.askedAt.getTime();
-	const start = call.startedAt?.getTime() ?? asked;
-	const end = call.endedAt?.getTime() ?? (call.state === "RUNNING" ? now : start);
-	const title = call.label ?? call.phase ?? (call.kind === "WORKFLOW" ? "Workflow" : "Agent");
-	const children: Span[] = [];
-	for (const [phase, group] of phases) {
-		const rows = group.map((node) => callSpan(node, origin, now));
-		if (phase === null || phase.length === 0 || rows.length < 2) {
-			children.push(...rows);
-			continue;
-		}
-		const first = Math.min(...rows.map((row) => row.start));
-		const last = Math.max(...rows.map((row) => row.start + row.duration));
-		const failures = group.filter((node) => node.call.state === "FAILED").length;
-		children.push({
-			value: JSON.stringify([call.id, phase]),
-			label: failures ? `${phase} · ${failures} failed` : phase,
-			start: first,
-			duration: last - first,
-			children: rows,
-		});
-	}
-	return {
-		value: call.id,
-		label: [
-			title,
-			call.attempt !== null && call.attempt > 0 ? `Attempt ${call.attempt + 1}` : undefined,
-			callState(call),
-			start > asked ? `Waited ${reviewDuration(start - asked)}` : undefined,
-		]
-			.filter(Boolean)
-			.join(" · "),
-		...interval(start, end, origin),
-		children,
-	};
-}
-
-function openBranches(
-	rows: WaterfallData,
-	selected: string | undefined,
-	expanded: string[],
-	compact: boolean,
-): boolean {
-	let found = false;
-	for (const row of rows) {
-		const contains =
-			row.children !== undefined && openBranches(row.children, selected, expanded, compact);
-		if (
-			contains ||
-			(!compact && row.children && row.children.length > 0 && row.children.length <= 10)
-		) {
-			expanded.push(row.value);
-		}
-		if (contains || row.value === selected) {
-			found = true;
-		}
-	}
-	return found;
-}
-
 /** All branches share the request clock. Parallel work must not add to the elapsed time. */
 export function ReviewTimeline({
-	createdAt,
 	practiceNames,
 	calls,
+	workflows,
 	selected,
 	onSelect,
+	...clock
 }: ReviewTimelineProps) {
 	const now = useNow();
-	const origin = createdAt.getTime();
-	const items = callTree(calls).map((node) => callSpan(node, origin, now));
-	const end = Math.max(...items.map((row) => row.start + row.duration));
-	if (!Number.isFinite(end) || end <= 0) {
+	const viewport = useRef<HTMLDivElement>(null);
+	const [search, setSearch] = useState("");
+	const [tree, setTree] = useState<{ selected?: string; query: string; expanded: string[] }>();
+	const {
+		roots,
+		spans,
+		agents,
+		queue,
+		elapsed,
+		end,
+		slowest,
+		longestMs,
+		longestWait,
+		longestWaitMs,
+	} = timelineData(calls, workflows ?? [], clock, now);
+	const query = calls.length > 8 ? search.trim().toLowerCase() : "";
+	const byId = new Map(calls.map((call) => [call.id, call]));
+	const matches =
+		query === ""
+			? undefined
+			: new Set(
+					calls
+						.filter((call) =>
+							[
+								spans.get(call.id)?.label,
+								call.phase,
+								call.modelName,
+								...call.practiceSlugs.map((slug) => practiceNames?.[slug] ?? slug),
+							].some((text) => text?.toLowerCase().includes(query) === true),
+						)
+						.map((call) => call.id),
+				);
+	const { items, expand, branches } = branchView(roots, selected, matches, calls.length > 40);
+	const expanded =
+		tree && tree.selected === selected && tree.query === query ? tree.expanded : expand;
+	const failure = firstReviewFailure(calls);
+	const shown = new Set(expanded);
+	const allExpanded = branches.every((id) => shown.has(id));
+	function jump(id: string) {
+		setSearch("");
+		setTree(undefined);
+		onSelect(id);
+	}
+	// A deep link must reveal its row without scrolling the surrounding review.
+	useEffect(() => {
+		if (selected === undefined || query !== "") {
+			return;
+		}
+		const box = viewport.current;
+		const target = box?.querySelector('[role="row"][aria-selected="true"]');
+		if (!box || !target) {
+			return;
+		}
+		const offset = target.getBoundingClientRect().top - box.getBoundingClientRect().top;
+		if (offset < 40 || offset + target.clientHeight > box.clientHeight) {
+			box.scrollTop += offset - box.clientHeight / 2;
+		}
+	}, [selected, query]);
+	if (calls.length === 0 || !Number.isFinite(end) || end <= 0) {
 		return null;
 	}
-	const failure = firstReviewFailure(calls);
-	const expanded: string[] = [];
-	const compact = calls.length > 40;
-	openBranches(items, selected, expanded, compact);
-	if (compact) {
-		for (const item of items) {
-			if ((item.children?.length ?? 0) > 0 && !expanded.includes(item.value)) {
-				expanded.push(item.value);
-			}
-		}
-	}
 	return (
-		<div className="min-w-0 space-y-4">
-			{failure !== undefined && failure !== selected && (
-				<Button variant="outline" size="sm" onClick={() => onSelect(failure)}>
-					First failure
-				</Button>
+		<div className="min-w-0 space-y-3">
+			<dl className="flex flex-wrap gap-x-6 gap-y-2 text-sm tabular-nums [&_dd]:font-medium [&_dt]:text-muted-foreground">
+				{elapsed !== undefined && (
+					<div>
+						<dt>Review time</dt>
+						<dd>{reviewDuration(elapsed)}</dd>
+					</div>
+				)}
+				{queue !== undefined && (
+					<div>
+						<dt>Wait to start</dt>
+						<dd>{reviewDuration(queue)}</dd>
+					</div>
+				)}
+				<div>
+					<dt>Workflows</dt>
+					<dd>{formatNumber(calls.length - agents.length)}</dd>
+				</div>
+				<div>
+					<dt>Agent calls</dt>
+					<dd>{formatNumber(agents.length)}</dd>
+				</div>
+				{failure !== undefined && (
+					<div>
+						<dt>Failed steps</dt>
+						<dd className="text-destructive">
+							{formatNumber(calls.filter((call) => call.state === "FAILED").length)}
+						</dd>
+					</div>
+				)}
+			</dl>
+			<div className="flex flex-wrap items-center gap-2">
+				{calls.length > 8 && (
+					<div className="min-w-0 flex-1 basis-52 sm:max-w-xs">
+						<Input
+							type="search"
+							aria-label="Find a step"
+							placeholder="Find a step, practice or model"
+							value={search}
+							onValueChange={setSearch}
+						/>
+					</div>
+				)}
+				{branches.length > 0 && (
+					<Button
+						variant="outline"
+						size="sm"
+						onClick={() => setTree({ selected, query, expanded: allExpanded ? [] : branches })}
+					>
+						{allExpanded ? "Collapse all" : "Expand all"}
+					</Button>
+				)}
+				{failure !== undefined && failure !== selected && (
+					<Button variant="outline" size="sm" onClick={() => jump(failure)}>
+						First failure
+					</Button>
+				)}
+				{agents.length > 1 && slowest && (
+					<Button variant="quiet" size="sm" onClick={() => jump(slowest.id)}>
+						Longest agent call <span className="tabular-nums">{reviewDuration(longestMs)}</span>
+					</Button>
+				)}
+				{agents.length > 1 && longestWait && (
+					<Button variant="quiet" size="sm" onClick={() => jump(longestWait.id)}>
+						Longest agent wait <span className="tabular-nums">{reviewDuration(longestWaitMs)}</span>
+					</Button>
+				)}
+			</div>
+			{matches && (
+				<p role="status" className="text-sm text-muted-foreground">
+					{matches.size === 1 ? "1 matching step" : `${formatNumber(matches.size)} matching steps`}
+				</p>
 			)}
-			<Waterfall
-				key={selected === failure && failure !== undefined ? failure : "timeline"}
-				aria-label="Review timeline"
-				className="max-h-[50vh] overflow-y-auto"
-				items={items}
-				range={[0, end]}
-				rowLabel="Step"
-				format={reviewDuration}
-				formatTick={(time) => {
-					if (time === 0) {
-						return "0";
-					}
-					return end < 1000 ? `${formatNumber(time)} ms` : `${formatNumber(time / 1000)} s`;
-				}}
-				defaultExpanded={expanded}
-				value={selected ?? null}
-				onValueChange={(id) => {
-					if (id === null || calls.some((call) => call.id === id)) {
-						onSelect(id ?? undefined);
-					}
-				}}
+			{calls.some((call) => call.startedAt === null || call.startedAt > call.askedAt) && (
+				<div className="flex items-center gap-4 text-xs text-muted-foreground">
+					<span className="inline-flex items-center gap-1.5">
+						<span aria-hidden className="h-1 w-5 rounded-xs bg-warning" />
+						Waiting
+					</span>
+					<span className="inline-flex items-center gap-1.5">
+						<span aria-hidden className="h-2 w-5 rounded-xs bg-muted-foreground" />
+						Execution
+					</span>
+				</div>
+			)}
+			<div className="max-h-[50vh] overflow-y-auto" ref={viewport}>
+				{items.length > 0 && (
+					<Waterfall
+						aria-label="Review timeline"
+						items={items}
+						range={[0, end]}
+						rowLabel="Step"
+						format={reviewDuration}
+						getWaitStart={(id) => {
+							const call = byId.get(id);
+							return call?.startedAt
+								? call.askedAt.getTime() - clock.createdAt.getTime()
+								: undefined;
+						}}
+						getBarTone={(id) => {
+							const call = byId.get(id);
+							const state = call?.state;
+							if (state === "RUNNING" && call?.startedAt === null) {
+								return "warning";
+							}
+							if (state === "FAILED") {
+								return "destructive";
+							}
+							return state === "RUNNING" ? "highlight" : undefined;
+						}}
+						formatTick={(time) => {
+							if (time === 0) {
+								return "0";
+							}
+							return end < 1000 ? `${formatNumber(time)} ms` : `${formatNumber(time / 1000)} s`;
+						}}
+						expanded={expanded}
+						onExpandedChange={(next) => setTree({ selected, query, expanded: next })}
+						value={selected !== undefined && (!matches || matches.has(selected)) ? selected : null}
+						onValueChange={(id, details) => {
+							if (id === null || byId.has(id)) {
+								setTree({ selected: id ?? undefined, query, expanded });
+								onSelect(id ?? undefined);
+							} else {
+								details.cancel();
+								setTree({
+									selected,
+									query,
+									expanded: expanded.includes(id)
+										? expanded.filter((entry) => entry !== id)
+										: [...expanded, id],
+								});
+							}
+						}}
+					/>
+				)}
+			</div>
+			<ReviewBreakdown
+				calls={calls}
+				practiceNames={practiceNames}
+				now={clock.completedAt?.getTime() ?? now}
+				onSelect={jump}
 			/>
-			<ReviewBreakdown calls={calls} practiceNames={practiceNames} now={now} onSelect={onSelect} />
 		</div>
 	);
 }

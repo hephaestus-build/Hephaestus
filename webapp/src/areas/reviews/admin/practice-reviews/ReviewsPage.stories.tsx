@@ -1,27 +1,97 @@
+import { useState } from "react";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import { ReviewRepositoryDialog } from "./ReviewRepositoryDialog";
+import { ReviewWorkDialog } from "./ReviewWorkDialog";
 
 import type { ReviewSummary } from "@/api/types.gen";
 import { ReviewRequestedNotice } from "@/areas/reviews/practice-trace/ReviewRequestedNotice";
-import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
+import { InlineLink } from "@/components/ui/inline-link";
 import { formatWeekdayDay } from "@/lib/dates";
 import type { PagedListState } from "@/runtime/tanstack-query/infinite-list";
-import { withStandardPage, withWidePage } from "@/stories/decorators";
+import { withStandardPage } from "@/stories/decorators";
 import { expectPlaceholderRows } from "@/stories/loading-more";
 import { settledPopup } from "@/stories/overlay";
 import { loadedList, narrowedList } from "@/stories/paged-list";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { StatefulPatch } from "@/stories/stateful";
 import { STORY_NOW } from "@/stories/story-clock";
-import { levelsOpenedBy } from "@/test/detail-stack";
+import { PracticeReviewsLayout } from "./PracticeReviewsLayout";
 
 import { reviews } from "./fixtures";
 import { REVIEWABLE_ON_DEMAND } from "./job-utils";
-import { reviewLevel } from "./review-levels";
-import { REVIEW_PAGE_SIZE, type ReviewsSearch, reviewsQuery } from "./review-search";
+
+import { REVIEW_PAGE_SIZE, type ReviewsSearch, allReviewsQuery } from "./review-search";
 import { type ReviewRequestActions, ReviewsPage } from "./ReviewsPage";
+import { StartReviewMenu } from "./StartReviewMenu";
 import { STORY_GROUPS, STORY_PRACTICES } from "./story-scope-sources";
 
+const onRequest = fn();
+const onScan = fn();
+const pullRequests = reviews
+	.map(({ item }) => item)
+	.filter((item) => item.kind === "scm.pull_request" && item.provider === "GITHUB");
+const documents = [
+	{
+		id: "42",
+		kind: "docs.document",
+		provider: "OUTLINE",
+		label: "Operations",
+		title: "Retry policy",
+	},
+];
+
+function StartReviewExample() {
+	const [dialog, open] = useState<"scan" | "work">();
+	const [kind, choose] = useState("scm.pull_request");
+	const close = () => open(undefined);
+	return (
+		<>
+			<StartReviewMenu
+				onWork={() => open("work")}
+				onScan={() => open("scan")}
+				pastWork={<a href="/w/orbit/reviews/settings?section=past-work" />}
+			/>
+			{dialog === "work" && (
+				<ReviewWorkDialog
+					kinds={[
+						{ value: "scm.pull_request", label: "GitHub · pull requests" },
+						{ value: "docs.document", label: "Outline · documents" },
+					]}
+					kind={kind}
+					page={0}
+					state={{
+						status: "ready",
+						items: kind === "docs.document" ? documents : pullRequests,
+						pages: 1,
+					}}
+					onChange={choose}
+					onRequest={(id) => {
+						onRequest(id);
+						close();
+					}}
+					onClose={close}
+				/>
+			)}
+			{dialog === "scan" && (
+				<ReviewRepositoryDialog
+					workspaceSlug="orbit"
+					open
+					repositories={{
+						status: "ready",
+						options: [{ itemId: "300", name: "ls1intum/Hephaestus" }],
+					}}
+					pending={false}
+					onSubmit={(input) => {
+						onScan(input);
+						close();
+					}}
+					onClose={close}
+				/>
+			)}
+		</>
+	);
+}
 const loadMoreReviews = fn();
 const retryReviews = fn();
 const REQUESTED_REVIEW_ID = "0f2b7c1e-9a3d-4c5b-8e1f-2d6a7b8c9d01";
@@ -42,11 +112,13 @@ function reviewsFor(
 	list: PagedListState<ReviewSummary>,
 	search: ReviewsSearch,
 ): PagedListState<ReviewSummary> {
-	const query = reviewsQuery(search, REVIEW_PAGE_SIZE);
+	const query = allReviewsQuery(search, REVIEW_PAGE_SIZE);
 	return narrowedList(
 		list,
 		(review) =>
 			(query.status === undefined || query.status.includes(review.status)) &&
+			(query.origin === undefined || query.origin === review.origin) &&
+			(query.reviewId === undefined || query.reviewId === review.id) &&
 			(!query.from || review.createdAt >= query.from) &&
 			(!query.to || review.createdAt < query.to),
 		REVIEW_PAGE_SIZE,
@@ -59,7 +131,14 @@ const meta = preview.meta({
 		layout: "fullscreen",
 		chromatic: { viewports: [320, 768, 1440] },
 	},
-	decorators: [withWidePage, withStandardPage],
+	decorators: [
+		(Story) => (
+			<PracticeReviewsLayout workspaceSlug="orbit">
+				<Story />
+			</PracticeReviewsLayout>
+		),
+		withStandardPage,
+	],
 	tags: ["page"],
 	args: {
 		search: { status: undefined },
@@ -67,7 +146,14 @@ const meta = preview.meta({
 		reviews: loadedList(reviews),
 		groups: STORY_GROUPS,
 		practices: STORY_PRACTICES,
-		onReviewRepository: fn(),
+		workspaceSlug: "orbit",
+		requestReview: storyRequestActions(),
+		feedbackLink: (
+			<InlineLink href="/w/orbit/admin/practices/reviews/feedback">
+				Feedback from these reviews
+			</InlineLink>
+		),
+		startReview: <StartReviewExample />,
 	},
 	render: (args) => (
 		<StatefulPatch initial={args.search}>
@@ -100,17 +186,37 @@ export const Default = meta.story({
 		await expect(
 			within(table).queryByRole("link", { name: /opens in a new tab/u }),
 		).not.toBeInTheDocument();
-		await expect(levelsOpenedBy(within(table).getByRole("link", { name: /#1423,/u }))).toEqual([
-			"review:11111111-1111-1111-1111-111111111111",
-		]);
+		await expect(
+			within(table).getByRole("link", { name: /^Cache the workspace member lookup.*#1423,/u }),
+		).toHaveAttribute("href", "/w/orbit/reviews/11111111-1111-1111-1111-111111111111");
+		await expect(
+			within(table).getByRole("link", { name: /^Trace review of #1423,/u }),
+		).toHaveAttribute("href", "/w/orbit/reviews/11111111-1111-1111-1111-111111111111?view=trace");
 	},
 });
 
 export const ReviewARepository = meta.story({
 	parameters: { chromatic: { disableSnapshot: true } },
-	play: async ({ args, canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Review repository" }));
-		await expect(args.onReviewRepository).toHaveBeenCalledOnce();
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Start a review" }));
+		await userEvent.click(await screen.findByRole("menuitem", { name: /^Scan a repository/u }));
+		await expect(await screen.findByRole("dialog", { name: "Scan a repository" })).toBeVisible();
+	},
+});
+
+export const ReviewOneItem = meta.story({
+	parameters: { chromatic: { disableSnapshot: true } },
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Start a review" }));
+		await userEvent.click(await screen.findByRole("menuitem", { name: /^Choose a work item/u }));
+		const dialog = within(await screen.findByRole("dialog", { name: "Choose a work item" }));
+		await userEvent.click(
+			dialog.getByRole("radio", { name: /Cache the workspace member lookup/u }),
+		);
+		await userEvent.click(dialog.getByRole("button", { name: "Request review" }));
+		await expect(onRequest).toHaveBeenCalledWith(
+			pullRequests.find((item) => item.label === "#1423")?.id,
+		);
 	},
 });
 
@@ -133,16 +239,14 @@ export const StatusFilter = meta.story({
 
 export const RequestReviewFromARow = meta.story({
 	args: { requestReview: storyRequestActions() },
-	play: async ({ canvas, userEvent }) => {
-		const table = await canvas.findByRole("table", LIST);
+	play: async ({ args, canvas, userEvent }) => {
+		const table = within(await canvas.findByRole("table", LIST));
+		await expect(table.getByRole("button", { name: /^Track review of #1423,/u })).toBeVisible();
+		await expect(table.getByRole("link", { name: /^Trace review of #1423,/u })).toBeVisible();
 		await userEvent.click(
-			within(table).getByRole("button", { name: /^More actions for review of #1423,/u }),
+			table.getByRole("button", { name: "Request review of pull request #1423" }),
 		);
-		const menu = within(await screen.findByRole("menu"));
-		await expect(menu.getByRole("menuitem", { name: "Track" })).toBeVisible();
-		await expect(menu.getByRole("menuitem", { name: "Trace" })).toBeVisible();
-		await expect(menu.getByRole("menuitem", { name: "Request review" })).toBeVisible();
-		await userEvent.keyboard("{Escape}");
+		await expect(args.requestReview.onRequest).toHaveBeenCalledOnce();
 	},
 });
 
@@ -154,24 +258,23 @@ export const WithRequestedReview = meta.story({
 	args: {
 		requestReview: storyRequestActions(),
 		requestOutcome: (
-			<ReviewRequestedNotice
-				review={<DetailStackLink entry={reviewLevel(REQUESTED_REVIEW_ID)} single />}
-			/>
+			<ReviewRequestedNotice review={<a href={`/w/orbit/reviews/${REQUESTED_REVIEW_ID}`} />} />
 		),
 	},
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas }) => {
 		const table = await canvas.findByRole("table", LIST);
 		const note = within(canvas.getByRole("note"));
-		await expect(
-			levelsOpenedBy(note.getByRole("link", { name: "View requested review" })),
-		).toStrictEqual([`review:${REQUESTED_REVIEW_ID}`]);
-		// No row opens it: the note is the way there.
+		const href = `/w/orbit/reviews/${REQUESTED_REVIEW_ID}`;
+		await expect(note.getByRole("link", { name: "View requested review" })).toHaveAttribute(
+			"href",
+			href,
+		);
 		await expect(
 			within(table)
 				.queryAllByRole("link")
-				.flatMap((link) => levelsOpenedBy(link)),
-		).not.toContain(`review:${REQUESTED_REVIEW_ID}`);
+				.map((link) => link.getAttribute("href")),
+		).not.toContain(href);
 	},
 });
 

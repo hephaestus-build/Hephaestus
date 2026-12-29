@@ -8,6 +8,7 @@ import {
 	RecordTableSkeleton,
 } from "@/areas/reviews/practice-trace/RecordTable";
 import { reviewedWorkIcon } from "@/components/icons/reviewed-work-icon";
+import { WorkIdentity } from "@/components/patterns/content/WorkIdentity";
 import { definitionFor, statusToneClass } from "@/components/patterns/status/status-def";
 import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
 import { InlineLink } from "@/components/ui/inline-link";
@@ -149,6 +150,18 @@ export function ReviewItemCell({
 	}
 	const name = itemName(item);
 	const title = titleBeside(item, name);
+	if (!linked) {
+		return (
+			<TableCell className="align-top whitespace-normal">
+				<div className="flex min-w-0 flex-col items-start gap-1">
+					{title !== undefined && <span className="font-medium wrap-anywhere">{title}</span>}
+					<WorkIdentity item={item} />
+					{children}
+					<ReviewTags position={position} total={total} tags={tags} />
+				</div>
+			</TableCell>
+		);
+	}
 	return (
 		<TableCell className="align-top whitespace-normal">
 			<span className="flex min-w-0 flex-col items-start gap-1">
@@ -159,13 +172,9 @@ export function ReviewItemCell({
 					    its icon; the chips wrap on their own. */}
 					<span className="flex max-w-full min-w-0 items-center gap-x-1.5">
 						<ItemIcon className="size-3.5 shrink-0 text-muted-foreground" />
-						{linked ? (
-							<InlineLink href={item.url ?? undefined} external lines={1}>
-								{name}
-							</InlineLink>
-						) : (
-							<span className="truncate font-medium">{name}</span>
-						)}
+						<InlineLink href={item.url ?? undefined} external lines={1}>
+							{name}
+						</InlineLink>
 					</span>
 					{children}
 				</span>

@@ -12,7 +12,6 @@ import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
 import { ITEM_KIND, itemName } from "@/lib/item-kinds";
-import { formatNumber } from "@/lib/numbers";
 import type { PagedListState } from "@/runtime/tanstack-query/infinite-list";
 
 import { LoadMore, LOADING_MORE_ROWS } from "@/components/patterns/results/LoadMore";
@@ -65,12 +64,13 @@ function activeItemsOf(reviews: readonly ReviewSummary[]): ReadonlySet<string> {
 }
 
 export interface ReviewsPageProps {
-	workspaceSlug?: string;
+	workspaceSlug: string;
 	search: ReviewsSearch;
 	onSearchChange: (patch: Partial<ReviewsSearch>) => void;
 	reviews: PagedListState<ReviewSummary>;
 	requestReview?: ReviewRequestActions;
-	onReviewRepository?: () => void;
+	startReview?: ReactNode;
+	traceInDrawer?: boolean;
 	/**
 	 * The answer to the last ask from a row, drawn by the route: why it started nothing, or the way to
 	 * the review it created, which the filtered list may not show.
@@ -96,7 +96,8 @@ export function ReviewsPage({
 	onSearchChange,
 	reviews,
 	requestReview,
-	onReviewRepository,
+	traceInDrawer,
+	startReview,
 	requestOutcome,
 	feedbackLink,
 	record,
@@ -142,6 +143,7 @@ export function ReviewsPage({
 					loadingMore={reviews.isLoadingMore ? LOADING_MORE_ROWS : undefined}
 					renderRow={(review) => (
 						<ReviewSummaryRow
+							traceInDrawer={traceInDrawer}
 							review={review}
 							workspaceSlug={workspaceSlug}
 							open={review.id === openReviewId}
@@ -175,13 +177,6 @@ export function ReviewsPage({
 
 	return (
 		<section aria-label="Practice reviews" className="space-y-4">
-			{onReviewRepository && (
-				<div className="flex justify-end">
-					<Button type="button" variant="outline" size="sm" onClick={onReviewRepository}>
-						Review repository
-					</Button>
-				</div>
-			)}
 			<ReviewFilters
 				withResultFilters
 				record={record}
@@ -193,14 +188,10 @@ export function ReviewsPage({
 				practices={practices}
 				total={reviews.status === "ready" ? reviews.total : undefined}
 			/>
-			{feedbackLink !== undefined && (
-				<div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-					{reviews.status === "ready" && reviews.total !== undefined && (
-						<span className="text-muted-foreground">
-							{formatNumber(reviews.total)} {reviews.total === 1 ? "review" : "reviews"}
-						</span>
-					)}
+			{(feedbackLink !== undefined || startReview !== undefined) && (
+				<div className="flex flex-wrap items-center justify-between gap-2 text-sm">
 					{feedbackLink}
+					{startReview}
 				</div>
 			)}
 			{searchesResults(search) && (

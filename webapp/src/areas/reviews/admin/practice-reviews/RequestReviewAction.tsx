@@ -23,8 +23,8 @@ export interface RowReviewRequest {
 /** Why a row cannot ask, in the words its tooltip uses. */
 export const REQUEST_BLOCKED = {
 	active: "A review of this work is already queued or running.",
-	kind: "A review can be requested only for pull requests, merge requests and issues.",
-	repository: "Select Review repository above the list to review a repository again.",
+	kind: "You can’t request a review of this work here.",
+	repository: "To scan a repository again, select Start a review, then Scan a repository.",
 	noWork: "This review names no work to review again.",
 } as const;
 

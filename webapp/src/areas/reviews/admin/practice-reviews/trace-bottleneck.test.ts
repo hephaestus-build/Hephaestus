@@ -332,9 +332,13 @@ describe("traceBottleneck for lost feedback", () => {
 
 	it("counts the reasons where some pieces were delivered and some did not", () => {
 		const bottleneck = bottleneckOf("delivery-states");
-		expect(bottleneck).toMatchObject({ kind: "lost", title: "Partly lost", tone: "destructive" });
+		expect(bottleneck).toMatchObject({
+			kind: "lost",
+			title: "Feedback delivery",
+			tone: "destructive",
+		});
 		expect(bottleneck.text).toBe(
-			"2 of 8 listed pieces were delivered, with 3 recorded losses — withheld (1), rejected (1), delivery failed (1).",
+			"Delivery was recorded for 2 of 8 pieces. Recorded decisions and failures include withheld (1), rejected (1), delivery failed (1).",
 		);
 	});
 

@@ -20,7 +20,6 @@ import {
 import type { ItemEvent, ItemTrace, Practice, ReviewLineage } from "@/api/types.gen";
 import { eventLabel } from "@/areas/practices/admin/practice-editor/review-events";
 import { FeedbackLevel } from "@/areas/reviews/admin/practice-reviews/FeedbackLevel";
-import { REVIEWABLE_ON_DEMAND } from "@/areas/reviews/admin/practice-reviews/job-utils";
 import {
 	PracticeLevel,
 	type PracticeLevelProps,
@@ -53,6 +52,7 @@ import {
 	type ReviewLineageTarget,
 	useReviewLineage,
 } from "@/areas/reviews/hooks/use-review-lineage";
+import { useReviewableWork } from "@/areas/reviews/hooks/use-reviewable-work";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { isActiveReview } from "@/components/practice-vocabulary/review-status-defs";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
@@ -445,7 +445,8 @@ function ReviewLevelRead({
 		readTrial && trial.isFetchedAfterMount && trial.isSuccess && trial.data.id === reviewId
 			? trial.data
 			: undefined;
-	const requestable = item !== undefined && REVIEWABLE_ON_DEMAND.has(item.kind);
+	const { canRequest } = useReviewableWork();
+	const requestable = item !== undefined && canRequest(item);
 	const activeOptions = listReviewsOptions({
 		path: { workspaceSlug },
 		query: { itemId: item?.id, status: ["QUEUED", "RUNNING"], size: 1 },
@@ -538,6 +539,7 @@ function ItemLevelRead({ workspaceSlug, itemId, ...props }: LevelReadProps & { i
 	});
 	const request = useRequestPracticeReview(workspaceSlug, { showsInline: () => true });
 	const item = traceQuery.data?.item;
+	const { canRequest } = useReviewableWork();
 	const traced = panelState(traceQuery, (trace) => ({
 		status: "ready" as const,
 		item: trace.item,
@@ -577,9 +579,7 @@ function ItemLevelRead({ workspaceSlug, itemId, ...props }: LevelReadProps & { i
 					: panelState(factsQuery, ({ facts }) => ({ status: "ready" as const, facts }))
 			}
 			onRequestReview={
-				item !== undefined && REVIEWABLE_ON_DEMAND.has(item.kind)
-					? () => request.ask(item.id)
-					: undefined
+				item !== undefined && canRequest(item) ? () => request.ask(item.id) : undefined
 			}
 			requesting={request.asking !== undefined}
 			requestBlocked={running ? REQUEST_BLOCKED.active : undefined}

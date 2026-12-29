@@ -69,7 +69,9 @@ export function tracePractices(lineage: ReviewLineage): { slug: string; name: st
 
 /** What an active filter leaves out, in the words a rail says where a stage is empty under it. */
 export function hiddenByFilter(filter: TraceFilter): string {
-	return filter.kind === "losses" ? "No losses listed on this path." : "Hidden by the filter.";
+	return filter.kind === "losses"
+		? "No stopped or withdrawn feedback on this path."
+		: "Hidden by the filter.";
 }
 
 /**

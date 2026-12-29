@@ -51,7 +51,7 @@ export const Default = meta.story({
 			within(table)
 				.getAllByRole("columnheader")
 				.map((head) => head.textContent),
-		).toEqual(["Recorded", "Result", "Work", "Actions", "Open"]);
+		).toEqual(["Recorded", "Result", "Work", "Actions"]);
 		await expect(canvas.getAllByText("Not met · 1 problem")).toHaveLength(4);
 		await expect(canvas.getAllByText("Not met · 2 problems")).toHaveLength(3);
 		await expect(canvas.getAllByText("Not met · 3 problems")).toHaveLength(1);
@@ -135,7 +135,7 @@ export const OneLinkPerRow = meta.story({
 				within(row)
 					.getAllByRole("link")
 					.map((link) => link.title),
-			).toEqual(["Trace", ""]);
+			).toEqual(["", "Trace"]);
 			await expect(
 				within(row)
 					.getAllByRole("button")

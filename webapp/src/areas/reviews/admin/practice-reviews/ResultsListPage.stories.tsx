@@ -5,11 +5,12 @@ import { STORY_GROUPS, STORY_PRACTICES } from "./story-scope-sources";
 
 import type { ReviewResult } from "@/api/types.gen";
 import type { PagedListState } from "@/runtime/tanstack-query/infinite-list";
-import { withStandardPage, withWidePage } from "@/stories/decorators";
+import { withStandardPage } from "@/stories/decorators";
 import { expectPlaceholderRows } from "@/stories/loading-more";
 import { loadedList, narrowedList } from "@/stories/paged-list";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { StatefulPatch } from "@/stories/stateful";
+import { PracticeReviewsLayout } from "./PracticeReviewsLayout";
 
 import { manyResults, reviewResults, selects } from "./fixtures";
 import { ResultsListPage } from "./ResultsListPage";
@@ -67,7 +68,14 @@ const meta = preview.meta({
 		layout: "fullscreen",
 		chromatic: { viewports: [320, 768, 1440] },
 	},
-	decorators: [withWidePage, withStandardPage],
+	decorators: [
+		(Story) => (
+			<PracticeReviewsLayout workspaceSlug="orbit">
+				<Story />
+			</PracticeReviewsLayout>
+		),
+		withStandardPage,
+	],
 	tags: ["page"],
 	args: {
 		search: {
@@ -315,7 +323,7 @@ export const RefreshFailed = meta.story({
 		}),
 	},
 	play: async ({ canvas }) => {
-		await expect(await canvas.findByText("We could not refresh results")).toBeVisible();
+		await expect(await canvas.findByText("Couldn’t refresh results")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
 	},
 });

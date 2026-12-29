@@ -1,13 +1,21 @@
 import { type ReactElement, type ReactNode, useState } from "react";
 
 import {
-	ChevronDownIcon,
 	ChevronRightIcon,
 	HistoryIcon,
-	MessageSquareIcon,
-	WorkflowIcon,
+	ListChecksIcon,
+	RouteIcon,
+	SendIcon,
+	GanttChartIcon,
 } from "lucide-react";
-import type { ItemRef, ReviewRef, ReviewResultCounts } from "@/api/types.gen";
+import type {
+	ItemRef,
+	ReviewRef,
+	ReviewResultCounts,
+	ReviewTraceResult,
+	ReviewUsage,
+} from "@/api/types.gen";
+import { WorkIdentity } from "@/components/patterns/content/WorkIdentity";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
@@ -15,6 +23,9 @@ import { definitionFor } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
 import { OutcomeStrip } from "@/components/practice-vocabulary/OutcomeStrip";
+import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
+import { ItemGroup, Item, ItemTitle, ItemDescription, ItemContent } from "@/components/ui/item";
+import { formatNumber } from "@/lib/numbers";
 
 import {
 	countReviewOutcomes,
@@ -23,13 +34,8 @@ import {
 } from "@/components/practice-vocabulary/review-outcome-counts";
 import { REVIEW_STATUS_DEFS } from "@/components/practice-vocabulary/review-status-defs";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import {
-	Collapsible,
-	CollapsibleContent,
-	CollapsibleSummary,
-	CollapsibleTrigger,
-} from "@/components/ui/collapsible";
+
+import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
 import { InlineLink } from "@/components/ui/inline-link";
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -37,7 +43,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useNow } from "@/hooks/use-now";
 import { formatCalendarDate, formatDayTime } from "@/lib/dates";
-import { itemName } from "@/lib/item-kinds";
+
 import type { PanelState } from "@/lib/panel-state";
 import { groupCaseResults, type CaseResultSummary } from "./review-case-model";
 
@@ -49,18 +55,15 @@ const START_REASONS = {
 	TRIAL: "Started as a practice trial",
 } satisfies Record<ReviewRef["origin"], string>;
 
-const SECTIONS = [
-	{ key: "changes", label: "Changes", icon: HistoryIcon },
-	{ key: "feedback", label: "Feedback", icon: MessageSquareIcon },
-	{ key: "workflow", label: "Workflow", icon: WorkflowIcon },
-] as const;
-
-export type ReviewView = "evidence" | (typeof SECTIONS)[number]["key"];
-
-export type ListedReviewResult = CaseResultSummary & { summary?: string | null };
+export type ReviewView = "evidence" | "trace" | "workflow" | "feedback" | "changes";
+export type ListedReviewResult = CaseResultSummary &
+	Partial<Pick<ReviewTraceResult, "summary" | "places" | "problems">>;
 
 export interface ReviewPageProps {
 	summaries?: Partial<Record<Exclude<ReviewView, "evidence">, ReactNode>>;
+	trace?: ReactNode;
+	resultLimit?: ReactNode;
+	unanswered?: ReactNode;
 	results?: ListedReviewResult[];
 	selectedResult?: string;
 	onResult?: (id: string | undefined) => void;
@@ -78,6 +81,7 @@ export interface ReviewPageProps {
 				startedBy?: string;
 				elapsed?: string;
 				cost?: string;
+				usage?: Pick<ReviewUsage, "calls" | "inputTokens" | "outputTokens">;
 				outcomes?: ReviewResultCounts;
 				practiceProgress?: string;
 		  }>;
@@ -100,6 +104,9 @@ export interface ReviewPageProps {
 }
 
 export function ReviewPage({
+	trace,
+	resultLimit,
+	unanswered,
 	summaries,
 	results,
 	selectedResult,
@@ -124,9 +131,10 @@ export function ReviewPage({
 	changes,
 }: ReviewPageProps) {
 	const [localView, setLocalView] = useState<ReviewView>(defaultView);
-	const view = controlledView ?? localView;
+	const requested = controlledView ?? localView;
+	const view = requested === "trace" && trace == null ? "evidence" : requested;
 	const setView = onViewChange ?? setLocalView;
-	const now = useNow();
+
 	const ready = state.status === "ready" ? state : undefined;
 	const item = ready?.item;
 	const title = item?.title ?? item?.label ?? "Review";
@@ -141,23 +149,16 @@ export function ReviewPage({
 				}
 				description={
 					ready && (
-						<div className="flex flex-wrap gap-x-3 gap-y-1">
-							{item?.title !== undefined && work && (
-								<InlineLink render={work}>{itemName(item)}</InlineLink>
-							)}
-							<time dateTime={ready.createdAt.toISOString()}>
-								{item === undefined
-									? formatCalendarDate(ready.createdAt)
-									: formatDayTime(ready.createdAt, new Date(now))}
-							</time>
+						<div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+							{item &&
+								(work ? (
+									<InlineLink render={work}>
+										<WorkIdentity item={item} />
+									</InlineLink>
+								) : (
+									<WorkIdentity item={item} />
+								))}
 							{ready.source !== undefined && <span>{ready.source}</span>}
-
-							{ready.files !== undefined && <span>{ready.files}</span>}
-							{ready.startedBy ??
-								(ready.origin !== undefined &&
-									definitionFor(START_REASONS, ready.origin, "Start reason unavailable"))}
-							{ready.elapsed !== undefined && <span>{ready.elapsed} elapsed</span>}
-							{ready.cost !== undefined && <span>{ready.cost}</span>}
 							{ready.reviewedVersion !== undefined && <span>Version {ready.reviewedVersion}</span>}
 						</div>
 					)
@@ -176,74 +177,145 @@ export function ReviewPage({
 					{failure}
 				</p>
 			)}
-			{ready?.outcomes !== undefined && (
-				<div className="space-y-2">
-					<OutcomeStrip
-						slots={outcomeSlots(ready.outcomes, renderOutcome)}
-						label="Results by outcome"
-					/>
-					{ready.practiceProgress !== undefined && (
-						<p className="text-sm text-muted-foreground">{ready.practiceProgress}</p>
-					)}
-				</div>
-			)}
-			{ready !== undefined && (
+			{ready && (
 				<>
-					<div className="grid min-w-0 gap-2 sm:grid-cols-3">
-						{SECTIONS.map(({ key, label, icon: Icon }) => (
-							<Collapsible
-								className="contents"
-								key={key}
-								open={view === key}
-								onOpenChange={(open) => setView(open ? key : "evidence")}
-							>
-								<Card flush size="sm" variant="interactive" render={<CollapsibleTrigger />}>
-									<span className="flex w-full items-center gap-3 p-4 text-start text-sm">
-										<Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-										<span className="flex min-w-0 flex-1 flex-col gap-1">
-											<span className="font-medium">{label}</span>{" "}
-											{summaries?.[key] != null && (
-												<span className="text-muted-foreground">{summaries[key]}</span>
-											)}
-										</span>
-										<ChevronDownIcon
-											aria-hidden
-											className="size-4 shrink-0 text-muted-foreground data-[open=true]:rotate-180"
-											data-open={view === key}
-										/>
-									</span>
-								</Card>
-								<CollapsibleContent className="min-w-0 sm:order-last sm:col-span-3">
-									<div className="space-y-4 py-3">
-										{key === "workflow" && (
-											<WorkflowPanels
-												timeline={timeline}
-												workflowTab={workflowTab}
-												onWorkflowTab={onWorkflowTab}
-												workflow={workflow}
-											/>
-										)}
-										{key === "feedback" &&
-											(feedback ?? <NoReviewRead>Feedback is unavailable to you.</NoReviewRead>)}
-										{key === "changes" &&
-											(changes ?? <NoReviewRead>Earlier reviews are unavailable.</NoReviewRead>)}
-									</div>
-								</CollapsibleContent>
-							</Collapsible>
-						))}
-					</div>
-					<ReviewResults
-						practices={practices}
-						results={results}
-						outcome={outcome}
-						selectedResult={selectedResult}
-						onResult={onResult}
-						onClose={() => setView("evidence")}
+					<ReviewFacts
+						ready={ready}
+						showDuration={view !== "workflow" || timeline === undefined || timeline === false}
 					/>
+					<Tabs<ReviewView>
+						value={view}
+						onValueChange={(next) => {
+							if (next !== null) {
+								setView(next);
+							}
+						}}
+					>
+						<TabsList aria-label="Review" variant="line">
+							<TabsTrigger value="evidence">
+								<ListChecksIcon aria-hidden />
+								Results
+							</TabsTrigger>
+							{trace != null && (
+								<TabsTrigger value="trace">
+									<RouteIcon aria-hidden />
+									Trace
+								</TabsTrigger>
+							)}
+							<TabsTrigger value="workflow">
+								<GanttChartIcon aria-hidden />
+								Timeline
+							</TabsTrigger>
+							<TabsTrigger value="feedback">
+								<SendIcon aria-hidden />
+								Delivery
+							</TabsTrigger>
+							<TabsTrigger value="changes">
+								<HistoryIcon aria-hidden />
+								Changes
+							</TabsTrigger>
+						</TabsList>
+						<TabsContent value="evidence">
+							<div className="space-y-4">
+								{ready.outcomes && (
+									<OutcomeStrip
+										slots={outcomeSlots(ready.outcomes, renderOutcome)}
+										label="Results by outcome"
+									/>
+								)}
+								{ready.practiceProgress != null && (
+									<p className="text-sm text-muted-foreground">{ready.practiceProgress}</p>
+								)}
+								{resultLimit}
+								<ReviewResults
+									practices={practices}
+									results={results}
+									outcome={outcome}
+									selectedResult={selectedResult}
+									onResult={onResult}
+								/>
+								{selectedResult === undefined && outcome === undefined && unanswered}
+							</div>
+						</TabsContent>
+						{trace != null && <TabsContent value="trace">{trace}</TabsContent>}
+						<TabsContent value="workflow">
+							<div className="space-y-4">
+								{summaries?.workflow != null && (
+									<p className="text-muted-foreground">{summaries.workflow}</p>
+								)}
+								<WorkflowPanels
+									timeline={timeline}
+									workflowTab={workflowTab}
+									onWorkflowTab={onWorkflowTab}
+									workflow={workflow}
+								/>
+							</div>
+						</TabsContent>
+						<TabsContent value="feedback">
+							<div className="space-y-4">
+								{summaries?.feedback != null && <p className="font-medium">{summaries.feedback}</p>}
+								{feedback ?? <NoReviewRead>Feedback is unavailable to you.</NoReviewRead>}
+							</div>
+						</TabsContent>
+						<TabsContent value="changes">
+							<div className="space-y-4">
+								{summaries?.changes != null && <p className="font-medium">{summaries.changes}</p>}
+								{changes ?? <NoReviewRead>Earlier reviews are unavailable.</NoReviewRead>}
+							</div>
+						</TabsContent>
+					</Tabs>
 				</>
 			)}
 			{admin}
 		</PageLayout>
+	);
+}
+
+function ReviewFacts({
+	ready,
+	showDuration,
+}: {
+	showDuration: boolean;
+	ready: Extract<ReviewPageProps["state"], { status: "ready" }>;
+}) {
+	const now = useNow();
+	return (
+		<DescriptionList variant="grid" className="flex flex-wrap">
+			<DescriptionListRow label="Created">
+				<time dateTime={ready.createdAt.toISOString()} title={formatCalendarDate(ready.createdAt)}>
+					{formatDayTime(ready.createdAt, new Date(now))}
+				</time>
+			</DescriptionListRow>
+			{(ready.startedBy !== undefined || ready.origin !== undefined) && (
+				<DescriptionListRow label="Trigger">
+					{ready.startedBy ??
+						(ready.origin !== undefined &&
+							definitionFor(START_REASONS, ready.origin, "Start reason unavailable"))}
+				</DescriptionListRow>
+			)}
+			{showDuration && ready.elapsed !== undefined && (
+				<DescriptionListRow label="Duration">{ready.elapsed}</DescriptionListRow>
+			)}
+			{ready.files !== undefined && (
+				<DescriptionListRow label="Coverage">{ready.files}</DescriptionListRow>
+			)}
+			{ready.usage && (
+				<>
+					<DescriptionListRow label="Model calls">
+						{formatNumber(ready.usage.calls)}
+					</DescriptionListRow>
+					<DescriptionListRow label="Input tokens">
+						{formatNumber(ready.usage.inputTokens)}
+					</DescriptionListRow>
+					<DescriptionListRow label="Output tokens">
+						{formatNumber(ready.usage.outputTokens)}
+					</DescriptionListRow>
+				</>
+			)}
+			{ready.cost !== undefined && (
+				<DescriptionListRow label="Cost">{ready.cost}</DescriptionListRow>
+			)}
+		</DescriptionList>
 	);
 }
 
@@ -255,7 +327,13 @@ function WorkflowPanels({
 }: Pick<ReviewPageProps, "timeline" | "workflow" | "workflowTab" | "onWorkflowTab">) {
 	const mobile = useIsMobile();
 	const [selected, setSelected] = useState<"path" | "step">("path");
-	const detail = workflow ?? <NoReviewRead>The workflow log is unavailable to you.</NoReviewRead>;
+	const detail =
+		workflow ??
+		(timeline !== undefined && timeline !== false ? (
+			<NoReviewRead>Select a step to see its details.</NoReviewRead>
+		) : (
+			<NoReviewRead>The workflow log is unavailable to you.</NoReviewRead>
+		));
 	if (!mobile || timeline === undefined || timeline === false) {
 		return (
 			<>
@@ -295,10 +373,7 @@ function ReviewResults({
 	outcome,
 	selectedResult,
 	onResult,
-	onClose,
-}: Pick<ReviewPageProps, "practices" | "results" | "outcome" | "selectedResult" | "onResult"> & {
-	onClose: () => void;
-}) {
+}: Pick<ReviewPageProps, "practices" | "results" | "outcome" | "selectedResult" | "onResult">) {
 	const [expanded, showAll] = useState(false);
 	const [localResult, pickResult] = useState<string>();
 	const selected = onResult === undefined ? localResult : selectedResult;
@@ -308,12 +383,6 @@ function ReviewResults({
 		results?.filter((result) => outcome === undefined || result.outcome === outcome) ?? [];
 	const grouped =
 		new Set(displayed.map((row) => row.context?.subject?.id).filter(Boolean)).size > 1;
-	function choose(id: string) {
-		if (onResult === undefined) {
-			onClose();
-		}
-		select(id);
-	}
 	if (results === undefined || results.length === 0 || selected !== undefined) {
 		return (
 			<div className="min-w-0 space-y-4">
@@ -322,7 +391,13 @@ function ReviewResults({
 						All results
 					</Button>
 				)}
-				{practices?.(outcome, selected) ?? <NoReviewRead>Evidence is unavailable.</NoReviewRead>}
+				{selected !== undefined &&
+				results !== undefined &&
+				!displayed.some((row) => row.id === selected) ? (
+					<NoReviewRead>This result isn’t available in this list.</NoReviewRead>
+				) : (
+					(practices?.(outcome, selected) ?? <NoReviewRead>Evidence is unavailable.</NoReviewRead>)
+				)}
 			</div>
 		);
 	}
@@ -331,8 +406,7 @@ function ReviewResults({
 	);
 	return (
 		<section aria-label="Results" className="min-w-0 space-y-3">
-			<div className="flex flex-wrap items-center justify-between gap-2">
-				<h2 className="text-base font-semibold">Results</h2>
+			<div className="flex flex-wrap items-center justify-between gap-2 empty:hidden">
 				{grouped && (
 					<SegmentedControl<"practice" | "person">
 						aria-label="Group results"
@@ -363,7 +437,7 @@ function ReviewResults({
 									</span>
 								</CollapsibleSummary>
 								<CollapsibleContent>
-									<ResultRows results={group.results} by={by} onSelect={choose} />
+									<ResultRows results={group.results} by={by} onSelect={select} />
 								</CollapsibleContent>
 							</Collapsible>
 						</div>
@@ -371,9 +445,7 @@ function ReviewResults({
 				</div>
 			) : (
 				displayed.length > 0 && (
-					<div className="rounded-lg border">
-						<ResultRows results={sorted.slice(0, expanded ? undefined : 10)} onSelect={choose} />
-					</div>
+					<ResultRows results={sorted.slice(0, expanded ? undefined : 10)} onSelect={select} />
 				)
 			)}
 			{!grouped && displayed.length > 10 && (
@@ -405,41 +477,44 @@ function ResultRows({
 	onSelect: (id: string) => void;
 }) {
 	return (
-		<ul className="divide-y sm:grid sm:grid-cols-[max-content_minmax(0,1fr)_auto]">
+		<ItemGroup render={<ul />} variant={by ? "default" : "outline"} className="gap-0">
 			{results.map((result) => {
 				const reason = result.summary ?? result.context?.reason;
 				const subject = result.context?.subject?.name;
+				const location = result.places?.find((place) => place.path !== null);
+				const count = result.problems?.length ?? 0;
 				return (
-					<li key={result.id} className="sm:col-span-full sm:grid sm:grid-cols-subgrid">
-						<button
-							type="button"
-							className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-3 py-3 text-start text-sm hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:col-span-full sm:grid-cols-subgrid"
-							onClick={() => onSelect(result.id)}
+					<li key={result.id}>
+						<Item
+							variant="interactive"
+							render={<button type="button" onClick={() => onSelect(result.id)} />}
 						>
-							<span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 sm:contents">
-								<span className="inline-flex sm:row-span-2">
+							<ItemContent>
+								<ItemTitle>
 									<StatusBadge def={definitionFor(OUTCOME_DEFS, result.outcome)} />
-								</span>
-								<span className="font-medium wrap-anywhere sm:col-start-2">
 									{by === "practice" ? (subject ?? "Subject unavailable") : result.practiceName}
-									{by === undefined && subject !== undefined && (
-										<span className="ml-2 font-normal text-muted-foreground">{subject}</span>
+									{by === undefined && subject != null && (
+										<span className="font-normal text-muted-foreground">{subject}</span>
 									)}
-								</span>
-							</span>
-							{reason != null && (
-								<span className="col-start-1 wrap-anywhere text-muted-foreground sm:col-start-2">
-									{reason}
-								</span>
-							)}
-							<ChevronRightIcon
-								aria-hidden
-								className="col-start-2 row-span-2 row-start-1 size-4 text-muted-foreground sm:col-start-3"
-							/>
-						</button>
+								</ItemTitle>
+								{reason != null && <ItemDescription>{reason}</ItemDescription>}
+								{(location !== undefined || count > 0) && (
+									<ItemDescription className="flex flex-wrap gap-x-3">
+										{location && (
+											<span>
+												{location.path}
+												{location.startLine != null && `:${location.startLine}`}
+											</span>
+										)}
+										{count > 0 && <span>{count === 1 ? "1 problem" : `${count} problems`}</span>}
+									</ItemDescription>
+								)}
+							</ItemContent>
+							<ChevronRightIcon aria-hidden className="size-4 text-muted-foreground" />
+						</Item>
 					</li>
 				);
 			})}
-		</ul>
+		</ItemGroup>
 	);
 }

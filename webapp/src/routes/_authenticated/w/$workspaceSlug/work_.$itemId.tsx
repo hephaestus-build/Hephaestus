@@ -7,7 +7,6 @@ import { recordLevel, traceLevel } from "@/areas/reviews/admin/practice-reviews/
 import { practiceReviewsSearchSchema } from "@/areas/reviews/admin/practice-reviews/review-levels";
 import { itemEvent } from "@/areas/reviews/admin/practice-reviews/WorkLevel";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
-import { reviewedWorkVersion } from "@/lib/item-kinds";
 import { PracticeReviewDrawer } from "./admin/practices/reviews/-PracticeReviewDrawer";
 import { useReviewRecordDrawer } from "./admin/practices/reviews/-use-review-record-drawer";
 
@@ -19,45 +18,23 @@ import {
 import type {
 	WorkPage as WorkData,
 	FollowedItemTrace,
-	ItemRef,
 	ItemTrace,
-	ProfileReview,
 	ReviewRef,
 } from "@/api/types.gen";
-import { REVIEWABLE_ON_DEMAND } from "@/areas/reviews/admin/practice-reviews/job-utils";
 import { reviewRefetchInterval } from "@/areas/reviews/hooks/review-refetch-interval";
 import { useRequestPracticeReview } from "@/areas/reviews/hooks/use-request-practice-review";
+import { useReviewableWork } from "@/areas/reviews/hooks/use-reviewable-work";
 import { ReviewRequestedNotice } from "@/areas/reviews/practice-trace/ReviewRequestedNotice";
 import { TraceRefusalAlert } from "@/areas/reviews/practice-trace/TraceRefusalAlert";
-import { WorkReviewComparison } from "@/areas/reviews/review-page/WorkReviewComparison";
 import { personLevel } from "@/areas/work/activity/activity-search";
-import { WorkPage, type WorkPageProps } from "@/areas/work/activity/WorkPage";
+import { WorkPage, WorkReviews, type WorkPageProps } from "@/areas/work/activity/WorkPage";
+import { WorkReviewComparison } from "@/areas/work/activity/WorkReviewComparison";
 import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { PageBack } from "@/components/patterns/details/PageBack";
 import { PeopleLink } from "@/components/patterns/details/PeopleLink";
 import { Section } from "@/components/patterns/page/Section";
-import { definitionFor } from "@/components/patterns/status/status-def";
-import { StatusBadge } from "@/components/patterns/status/StatusBadge";
-import { OutcomeStrip } from "@/components/practice-vocabulary/OutcomeStrip";
-import { REVIEW_ORIGIN_DEFS } from "@/components/practice-vocabulary/review-origin-defs";
-import {
-	countReviewOutcomes,
-	outcomeSlots,
-} from "@/components/practice-vocabulary/review-outcome-counts";
-import {
-	isActiveReview,
-	REVIEW_STATUS_DEFS,
-} from "@/components/practice-vocabulary/review-status-defs";
+import { isActiveReview } from "@/components/practice-vocabulary/review-status-defs";
 import { Button } from "@/components/ui/button";
-import { InlineLink } from "@/components/ui/inline-link";
-import {
-	Item,
-	ItemActions,
-	ItemContent,
-	ItemDescription,
-	ItemGroup,
-	ItemTitle,
-} from "@/components/ui/item";
 import { useNow } from "@/hooks/use-now";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { formatDayTime, timeAgo } from "@/lib/dates";
@@ -125,7 +102,8 @@ function WorkRoute() {
 	});
 	useQueryReadRefusal(requestedOptions.queryKey, requested.isError, requested.error);
 	const item = primary?.item ?? history?.item;
-	const canRequest = canRequestReview(item, staff || ownReviews.length > 0);
+	const { canRequest } = useReviewableWork();
+	const reviewable = (staff || ownReviews.length > 0) && canRequest(item);
 	const active = refs.find(({ status }) => isActiveReview(status));
 	const mayBeRunning =
 		request.accepted !== undefined &&
@@ -143,7 +121,7 @@ function WorkRoute() {
 				<PageBack parent={{ path: `/w/${encodeURIComponent(workspaceSlug)}/work`, name: "Work" }} />
 			}
 			action={
-				canRequest && active === undefined && !mayBeRunning ? (
+				reviewable && active === undefined && !mayBeRunning ? (
 					<Button
 						variant="outline"
 						pending={request.asking !== undefined}
@@ -242,15 +220,6 @@ function useWorkPageReads(
 	return { own, primary, staffRead, history };
 }
 
-function canRequestReview(item: ItemRef | undefined, readable: boolean) {
-	return (
-		readable &&
-		item !== undefined &&
-		item.removedAt === undefined &&
-		REVIEWABLE_ON_DEMAND.has(item.kind)
-	);
-}
-
 function showsWorkFeedback(feedback: ReturnType<typeof useWorkFeedback>, hasOwnReviews: boolean) {
 	return (
 		(hasOwnReviews && feedback.state.status !== "ready") ||
@@ -321,84 +290,6 @@ function reviewActionLabel(reviews: number, pending: boolean) {
 		return "Requesting review…";
 	}
 	return reviews === 0 ? "Review work" : "Review again";
-}
-
-function WorkReviews({
-	workspaceSlug,
-	reviews,
-	own,
-}: {
-	workspaceSlug: string;
-	reviews: ReviewRef[];
-	own: ProfileReview[];
-}) {
-	const now = useNow();
-	return (
-		<ItemGroup render={<ul />} variant="outline">
-			{reviews.map((review) => {
-				const profile = own.find((entry) => entry.review.id === review.id);
-				return (
-					<li key={review.id}>
-						<Item variant="row">
-							<ItemContent>
-								<ItemTitle>
-									<InlineLink
-										render={
-											<Link
-												to="/w/$workspaceSlug/reviews/$reviewId"
-												params={{ workspaceSlug, reviewId: review.id }}
-												search={{ mine: profile === undefined ? undefined : true }}
-											/>
-										}
-									>
-										<time
-											dateTime={review.createdAt.toISOString()}
-											title={formatDayTime(review.createdAt, new Date(now))}
-										>
-											{timeAgo(review.createdAt, now)}
-										</time>
-									</InlineLink>
-								</ItemTitle>
-								<ItemDescription>{reviewSummary(review, profile)}</ItemDescription>
-							</ItemContent>
-							<ItemActions>
-								<StatusBadge def={definitionFor(REVIEW_STATUS_DEFS, review.status)} />
-							</ItemActions>
-						</Item>
-						{profile !== undefined && profile.results.length > 0 && (
-							<div className="px-4 pb-3">
-								<OutcomeStrip
-									label="Results by outcome"
-									slots={outcomeSlots(countReviewOutcomes(profile.results), (outcome) => (
-										<Link
-											to="/w/$workspaceSlug/reviews/$reviewId"
-											params={{ workspaceSlug, reviewId: review.id }}
-											search={{ outcome, mine: true }}
-										/>
-									))}
-								/>
-							</div>
-						)}
-					</li>
-				);
-			})}
-		</ItemGroup>
-	);
-}
-
-function reviewSummary(review: ReviewRef, own: ProfileReview | undefined) {
-	const results = own?.results ?? [];
-	const version = reviewedWorkVersion(review.item, review.itemVersion);
-	const problems = results.reduce((count, result) => count + result.problems.length, 0);
-	const sent = own?.feedback.filter(({ state }) => state === "DELIVERED").length ?? 0;
-	return [
-		definitionFor(REVIEW_ORIGIN_DEFS, review.origin).label,
-		problems > 0 ? `${problems} ${problems === 1 ? "problem" : "problems"}` : undefined,
-		sent > 0 ? `${sent} feedback delivered` : undefined,
-		version === undefined ? undefined : `Version ${version}`,
-	]
-		.filter(Boolean)
-		.join(" · ");
 }
 
 function WorkMetadata({

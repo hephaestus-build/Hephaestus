@@ -39,13 +39,25 @@ When you filter **Feedback** by one practice or group, feedback from personal re
 
 ## Read one review
 
-Open a review from **All reviews**.
-For a review of a piece of work, **Feedback** shows what Hephaestus recorded about the comment.
+In **All reviews**, select a row to open the review.
+**Created** shows when the review entered the queue. **Trigger** tells you what started it.
+**Results** counts the outcomes of practice checks. **Feedback** counts delivery decisions.
+One result can lead to feedback in several places.
+
+Select **Track** to keep the lists filtered to one review as you move between them.
+Select **Track** again to clear the selection.
+Select **Trace** on an operational review to follow the work through the review to its results and feedback.
+
+On the review page, select an outcome in **Results** to see the results with that outcome.
+Open **Changes** to compare the work with its previous review when one is available.
+**Delivery** shows what Hephaestus recorded about the comment on the work.
+
 **Hephaestus has no comment on the work to show here** tells you to check the work itself.
 **Complete, feedback not written** means that the review finished but Hephaestus could not write its comment.
 The results still stand.
 The **Complete** filter and count include these reviews.
 
+For an operational review of one work item, open **Timeline**, then **Review record**.
 **Every practice** lists each practice that the review planned, grouped by its status.
 Practices that failed or were withheld come first, and finished ones come last.
 
@@ -69,7 +81,8 @@ For example, a practice about writing clear replies can give three authors three
 Select **By person** to see which results belong to each person when the review names several people.
 Hephaestus can get a result wrong. If you see **Agent call** beside a quote, select it to read the question and answer.
 
-Open **Workflow** to see when each call started and how long it waited.
+Open **Timeline** to see when each call started and how long it waited.
+Expand a workflow to see its steps. Select a step to read its details.
 Select **First failure** to go to the first call that failed.
 A workflow can check several practices together. Those practices share a row in the table so that the cost counts once.
 
@@ -84,10 +97,10 @@ For a personal review, the list says that the results stay private.
 
 ## See every review of one piece of work
 
-Open a review from **All reviews**, then select **See every review of this work**.
+Open a review from **All reviews**, then select the work reference below the title.
 A [repository review](./repository-reviews.mdx) has no such link, because it reads many pieces of work.
 The page of the pull request, issue or document opens.
-**Reviews** on this page lists its reviews, newest first, each with its date, its state and what it observed.
+**Reviews** on this page lists its reviews, newest first, each with its date, its state and its results.
 For a personal review, the list says that the results stay private.
 
 Select a review to open it.
@@ -284,9 +297,13 @@ Older reviews can show skips with no recorded reason.
 
 ## Request a review
 
-1. Open **Reviews**.
-2. Open the work, for example from the **All reviews** tab.
-3. Select **Request review**.
+1. Open **Reviews**, then **All reviews**.
+2. Select **Start a review**, then **Choose a work item**.
+3. Choose the **Kind of work** and select an item from a connected provider.
+4. Select **Request review**.
+
+For a [repository review](./repository-reviews.mdx), choose **Scan a repository** instead.
+It checks the default branch and produces a report.
 
 Members can also request a review of their own work, as [Request a review](./activity.mdx#request-a-review) describes.
 A request follows the review scope and the workspace budget. Hephaestus refuses it if the person who asks chose **No AI**.

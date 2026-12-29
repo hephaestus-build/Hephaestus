@@ -180,8 +180,8 @@ export const NothingYet = meta.story({
 		failedDeliveries: { state: counted(0), list: FAILED_DELIVERIES, of: 0 },
 	},
 	play: async ({ canvas }) => {
-		canvas.getByText("Nothing delivered in the last 30 days");
-		canvas.getByText("Nothing withheld in the last 30 days");
+		canvas.getByText("No feedback delivered in the last 30 days");
+		canvas.getByText("No feedback withheld in the last 30 days");
 		// No count opens an empty list; only the title opens the Feedback tab, as on every card.
 		await expect(canvas.getAllByRole("link").map((link) => link.textContent)).toStrictEqual([
 			"Delivered and withheld",
@@ -206,7 +206,7 @@ export const Loading = meta.story({
 export const OneSplitFailed = meta.story({
 	args: { withheld: { status: "error", pending: false, error: { status: 500 }, onRetry: fn() } },
 	play: async ({ canvas }) => {
-		canvas.getByText("We could not load withheld feedback by reason");
+		canvas.getByText("Couldn’t load withheld feedback by reason");
 		await expect(rowsOf(canvas, "Delivered")).toHaveLength(4);
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
 	},

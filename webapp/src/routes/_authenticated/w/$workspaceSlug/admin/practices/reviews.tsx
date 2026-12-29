@@ -48,6 +48,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/pra
 
 /** The tabs, the tracked record below them, and the sheets and the trace over them. */
 function ReviewsLayoutRoute() {
+	const { administrationWorkspace } = Route.useRouteContext();
 	const { workspaceSlug } = Route.useParams();
 	const drawer = useReviewRecordDrawer();
 	// The selection is in every tab's own search, which this layout's schema does not declare.
@@ -79,6 +80,7 @@ function ReviewsLayoutRoute() {
 					selected.picked &&
 					selected.selection && (
 						<ReviewSelectionBar
+							workspaceSlug={administrationWorkspace === undefined ? workspaceSlug : undefined}
 							kind={selected.selection.kind}
 							name={selected.name}
 							trace={selected.trace}

@@ -27,7 +27,7 @@ export const STAGE_HEADERS: Record<StageKey, { label: string; icon: LucideIcon; 
 	results: {
 		label: "Results",
 		icon: ListChecksIcon,
-		holds: "what the review observed",
+		holds: "what the review found",
 	},
 	feedback: {
 		label: TRACE_STAGE_LABELS.feedback,
@@ -52,7 +52,7 @@ export const STAGE_ORDER: readonly StageKey[] = [
 /** The mark on the header of the stage the bottleneck line names, for the rail and the legend. */
 export const STAGE_MARKS: Record<TraceBottleneck["kind"], string> = {
 	failed: "Stopped here",
-	lost: "Lost here",
+	lost: "Check this stage",
 	slow: "Time went here",
 	waiting: "Waiting here",
 	none: "",

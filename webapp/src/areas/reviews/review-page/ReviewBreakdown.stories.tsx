@@ -55,6 +55,8 @@ export const UnknownUsage = meta.story({
 				...agentCall,
 				...usage,
 				attempt: null,
+				modelCalls: null,
+				refusedAnswers: null,
 				inputTokens: null,
 				outputTokens: null,
 				cachedTokens: null,
@@ -77,8 +79,8 @@ export const SharedWorkflowCost = meta.story({
 				modelCalls: 2,
 				cost: { priced: true, costUsd: "0.15", includesUpperBound: true },
 			},
-			agentCall,
-			failedCall,
+			{ ...agentCall, practiceSlugs: ["retry"] },
+			{ ...failedCall, practiceSlugs: ["verify"] },
 		],
 	},
 	play: async ({ canvas }) => {
@@ -106,5 +108,15 @@ export const NoAttribution = meta.story({
 	args: { calls: [agentCall] },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("table")).toBeNull();
+	},
+});
+
+export const LaterAttempt = meta.story({
+	args: {
+		calls: [{ ...agentCall, ...usage, attempt: 2, modelCalls: 5, refusedAnswers: 1 }],
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("row", { name: /^Test the retry 1 0 3/u })).toBeVisible();
+		await expect(canvas.getByRole("columnheader", { name: "Refused answers" })).toBeVisible();
 	},
 });

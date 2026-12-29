@@ -151,7 +151,7 @@ export const NoListedFeedback = meta.story({
 		await expect(
 			stepsOf(canvasElement).querySelector('[data-step="no-feedback"]'),
 		).toHaveTextContent("No feedback listed for this review.");
-		await expect(canvas.queryByText(/Not told|Lost here/u)).toBeNull();
+		await expect(canvas.queryByText(/Not told|Check this stage/u)).toBeNull();
 	},
 });
 
@@ -243,7 +243,7 @@ export const WorkWithoutListedReview = meta.story({
 			"This trace lists no review, so it can’t tell what a review did.",
 		);
 		canvas.getByText("No review listed");
-		canvas.getByText(/Personal reviews and trials started by other admins are private/u);
+		canvas.getByText(/Personal reviews stay off this trace/u);
 		canvas.getByText("No results listed");
 		canvas.getByText("No feedback listed.");
 		await expect(canvas.queryByText(/is gone/u)).toBeNull();
@@ -266,7 +266,7 @@ export const FeedbackWithoutListedReview = meta.story({
 			`feedback:${LINEAGE_FEEDBACK.onGitHub}`,
 		);
 		canvas.getByText("No review listed");
-		canvas.getByText(/Personal reviews and trials started by other admins are private/u);
+		canvas.getByText(/Personal reviews stay off this trace/u);
 		canvas.getByText("No results listed");
 		canvas.getByText("Work not listed");
 		canvas.getByText("Results not listed");
@@ -723,7 +723,7 @@ export const BottleneckReviewPartial = meta.story({
 		);
 		await expect(line).not.toHaveTextContent(/did not finish|stopped before/u);
 		await expect(canvasElement.querySelector('[data-stage="results"]')).toHaveTextContent(
-			"Lost here",
+			"Check this stage",
 		);
 		await expect(canvasElement.querySelector('[data-stage="review"]')).not.toHaveTextContent(
 			"Stopped here",

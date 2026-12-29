@@ -1,4 +1,6 @@
+import { Link } from "@tanstack/react-router";
 import { RouteIcon, XIcon } from "lucide-react";
+import type { ComponentProps } from "react";
 
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -10,9 +12,38 @@ import { type RecordRef, traceLevel } from "./review-layers";
 import type { ReviewSelectionKind } from "./review-selection";
 
 /** The selection's name, read from its record: never its id, which no reader knows it by. */
-export type ReviewSelectionName = PanelState<{ name: string }>;
+export type ReviewSelectionName = PanelState<{ name: string; traceInDrawer?: boolean }>;
+
+interface RecordTraceLinkProps extends Pick<
+	ComponentProps<"a">,
+	"className" | "children" | "aria-label" | "title"
+> {
+	record: RecordRef;
+	workspaceSlug?: string;
+	levelSearch: Record<string, unknown>;
+}
+
+export function RecordTraceLink({
+	record,
+	workspaceSlug,
+	levelSearch,
+	...props
+}: RecordTraceLinkProps) {
+	if (record.kind === "review" && workspaceSlug !== undefined) {
+		return (
+			<Link
+				to="/w/$workspaceSlug/reviews/$reviewId"
+				params={{ workspaceSlug, reviewId: record.id }}
+				search={{ view: "trace" }}
+				{...props}
+			/>
+		);
+	}
+	return <DetailStackLink entry={traceLevel(record)} single levelSearch={levelSearch} {...props} />;
+}
 
 export interface ReviewSelectionBarProps {
+	workspaceSlug?: string;
 	kind: ReviewSelectionKind;
 	name: ReviewSelectionName;
 	/** The tracked record, whose trace "Show trace" opens. */
@@ -34,10 +65,16 @@ const UNNAMED: Record<ReviewSelectionKind, string> = {
 
 /**
  * The one record tracked from a row, above every tab, so the reader always sees what the tables are
- * narrowed to and can stop tracking it in one step. "Show trace" opens the record's trace over the
- * tab.
+ * narrowed to and can stop tracking it in one step.
  */
-export function ReviewSelectionBar({ kind, name, trace, onClear, note }: ReviewSelectionBarProps) {
+export function ReviewSelectionBar({
+	workspaceSlug,
+	kind,
+	name,
+	trace,
+	onClear,
+	note,
+}: ReviewSelectionBarProps) {
 	const shown = name.status === "ready" ? name.name : UNNAMED[kind];
 	return (
 		<div
@@ -70,15 +107,17 @@ export function ReviewSelectionBar({ kind, name, trace, onClear, note }: ReviewS
 				</Button>
 			</ButtonGroup>
 			{trace !== undefined && (
-				<DetailStackLink
-					entry={traceLevel(trace)}
-					single
+				<RecordTraceLink
+					record={trace}
+					workspaceSlug={
+						name.status === "ready" && name.traceInDrawer === true ? undefined : workspaceSlug
+					}
 					levelSearch={{ focus: undefined, queue: undefined }}
 					className={TRACE_BUTTON}
 				>
 					<RouteIcon aria-hidden data-icon="inline-start" />
 					Show trace
-				</DetailStackLink>
+				</RecordTraceLink>
 			)}
 			{note !== undefined && <span className="text-xs text-muted-foreground">{note}</span>}
 		</div>

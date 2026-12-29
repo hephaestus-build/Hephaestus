@@ -1,5 +1,7 @@
 import { XIcon } from "lucide-react";
 import { useState } from "react";
+import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
+import { useIsMobile } from "@/hooks/use-mobile";
 
 import type { FacetSource } from "@/areas/reviews/admin/practice-reviews/facet-source";
 import { DateRangeFacet, dateRangeLabel } from "@/components/patterns/results/DateRangeFacet";
@@ -43,7 +45,6 @@ export interface ScopeFiltersProps {
 	record?: ScopeRecordFilter;
 	/** An ordering this tab adds after the shared time order, as the results list adds "Most actionable first". */
 	ownOrder?: OwnOrder;
-	turnedOff?: { shown: boolean; change: (shown: boolean) => void };
 }
 
 /**
@@ -137,11 +138,9 @@ function ScopeFacetControls({
 	groups,
 	practices,
 	ownOrder,
-	turnedOff,
 }: ScopeFiltersProps) {
 	const applies = SCOPE_APPLIES[tab];
-	const [localShowTurnedOff, setLocalShowTurnedOff] = useState(false);
-	const showTurnedOff = turnedOff?.shown ?? localShowTurnedOff;
+	const [showTurnedOff, setShowTurnedOff] = useState(false);
 	const chosen = scope.practiceSlug ?? [];
 	const inGroups = practicesInGroups(practices.options, scope);
 	// A chosen practice stays offered, so a choice that is turned off can still be seen and cleared.
@@ -188,7 +187,7 @@ function ScopeFacetControls({
 			{applies.includes("practice") && (
 				<ShowTurnedOffSwitch
 					checked={showTurnedOff}
-					onCheckedChange={turnedOff?.change ?? setLocalShowTurnedOff}
+					onCheckedChange={setShowTurnedOff}
 					hidden={inGroups.length - practiceOptions.length}
 				/>
 			)}
@@ -275,12 +274,24 @@ function ScopePills({
  */
 export function ReviewScopeFilters(props: ReviewScopeFiltersProps) {
 	const { tab, scope, onClear, notAppliedNote } = props;
+	const mobile = useIsMobile();
 	const hasScope = setScopeFacets(scope).length > 0;
 	const reordered = ORDERED_TABS.includes(tab) && scope.order === "OLDEST";
 	return (
 		<GlobalScopeRow
 			empty={SCOPE_APPLIES[tab].length === 0 && !hasScope}
-			controls={<ScopeFacetControls {...props} />}
+			controls={
+				mobile && SCOPE_APPLIES[tab].length > 0 ? (
+					<Collapsible className="contents">
+						<CollapsibleSummary>Filters and sort</CollapsibleSummary>
+						<CollapsibleContent className="flex basis-full flex-wrap items-center gap-2">
+							<ScopeFacetControls {...props} />
+						</CollapsibleContent>
+					</Collapsible>
+				) : (
+					<ScopeFacetControls {...props} />
+				)
+			}
 			onClear={hasScope || reordered ? onClear : undefined}
 			pills={
 				<>

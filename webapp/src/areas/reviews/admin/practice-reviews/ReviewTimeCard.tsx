@@ -12,6 +12,7 @@ import { exactCount, SMALLEST_COUNT, sumText } from "@/lib/small-counts";
 
 import { type CardFigure, FigureCaption, FigureRow } from "./CardFigures";
 import { OVERVIEW_TYPE } from "./overview-type-scale";
+import { percentText } from "./review-attention";
 import type { ReviewListTarget } from "./review-outcomes";
 import type { ReviewCountState } from "./review-states";
 import {
@@ -46,7 +47,7 @@ export interface ReviewTimeCardProps {
 
 /**
  * The right part of the Queue card, under the range's name: how long a typical review took, the
- * median of whole reviews, from the moment on the work that started each, or its request, until its
+ * median and 90th percentile of whole reviews, from the moment on the work that started each, or its request, until its
  * comment was posted on the work, and under it the same time as one bar split into the stages a
  * review's trace names, Before request, Queue, Preparation, Reviewing and Posting, with the
  * unsplit Run of older reviews where the range has some, each as wide as its share of the reviews'
@@ -137,6 +138,10 @@ function timeInfo(timing: ReviewTiming | undefined, showCommentTimes: boolean) {
 			text: median,
 		},
 		{
+			term: "90th percentile",
+			text: "shows how long it took for about 9 in 10 of the measured reviews to reach the same point.",
+		},
+		{
 			term: "Stages",
 			text: "split that median by each stage's share of the total time of the reviews measured. They add up to the median, but are not each stage's own median.",
 		},
@@ -178,8 +183,20 @@ function StageBar({ typical }: { typical: TypicalReview }) {
 	if (typical.stages.length === 0) {
 		return null;
 	}
+	const largest = Math.max(...typical.stages.map((stage) => stage.share));
+	const leaders = typical.stages.filter((stage) => stage.share === largest);
+	const leader = leaders.length === 1 ? leaders[0] : undefined;
+	const shade = (key: ReviewStage) => (leader?.def.key === key ? "bg-chart-1" : STAGE_SHADES[key]);
 	return (
 		<div className="flex flex-col gap-2">
+			<div className={cn("flex flex-wrap justify-between gap-x-3 gap-y-1", OVERVIEW_TYPE.label)}>
+				<span>Estimated time by stage</span>
+				{leader && (
+					<span className={OVERVIEW_TYPE.value}>
+						{leader.def.label} · {percentText(leader.share)} of total time
+					</span>
+				)}
+			</div>
 			<div aria-hidden className="flex h-2 w-full gap-0.5 overflow-hidden rounded-full">
 				{typical.stages
 					.filter((stage) => stage.share > 0)
@@ -187,7 +204,7 @@ function StageBar({ typical }: { typical: TypicalReview }) {
 						<span
 							key={stage.def.key}
 							data-stage={stage.def.key}
-							className={cn("h-full min-w-1 grow-(--share) basis-0", STAGE_SHADES[stage.def.key])}
+							className={cn("h-full min-w-1 grow-(--share) basis-0", shade(stage.def.key))}
 							style={{ "--share": stage.share }}
 						/>
 					))}
@@ -200,7 +217,7 @@ function StageBar({ typical }: { typical: TypicalReview }) {
 					<li key={stage.def.key} className="inline-flex items-center gap-1.5 whitespace-nowrap">
 						<span
 							aria-hidden
-							className={cn("size-2 shrink-0 rounded-full", STAGE_SHADES[stage.def.key])}
+							className={cn("size-2 shrink-0 rounded-full", shade(stage.def.key))}
 						/>
 						<span>{stage.def.label}</span>
 						<span className={stage.seconds > 0 ? OVERVIEW_TYPE.value : OVERVIEW_TYPE.none}>
@@ -250,18 +267,19 @@ function TimeFigures({
 						: `No measured time to a comment on the work ${during}.`}
 				</p>
 			)}
-			<p className="flex flex-wrap items-baseline gap-x-1.5">
-				<span className={OVERVIEW_TYPE.hero}>{durationText(typical.timing.medianSeconds)}</span>
-				<span className={OVERVIEW_TYPE.heroNoun}>
-					{typical.until === "comment" ? "median time to first comment" : "median time to finish"}
-				</span>
-			</p>
-			<StageBar typical={typical} />
-			{typical.stages.length > 0 && (
-				<p className={OVERVIEW_TYPE.label}>
-					The bar splits the median by each stage’s share of total time.
+			<div className="flex flex-wrap items-baseline gap-x-5 gap-y-2">
+				<p className="flex flex-wrap items-baseline gap-x-1.5">
+					<span className={OVERVIEW_TYPE.hero}>{durationText(typical.timing.medianSeconds)}</span>
+					<span className={OVERVIEW_TYPE.heroNoun}>
+						{typical.until === "comment" ? "median time to first comment" : "median time to finish"}
+					</span>
 				</p>
-			)}
+				<p className="flex flex-wrap items-baseline gap-x-1.5">
+					<span className={OVERVIEW_TYPE.value}>{durationText(typical.timing.p90Seconds)}</span>
+					<span className={OVERVIEW_TYPE.label}>90th percentile</span>
+				</p>
+			</div>
+			<StageBar typical={typical} />
 			{typical.stages.length === 0 && (
 				<p className={OVERVIEW_TYPE.empty}>
 					{SHARES_UNAVAILABLE_TEXT[sharesUnavailable ?? "NO_MEASURED_TIME"]}

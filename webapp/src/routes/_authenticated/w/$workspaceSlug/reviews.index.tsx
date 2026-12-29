@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ChevronDownIcon } from "lucide-react";
+import { useState } from "react";
+
 import { PracticeReviewsLayout } from "@/areas/reviews/admin/practice-reviews/PracticeReviewsLayout";
 import { carriedScope } from "@/areas/reviews/admin/practice-reviews/review-scope";
 import {
@@ -8,18 +9,22 @@ import {
 	selectionSearch,
 } from "@/areas/reviews/admin/practice-reviews/review-selection";
 import { ReviewSelectionBar } from "@/areas/reviews/admin/practice-reviews/ReviewSelectionBar";
+import { ReviewWorkDialog } from "@/areas/reviews/admin/practice-reviews/ReviewWorkDialog";
+import { StartReviewMenu } from "@/areas/reviews/admin/practice-reviews/StartReviewMenu";
 import { useReviewSelection } from "@/areas/reviews/hooks/use-review-selection";
 import { useReviewTabCounts } from "@/areas/reviews/hooks/use-review-tab-counts";
 import { InlineLink } from "@/components/ui/inline-link";
 import { supportsRepositoryReviews } from "@/lib/item-kinds";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { formatNumber } from "@/lib/numbers";
+import { panelState } from "@/lib/panel-state";
+import { getProviderLabel } from "@/lib/provider/provider-labels";
 
 import {
 	getWorkspaceOverviewOptions,
+	listReviewItemsOptions,
 	listReviewsInfiniteOptions,
 } from "@/api/@tanstack/react-query.gen";
-import { REVIEWABLE_ON_DEMAND } from "@/areas/reviews/admin/practice-reviews/job-utils";
 import { practiceReviewsHead } from "@/areas/reviews/admin/practice-reviews/review-levels";
 import {
 	ACTIVE_REVIEW_POLL_MS,
@@ -33,17 +38,11 @@ import { ReviewsPage } from "@/areas/reviews/admin/practice-reviews/ReviewsPage"
 import { useRequestPracticeReview } from "@/areas/reviews/hooks/use-request-practice-review";
 import { useReviewRepository } from "@/areas/reviews/hooks/use-review-repository";
 import { useReviewScopeSources } from "@/areas/reviews/hooks/use-review-scope-sources";
+import { useReviewableWork } from "@/areas/reviews/hooks/use-reviewable-work";
 import { useScopeRecordFilter } from "@/areas/reviews/hooks/use-scope-record-filter";
 import { ReviewRequestedNotice } from "@/areas/reviews/practice-trace/ReviewRequestedNotice";
 import { TraceRefusalAlert } from "@/areas/reviews/practice-trace/TraceRefusalAlert";
 import { isActiveReview } from "@/components/practice-vocabulary/review-status-defs";
-import { Button } from "@/components/ui/button";
-import {
-	DropdownMenu,
-	DropdownMenuContent,
-	DropdownMenuItem,
-	DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { useSearchState } from "@/lib/search-params";
 import { pagedListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { loadedPages, offsetPageParams } from "@/runtime/tanstack-query/list-pages";
@@ -62,6 +61,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/reviews/"
 });
 
 function ReviewsRoute() {
+	const { administrationWorkspace } = Route.useRouteContext();
 	const { workspaceSlug } = Route.useParams();
 	const search = Route.useSearch();
 	const setSearch = useSearchState();
@@ -88,11 +88,24 @@ function ReviewsRoute() {
 	useQueryReadRefusal(listOptions.queryKey, reviewsResult.isError, reviewsResult.error);
 	const reviews = pagedListState(reviewsResult, (row) => row.id, pausedNextPage);
 
+	const { kinds, canRequest } = useReviewableWork();
+	const [selection, choose] = useState<{ kind: string; page: number }>();
+	const choice = kinds.find((option) => option.kind === selection?.kind);
+	const items = useQuery({
+		...listReviewItemsOptions({
+			path: { workspaceSlug },
+			query: { itemKind: choice?.kind, page: selection?.page, size: 10 },
+		}),
+		enabled: choice !== undefined,
+	});
+	const first = kinds[0];
 	const review = useRequestPracticeReview(workspaceSlug, { showsInline: () => true });
 	const repositoryReview = useReviewRepository(workspaceSlug);
 	const overview = useQuery(getWorkspaceOverviewOptions({ path: { workspaceSlug } }));
 	const sources = overview.data?.integrations?.connected;
-	const hasRepositorySource = sources === undefined || sources.some(supportsRepositoryReviews);
+	const hasRepositorySource =
+		sources?.some(supportsRepositoryReviews) ??
+		(kinds.length === 0 || kinds.some(({ provider }) => supportsRepositoryReviews(provider)));
 	const record = useScopeRecordFilter(workspaceSlug, search);
 	const requested = repositoryReview.startedReviewId ?? review.accepted?.reviewId;
 	const scope = carriedScope(search);
@@ -102,37 +115,10 @@ function ReviewsRoute() {
 	const front = drawer.stack.at(-1);
 
 	return (
-		<PracticeReviewsLayout
-			workspaceSlug={workspaceSlug}
-			counts={counts}
-			actions={
-				<DropdownMenu>
-					<DropdownMenuTrigger render={<Button variant="outline" />}>
-						Start a review <ChevronDownIcon aria-hidden data-icon="inline-end" />
-					</DropdownMenuTrigger>
-					<DropdownMenuContent align="end">
-						<DropdownMenuItem
-							render={
-								<Link
-									to="/w/$workspaceSlug/reviews/settings"
-									params={{ workspaceSlug }}
-									search={{ section: "past-work" }}
-								/>
-							}
-						>
-							Review past work
-						</DropdownMenuItem>
-						{hasRepositorySource && (
-							<DropdownMenuItem onSelect={repositoryReview.onOpen}>
-								Review repository
-							</DropdownMenuItem>
-						)}
-					</DropdownMenuContent>
-				</DropdownMenu>
-			}
-		>
+		<PracticeReviewsLayout workspaceSlug={workspaceSlug} counts={counts}>
 			{selected.picked && selected.selection && (
 				<ReviewSelectionBar
+					workspaceSlug={administrationWorkspace === undefined ? workspaceSlug : undefined}
 					kind={selected.selection.kind}
 					name={selected.name}
 					onClear={() => updateSearch(selectionSearch(undefined))}
@@ -140,6 +126,20 @@ function ReviewsRoute() {
 				/>
 			)}
 			<ReviewsPage
+				traceInDrawer={administrationWorkspace !== undefined}
+				startReview={
+					<StartReviewMenu
+						onWork={first && (() => choose({ kind: first.kind, page: 0 }))}
+						onScan={hasRepositorySource ? repositoryReview.onOpen : undefined}
+						pastWork={
+							<Link
+								to="/w/$workspaceSlug/reviews/settings"
+								params={{ workspaceSlug }}
+								search={{ section: "past-work" }}
+							/>
+						}
+					/>
+				}
 				openReviewId={front?.kind === "review" ? front.id : undefined}
 				workspaceSlug={workspaceSlug}
 				search={search}
@@ -160,7 +160,7 @@ function ReviewsRoute() {
 					</InlineLink>
 				}
 				requestReview={{
-					canRequest: (item) => REVIEWABLE_ON_DEMAND.has(item.kind),
+					canRequest,
 					onRequest: (itemId) => {
 						repositoryReview.forget();
 						review.ask(itemId);
@@ -187,6 +187,33 @@ function ReviewsRoute() {
 				practices={practices}
 				record={record}
 			/>
+			{choice && selection && (
+				<ReviewWorkDialog
+					kinds={Array.from(new Set(kinds.map((option) => option.kind)), (value) => {
+						const labels = kinds
+							.filter((option) => option.kind === value)
+							.map(
+								(option) =>
+									`${getProviderLabel(option.provider, "Other provider")} · ${option.name.many}`,
+							);
+						return { value, label: labels.join(", ") };
+					})}
+					kind={choice.kind}
+					page={selection.page}
+					state={panelState(items, (data) => ({
+						status: "ready" as const,
+						items: data.content.filter((item) => item.kind === choice.kind && canRequest(item)),
+						pages: data.totalPages,
+					}))}
+					onChange={(kind, page) => choose({ kind, page })}
+					onRequest={(id) => {
+						choose(undefined);
+						repositoryReview.forget();
+						review.ask(id);
+					}}
+					onClose={() => choose(undefined)}
+				/>
+			)}
 			<ReviewRepositoryDialog workspaceSlug={workspaceSlug} {...repositoryReview.dialog} />
 			<PracticeReviewDrawer workspaceSlug={workspaceSlug} {...drawer} />
 		</PracticeReviewsLayout>

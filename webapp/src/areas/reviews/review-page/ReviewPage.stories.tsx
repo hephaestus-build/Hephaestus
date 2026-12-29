@@ -2,6 +2,8 @@ import { useState } from "react";
 import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { story } from "#screenshot-story";
+import type { EvidenceCitation } from "@/api/types.gen";
+import { storyLineage } from "@/areas/reviews/admin/practice-reviews/lineage-fixtures";
 import {
 	callDetails,
 	failedCall,
@@ -9,10 +11,16 @@ import {
 	reviewCalls,
 } from "@/areas/reviews/admin/practice-reviews/review-call-fixtures";
 import { ReviewCallDetail } from "@/areas/reviews/admin/practice-reviews/ReviewCallDetail";
+import { ReviewLineageGraph } from "@/areas/reviews/admin/practice-reviews/ReviewLineageGraph";
+import { FULL_TRACE_DISPLAY } from "@/areas/reviews/admin/practice-reviews/trace-display";
+import { DELIVERY_FAMILY_DEFS } from "@/areas/reviews/vocabulary/delivery-family-defs";
 import { reviewCallReason } from "@/areas/reviews/vocabulary/review-call-defs";
 import { PageBackLink } from "@/components/patterns/details/PageBack";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
-import { countReviewOutcomes } from "@/components/practice-vocabulary/review-outcome-counts";
+import {
+	countReviewOutcomes,
+	type OutcomeFilter,
+} from "@/components/practice-vocabulary/review-outcome-counts";
 import { REVIEW_PRACTICE_STATUS_DEFS } from "@/components/practice-vocabulary/review-status-defs";
 import { ReviewPracticeRow } from "@/components/practice-vocabulary/ReviewPracticeRow";
 import { Button } from "@/components/ui/button";
@@ -26,7 +34,8 @@ import {
 	ItemTitle,
 } from "@/components/ui/item";
 import { expectNoPageOverflow } from "@/stories/reflow";
-import { minutesBefore } from "@/stories/story-clock";
+import { minutesBefore, secondsAfter } from "@/stories/story-clock";
+import { ReviewComparison, QuotedChanges } from "./ReviewComparison";
 import { ReviewEvidenceSlot } from "./ReviewEvidenceSlot";
 import {
 	ReviewPage,
@@ -83,11 +92,11 @@ export const WorkflowAndFeedback = meta.story({
 		changes: <p>Two earlier reviews of this work</p>,
 	},
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: /^Workflow\b/u }));
+		await userEvent.click(canvas.getByRole("tab", { name: /^Timeline\b/u }));
 		await expect(canvas.getByText("The check read the pull request description.")).toBeVisible();
-		await userEvent.click(canvas.getByRole("button", { name: /^Feedback\b/u }));
+		await userEvent.click(canvas.getByRole("tab", { name: /^Delivery\b/u }));
 		await expect(canvas.getByText("Hephaestus posted feedback on the work.")).toBeVisible();
-		await userEvent.click(canvas.getByRole("button", { name: /^Changes\b/u }));
+		await userEvent.click(canvas.getByRole("tab", { name: /^Changes\b/u }));
 		await expect(canvas.getByText("Two earlier reviews of this work")).toBeVisible();
 	},
 });
@@ -153,6 +162,8 @@ function exampleResults(count: number): ListedReviewResult[] {
 const timeout = {
 	...item,
 	id: "232",
+	provider: "GITHUB",
+	container: "orbit/client",
 	label: "#232",
 	title: "Set a client timeout for the retry policy",
 };
@@ -252,12 +263,365 @@ function wholeReview(count: number, status: "COMPLETE" | "RUNNING" | "FAILED"): 
 		changes: <p>The previous review read version 7bc21aa.</p>,
 	};
 }
+const created = minutesBefore(30);
+const atSecond = (seconds: number) => secondsAfter(created, seconds);
+const completeResults = exampleResults(5).map((result) => ({
+	...result,
+	context: { subject: { kind: "person" as const, id: "223", name: "Alex Rivera" } },
+}));
+const quotes = [
+	'test("retry succeeds", async () => {',
+	"Run the client against the test server.",
+	"Requests stalled when the server stopped responding. Stop after five seconds.",
+	"expect(retryDelay(1)).toBe(100);",
+	"The client retries twice before it gives up.",
+];
+
+function evidenceFor(id: string | undefined): EvidenceCitation[] {
+	if (id === undefined) {
+		return [];
+	}
+	const quote = quotes[Number(id)];
+	if (quote === undefined) {
+		return [];
+	}
+	const code = id === "0" || id === "3";
+	const line = code ? 14 + Number(id) : null;
+	const source = id === "4" ? "scm.pull-request.comments" : "scm.pull-request.core";
+	return [
+		{
+			quote,
+			sourceKind: code ? "scm.pull-request.diff" : source,
+			startLine: line,
+			endLine: line,
+			side: code ? "NEW" : null,
+			path: code ? "src/retry.test.ts" : null,
+			sourcePath: null,
+			commit: null,
+			verification: null,
+		},
+	];
+}
+const calls = [
+	reviewCall("Review the change", {
+		kind: "WORKFLOW",
+		id: "change",
+		modelCalls: 1,
+		inputTokens: 8200,
+		outputTokens: 350,
+		cost: { priced: true, costUsd: "0.03", includesUpperBound: false },
+		endedAt: atSecond(58),
+	}),
+	reviewCall("Check tests", {
+		kind: "WORKFLOW",
+		id: "tests",
+		modelCalls: 1,
+		inputTokens: 8200,
+		outputTokens: 350,
+		cost: { priced: true, costUsd: "0.05", includesUpperBound: false },
+		parentId: "change",
+		askedAt: atSecond(5),
+		startedAt: atSecond(6),
+		endedAt: atSecond(53),
+	}),
+	reviewCall("Check retry coverage", {
+		id: "coverage",
+		parentId: "tests",
+		practiceSlugs: [findings[0][0], findings[3][0]],
+		askedAt: atSecond(7),
+		startedAt: atSecond(12),
+		endedAt: atSecond(51),
+	}),
+	reviewCall("Read the description and discussion", {
+		id: "description",
+		parentId: "change",
+		practiceSlugs: [findings[1][0], findings[2][0], findings[4][0]],
+		askedAt: atSecond(5),
+		startedAt: atSecond(8),
+		endedAt: atSecond(39),
+	}),
+];
+function agentFor(id: string) {
+	return id === "0" || id === "3" ? "coverage" : "description";
+}
+const completeReviewId = "10000000-0000-4000-8000-000000000232";
+const completeLineage = storyLineage({
+	root: { kind: "REVIEW", id: completeReviewId },
+	item: timeout,
+	reviews: [
+		{
+			id: completeReviewId,
+			item: timeout,
+			kind: "ITEM",
+			origin: "EVENT",
+			createdAt: created,
+			completedAt: atSecond(60),
+			status: "COMPLETE",
+		},
+	],
+	results: completeResults.map((row) => ({
+		result: {
+			...row,
+			item: timeout,
+			reviewId: completeReviewId,
+			capturedAt: atSecond(4),
+			recordedAt: atSecond(55),
+			currentness: "CURRENT",
+			severity: null,
+			unverifiableReason: null,
+			summary: row.summary ?? null,
+		},
+	})),
+	feedback: [
+		{
+			feedback: {
+				id: "comment",
+				destination: "ON_WORK",
+				state: "DELIVERED",
+				withdrawn: false,
+				deliveredAt: atSecond(65),
+			},
+			basis: ["0"],
+		},
+		{
+			feedback: {
+				id: "repeat",
+				destination: "ON_WORK",
+				state: "WITHHELD",
+				withdrawn: false,
+				deliveredAt: null,
+			},
+			basis: ["1"],
+		},
+	],
+});
+function InteractiveReview(args: ReviewPageProps) {
+	const [view, setView] = useState<ReviewView>(args.defaultView ?? "evidence");
+	const [tab, setTab] = useState<"path" | "step">("path");
+	const [step, setStep] = useState<string>();
+	const [result, setResult] = useState<string>();
+	const [outcome, setOutcome] = useState<OutcomeFilter>();
+	const current = calls.find((call) => call.id === step);
+	const matchingResults = completeResults.filter((entry) => agentFor(entry.id) === step);
+	function selectResult(id: string | undefined) {
+		setResult(id);
+		setOutcome(undefined);
+		setView("evidence");
+	}
+	function selectCall(id: string | undefined) {
+		setStep(id);
+		setTab(id === undefined ? "path" : "step");
+		setView("workflow");
+	}
+	return (
+		<ReviewPage
+			{...args}
+			view={view}
+			onViewChange={setView}
+			selectedResult={result}
+			onResult={selectResult}
+			results={completeResults.map((entry) => ({
+				...entry,
+				places: evidenceFor(entry.id).map((quote) => ({ ...quote, callId: agentFor(entry.id) })),
+			}))}
+			outcome={outcome}
+			renderOutcome={(value) => (
+				<a
+					href={`?outcome=${value}`}
+					onClick={(event) => {
+						event.preventDefault();
+						setOutcome(value === outcome ? undefined : value);
+						setResult(undefined);
+					}}
+				/>
+			)}
+			practices={(_, id) => {
+				const entry = completeResults.find((row) => row.id === id);
+				if (!entry) {
+					return null;
+				}
+				return (
+					<div className="space-y-3">
+						<h2 className="text-base font-semibold">{entry.practiceName}</h2>
+						<ReviewEvidenceSlot
+							work={timeout}
+							citations={evidenceFor(id)}
+							met={entry.outcome === "MET"}
+							summary={entry.summary ?? null}
+						/>
+						<Button variant="outline" size="sm" onClick={() => selectCall(agentFor(entry.id))}>
+							Agent call
+						</Button>
+					</div>
+				);
+			}}
+			trace={
+				<ReviewLineageGraph
+					lineage={completeLineage}
+					origin="EVENT"
+					defaultDisplay={FULL_TRACE_DISPLAY}
+					onOpen={(record) => {
+						if (record.kind === "result") {
+							selectResult(record.id);
+						} else if (record.kind === "feedback") {
+							setView("feedback");
+						} else if (record.kind === "item") {
+							setView("changes");
+						} else {
+							selectCall(undefined);
+						}
+					}}
+				/>
+			}
+			timeline={
+				<ReviewTimeline
+					createdAt={created}
+					firstStartedAt={atSecond(3)}
+					completedAt={atSecond(60)}
+					calls={calls}
+					onSelect={selectCall}
+					selected={step}
+				/>
+			}
+			workflowTab={tab}
+			onWorkflowTab={setTab}
+			workflow={
+				current && (
+					<div className="space-y-3">
+						<h2 className="text-base font-semibold">{current.phase}</h2>
+						<ReviewCallDetail
+							state={{
+								status: "ready",
+								call: {
+									...callDetails(current),
+									answer: matchingResults.map((entry) => ({
+										practice: entry.practiceName,
+										outcome: entry.outcome,
+										reason: entry.summary,
+									})),
+								},
+							}}
+						/>
+						{matchingResults.map((entry) => (
+							<div key={entry.id}>
+								<Button size="inline" variant="link" onClick={() => selectResult(entry.id)}>
+									{entry.practiceName}
+								</Button>
+							</div>
+						))}
+					</div>
+				)
+			}
+			feedback={
+				<ItemGroup render={<ul />} variant="outline">
+					<Item render={<li />} variant="row">
+						<ItemContent>
+							<ItemTitle>
+								<StatusBadge def={DELIVERY_FAMILY_DEFS.DELIVERED} />
+								Pull request #232
+							</ItemTitle>
+							<ItemDescription>Add a test for two consecutive timeouts.</ItemDescription>
+						</ItemContent>
+						<ItemActions>
+							<Button
+								aria-label="View result for retry coverage"
+								variant="outline"
+								size="sm"
+								onClick={() => selectResult("0")}
+							>
+								View result
+							</Button>
+						</ItemActions>
+					</Item>
+					<Item render={<li />} variant="row">
+						<ItemContent>
+							<ItemTitle>
+								<StatusBadge def={DELIVERY_FAMILY_DEFS.WITHHELD} />
+								Pull request #232
+							</ItemTitle>
+							<ItemDescription>
+								An earlier comment already asks how to reproduce a slow request.
+							</ItemDescription>
+						</ItemContent>
+						<ItemActions>
+							<Button variant="outline" size="sm" onClick={() => selectResult("1")}>
+								View result
+							</Button>
+						</ItemActions>
+					</Item>
+				</ItemGroup>
+			}
+			changes={
+				<ReviewComparison
+					before={completeResults.map((row) => ({
+						...row,
+						id: `earlier-${row.id}`,
+						outcome: row.id === "2" ? "NOT_MET" : row.outcome,
+					}))}
+					after={completeResults}
+					renderQuotes={(before, after) => (
+						<QuotedChanges
+							before={evidenceFor(before?.replace("earlier-", "")).map((quote) =>
+								before === "earlier-2" ? { ...quote, quote: "Update the client." } : quote,
+							)}
+							after={evidenceFor(after)}
+						/>
+					)}
+				/>
+			}
+		/>
+	);
+}
+
+const complete = wholeReview(5, "COMPLETE");
+const normal = {
+	...complete,
+	state: {
+		...ready,
+		item: timeout,
+		createdAt: created,
+		reviewedVersion: "8c664fd",
+		source: timeout.container,
+		startedBy: "Started by a new commit",
+		files: "3 files",
+		cost: "$0.08",
+		elapsed: "1 min",
+		usage: { calls: 2, inputTokens: 16_400, outputTokens: 700 },
+		outcomes: countReviewOutcomes(completeResults),
+	},
+	summaries: { ...complete.summaries, workflow: undefined },
+};
 export const Normal = meta.story({
-	args: wholeReview(5, "COMPLETE"),
+	args: normal,
+	render: (args) => <InteractiveReview {...args} />,
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /Exercise the failure path/u }));
 		await userEvent.click(canvas.getByRole("button", { name: "All results" }));
 		await expect(canvas.getByRole("region", { name: "Results" })).toBeVisible();
+	},
+});
+export const Changes = meta.story({
+	args: { ...normal, defaultView: "changes" },
+	render: (args) => <InteractiveReview {...args} />,
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Now met")).toBeVisible();
+		await expect(canvas.getByText("Quoted text changed")).toBeVisible();
+	},
+});
+export const Trace = meta.story({
+	args: { ...normal, defaultView: "trace" },
+	render: (args) => <InteractiveReview {...args} />,
+});
+export const FollowEvidence = meta.story({
+	args: normal,
+	render: (args) => <InteractiveReview {...args} />,
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: /Exercise the failure path/u }));
+		await userEvent.click(canvas.getByRole("button", { name: "Agent call" }));
+		await expect(canvas.getByRole("tab", { name: "Timeline", selected: true })).toBeVisible();
+		await userEvent.click(canvas.getByRole("tab", { name: "Delivery" }));
+		await userEvent.click(canvas.getByRole("button", { name: "View result for retry coverage" }));
+		await expect(canvas.getByLabelText("src/retry.test.ts:14")).toBeVisible();
 	},
 });
 export const Running = meta.story({ args: wholeReview(2, "RUNNING") });
@@ -309,7 +673,7 @@ function PracticeDecisions(args: ReviewPageProps) {
 				/>
 			}
 			workflow={selected && <ReviewCallDetail state={{ status: "ready", call: selected }} />}
-			admin={
+			unanswered={
 				<section aria-label="Practices without a result" className="space-y-3">
 					<h2 className="text-base font-semibold">Practices without a result</h2>
 					<ItemGroup render={<ul />} variant="outline">

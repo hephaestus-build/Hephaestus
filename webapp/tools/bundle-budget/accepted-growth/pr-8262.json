@@ -2,67 +2,91 @@
 	"accepted": [
 		{
 			"load": "src/areas/reviews/review-coverage/FileCoverageTree.tsx",
-			"growthBytes": 1070,
+			"growthBytes": 1072,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8262",
 			"reason": "Direct review and work pages load the workflow, source evidence and comparison views on demand. The lists share review status and filtering."
 		},
 		{
 			"load": "src/routes/_authenticated/admin.catalog.index.tsx?tsr-split=component",
-			"growthBytes": 1369,
+			"growthBytes": 1513,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8262",
+			"reason": "Direct review and work pages load the workflow, source evidence and comparison views on demand. The lists share review status and filtering."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/-YourPractices.tsx",
+			"growthBytes": 2416,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8262",
 			"reason": "Direct review and work pages load the workflow, source evidence and comparison views on demand. The lists share review status and filtering."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/index.tsx?tsr-split=component",
-			"growthBytes": 1478,
+			"growthBytes": 1624,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8262",
 			"reason": "Direct review and work pages load the workflow, source evidence and comparison views on demand. The lists share review status and filtering."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews.tsx?tsr-split=component",
-			"growthBytes": 16804,
+			"growthBytes": 17304,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8262",
 			"reason": "Direct review and work pages load the workflow, source evidence and comparison views on demand. The lists share review status and filtering."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-ReviewDrawerRecord.tsx",
-			"growthBytes": 227925,
+			"growthBytes": 228369,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8262",
+			"reason": "Direct review and work pages load the workflow, source evidence and comparison views on demand. The lists share review status and filtering."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/feedback.tsx?tsr-split=component",
+			"growthBytes": 6926,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8262",
 			"reason": "Direct review and work pages load the workflow, source evidence and comparison views on demand. The lists share review status and filtering."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/overview.tsx?tsr-split=component",
-			"growthBytes": 1264,
+			"growthBytes": 1921,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8262",
+			"reason": "Direct review and work pages load the workflow, source evidence and comparison views on demand. The lists share review status and filtering."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/problems.tsx?tsr-split=component",
+			"growthBytes": 7185,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8262",
+			"reason": "Direct review and work pages load the workflow, source evidence and comparison views on demand. The lists share review status and filtering."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/results.tsx?tsr-split=component",
+			"growthBytes": 7023,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8262",
 			"reason": "Direct review and work pages load the workflow, source evidence and comparison views on demand. The lists share review status and filtering."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/example.tsx?tsr-split=component",
-			"growthBytes": 1202,
+			"growthBytes": 1213,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8262",
 			"reason": "Direct review and work pages load the workflow, source evidence and comparison views on demand. The lists share review status and filtering."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/reviews.$reviewId_.report.tsx?tsr-split=component",
-			"growthBytes": 88784,
+			"growthBytes": 88799,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8262",
 			"reason": "Direct review and work pages load the workflow, source evidence and comparison views on demand. The lists share review status and filtering."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/reviews.$reviewId.tsx?tsr-split=component",
-			"growthBytes": 262909,
+			"growthBytes": 266768,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8262",
 			"reason": "Direct review and work pages load the workflow, source evidence and comparison views on demand. The lists share review status and filtering."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/reviews.index.tsx?tsr-split=component",
-			"growthBytes": 148069,
+			"growthBytes": 166593,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8262",
 			"reason": "Direct review and work pages load the workflow, source evidence and comparison views on demand. The lists share review status and filtering."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/reviews.settings.tsx?tsr-split=component",
-			"growthBytes": 143242,
+			"growthBytes": 143304,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8262",
 			"reason": "Direct review and work pages load the workflow, source evidence and comparison views on demand. The lists share review status and filtering."
 		},
@@ -74,19 +98,19 @@
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/work_.$itemId.tsx?tsr-split=component",
-			"growthBytes": 143258,
+			"growthBytes": 144953,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8262",
 			"reason": "Direct review and work pages load the workflow, source evidence and comparison views on demand. The lists share review status and filtering."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/work_.reviews.tsx?tsr-split=component",
-			"growthBytes": 7064,
+			"growthBytes": 7068,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8262",
 			"reason": "Direct review and work pages load the workflow, source evidence and comparison views on demand. The lists share review status and filtering."
 		},
 		{
 			"load": "src/routes/example.tsx?tsr-split=component",
-			"growthBytes": 1202,
+			"growthBytes": 1212,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8262",
 			"reason": "Direct review and work pages load the workflow, source evidence and comparison views on demand. The lists share review status and filtering."
 		}

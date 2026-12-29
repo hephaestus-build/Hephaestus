@@ -336,7 +336,7 @@ export const Empty = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		panel.getByText("No trace listed");
-		panel.getByText(/Personal reviews and trials started by other admins are private/u);
+		panel.getByText(/Personal reviews stay off this trace/u);
 		await expect(panel.queryByText(/nothing was recorded/iu)).toBeNull();
 	},
 });

@@ -22,7 +22,7 @@ import {
 } from "@/areas/reviews/admin/practice-reviews/lineage-fixtures";
 import { forgetTraceDisplay } from "@/areas/reviews/admin/practice-reviews/trace-display";
 import { reviewItem } from "@/areas/reviews/practice-trace/fixtures";
-import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
+import { detailEntryState, stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import {
@@ -236,15 +236,8 @@ function showToggle(sheet: HTMLElement, name: string): HTMLElement {
 }
 
 describe("a row's own record, Track and Trace", () => {
-	/**
-	 * Closing both levels at once from the sheet's path goes back past both entries they were opened
-	 * with, so the browser's Back afterwards does not open them again.
-	 */
-	it("opens a review, then its trace, from its row; the path closes the trace and the sheet over it", async () => {
-		const { router } = renderRouteAtWithRouter("/w/acme/reviews");
-		const [open] = await screen.findAllByRole("link", { name: /#\d+,/u }, ROUTE_RENDER_WAIT);
-		assert(open);
-		await userEvent.click(open);
+	it("opens and dismisses a review record from an existing link", async () => {
+		const { router } = renderRouteAtWithRouter(`/w/acme/reviews?detail=review:${REVIEW}`);
 		const review = await screen.findByRole("dialog", undefined, ROUTE_RENDER_WAIT);
 		await waitFor(() =>
 			expect(stackInSearch(router.state.location.search.detail)).toStrictEqual([
@@ -257,15 +250,26 @@ describe("a row's own record, Track and Trace", () => {
 		).toBe(`/w/acme/reviews/${REVIEW}`);
 		pressEscape();
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull(), ROUTE_RENDER_WAIT);
-
-		const [more] = await screen.findAllByRole(
-			"button",
-			{ name: /^More actions for review of #/u },
+	});
+	/**
+	 * Closing both levels at once from the sheet's path goes back past both entries they were opened
+	 * with, so the browser's Back afterwards does not open them again.
+	 */
+	it("links to the full trace and closes both sheets of an existing trace link", async () => {
+		const { router } = renderRouteAtWithRouter("/w/acme/reviews");
+		const [traceLink] = await screen.findAllByRole(
+			"link",
+			{ name: /^Trace review of #/u },
 			ROUTE_RENDER_WAIT,
 		);
-		assert(more);
-		await userEvent.click(more);
-		await userEvent.click(await screen.findByRole("menuitem", { name: "Trace" }));
+		assert(traceLink);
+		expect(traceLink.getAttribute("href")).toBe(`/w/acme/reviews/${REVIEW}?view=trace`);
+		await act(async () =>
+			router.history.push(
+				`/w/acme/reviews?detail=${TRACE}&reviewId=${REVIEW}&selected=true`,
+				detailEntryState(router.state.location.state, true, false),
+			),
+		);
 		await waitFor(() =>
 			expect(router.state.location.search).toMatchObject({
 				detail: TRACE,
@@ -301,7 +305,7 @@ describe("a row's own record, Track and Trace", () => {
 			() => expect(router.state.location.search).not.toHaveProperty("detail"),
 			ROUTE_RENDER_WAIT,
 		);
-		router.history.back();
+		await act(async () => router.history.back());
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 		expect(router.state.location.search).not.toHaveProperty("detail");
 

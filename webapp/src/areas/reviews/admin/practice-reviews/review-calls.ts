@@ -60,5 +60,9 @@ export function callsContentMessage(state: ReviewContentState): string | undefin
 }
 
 export function reviewDuration(ms: number) {
+	const seconds = Math.round(ms / 1000);
+	if (seconds >= 60 && seconds < 3600 && seconds % 60 !== 0) {
+		return `${Math.floor(seconds / 60)} min ${seconds % 60} s`;
+	}
 	return ms > 0 && ms < 1000 ? `${formatNumber(Math.round(ms))} ms` : durationText(ms / 1000);
 }

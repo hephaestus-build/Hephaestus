@@ -302,7 +302,7 @@ export const RefreshFailed = meta.story({
 		}),
 	},
 	play: async ({ canvas, userEvent }) => {
-		await canvas.findByText("We could not refresh feedback");
+		await canvas.findByText("Couldn’t refresh feedback");
 		await expect(canvas.getByRole("table").querySelectorAll("tbody tr").length).toBeGreaterThan(0);
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
 		await expect(retryRefresh).toHaveBeenCalledOnce();

@@ -2,7 +2,7 @@ import { ChevronLeftIcon, ChevronRightIcon, CircleDashedIcon } from "lucide-reac
 import { useState, type ReactNode } from "react";
 import { useSearchPatch } from "@/lib/search-params";
 
-import type { FollowedItemTrace, ReviewPractice } from "@/api/types.gen";
+import type { FollowedItemTrace, ReviewPractice, ReviewDetail } from "@/api/types.gen";
 import {
 	citationLocation,
 	type CitationPlace,
@@ -32,7 +32,10 @@ import { definitionFor, type StatusDef } from "@/components/patterns/status/stat
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { evidenceSourceDef } from "@/components/practice-vocabulary/evidence-source-defs";
 import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
-import type { OutcomeFilter } from "@/components/practice-vocabulary/review-outcome-counts";
+import {
+	hasReviewOutcome,
+	type OutcomeFilter,
+} from "@/components/practice-vocabulary/review-outcome-counts";
 import {
 	REVIEW_PRACTICE_STATUS_DEFS,
 	type ReviewPracticeStatus,
@@ -41,6 +44,14 @@ import {
 import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
 import { Button } from "@/components/ui/button";
 import { InlineLink } from "@/components/ui/inline-link";
+import {
+	ItemGroup,
+	Item,
+	ItemTitle,
+	ItemActions,
+	ItemContent,
+	ItemDescription,
+} from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Toggle } from "@/components/ui/toggle";
 
@@ -108,18 +119,35 @@ export function ReviewCaseEvidence({
 	const current = answers.find(({ id }) => id === selected) ?? answers[0];
 	const planned =
 		outcome === undefined
-			? practices
+			? practices.filter(
+					(row) =>
+						total === results.length ||
+						!hasReviewOutcome(row.results) ||
+						displayed.some((entry) => entry.practiceSlug === row.practiceSlug),
+				)
 			: practices.filter((row) =>
 					displayed.some((answer) => answer.practiceSlug === row.practiceSlug),
 				);
 	return (
 		<div className="space-y-4">
-			{total !== undefined && total > results.length && (
-				<p className="text-muted-foreground">
-					Showing {results.length} of {total} results.
-				</p>
-			)}
-			<div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(12rem,1fr)_minmax(0,1.5fr)_minmax(12rem,1fr)]">
+			<div className="min-w-0 space-y-5">
+				{current === undefined ? (
+					<UnansweredPractice reason={practiceReason(practice, stopReason)} />
+				) : (
+					<ResultPanels
+						key={current.id}
+						workspaceSlug={workspaceSlug}
+						current={current}
+						answers={answers}
+						results={displayed}
+						chosenPlace={selectedPlace}
+						context={context}
+						renderCall={renderCall}
+						onChooseResult={chooseResult}
+						renderWorkflow={renderWorkflow}
+						renderFeedback={renderFeedback}
+					/>
+				)}
 				<section aria-labelledby="review-evidence-practices" className="min-w-0 space-y-3">
 					<h2 id="review-evidence-practices" className="text-base font-semibold">
 						Practices
@@ -141,23 +169,6 @@ export function ReviewCaseEvidence({
 						}}
 					/>
 				</section>
-				{current === undefined ? (
-					<UnansweredPractice reason={practiceReason(practice, stopReason)} />
-				) : (
-					<ResultPanels
-						key={current.id}
-						workspaceSlug={workspaceSlug}
-						current={current}
-						answers={answers}
-						results={displayed}
-						chosenPlace={selectedPlace}
-						context={context}
-						renderCall={renderCall}
-						onChooseResult={chooseResult}
-						renderWorkflow={renderWorkflow}
-						renderFeedback={renderFeedback}
-					/>
-				)}
 			</div>
 		</div>
 	);
@@ -317,7 +328,22 @@ export function OwnCaseEvidence({
 				)
 			: [];
 	return (
-		<div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(12rem,1fr)_minmax(0,1.5fr)_minmax(12rem,1fr)]">
+		<div className="min-w-0 space-y-5">
+			{current === undefined ? (
+				<UnansweredPractice
+					reason={reviewReasonSentence(
+						pending.find(({ slug }) => slug === resultId)?.reason ?? null,
+					)}
+				/>
+			) : (
+				<OwnResultRead
+					key={current.id}
+					workspaceSlug={workspaceSlug}
+					resultId={current.id}
+					itemId={item.item.id}
+					resultContext={current.context}
+				/>
+			)}
 			<section aria-labelledby="own-case-practices" className="min-w-0 space-y-3">
 				<h2 id="own-case-practices" className="text-base font-semibold">
 					Practices
@@ -339,32 +365,57 @@ export function OwnCaseEvidence({
 					onPractice={chooseResult}
 				/>
 			</section>
-			{current === undefined ? (
-				<UnansweredPractice
-					reason={reviewReasonSentence(
-						pending.find(({ slug }) => slug === resultId)?.reason ?? null,
-					)}
-				/>
-			) : (
-				<OwnResultRead
-					key={current.id}
-					workspaceSlug={workspaceSlug}
-					resultId={current.id}
-					itemId={item.item.id}
-					resultContext={current.context}
-				/>
-			)}
 		</div>
+	);
+}
+
+export function PracticesWithoutResults({
+	review,
+	results,
+}: {
+	review: ReviewDetail;
+	results: CaseResultSummary[];
+}) {
+	const pending = review.practices.filter(
+		(row) =>
+			!hasReviewOutcome(row.results) &&
+			!results.some((entry) => entry.practiceSlug === row.practiceSlug),
+	);
+	if (pending.length === 0) {
+		return null;
+	}
+	return (
+		<section className="space-y-3" aria-label="Practices without a result">
+			<h2 className="text-base font-semibold">Practices without a result</h2>
+			<ItemGroup render={<ul />} variant="outline">
+				{pending.map((row) => {
+					const reason = practiceReason(row, review.stopReason);
+					return (
+						<Item render={<li />} key={row.practiceSlug} variant="row">
+							<ItemContent>
+								<ItemTitle>{row.practiceName}</ItemTitle>
+								{reason !== undefined && <ItemDescription>{reason}</ItemDescription>}
+							</ItemContent>
+							<ItemActions>
+								<StatusBadge def={withoutResult(row.status)} />
+							</ItemActions>
+						</Item>
+					);
+				})}
+			</ItemGroup>
+		</section>
 	);
 }
 
 function withoutResult(code: ReviewPracticeStatus) {
 	const status = definitionFor(REVIEW_PRACTICE_STATUS_DEFS, code);
-	const unanswered = code === "DONE" || code === "FAILED" || code === "WITHHELD";
+	if (code !== "DONE") {
+		return status;
+	}
 	return {
 		...status,
-		icon: unanswered ? CircleDashedIcon : status.icon,
-		label: unanswered ? "No result" : status.label,
+		icon: CircleDashedIcon,
+		label: "No result",
 		badgeVariant: "warning" as const,
 	};
 }
@@ -492,10 +543,7 @@ function ResultPanels({
 	}
 	return (
 		<>
-			<section
-				aria-labelledby="review-evidence-places"
-				className="min-w-0 space-y-3 max-xl:order-last"
-			>
+			<section aria-labelledby="review-evidence-places" className="min-w-0 space-y-3">
 				<h2 id="review-evidence-places" className="text-base font-semibold">
 					Evidence
 				</h2>

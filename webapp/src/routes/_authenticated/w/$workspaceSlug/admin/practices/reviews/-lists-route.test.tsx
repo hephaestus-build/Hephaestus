@@ -17,7 +17,6 @@ import { developerLabel } from "@/areas/reviews/admin/practice-reviews/review-fo
 import { ACTIVE_REVIEW_POLL_MS } from "@/areas/reviews/admin/practice-reviews/review-search";
 import { reviewHandlers } from "@/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-reviews-server";
 
-import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { ownMembership } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { BACKGROUND_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
@@ -288,7 +287,9 @@ describe("practice review list routes", () => {
 		await userEvent.click(within(tabs).getByRole("link", { name: /^All reviews/u }));
 		await waitFor(() => expect(reviewUrls.length).toBeGreaterThan(0));
 		expect(reviewUrls.at(-1)?.searchParams.get("sort")).toBeNull();
-		await userEvent.click(await screen.findByRole("button", { name: "More filters" }));
+		await screen.findByRole("combobox", { name: "Trigger" });
+		screen.getByRole("combobox", { name: "Practice" });
+		screen.getByRole("button", { name: "Created" });
 		await userEvent.click(
 			within(screen.getByRole("group", { name: "Applies to every list" })).getByRole("combobox", {
 				name: "Sort",
@@ -743,7 +744,7 @@ describe("practice review list routes", () => {
 		},
 	);
 
-	it("names how a review started, never who asked, and its failure on its row, and opens its sheet", async () => {
+	it("names how a review started, never who asked, and its failure on its row, and links to its full review", async () => {
 		server.use(...reviewHandlers());
 		const requestedReview: ReviewSummary = {
 			...FIRST_PAGE,
@@ -757,22 +758,17 @@ describe("practice review list routes", () => {
 			),
 		);
 
-		const { router } = renderRouteAtWithRouter("/w/acme/admin/practices/reviews");
+		renderRouteAtWithRouter("/w/acme/admin/practices/reviews");
 		await screen.findByRole("link", { name: reviewLinkName(requestedReview) }, ROUTE_RENDER_WAIT);
 		const table = screen.getByRole("table", { name: "Practice reviews, newest first" });
 		await within(table).findByText("Requested", undefined, ROUTE_RENDER_WAIT);
 		expect(within(table).queryByText("Grace Hopper")).toBeNull();
-		within(table).getByRole("columnheader", { name: "Started by" });
+		within(table).getByRole("columnheader", { name: "Trigger" });
 		expect(within(table).getAllByText("Failed").length).toBeGreaterThan(0);
-		await userEvent.click(
-			within(table).getByRole("link", { name: reviewLinkName(requestedReview) }),
-		);
-
-		await waitFor(() => {
-			expect(stackInSearch(router.state.location.search.detail)).toStrictEqual([
-				`review:${requestedReview.id}`,
-			]);
-		});
-		expect(router.state.location.pathname).toBe("/w/acme/reviews");
+		expect(
+			within(table)
+				.getByRole("link", { name: reviewLinkName(requestedReview) })
+				.getAttribute("href"),
+		).toBe(`/w/acme/reviews/${requestedReview.id}`);
 	});
 });

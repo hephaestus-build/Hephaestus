@@ -93,7 +93,7 @@ function ReviewRepositoryForm({
 	return (
 		<DialogForm onSubmit={submit}>
 			<DialogHeader>
-				<DialogTitle>Review repository</DialogTitle>
+				<DialogTitle>Scan a repository</DialogTitle>
 				<DialogDescription>
 					Hephaestus reviews the default branch against every practice that reviews repositories. It
 					sends no feedback to anyone.
@@ -181,7 +181,7 @@ function ReviewRepositoryForm({
 					Cancel
 				</DialogClose>
 				<Button type="submit" pending={pending} disabled={options.length === 0}>
-					{pending ? "Requesting review…" : "Review repository"}
+					{pending ? "Requesting review…" : "Start scan"}
 				</Button>
 			</DialogFooter>
 		</DialogForm>

@@ -175,7 +175,7 @@ export function OwnResultRead({
 	const detail = query.data;
 	return (
 		<>
-			<section aria-labelledby="own-case-evidence" className="min-w-0 space-y-3 max-xl:order-last">
+			<section aria-labelledby="own-case-evidence" className="min-w-0 space-y-3">
 				<h2 id="own-case-evidence" className="text-base font-semibold">
 					Evidence
 				</h2>

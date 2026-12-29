@@ -103,8 +103,17 @@ it("keeps an admin on their own review and follows the previous review across a 
 		id: "98000000-0000-4000-8000-000000000001",
 		createdAt: new Date(review.createdAt.getTime() - 60_000),
 	};
+	const prior = {
+		...metOwnResult,
+		id: "97000000-0000-4000-8000-000000000022",
+		reviewId: earlier.id,
+		outcome: "NOT_MET",
+	};
 	const fetched: number[] = [];
 	server.use(
+		http.get(`${api}/practices/results/${prior.id}`, () =>
+			HttpResponse.json({ ...prior, practiceVersionNumber: 1, feedback: [], evidence: null }),
+		),
 		http.get(`${api}/members/me`, () => HttpResponse.json(ownMembership("ADMIN"))),
 		http.get(`${api}/practices/reviews/${review.id}`, () => {
 			staffReads += 1;
@@ -119,7 +128,7 @@ it("keeps an admin on their own review and follows the previous review across a 
 					content: [
 						{
 							review: [review, earlier][page],
-							results: [],
+							results: [[metOwnResult], [prior]][page],
 							feedback: [],
 							positionOnWork: 2 - page,
 							totalOnWork: 2,
@@ -136,13 +145,14 @@ it("keeps an admin on their own review and follows the previous review across a 
 	const { router } = renderRouteAtWithRouter(list);
 	await userEvent.click(await screen.findByRole("link", { name: item.label }, ROUTE_RENDER_WAIT));
 	await screen.findByText(metOwnResult.practiceName, undefined, ROUTE_RENDER_WAIT);
-	await userEvent.click(screen.getByRole("button", { name: /^Changes\b/u }));
+	await userEvent.click(screen.getByRole("tab", { name: /^Changes\b/u }));
 	await screen.findByText("Previous review", undefined, ROUTE_RENDER_WAIT);
+	await screen.findByText("Now met", undefined, ROUTE_RENDER_WAIT);
 	expect(fetched).toContain(1);
 	expect(router.state.location.search).toMatchObject({ view: "changes" });
 	router.history.back();
 	await waitFor(() =>
-		expect(screen.getByRole("button", { name: /^Changes\b/u }).getAttribute("aria-expanded")).toBe(
+		expect(screen.getByRole("tab", { name: /^Changes\b/u }).getAttribute("aria-selected")).toBe(
 			"false",
 		),
 	);
@@ -176,7 +186,7 @@ it("shows the owner their recorded steps without opening private contents throug
 	);
 	renderRouteAtWithRouter(detail);
 	await userEvent.click(
-		await screen.findByRole("button", { name: /^Workflow\b/u }, ROUTE_RENDER_WAIT),
+		await screen.findByRole("tab", { name: /^Timeline\b/u }, ROUTE_RENDER_WAIT),
 	);
 	await screen.findByText("Check the change", undefined, ROUTE_RENDER_WAIT);
 	expect(screen.queryByRole("button", { name: "Call details for Check the change" })).toBeNull();
@@ -235,11 +245,11 @@ it("shows an admin personal review status without opening the result or agent re
 	await screen.findByText("Only the person can read the results.", undefined, ROUTE_RENDER_WAIT);
 	screen.getByText("Requested by Grace Hopper");
 	expect(screen.queryByText(metOwnResult.practiceName)).toBeNull();
-	await userEvent.click(screen.getByRole("button", { name: /^Workflow\b/u }));
+	await userEvent.click(screen.getByRole("tab", { name: /^Timeline\b/u }));
 	await screen.findByText("The workflow log is unavailable to you.");
-	await userEvent.click(screen.getByRole("button", { name: /^Feedback\b/u }));
+	await userEvent.click(screen.getByRole("tab", { name: /^Delivery\b/u }));
 	await screen.findByText("Feedback is unavailable to you.");
-	await userEvent.click(screen.getByRole("button", { name: /^Changes\b/u }));
+	await userEvent.click(screen.getByRole("tab", { name: /^Changes\b/u }));
 	await screen.findByRole("link", { name: "Open the work and its history" });
 	expect(reads).toBe(0);
 });
@@ -317,7 +327,7 @@ it("reads an operational agent's answer when an admin opens its trace entry", as
 	);
 	const { router } = renderRouteAtWithRouter(detail);
 	await userEvent.click(
-		await screen.findByRole("button", { name: /^Workflow\b/u }, ROUTE_RENDER_WAIT),
+		await screen.findByRole("tab", { name: /^Timeline\b/u }, ROUTE_RENDER_WAIT),
 	);
 	const open = await screen.findByRole(
 		"button",
@@ -344,6 +354,39 @@ it("reads an operational agent's answer when an admin opens its trace entry", as
 		ROUTE_RENDER_WAIT,
 	);
 	expect(answerReads).toStrictEqual([step.id]);
+});
+
+it("keeps the path to all results when a link falls outside the review window", async () => {
+	const operational = { ...reviewDetailCompleted, id: review.id, item };
+	const trace = reviewTraceOf(operational);
+	assert(trace.content);
+	const results = { ...trace.content.results, total: 201 };
+	server.use(
+		http.get(`${api}/members/me`, () => HttpResponse.json(ownMembership("ADMIN"))),
+		http.get(`${api}/practices/reviews/${review.id}`, () => HttpResponse.json(operational)),
+		http.get(`${api}/practices/reviews/${review.id}/trace`, () =>
+			HttpResponse.json({ ...trace, content: { ...trace.content, results } }),
+		),
+		http.get(`${api}/practices/reviews/${review.id}/coverage`, () =>
+			HttpResponse.json({ contentState: "UNAVAILABLE", fileCount: null }),
+		),
+		http.get(`${api}/practices/reviews/${review.id}/calls`, () =>
+			HttpResponse.json(callJournal(review.id, [])),
+		),
+		http.get(`${api}/practices/items/${item.id}/trace`, () =>
+			HttpResponse.json({ item, events: [], practices: [], reviews: [review] }),
+		),
+	);
+	renderRouteAtWithRouter(`${detail}?result=97000000-0000-4000-8000-000000000022`);
+	await screen.findByText(
+		"This result isn’t available in this list.",
+		undefined,
+		ROUTE_RENDER_WAIT,
+	);
+	expect(screen.getByRole("link", { name: "View all results" }).getAttribute("href")).toContain(
+		`reviewId=${review.id}`,
+	);
+	expect(screen.queryByRole("region", { name: "Results at this place" })).toBeNull();
 });
 
 it("checks later feedback pages before calling a result undelivered", async () => {
@@ -415,6 +458,14 @@ it("moves Evidence with Places and compares the previous review", async () => {
 	const [practice, second] = operational.practices;
 	assert(practice, "The review needs a practice with a result.");
 	assert(second, "The review needs a practice without a result.");
+	operational.practices = [
+		practice,
+		{
+			...second,
+			status: "FAILED",
+			results: { met: 0, notMet: 0, doesNotApply: 0, couldNotDetermine: 0 },
+		},
+	];
 	const earlier = {
 		...review,
 		id: "234f22a9-b5a3-4f4b-8bde-3ef6446027cf",
@@ -542,6 +593,9 @@ it("moves Evidence with Places and compares the previous review", async () => {
 	);
 	renderRouteAtWithRouter(detail);
 	const listing = await screen.findByRole("region", { name: "Results" }, ROUTE_RENDER_WAIT);
+	const unanswered = within(screen.getByRole("region", { name: "Practices without a result" }));
+	expect(unanswered.getByText(second.practiceName)).not.toBeNull();
+	expect(unanswered.getByText("Failed")).not.toBeNull();
 	await userEvent.click(within(listing).getByRole("button", { name: /Alex Rivera/u }));
 	await screen.findByText("src/queue.ts · After", undefined, ROUTE_RENDER_WAIT);
 	await userEvent.click(screen.getByRole("button", { name: "Next file" }));
@@ -564,14 +618,15 @@ it("moves Evidence with Places and compares the previous review", async () => {
 	await screen.findByText("A timeout stops the queue.", undefined, ROUTE_RENDER_WAIT);
 	expect(screen.queryByRole("link", { name: /src\/worker.ts · /u })).toBeNull();
 	expect(historyReads).toBe(0);
-	await userEvent.click(screen.getByRole("button", { name: "Review history and delivery" }));
+	await userEvent.click(screen.getByRole("tab", { name: "Trace" }));
 	await screen.findByText("Review history is unavailable.", undefined, ROUTE_RENDER_WAIT);
 	expect(historyReads).toBe(1);
+	await userEvent.click(screen.getByRole("tab", { name: "Timeline" }));
 	await userEvent.click(
 		screen.getByRole("link", { name: `src/queue.ts · ${practice.practiceName}` }),
 	);
 	await screen.findByText("src/queue.ts · After", undefined, ROUTE_RENDER_WAIT);
-	await userEvent.click(screen.getByRole("button", { name: /^Feedback\b/u }));
+	await userEvent.click(screen.getByRole("tab", { name: /^Delivery\b/u }));
 	await screen.findAllByText(/gives personal feedback only/u, undefined, ROUTE_RENDER_WAIT);
 	const withoutFeedback = within(
 		screen.getByRole("region", { name: "Results without feedback on the work" }),
@@ -579,7 +634,7 @@ it("moves Evidence with Places and compares the previous review", async () => {
 	expect(withoutFeedback.getByText("Alex Rivera")).not.toBeNull();
 	expect(withoutFeedback.getByText("Priya Nair")).not.toBeNull();
 	expect(ownReads).toBe(0);
-	await userEvent.click(screen.getByRole("button", { name: /^Changes\b/u }));
+	await userEvent.click(screen.getByRole("tab", { name: /^Changes\b/u }));
 	await screen.findByText("Previous review", undefined, ROUTE_RENDER_WAIT);
 	expect(screen.getByRole("columnheader", { name: "This review" })).not.toBeNull();
 	await screen.findAllByText("Quoted text changed", undefined, ROUTE_RENDER_WAIT);
@@ -603,16 +658,23 @@ it("keeps a different person’s result out of every tab of an own review", asyn
 		}),
 	);
 	renderRouteAtWithRouter(`${detail}?result=${otherResult}`);
+	await screen.findByText(
+		"This result isn’t available in this list.",
+		undefined,
+		ROUTE_RENDER_WAIT,
+	);
+	expect(screen.queryByText(metOwnResult.practiceName)).toBeNull();
+	await userEvent.click(screen.getByRole("button", { name: "All results" }));
 	await screen.findByText(metOwnResult.practiceName, undefined, ROUTE_RENDER_WAIT);
-	await userEvent.click(screen.getByRole("button", { name: /^Workflow\b/u }));
+	await userEvent.click(screen.getByRole("tab", { name: /^Timeline\b/u }));
 	await screen.findByText(
 		"No steps were recorded for the practices shown to you.",
 		undefined,
 		ROUTE_RENDER_WAIT,
 	);
-	await userEvent.click(screen.getByRole("button", { name: /^Feedback\b/u }));
+	await userEvent.click(screen.getByRole("tab", { name: /^Delivery\b/u }));
 	await screen.findByRole("link", { name: "Feedback on your work" }, ROUTE_RENDER_WAIT);
-	await userEvent.click(screen.getByRole("button", { name: /^Changes\b/u }));
+	await userEvent.click(screen.getByRole("tab", { name: /^Changes\b/u }));
 	await screen.findByRole("link", { name: "Open the work and its history" }, ROUTE_RENDER_WAIT);
 	expect(otherReads).toBe(0);
 });

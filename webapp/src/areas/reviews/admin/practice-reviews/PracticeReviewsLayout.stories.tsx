@@ -55,6 +55,7 @@ function ResultsTab({ search }: { search: ResultsSearch }) {
 
 const TRACKING = (
 	<ReviewSelectionBar
+		workspaceSlug="demo"
 		kind="review"
 		name={{ status: "ready", name: "Review of #1423 · 5 October, 2:02 pm" }}
 		trace={{ kind: "review", id: "11111111-1111-1111-1111-111111111111" }}

@@ -96,11 +96,15 @@ describe("the selection across practice review tabs", () => {
 
 		const toggle = await screen.findByRole(
 			"button",
-			{ name: /^More actions for review of #1423, .+\d:\d{2}/u },
+			{ name: /^Track review of #1423, .+\d:\d{2}/u },
 			ROUTE_RENDER_WAIT,
 		);
 		await userEvent.click(toggle);
-		await userEvent.click(await screen.findByRole("menuitem", { name: "Track" }));
+		await screen.findByRole(
+			"button",
+			{ name: /^Track review of #1423,/u, pressed: true },
+			ROUTE_RENDER_WAIT,
+		);
 
 		await waitFor(() =>
 			expect(router.state.location.search).toMatchObject({ reviewId: REVIEW, selected: true }),
@@ -108,6 +112,9 @@ describe("the selection across practice review tabs", () => {
 		expect(router.state.location.search).not.toHaveProperty("detail");
 		const bar = await selectionBar();
 		await within(bar).findByText(/^Review of #1423 · /u);
+		expect(within(bar).getByRole("link", { name: "Show trace" }).getAttribute("href")).toBe(
+			`/w/acme/reviews/${REVIEW}?view=trace`,
+		);
 		const navigation = screen.getByRole("navigation", { name: "Reviews" });
 		for (const tab of ["Overview", "Results", "Problems"]) {
 			expect(

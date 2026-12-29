@@ -51,7 +51,7 @@ export interface TraceVerdict {
 /** The end step's label for each way a path ends. */
 export const TRACE_END_LABELS: Record<TraceEndKind, string> = {
 	delivered: "Delivered",
-	lost: "Didn’t arrive",
+	lost: "Stopped or withdrawn",
 	open: "Open",
 	none: "No feedback listed",
 };

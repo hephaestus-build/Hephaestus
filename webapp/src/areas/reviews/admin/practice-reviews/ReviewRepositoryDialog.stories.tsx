@@ -32,7 +32,7 @@ const meta = preview.meta({
 });
 
 const openDialog = async () => {
-	const dialog = await screen.findByRole("dialog", { name: "Review repository" });
+	const dialog = await screen.findByRole("dialog", { name: "Scan a repository" });
 	await expectSettledVisible(dialog);
 	return within(dialog);
 };
@@ -42,7 +42,7 @@ export const Default = meta.story({
 	play: async ({ args, userEvent }) => {
 		const dialog = await openDialog();
 		await expect(dialog.getByText("Set this review’s spending limit for AI models.")).toBeVisible();
-		await userEvent.click(dialog.getByRole("button", { name: "Review repository" }));
+		await userEvent.click(dialog.getByRole("button", { name: "Start scan" }));
 		await expect(dialog.getByText("Choose a repository.")).toBeVisible();
 		await expect(dialog.getByText(/^Enter an amount in US dollars/u)).toBeVisible();
 		await expect(args.onSubmit).not.toHaveBeenCalled();
@@ -55,7 +55,7 @@ export const Default = meta.story({
 				"The review stops at $12.50. The report includes results recorded up to that point.",
 			),
 		).toBeVisible();
-		await userEvent.click(dialog.getByRole("button", { name: "Review repository" }));
+		await userEvent.click(dialog.getByRole("button", { name: "Start scan" }));
 		await expect(args.onSubmit).toHaveBeenCalledOnce();
 		await expect(args.onSubmit).toHaveBeenCalledWith({
 			repositoryItemId: "301",
@@ -69,7 +69,7 @@ export const Loading = meta.story({
 	play: async () => {
 		const dialog = await openDialog();
 		await expect(dialog.getByText("Loading repositories…")).toBeVisible();
-		await expect(dialog.getByRole("button", { name: "Review repository" })).toBeDisabled();
+		await expect(dialog.getByRole("button", { name: "Start scan" })).toBeDisabled();
 	},
 });
 
@@ -78,7 +78,7 @@ export const NoRepositories = meta.story({
 	play: async () => {
 		const dialog = await openDialog();
 		await expect(dialog.getByRole("link", { name: "Integrations" })).toBeVisible();
-		await expect(dialog.getByRole("button", { name: "Review repository" })).toBeDisabled();
+		await expect(dialog.getByRole("button", { name: "Start scan" })).toBeDisabled();
 	},
 });
 

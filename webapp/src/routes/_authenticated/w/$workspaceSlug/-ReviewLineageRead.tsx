@@ -12,7 +12,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 export function ReviewLineageRead({
 	workspaceSlug,
 	review,
+	results,
 }: {
+	results?: readonly { id: string }[];
 	workspaceSlug: string;
 	review: ReviewDetail;
 }) {
@@ -32,20 +34,26 @@ export function ReviewLineageRead({
 				to: "/w/$workspaceSlug/reviews/$reviewId",
 				params: { workspaceSlug, reviewId: record.id },
 			});
-		} else if (record.kind === "result") {
+		} else if (
+			record.kind === "result" &&
+			results?.some((result) => result.id === record.id) === true
+		) {
 			void navigate({
 				to: "/w/$workspaceSlug/reviews/$reviewId",
 				params: { workspaceSlug, reviewId: review.id },
-				search: { result: record.id },
+				search: { view: "evidence", result: record.id },
 				hash: `result-${record.id}`,
 			});
 		} else {
-			const to =
-				record.kind === "feedback"
-					? "/w/$workspaceSlug/admin/practices/reviews/feedback"
-					: "/w/$workspaceSlug/admin/practices/reviews/problems";
+			// Lineage lists recent results. The review page shows a bounded set with changes first.
+			const to = {
+				feedback: "/w/$workspaceSlug/admin/practices/reviews/feedback",
+				problem: "/w/$workspaceSlug/admin/practices/reviews/problems",
+				result: "/w/$workspaceSlug/admin/practices/reviews/results",
+				practice: "/w/$workspaceSlug/admin/practices/reviews/results",
+			} as const;
 			void navigate({
-				to,
+				to: to[record.kind],
 				params: { workspaceSlug },
 				search: { reviewId: review.id, ...detailSearch(recordLevel(record)) },
 			});

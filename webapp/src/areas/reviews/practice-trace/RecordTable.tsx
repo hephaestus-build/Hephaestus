@@ -308,6 +308,7 @@ export interface RecordTimeCellProps {
 	withDay?: boolean;
 	/** The time names only its UTC day, as a HIDDEN review's times do: the cell says that day. */
 	utcDay?: boolean;
+	children?: ReactNode;
 }
 
 /** The time of day beside the record's state; the day is the heading above, or `withDay` says it. */
@@ -317,6 +318,7 @@ export function RecordTimeCell({
 	statusTooltip = true,
 	withDay = false,
 	utcDay = false,
+	children,
 }: RecordTimeCellProps) {
 	const today = new Date(useNow());
 	return (
@@ -338,6 +340,7 @@ export function RecordTimeCell({
 					</time>
 				)}
 			</span>
+			{children}
 		</TableCell>
 	);
 }

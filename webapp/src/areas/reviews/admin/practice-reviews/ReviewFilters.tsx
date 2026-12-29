@@ -1,18 +1,14 @@
-import { useState } from "react";
-
 import type { FacetSource } from "@/areas/reviews/admin/practice-reviews/facet-source";
 import { RESULT_MARK_DEFS } from "@/areas/reviews/vocabulary/result-mark-defs";
-import { DateRangeFacet } from "@/components/patterns/results/DateRangeFacet";
 import type { FacetOption } from "@/components/patterns/results/FacetMultiSelect";
-import { FilterToolbar } from "@/components/patterns/results/FilterToolbar";
 import { ReferenceFilterPill } from "@/components/patterns/results/ReferenceFilterPill";
 import { statusFacetOptions } from "@/components/patterns/status/status-def";
 import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
 import { REVIEW_ORIGIN_DEFS } from "@/components/practice-vocabulary/review-origin-defs";
 import { REVIEW_STATUS_DEFS } from "@/components/practice-vocabulary/review-status-defs";
 import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
-import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
-import { fromDateRange, toDateRange } from "@/lib/date-range-search";
+import { Collapsible, CollapsibleSummary, CollapsibleContent } from "@/components/ui/collapsible";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { nonEmpty } from "@/lib/search-params";
 
 import { listFacet } from "@/areas/reviews/vocabulary/AppliedFacetPills";
@@ -112,29 +108,15 @@ export function ReviewFilters({
 	record,
 	withResultFilters = false,
 }: ReviewFiltersProps) {
-	const [showTurnedOff, setShowTurnedOff] = useState(false);
+	const mobile = useIsMobile();
 	const status = listFacet("Status", STATUS_OPTIONS, search.status, (values) =>
 		onPatch({ status: nonEmpty(values) }),
 	);
 	const facets = [status];
-	const origin = oneFacet("Started by", ORIGINS, search.origin, (value) =>
-		onPatch({ origin: value }),
-	);
-	const availablePractices = practices.options.filter(
-		(option) =>
-			showTurnedOff ||
-			option.turnedOff !== true ||
-			search.practiceSlug?.includes(option.value) === true,
-	);
-	const practice = oneFacet("Practice", availablePractices, search.practiceSlug?.[0], (value) =>
-		onPatch({
-			practiceSlug: value === undefined ? undefined : [value],
-			selectedPractice: undefined,
-		}),
-	);
 	const problemChoice = search.hasProblem === true ? "yes" : "no";
 	if (withResultFilters) {
 		facets.push(
+			oneFacet("Trigger", ORIGINS, search.origin, (origin) => onPatch({ origin })),
 			oneFacet("Failed practice", practices.options, search.failedPractice, (failedPractice) =>
 				onPatch({ failedPractice }),
 			),
@@ -149,7 +131,7 @@ export function ReviewFilters({
 			oneFacet("Mark", MARKS, search.mark, (mark) => onPatch({ mark })),
 		);
 	}
-	const all = (
+	return (
 		<ReviewFilterBar
 			tab="reviews"
 			scope={readScope(search)}
@@ -160,10 +142,23 @@ export function ReviewFilters({
 			dateTitle="Created"
 			groups={groups}
 			practices={practices}
-			turnedOff={{ shown: showTurnedOff, change: setShowTurnedOff }}
 			record={record}
-			facets={(withResultFilters ? facets.slice(1) : facets).map((facet) => facet.control)}
-			pills={[...facets, ...(withResultFilters ? [origin] : [])].flatMap((facet) => facet.pills)}
+			facets={
+				mobile && withResultFilters ? (
+					<>
+						{facets.slice(0, 2).map((facet) => facet.control)}
+						<Collapsible className="contents">
+							<CollapsibleSummary>Results filters</CollapsibleSummary>
+							<CollapsibleContent className="flex basis-full flex-wrap gap-2">
+								{facets.slice(2).map((facet) => facet.control)}
+							</CollapsibleContent>
+						</Collapsible>
+					</>
+				) : (
+					facets.map((facet) => facet.control)
+				)
+			}
+			pills={facets.flatMap((facet) => facet.pills)}
 			ownOrder={
 				withResultFilters
 					? {
@@ -207,49 +202,8 @@ export function ReviewFilters({
 			}
 			hasFacet={hasReviewFacet(search)}
 			onReset={onReset}
-			total={withResultFilters ? undefined : total}
+			total={total}
 			noun={["review", "reviews"]}
 		/>
-	);
-	if (!withResultFilters) {
-		return all;
-	}
-	const advanced = [
-		...facets.slice(1).map((facet) => facet.pills.length > 0),
-		(search.groupSlug?.length ?? 0) > 0,
-		search.kind !== undefined,
-		search.liveOnly === true,
-		(search.practiceSlug?.length ?? 0) > 1,
-		search.queueState !== undefined,
-		search.batchId !== undefined,
-		search.itemKind !== undefined ||
-			(search.selected !== true &&
-				(search.itemId !== undefined ||
-					search.reviewId !== undefined ||
-					search.resultId !== undefined ||
-					search.feedbackId !== undefined)),
-		search.order === "OLDEST" || search.mostActionable === true,
-		showTurnedOff,
-	].filter(Boolean).length;
-	return (
-		<Collapsible defaultOpen={advanced > 0}>
-			<FilterToolbar
-				hasFilter={hasReviewFilter(search)}
-				onReset={() => onPatch(clearedReviewFilters())}
-			>
-				{status.control}
-				{practice.control}
-				{origin.control}
-				<DateRangeFacet
-					title="Period"
-					value={toDateRange(readScope(search))}
-					onChange={(range) => onPatch(fromDateRange(range))}
-				/>
-				<CollapsibleSummary>
-					{advanced === 0 ? "More filters" : `More filters (${advanced})`}
-				</CollapsibleSummary>
-			</FilterToolbar>
-			<CollapsibleContent className="mt-2">{all}</CollapsibleContent>
-		</Collapsible>
 	);
 }

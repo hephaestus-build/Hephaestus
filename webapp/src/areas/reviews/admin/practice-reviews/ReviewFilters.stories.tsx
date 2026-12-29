@@ -51,6 +51,18 @@ export const Unfiltered = meta.story({
 	},
 });
 
+export const AllReviewFilters = meta.story({
+	args: { withResultFilters: true },
+	play: async ({ canvas }) => {
+		canvas.getByRole("combobox", { name: "Practice" });
+		canvas.getByRole("button", { name: "Created" });
+		canvas.getByRole("combobox", { name: "Trigger" });
+		canvas.getByRole("combobox", { name: "Status" });
+		canvas.getByRole("combobox", { name: "Outcome" });
+		await expect(canvas.queryByRole("button", { name: "More filters" })).toBeNull();
+	},
+});
+
 export const Filtered = meta.story({
 	args: {
 		search: { status: ["COMPLETE"], from: "2026-07-28", to: "2026-07-29" },
