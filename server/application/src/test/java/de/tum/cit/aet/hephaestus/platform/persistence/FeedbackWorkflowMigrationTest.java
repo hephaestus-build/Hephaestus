@@ -28,6 +28,16 @@ class FeedbackWorkflowMigrationTest {
         NativePracticeFixture.seedFeedbackParent(database);
         NativePracticeFixture.seed(database, "feedback-workflow-cutover.sql");
         PostgreSQLTestContainer.applyDatabaseRoles(databaseName);
+        // Publish after the request admission's deferred expiration runs at commit.
+        PracticeMigrationFixture.execute(owner, """
+                WITH fence AS MATERIALIZED (
+                    SELECT pg_advisory_xact_lock(hashtext('account-export-sources'), hashtext('978003') & 63)
+                )
+                INSERT INTO account_export(account_id,status,completed_at,expires_at,payload)
+                SELECT 978003,'READY',now(),now()+interval '1 day',decode('01','hex') FROM fence
+                """);
+        String export = "SELECT status || '|' || encode(payload,'hex') FROM account_export WHERE account_id=978003";
+        assertThat(PracticeMigrationFixture.column(owner, export)).containsExactly("READY|01");
 
         assertThat(PracticeMigrationFixture.column(owner, """
                 SELECT NOT (rolsuper OR rolbypassrls) AND NOT has_database_privilege(current_database(), 'TEMP')
@@ -56,9 +66,7 @@ class FeedbackWorkflowMigrationTest {
                 """))
                 .containsExactly(
                         "PREVIEW|f|f|f|t|t|t", "ERASING|f|f|f|t|t|t", "FAILED|f|f|f|t|t|t", "COMPLETE|t|t|t|t|t|t");
-        assertThat(PracticeMigrationFixture.column(owner, """
-                SELECT status || '|' || encode(payload,'hex') FROM account_export WHERE account_id=978003
-                """)).containsExactly("READY|01");
+        assertThat(PracticeMigrationFixture.column(owner, export)).containsExactly("READY|01");
         assertThat(PracticeMigrationFixture.column(owner, """
                 SELECT tgenabled FROM pg_trigger WHERE tgname='trg_person_data_request_reselected_exports'
                 """)).containsExactly("O");

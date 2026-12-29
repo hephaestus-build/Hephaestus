@@ -92,12 +92,6 @@ FROM (VALUES ('00000000-0000-0000-0000-000000978094','PREVIEW'),
              ('00000000-0000-0000-0000-000000978095','ERASING'),
              ('00000000-0000-0000-0000-000000978096','FAILED'),
              ('00000000-0000-0000-0000-000000978097','COMPLETE')) r(id,state);
-WITH fence AS MATERIALIZED (
-    SELECT pg_advisory_xact_lock(hashtext('account-export-sources'), hashtext('978003') & 63)
-)
-INSERT INTO account_export(account_id,status,completed_at,expires_at,payload)
-SELECT 978003,'READY',now(),now()+interval '1 day','\x01' FROM fence;
-
 CREATE SCHEMA IF NOT EXISTS diagnosis AUTHORIZATION hephaestus_owner;
 CREATE FUNCTION diagnosis.review_composition_times() RETURNS bigint LANGUAGE sql AS
     'SELECT count(*) FROM public.composition_record';
