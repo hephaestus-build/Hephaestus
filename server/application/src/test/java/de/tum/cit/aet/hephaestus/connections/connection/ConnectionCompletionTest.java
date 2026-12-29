@@ -26,8 +26,8 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.Outline
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.workspaces.contract.MemberLocks;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceAdmins;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import java.time.Instant;
 import java.util.List;
@@ -68,7 +68,7 @@ class ConnectionCompletionTest extends BaseUnitTest {
     private CredentialBundleConverter credentialBundleConverter;
 
     @Mock
-    private WorkspaceAdmins workspaceAdmins;
+    private MemberLocks memberLocks;
 
     @Mock
     private PlatformTransactionManager transactionManager;
@@ -95,8 +95,7 @@ class ConnectionCompletionTest extends BaseUnitTest {
                 .when(registrations.prepareCredentialCompletion(any(), any(), any()))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
-        lenient().when(workspaceAdmins.hold(anyLong(), anyLong())).thenReturn(true);
-        lenient().doCallRealMethod().when(workspaceAdmins).require(anyLong(), anyLong());
+        lenient().when(memberLocks.holdAdmin(anyLong(), anyLong())).thenReturn(true);
 
         lenient().when(connectionRepository.saveAndFlush(any(Connection.class))).thenAnswer(inv -> inv.getArgument(0));
         when(slack.kind()).thenReturn(IntegrationKind.SLACK);
@@ -109,7 +108,7 @@ class ConnectionCompletionTest extends BaseUnitTest {
                 connectionLifecycle,
                 workspaces,
                 workspaceRoots,
-                workspaceAdmins,
+                memberLocks,
                 ConnectionFixtures.storeCredential(connectionRepository, credentialBundleConverter),
                 new ConnectedElsewhere(connectionRepository),
                 new ConnectAttempts(connectionRepository),
@@ -142,12 +141,12 @@ class ConnectionCompletionTest extends BaseUnitTest {
         assertThat(result.getCredentialsAlg()).isEqualTo("aesgcm-v2");
 
         // The copy fence comes before the connection row that the completion locks (ProviderSyncLocks).
-        var order = inOrder(namespaces, slack, workspaceRoots, workspaceAdmins, registrations, connectionLifecycle);
+        var order = inOrder(namespaces, slack, workspaceRoots, memberLocks, registrations, connectionLifecycle);
         order.verify(namespaces).holdBeforeConnection();
         order.verify(slack).complete(eq(42L), eq(completed), any());
         // The role is asked under the workspace row, which each role change locks first.
         order.verify(workspaceRoots).beginConnection(42L);
-        order.verify(workspaceAdmins).hold(42L, 42L);
+        order.verify(memberLocks).holdAdmin(42L, 42L);
         order.verify(registrations).prepareCredentialCompletion(any(), any(), any());
         order.verify(connectionLifecycle).connect(unconnected, completed, 42L);
     }
@@ -155,7 +154,7 @@ class ConnectionCompletionTest extends BaseUnitTest {
     @Test
     void shouldChangeNoConnectionWhenTheAccountMayNoLongerConnect() {
         Connection active = newConnection(8L, 42L, IntegrationKind.SLACK, "T1", ConnectionState.ACTIVE);
-        when(workspaceAdmins.hold(42L, 5L)).thenReturn(false);
+        when(memberLocks.holdAdmin(42L, 5L)).thenReturn(false);
 
         assertThatThrownBy(() -> service.completeConnection(active, slackCompletion(), 5L))
                 .isInstanceOf(AccessForbiddenException.class);

@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
@@ -618,6 +619,19 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
         }
 
         @Test
+        void shouldKeepTheReplyMarkerFromTheWebhookBody() {
+            String body = "Already running.\n"
+                    + DeliveryKeys.replyMarker(
+                            DeliveryKeys.key(DeliveryKeys.Kind.REPLY, testWorkspace.getId(), "webhook fixture"));
+            var comment = createCommentDTO(TEST_COMMENT_ID, body);
+            var pull = createIssueDTOForNewIssue(NEW_PR_ID, true);
+
+            assertThat(processor.storeDelivery(comment, pull, createContext())).isEqualTo(body);
+            assertThat(commentRepository.findByNativeIdAndProviderId(TEST_COMMENT_ID, githubProviderId()))
+                    .hasValueSatisfying(stored -> assertThat(stored.getBody()).isEqualTo(body));
+        }
+
+        @Test
         void shouldCreateIssueStubWhenParentDoesNotExist() {
             GitHubCommentDTO commentDto = createCommentDTO(TEST_COMMENT_ID, "Comment on new issue");
             GitHubIssueDTO issueDto = createIssueDTOForNewIssue(NEW_ISSUE_ID, false);
@@ -983,8 +997,11 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
         when(provider.getRateLimitRemaining(testWorkspace.getId())).thenReturn(5000);
         when(client.documentName("GetIssueComments")).thenReturn(request);
         when(request.variable(anyString(), any())).thenReturn(request);
-        ClientGraphQlResponse firstPage = commentPage(TEST_COMMENT_ID + 1, true);
-        ClientGraphQlResponse secondPage = commentPage(TEST_COMMENT_ID + 2, false);
+        String body = "Already running.\n"
+                + DeliveryKeys.replyMarker(
+                        DeliveryKeys.key(DeliveryKeys.Kind.REPLY, testWorkspace.getId(), "sync fixture"));
+        ClientGraphQlResponse firstPage = commentPage(TEST_COMMENT_ID + 1, true, body);
+        ClientGraphQlResponse secondPage = commentPage(TEST_COMMENT_ID + 2, false, body);
         when(request.execute()).thenReturn(Mono.just(firstPage)).thenReturn(Mono.just(secondPage));
         var service = new GitHubIssueCommentSyncService(
                 provider,
@@ -1006,17 +1023,18 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
                         Issue parent = comment.getIssue();
                         assertNotNull(parent);
                         assertThat(parent.getId()).isEqualTo(testIssue.getId());
+                        assertThat(comment.getBody()).isEqualTo(body);
                     });
         }
         assertThat(eventListener.inRepository(ScmDomainEvent.CommentCreated.class, testRepository.getId()))
                 .hasSize(2);
     }
 
-    private ClientGraphQlResponse commentPage(long nativeId, boolean hasNext) {
+    private ClientGraphQlResponse commentPage(long nativeId, boolean hasNext, String body) {
         var comment = new GHIssueComment();
         comment.setId("IC_" + nativeId);
         comment.setFullDatabaseId(BigInteger.valueOf(nativeId));
-        comment.setBody("Captured pagination fixture");
+        comment.setBody(body);
         comment.setUrl(URI.create("https://github.com/" + TEST_REPO_FULL_NAME + "/issues/42#issuecomment-" + nativeId));
         comment.setCreatedAt(OffsetDateTime.parse("2026-10-17T12:00:00Z"));
         comment.setUpdatedAt(OffsetDateTime.parse("2026-10-17T12:00:00Z"));

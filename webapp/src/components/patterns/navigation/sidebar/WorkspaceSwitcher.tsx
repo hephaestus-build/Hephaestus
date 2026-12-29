@@ -31,10 +31,11 @@ function WorkspaceIdentity({
 }) {
 	const name =
 		firstNonBlank(workspace?.displayName, workspace?.workspaceSlug) ?? "Select a workspace";
-	const login = workspace?.accountLogin.trim();
-	const image = workspace
-		? getWorkspaceAvatarUrl(workspace.providerType ?? "GITHUB", workspace.accountLogin)
-		: undefined;
+	const login = workspace?.accountLogin?.trim();
+	const image =
+		workspace?.providerType !== undefined && login !== undefined && login !== ""
+			? getWorkspaceAvatarUrl(workspace.providerType, login)
+			: undefined;
 	const suspended = workspace?.status === "SUSPENDED";
 	return (
 		<>
@@ -54,7 +55,7 @@ function WorkspaceIdentity({
 				<span className={cn("font-medium", !inList && (suspended ? "truncate" : "line-clamp-2"))}>
 					{name}
 				</span>
-				{inList && login !== undefined && login !== name.trim() && (
+				{inList && login !== undefined && login !== "" && login !== name.trim() && (
 					<span className="text-xs text-muted-foreground">{login}</span>
 				)}
 				{suspended && <span className="text-xs leading-4 text-warning">Suspended</span>}

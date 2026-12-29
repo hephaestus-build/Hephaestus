@@ -5,9 +5,8 @@ import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.PublicActivityDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.PublicActivityPersonDetailDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.PublicActivityWorkDTO;
-import de.tum.cit.aet.hephaestus.workspaces.instance.PublicActivityPolicy;
+import de.tum.cit.aet.hephaestus.workspaces.contract.PublicActivity;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries.PublishedWorkspace;
 import java.net.URI;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
@@ -22,7 +21,7 @@ import org.springframework.web.server.ResponseStatusException;
 @WorkspaceAgnostic("Publication resolves an active, opted-in workspace and scopes every activity query to it")
 class PublicActivityService {
     private final WorkspaceQueries workspaces;
-    private final PublicActivityPolicy policy;
+    private final PublicActivity publicActivity;
     private final ActivityPeopleService people;
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = 10)
@@ -59,15 +58,13 @@ class PublicActivityService {
                 workspace.allowSearchEngines());
     }
 
-    private PublishedWorkspace publishedWorkspace(String slug) {
-        var workspace = workspaces.publicActivityWorkspace(slug);
-        if (!policy.allowed() || workspace.isEmpty()) {
+    private PublicActivity.Published publishedWorkspace(String slug) {
+        return publicActivity.published(slug).orElseThrow(() -> {
             var exception =
                     new ResponseStatusException(HttpStatus.NOT_FOUND, "This public activity page is not available.");
             exception.getBody().setInstance(URI.create("/public/activity"));
-            throw exception;
-        }
-        return workspace.get();
+            return exception;
+        });
     }
 
     record Published<T>(T body, boolean allowSearchEngines) {}

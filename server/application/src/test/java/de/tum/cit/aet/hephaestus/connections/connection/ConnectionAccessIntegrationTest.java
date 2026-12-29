@@ -139,6 +139,7 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final List<Operation> SIGNED_IN = List.of(
             read("/user/slack/preferences"),
             write(HttpMethod.POST, "/workspaces", null),
+            write(HttpMethod.POST, "/workspaces/providers/without-source", null),
             write(HttpMethod.POST, "/workspaces/gitlab/token-validation", null),
             write(HttpMethod.POST, "/workspaces/gitlab/groups", null),
             write(HttpMethod.POST, "/workspaces/gitlab/projects", null),
@@ -224,7 +225,8 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(rulesOf(SIGNED_IN))
                 .allSatisfy((name, rule) -> assertThat(rule)
                         .isEqualTo(
-                                name.equals("POST /workspaces")
+                                (name.equals("POST /workspaces")
+                                                || name.equals("POST /workspaces/providers/without-source"))
                                         ? "isAuthenticated() and @workspaceSecure.canCreate()"
                                         : "isAuthenticated()"));
         assertThat(rulesOf(OWN_CHOICE))

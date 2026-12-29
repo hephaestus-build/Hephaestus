@@ -372,10 +372,19 @@ class ReviewThreadContentSourceTest extends BaseUnitTest {
     @Test
     void shouldKeepOnlyThreadsWithDiscussionWhenReviewCommandsArePresent() throws Exception {
         var commandOnly = thread(PullRequestReviewThread.State.UNRESOLVED, "README.md", 1, null);
-        commandOnly.setComments(Set.of(comment("reviewer", "/hephaestus review")));
+        var answer = comment(null, "Already running.");
+        answer.setNativeId(89L);
+        commandOnly.setComments(Set.of(comment("reviewer", "/hephaestus review"), answer));
+        var anotherAnswer = comment(null, "Nothing to post.");
+        anotherAnswer.setNativeId(90L);
+        when(deliveredComments.findForPullRequest(1L, PR_ID, ScmItemEvents.PULL_REQUEST))
+                .thenReturn(new DeliveredPullRequestCommentLookup.CommentIds(
+                        Set.of(), Set.of(89L, 90L), Set.of(), Set.of()));
         var withDiscussion = thread(PullRequestReviewThread.State.UNRESOLVED, "README.md", 2, null);
-        withDiscussion.setComments(
-                Set.of(comment("reviewer", "/hephaestus review"), comment("reviewer", "/hephaestus review please")));
+        withDiscussion.setComments(Set.of(
+                comment("reviewer", "/hephaestus review"),
+                comment("reviewer", "/hephaestus review please"),
+                anotherAnswer));
         stubThreads(List.of(commandOnly, withDiscussion));
 
         var captured = provider.capture(request(metadataWithPr()), provider.sourceKinds());

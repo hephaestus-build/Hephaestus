@@ -161,6 +161,7 @@ describe("the palette, the sidebar and the account menu", () => {
 const OPENED_ELSEWHERE = new Set([
 	// A posted link, an invitation, or a program that asks for access.
 	"/integrations",
+	"/join/$workspaceSlug/confirm",
 	"/mcp/authorize",
 	"/pair",
 	"/verify-passkey",
