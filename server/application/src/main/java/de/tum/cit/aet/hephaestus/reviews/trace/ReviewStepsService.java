@@ -120,6 +120,19 @@ public class ReviewStepsService {
                 .collect(Collectors.toUnmodifiableSet());
     }
 
+    /** A citation can name only a call that this admin can open for the practice. */
+    public List<ReviewStepQuery.CitationCall> citationCalls(
+            long workspaceId, UUID reviewId, UUID resultId, String practiceSlug, long accountId) {
+        var links = steps.citationCalls(workspaceId, resultId);
+        if (links.isEmpty()) return List.of();
+        var readable = ofReview(workspaceId, reviewId, accountId).calls().stream()
+                .filter(call -> call.contentState() == ContentState.KEPT
+                        && call.practiceSlugs().contains(practiceSlug))
+                .map(ReviewCallDTO::id)
+                .collect(Collectors.toSet());
+        return links.stream().filter(link -> readable.contains(link.callId())).toList();
+    }
+
     /** One step with its contents. A step of a review that the reader does not read is unknown. */
     public ReviewCallDetailDTO one(long workspaceId, UUID reviewId, UUID stepId, long readerAccountId) {
         var review = reviews.requireForTrialReader(workspaceId, reviewId, readerAccountId);

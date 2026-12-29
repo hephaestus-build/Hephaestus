@@ -67,6 +67,13 @@ public class ReviewStepQuery {
         return read(workspaceId, reviewId, id, null).stream().findFirst();
     }
 
+    public record CitationCall(UUID callId, @Nullable UUID problemId, int citationIndex, boolean example) {}
+
+    public List<CitationCall> citationCalls(long workspaceId, UUID resultId) {
+        owners.ofWorkspaceJob(workspaceId);
+        return steps.citationCalls(workspaceId, resultId);
+    }
+
     /** A place can point to another retained call of this job and copy. */
     public Set<UUID> visibleOrigins(long workspaceId, UUID id, Set<UUID> candidates) {
         if (candidates.isEmpty()) return Set.of();
