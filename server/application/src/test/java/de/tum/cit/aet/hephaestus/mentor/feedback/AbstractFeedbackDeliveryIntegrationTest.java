@@ -57,8 +57,8 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendTransactions;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackTargetResolver;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackTargetResolverMocks;
+import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.LookupPresence;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.PostedCopyCorrector;
-import de.tum.cit.aet.hephaestus.mentor.spi.ConversationClaims;
 import de.tum.cit.aet.hephaestus.mentor.spi.ConversationReadinessQuery;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackBasisInput;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheck;
@@ -83,7 +83,6 @@ import de.tum.cit.aet.hephaestus.work.contract.Evidence;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.registry.ItemSourceRegistry;
-import de.tum.cit.aet.hephaestus.work.spi.LookupPresence;
 import de.tum.cit.aet.hephaestus.work.spi.PostedComments;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.sql.Timestamp;
@@ -110,10 +109,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFeedbackIntegrationTest {
     @Autowired
-    protected FeedbackStoreService store;
+    protected WorkflowFeedbackStore workflowStore;
 
     @Autowired
-    protected ConversationClaims conversationClaims;
+    protected FeedbackStoreService store;
 
     @Autowired
     protected FeedbackSendTransactions transactions;
@@ -308,11 +307,8 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
     }
 
     protected void prepare(boolean note) {
-        assertThat(store.prepareAll(workspace.getId(), reviewId, List.of(draft(note)))
-                        .pieces()
-                        .getFirst()
-                        .feedbackId())
-                .isEqualTo(feedbackId);
+        workflowStore.write(workspace.getId(), reviewId, List.of(draft(note)));
+        assertThat(current().getId()).isEqualTo(feedbackId);
     }
 
     protected FeedbackDraft draft(boolean note) {
@@ -499,7 +495,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
                 3,
                 CitationSide.NEW,
                 second.toString()));
-        store.prepareAll(
+        workflowStore.write(
                 workspace.getId(),
                 reviewId,
                 List.of(new FeedbackDraft(

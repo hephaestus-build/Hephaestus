@@ -51,7 +51,7 @@ The installer has two more options, and each of them has rules, tests and docume
    The chart renders one `HTTPRoute`, for `host`, and the server has no rule for another host.
 3. **Rendered links use the path.** Provider comments, Slack messages and email link to `<instance>/w/<slug>/…`.
    A link that a model writes may point to the instance host.
-   It may also point to a host of a connection of the workspace (`ModelLinkHosts`).
+   It may also point to a host of an active connection of the workspace (`LinkHosts`).
 4. **The slug rules stay.** A slug has 3 to 51 lowercase ASCII letters, digits and single hyphens.
    It starts and ends with a letter or a digit.
    The reserved names stay reserved.

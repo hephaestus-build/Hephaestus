@@ -24,7 +24,7 @@ import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.ResolvedLlmModel;
 import de.tum.cit.aet.hephaestus.aimodels.config.RunModelRouteReader;
 import de.tum.cit.aet.hephaestus.aimodels.usage.UsageSourceType;
-import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;

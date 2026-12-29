@@ -5,7 +5,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry.ActorProfile;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -16,9 +15,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 class CurrentAccountUsersTest extends BaseUnitTest {
-    private final AccountIdentityQuery identities = mock(AccountIdentityQuery.class);
     private final GitProviderRegistry providers = mock(GitProviderRegistry.class);
-    private final CurrentAccountUsers resolver = new CurrentAccountUsers(identities, providers);
+    private final CurrentAccountUsers resolver = new CurrentAccountUsers(providers);
 
     @AfterEach
     void clearContext() {
@@ -42,7 +40,7 @@ class CurrentAccountUsersTest extends BaseUnitTest {
     @Test
     void shouldReturnNoActorsWhenNoAccountIsAuthenticated() {
         assertThat(resolver.resolve()).isEmpty();
-        verifyNoInteractions(identities, providers);
+        verifyNoInteractions(providers);
     }
 
     private static ActorProfile actor(long providerId, long actorId) {

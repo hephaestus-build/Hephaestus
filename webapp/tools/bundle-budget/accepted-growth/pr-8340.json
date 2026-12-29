@@ -1,0 +1,10 @@
+{
+	"accepted": [
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/my-reviews.tsx?tsr-split=component",
+			"growthBytes": 1183,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8340",
+			"reason": "My Reviews shows which feedback was written and lets the reader open the details of their own feedback calls. The shared call list still loads on demand."
+		}
+	]
+}

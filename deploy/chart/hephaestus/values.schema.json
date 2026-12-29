@@ -1552,7 +1552,7 @@
 						},
 						"allowAccountCreation": {
 							"type": "boolean",
-							"description": "Allow a first Figma sign-in to create a Hephaestus account. When off, people must connect Figma to an existing account in User settings."
+							"description": "Allow a first Figma sign-in to create a Hephaestus account. When off, people must connect Figma to an existing account in Settings."
 						}
 					}
 				},

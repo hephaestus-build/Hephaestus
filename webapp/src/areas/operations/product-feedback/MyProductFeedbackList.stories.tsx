@@ -41,7 +41,7 @@ export const Empty = meta.story({
 	args: { state: { status: "ready", reports: [] } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("No reports yet")).toBeVisible();
-		await expect(canvas.getByText(/Choose Send feedback in the header/u)).toBeVisible();
+		await expect(canvas.getByText(/choose Send feedback in your account menu/u)).toBeVisible();
 	},
 });
 
@@ -197,7 +197,7 @@ export const MakingPrivate = meta.story({
 });
 
 /**
- * A private issue says why in words, and Allow public lets the maintainers publish it. The page
+ * A private issue says why in words, and Allow a public issue lets the maintainers publish it. The page
  * explains the switch once, above the reports, with the way to the default.
  */
 export const PrivateIssue = meta.story({
@@ -208,14 +208,16 @@ export const PrivateIssue = meta.story({
 		await expect(canvas.getByText("It is not marked public, so it stays private.")).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "your settings" })).toHaveAttribute(
 			"href",
-			"/settings#product-feedback",
+			"/settings/privacy#product-feedback",
 		);
-		await expect(canvas.getByRole("switch", { name: "Allow public" })).toHaveAccessibleDescription(
-			`${privateIssue.message} The maintainers can then publish it as a public issue.`,
+		await expect(
+			canvas.getByRole("switch", { name: "Allow a public issue" }),
+		).toHaveAccessibleDescription(
+			`${privateIssue.message} Hephaestus maintainers can publish this report as a public GitHub issue. Turning this on also selects public issues by default for new reports. Turning it off affects only this report.`,
 		);
-		// A check kept the second one private, so it has no Allow public.
-		await expect(canvas.getAllByRole("switch", { name: "Allow public" })).toHaveLength(1);
-		await userEvent.click(canvas.getByRole("switch", { name: "Allow public" }));
+		// A check kept the second one private, so it has no Allow a public issue.
+		await expect(canvas.getAllByRole("switch", { name: "Allow a public issue" })).toHaveLength(1);
+		await userEvent.click(canvas.getByRole("switch", { name: "Allow a public issue" }));
 		await expect(args.onAllowPublicChange).toHaveBeenCalledWith(privateIssue, true);
 	},
 });
@@ -226,7 +228,7 @@ export const PublicAllowed = meta.story({
 		state: { status: "ready", reports: [{ ...privateIssue, allowPublic: true }] },
 	},
 	play: async ({ canvas, args }) => {
-		const allow = canvas.getByRole("switch", { name: "Allow public" });
+		const allow = canvas.getByRole("switch", { name: "Allow a public issue" });
 		await expect(allow).toBeChecked();
 		// It stays private until the maintainers publish it, and the reason recorded at filing no longer holds.
 		await expect(canvas.getByText("Private")).toBeVisible();

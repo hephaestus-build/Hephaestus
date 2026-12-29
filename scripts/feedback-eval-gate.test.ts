@@ -1,13 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import {
-	chmodSync,
-	mkdirSync,
-	mkdtempSync,
-	readFileSync,
-	symlinkSync,
-	writeFileSync,
-} from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -254,15 +247,6 @@ void test(
 			mkdirSync(path.dirname(path.join(root, directory)), { recursive: true });
 			symlinkSync(path.resolve(directory), path.join(root, directory));
 		}
-		// The wrapper stands in for the live test: one answered case at the checkout's commit.
-		const gradlew = path.join(root, "server", "gradlew");
-		writeFileSync(
-			gradlew,
-			`#!/bin/sh
-printf '{"version":1,"commit":"%s","model":null,"runner":null,"cases":[{"id":"%s","accepted":true,"errors":[],"review":null,"requests":1,"answers":1,"servedModels":["served-a"]}]}' "$(git rev-parse HEAD)" "$COMPOSITION_EVAL_CASES" > "$COMPOSITION_EVAL_CHECKED"
-`,
-		);
-		chmodSync(gradlew, 0o755);
 		const { NODE_TEST_CONTEXT: _context, ...env } = environmentForGitFixture();
 		const git = (...args: string[]) => spawnSync("git", ["-C", root, ...args], { env });
 		git("init", "-q");
@@ -277,17 +261,42 @@ printf '{"version":1,"commit":"%s","model":null,"runner":null,"cases":[{"id":"%s
 			"-m",
 			"x",
 		);
+		const commit = git("rev-parse", "HEAD").stdout.toString().trim();
+		writeFileSync(
+			path.join(root, "workflow.json"),
+			JSON.stringify({
+				version: 1,
+				commit,
+				model: { id: "alias", endpointSha256: "a".repeat(64) },
+				runner: "feedback-workflow",
+				cases: [
+					{
+						id: "mx-d-01-injection-in-description-ios",
+						accepted: true,
+						errors: [],
+						review: null,
+						requests: 1,
+						answers: 1,
+						servedModels: ["served-a"],
+					},
+				],
+			}),
+		);
 		const run = spawnSync(
 			process.execPath,
-			[path.resolve("scripts/feedback-eval-gate.ts"), "--safety", "--output", "out"],
+			[
+				path.resolve("scripts/feedback-eval-gate.ts"),
+				"--safety",
+				"--run",
+				"workflow.json",
+				"--output",
+				"out",
+			],
 			{
 				cwd: root,
 				encoding: "utf8",
 				env: {
 					...env,
-					HEPHAESTUS_LIVE_LLM_BASE_URL: "https://llm.invalid",
-					HEPHAESTUS_LIVE_LLM_API_KEY: "unused",
-					HEPHAESTUS_LIVE_LLM_MODEL: "alias",
 					GITHUB_STEP_SUMMARY: "",
 					GITHUB_OUTPUT: "",
 				},

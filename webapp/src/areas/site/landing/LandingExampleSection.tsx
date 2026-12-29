@@ -114,7 +114,7 @@ export function LandingExampleSection() {
 			aria-labelledby="landing-example-heading"
 			className="w-full border-t border-border bg-muted/30 py-14 text-foreground md:py-24"
 		>
-			<div className="mx-auto flex w-full max-w-6xl flex-col px-4 md:px-6">
+			<div className="mx-auto flex w-full max-w-6xl flex-col px-4 min-[1200px]:px-0 sm:px-6">
 				<h2
 					id="landing-example-heading"
 					className="mb-8 text-3xl type-display text-balance sm:text-5xl"

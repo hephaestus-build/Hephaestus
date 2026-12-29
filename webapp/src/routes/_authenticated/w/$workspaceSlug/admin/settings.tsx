@@ -222,7 +222,7 @@ function ActiveSettings() {
 	}
 
 	return (
-		<PageLayout>
+		<PageLayout width="sections">
 			<WorkspaceSettingsHeader headingId={HEADING_ID} />
 			{settings}
 		</PageLayout>

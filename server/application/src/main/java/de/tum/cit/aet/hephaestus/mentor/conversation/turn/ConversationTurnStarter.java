@@ -170,7 +170,7 @@ public class ConversationTurnStarter {
                 turn.getId(),
                 turn.getAttempt(),
                 turn.getRunId(),
-                new ConversationTurnService.Ending(ConversationTurn.Status.FAILED, List.of(), null, reason));
+                new ConversationTurnService.Ending(ConversationTurn.Status.FAILED, List.of(), reason));
         log.atInfo()
                 .addKeyValue("turn.surface", turn.getSurface().name().toLowerCase(Locale.ROOT))
                 .log(

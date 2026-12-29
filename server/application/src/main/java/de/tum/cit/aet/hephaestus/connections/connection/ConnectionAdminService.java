@@ -8,12 +8,13 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
+import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.platform.errors.DataIntegrityViolationConstraints;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceAdmins;
+import de.tum.cit.aet.hephaestus.workspaces.contract.MemberLocks;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -54,7 +55,7 @@ public class ConnectionAdminService {
     private final ProviderResourceAdoption adoption;
     private final ProviderResourceRegistrations registrations;
     private final WorkspaceSummaryQuery workspaces;
-    private final WorkspaceAdmins admins;
+    private final MemberLocks memberLocks;
     private final IntegrationCatalog tools;
     private final StoreCredential storedCredentials;
     private final SourceProviderNamespaces sourceNamespaces;
@@ -66,7 +67,7 @@ public class ConnectionAdminService {
             ConnectionRepository connectionRepository,
             ConnectionLifecycle connectionLifecycle,
             WorkspaceSummaryQuery workspaces,
-            WorkspaceAdmins admins,
+            MemberLocks memberLocks,
             IntegrationCatalog tools,
             StoreCredential storedCredentials,
             ProviderResourceAdoption adoption,
@@ -84,7 +85,7 @@ public class ConnectionAdminService {
         this.connectionRepository = connectionRepository;
         this.connectionLifecycle = connectionLifecycle;
         this.workspaces = workspaces;
-        this.admins = admins;
+        this.memberLocks = memberLocks;
         this.tools = tools;
         this.storedCredentials = storedCredentials;
     }
@@ -125,6 +126,12 @@ public class ConnectionAdminService {
         }
     }
 
+    static void requireAdmin(boolean held) {
+        if (!held)
+            throw new AccessForbiddenException(
+                    "You can no longer manage this workspace, so Hephaestus changed nothing.");
+    }
+
     private ResponseStatusException alreadyConnected(IntegrationKind kind, @Nullable Throwable cause) {
         return new ResponseStatusException(
                 HttpStatus.CONFLICT,
@@ -144,7 +151,7 @@ public class ConnectionAdminService {
                 .findStateForUpdate(workspaceId)
                 .orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceId));
         // The role was checked when the request came, and it can have changed while the provider answered.
-        admins.require(workspaceId, actorAccountId);
+        requireAdmin(memberLocks.holdAdmin(workspaceId, actorAccountId));
 
         if (!tools.connectableKinds().contains(kind) || (kind.family() == IntegrationFamily.SCM) != reconnectSource) {
             throw new IllegalStateException(kind + " cannot use this inline connection flow");
@@ -207,7 +214,7 @@ public class ConnectionAdminService {
             @Nullable ConnectionStrategy strategy,
             @Nullable EntityTagPrecondition precondition) {
         connectionLifecycle.disconnect(connection, cause, strategy, locked -> {
-            admins.require(locked.getWorkspaceId(), accountId);
+            requireAdmin(memberLocks.holdAdmin(locked.getWorkspaceId(), accountId));
             boolean tokenEnds = endingTokens.endsWith(locked.getId(), locked.getKind(), locked.getConfig());
             EntityTagPrecondition.requireExact(
                     precondition, EndingTokens.disconnectTag(locked.getLifecycleGeneration(), tokenEnds));

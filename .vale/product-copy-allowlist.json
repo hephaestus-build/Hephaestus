@@ -1,6 +1,4 @@
 [
 	"docs/contributor/accessibility-audit-record-2026-10-03.mdx: | View as user | `/admin/workspaces/e2e/users`, instance admin | Pass | Pass | Not tested | Not tested | Surface test `View as user` |",
-	"docs/contributor/practice-feedback-language.mdx: For agreed contact, write check-in instead of “nudge”.",
-	"server/application/src/main/java/de/tum/cit/aet/hephaestus/mentor/composer/ComposerTranscript.java: nudge",
-	"server/application/src/main/java/de/tum/cit/aet/hephaestus/mentor/composer/ComposerTranscript.java: nudge"
+	"docs/contributor/practice-feedback-language.mdx: For agreed contact, write check-in instead of “nudge”."
 ]

@@ -14,7 +14,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerTok
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Question;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceAdmins;
+import de.tum.cit.aet.hephaestus.workspaces.contract.MemberLocks;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Clock;
 import java.time.Instant;
@@ -44,7 +44,7 @@ public class ConnectionTokenReplacement {
     private final TokenChecks checks;
     private final ConnectedRepositories repositories;
     private final WorkspaceLocks workspaces;
-    private final WorkspaceAdmins admins;
+    private final MemberLocks memberLocks;
     private final AuditLog configAudit;
     private final Clock clock;
     private final TransactionTemplate transactions;
@@ -55,7 +55,7 @@ public class ConnectionTokenReplacement {
             TokenChecks checks,
             ConnectedRepositories repositories,
             WorkspaceLocks workspaces,
-            WorkspaceAdmins admins,
+            MemberLocks memberLocks,
             AuditLog configAudit,
             Clock clock,
             PlatformTransactionManager transactionManager) {
@@ -64,7 +64,7 @@ public class ConnectionTokenReplacement {
         this.checks = checks;
         this.repositories = repositories;
         this.workspaces = workspaces;
-        this.admins = admins;
+        this.memberLocks = memberLocks;
         this.configAudit = configAudit;
         this.clock = clock;
         this.transactions = new TransactionTemplate(transactionManager);
@@ -89,7 +89,7 @@ public class ConnectionTokenReplacement {
                         "This workspace is no longer active, so Hephaestus kept the stored token. If the workspace is suspended, resume it and try again.");
             }
             // The role was checked when the request came, and it can have changed while the provider answered.
-            admins.require(workspaceId, accountId);
+            ConnectionAdminService.requireAdmin(memberLocks.holdAdmin(workspaceId, accountId));
             BearerTokenReplacement replacement = replaceToken
                     .replace(
                             workspaceId,

@@ -233,22 +233,6 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
     List<Result> findOfBoardReview(
             @Param("workspaceId") long workspaceId, @Param("itemId") long itemId, @Param("reviewId") UUID reviewId);
 
-    /**
-     * The results that {@code reviewId} recorded for {@code accountId}, when the person's mentor produces that review. A
-     * scan, a trial and a board review never qualify.
-     */
-    @Query(value = """
-        SELECT r.* FROM result r
-          JOIN review v ON v.id = r.review_id AND v.workspace_id = r.workspace_id
-        WHERE r.workspace_id = :workspaceId AND r.review_id = :reviewId AND r.person_account_id = :accountId
-          AND v.feedback_producer = 'MENTOR' AND v.kind = 'ITEM' AND\s""" + BoardAudience.RESULT + """
-        ORDER BY r.recorded_at, r.id
-        """, nativeQuery = true)
-    List<Result> findOfOwnerReview(
-            @Param("workspaceId") long workspaceId,
-            @Param("reviewId") UUID reviewId,
-            @Param("accountId") long accountId);
-
     String MARKED_INCORRECT = "EXISTS (SELECT 1 FROM result_mark m WHERE m.workspace_id = r.workspace_id"
             + " AND m.result_id = r.id AND m.kind = 'INCORRECT' AND m.removed_at IS NULL)";
 

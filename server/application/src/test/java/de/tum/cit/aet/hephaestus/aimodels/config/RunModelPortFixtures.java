@@ -10,7 +10,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmConnectionHealth;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmAdmissionService;
-import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import java.util.Objects;
 import java.util.Optional;
 import tools.jackson.databind.JsonNode;
@@ -54,7 +54,7 @@ public final class RunModelPortFixtures {
     public static RunModelAdmission keepingFrozenModels(RunModelAdmission admission) {
         return new RunModelAdmission() {
             @Override
-            public FrozenRunModel freeze(ModelRoute route) {
+            public Optional<FrozenRunModel> freeze(ModelRoute route) {
                 return admission.freeze(route);
             }
 

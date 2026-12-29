@@ -24,7 +24,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.RestoreReadback;
 import de.tum.cit.aet.hephaestus.mentor.spi.Route;
 import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.workspaces.ModelLinkHosts;
+import de.tum.cit.aet.hephaestus.workspaces.contract.LinkHosts;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.time.Clock;
 import java.time.Duration;
@@ -61,7 +61,7 @@ class MentorSlackEffectRestoreIntegrationTest extends BaseIntegrationTest {
     private RestoreBarrier barrier;
 
     @Autowired
-    private ModelLinkHosts linkHosts;
+    private LinkHosts linkHosts;
 
     @Autowired
     private Workspaces workspaces;

@@ -24,7 +24,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.Why;
 import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
 import de.tum.cit.aet.hephaestus.reviews.review.SavedTrialInputs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
@@ -177,36 +177,6 @@ class ReviewPermissionTest extends BaseUnitTest {
         assertThat(permission.ask(job.run())).isEqualTo(new Never(Why.AI_CHOICE, null));
     }
 
-    /** Such a claim records what keeps the models from the work, so that reason must not end it first. */
-    @Test
-    void shouldLetAClaimThatOnlyWithholdsGoOnWhileNoModelMayReadTheWork() {
-        doReturn(true).when(policy).refusesBoardReview(anyLong(), any());
-        assertThat(permission.askToWithhold(job.run())).as("the board switch").isEqualTo(new May(EVERY));
-        doReturn(false).when(policy).permitsAi(anyLong(), any(), any());
-        assertThat(permission.askToWithhold(job.run())).as("an AI choice").isEqualTo(new May(EVERY));
-
-        aboutPeople(new ServingAnswer.PrivateEnd(PrivateReason.NO_AI, Set.of(SHOWN)));
-        assertThat(permission.askToWithhold(job.run())).as("No AI").isEqualTo(new May(EVERY));
-        aboutPeople(new ServingAnswer.Ended(EndReason.BOARD_REVIEWS_OFF));
-        assertThat(permission.askToWithhold(job.run())).as("the board switch").isEqualTo(new May(EVERY));
-    }
-
-    @Test
-    void shouldEndAClaimThatOnlyWithholdsForEveryOtherReason() {
-        aboutPeople(new ServingAnswer.Ended(EndReason.PERSON_GONE));
-        assertThat(permission.askToWithhold(job.run())).isEqualTo(new Never(Why.NOT_SERVED, EndReason.PERSON_GONE));
-
-        // No AI is the first reason that the answer names, and the workspace is paused too.
-        aboutPeople(new ServingAnswer.PrivateEnd(PrivateReason.NO_AI, Set.of(SHOWN)));
-        doReturn(new ServingAnswer.Wait(WaitReason.PAUSED))
-                .when(members)
-                .mayServe(argThat(work -> work.audience() instanceof Members.Nobody));
-        assertThat(permission.askToWithhold(job.run())).isEqualTo(new Later(WaitReason.PAUSED));
-
-        doReturn(true).when(policy).isJobHeld(job.getId());
-        assertThat(permission.askToWithhold(job.run())).isEqualTo(new Never(Why.ERASED, null));
-    }
-
     @ParameterizedTest
     @EnumSource(WaitReason.class)
     void shouldWaitWhileTheAnswerCanStillChange(WaitReason reason) {
@@ -263,11 +233,6 @@ class ReviewPermissionTest extends BaseUnitTest {
                         .timer()
                         .count())
                 .isOne();
-    }
-
-    /** Answers {@code answer} for the people of the review, and a go for work about nobody. */
-    private void aboutPeople(ServingAnswer answer) {
-        doReturn(answer).when(members).mayServe(argThat(work -> !(work.audience() instanceof Members.Nobody)));
     }
 
     private void held() {

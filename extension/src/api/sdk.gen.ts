@@ -278,6 +278,9 @@ import type {
 	ClearOwnFeedbackResponseData,
 	ClearOwnFeedbackResponseErrors,
 	ClearOwnFeedbackResponseResponses,
+	ClearPracticeCaseExpectedData,
+	ClearPracticeCaseExpectedErrors,
+	ClearPracticeCaseExpectedResponses,
 	CloseResearchDisclosureData,
 	CloseResearchDisclosureErrors,
 	CloseResearchDisclosureResponses,
@@ -335,6 +338,9 @@ import type {
 	CreateWorkspaceData,
 	CreateWorkspaceErrors,
 	CreateWorkspaceResponses,
+	CreateWorkspaceWithoutSourceData,
+	CreateWorkspaceWithoutSourceErrors,
+	CreateWorkspaceWithoutSourceResponses,
 	DeclineGitHubInstallationData,
 	DeclineGitHubInstallationErrors,
 	DeclineGitHubInstallationResponses,
@@ -545,6 +551,9 @@ import type {
 	GetMentoringPlanVersionData,
 	GetMentoringPlanVersionErrors,
 	GetMentoringPlanVersionResponses,
+	GetMyReviewCallData,
+	GetMyReviewCallErrors,
+	GetMyReviewCallResponses,
 	GetNotificationPreferencesData,
 	GetNotificationPreferencesErrors,
 	GetNotificationPreferencesResponses,
@@ -757,6 +766,9 @@ import type {
 	GetWorkOptionsResponses,
 	GetWorkspaceData,
 	GetWorkspaceErrors,
+	GetWorkspaceJoinLinkData,
+	GetWorkspaceJoinLinkErrors,
+	GetWorkspaceJoinLinkResponses,
 	GetWorkspacePasskeyPolicyData,
 	GetWorkspacePasskeyPolicyErrors,
 	GetWorkspacePasskeyPolicyResponses,
@@ -776,6 +788,9 @@ import type {
 	GrantSlackPersonalContextData,
 	GrantSlackPersonalContextErrors,
 	GrantSlackPersonalContextResponses,
+	JoinWorkspaceData,
+	JoinWorkspaceErrors,
+	JoinWorkspaceResponses,
 	KeepMyProductFeedbackPrivateData,
 	KeepMyProductFeedbackPrivateErrors,
 	KeepMyProductFeedbackPrivateResponses,
@@ -1025,6 +1040,9 @@ import type {
 	PreviewReviewScopeData,
 	PreviewReviewScopeErrors,
 	PreviewReviewScopeResponses,
+	PreviewWorkspaceJoinData,
+	PreviewWorkspaceJoinErrors,
+	PreviewWorkspaceJoinResponses,
 	PublishPracticeVersionsData,
 	PublishPracticeVersionsErrors,
 	PublishPracticeVersionsResponses,
@@ -1118,6 +1136,9 @@ import type {
 	ReplaceOwnFeedbackResponseData,
 	ReplaceOwnFeedbackResponseErrors,
 	ReplaceOwnFeedbackResponseResponses,
+	ReplaceWorkspaceJoinLinkData,
+	ReplaceWorkspaceJoinLinkErrors,
+	ReplaceWorkspaceJoinLinkResponses,
 	ReplayFailedEventData,
 	ReplayFailedEventErrors,
 	ReplayFailedEventResponses,
@@ -1184,6 +1205,9 @@ import type {
 	RevokeSlackPersonalContextData,
 	RevokeSlackPersonalContextErrors,
 	RevokeSlackPersonalContextResponses,
+	RevokeWorkspaceJoinLinkData,
+	RevokeWorkspaceJoinLinkErrors,
+	RevokeWorkspaceJoinLinkResponses,
 	SaveMentoringPlanDraftData,
 	SaveMentoringPlanDraftErrors,
 	SaveMentoringPlanDraftResponses,
@@ -1226,6 +1250,9 @@ import type {
 	SetOwnMilestoneData,
 	SetOwnMilestoneErrors,
 	SetOwnMilestoneResponses,
+	SetPracticeCaseExpectedData,
+	SetPracticeCaseExpectedErrors,
+	SetPracticeCaseExpectedResponses,
 	SetPracticeFeedbackModeData,
 	SetPracticeFeedbackModeErrors,
 	SetPracticeFeedbackModeResponses,
@@ -4987,7 +5014,7 @@ export const makeMyProductFeedbackPrivate = <ThrowOnError extends boolean = fals
 	});
 
 /**
- * Read the released half-years of Hephaestus in numbers
+ * Read the released half-years of the Statistics page
  */
 export const getPublicUsage = <ThrowOnError extends boolean = false>(
 	options?: Options<GetPublicUsageData, ThrowOnError>,
@@ -4998,7 +5025,7 @@ export const getPublicUsage = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Read one released half-year of Hephaestus in numbers
+ * Read one released half-year of the Statistics page
  */
 export const getPublicUsagePeriod = <ThrowOnError extends boolean = false>(
 	options: Options<GetPublicUsagePeriodData, ThrowOnError>,
@@ -6168,6 +6195,48 @@ export const reportWebVitals = <ThrowOnError extends boolean = false>(
 		},
 	});
 
+export const joinWorkspace = <ThrowOnError extends boolean = false>(
+	options: Options<JoinWorkspaceData, ThrowOnError>,
+): RequestResult<JoinWorkspaceResponses, JoinWorkspaceErrors, ThrowOnError> =>
+	(options.client ?? client).post<JoinWorkspaceResponses, JoinWorkspaceErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspace-joins/{workspaceSlug}",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+export const previewWorkspaceJoin = <ThrowOnError extends boolean = false>(
+	options: Options<PreviewWorkspaceJoinData, ThrowOnError>,
+): RequestResult<PreviewWorkspaceJoinResponses, PreviewWorkspaceJoinErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		PreviewWorkspaceJoinResponses,
+		PreviewWorkspaceJoinErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspace-joins/{workspaceSlug}/preview",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
 /**
  * List all workspaces
  */
@@ -6293,6 +6362,36 @@ export const getProviders = <ThrowOnError extends boolean = false>(
 	(options?.client ?? client).get<GetProvidersResponses, GetProvidersErrors, ThrowOnError>({
 		url: "/workspaces/providers",
 		...options,
+	});
+
+/**
+ * Create a workspace without a Git source
+ */
+export const createWorkspaceWithoutSource = <ThrowOnError extends boolean = false>(
+	options: Options<CreateWorkspaceWithoutSourceData, ThrowOnError>,
+): RequestResult<
+	CreateWorkspaceWithoutSourceResponses,
+	CreateWorkspaceWithoutSourceErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).post<
+		CreateWorkspaceWithoutSourceResponses,
+		CreateWorkspaceWithoutSourceErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/providers/without-source",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
 	});
 
 /**
@@ -8333,6 +8432,63 @@ export const assignMemberRole = <ThrowOnError extends boolean = false>(
 		},
 	});
 
+export const revokeWorkspaceJoinLink = <ThrowOnError extends boolean = false>(
+	options: Options<RevokeWorkspaceJoinLinkData, ThrowOnError>,
+): RequestResult<RevokeWorkspaceJoinLinkResponses, RevokeWorkspaceJoinLinkErrors, ThrowOnError> =>
+	(options.client ?? client).delete<
+		RevokeWorkspaceJoinLinkResponses,
+		RevokeWorkspaceJoinLinkErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/members/join-link",
+		...options,
+	});
+
+export const getWorkspaceJoinLink = <ThrowOnError extends boolean = false>(
+	options: Options<GetWorkspaceJoinLinkData, ThrowOnError>,
+): RequestResult<GetWorkspaceJoinLinkResponses, GetWorkspaceJoinLinkErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetWorkspaceJoinLinkResponses,
+		GetWorkspaceJoinLinkErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/members/join-link",
+		...options,
+	});
+
+export const replaceWorkspaceJoinLink = <ThrowOnError extends boolean = false>(
+	options: Options<ReplaceWorkspaceJoinLinkData, ThrowOnError>,
+): RequestResult<ReplaceWorkspaceJoinLinkResponses, ReplaceWorkspaceJoinLinkErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		ReplaceWorkspaceJoinLinkResponses,
+		ReplaceWorkspaceJoinLinkErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/members/join-link",
+		...options,
+	});
+
 /**
  * Leave the workspace
  *
@@ -8666,6 +8822,24 @@ export const listMyReviewCalls = <ThrowOnError extends boolean = false>(
 			...options,
 		},
 	);
+
+/**
+ * Open a call that wrote your feedback
+ */
+export const getMyReviewCall = <ThrowOnError extends boolean = false>(
+	options: Options<GetMyReviewCallData, ThrowOnError>,
+): RequestResult<GetMyReviewCallResponses, GetMyReviewCallErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetMyReviewCallResponses, GetMyReviewCallErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/my-reviews/{reviewId}/calls/{callId}",
+		...options,
+	});
 
 /**
  * List workspace notices, with open problems first
@@ -9694,7 +9868,7 @@ export const savePracticeCase = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Delete the saved work and its note
+ * Delete the saved work, its note and its expected answer
  */
 export const deletePracticeCase = <ThrowOnError extends boolean = false>(
 	options: Options<DeletePracticeCaseData, ThrowOnError>,
@@ -9713,6 +9887,58 @@ export const deletePracticeCase = <ThrowOnError extends boolean = false>(
 		],
 		url: "/workspaces/{workspaceSlug}/practice-trials/cases/{caseRef}",
 		...options,
+	});
+
+/**
+ * Clear the expected answer for saved work
+ */
+export const clearPracticeCaseExpected = <ThrowOnError extends boolean = false>(
+	options: Options<ClearPracticeCaseExpectedData, ThrowOnError>,
+): RequestResult<
+	ClearPracticeCaseExpectedResponses,
+	ClearPracticeCaseExpectedErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).delete<
+		ClearPracticeCaseExpectedResponses,
+		ClearPracticeCaseExpectedErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practice-trials/cases/{caseRef}/expected",
+		...options,
+	});
+
+/**
+ * Set the expected answer for saved work
+ */
+export const setPracticeCaseExpected = <ThrowOnError extends boolean = false>(
+	options: Options<SetPracticeCaseExpectedData, ThrowOnError>,
+): RequestResult<SetPracticeCaseExpectedResponses, SetPracticeCaseExpectedErrors, ThrowOnError> =>
+	(options.client ?? client).put<
+		SetPracticeCaseExpectedResponses,
+		SetPracticeCaseExpectedErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practice-trials/cases/{caseRef}/expected",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
 	});
 
 /**

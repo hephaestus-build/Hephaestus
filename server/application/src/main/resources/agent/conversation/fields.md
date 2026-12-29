@@ -94,9 +94,10 @@ not show there are none. Quote a closing keyword only where the `description` sh
 and `SKIPPED_PIPELINE_REPORTED` are neither a pass nor a failure and say nothing about whether CI is configured.
 `NONE_REPORTED` is no reported status, and `NOT_CAPTURED` means nothing is recorded for the current head.
 
-A comment that Hephaestus's own record shows it posted is left out; `repliesToHephaestusNote` marks a thread that had
-one. `quotesHephaestusMarker` marks a comment that carries its marker but does not match the record: its own note or
-someone quoting one. Judge that by author and text; a condition in it counts.
+Hephaestus leaves out feedback that it recorded as posted and command answers that it identifies by a matching reply marker.
+`repliesToHephaestusNote` marks a thread that contained recorded feedback.
+`quotesHephaestusMarker` marks a comment that still contains a Hephaestus marker.
+Use the author and text to judge whether the comment quotes Hephaestus. A condition in it counts.
 
 `recordUpdatedAt` is when Hephaestus last wrote the record; merge state, checks and reviews in it can be older.
 `providerFreshness` is always `UNKNOWN`, and a `COMPLETE` list holds what Hephaestus stored, not necessarily
@@ -190,13 +191,6 @@ available, do not guess what it said. A piece missing from the sample is only no
 `NOT_APPLICABLE`, or that has `answeredProblemIds` (the problems of the piece that they gave such an answer to), has no
 `body`: its `resource` has the words, for when they ask about it themselves.
 A `FAILED` or `UNCONFIRMED` piece with a `deliveredAt` receipt is partly delivered: say that part of it appeared.
-
-## inputs/context/prepared_conversation_feedback.json
-
-Feedback prepared for this conversation. `preparedConversationFeedback` has each piece's `feedbackId`, private
-`body`, `resultIds` and `problemIds`. The body is a brief for you, not a line to read out and not proof of evidence.
-A piece about a problem that they answered with Disagree or Not applicable is not listed.
-Only pieces that pass the delivery policy now are listed.
 
 ## inputs/context/slack_conversations.json
 

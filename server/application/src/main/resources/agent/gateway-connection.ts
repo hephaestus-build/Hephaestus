@@ -93,6 +93,15 @@ export const PROXY_REFUSAL_HEADER = "Hephaestus-Proxy-Refusal";
 /** The longest wait before a call asks a busy gateway again. */
 const MAX_BUSY_WAIT_MS = 15_000;
 
+export function gatewayBusyBackoff(): () => number {
+	let next = GATEWAY_RECONNECT_MS;
+	return () => {
+		const wait = next;
+		next = Math.min(wait * 2, MAX_BUSY_WAIT_MS);
+		return wait;
+	};
+}
+
 /**
  * Whether the proxy could not decide yet if the call may go: another transaction held what the decision reads. No byte
  * reached a provider. A provider's own 503 carries no refusal header.
@@ -114,7 +123,8 @@ export async function untilGatewayDecides(
 	patience: AbortSignal,
 	waiting: () => void = () => undefined,
 ): Promise<Response> {
-	for (let waitMs = 1000; ; waitMs = Math.min(waitMs * 2, MAX_BUSY_WAIT_MS)) {
+	const nextWait = gatewayBusyBackoff();
+	for (;;) {
 		const response = await send();
 		if (!isBusy(response)) {
 			return response;
@@ -126,7 +136,7 @@ export async function untilGatewayDecides(
 		}
 		waiting();
 		try {
-			await sleep(waitMs, undefined, { signal: patience });
+			await sleep(nextWait(), undefined, { signal: patience });
 		} catch {
 			return response;
 		}

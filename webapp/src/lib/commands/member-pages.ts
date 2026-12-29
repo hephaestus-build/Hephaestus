@@ -3,6 +3,7 @@ import { linkOptions } from "@tanstack/react-router";
 import type { WorkspaceListItem } from "@/api/types.gen";
 
 import type { NavigationEntry, NavigationPage } from "./navigation-entry";
+import { SETTINGS, settingsLink } from "./settings-pages";
 
 export interface MemberNavigation {
 	workspaceSlug: string;
@@ -146,6 +147,39 @@ export function memberEntries({
 	return entries;
 }
 
+/**
+ * The person's own goal and plans. They have no place in the sidebar: Practices leads to them, and
+ * Search. The goal opens also without a workspace.
+ */
+export function goalEntry(workspaceSlug?: string) {
+	const goal = linkOptions({ to: "/our-work", search: { chromeWorkspace: workspaceSlug } });
+	return {
+		id: "personal-goal",
+		link: goal,
+		pages: [
+			{
+				id: "personal-goal",
+				tab: "Goal",
+				link: goal,
+				keywords: ["our work", "learning goal", "personal goal"],
+			},
+			...(workspaceSlug === undefined
+				? []
+				: [
+						{
+							id: "your-mentoring-plans" as const,
+							tab: "Plans",
+							link: linkOptions({
+								to: "/w/$workspaceSlug/mentoring-plans",
+								params: { workspaceSlug },
+							}),
+							keywords: ["mentoring plans", "milestones"],
+						},
+					]),
+		],
+	} satisfies NavigationEntry;
+}
+
 function practiceSetupEntry(workspaceSlug: string): NavigationEntry {
 	return {
 		id: "practice-profile",
@@ -166,14 +200,15 @@ export function nonMemberEntries(workspaceSlug: string): NavigationEntry[] {
 	];
 }
 
-/** The goal and sent feedback belong to the account, even before someone joins a workspace. */
+/** Pages of the person, not of a workspace. */
 export function accountPages(workspaceSlug?: string) {
 	const search = { chromeWorkspace: workspaceSlug };
 	return [
 		{
 			id: "user-settings",
-			link: linkOptions({ to: "/settings", search }),
+			link: settingsLink("menu"),
 			keywords: [
+				...Object.values(SETTINGS).flatMap(({ label, keywords }) => [label, ...keywords]),
 				"user settings",
 				"account",
 				"profile",
@@ -186,23 +221,7 @@ export function accountPages(workspaceSlug?: string) {
 				"privacy",
 			],
 		},
-		{
-			id: "personal-goal",
-			link: linkOptions({ to: "/our-work", search }),
-			keywords: ["our work", "learning goal"],
-		},
-		...(workspaceSlug === undefined
-			? []
-			: [
-					{
-						id: "your-mentoring-plans" as const,
-						link: linkOptions({
-							to: "/w/$workspaceSlug/mentoring-plans",
-							params: { workspaceSlug },
-						}),
-						keywords: ["milestones"],
-					},
-				]),
+		...goalEntry(workspaceSlug).pages,
 		{
 			id: "feedback-history",
 			link: linkOptions({ to: "/product-feedback", search }),

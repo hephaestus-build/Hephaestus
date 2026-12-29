@@ -125,7 +125,7 @@ it("keeps an administrator on an ordinary page without requesting protected side
 it("does not request protected sidebar data from global user settings", async () => {
 	const refused = serveUnverifiedAdministrator();
 	const { router, queryClient } = renderAt("/settings");
-	await screen.findByRole("heading", { name: "Your settings" }, ROUTE_RENDER_WAIT);
+	await screen.findByRole("dialog", { name: "Settings" }, ROUTE_RENDER_WAIT);
 	await settleChrome(queryClient);
 	expect(refused).toStrictEqual([]);
 	expect(router.state.location.pathname).toBe("/settings");

@@ -15,7 +15,7 @@ export const getPublicUsagePeriodQueryKey = (options: Options<GetPublicUsagePeri
 	createQueryKey("getPublicUsagePeriod", options, false, ["public-usage"]);
 
 /**
- * Read one released half-year of Hephaestus in numbers
+ * Read one released half-year of the Statistics page
  */
 export const getPublicUsagePeriodOptions = (options: Options<GetPublicUsagePeriodData>) =>
 	queryOptions<

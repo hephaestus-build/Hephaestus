@@ -293,7 +293,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 });
         when(mergeRequests.syncMergeRequests(anyLong(), any(Repository.class), any(), any(), any()))
                 .thenReturn(new RecentSyncResult(SyncResult.completed(1), null));
-        when(teams.syncTeamsForGroup(workspace.getId(), workspace.getAccountLogin()))
+        when(teams.syncTeamsForGroup(workspace.getId(), Objects.requireNonNull(workspace.getAccountLogin())))
                 .thenReturn(new GitLabTeamSyncService.Result(0, true));
         when(groups.syncGroupProjects(workspace.getId(), workspace.getAccountLogin(), gitLabConfig.serverUrl()))
                 .thenReturn(GitLabSyncResult.completed(List.of(first, second), 1, 0, 0));
@@ -850,7 +850,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
 
     @Test
     void shouldKeepSuccessfulCompletionWhenCancellationArrivesAfterLastRepositoryCheckpoint() {
-        when(teams.syncTeamsForGroup(workspace.getId(), workspace.getAccountLogin()))
+        when(teams.syncTeamsForGroup(workspace.getId(), Objects.requireNonNull(workspace.getAccountLogin())))
                 .thenAnswer(invocation -> {
                     requestCancellation();
                     return new GitLabTeamSyncService.Result(0, true);

@@ -171,7 +171,6 @@ public class TurnSandboxRunKind implements SandboxRunKind {
                         List.of(),
                         ConversationTurns.COULD_NOT_FINISH,
                         "its sandbox ended the run without the turn",
-                        null,
                         null));
         return true;
     }

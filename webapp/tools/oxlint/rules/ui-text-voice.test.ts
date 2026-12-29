@@ -27,6 +27,8 @@ ruleTester.run("ui-text-voice", uiTextVoice, {
 		{ code: 'toast.success("You’re signed in.");' },
 		{ code: `<p>{\`It’s \${name}\`}</p>` },
 		{ code: "<p>You are not a member. It is not saved.</p>" },
+		{ code: "<p>You can’t undo this. It isn’t saved, and it won’t run.</p>" },
+		{ code: 'toast.error("Couldn’t save the group.");' },
 		{ code: "<p>The workspace’s practices.</p>" },
 		{ code: '<meta name="viewport" content="width=device-width; initial-scale=1" />' },
 		{ code: "<code>const a = 1;</code>" },
@@ -58,11 +60,11 @@ ruleTester.run("ui-text-voice", uiTextVoice, {
 		},
 		{
 			code: '<Dialog confirmLabel="Don’t utilize it" />',
-			errors: [{ messageId: "word" }, { messageId: "word" }],
+			errors: [{ messageId: "word" }],
 		},
 		{
 			code: '<Empty emptyTitle="Can’t load; retry" />',
-			errors: [{ messageId: "word" }, { messageId: "semicolon" }],
+			errors: [{ messageId: "semicolon" }],
 		},
 		{ code: "<p>{name}'s plan</p>", errors: [{ messageId: "apostrophe", data: { found: "'s" } }] },
 		{
@@ -75,23 +77,11 @@ ruleTester.run("ui-text-voice", uiTextVoice, {
 		{ code: 'toast.success("You\'re signed in.");', errors: [{ messageId: "apostrophe" }] },
 		{
 			code: "<p>Don&#39;t stop it.</p>",
-			errors: [{ messageId: "word" }, { messageId: "apostrophe" }],
+			errors: [{ messageId: "apostrophe" }],
 		},
 		{ code: "<p>Utili&#122;e it.</p>", errors: [{ messageId: "word" }] },
 		{ code: '<Input title="Utili&#122;e it" />', errors: [{ messageId: "word" }] },
 		{ code: '<p>{"Fish &amp; chips"}</p>', errors: [{ messageId: "semicolon" }] },
-		{
-			code: "<p>You can’t undo this.</p>",
-			errors: [{ messageId: "word", data: { from: "can’t", to: "cannot" } }],
-		},
-		{
-			code: "<p>It won’t run.</p>",
-			errors: [{ messageId: "word", data: { from: "won’t", to: "will not" } }],
-		},
-		{
-			code: "<p>You’re set, but it isn’t saved.</p>",
-			errors: [{ messageId: "word", data: { from: "isn’t", to: "is not" } }],
-		},
 		{
 			code: "<p>Utilize the workspace.</p>",
 			errors: [{ messageId: "word", data: { from: "utilize", to: "use" } }],
@@ -111,7 +101,6 @@ ruleTester.run("ui-text-voice", uiTextVoice, {
 		{ code: `<p>{\`Utilize \${name} now\`}</p>`, errors: [{ messageId: "word" }] },
 		{ code: '<p>{"uti" + "lize it"}</p>', errors: [{ messageId: "word" }] },
 		{ code: "<p>Do not start it; stop it.</p>", errors: [{ messageId: "semicolon" }] },
-		{ code: "<p>Don’t stop it.</p>", errors: [{ messageId: "word" }] },
 		{
 			code: "<p>Use the server to check the workspace and then use the server to check the workspace and then use the server to check the workspace again.</p>",
 			errors: [{ messageId: "sentence" }],
@@ -120,12 +109,11 @@ ruleTester.run("ui-text-voice", uiTextVoice, {
 			code: "<p>Use the server to check the workspace and then use the server\n to check the workspace and then use the server to check the workspace again.</p>",
 			errors: [{ messageId: "sentence" }],
 		},
-		{ code: 'toast.error("Couldn’t save the group.");', errors: [{ messageId: "word" }] },
 		{ code: 'toast("Utilize it");', errors: [{ messageId: "word" }] },
 		{ code: `toast.warning(\`Utilize \${name}\`);`, errors: [{ messageId: "word" }] },
 		{
 			code: 'toast.success("Saved", { description: "Don’t stop; go." });',
-			errors: [{ messageId: "word" }, { messageId: "semicolon" }],
+			errors: [{ messageId: "semicolon" }],
 		},
 		{
 			code: 'toast.promise(save, { loading: "Utilize it", success: "Utilize it", error: "Utilize it" });',
