@@ -76,7 +76,7 @@ public class ReviewTermination {
                 && memberships.existsByWorkspaceIdAndReviewIdAndStateIn(
                         workspaceId, reviewId, List.of(ReviewItemState.JUDGED)))
             reason = ReviewStopReason.EXECUTION_INCOMPLETE;
-        if (status == ReviewStatus.COMPLETE
+        if ((status == ReviewStatus.COMPLETE || status == ReviewStatus.PARTIAL)
                 && completion.completedAndSealed()
                 && review.getFeedbackWriting() == null
                 && review.getKind() == ReviewKind.ITEM
@@ -98,7 +98,7 @@ public class ReviewTermination {
         return true;
     }
 
-    /** Stops the resumed composition of an ended review whose work is erased or whose connection ended. */
+    /** Stops a resumed review whose work is erased or whose connection ended. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void stopResumed(long workspaceId, UUID reviewId) {
         var review = reviews.lockByIdAndWorkspaceId(reviewId, workspaceId).orElseThrow();

@@ -232,6 +232,28 @@ export const FeedbackWritingFailed = meta.story({
 	},
 });
 
+export const PersonalFeedbackFailed = meta.story({
+	args: {
+		detail: {
+			status: "ready",
+			data: {
+				...trace,
+				review: {
+					...trace.review,
+					feedbackAfterReview: { work: "FEEDBACK", personal: "NOT_WRITTEN" },
+				},
+				live: { ...trace.live, feedbackWriting: "FAILED" },
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Hephaestus posted feedback on the work.")).toBeVisible();
+		await expect(
+			canvas.getByText("Hephaestus could not write your personal feedback."),
+		).toBeVisible();
+	},
+});
+
 const privateCall = reviewCall("Write practice-page feedback");
 export const OwnFeedbackCall = meta.story({
 	args: {

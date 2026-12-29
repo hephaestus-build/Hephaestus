@@ -37,6 +37,6 @@ public record ReviewLiveDTO(
 
     /** The same state without its content, for a review whose content became unavailable after this was read. */
     public ReviewLiveDTO statusOnly() {
-        return new ReviewLiveDTO(status, stopping, null, List.of(), feedbackWriting);
+        return new ReviewLiveDTO(status, stopping, null, List.of(), null);
     }
 }

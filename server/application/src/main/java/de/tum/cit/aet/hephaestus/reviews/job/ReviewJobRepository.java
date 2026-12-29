@@ -47,6 +47,25 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
     Optional<ReviewJob> findByReviewIdAndWorkspaceIdAndStatusIn(
             UUID reviewId, long workspaceId, Collection<ReviewJobStatus> statuses);
 
+    interface FeedbackReaderOutcome {
+        long getAccountId();
+
+        String getOutcome();
+    }
+
+    @NativeQuery("""
+        SELECT DISTINCT CAST(o.value->>'person' AS bigint) AS "accountId", o.value->>'outcome' AS outcome
+        FROM review_job j CROSS JOIN LATERAL jsonb_each(
+            CASE WHEN jsonb_typeof(j.capture->'feedbackOutcomes')='object' THEN j.capture->'feedbackOutcomes' END) o
+        WHERE j.workspace_id=:workspaceId AND j.review_id=:reviewId
+          AND (CAST(:accountId AS bigint) IS NULL OR CAST(o.value->>'person' AS bigint)=:accountId)
+          AND o.value->>'outcome' IN ('WRITTEN','NOTHING_TO_SAY','FAILED')
+        """)
+    List<FeedbackReaderOutcome> feedbackReaderOutcomes(
+            @Param("workspaceId") long workspaceId,
+            @Param("reviewId") UUID reviewId,
+            @Param("accountId") @Nullable Long accountId);
+
     boolean existsByReviewIdAndWorkspaceIdAndCancellationReason(
             UUID reviewId, long workspaceId, ReviewJobCancellationReason cancellationReason);
 

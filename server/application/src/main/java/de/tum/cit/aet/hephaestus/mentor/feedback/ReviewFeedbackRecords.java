@@ -90,9 +90,16 @@ public class ReviewFeedbackRecords implements ReviewEnded, ReviewSilences, Board
                     review,
                     ReviewFeedbackAudience.PERSON,
                     person,
-                    end.notMet().contains(person) ? unwritten(end) : silence(end));
+                    end.notWritten().contains(person)
+                            ? SilenceReason.NOT_WRITTEN
+                            : end.notMet().contains(person) ? unwritten(end) : silence(end));
         }
-        silent(workspace, review, ReviewFeedbackAudience.WORK, null, silence(end));
+        silent(
+                workspace,
+                review,
+                ReviewFeedbackAudience.WORK,
+                null,
+                end.workNotWritten() ? SilenceReason.NOT_WRITTEN : silence(end));
     }
 
     /** Why a person with a practice that was not met has no text from a producer that writes while the review runs. */
