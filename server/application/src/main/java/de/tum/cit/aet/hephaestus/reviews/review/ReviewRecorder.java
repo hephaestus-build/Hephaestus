@@ -13,9 +13,11 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
+import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries.ReviewWorkspace;
 import java.time.Clock;
+import java.util.LinkedHashSet;
 import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -23,7 +25,6 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Records a planned review in the locked step of its request: the review, its practice assignments with the source
@@ -37,7 +38,6 @@ class ReviewRecorder {
     private final ReviewRepository reviews;
     private final ReviewPracticeRepository assignments;
     private final ReviewItemRepository memberships;
-    private final JsonMapper json;
     private final Clock clock;
     private final ReviewClosure closure;
     private final ApplicationEventPublisher events;
@@ -99,24 +99,25 @@ class ReviewRecorder {
                 .createdAt(now)
                 .checks(plan.checks())
                 .build());
+        var people = new LinkedHashSet<Holder>();
         for (var selected : planned) {
             var practice = selected.practice();
             var version = selected.version();
+            var definedAbout = version.definition().path("about");
+            var about = definedAbout.isString() ? AboutRole.valueOf(definedAbout.stringValue()) : null;
             var assignment = assignments.save(ReviewPractice.builder()
                     .reviewId(review.getId())
                     .workspaceId(request.workspaceId())
                     .practiceId(practice.id())
                     .practiceVersionId(version.id())
                     .level(selected.level())
+                    .about(about)
                     .captureDecision(selected.reason() == null ? queuedSources : null)
                     .method(Objects.requireNonNull(plan.methods().get(practice.id())))
                     .build());
             // A practice of the item itself has its one pair from the start; a scan lists its file pairs later.
             if (selected.level() == PracticeLevel.ITEM) {
-                var roles = selected.roles();
-                var detail = json.createObjectNode();
-                if (roles.size() == 1) detail.put("developerId", roles.getFirst());
-                else detail.putNull("developerId");
+                if (about != null) for (long account : selected.roles()) people.add(new Holder(about, account));
                 var reason = selected.reason();
                 memberships.save(ReviewItem.builder()
                         .workspaceId(request.workspaceId())
@@ -128,13 +129,18 @@ class ReviewRecorder {
                         .itemVersion(pinned.version().value())
                         .state(reason == null ? ReviewItemState.LISTED : ReviewItemState.WITHHELD)
                         .reason(reason)
-                        .detail(detail)
                         .build());
                 assignment.setItemsListed(1);
                 assignment.setListingComplete(true);
             }
             if (selected.reason() != null) assignment.withhold(selected.reason());
         }
+        if (!people.isEmpty())
+            memberships.freezePeople(
+                    request.workspaceId(),
+                    review.getId(),
+                    people.stream().map(holder -> holder.role().name()).toArray(String[]::new),
+                    people.stream().map(Holder::account).toArray(Long[]::new));
         if (request.kind().checksOneItem()
                 && memberships
                         .findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(
@@ -145,4 +151,6 @@ class ReviewRecorder {
         } else events.publishEvent(new ReviewRequested(review.getId(), request.workspaceId()));
         return review.getId();
     }
+
+    private record Holder(AboutRole role, long account) {}
 }

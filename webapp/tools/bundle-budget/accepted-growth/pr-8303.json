@@ -1,0 +1,22 @@
+{
+	"accepted": [
+		{
+			"load": "src/areas/reviews/admin/practice-reviews/ReviewCallList.tsx",
+			"growthBytes": 14202,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8303",
+			"reason": "The review loads the call list and its details only when it has calls to show. The pages that list reviews can open without that code."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews.tsx?tsr-split=component",
+			"growthBytes": 3371,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8303",
+			"reason": "The review drawer reads the calls with the review and shows what the workflow read with each observation. The list of calls loads separately."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/index.tsx?tsr-split=component",
+			"growthBytes": 3360,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8303",
+			"reason": "The All reviews page shares the drawer that reads the calls and shows what the workflow read with each observation. The list of calls loads separately."
+		}
+	]
+}

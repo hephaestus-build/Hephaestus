@@ -17,21 +17,19 @@ import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 
-/**
- * One place of a review program. An attempt that comes to the place again starts the row again, unless it holds the output
- * of a model step that can count. Its coordinates are values: only the job owns the row and takes it away.
- *
- * <p>The contents can quote the work, so they go earlier than the row. {@code content} is null once they are gone, and
- * {@code content_bytes} then still tells that there were some. Written and read with SQL only.
- */
+/** A journal call. The job owns the row, and its contents can expire before it. */
 @Entity
 @RawObservationAccess
 @Table(
         name = "review_step",
-        uniqueConstraints =
-                @UniqueConstraint(
-                        name = "uk_review_step_path",
-                        columnNames = {"job_id", "workspace_id", "path"}))
+        uniqueConstraints = {
+            @UniqueConstraint(
+                    name = "uk_review_step_key",
+                    columnNames = {"job_id", "workspace_id", "evidence_copy_id", "call_key"}),
+            @UniqueConstraint(
+                    name = "uk_review_step_parent",
+                    columnNames = {"job_id", "workspace_id", "evidence_copy_id", "id"})
+        })
 @Getter
 @NoArgsConstructor
 public class ReviewStep {
@@ -44,13 +42,26 @@ public class ReviewStep {
     @Column(name = "job_id", nullable = false)
     private UUID jobId;
 
-    /** {@link ReviewStepPath}. Its words come from the package, never from the work: it stays as long as the row. */
-    @Column(nullable = false, length = ReviewStepLimits.PATH)
-    private String path;
+    @Column(name = "call_key", nullable = false, length = 64)
+    private String callKey;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16)
     private ReviewStepKind kind;
+
+    @Column(name = "parent_id")
+    private @Nullable UUID parentId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(length = 6)
+    private ReviewStepView.@Nullable Model model;
+
+    @Column(length = 128)
+    private @Nullable String phase;
+
+    @Enumerated(EnumType.STRING)
+    @Column(length = 6)
+    private ReviewStepView.@Nullable Effort effort;
 
     /** The {@code person_evidence_copy} that the job read by then: an output counts only for the same copy. */
     @Column(name = "evidence_copy_id", nullable = false)
@@ -65,32 +76,24 @@ public class ReviewStep {
     @Column(name = "lease_epoch", nullable = false)
     private int leaseEpoch;
 
-    @Column(name = "workflow_digest", nullable = false, length = 64)
-    private String workflowDigest;
-
-    /** Over all that the program gives to a model step: an output counts only for the same input. */
-    @Column(name = "input_digest", nullable = false, length = 64)
-    private String inputDigest;
-
-    /** How many claims lost this step with a model call that has no measurement, in this copy of the work. */
-    @Column(name = "lost_calls", nullable = false)
-    private int lostCalls;
-
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16)
-    private ReviewStepStatus status;
+    private ReviewStepView.State status;
 
     @Enumerated(EnumType.STRING)
     @Column(length = 32)
-    private @Nullable ReviewStepReason reason;
+    private ReviewStepView.@Nullable FailureReason reason;
 
-    @Column(name = "started_at", nullable = false)
-    private Instant startedAt;
+    @Column(name = "asked_at", nullable = false)
+    private Instant askedAt;
+
+    @Column(name = "started_at")
+    private @Nullable Instant startedAt;
 
     @Column(name = "ended_at")
     private @Nullable Instant endedAt;
 
-    /** The readable loop key as {@code key}, the {@code output} and the masked {@code error}. */
+    /** All the words of a call. */
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(columnDefinition = "jsonb")
     private @Nullable JsonNode content;

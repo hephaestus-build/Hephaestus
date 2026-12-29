@@ -9,9 +9,7 @@ import de.tum.cit.aet.hephaestus.agentruns.runtime.PiRuntimeFactory;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.ReviewSandboxDefaults;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewProperties;
-import de.tum.cit.aet.hephaestus.reviews.runtime.PiResultParser;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -34,9 +32,8 @@ class PracticePiAdapterTest extends BaseUnitTest {
         ObjectMapper mapper = new ObjectMapper();
         return new PracticePiAdapter(
                 new PiRuntimeFactory(mapper),
-                new PiResultParser(mapper, new SimpleMeterRegistry()),
                 new ReviewSandboxDefaults(IMAGE, 1),
-                new PracticeReviewProperties(5, samplingTemperature, 12, 16000, 342_000, Duration.ofMinutes(10)));
+                new PracticeReviewProperties(5, samplingTemperature, 12, 16000, Duration.ofMinutes(10)));
     }
 
     @Test
@@ -53,10 +50,9 @@ class PracticePiAdapterTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldSendNoProviderAndZeroSessionsForPrograms() {
+    void shouldSendNoProviderForPrograms() {
         var spec = adapter.buildSandboxSpec(
                 new PracticeAgentRequest(null, null, null, null, null, "token", 600, false, 0));
-        assertThat(spec.environment()).containsEntry(PracticePiAdapter.SESSION_LIMIT_ENV, "0");
         assertThat(spec.inputFiles())
                 .doesNotContainKeys(
                         SandboxLayout.PROVIDER_CONFIG_FILENAME, SandboxLayout.PI_AGENT_PREFIX + "settings.json");
@@ -72,39 +68,17 @@ class PracticePiAdapterTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldHandTheRunnerTheWorkEachPracticeIsOwed() {
-        assertThat(adapter.buildSandboxSpec(proxyRequest()).environment())
-                .containsEntry(PracticePiAdapter.PRACTICE_MODEL_CALLS_ENV, "12")
-                .containsEntry(PracticePiAdapter.PRACTICE_OUTPUT_TOKENS_ENV, "16000")
-                .containsEntry(PracticePiAdapter.PRACTICE_INPUT_TOKENS_ENV, "342000")
-                .containsEntry(PracticePiAdapter.SESSION_LIMIT_ENV, "3");
-    }
-
-    @Test
     void buildsSpecWithImage() {
         var spec = adapter.buildSandboxSpec(proxyRequest());
         assertThat(spec.image()).isEqualTo(IMAGE);
     }
 
     @Test
-    void shouldStageTheResultNormalizerAndNoPracticeScriptStageWhenBuildingTheSpec() {
+    void shouldStageTheReviewKindWithoutToolkitLinks() {
         var spec = adapter.buildSandboxSpec(proxyRequest());
 
-        assertThat(spec.inputFiles().keySet())
-                .contains("pi-change.js", "pi-result-normalize.js", "pi-task-paths.js")
-                .doesNotContain("pi-practice-scripts.sh", "pi-practice-scripts.ts", "pi-observation-normalize.ts");
-        assertThat(spec.command().getLast()).doesNotContain("pi-practice-scripts");
-    }
-
-    @Test
-    void shouldLinkTheToolkitAfterTheWritableDirectoriesAndBeforeNodeWhenBuildingTheCommand() {
-        String command = adapter.buildSandboxSpec(proxyRequest()).command().getLast();
-        String link = "ln -sfn /opt/practice-scripts/lib /workspace/work/practice-scripts/lib";
-
-        assertThat(command).contains("mkdir -p /workspace/work/practice-scripts/ && " + link + " && ");
-        assertThat(command.indexOf(link)).isGreaterThan(command.indexOf("mkdir -p " + SandboxLayout.PI_AGENT_DIR));
-        assertThat(command.indexOf(link)).isLessThan(command.indexOf("node "));
-        assertThat(command.indexOf("node ")).isLessThan(command.indexOf(SandboxLayout.RUNNER_SCRIPT_FILENAME));
+        assertThat(spec.inputFiles()).containsKey(SandboxLayout.RUNNER_SCRIPT_FILENAME);
+        assertThat(spec.command().getLast()).doesNotContain("ln -sfn");
     }
 
     @Test

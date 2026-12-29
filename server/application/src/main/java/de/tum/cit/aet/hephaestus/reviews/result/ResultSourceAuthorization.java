@@ -94,7 +94,11 @@ public class ResultSourceAuthorization implements ResultProofAccess {
     }
 
     static boolean produced(ResultFacts result, ReviewItem assignment) {
-        return result.id().equals(assignment.getResultId());
+        return assignment.getState() == ReviewItemState.JUDGED
+                && assignment.getWorkspaceId() == result.workspaceId()
+                && assignment.getReviewId().equals(result.reviewId())
+                && assignment.getItemId() == result.itemId()
+                && assignment.getPracticeId() == result.practiceId();
     }
 
     @Transactional(readOnly = true)
@@ -294,7 +298,6 @@ public class ResultSourceAuthorization implements ResultProofAccess {
         private final Set<UUID> prefetchedReviews = new HashSet<>();
         private final Map<ReviewItem.Id, ReviewItem> producers = new HashMap<>();
         private final Set<UUID> prefetchedResults = new HashSet<>();
-        private final Map<UUID, List<ReviewItem>> retained = new HashMap<>();
         private final Map<ReviewItem.Id, Optional<HistoryCustody>> storedCustody = new HashMap<>();
         private final Map<UUID, List<Problem>> children = new HashMap<>();
         // Registered by prefetchChecks and read in one batch at the first check that asks for one of them, so a read
@@ -305,8 +308,7 @@ public class ResultSourceAuthorization implements ResultProofAccess {
 
         /**
          * Loads the assignments and problems of the rows in {@code owned} this read has not seen, in chunked collection
-         * queries, so the checks below read them from memory. The rows' producers are among their reviews'
-         * assignments; retained custody includes assignments of other reviews that reused a row.
+         * queries, so the checks below read them from memory.
          */
         void prefetch(long workspaceId, List<ResultFacts> owned) {
             var reviews = owned.stream()
@@ -324,16 +326,12 @@ public class ResultSourceAuthorization implements ResultProofAccess {
                     .distinct()
                     .filter(prefetchedResults::add)
                     .toList();
+            for (var chunk : chunks(owned.stream()
+                    .flatMap(result -> retained(result).stream())
+                    .filter(m -> !storedCustody.containsKey(ReviewItemCustody.id(m)))
+                    .distinct()
+                    .toList())) readCustody(workspaceId, chunk);
             for (var chunk : chunks(ids)) {
-                var members = assignments.findByWorkspaceIdAndResultIdInOrderByReviewIdAscPracticeIdAscItemIdAsc(
-                        workspaceId, chunk);
-                for (var m : members) {
-                    var resultId = m.getResultId();
-                    if (resultId != null)
-                        retained.computeIfAbsent(resultId, ignored -> new ArrayList<>())
-                                .add(m);
-                }
-                readCustody(workspaceId, members);
                 // Every row may reach its problems: a processing read checks the source kinds they cite at any
                 // evidence version.
                 problems.findByWorkspaceIdAndResultIdInOrderByResultIdAscPositionAsc(workspaceId, chunk)
@@ -461,10 +459,7 @@ public class ResultSourceAuthorization implements ResultProofAccess {
         }
 
         List<ReviewItem> retained(ResultFacts result) {
-            if (!prefetchedResults.contains(result.id()))
-                return assignments.findByWorkspaceIdAndResultIdOrderByReviewIdAscPracticeIdAscItemIdAsc(
-                        result.workspaceId(), result.id());
-            return retained.getOrDefault(result.id(), List.of());
+            return producer(result).filter(m -> produced(result, m)).stream().toList();
         }
 
         @Override

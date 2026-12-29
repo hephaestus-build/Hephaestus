@@ -134,15 +134,6 @@ class CommandAnswersTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldSayThatTheObservationsStandWhenNothingHadChanged() {
-        ended(Did.KEPT_EVERY_RESULT);
-
-        assertThat(answer())
-                .isEqualTo("Nothing that the practices read has changed since the last review, so Hephaestus did not"
-                        + " review this merge request again. Its observations still stand.");
-    }
-
-    @Test
     void shouldSayThatTheWorkCouldNotBeReviewedAndNothingOfItsText() {
         ended(Did.NOT_REVIEWED);
         record(ReviewFeedbackState.SILENT, SilenceReason.NOT_WRITTEN);

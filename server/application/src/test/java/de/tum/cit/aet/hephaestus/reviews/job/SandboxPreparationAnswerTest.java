@@ -59,7 +59,7 @@ class SandboxPreparationAnswerTest extends BaseUnitTest {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
-    private static final List<String> PATHS = List.of("/context", "/runtime", "/runtime/workspace");
+    private static final List<String> PATHS = List.of("/runtime", "/runtime/workspace");
 
     private final ReviewSandboxRuns reviews = mock(ReviewSandboxRuns.class);
     private final AgentRuns runs = mock(AgentRuns.class);
@@ -98,7 +98,6 @@ class SandboxPreparationAnswerTest extends BaseUnitTest {
     }
 
     private ResultActions answerTo(String path, RuntimeException failure) throws Exception {
-        lenient().doThrow(failure).when(reviews).context(any());
         lenient().doThrow(failure).when(reviews).session(any());
         return mvc.perform(
                 get("/internal/agent/runs/{runId}" + path, RUN.fence().runId()));

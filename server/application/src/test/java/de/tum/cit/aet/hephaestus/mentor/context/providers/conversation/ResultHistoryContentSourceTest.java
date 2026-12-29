@@ -32,7 +32,6 @@ import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import java.io.IOException;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
@@ -40,7 +39,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import org.springframework.core.io.ClassPathResource;
 import tools.jackson.databind.json.JsonMapper;
 
 class ResultHistoryContentSourceTest extends BaseUnitTest {
@@ -141,27 +139,6 @@ class ResultHistoryContentSourceTest extends BaseUnitTest {
         verify(read).result(shownId, path);
     }
 
-    @Test
-    void detailLeavesTheReviewScopeOutOfConversation() throws IOException {
-        var results = mock(ResultHistoryQuery.class);
-        UUID id = UUID.randomUUID();
-        var shown = entry(id, new ItemRef(1, 41, new ItemKind("scm.pull_request"), 421L, null, null));
-        var stored = new JsonMapper()
-                .readTree(new ClassPathResource("practice-results/scoped-met.json").getContentAsByteArray())
-                .path("coverage");
-        when(shown.coverage()).thenReturn(stored);
-        when(results.find(1, id, 2, SourceUsePurpose.CONVERSATIONAL_MENTORING)).thenReturn(Optional.of(shown));
-
-        var detail = source(results, mock(RegisteredItemLabels.class))
-                .inspect(1, 2, id)
-                .path("result")
-                .path("coverage");
-
-        assertThat(detail.has("scope")).isFalse();
-        assertThat(detail.has("scopeRequired")).isFalse();
-        assertThat(detail.path("receipts")).isEqualTo(stored.path("receipts"));
-    }
-
     /** The history that the composer reads keeps the exact quotes. A conversation gets them without a key. */
     @Test
     void shouldShowNoKeyOfAQuoteAnExampleOrASearchInAConversation() {
@@ -173,10 +150,9 @@ class ResultHistoryContentSourceTest extends BaseUnitTest {
         when(stored.evidence())
                 .thenReturn(json.readTree("{\"citations\":[{\"quote\":\"TOKEN=@\"}]}".replace("@", key)));
         when(stored.example()).thenReturn(json.readTree("{\"citation\":{\"quote\":\"TOKEN=@\"}}".replace("@", key)));
-        when(stored.coverage()).thenReturn(json.readTree("""
-            {"source":"host","complete":true,"reads":1,"truncatedReads":0,"failedReads":0,
-             "receipts":[{"sourceKind":"scm.repository.tree","sourcePath":"repos/HEAD","path":".","version":"v1",
-                          "status":"SEARCHED","pattern":"\\\\b@","matches":0}]}
+        when(stored.facts()).thenReturn(json.readTree("""
+            {"read":[{"source":"scm.repository.tree","read":0,"of":1,"missed":["@"]}],
+             "agents":{"asked":1,"failed":0},"notCaptured":[]}
             """.replace("@", key)));
         when(results.find(1, id, 2, SourceUsePurpose.CONVERSATIONAL_MENTORING)).thenReturn(Optional.of(stored));
 
@@ -186,7 +162,7 @@ class ResultHistoryContentSourceTest extends BaseUnitTest {
 
         assertThat(detail.at("/evidence/citations/0/quote").asString()).isEqualTo("TOKEN=glpat-***");
         assertThat(detail.at("/example/citation/quote").asString()).isEqualTo("TOKEN=glpat-***");
-        assertThat(detail.at("/coverage/receipts/0/pattern").asString()).isEqualTo("\\bglpat-***");
+        assertThat(detail.at("/facts/read/0/missed/0").asString()).isEqualTo("glpat-***");
     }
 
     @Test
