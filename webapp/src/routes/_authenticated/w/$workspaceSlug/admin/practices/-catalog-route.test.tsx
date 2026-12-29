@@ -111,7 +111,11 @@ describe("deleting from the practice catalog", () => {
 
 	it("requires a fresh confirmation with the new tag after a group changes", async () => {
 		const group = wireGroup("delivery", "Delivery", { etag: '"first"' });
-		const replies = [412, 204];
+
+		const replies = [
+			HttpResponse.json({ status: 412, title: "Group changed" }, { status: 412 }),
+			new HttpResponse(null, { status: 204 }),
+		];
 		const stale = vi.spyOn(toast, "error");
 		const tags: (string | null)[] = [];
 		server.use(
@@ -119,7 +123,7 @@ describe("deleting from the practice catalog", () => {
 			http.delete("*/workspaces/acme/practice-groups/delivery", ({ request }) => {
 				tags.push(request.headers.get("If-Match"));
 				group.etag = '"second"';
-				return new HttpResponse(null, { status: replies.shift() });
+				return replies.shift();
 			}),
 		);
 		const client = renderRouteAt(manage);

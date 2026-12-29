@@ -27,6 +27,7 @@ class TrialReviewsService implements TrialReviews {
     private final ReviewPracticeRepository practices;
     private final ReviewItemRepository items;
     private final SavedTrialInputs saved;
+    private final WorkReadAccess access;
 
     @Override
     public Optional<UUID> replay(long workspaceId, UUID key, String digest) {
@@ -55,6 +56,12 @@ class TrialReviewsService implements TrialReviews {
     }
 
     @Override
+    public boolean mayRead(long workspaceId, Trial trial, long accountId) {
+        return Objects.equals(trial.requestedById(), accountId)
+                || access.permits(workspaceId, trial.itemId(), accountId);
+    }
+
+    @Override
     public List<TrialPractice> practices(long workspaceId, UUID reviewId) {
         return practices.findByWorkspaceIdAndReviewIdOrderByPracticeIdAsc(workspaceId, reviewId).stream()
                 .map(practice -> new TrialPractice(
@@ -75,18 +82,15 @@ class TrialReviewsService implements TrialReviews {
     }
 
     @Override
-    public Page<TrialRun> history(long workspaceId, long practiceId, Pageable page) {
+    public Page<HistoryEntry> history(long workspaceId, long practiceId, Pageable page) {
         long reader = PersonAct.fromPrincipal().requireSelf();
         var rows = reviews.findTrialHistory(workspaceId, practiceId, page);
         var available = saved.availableTrials(workspaceId, reader, rows.getContent());
-        return rows.map(row -> new TrialRun(
+        return rows.map(row -> new HistoryEntry(
                 row.versionId(),
                 row.reviewId(),
-                Objects.equals(row.requestedById(), reader) && (!row.saved() || available.contains(row.reviewId()))
-                        ? reader
-                        : null,
+                Objects.equals(row.requestedById(), reader) && (!row.saved() || available.contains(row.reviewId())),
                 row.status(),
-                row.practiceStatus(),
                 row.createdAt()));
     }
 

@@ -313,37 +313,37 @@ const testsSplit = {
 		{ standing: "STRENGTH", people: 6 },
 	],
 } satisfies WorkspaceSplit;
-const withheld = { people: null, noneYet: null, parts: [] } satisfies WorkspaceSplit;
+const emptySplit = { people: 0, noneYet: 0, parts: [] } satisfies WorkspaceSplit;
 const groupSplits = new Map<string, WorkspaceSplit>([
 	[group.slug, fullSplit],
 	[orbitCourse.groups.testing.slug, testsSplit],
 ]);
 const overview = {
 	groups: groups.map((row) => {
-		const split = groupSplits.get(row.slug) ?? withheld;
+		const split = groupSplits.get(row.slug) ?? emptySplit;
 		return {
 			groupSlug: row.slug,
 			groupName: row.name,
 			groupIcon: row.icon,
 			groupColor: row.color,
 			split,
-			yourBasis: split.people === null ? null : "CURRENT_REVIEWS",
-			yourStanding: split.people === null ? null : "DEVELOPING",
+			yourBasis: split.people === 0 ? null : "CURRENT_REVIEWS",
+			yourStanding: split.people === 0 ? null : "DEVELOPING",
 			practices: practices
 				.filter(({ groupSlug, state }) => groupSlug === row.slug && state !== "STOPPED")
 				.map((practice) => ({
 					practiceSlug: practice.slug,
 					practiceName: practice.currentVersion.name ?? practice.slug,
-					split: practice.slug === newPractice.slug ? withheld : split,
+					split: practice.slug === newPractice.slug ? emptySplit : split,
 					yourBasis:
-						practice.slug === newPractice.slug || split.people === null ? null : "CURRENT_REVIEWS",
+						practice.slug === newPractice.slug || split.people === 0 ? null : "CURRENT_REVIEWS",
 					yourStanding:
-						practice.slug === newPractice.slug || split.people === null ? null : "DEVELOPING",
+						practice.slug === newPractice.slug || split.people === 0 ? null : "DEVELOPING",
 				})),
 		};
 	}),
 	includesEarlierReviews: false,
-	openFeedback: { yours: 2, middle: { low: 0, high: 3 } },
+	openFeedback: { yours: 2, middle: null },
 } satisfies PracticesAcrossWorkspace;
 const tests = {
 	content: [
@@ -703,7 +703,7 @@ function seminarHandlers(admin: boolean, instanceAdmin: boolean) {
 			groupName: entry.name,
 			groupIcon: entry.icon,
 			groupColor: entry.color,
-			split: withheld,
+			split: emptySplit,
 			yourBasis: null,
 			yourStanding: null,
 			practices: entries
@@ -711,7 +711,7 @@ function seminarHandlers(admin: boolean, instanceAdmin: boolean) {
 				.map((practice) => ({
 					practiceSlug: practice.slug,
 					practiceName: practice.currentVersion.name ?? practice.slug,
-					split: withheld,
+					split: emptySplit,
 					yourBasis: null,
 					yourStanding: null,
 				})),
@@ -773,7 +773,7 @@ function seminarHandlers(admin: boolean, instanceAdmin: boolean) {
 			const window = tileWindow.safeParse(new URL(request.url).searchParams.get("window"));
 			const tiles = {
 				window: window.success ? window.data : "DAYS_30",
-				peopleWithAStandingInWindow: null,
+				peopleWithAStandingInWindow: 0,
 				yourPractices: 0,
 				includesEarlierReviews: false,
 				reviewedWork: { yours: new Set(results.map(({ row }) => row.item.id)).size, middle: null },

@@ -26,7 +26,7 @@ import {
 import type { PanelState } from "@/lib/panel-state";
 import { PracticeResultHead } from "./PracticeResultCells";
 
-import { NOBODY_YET, splitTotalText } from "./across-workspace-copy";
+import { NOBODY_YET } from "./across-workspace-copy";
 import { WorkspacePracticeRow } from "./WorkspacePracticeRow";
 import { SplitLegend, WorkspaceSplitBar } from "./WorkspaceSplitBar";
 
@@ -74,7 +74,7 @@ export function WorkspacePracticeList({
 	const groups = state.status === "ready" ? state.groups : [];
 	const hasBars = groups.some(
 		({ split, rows }) =>
-			(split?.people ?? 0) >= 5 || rows.some(({ split: ownSplit }) => (ownSplit?.people ?? 0) >= 5),
+			(split?.people ?? 0) > 0 || rows.some(({ split: ownSplit }) => (ownSplit?.people ?? 0) > 0),
 	);
 	const managing = backTo !== undefined;
 	const body = (
@@ -217,12 +217,10 @@ function GroupRows({
 				{!managing && (
 					<TableCell>
 						{split &&
-							(split.people === null || split.people === 0 ? (
-								<span className="text-xs text-muted-foreground">
-									{split.people === null ? splitTotalText(split) : NOBODY_YET}
-								</span>
+							(split.people === 0 ? (
+								<span className="text-xs text-muted-foreground">{NOBODY_YET}</span>
 							) : (
-								<WorkspaceSplitBar split={split} yourStanding={yourStanding} quiet />
+								<WorkspaceSplitBar split={split} yourStanding={yourStanding} />
 							))}
 						{hasFilters && split && <p className="text-xs text-muted-foreground">Whole group</p>}
 					</TableCell>
@@ -236,13 +234,7 @@ function GroupRows({
 			</TableRow>
 			{!collapsed &&
 				rows.map(({ id, ...row }) => (
-					<WorkspacePracticeRow
-						key={id}
-						{...row}
-						showResults={results}
-						quietSplit
-						split={split?.people === null && row.split?.people === null ? undefined : row.split}
-					/>
+					<WorkspacePracticeRow key={id} {...row} showResults={results} />
 				))}
 		</TableBody>
 	);

@@ -16,7 +16,7 @@ import org.springframework.stereotype.Component;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
-/** What an administrator sees of a person-data request: states and names, never the stored numbers. */
+/** What an administrator sees of a person-data request: names, states and the number of records, never the records. */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
@@ -32,9 +32,12 @@ class PersonDataAnswers {
         boolean dataFound = counts.entrySet().stream()
                 .anyMatch(
                         store -> store.getValue() > 0 && !store.getKey().equals(CorePrivacyPersonDataCatalog.REQUEST));
-        var stores = counts.keySet().stream()
-                .sorted()
-                .map(store -> new PersonDataStoreDTO(store, done.contains(store) ? PersonDataStoreState.DONE : open))
+        var stores = counts.entrySet().stream()
+                .sorted(Map.Entry.comparingByKey())
+                .map(store -> new PersonDataStoreDTO(
+                        store.getKey(),
+                        store.getValue(),
+                        done.contains(store.getKey()) ? PersonDataStoreState.DONE : open))
                 .toList();
         var locations = snapshot.copies().stream()
                 .map(copy -> new ExternalDeliveryDTO(copy.workspaceId(), copy.locator(), copy.handler()))

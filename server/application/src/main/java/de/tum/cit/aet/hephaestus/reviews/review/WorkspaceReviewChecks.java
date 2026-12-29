@@ -36,8 +36,8 @@ public class WorkspaceReviewChecks {
     private final ReviewHealthService reviewHealth;
     private final ReviewSummaryQueryService reviewSummaries;
 
-    public boolean hasFirst(long workspaceId, long reader) {
-        return reviewSummaries.count(workspaceId, FIRST_WORKSPACE_REVIEW, reader) > 0;
+    public boolean hasFirst(long workspaceId) {
+        return reviewSummaries.count(workspaceId, FIRST_WORKSPACE_REVIEW, true) > 0;
     }
 
     public OverviewReviewState reviews(WorkspaceContext workspace, long reader) {

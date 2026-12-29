@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.decision.dto.FeedbackDecisionDT
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackLocation;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.reviews.feedback.dto.FeedbackResponseDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPersonDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
@@ -25,8 +26,8 @@ public record ReviewFeedbackDetailDTO(
 
         @Schema(
                 requiredMode = Schema.RequiredMode.REQUIRED,
-                description = "The developer of feedback on the work, which names them as the work does. Null for"
-                        + " feedback on a practice page or in a conversation (ADR 0125)")
+                description = "The developer whom the feedback is for. Null for feedback in a conversation, and for a"
+                        + " developer who is no longer a member")
         @Nullable
         ReviewPersonDTO person,
 
@@ -66,6 +67,13 @@ public record ReviewFeedbackDetailDTO(
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
         String body,
+
+        @Schema(
+                requiredMode = Schema.RequiredMode.REQUIRED,
+                description = "The developer's answer, rating and note. Null without one, for feedback in a"
+                        + " conversation, and for a response given before its page said that admins can read it")
+        @Nullable
+        FeedbackResponseDTO response,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<FeedbackBasisDTO> basis,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<FeedbackCopyDTO> copies,

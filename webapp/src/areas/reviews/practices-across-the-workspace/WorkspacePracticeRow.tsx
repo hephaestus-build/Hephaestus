@@ -24,9 +24,9 @@ interface WorkspacePracticeRowProps {
 	description?: string | null;
 	metadata?: ReactNode;
 	yourStanding?: Standing;
-	/** Workspace standing as admitted by the server's small-count policy. */
+	/** Standing across the workspace. */
 	split?: WorkspaceSplit;
-	quietSplit?: boolean;
+
 	state?: ReactNode;
 	actions?: ReactNode;
 	selection?: { checked: boolean; onChange: (checked: boolean) => void };
@@ -45,7 +45,7 @@ export function WorkspacePracticeRow({
 	metadata,
 	yourStanding,
 	split,
-	quietSplit,
+
 	state,
 	actions,
 	selection,
@@ -92,10 +92,10 @@ export function WorkspacePracticeRow({
 				<>
 					<TableCell className="text-xs text-muted-foreground">
 						{split &&
-							(split.people === null || split.people === 0 ? (
+							(split.people === 0 ? (
 								splitTotalText(split)
 							) : (
-								<WorkspaceSplitBar split={split} yourStanding={yourStanding} quiet={quietSplit} />
+								<WorkspaceSplitBar split={split} yourStanding={yourStanding} />
 							))}
 					</TableCell>
 					{showResults &&

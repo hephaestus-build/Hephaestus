@@ -50,7 +50,7 @@ export const FEEDBACK_LOCATION_DEFS: StatusDefs<FeedbackLocation> = {
 
 /**
  * The location in words, where a reader asks where one piece of feedback went: "Comment on GitHub
- * pull request #12", "For their conversation with Hephaestus", "Private card in Hephaestus". The work's
+ * pull request #12", "For their conversation with Hephaestus", "Card in Hephaestus". The work's
  * own noun comes from the provider, so a GitLab one reads "merge request !425".
  */
 export function feedbackLocationSentence(
@@ -73,7 +73,7 @@ export function feedbackLocationSentence(
 			return "For their conversation with Hephaestus";
 		}
 		case "PRACTICE_PAGES": {
-			return "Private card in Hephaestus";
+			return "Card in Hephaestus";
 		}
 	}
 }

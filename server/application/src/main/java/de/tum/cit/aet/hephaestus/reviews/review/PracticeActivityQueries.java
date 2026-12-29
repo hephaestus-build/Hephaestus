@@ -14,7 +14,7 @@ public interface PracticeActivityQueries {
           count(*) FILTER(WHERE r.outcome='DOES_NOT_APPLY') AS doesNotApply,
           count(*) FILTER(WHERE r.outcome='COULD_NOT_DETERMINE') AS couldNotDetermine
         FROM result r
-        WHERE r.workspace_id=:ws AND r.recorded_at>=:from AND r.recorded_at<:to AND\s""" + ReviewOverviewRepository.LIVE_RESULT + """
+        WHERE r.workspace_id=:ws AND r.recorded_at>=:from AND r.recorded_at<:to AND\s""" + BoardAudience.STAFF_RESULT + """
         GROUP BY r.practice_id,weekStart ORDER BY r.practice_id,weekStart
         """, nativeQuery = true)
     List<Week> weeklyResults(long ws, Instant from, Instant to);
@@ -86,7 +86,7 @@ public interface PracticeActivityQueries {
           SELECT DISTINCT f.id,r.practice_id FROM feedback f
           JOIN text_source b ON b.workspace_id=f.workspace_id AND b.feedback_id=f.id
           JOIN result r ON r.workspace_id=b.workspace_id AND r.id=b.result_id
-          WHERE f.workspace_id=:ws AND f.created_at>=:from AND f.created_at<:to AND\s""" + BoardAudience.FEEDBACK_READABLE + " AND " + ReviewOverviewRepository.LIVE_RESULT + """
+          WHERE f.workspace_id=:ws AND f.created_at>=:from AND f.created_at<:to AND\s""" + BoardAudience.FEEDBACK_READABLE + " AND " + BoardAudience.STAFF_RESULT + """
         )
         SELECT practice_id AS practiceId,count(a.resolution) AS answered,
           count(*) FILTER(WHERE a.resolution='DISAGREE') AS disagree,

@@ -140,7 +140,7 @@ export function usePracticePageReads(
 		}),
 		enabled: practiceSlug !== undefined && tab === "tests",
 	});
-	const trial = useOwnPracticeTest(
+	const trial = usePracticeTest(
 		workspaceSlug,
 		tab === "tests" && practiceSlug !== undefined ? trialId : undefined,
 	);
@@ -174,7 +174,7 @@ export function useMemberPracticeList(workspaceSlug: string) {
 	return useQuery(listMemberPracticesOptions({ path: { workspaceSlug } }));
 }
 
-export function useOwnPracticeTest(workspaceSlug: string, trialId: string | undefined) {
+export function usePracticeTest(workspaceSlug: string, trialId: string | undefined) {
 	return useQuery({
 		...getPracticeTrialOptions({
 			path: { workspaceSlug, trialId: trialId ?? "" },

@@ -25,14 +25,10 @@ import {
 	NONE_YET_SEGMENT,
 	splitDescription,
 	splitTotalText,
-	TOO_FEW_TO_SPLIT,
-	SPREAD_HIDDEN,
-	spreadHidden,
 } from "./across-workspace-copy";
 
 export interface WorkspaceSplitBarProps {
 	split: WorkspaceSplit;
-	quiet?: boolean;
 	/**
 	 * The part the You bracket spans. The server sends it only on a split that counts the reader, so
 	 * its absence is the unmarked bar.
@@ -59,12 +55,6 @@ function standingPart(standing: PracticeGroupStandingValue): PartDef {
 }
 
 const NONE_YET_PART: PartDef = { key: "none", ...NONE_YET_SEGMENT };
-
-/**
- * Dotted, so a split shown as its total only reads neither as a part of none yet (filled) nor as an
- * empty track (dashed); its line says it too.
- */
-const HIDDEN_SPREAD = cn("h-2 rounded-sm border-2 border-dotted border-current", NEUTRAL_GREY);
 
 /** In the server's order: the verdicts in registry order, then none yet. */
 const SPLIT_PARTS: readonly PartDef[] = [
@@ -96,44 +86,25 @@ function YouBracket() {
  * icon under it, so no part rests on colour alone (WCAG 2.2 SC 1.4.1). A split that counts nobody
  * is a dashed track that says so, at the same width, so the rows line up.
  */
-export function WorkspaceSplitBar({ split, yourStanding, quiet = false }: WorkspaceSplitBarProps) {
-	if (split.people === 0 || split.people === null) {
+export function WorkspaceSplitBar({ split, yourStanding }: WorkspaceSplitBarProps) {
+	if (split.people === 0) {
 		return (
 			<div className="flex w-full min-w-0 flex-col gap-1">
 				<EmptyTrack />
-				<p className={quiet ? "sr-only" : "text-xs text-muted-foreground"}>
-					{split.people === 0 ? `${NOBODY_YET}.` : TOO_FEW_TO_SPLIT}
-				</p>
+				<p className="text-xs text-muted-foreground">{NOBODY_YET}.</p>
 			</div>
 		);
 	}
 	const description = splitDescription(split, yourStanding);
-	if (spreadHidden(split)) {
-		return (
-			<div className="flex w-full min-w-0 flex-col gap-1">
-				<div role="img" aria-label={description} className={cn("mt-5.5 w-full", HIDDEN_SPREAD)} />
-				<p
-					aria-hidden
-					className={cn(
-						"flex justify-between gap-2 text-xs text-muted-foreground",
-						quiet && "hidden",
-					)}
-				>
-					<span>{SPREAD_HIDDEN}.</span>
-					<span className="shrink-0 whitespace-nowrap tabular-nums">{splitTotalText(split)}</span>
-				</p>
-			</div>
-		);
-	}
 	const parts = [
 		...split.parts.map((part) => ({
 			def: standingPart(part.standing),
-			count: part.people ?? 0,
+			count: part.people,
 			isYours: part.standing === yourStanding,
 		})),
 		{
 			def: NONE_YET_PART,
-			count: split.noneYet ?? 0,
+			count: split.noneYet,
 			isYours: yourStanding !== undefined && !isSettledStanding(yourStanding),
 		},
 		// `min-w-10` would draw a part of nobody as a coloured block; the text alternative names it.

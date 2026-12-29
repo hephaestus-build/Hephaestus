@@ -13,6 +13,7 @@ import type {
 } from "@/api/types.gen";
 import { toCopyOnlyCard, toFeedbackCard } from "@/areas/mentor/feedback/practice-feedback-cards";
 import { useFeedbackResponseWrite } from "@/areas/mentor/hooks/use-feedback-response-write";
+import { adminsCanReadResponse } from "@/components/practice-vocabulary/feedback-response";
 import type { FeedbackUsefulness } from "@/components/practice-vocabulary/feedback-usefulness-defs";
 import type {
 	CopyOnlyFeedbackCardEntry,
@@ -242,6 +243,7 @@ export function usePracticePageFeedback({
 			usefulness: responseOf(feedbackId).usefulness,
 			resolution: responseOf(feedbackId).resolution,
 			openForm: openForms[feedbackId],
+			adminsCanRead: adminsCanReadResponse(recordedOf(feedbackId)),
 			pending: pendingResponses.has(feedbackId),
 			pendingControl: saving && lastWrite.feedbackId === feedbackId ? lastWrite.control : undefined,
 			// Newer feedback replaced this card: the page keeps it for the answer it has, and takes no other.

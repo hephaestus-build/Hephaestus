@@ -29,7 +29,7 @@ class ReviewWithholdingsTest {
         for (var stop : ReviewStopReason.values())
             assertThat(ReviewWithholdings.shownToStaff(audience, stop.name())).isEqualTo(stop.name());
         assertThat(ReviewWithholdings.shownToStaff(audience, ReviewWithholdings.CONSENT_WITHHELD))
-                .isEqualTo(ReviewWithholdings.WORK_NOT_PERMITTED);
+                .isEqualTo(ReviewWithholdings.ROLE_UNAVAILABLE);
         assertThat(ReviewWithholdings.shownToStaff(audience, null)).isNull();
     }
 }

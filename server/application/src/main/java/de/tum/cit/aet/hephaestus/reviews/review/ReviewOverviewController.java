@@ -66,7 +66,7 @@ public class ReviewOverviewController {
             WorkspaceContext workspace,
             @ParameterObject TimeRangeFilterParams range,
             @Parameter(description = ALL_TIME_DESCRIPTION) @RequestParam(defaultValue = "false") boolean allTime) {
-        var period = allTime ? overviewService.allTime(workspace.id(), null, range.to()) : range.toRange(clock);
+        var period = allTime ? overviewService.allTime(workspace.id(), true, range.to()) : range.toRange(clock);
         return overviewService.activity(workspace.id(), period);
     }
 
@@ -76,7 +76,7 @@ public class ReviewOverviewController {
             description = "In total, over time and by practice. Reviews count by when they were created, a board"
                     + " review by the UTC day of it, results by when they were recorded"
                     + " and feedback by when it was created. By default the range is split into UTC days, weeks or months, by"
-                    + " its length. Review and result counts are exact. Results exclude board reviews and Calibration."
+                    + " its length. Review and result counts are exact. Results include only operational reviews."
                     + " Feedback counts include only readable pieces."
                     + WHOLE_DAYS,
             operationId = "getReviewOverview")
@@ -101,15 +101,14 @@ public class ReviewOverviewController {
                     @RequestParam(required = false)
                     @Nullable
                     TimeBucketSize bucket) {
-        Long reader = liveOnly ? null : SecurityUtils.getCurrentAccountId().orElseThrow();
         TimeRange counted = (allTime
-                        ? overviewService.allTime(workspaceContext.id(), reader, range.to())
+                        ? overviewService.allTime(workspaceContext.id(), liveOnly, range.to())
                         : range.toRange(clock))
                 .utcDays();
         if (bucket == TimeBucketSize.HOUR) {
             TimeRangeFilterParams.requireSingleDay(counted);
         }
-        return ResponseEntity.ok(overviewService.overview(workspaceContext.id(), reader, counted, bucket));
+        return ResponseEntity.ok(overviewService.overview(workspaceContext.id(), liveOnly, counted, bucket));
     }
 
     @GetMapping("/timing")
@@ -132,12 +131,8 @@ public class ReviewOverviewController {
             WorkspaceContext workspaceContext,
             @ParameterObject TimeRangeFilterParams range,
             @Parameter(description = ALL_TIME_DESCRIPTION) @RequestParam(defaultValue = "false") boolean allTime) {
-        TimeRange measured = allTime
-                ? overviewService.allTime(
-                        workspaceContext.id(),
-                        SecurityUtils.getCurrentAccountId().orElseThrow(),
-                        range.to())
-                : range.toRange(clock);
+        TimeRange measured =
+                allTime ? overviewService.allTime(workspaceContext.id(), false, range.to()) : range.toRange(clock);
         return ResponseEntity.ok(timingService.timing(workspaceContext.id(), measured));
     }
 

@@ -33,6 +33,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabCo
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
+import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
@@ -121,6 +122,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -134,6 +136,7 @@ import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.web.reactive.server.StatusAssertions;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -268,6 +271,9 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         monitored = repository("activity-org/widgets", true);
         unmonitored = repository("activity-org/elsewhere", false);
         connectGitHub();
+        // The tests that call the service directly read as the caller too.
+        SecurityContextHolder.setContext(MockSecurityContextUtils.createSecurityContext(
+                String.valueOf(accountId(caller)), new String[0], "mock-jwt-token-for-mentor-user"));
         // Each request reads as if the provider let every member read each monitored repository but the restricted.
         webTestClient = webTestClient
                 .mutate()
@@ -276,6 +282,11 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     return next.exchange(request);
                 })
                 .build();
+    }
+
+    @AfterEach
+    void signOut() {
+        SecurityContextHolder.clearContext();
     }
 
     private void everyMemberReads() {
@@ -2272,23 +2283,21 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     /**
-     * Member Activity reads a monitored repository only while every current member may read it on the provider (ADR
-     * 0125 decision 11). A repository that one member cannot read leaves the work, the counts, the facets and
-     * the repository filter together, and the readable repository stays. Once that member may read it too, it shows again.
-     * Open work follows the signed-in reader alone.
+     * Activity reads a monitored repository only while the signed-in reader may read it on the provider. Another
+     * repository leaves the work, the counts, the facets and the repository filter together, whoever else reads it.
      */
     @Nested
-    class EveryMemberReads {
+    class ReaderAccess {
 
         @Test
-        void shouldReadOnlyTheGitHubRepositoriesThatEveryMemberMayRead() {
+        void shouldReadOnlyTheGitHubRepositoriesThatTheReaderMayRead() {
             Repository restrictedRepository = repository("activity-org/restricted", true);
-            assertOnlyCommonlyReadableWorkShows(
+            assertOnlyWorkThatTheCallerReadsShows(
                     monitored, restrictedRepository, zoe, ada, List.of(owner, ada, zoe), caller, "READ");
         }
 
         @Test
-        void shouldReadOnlyTheGitLabProjectsThatEveryMemberMayRead() {
+        void shouldReadOnlyTheGitLabProjectsThatTheReaderMayRead() {
             IdentityProvider gitLab = ensureGitLabProvider();
             retireScmSources();
             connectActivitySource(workspace, gitLab);
@@ -2298,7 +2307,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             User zoeThere = on(gitLab, zoe);
             Repository readable = repository("activity-group/readable", true, gitLab);
             Repository restrictedProject = repository("activity-group/restricted", true, gitLab);
-            assertOnlyCommonlyReadableWorkShows(
+            assertOnlyWorkThatTheCallerReadsShows(
                     readable,
                     restrictedProject,
                     zoeThere,
@@ -2309,17 +2318,17 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         }
 
         /**
-         * GitLab stores Guest as read, which cannot open code or merge requests. A member who is only a Guest keeps the
-         * project out until GitLab lists them as Reporter. A later role without a mapping replaces Reporter, so it
+         * GitLab stores Guest as read, which cannot open code or merge requests. A reader who is only a Guest does not
+         * see the project until GitLab lists them as Reporter. A later role without a mapping replaces Reporter, so it
          * proves nothing either.
          */
         @Test
-        void shouldReadAGitLabProjectOnlyWhileEveryMemberHasARoleThatReadsCode() {
+        void shouldReadAGitLabProjectOnlyWhileTheReaderHasARoleThatReadsCode() {
             IdentityProvider gitLab = ensureGitLabProvider();
             retireScmSources();
             connectActivitySource(workspace, gitLab);
-            List<User> members = List.of(on(gitLab, caller), on(gitLab, owner), on(gitLab, ada));
-            User guest = on(gitLab, zoe);
+            List<User> members = List.of(on(gitLab, owner), on(gitLab, ada), on(gitLab, zoe));
+            User guest = on(gitLab, caller);
             Repository project = repository("activity-group/guests", true, gitLab);
             restricted.add(project.getId());
             listed(project, REPORTER, members);
@@ -2361,15 +2370,15 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             jdbc.update(
                     "DELETE FROM repository_collaborator WHERE repository_id = ? AND user_id = ?",
                     repository.getId(),
-                    zoe.getId());
+                    caller.getId());
             listed(repository, "READ", List.of());
             assertThat(repositoryKeys())
-                    .as("a complete listing without one member")
+                    .as("a complete listing without the reader")
                     .doesNotContain(repository.getNameWithOwner());
 
-            listed(repository, "READ", List.of(zoe));
+            listed(repository, "READ", List.of(caller));
             assertThat(repositoryKeys())
-                    .as("a complete listing of every member")
+                    .as("a complete listing with the reader")
                     .contains(repository.getNameWithOwner());
 
             WorkspaceTestFixtures.listReaders(jdbc, List.of(repository.getId()), Duration.ofHours(49));
@@ -2473,7 +2482,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .toList();
         }
 
-        private void assertOnlyCommonlyReadableWorkShows(
+        private void assertOnlyWorkThatTheCallerReadsShows(
                 Repository readable,
                 Repository restrictedRepository,
                 User author,
@@ -2657,7 +2666,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             assertThat(after.value().people()).extracting(p -> p.person().id()).containsAll(added);
             assertThat(after.cost()).isEqualTo(before.cost());
             // One of them binds the workspace, because row security guards who reads a private repository.
-            assertThat(after.cost().statements()).isEqualTo(12);
+            assertThat(after.cost().statements()).isEqualTo(11);
             assertThat(after.cost().entities()).isZero();
         }
 
@@ -2881,7 +2890,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             assertThat(person.counts().activeWeeks()).isEqualTo(2);
             assertThat(person.weeks()).hasSize(2);
             // One of them binds the workspace, because row security guards who reads a private repository.
-            assertThat(measured.cost().statements()).isEqualTo(12);
+            assertThat(measured.cost().statements()).isEqualTo(11);
             assertThat(measured.cost().entities()).isZero();
         }
 

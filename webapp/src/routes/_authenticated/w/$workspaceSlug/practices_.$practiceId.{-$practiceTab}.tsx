@@ -132,7 +132,7 @@ import { loadedPages, pageContents, offsetPageParams } from "@/runtime/tanstack-
 import { PersonalPracticeHistory, SelectedPracticeResults } from "./-PersonalPracticeHistory";
 import { PracticeCatalogUpdate } from "./-PracticeCatalogUpdate";
 import {
-	useOwnPracticeTest,
+	usePracticeTest,
 	usePracticeEditorReads,
 	usePracticePageReads,
 	usePracticeReviewPeriods,
@@ -561,7 +561,7 @@ function PracticeGuidePanel({
 					</dl>
 				</Section>
 			)}
-			{split && (split.people ?? 0) >= 5 && (
+			{split && split.people > 0 && (
 				<Section title="In this workspace">
 					<SplitLegend scope="practice" />
 					<div className="max-w-sm">
@@ -1021,7 +1021,7 @@ function usePracticeChange(workspaceSlug: string) {
 	});
 }
 
-function ownPreviewTrial(practice: Practice, reads: PracticeReads) {
+function latestPreviewTrial(practice: Practice, reads: PracticeReads) {
 	return (
 		practice.currentVersion.status?.lastTrialId ?? reads.workflow.data?.current?.status?.lastTrialId
 	);
@@ -1077,9 +1077,9 @@ function PracticeSending({
 	const defaults = reads.feedbackMode.data;
 	const deliveryStatus = reads.settings.data?.deliveryStatus;
 	const workspaceSends = defaults?.defaultMode === "AUTOMATIC";
-	const latestTrialId = ownPreviewTrial(admin, reads);
+	const latestTrialId = latestPreviewTrial(admin, reads);
 	const mayStart = defaults !== undefined && deliveryStatus !== undefined;
-	const preview = useOwnPracticeTest(workspaceSlug, sending ? latestTrialId : undefined);
+	const preview = usePracticeTest(workspaceSlug, sending ? latestTrialId : undefined);
 	const startSending = () => {
 		setChoice(workspaceSends ? "follow" : "send");
 		setSending(true);
@@ -1184,7 +1184,7 @@ function PracticeSending({
 							</p>
 						) : (
 							<TrialResult
-								title="Preview from your test"
+								title="Preview from the latest test"
 								result={panelState(preview, (trial) => ({ status: "ready" as const, trial }))}
 							/>
 						)}
@@ -1790,7 +1790,7 @@ function PracticeTestsPanel({
 					<Section level={3} title="Test outcome" description="Only you">
 						<TrialResult
 							result={panelState(reads.trial, (trial) => ({ status: "ready" as const, trial }))}
-							title="Your test"
+							title="Test result"
 						/>
 					</Section>
 				)
@@ -1837,6 +1837,19 @@ function PracticeVersionsPanel({
 			await go("versions");
 		});
 	const status = candidate?.status;
+	const latest =
+		status?.testState === "TESTED" && status.state !== "IN_USE" ? status.lastTrialId : undefined;
+	const result = usePracticeTest(workspaceSlug, latest);
+	const latestResult =
+		latest !== undefined &&
+		(problemStatusOf(result.error) === 404 ? (
+			<p>You need access to the repository to see the test result.</p>
+		) : (
+			<TrialResult
+				title="Latest test"
+				result={panelState(result, (trial) => ({ status: "ready" as const, trial }))}
+			/>
+		));
 	const publish = (version: PracticeVersion) =>
 		change.mutate(async () =>
 			publishPracticeVersions({
@@ -1870,6 +1883,7 @@ function PracticeVersionsPanel({
 						</Button>
 					}
 				>
+					{latestResult}
 					<WorkflowChange
 						candidate={shared}
 						practiceSlug={admin.slug}
@@ -1890,6 +1904,7 @@ function PracticeVersionsPanel({
 						<StatusBadge def={versionStatus[status.state]} />
 						<StatusBadge def={testStatus[status.testState]} />
 					</div>
+					{latestResult}
 					{workflow.changedFields.map(({ field, before, after }) => {
 						const label =
 							Object.entries(PRACTICE_DEFINITION_FIELDS).find(([key]) => key === field)?.[1]

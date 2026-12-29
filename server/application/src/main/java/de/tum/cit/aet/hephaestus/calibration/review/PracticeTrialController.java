@@ -116,7 +116,6 @@ public class PracticeTrialController {
                     @Min(1)
                     long practiceId,
             @RequestParam(defaultValue = "0") @Min(0) @Max(10000) int page) {
-        return trials.history(
-                context.id(), practiceId, SecurityUtils.getCurrentAccountId().orElseThrow(), page);
+        return trials.history(context.id(), practiceId, page);
     }
 }

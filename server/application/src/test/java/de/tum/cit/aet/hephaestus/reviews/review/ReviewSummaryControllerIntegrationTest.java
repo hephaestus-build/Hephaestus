@@ -168,20 +168,19 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
         };
         long ws = scenario.workspace().getId();
         long itemId = Objects.requireNonNull(scenario.item().getId());
-        long reader = Objects.requireNonNull(scenario.account().getId());
         var everything = new ReviewFilterParams(null, null, null, null, null, null, null, null, null, null, null);
 
         var scan = scans.scan(scanned, ReviewStatus.COMPLETE, Instant.now());
         scans.result(scanned, scan);
         reviews.accept(2);
-        var fewList = reads.measure(() -> summaries.list(ws, everything, reader, PageRequest.of(0, 100)));
-        var fewTrace = reads.measure(() -> traces.trace(ws, itemId, reader));
+        var fewList = reads.measure(() -> summaries.list(ws, everything, false, PageRequest.of(0, 100)));
+        var fewTrace = reads.measure(() -> traces.trace(ws, itemId));
         reviews.accept(8);
         var onOtherFile = otherFile(scanned);
         var laterScan = scans.scan(onOtherFile, ReviewStatus.COMPLETE, Instant.now());
         scans.result(onOtherFile, laterScan);
-        var manyList = reads.measure(() -> summaries.list(ws, everything, reader, PageRequest.of(0, 100)));
-        var manyTrace = reads.measure(() -> traces.trace(ws, itemId, reader));
+        var manyList = reads.measure(() -> summaries.list(ws, everything, false, PageRequest.of(0, 100)));
+        var manyTrace = reads.measure(() -> traces.trace(ws, itemId));
 
         assertThat(fewList.value().getContent()).hasSize(3);
         assertThat(manyList.value().getContent()).hasSize(12);
@@ -407,25 +406,21 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
         get("/practices/reviews/" + r.getReviewId()).expectStatus().isNotFound().expectBody(Void.class);
     }
 
-    /** ADR 0125: who requested a review is usually whose work it is, so no staff read names them. */
     @Test
-    void shouldNameNoRequester() {
+    void shouldNameTheRequesterInTheDetail() {
         var result = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
+        long requester = Objects.requireNonNull(scenario.account().getId());
+        jdbc.sql("UPDATE review SET requested_by_id=:requester WHERE id=:review")
+                .param("requester", requester)
+                .param("review", result.getReviewId())
+                .update();
 
-        get("/practices/reviews")
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.content[0].id")
-                .isEqualTo(result.getReviewId().toString())
-                .jsonPath("$.content[0].requestedBy")
-                .doesNotExist();
         get("/practices/reviews/" + result.getReviewId())
                 .expectStatus()
                 .isOk()
                 .expectBody()
-                .jsonPath("$.requestedBy")
-                .doesNotExist();
+                .jsonPath("$.requestedBy.displayName")
+                .isEqualTo("S5 developer");
     }
 
     @Test

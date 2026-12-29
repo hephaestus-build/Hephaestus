@@ -13,12 +13,13 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import type { FeedbackResponse, FeedbackResponseRequest } from "@/api/types.gen";
 import {
+	adminsCanReadResponse,
 	type FeedbackResponseControls,
 	isEmptyFeedbackResponse,
 	responseRequestOf,
 } from "@/components/practice-vocabulary/feedback-response";
 import { filedUnder } from "@/hooks/use-pending-mutation-ids";
-import { problemDetailOf } from "@/lib/problem-detail";
+import { isProblemType, problemDetailOf } from "@/lib/problem-detail";
 import { invalidateWorkspaceReads } from "@/runtime/tanstack-query/invalidate-workspace-reads";
 
 const FEEDBACK_RESPONSE_WRITE_KEY = ["feedback-response", "write"];
@@ -44,6 +45,8 @@ const READS_OF_FEEDBACK_RESPONSES: ReadonlySet<string> = new Set([
 	"getOwnResult",
 	// A disagreement can ask to remove the comment, which the copy on the work then shows.
 	"getFeedbackCard",
+	// A reader who is an admin reads the same response in the review records.
+	"getReviewFeedback",
 ]);
 
 /**
@@ -59,8 +62,12 @@ export function useFeedbackResponseWrite(workspaceSlug: string): FeedbackRespons
 	const replaceMutation = useMutation({
 		...filedUnder(FEEDBACK_RESPONSE_WRITE_KEY, replaceOwnFeedbackResponseMutation()),
 		onSuccess: written,
-		onError: (error) =>
-			toast.error(problemDetailOf(error, "We could not save your response. Try again.")),
+		onError: async (error) => {
+			toast.error(problemDetailOf(error, "We could not save your response. Try again."));
+			if (isProblemType(error, "changed-since-shown")) {
+				await written();
+			}
+		},
 	});
 	const clearMutation = useMutation({
 		...filedUnder(FEEDBACK_RESPONSE_WRITE_KEY, clearOwnFeedbackResponseMutation()),
@@ -90,7 +97,15 @@ export function useFeedbackResponseWrite(workspaceSlug: string): FeedbackRespons
 				return clear(feedbackId);
 			}
 			return saved(
-				replaceMutation.mutateAsync({ path: { workspaceSlug, feedbackId }, body: response }),
+				replaceMutation.mutateAsync({
+					path: { workspaceSlug, feedbackId },
+					// Another tab can change the answer that this page still shows. The server then refuses this one.
+					body: {
+						...response,
+						replacesId: recorded?.id,
+						adminsMayRead: adminsCanReadResponse(recorded),
+					},
+				}),
 			);
 		},
 		clear: (feedbackId) => {

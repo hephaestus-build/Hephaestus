@@ -52,6 +52,7 @@ function setup(saved: PracticeProposal, versionNumber = 1) {
 			const status = {
 				state: "PUBLISHED",
 				testState: "TESTED",
+				lastTrialId: saved.trialId,
 				needsExpectation: false,
 				removed: false,
 				workflow: { kind: "STANDARD", itemKind: "scm.pull_request" },
@@ -95,6 +96,50 @@ function setup(saved: PracticeProposal, versionNumber = 1) {
 	return { requests, writes, practice };
 }
 
+const trialId = "30daf33b-dbae-43eb-8e7c-58a48bd42bdf";
+const trialPath = `*/workspaces/acme/practice-trials/${trialId}`;
+it("shows the latest answer when the reviewer can read it", async () => {
+	setup({ ...proposal, trialState: "ANSWERED", trialId });
+	server.use(
+		http.get(trialPath, () =>
+			HttpResponse.json({
+				id: trialId,
+				status: "COMPLETE",
+				practiceVersionId: "505",
+				practiceVersionNumber: 5,
+				practiceSlug: proposal.slug,
+				currentVersion: false,
+				practiceState: "ACTIVE",
+				itemId: "1",
+				createdAt: "2026-10-01T10:00:00Z",
+				outcomeRemoved: false,
+				outcome: {
+					outcome: "MET",
+					summary: "The risk is clear.",
+					explanation: "It identifies what can break.",
+					problems: [],
+					citations: [],
+					notRead: "Images were not read.",
+				},
+			}),
+		),
+	);
+
+	renderRouteAt(`${versions}?version=505`);
+	await screen.findByText("Latest test · Met", {}, ROUTE_RENDER_WAIT);
+	screen.getByText("Images were not read.");
+});
+it("explains why the latest answer is unavailable when repository access ends", async () => {
+	setup({ ...proposal, trialState: "ANSWERED", trialId });
+	server.use(http.get(trialPath, () => HttpResponse.json({ status: 404 }, { status: 404 })));
+	renderRouteAt(`${versions}?version=505`);
+	await screen.findByText(
+		"You need access to the repository to see the test result.",
+		{},
+		ROUTE_RENDER_WAIT,
+	);
+	expect(screen.queryByText("The risk is clear.")).toBeNull();
+});
 it.each([
 	{ saved: savedDraft, current: 5 },
 	{ saved: proposal, current: 1 },

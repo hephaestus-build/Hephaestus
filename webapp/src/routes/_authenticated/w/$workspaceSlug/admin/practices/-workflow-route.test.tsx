@@ -580,8 +580,10 @@ function runningTest() {
 	const starts: unknown[] = [];
 	const keys: (string | null)[] = [];
 	let cancelled = false;
-	const step = reviewStep("answer", { id: "ab116621-f579-4880-9da2-b9035870587b" });
+	const jobId = "3753990e-1901-4f2e-bd2a-0e065f9a4dc4";
+	const step = reviewStep("answer", { jobId, id: "ab116621-f579-4880-9da2-b9035870587b" });
 	const denied = reviewStep("read", {
+		jobId,
 		id: "dad14e18-ee0c-4c7f-afb8-bc334d24ef71",
 		kind: "READ",
 		state: "FAILED",

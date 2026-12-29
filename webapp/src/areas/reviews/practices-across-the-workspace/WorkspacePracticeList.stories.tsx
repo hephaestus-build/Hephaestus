@@ -7,7 +7,7 @@ import { InlineLink } from "@/components/ui/inline-link";
 import {
 	ACROSS_WORKSPACE,
 	ACROSS_WORKSPACE_TILES,
-	totalOnly,
+	split as standingSplit,
 } from "@/stories/practices-across-the-workspace-story-data";
 
 import { ITEM_KIND } from "@/lib/item-kinds";
@@ -37,7 +37,7 @@ const meta = preview.meta({
 								</InlineLink>
 							),
 							description: "Give reviewers the steps they need to check your change.",
-							split: totalOnly(7),
+							split: standingSplit(1, 2, 3, 1),
 						},
 						{
 							id: "226",
@@ -46,7 +46,7 @@ const meta = preview.meta({
 								<InlineLink href="/w/orbit/practices/226">Include tests with the change</InlineLink>
 							),
 							description: "Test the new behavior in the same change.",
-							split: totalOnly(null),
+							split: standingSplit(0, 1, 1, 0),
 						},
 					],
 				},
@@ -134,7 +134,7 @@ export const ReadError = meta.story({
 function groupsOf(course: typeof studioCourse) {
 	return course.groups.map((group) => ({
 		group,
-		split: totalOnly(null),
+		split: standingSplit(0, 1, 1, 0),
 		rows: course.practices
 			.filter((practice) => practice.group.slug === group.slug)
 			.map((practice) => ({
