@@ -713,6 +713,8 @@ A new attempt uses the current copy again only when each of these is true (`Kept
 - The copy is complete, and no erasure took it.
 - The copy expires only after the work time of an attempt that starts its work now, and its last upload.
   Until then, another server can need the files to build the attempt's folder.
+  Even the server that holds the folder needs the recorded digest to verify its index.
+  When the copy expires and the server removes those records, it can no longer verify an answer.
   The preparation before the work has no limit of its own, and the check does not count it.
 - Every open practice of the job is checked on this copy.
 - The review may still read the work, and no writer in the copy chose No AI for reviews.

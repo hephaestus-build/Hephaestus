@@ -156,7 +156,8 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
                 Files.write(file, entry.getValue());
             }
             var verdict = new ScmCitationVerifier(mapper)
-                    .prepare(context.pinned().item(), version).apply(new CitationCheck(
+                    .prepare(context.pinned().item(), version)
+                    .apply(new CitationCheck(
                             1,
                             context.pinned().item(),
                             version,

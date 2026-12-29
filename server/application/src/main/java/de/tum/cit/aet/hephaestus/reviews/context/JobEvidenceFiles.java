@@ -160,7 +160,19 @@ public class JobEvidenceFiles {
     }
 
     String manifestDigest(ReviewJob job) {
-        return manifestDigest(attemptInputs.list(job));
+        return manifestDigest(runningFiles(job));
+    }
+
+    private List<AttemptInputs.RecordedFile> runningFiles(ReviewJob job) {
+        var files = attemptInputs.list(job);
+        if (!files.isEmpty()) return files;
+        if (receipts.currentCopy(job)
+                .filter(copy -> !copy.contents().expiresAt().isAfter(clock.instant()))
+                .isPresent())
+            throw new CheckoutUnverifiedException(
+                    CheckoutUnverifiedException.Reason.COPY_EXPIRED, "The recorded copy expired");
+        throw new CheckoutUnverifiedException(
+                CheckoutUnverifiedException.Reason.UNAVAILABLE, "The running attempt has no recorded files");
     }
 
     private static String manifestDigest(List<AttemptInputs.RecordedFile> files) {
@@ -530,11 +542,7 @@ public class JobEvidenceFiles {
         rebuild.lock();
         try {
             if (Files.exists(root, LinkOption.NOFOLLOW_LINKS) || !live(job)) return;
-            var files = attemptInputs.list(job);
-            if (files.isEmpty()) {
-                throw new CheckoutUnverifiedException(
-                        CheckoutUnverifiedException.Reason.UNAVAILABLE, "The running attempt has no recorded files");
-            }
+            var files = runningFiles(job);
             var lease = acquireForRebuild(job);
             try (lease) {
                 beforeRebuild.run();

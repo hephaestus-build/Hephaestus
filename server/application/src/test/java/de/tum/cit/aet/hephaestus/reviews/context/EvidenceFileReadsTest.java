@@ -23,7 +23,9 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.work.spi.CheckoutUnverifiedException;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.RandomAccessFile;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -295,12 +297,22 @@ class EvidenceFileReadsTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldRetryAnInterruptedIndexReadWithoutEndingTheAttempt() throws IOException {
+        var unavailable = InputStream.nullInputStream();
+        unavailable.close();
+        assertThatThrownBy(() -> RecordedManifest.read(unavailable, DIGEST, Set.of(), null))
+                .isInstanceOf(UncheckedIOException.class);
+    }
+
+    @Test
     void shouldRefuseAMissingIndexOrAChangeAfterTheSelectedEntry() throws IOException {
         var capture = composition(1);
         var index = capture.folder().resolve("INDEX.json");
         Files.writeString(index, Files.readString(index).replace("tree-0", "tree-1"));
         assertThatThrownBy(capture::selected).isInstanceOf(CheckoutUnverifiedException.class);
         Files.delete(index);
+        assertThatThrownBy(capture::selected).isInstanceOf(CheckoutUnverifiedException.class);
+        Files.createDirectory(index);
         assertThatThrownBy(capture::selected).isInstanceOf(CheckoutUnverifiedException.class);
     }
 

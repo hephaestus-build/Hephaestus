@@ -359,7 +359,7 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"intact", "missing", "changed"})
+    @ValueSource(strings = {"intact", "missing", "changed", "missingAtUpgrade"})
     void shouldResumeAConvertedAttemptOnlyWithItsRecordedIndex(String state) throws Exception {
         var job = running("converted-capture");
         var mapper = new JsonMapper();
@@ -377,9 +377,21 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
                 capture.toString(),
                 job.getWorkspaceId(),
                 job.getId());
+        if (state.equals("missingAtUpgrade"))
+            jdbc.update(
+                    "DELETE FROM review_attempt_input WHERE workspace_id=? AND job_id=? AND copy_id=? AND path='INDEX.json'",
+                    job.getWorkspaceId(),
+                    job.getId(),
+                    copy);
         jdbc.execute(PracticeMigrationFixture.statement("-fix-review-capture-row.xml", 1));
         var converted = jobs.findById(job.getId()).orElseThrow();
         var summary = Objects.requireNonNull(converted.getCapture());
+        if (state.equals("missingAtUpgrade")) {
+            assertThat(summary).isEqualTo(capture);
+            assertThat(context.getBean(JobEvidenceFiles.class).preparation(converted))
+                    .isEqualTo(JobEvidenceFiles.Preparation.UNAVAILABLE);
+            return;
+        }
         assertThat(summary.has("manifest")).isFalse();
         assertThat(summary.at("/sourceSummary/capturedAt").asString()).isEqualTo(EvidenceSnapshotFixtures.CAPTURED_AT);
         var folders = context.getBean(JobEvidenceFiles.class);

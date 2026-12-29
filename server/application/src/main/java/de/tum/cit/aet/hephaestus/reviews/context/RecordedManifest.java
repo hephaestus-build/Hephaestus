@@ -6,8 +6,11 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.JobFolderIndex;
 import de.tum.cit.aet.hephaestus.work.spi.CheckoutUnverifiedException;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.security.DigestInputStream;
 import java.util.HashMap;
@@ -17,6 +20,7 @@ import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.JsonToken;
+import tools.jackson.core.exc.JacksonIOException;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -28,9 +32,21 @@ public record RecordedManifest(
             .build();
 
     static RecordedManifest read(Path file, String digest, Set<String> paths, @Nullable SourceKind change) {
-        try (var input = new DigestInputStream(
-                        Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS), ProvenanceDigest.sha256());
-                var parser = JSON.createParser(input)) {
+        if (Files.isDirectory(file, LinkOption.NOFOLLOW_LINKS)) throw invalid();
+        try (var input = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
+            return read(input, digest, paths, change);
+        } catch (NoSuchFileException missing) {
+            throw new CheckoutUnverifiedException(
+                    CheckoutUnverifiedException.Reason.UNAVAILABLE, "The recorded manifest is missing");
+        } catch (IOException failure) {
+            if (Files.isSymbolicLink(file)) throw invalid();
+            throw new UncheckedIOException(failure);
+        }
+    }
+
+    static RecordedManifest read(InputStream bytes, String digest, Set<String> paths, @Nullable SourceKind change) {
+        var input = new DigestInputStream(bytes, ProvenanceDigest.sha256());
+        try (var parser = JSON.createParser(input)) {
             var index = JSON.createObjectNode();
             var contextDigests = new HashMap<String, String>();
             var changes = new HashSet<String>();
@@ -69,9 +85,10 @@ public record RecordedManifest(
             changes.retainAll(omitted);
             return new RecordedManifest(
                     JSON.treeToValue(index, JobFolderIndex.class), Map.copyOf(contextDigests), Set.copyOf(changes));
-        } catch (IOException | JacksonException failure) {
-            throw new CheckoutUnverifiedException(
-                    CheckoutUnverifiedException.Reason.UNAVAILABLE, "The recorded manifest cannot be read");
+        } catch (JacksonIOException failure) {
+            throw new UncheckedIOException(failure.getCause());
+        } catch (JacksonException malformed) {
+            throw invalid();
         }
     }
 
