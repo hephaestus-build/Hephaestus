@@ -52,7 +52,6 @@ FeedbackCopyRows#findByWorkspaceIdAndFeedbackIdInOrderByPositionAsc CHECKED_IN_J
 FeedbackCopyRows#findByWorkspaceIdAndFeedbackIdOrderByPositionAsc CHECKED_IN_JAVA the copies of one piece the caller holds: writers and the pipeline, and FeedbackReadService.detail, which reads the piece through the FEEDBACK_READABLE query first
 FeedbackCopyRows#findByWorkspaceIdAndIdIn ALL_ROWS NEVER_SERVED a removal reads the copies that copyIdsAbout found, to lock and change them
 FeedbackCopyRows#findClosedAsFixed CHECKED_IN_JAVA callers pass copies of pieces they already hold: public history renders rows that FeedbackHistoryQueryService read under BoardFeedbackAudience.feedbackShown; readback and the repeated-summary check write; ids only
-FeedbackCopyRows#findUnsettledConversationClaims ALL_ROWS NEVER_SERVED the conversation claims find claims that never settled, to settle them
 FeedbackCopyRows#hasNewerSummaryReceipt ALL_ROWS NEVER_SERVED repair and the posted-copy corrector ask whether a newer summary was posted; a boolean
 FeedbackCopyRows#hasWriteFence ALL_ROWS NEVER_SERVED the gate, decisions and supersession ask whether a copy is being written; a boolean
 FeedbackCopyRows#incorrectCopyIdsOf CHECKED_IN_JAVA callers pass pieces they already hold: history the rows it read under BoardFeedbackAudience.feedbackShown, readback the pieces it writes; ids only
@@ -217,6 +216,9 @@ ReviewItemRepository#practicesNamingPerson CHECKED_IN_JAVA its SQL applies Board
 ReviewItemRepository#practicesNaming CHECKED_IN_JAVA ReviewLiveQueryService.own refuses a review that BoardAudience.shown does not admit before it asks; ids of the reader's own practices
 ReviewItemRepository#progress ALL_ROWS AGGREGATE_NO_TEXT review progress counts pairs by state; a count, no text and no outcome
 ReviewItemRepository#stateCounts ALL_ROWS NEVER_SERVED the command listener and the scan store count pairs by state; a count, no text
+ReviewJobRepository#findDueModels ALL_ROWS NEVER_SERVED the pool scheduler reads whether each job of the workspace saved a result, and reads its model reference
+ReviewJobRepository#findQueuedModels ALL_ROWS NEVER_SERVED the pool scheduler reads whether each due job saved a result, and reads its model reference
+ReviewJobRepository#findStartingModels ALL_ROWS NEVER_SERVED the pool scheduler reads whether each job with a starting sandbox saved a result, and reads its model reference
 ReviewLineageRepository#findResultsOfReview ONE_REVIEW ReviewLineageService admits only operational reviews through staffLineage or findForStaff
 ReviewPracticeRepository#sourceCaptures ALL_ROWS NEVER_SERVED result freshness reads how each review captured its sources (kind, origin, decision); no text and no outcome
 ReviewRepository#comparisonPairs ONE_REVIEW the scan comparison written at close into the review being closed, against a baseline of the same item

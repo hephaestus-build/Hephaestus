@@ -259,6 +259,10 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
         CASE WHEN jsonb_typeof(j.input->'assignments')='array'
              THEN GREATEST(1, jsonb_array_length(j.input->'assignments')) ELSE 1 END""";
 
+    String ACTIVE_MODEL_CONFIG = """
+        CASE WHEN j.config_snapshot->>'feedbackOnly'='true' AND j.config_snapshot->>'programsOnly'='true'
+             THEN j.config_snapshot->'feedback' ELSE j.config_snapshot END""";
+
     /**
      * A running measurement and its pool limits. An idle pool has one row without a measurement.
      */
@@ -289,9 +293,8 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
         FROM llm_call_pool p
         LEFT JOIN LATERAL (
           SELECT j.id, j.started_at,
-        """ + PRACTICES + " AS practices, CAST((CASE WHEN j.config_snapshot->>'feedbackOnly'='true'"
-                    + " AND j.config_snapshot->'feedback' IS NOT NULL THEN j.config_snapshot->'feedback'"
-                    + " ELSE j.config_snapshot END)->>'" + ReviewPoolAdmission.SESSION_LIMIT
+        """ + PRACTICES + " AS practices, CAST((" + ACTIVE_MODEL_CONFIG + ")->>'"
+                    + ReviewPoolAdmission.SESSION_LIMIT
                     + """
         ' AS integer) AS "sessionLimit"
           FROM review_job j
@@ -341,14 +344,17 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
                EXISTS (SELECT FROM review_item i WHERE (i.job_id,i.workspace_id,i.review_id)=(j.id,j.workspace_id,j.review_id)
                        AND i.state IN ('JUDGED','TRIED')) AS "hasSavedResults",
                j.id AS "jobId",
-               j.run_id AS "runId", (j.config_snapshot->>'schemaVersion')::int AS "schemaVersion",
-               j.config_snapshot->'model'->>'connectionScope' AS "connectionScope",
-               (j.config_snapshot->'model'->>'connectionId')::bigint AS "connectionId",
-               (j.config_snapshot->'model'->>'modelId')::bigint AS "modelId",
-               (j.config_snapshot->'model'->>'workspaceId')::bigint AS "workspaceId"
+               j.run_id AS "runId", (frozen.config->>'schemaVersion')::int AS "schemaVersion",
+               frozen.config->'model'->>'connectionScope' AS "connectionScope",
+               (frozen.config->'model'->>'connectionId')::bigint AS "connectionId",
+               (frozen.config->'model'->>'modelId')::bigint AS "modelId",
+               (frozen.config->'model'->>'workspaceId')::bigint AS "workspaceId"
         """;
 
-    String QUEUED_MODEL = "SELECT " + QUEUED_COLUMNS + " FROM review_job j\n";
+    String QUEUED_MODEL_FROM =
+            " FROM review_job j CROSS JOIN LATERAL (SELECT " + ACTIVE_MODEL_CONFIG + " AS config) frozen\n";
+
+    String QUEUED_MODEL = "SELECT " + QUEUED_COLUMNS + QUEUED_MODEL_FROM;
 
     /** A queued measurement whose sandbox started, and how long it has reserved its pool's place. */
     interface StartingModel extends QueuedModel {
@@ -366,7 +372,7 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
     @Query(value = "SELECT " + QUEUED_COLUMNS + """
              , GREATEST(0, CAST(EXTRACT(EPOCH FROM clock_timestamp() - GREATEST(s.created_at, r.available_at))
                                 AS bigint)) AS "reservedSeconds"
-          FROM review_job j
+        """ + QUEUED_MODEL_FROM + """
         JOIN agent_run r ON r.id=j.run_id AND r.workspace_id=j.workspace_id
         JOIN workspace w ON w.id=r.workspace_id AND w.status='ACTIVE'
         JOIN agent_sandbox s ON s.workspace_id=r.workspace_id AND s.subject_key=r.concurrency_key
@@ -435,6 +441,7 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
                                 THEN CAST(frozen.connection_id AS bigint) END AS connection_id
                 ) catalog
                 WHERE j.status = 'QUEUED' AND j.admitted_at IS NULL
+                  AND j.config_snapshot->>'feedbackOnly' IS DISTINCT FROM 'true'
                   AND r.workspace_id IN (:activeWorkspaces)
                   AND r.kind = 'REVIEW' AND r.state = 'QUEUED' AND r.available_at <= clock_timestamp()
                   AND (r.deferred_until IS NULL OR r.deferred_until <= clock_timestamp())

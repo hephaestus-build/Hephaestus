@@ -2197,6 +2197,35 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldHoldAProgramReviewForTheModelPoolAfterItHandsOnToFeedback() {
+        var pool = poolScenario();
+        var job = queued(pool.selected());
+        var running = runningMeasurement(pool, job, Instant.now().minus(Duration.ofMinutes(2)), 32);
+        var snapshot = ReviewJob.programConfig(job.getConfigSnapshot());
+        jdbc.update(
+                "UPDATE review_job SET config_snapshot=CAST(? AS jsonb) WHERE id=?", snapshot.toString(), job.getId());
+        var admission = SandboxReviewClaims.poolAdmission(context, pool.pools());
+        var kinds = EnumSet.of(AgentRunKind.REVIEW);
+
+        assertThat(admission.pass(kinds).admits(due(job)))
+                .as("program measurement has no model")
+                .isTrue();
+
+        jdbc.update("""
+                UPDATE review_job SET config_snapshot=jsonb_set(config_snapshot,'{feedbackOnly}','true'::jsonb)
+                WHERE id=?
+                """, job.getId());
+
+        assertThat(admission.pass(kinds).admits(due(job)))
+                .as("feedback waits for its frozen model")
+                .isFalse();
+        assertThat(admission.heldByReason(workspace.getId())).containsExactly(entry(ReviewHoldReason.FULL, 1L));
+
+        jdbc.update("UPDATE review_job SET call_pool_id=NULL WHERE id=?", running.getId());
+        assertThat(admission.pass(kinds).admits(due(job))).isTrue();
+    }
+
+    @Test
     void shouldAdmitAReviewWhoseSnapshotNamesNoPoolAndLeaveItToTheClaim() {
         var pool = poolScenario();
         var job = queued(pool.selected());
