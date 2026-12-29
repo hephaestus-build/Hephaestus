@@ -930,6 +930,36 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
     }
 
     @Test
+    void shouldStoreNothingWhenTheDocumentIsNotPublished() {
+        when(documentRepository.findSnapshotByDocumentId(WORKSPACE, CONNECTION, "doc-1"))
+                .thenReturn(Optional.empty());
+        when(outlineApiClient.getDocumentInfo(SERVER_URL, "token", "doc-1"))
+                .thenReturn(Optional.of(OutlineClientModels.document("doc-1", COLLECTION_ID, null, null)));
+
+        service(10).refreshDocument(REF, "documents.update", "doc-1", noticed(T2), EventSteps.untracked());
+
+        verify(outlineApiClient, never()).exportDocument(anyString(), anyString(), anyString());
+        verify(documentRepository, never()).saveAndFlush(any());
+    }
+
+    /** The event says "unpublish", and Outline says that the document is published. */
+    @Test
+    void shouldKeepAPublishedDocumentWhenAnUnpublishEventArrives() {
+        OutlineDocument row = mirrored("doc-1");
+        row.setBodyMarkdown("# body");
+        row.setContentHash("hash");
+        row.setOutlineUpdatedAt(T2);
+        inMirror(row);
+        when(outlineApiClient.getDocumentInfo(SERVER_URL, "token", "doc-1")).thenReturn(Optional.of(meta("doc-1", T2)));
+
+        service(10).refreshDocument(REF, "documents.unpublish", "doc-1", noticed(T2), EventSteps.untracked());
+
+        verify(outlineApiClient).getDocumentInfo(SERVER_URL, "token", "doc-1");
+        assertThat(row.isDeleted()).isFalse();
+        assertThat(row.getBodyMarkdown()).isEqualTo("# body");
+    }
+
+    @Test
     void shouldKeepStoredDocumentWhenReplayHasTheSameVersion() {
         OutlineDocument row = mirrored("doc-1");
         row.setTitle("Stored title");

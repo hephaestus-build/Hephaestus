@@ -83,6 +83,8 @@ public class OutlineDocumentSyncService {
 
     private static final String UPDATE_EVENT = "documents.update";
 
+    private static final String UNPUBLISH_EVENT = "documents.unpublish";
+
     private static final int MAX_ERROR_LENGTH = 2048;
 
     /** Matches {@code outline_collection.description}'s column width. */
@@ -344,9 +346,9 @@ public class OutlineDocumentSyncService {
 
     /**
      * Webhook targeted refresh of one document. A dated {@link #ARCHIVE_EVENT} stamps {@code archivedAt} without an API
-     * call. A deletion here proves none, so it reads the document first. Anything else reads the document from Outline and
-     * upserts it if its collection is mirrored, and a vanished document tombstones. A notice from another collection, or
-     * about a new document in none, asks Outline nothing.
+     * call. A deletion here proves none, so it reads the document first, and so does {@link #UNPUBLISH_EVENT}. Anything
+     * else reads the document from Outline and upserts it if its collection is mirrored. A document that vanished or is
+     * not published tombstones. A notice from another collection, or about a new document in none, asks Outline nothing.
      */
     public void refreshDocument(
             DocumentGrant grant,
@@ -381,15 +383,17 @@ public class OutlineDocumentSyncService {
         boolean archives = ARCHIVE_EVENT.equals(eventName);
         // OutlineMirrorRetentionService#applyDeletion takes each deletion that OutlineDeletion#in can read. One that
         // arrives here has no time, or does not show the document as deleted.
-        boolean deletes = OutlineDeletion.isOfDocument(eventName);
-        if (mirrored.isEmpty() && (deletes || archives)) return;
-        // An undated lifecycle event cannot prove deletion or archival of the current document.
+        boolean removes = OutlineDeletion.isOfDocument(eventName) || UNPUBLISH_EVENT.equals(eventName);
+        if (mirrored.isEmpty() && (removes || archives)) return;
+        // An undated lifecycle event cannot prove deletion or archival of the current document, and an unpublish event
+        // does not say whether somebody published the document again.
         // Read the provider now instead of applying a replayed event name to newer state.
-        if (deletes || (archives && notice.updatedAt() == null)) {
+        if (removes || (archives && notice.updatedAt() == null)) {
             // A failed confirmation must reach the consumer retry before deletion can be applied.
-            Optional<OutlineDocumentModel> current =
-                    ctx.limitWaits().read(() -> outlineApiClient.getDocumentInfo(ctx.grant(), documentId));
-            if (current.isEmpty() || current.get().getDeletedAt() != null) {
+            Optional<OutlineDocumentModel> current = ctx.limitWaits()
+                    .read(() -> outlineApiClient.getDocumentInfo(ctx.grant(), documentId))
+                    .filter(OutlineDocumentSyncService::isPublished);
+            if (current.isEmpty()) {
                 mirrored.filter(d -> !d.isDeleted())
                         .ifPresent(d -> retention.tombstone(
                                 ctx.grant(), documentId, Instant.now(), null, d.outlineUpdatedAt(), attempt));
@@ -476,7 +480,7 @@ public class OutlineDocumentSyncService {
         }
         OutlineDocumentModel meta = ctx.limitWaits()
                 .read(() -> outlineApiClient.getDocumentInfo(ctx.grant(), documentId))
-                .filter(current -> current.getDeletedAt() == null)
+                .filter(OutlineDocumentSyncService::isPublished)
                 .orElse(null);
         if (meta == null) {
             mirrored.filter(d -> !d.isDeleted())
@@ -503,6 +507,10 @@ public class OutlineDocumentSyncService {
                 .findSnapshotByDocumentId(workspaceId, ctx.connectionId(), documentId)
                 .ifPresent(refreshed ->
                         eventRecorder.record(ctx.grant(), refreshed, eventName, now, FoundBy.WEBHOOK, attempt));
+    }
+
+    private static boolean isPublished(OutlineDocumentModel document) {
+        return document.getDeletedAt() == null && document.getPublishedAt() != null;
     }
 
     private Optional<OutlineCollection> mirroredCollection(SyncContext ctx, String collectionId) {

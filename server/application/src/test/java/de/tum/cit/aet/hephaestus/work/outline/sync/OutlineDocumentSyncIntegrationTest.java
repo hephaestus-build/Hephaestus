@@ -32,6 +32,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
+import de.tum.cit.aet.hephaestus.connections.connection.DocumentServer;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
 import de.tum.cit.aet.hephaestus.connections.connection.SyncConnections;
@@ -598,19 +599,58 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         verify(outlineApiClient, times(suspended ? 0 : 1)).getDocumentInfo(any(), eq(DOC_ONE));
     }
 
+    /** The event has the time of the stored document, one time with a collection and one time without. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldRemoveADocumentWhenItIsUnpublished(boolean leavesItsCollection) {
+        ConnectionWebhookFixtures.store(
+                transactions,
+                connectionRepository,
+                connectionWebhooks,
+                workspaceId,
+                connectionId,
+                ConnectionWebhookFixtures.subscription("sub", "key/route"));
+        OutlineDocument stored = reconcileDocOne(T2, V2_BODY);
+        assertThat(searchAlpha()).extracting(OutlineDocument::getId).containsExactly(stored.getId());
+        when(outlineApiClient.getDocumentInfo(any(), eq(DOC_ONE)))
+                .thenReturn(Optional.of(
+                        OutlineClientModels.document(DOC_ONE, leavesItsCollection ? null : COLLECTION_ID, null, null)));
+
+        handle(received("documents.unpublish", DOC_ONE, leavesItsCollection ? null : COLLECTION_ID, T2));
+
+        OutlineDocument removed = documentById(DOC_ONE);
+        assertThat(removed.isDeleted()).isTrue();
+        assertThat(removed.getBodyMarkdown()).isNull();
+        assertThat(removed.getContentHash()).isNull();
+        assertThat(removed.getCollaboratorSubjects()).isNull();
+        assertThat(searchAlpha()).isEmpty();
+    }
+
+    private List<OutlineDocument> searchAlpha() {
+        var server = new DocumentServer(connectionId, workspaceId, true, SERVER_URL, SERVER_URL, "team-1");
+        return documentRepository.searchByRelevance(workspaceId, server, "Alpha", 10);
+    }
+
     /** Stores a delivery as the receiver does, and returns the event. Each document has private words. */
-    private long received(String event, String id, String collectionId, Instant at) {
+    private long received(String event, String id, @Nullable String collectionId, Instant at) {
         return received(event, id, collectionId, at, event.equals("documents.delete") ? at : null);
     }
 
-    private long received(String event, String id, String collectionId, Instant at, @Nullable Instant deletedAt) {
+    private long received(
+            String event, String id, @Nullable String collectionId, Instant at, @Nullable Instant deletedAt) {
         var json = JsonMapper.builder().build();
         var deriver = new OutlineSubjectKeyDeriver(json);
         byte[] body = """
                 {"webhookSubscriptionId":"sub","event":"%s","createdAt":"%s","payload":{"id":"%s","model":
-                {"id":"%s","collectionId":"%s","updatedAt":"%s","deletedAt":%s,"text":"private words"}}}
+                {"id":"%s","collectionId":%s,"updatedAt":"%s","deletedAt":%s,"text":"private words"}}}
                 """.formatted(
-                        event, at, id, id, collectionId, at, deletedAt == null ? "null" : "\"" + deletedAt + "\"")
+                        event,
+                        at,
+                        id,
+                        id,
+                        collectionId == null ? "null" : "\"" + collectionId + "\"",
+                        at,
+                        deletedAt == null ? "null" : "\"" + deletedAt + "\"")
                 .getBytes(StandardCharsets.UTF_8);
         byte[] content = deriver.contentToStore(body);
         var verified = deriver.read(json.readTree(content), "key/route");
