@@ -57,8 +57,43 @@ public record PublicActivityDTO(
 
     public record PublicActivityHighlightsDTO(@NonNull List<String> firstContributors) {}
 
+    /** Public keys use the published host and route names, including inside a work item's place. */
+    private static ProviderReference.Origin publicOrigin(ProviderReference.Origin origin) {
+        return new ProviderReference.Origin(
+                "public:" + origin.provider() + ":" + origin.host(), origin.provider(), origin.name(), origin.host());
+    }
+
+    static ProviderReference personReference(String login, ProviderReference reference) {
+        if (!(reference instanceof ProviderReference.Visible person)
+                || !"AVAILABLE".equals(person.availability())
+                || person.origin().host() == null) return ProviderReference.UNAVAILABLE;
+        return publicOrigin(person.origin()).person(login, login, person.title(), person.avatarUrl(), person.url());
+    }
+
     public record PublicActivityRepositoryDTO(
-            @NonNull String key, @NonNull ProviderReference reference) {}
+            @NonNull String key, @NonNull ProviderReference reference) {
+        public PublicActivityRepositoryDTO {
+            if (reference instanceof ProviderReference.Visible repository
+                    && "AVAILABLE".equals(repository.availability())
+                    && repository.origin().host() != null
+                    && key.equals(repository.path())) {
+                reference = new ProviderReference.Visible(
+                        "AVAILABLE",
+                        key,
+                        repository.kind(),
+                        publicOrigin(repository.origin()),
+                        repository.noun(),
+                        null,
+                        repository.title(),
+                        key,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null);
+            } else reference = ProviderReference.UNAVAILABLE;
+        }
+    }
 
     public record PublicActivityPersonDTO(
             @NonNull String login,
@@ -71,7 +106,7 @@ public record PublicActivityDTO(
             var counts = row.counts();
             return new PublicActivityPersonDTO(
                     person.login(),
-                    person.reference(),
+                    personReference(person.login(), person.reference()),
                     PublicActivityCountsDTO.from(counts),
                     row.firstContributionAt(),
                     row.weeks());

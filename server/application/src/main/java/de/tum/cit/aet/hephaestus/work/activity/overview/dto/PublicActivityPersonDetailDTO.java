@@ -36,7 +36,8 @@ public record PublicActivityPersonDetailDTO(
         return new PublicActivityPersonDetailDTO(
                 detail.from(),
                 detail.to(),
-                new PublicActivityPersonIdentityDTO(person.login(), person.reference()),
+                new PublicActivityPersonIdentityDTO(
+                        person.login(), PublicActivityDTO.personReference(person.login(), person.reference())),
                 PublicActivityCountsDTO.from(detail.counts()),
                 new PublicActivityReviewBreakdownDTO(
                         detail.breakdown().approvals(),
