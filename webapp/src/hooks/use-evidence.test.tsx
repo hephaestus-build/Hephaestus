@@ -11,7 +11,7 @@ import {
 	EvidenceReaderContext,
 	OwnEvidenceReader,
 } from "@/hooks/use-evidence";
-import { EvidenceExcerpt } from "@/integrations/citations/EvidenceExcerpt";
+import { EvidenceExcerpt } from "@/integrations/citations/EvidenceFrame";
 import { board, conversation, diff, feedback, messages } from "@/integrations/citations/fixtures";
 import { BoardResultEvidence, ResultEvidence } from "@/integrations/citations/ResultEvidence";
 import { server } from "@/mocks/server";
@@ -206,17 +206,18 @@ it("uses the editor session and the board observation ID for a board citation", 
 	expect(authorized).toBe(true);
 });
 
-it("omits a refused message and its words without shifting the cited occurrence", () => {
+it("omits a refused message and its words without shifting the cited occurrence", async () => {
 	const piece = {
 		...messages,
 		turns: replaceTurn(0, { ...turnAt(0), message: { availability: "UNAVAILABLE" } }),
 	};
 	render(<EvidenceExcerpt state={{ status: "ready", piece }} />);
+	const target = await screen.findByText("Cited message");
+	expect(target.closest("li")?.textContent).toContain("Rae Bell");
 	expect(screen.queryByText(/The platform signs/u)).toBeNull();
-	expect(screen.getByText("Cited message").closest("li")?.textContent).toContain("Rae Bell");
 });
 
-it("withholds the surrounding conversation if its cited author is unavailable", () => {
+it("withholds the surrounding conversation if its cited author is unavailable", async () => {
 	const piece = {
 		...messages,
 		turns: replaceTurn(messages.selected, {
@@ -225,25 +226,26 @@ it("withholds the surrounding conversation if its cited author is unavailable", 
 		}),
 	};
 	render(<EvidenceExcerpt state={{ status: "ready", piece }} />);
-	screen.getByText("This evidence isn’t available.");
+	await screen.findByText("This evidence isn’t available.");
 	expect(screen.queryByRole("list")).toBeNull();
 	expect(screen.queryByText(/The platform signs/u)).toBeNull();
 });
 
-it("does not display an extracted suggestion when the comment is unavailable", () => {
+it("does not display an extracted suggestion when the comment is unavailable", async () => {
 	const piece = {
 		...diff,
 		comment: { ...diff.comment, message: { availability: "UNAVAILABLE" as const } },
 	};
 	render(<EvidenceExcerpt state={{ status: "ready", piece }} discussion="Show discussion" />);
+	await screen.findByText("Selected new line");
 	expect(screen.queryByText(diff.suggestion)).toBeNull();
 	expect(screen.queryByText("Show discussion")).toBeNull();
 });
 
-it("keeps the rest of the board private when a different source uses the selected ID", () => {
+it("keeps the rest of the board private when a different source uses the selected ID", async () => {
 	const nodes = otherBoardNodes();
 	render(<EvidenceExcerpt state={{ status: "ready", piece: { ...board, nodes } }} />);
-	screen.getByText("This board selection isn’t available.");
+	await screen.findByText("This board selection isn’t available.");
 	expect(screen.queryByText("Night service")).toBeNull();
 	expect(screen.queryByText("Depart 23:57 on Friday")).toBeNull();
 });

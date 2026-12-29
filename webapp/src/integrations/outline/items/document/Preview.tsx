@@ -7,10 +7,10 @@ import { iconSize } from "@/integrations/outline/foundations/tokens";
 import { isAvailableReference } from "@/lib/item-reference";
 import { DocumentPreview } from "./DocumentRow";
 
+import { adapter } from "@/integrations/outline/artwork";
 import { Surface } from "@/integrations/outline/components/Surface";
 import { DocumentPath } from "@/integrations/outline/examples/CollectionTree";
 import { QuestionMark } from "@/integrations/outline/foundations/glyphs";
-import { adapter } from "@/integrations/outline/integration";
 import styles from "@/integrations/outline/foundations/Colors.module.css";
 
 function visiblePath(item: NativeProps["to"]) {

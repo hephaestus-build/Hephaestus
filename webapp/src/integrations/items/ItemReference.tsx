@@ -20,7 +20,7 @@ import { formatNumber } from "@/lib/numbers";
 import { capitalise, hasText } from "@/lib/text";
 import { useTextLevel } from "@/lib/text-level";
 import { Citation, ItemPreview } from "./ItemPreview";
-import { presentation } from "./presentation";
+import { usePresentation } from "./presentation";
 
 import {
 	describeRef,
@@ -82,7 +82,7 @@ function Face({ to }: { to: VisibleRef }) {
 }
 
 function SymbolFor({ to, standalone = false }: { to: VisibleRef; standalone?: boolean }) {
-	const { icon: Icon, ink } = presentation(to);
+	const { icon: Icon, ink } = usePresentation(to);
 	if (
 		isAvailableReference(to) &&
 		(to.kind === "person" || to.kind === "account" || hasText(to.avatarUrl))
@@ -123,6 +123,7 @@ function Details({
 	description: Description;
 	details: readonly Detail[];
 }) {
+	const { ink } = usePresentation(description.to);
 	if (details.length === 0) {
 		return null;
 	}
@@ -133,7 +134,7 @@ function Details({
 					key={index}
 					className={cn(
 						"inline-flex max-w-full min-w-0 items-center gap-1",
-						kind === "state" && ["font-medium", description.visual.ink],
+						kind === "state" && ["font-medium", ink],
 						kind === "label" &&
 							"rounded-md bg-muted px-1.5 py-0.5 text-foreground forced-colors:border",
 						kind === "person" && "text-foreground",

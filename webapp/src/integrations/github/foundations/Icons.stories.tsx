@@ -7,7 +7,7 @@ import {
 } from "@primer/octicons-react";
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
-import { adapter } from "@/integrations/github/integration";
+import { adapter } from "@/integrations/github/artwork";
 import { Icons, KindIcons } from "./Icons";
 
 /** Find the Octicon for a kind of work, an event or a state. */

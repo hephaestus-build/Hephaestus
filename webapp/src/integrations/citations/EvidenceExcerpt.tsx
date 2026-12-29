@@ -1,16 +1,12 @@
 import { cn } from "cn";
 import type { ReactNode } from "react";
-import { LoadingRegion } from "@/components/ui/loading-region";
 import { isAvailableReference } from "@/lib/item-reference";
 
 import type { EvidenceDiff, EvidencePiece, EvidenceTurn } from "@/api/types.gen";
-import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import {
 	codeCitationLocator,
 	DIFF_SIDE_LABELS,
 } from "@/components/practice-vocabulary/evidence-source-defs";
-import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
-import { Skeleton } from "@/components/ui/skeleton";
 import { GitHubComment } from "@/integrations/github/components/Comment";
 import { GitHubDiff, type GitHubDiffData } from "@/integrations/github/components/Diff";
 import { NativeEvidence as GitHubEvidence } from "@/integrations/github/components/Preview";
@@ -19,6 +15,7 @@ import { conversation } from "@/integrations/github/components/states";
 import { Badge as GitLabBadge } from "@/integrations/gitlab/components/Badge";
 import { GitLabDiff } from "@/integrations/gitlab/components/Diff";
 import { GitLabNote } from "@/integrations/gitlab/components/Note";
+import { NativeEvidence as GitLabEvidence } from "@/integrations/gitlab/components/Preview";
 import { discussion } from "@/integrations/gitlab/components/states";
 import { ItemReference, ItemScope } from "@/integrations/items/ItemReference";
 import { DocumentExcerpt } from "@/integrations/outline/items/document/Preview";
@@ -26,15 +23,11 @@ import { SlackMessage } from "@/integrations/slack/items/thread/Message";
 import { slackSurface } from "@/integrations/slack/items/thread/Preview";
 import { asDate, formatDate, formatDateTime, formatTime } from "@/lib/dates";
 import { address } from "@/lib/external-address";
-import { problemStatusOf } from "@/lib/problem-detail";
 import { firstNonBlank, hasText } from "@/lib/text";
 
 import { BoardSelection } from "./BoardSelection";
-import type { EvidenceState } from "./readers";
 
-function Unavailable() {
-	return <p className="text-sm text-muted-foreground">This evidence isn’t available.</p>;
-}
+import { Unavailable } from "./EvidenceFrame";
 
 function visibleTurn({ author, message, text, sentAt }: EvidenceTurn, sourceKey: string) {
 	if (
@@ -202,7 +195,7 @@ function Resolution({ provider, resolved }: { provider: string; resolved: boolea
 	return <span>{resolved ? "Resolved" : "Unresolved"}</span>;
 }
 
-function Content({
+export function Content({
 	piece,
 	discussionLink,
 }: {
@@ -353,7 +346,9 @@ function Content({
 					{provider === "GITHUB" && (
 						<GitHubEvidence to={source} facts={{ evidence: { kind: "comment", text } }} />
 					)}
-					{provider === "GITLAB" && <GitLabNote register="native" note={{ text }} />}
+					{provider === "GITLAB" && (
+						<GitLabEvidence to={source} facts={{ evidence: { kind: "comment", text } }} />
+					)}
 					{provider !== "GITHUB" && provider !== "GITLAB" && (
 						<blockquote dir="auto" className="whitespace-pre-wrap">
 							{text}
@@ -363,84 +358,4 @@ function Content({
 			);
 		}
 	}
-}
-
-/** Render the one occurrence that the server released. Its omissions describe this copy. */
-export function EvidenceExcerpt({
-	state,
-	discussion: discussionLink,
-}: {
-	state: EvidenceState;
-	discussion?: ReactNode;
-}) {
-	if (state.status === "loading") {
-		return (
-			<LoadingRegion label="Loading evidence…">
-				<div className="grid gap-2">
-					<Skeleton className="h-4 w-2/3" aria-hidden />
-					<Skeleton className="h-16 w-full" aria-hidden />
-				</div>
-			</LoadingRegion>
-		);
-	}
-	if (state.status === "error") {
-		return (
-			<QueryErrorAlert
-				title="Couldn’t load this evidence"
-				error={{ status: problemStatusOf(state.error) }}
-				onRetry={state.onRetry}
-				pending={state.pending}
-				retrySubject="evidence"
-			/>
-		);
-	}
-	const { piece } = state;
-	if (
-		piece.kind === "UNAVAILABLE" ||
-		(piece.kind !== "QUOTE" && !isAvailableReference(piece.source))
-	) {
-		return <Unavailable />;
-	}
-	const observed = piece.kind !== "QUOTE" && asDate(piece.observedAt);
-	return (
-		<figure
-			data-agent-hidden
-			className="grid min-w-0 grid-cols-1 gap-3 rounded-lg border bg-card p-3 text-start text-sm wrap-anywhere text-foreground"
-		>
-			{piece.kind === "QUOTE" ? (
-				<blockquote className="border-s-2 ps-3 whitespace-pre-wrap" dir="auto">
-					{piece.quote}
-				</blockquote>
-			) : (
-				<>
-					{piece.kind !== "HEADER" && (
-						<div>
-							<ItemReference to={piece.source} level="placed" />
-						</div>
-					)}
-					<Content piece={piece} discussionLink={discussionLink} />
-				</>
-			)}
-			<figcaption className="grid min-w-0 gap-1 text-xs text-muted-foreground empty:hidden">
-				{observed instanceof Date && (
-					<span>
-						Observed <time dateTime={observed.toISOString()}>{formatDateTime(observed)}</time>
-					</span>
-				)}
-				{piece.omissions.map((omission, index) => (
-					<p key={index} dir="auto">
-						{omission}
-					</p>
-				))}
-				{piece.kind !== "QUOTE" && hasText(piece.version) && (
-					<Collapsible>
-						<CollapsibleSummary>Version</CollapsibleSummary>
-						<CollapsibleContent>
-							<code dir="ltr">{piece.version}</code>
-						</CollapsibleContent>
-					</Collapsible>
-				)}
-			</figcaption>
-		</figure>
-	);
 }

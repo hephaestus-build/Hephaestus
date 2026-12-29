@@ -1,5 +1,6 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
+import { adapter } from "@/integrations/figma/artwork";
 import { Mark } from "@/integrations/figma/components/Mark";
 import { Stamp } from "@/integrations/figma/components/Stamp";
 import {
@@ -21,7 +22,6 @@ import {
 import { FileBrowser } from "@/integrations/figma/examples/FileBrowser";
 import { BranchComparison, Editor } from "@/integrations/figma/examples/trail";
 import { Journey, VoteBoard, Workshop } from "@/integrations/figma/examples/workshop";
-import { adapter } from "@/integrations/figma/integration";
 import {
 	CommentPin,
 	CommentThread,

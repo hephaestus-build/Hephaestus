@@ -46,11 +46,17 @@ export function nativeViews(load: () => Promise<NativeViews>) {
 }
 
 export interface LibraryAdapter {
-	preview?: ComponentType<NativeProps>;
-	evidence?: ComponentType<NativeProps>;
+	order?: number;
+	artwork?: () => Promise<Artwork>;
 	provider: string;
 	name: string;
 	mark: Glyph;
+}
+
+export interface Artwork {
+	preview?: ComponentType<NativeProps>;
+	evidence?: ComponentType<NativeProps>;
+
 	kind?: (kind: string, traits?: readonly { code: string }[]) => Glyph | undefined;
 	/** Receives only a confirmed provider's work. Return undefined for states you do not own. */
 	state?: (kind: string, state: string) => NativeState | undefined;

@@ -1,9 +1,9 @@
 import { cn } from "cn";
 import { GitLabUsersIcon } from "@/components/icons/gitlab-icons";
-import type { NativeState, Register } from "@/integrations/define-integration";
+import type { Register } from "@/integrations/define-integration";
+import { adapter, suppliedState } from "@/integrations/gitlab/artwork";
 import * as icon from "@/integrations/gitlab/foundations/glyphs";
 import { glSize } from "@/integrations/gitlab/foundations/scale";
-import { adapter } from "@/integrations/gitlab/integration";
 import type { NativeProps } from "@/integrations/native";
 import { address } from "@/lib/external-address";
 import {
@@ -19,17 +19,8 @@ import { GitLabAvatar, type Actor } from "./Identity";
 import { Label as IssueLabel } from "./Label";
 import { GitLabNote } from "./Note";
 import { State } from "./State";
-import { mergeRequest, state } from "./states";
+import { mergeRequest } from "./states";
 import css from "@/integrations/gitlab/foundations/Colors.module.css";
-
-function suppliedState(to: NativeProps["to"]): NativeState | undefined {
-	if (!to.state) {
-		return;
-	}
-	const known =
-		to.origin.provider === adapter.provider ? adapter.state(to.kind, to.state.code) : undefined;
-	return known ?? state(to.state.name, icon.QuestionO);
-}
 
 function Check({ item }: { item: ProviderReference }) {
 	if (!isAvailableReference(item)) {

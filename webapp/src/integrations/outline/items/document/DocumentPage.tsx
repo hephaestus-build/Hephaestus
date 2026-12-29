@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { documentStates } from "@/integrations/outline/artwork";
 import { Badge } from "@/integrations/outline/components/Badge";
 import {
 	type Book,
@@ -7,7 +8,6 @@ import {
 	PageIcon,
 } from "@/integrations/outline/examples/CollectionTree";
 import { iconSize } from "@/integrations/outline/foundations/tokens";
-import { documentStates } from "@/integrations/outline/integration";
 import { DocumentNotice, type Deprecation, DocumentMeta, type DocumentChange } from "./DocumentRow";
 import styles from "@/integrations/outline/foundations/Colors.module.css";
 

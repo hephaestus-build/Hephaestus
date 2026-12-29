@@ -1,5 +1,5 @@
+import { adapter } from "@/integrations/outline/artwork";
 import { iconSize } from "@/integrations/outline/foundations/tokens";
-import { adapter } from "@/integrations/outline/integration";
 import styles from "@/integrations/outline/foundations/Colors.module.css";
 
 export function Kind({ kind, label }: { kind: string; label: string }) {

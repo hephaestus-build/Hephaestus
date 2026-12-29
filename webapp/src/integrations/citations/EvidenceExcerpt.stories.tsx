@@ -6,7 +6,7 @@ import { ReviewFrame } from "@/stories/ReviewFrame";
 import { minutesBefore } from "@/stories/story-clock";
 
 import { BoardSelection } from "./BoardSelection";
-import { EvidenceExcerpt } from "./EvidenceExcerpt";
+import { EvidenceExcerpt } from "./EvidenceFrame";
 import {
 	board,
 	conversation,
@@ -32,7 +32,8 @@ const meta = preview.meta({
 
 export const LineComment = meta.story({
 	play: async ({ canvas, userEvent }) => {
-		await expect(canvas.getByText("Selected new line").parentElement).toHaveTextContent("43");
+		const target = await canvas.findByText("Selected new line");
+		await expect(target.parentElement).toHaveTextContent("43");
 		await expect(canvas.getByText(diff.suggestion)).toBeVisible();
 		await expect(canvas.queryByText("Applied")).toBeNull();
 		await userEvent.click(canvas.getByRole("button", { name: "Version" }));
@@ -85,7 +86,7 @@ export const BeforeTheChange = meta.story({
 	},
 	globals: { theme: "dark", viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("-43")).toBeVisible();
+		await expect(await canvas.findByText("-43")).toBeVisible();
 		await expect(canvas.queryByText("Suggested change")).toBeNull();
 		await expectNoPageOverflow();
 	},
@@ -95,9 +96,8 @@ export const ResolvedDiscussion = meta.story({
 	args: { state: { status: "ready", piece: discussion } },
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Cited comment").closest("li")).toHaveTextContent(
-			"It leaves at 23:57",
-		);
+		const target = await canvas.findByText("Cited comment");
+		await expect(target.closest("li")).toHaveTextContent("It leaves at 23:57");
 		await expect(canvas.getByText("Resolved")).toBeVisible();
 		await expectNoPageOverflow();
 	},
@@ -116,6 +116,7 @@ export const NoRecordedResolution = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
+		await canvas.findByText("Cited comment");
 		await expect(canvas.queryByText(/^(?:Resolved|Open thread)$/u)).toBeNull();
 	},
 });
@@ -124,7 +125,8 @@ export const MessageInContext = meta.story({
 	args: { state: { status: "ready", piece: messages } },
 	globals: { theme: "dark", viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
-		const cited = canvas.getByText("Cited message").closest("li");
+		const target = await canvas.findByText("Cited message");
+		const cited = target.closest("li");
 		await expect(cited).toHaveTextContent("Rae Bell");
 		await expect(cited).toHaveTextContent("The <time> element");
 		await expect(cited?.querySelector("time")).toBeNull();
@@ -136,7 +138,8 @@ export const InTheDocument = meta.story({
 	args: { state: { status: "ready", piece: passage } },
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText(passage.quote).tagName).toBe("MARK");
+		const target = await canvas.findByText(passage.quote);
+		await expect(target.tagName).toBe("MARK");
 		await expectNoPageOverflow();
 	},
 });
@@ -163,9 +166,8 @@ export const EditorSelection = meta.story({
 	args: { state: { status: "ready", piece: board } },
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Cited element").closest("li")).toHaveTextContent(
-			"Arrive 00:04 on Saturday",
-		);
+		const target = await canvas.findByText("Cited element");
+		await expect(target.closest("li")).toHaveTextContent("Arrive 00:04 on Saturday");
 		await expect(canvas.getByText("7 minutes").closest("li")).toHaveTextContent(
 			"From Depart 23:57 on Friday",
 		);
@@ -177,7 +179,9 @@ export const StoredHeader = meta.story({
 	args: { state: { status: "ready", piece: header } },
 	globals: { theme: "dark", viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("list", { name: "Checks" })).toHaveTextContent("Unit tests");
+		await expect(await canvas.findByRole("list", { name: "Checks" })).toHaveTextContent(
+			"Unit tests",
+		);
 		await expectNoPageOverflow();
 	},
 });
@@ -185,7 +189,7 @@ export const StoredHeader = meta.story({
 export const Preview = meta.story({
 	args: { state: { status: "ready", piece: feedback } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Preview of feedback from Hephaestus")).toBeVisible();
+		await expect(await canvas.findByText("Preview of feedback from Hephaestus")).toBeVisible();
 		await expect(canvas.queryByText(/Hephaestus sent feedback/u)).toBeNull();
 	},
 });
