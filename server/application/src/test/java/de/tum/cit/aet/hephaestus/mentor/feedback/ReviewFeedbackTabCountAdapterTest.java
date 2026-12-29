@@ -50,6 +50,7 @@ class ReviewFeedbackTabCountAdapterTest extends BaseUnitTest {
                         null,
                         from,
                         to,
+                        null,
                         null));
     }
 }

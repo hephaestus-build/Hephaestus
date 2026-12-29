@@ -36,9 +36,21 @@ function weekWindow(week: string, search: Partial<FeedbackSearch>) {
 }
 
 function sumWeeks(weeks: PracticeFeedbackActivity[]) {
-	const totals = { delivered: 0, met: 0, notMet: 0, withheld: 0, pieces: 0 };
+	const totals = {
+		answered: 0,
+		addressed: 0,
+		disagree: 0,
+		delivered: 0,
+		met: 0,
+		notMet: 0,
+		withheld: 0,
+		pieces: 0,
+	};
 	for (const week of weeks) {
 		totals.delivered += week.delivered;
+		totals.answered += week.answered;
+		totals.addressed += week.addressed;
+		totals.disagree += week.disagree;
 		totals.met += week.met;
 		totals.notMet += week.notMet;
 		totals.withheld += week.withheld;
@@ -122,6 +134,7 @@ export function FeedbackByPractice({ state, workspaceSlug, search }: FeedbackByP
 						<TableHead scope="col" numeric>
 							Delivered
 						</TableHead>
+						<TableHead scope="col">Answers</TableHead>
 						<TableHead scope="col">Next review</TableHead>
 						<TableHead scope="col" numeric>
 							Not met
@@ -137,6 +150,7 @@ export function FeedbackByPractice({ state, workspaceSlug, search }: FeedbackByP
 							delivery?: FeedbackSearch["state"],
 							assessment?: FeedbackSearch["assessment"],
 							week?: string,
+							answer?: FeedbackSearch["answer"],
 						) => (
 							<Link
 								to="/w/$workspaceSlug/admin/practices/reviews/feedback"
@@ -146,11 +160,43 @@ export function FeedbackByPractice({ state, workspaceSlug, search }: FeedbackByP
 									practiceSlug: [slug],
 									state: delivery ?? search.state,
 									assessment: assessment ?? search.assessment,
+									answer: answer ?? search.answer,
 									...(week === undefined ? {} : weekWindow(week, search)),
 								}}
 								hash="feedback-history"
 							/>
 						);
+						const answers = (row: typeof counts, week?: string) => {
+							if (row.answered === 0) {
+								return <span className="text-muted-foreground">No visible answers</span>;
+							}
+							const answerLink = (answer: NonNullable<FeedbackSearch["answer"]>, label: string) => (
+								<InlineLink
+									render={target(["DELIVERED"], undefined, week, answer)}
+									aria-label={`${label} for ${name}`}
+									className={answer === "DISAGREE" ? "font-medium text-warning" : undefined}
+								>
+									{label}
+								</InlineLink>
+							);
+							return (
+								<div className="flex flex-wrap gap-x-3 gap-y-1 tabular-nums">
+									{answerLink(
+										search.answer ?? "ANSWERED",
+										`${formatNumber(row.answered)} answered`,
+									)}
+									{row.disagree > 0 &&
+										answerLink(
+											"DISAGREE",
+											row.disagree === 1
+												? "1 disagreement"
+												: `${formatNumber(row.disagree)} disagreements`,
+										)}
+									{row.addressed > 0 &&
+										answerLink("ADDRESSED", `${formatNumber(row.addressed)} addressed`)}
+								</div>
+							);
+						};
 						return (
 							<TableRow key={slug} className="max-md:grid max-md:grid-cols-2">
 								<TableCell className="min-w-48 whitespace-normal max-md:col-span-2">
@@ -165,6 +211,8 @@ export function FeedbackByPractice({ state, workspaceSlug, search }: FeedbackByP
 															<time dateTime={week.week}>
 																Week of {formatCalendarDate(new Date(week.week))}
 															</time>
+															{(search.from === undefined || search.utcDates) &&
+																answers(week, week.week)}
 															<SubsequentWork counts={week} />
 															{/* A local day can straddle two UTC weeks. The date picker cannot express that intersection. */}
 															{week.delivered === 0 ||
@@ -213,6 +261,9 @@ export function FeedbackByPractice({ state, workspaceSlug, search }: FeedbackByP
 									) : (
 										"0"
 									)}
+								</TableCell>
+								<TableCell className="whitespace-normal max-md:col-span-2 md:max-w-44">
+									{answers(counts)}
 								</TableCell>
 								<TableCell className="max-md:col-span-2">
 									<span className="block text-xs text-muted-foreground md:hidden">Next review</span>

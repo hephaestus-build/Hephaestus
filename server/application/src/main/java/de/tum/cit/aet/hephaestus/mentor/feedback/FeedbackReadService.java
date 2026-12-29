@@ -167,6 +167,7 @@ public class FeedbackReadService implements CommentDeliveryChecks {
                                 null,
                                 since,
                                 until,
+                                null,
                                 null))
                 > 0;
     }

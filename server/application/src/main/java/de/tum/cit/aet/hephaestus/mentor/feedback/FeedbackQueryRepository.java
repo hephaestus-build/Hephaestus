@@ -85,8 +85,8 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
      * practice sees only the sources that staff may read: a staff role grants no access to personal results (ADR 0125,
      * amendment of 6 December, item 5).
      */
-    String FILTERED = LOCATED + """
-        , requested AS (SELECT CAST(:filter AS jsonb) AS q), candidates AS NOT MATERIALIZED (
+    String SCOPED = LOCATED + """
+        , requested AS (SELECT CAST(:filter AS jsonb) AS q), scoped AS NOT MATERIALIZED (
           SELECT f.* FROM located f CROSS JOIN requested
           WHERE (q->>'reviewId' IS NULL OR f.review_id=CAST(q->>'reviewId' AS uuid))
             AND (q->>'itemId' IS NULL OR f.item_id=CAST(q->>'itemId' AS bigint))
@@ -104,6 +104,32 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
               SELECT 1 FROM text_source b WHERE b.feedback_id=f.id AND b.workspace_id=f.workspace_id
                 AND q->'practiceIds' @> to_jsonb(b.practice_id) AND b.review_audience = 'OPERATIONAL'
             ))
+        )
+        """;
+
+    // Decide visibility after choosing the latest revision. Clearing an answer must not revive an older one.
+    @Query(value = SCOPED + """
+        SELECT f.id, COALESCE(r.resolution, 'ANSWERED') AS answer
+        FROM scoped f JOIN LATERAL (
+          SELECT a.admins_may_read, a.resolution, a.usefulness, a.comment IS NOT NULL AS has_note
+          FROM feedback_response a WHERE a.workspace_id=f.workspace_id AND a.feedback_id=f.id
+          ORDER BY a.created_at DESC, CAST(a.id AS text) DESC LIMIT 1
+        ) r ON r.admins_may_read
+        WHERE f.state='DELIVERED' AND (r.resolution IS NOT NULL OR r.usefulness IS NOT NULL OR r.has_note)
+        """, nativeQuery = true)
+    List<CurrentAnswer> currentAnswers(long workspaceId, String filter);
+
+    interface CurrentAnswer {
+        UUID getId();
+
+        String getAnswer();
+    }
+
+    String FILTERED = SCOPED + """
+        , candidates AS NOT MATERIALIZED (
+          SELECT f.* FROM scoped f CROSS JOIN requested
+          WHERE q->>'answer' IS NULL OR (q->'answers'->>CAST(f.id AS text) IS NOT NULL
+            AND (q->>'answer'='ANSWERED' OR q->'answers'->>CAST(f.id AS text)=q->>'answer'))
         ), follow_up AS (
         """ + FOLLOW_UP + """
         ), filtered AS (
@@ -177,6 +203,9 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
         SELECT practice_id AS "practiceId", CAST(date_trunc('week', created_at AT TIME ZONE 'UTC') AS date) AS week,
             count(*) AS pieces, count(*) FILTER (WHERE state IN ('WITHHELD','REJECTED')) AS withheld,
             count(*) FILTER (WHERE state='DELIVERED') AS delivered,
+            count(q->'answers'->>CAST(id AS text)) AS answered,
+            count(*) FILTER (WHERE q->'answers'->>CAST(id AS text)='ADDRESSED') AS addressed,
+            count(*) FILTER (WHERE q->'answers'->>CAST(id AS text)='DISAGREE') AS disagree,
             count(*) FILTER (WHERE state='DELIVERED' AND later_outcome='MET') AS met,
             count(*) FILTER (WHERE state='DELIVERED' AND later_outcome='NOT_MET') AS "notMet"
         FROM follow_up CROSS JOIN requested
@@ -196,6 +225,12 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
         int getWithheld();
 
         int getDelivered();
+
+        int getAnswered();
+
+        int getAddressed();
+
+        int getDisagree();
 
         int getMet();
 

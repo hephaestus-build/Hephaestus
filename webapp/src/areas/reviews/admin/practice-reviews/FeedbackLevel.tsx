@@ -706,7 +706,10 @@ function FeedbackAnswer({
 				)}
 				{hasText(response.usefulness) && (
 					<p className="font-medium">
-						{definitionFor(FEEDBACK_USEFULNESS_DEFS, response.usefulness, UNKNOWN_USEFULNESS_DEF).label}
+						{
+							definitionFor(FEEDBACK_USEFULNESS_DEFS, response.usefulness, UNKNOWN_USEFULNESS_DEF)
+								.label
+						}
 					</p>
 				)}
 			</div>

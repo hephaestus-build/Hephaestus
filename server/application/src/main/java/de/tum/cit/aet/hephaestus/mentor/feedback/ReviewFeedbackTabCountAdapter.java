@@ -33,6 +33,7 @@ class ReviewFeedbackTabCountAdapter implements ReviewFeedbackTabCount {
                         null,
                         scope.from(),
                         scope.to(),
+                        null,
                         null));
     }
 }

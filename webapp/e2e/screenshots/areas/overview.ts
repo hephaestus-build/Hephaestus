@@ -329,7 +329,7 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 						resultId,
 						row: {
 							id,
-							bodyPreview: onWork ? body : null,
+							bodyPreview: body,
 							bodyTruncated: false,
 							copyCounts: {
 								failed: onWork && state === "FAILED" ? 1 : 0,
@@ -344,13 +344,13 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 							destination,
 							item: review.item,
 							location: onWork ? workLocation(review.item.provider) : "PRACTICE_PAGES",
-							person: onWork ? reviewPerson(review.person) : null,
+							person: reviewPerson(review.person),
 							replacesId: null,
 							resultCount: 1,
 							reviewId,
 							state,
 							stopReason,
-							textHidden: !onWork,
+							textHidden: false,
 							unverifiedHistory: false,
 							withdrawn: false,
 						} satisfies Wire<ReviewFeedback>,
@@ -434,7 +434,7 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 		const matching = feedback
 			.filter(
 				({ resultId, row }) =>
-					mentoring.matches(row.id, query.get("assessment")) &&
+					mentoring.matches(row.id, query) &&
 					resultIds.has(resultId) &&
 					inWindow(row.createdAt, query) &&
 					(selectedResult === null || selectedResult === resultId) &&

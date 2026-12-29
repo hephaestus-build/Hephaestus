@@ -15,5 +15,8 @@ record PracticeFeedbackActivity(
         @NonNull Integer pieces,
         @NonNull Integer withheld,
         @NonNull Integer delivered,
+        @NonNull Integer answered,
+        @NonNull Integer addressed,
+        @NonNull Integer disagree,
         @NonNull Integer met,
         @NonNull Integer notMet) {}

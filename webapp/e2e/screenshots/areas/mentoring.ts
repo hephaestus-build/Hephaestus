@@ -56,6 +56,18 @@ export function courseMentoring(
 			{ result: results.find((result) => result.id === resultId), row },
 		]),
 	);
+	const answers = new Map<string, Wire<NonNullable<ReviewFeedbackDetail["response"]>>>();
+	for (const [index, { row }] of pieces.entries()) {
+		if (row.state === "DELIVERED" && row.deliveredAt !== null && index % 4 !== 0) {
+			answers.set(row.id, {
+				adminsMayRead: true,
+				createdAt: new Date(
+					Math.min(Date.parse(row.deliveredAt) + 60_000, NOW.getTime()),
+				).toISOString(),
+				resolution: index % 3 === 0 ? "DISAGREE" : "ADDRESSED",
+			});
+		}
+	}
 	const next = new Map(
 		pieces.map(({ row }) => {
 			const initial = feedback.get(row.id)?.result;
@@ -135,7 +147,15 @@ export function courseMentoring(
 	}
 	const base = `*/workspaces/${slug}/practices/reviews/feedback`;
 	return {
-		matches(id: string, assessment: string | null) {
+		matches(id: string, query: URLSearchParams) {
+			const assessment = query.get("assessment");
+			const answer = query.get("answer");
+			if (
+				answer !== null &&
+				(answer === "ANSWERED" ? !answers.has(id) : answers.get(id)?.resolution !== answer)
+			) {
+				return false;
+			}
 			return (
 				assessment === null ||
 				(feedback.get(id)?.row.state === "DELIVERED" &&
@@ -161,6 +181,9 @@ export function courseMentoring(
 							pieces: 0,
 							met: 0,
 							notMet: 0,
+							answered: 0,
+							addressed: 0,
+							disagree: 0,
 							delivered: 0,
 							withheld: 0,
 						};
@@ -170,6 +193,15 @@ export function courseMentoring(
 						}
 						if (row.state === "DELIVERED") {
 							counts.delivered += 1;
+							const response = answers.get(row.id);
+							if (response) {
+								counts.answered += 1;
+								if (response.resolution === "DISAGREE") {
+									counts.disagree += 1;
+								} else if (response.resolution === "ADDRESSED") {
+									counts.addressed += 1;
+								}
+							}
 							if (next.get(row.id)?.outcome === "MET") {
 								counts.met += 1;
 							}
@@ -211,6 +243,7 @@ export function courseMentoring(
 					return HttpResponse.json({
 						...row,
 						body: row.bodyPreview,
+						response: answers.get(row.id) ?? null,
 						checks: [],
 						copies: [],
 						sends: [],

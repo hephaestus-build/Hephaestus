@@ -41,7 +41,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 class FeedbackListReadCostIntegrationTest extends BaseIntegrationTest {
     private static final Instant AT = Instant.parse("2026-01-01T00:00:00Z");
     private static final FeedbackQueryFilter ALL = new FeedbackQueryFilter(
-            null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+            null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
 
     @Autowired
     private ReviewIntegrationData data;
@@ -119,6 +119,7 @@ class FeedbackListReadCostIntegrationTest extends BaseIntegrationTest {
                 null,
                 null,
                 null,
+                null,
                 null);
         var first = feedback.list(workspaceId, filter, PageRequest.of(0, 1));
         assertThat(first.getTotalElements()).isEqualTo(2);
@@ -142,7 +143,22 @@ class FeedbackListReadCostIntegrationTest extends BaseIntegrationTest {
                 .param("source", ids.getFirst())
                 .update();
         var filter = new FeedbackQueryFilter(
-                null, null, "scm.pull_request", null, null, null, null, null, null, null, null, null, null, null, null);
+                null,
+                null,
+                "scm.pull_request",
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null);
         assertThat(feedback.list(workspaceId, ALL, PageRequest.of(0, 10)).getContent())
                 .extracting(ReviewFeedbackDTO::id)
                 .contains(pageId);
@@ -295,7 +311,7 @@ class FeedbackListReadCostIntegrationTest extends BaseIntegrationTest {
     private static FeedbackQueryFilter filter(
             @Nullable String practice, @Nullable String group, ReviewFeedbackSort sort) {
         return new FeedbackQueryFilter(
-                null, null, null, practice, group, null, null, null, null, null, null, sort, null, null, null);
+                null, null, null, practice, group, null, null, null, null, null, null, sort, null, null, null, null);
     }
 
     private void growPage() {

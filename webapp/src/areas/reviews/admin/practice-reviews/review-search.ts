@@ -134,6 +134,7 @@ export const feedbackSearchSchema = z
 		location: z.enum(statusValues(FEEDBACK_LOCATION_DEFS)).optional().catch(undefined),
 		withdrawn: flag,
 		partlyDelivered: flag,
+		answer: z.enum(["ANSWERED", "ADDRESSED", "DISAGREE"]).optional().catch(undefined),
 		assessment: z.enum(["MET", "NOT_MET", "NONE"]).optional().catch(undefined),
 		commentReason: z
 			.string()
@@ -285,6 +286,7 @@ export function feedbackQuery(
 		location: search.location,
 		withdrawn: search.withdrawn,
 		partlyDelivered: search.partlyDelivered,
+		answer: search.answer,
 		assessment: search.assessment,
 		sort: search.order,
 	};

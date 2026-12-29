@@ -31,6 +31,7 @@ export function clearedFeedbackFacets(): Partial<FeedbackSearch> {
 		withdrawn: undefined,
 		partlyDelivered: undefined,
 		assessment: undefined,
+		answer: undefined,
 	};
 }
 
@@ -47,7 +48,8 @@ function hasFeedbackFacet(search: FeedbackSearch): boolean {
 		search.location !== undefined ||
 		search.withdrawn !== undefined ||
 		search.partlyDelivered !== undefined ||
-		search.assessment !== undefined
+		search.assessment !== undefined ||
+		search.answer !== undefined
 	);
 }
 
@@ -114,6 +116,17 @@ export function FeedbackFilters({
 			pills={[...state.pills, ...destination.pills, ...withheld.pills]}
 			referencePills={
 				<>
+					{search.answer !== undefined && (
+						<ReferenceFilterPill
+							label="Answer"
+							value={
+								{ ANSWERED: "Answered", ADDRESSED: "Addressed", DISAGREE: "Disagree" }[
+									search.answer
+								]
+							}
+							onClear={() => onPatch({ answer: undefined })}
+						/>
+					)}
 					{search.assessment !== undefined && (
 						<ReferenceFilterPill
 							label="Next review"

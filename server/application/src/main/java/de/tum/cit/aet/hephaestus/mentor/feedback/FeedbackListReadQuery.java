@@ -35,6 +35,7 @@ import tools.jackson.databind.node.ObjectNode;
 @Transactional(readOnly = true)
 public class FeedbackListReadQuery {
     private static final int PREVIEW_LENGTH = 240;
+    private static final int ANSWER_BATCH_SIZE = 250;
     private static final CopyFacts NO_COPIES = new CopyFacts(new FeedbackCopyCountsDTO(0, 0, 0, 0, 0, 0), false);
     private final FeedbackQueryRepository queries;
     private final FeedbackBasisRead basis;
@@ -49,7 +50,7 @@ public class FeedbackListReadQuery {
     }
 
     List<PracticeFeedbackActivity> practices(long workspaceId, FeedbackQueryFilter filter) {
-        var rows = queries.practices(workspaceId, parameter(workspaceId, filter));
+        var rows = queries.practices(workspaceId, parameter(workspaceId, filter, true));
         var facts = practices.practices(
                 workspaceId,
                 rows.stream()
@@ -66,6 +67,9 @@ public class FeedbackListReadQuery {
                             row.getPieces(),
                             row.getWithheld(),
                             row.getDelivered(),
+                            row.getAnswered(),
+                            row.getAddressed(),
+                            row.getDisagree(),
                             row.getMet(),
                             row.getNotMet());
                 })
@@ -83,12 +87,34 @@ public class FeedbackListReadQuery {
      * compare only the IDs in {@code practiceIds}. An empty list matches no feedback.
      */
     private String parameter(long workspaceId, FeedbackQueryFilter filter) {
+        return parameter(workspaceId, filter, false);
+    }
+
+    private String parameter(long workspaceId, FeedbackQueryFilter filter, boolean countAnswers) {
         ObjectNode parameter = mapper.valueToTree(filter);
         if (filter.practiceSlug() != null || filter.groupSlug() != null) {
             var ids = parameter.putArray("practiceIds");
             practices
                     .bySlug(workspaceId, filter.practiceSlug(), filter.groupSlug())
                     .forEach(ids::add);
+        }
+        if (countAnswers || filter.answer() != null) {
+            var current = queries.currentAnswers(workspaceId, mapper.writeValueAsString(parameter));
+            var answers = parameter.putObject("answers");
+            // Match the detail's evidence check, also when a filter would reveal just one answer.
+            for (int start = 0; start < current.size(); start += ANSWER_BATCH_SIZE) {
+                var batch = current.subList(start, Math.min(start + ANSWER_BATCH_SIZE, current.size()));
+                var snapshots = basis.readAll(
+                        workspaceId,
+                        batch.stream()
+                                .map(FeedbackQueryRepository.CurrentAnswer::getId)
+                                .toList());
+                for (var row : batch) {
+                    if (Objects.requireNonNull(snapshots.get(row.getId())).readable()) {
+                        answers.put(row.getId().toString(), row.getAnswer());
+                    }
+                }
+            }
         }
         return mapper.writeValueAsString(parameter);
     }

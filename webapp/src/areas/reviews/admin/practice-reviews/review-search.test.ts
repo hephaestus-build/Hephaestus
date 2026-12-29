@@ -42,6 +42,7 @@ describe("practice review search", () => {
 			destination: ["ON_WORK", "IN_CHAT", "CONVERSATION"],
 			location: "made-up",
 			assessment: "unknown",
+			answer: "unknown",
 			commentReason: "x".repeat(81),
 			postedFrom: "2026-10-19",
 			postedTo: "2026-10-05",
@@ -58,6 +59,7 @@ describe("practice review search", () => {
 		expect(feedback).toMatchObject({ state: ["DELIVERED"], destination: ["ON_WORK"] });
 		expect(feedback.location).toBeUndefined();
 		expect(feedback.assessment).toBeUndefined();
+		expect(feedback.answer).toBeUndefined();
 		expect(feedback.commentReason).toBeUndefined();
 		expect(feedback.postedFrom).toBeUndefined();
 		expect(feedback.postedTo).toBeUndefined();

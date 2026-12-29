@@ -516,6 +516,9 @@ describe("practice review list routes", () => {
 						practiceSlug: "explain",
 						week: "2026-10-12",
 						pieces: 4,
+						answered: 3,
+						disagree: 1,
+						addressed: 2,
 						delivered: 4,
 						withheld: 0,
 						met: 2,
@@ -540,6 +543,10 @@ describe("practice review list routes", () => {
 		expect(values(url, "state")).toStrictEqual(["DELIVERED"]);
 		expect(url?.searchParams.get("from")).toContain("2026-10-13");
 		expect(url?.searchParams.get("to")).toContain("2026-10-18");
+		await user.click(screen.getByRole("link", { name: "1 disagreement for Explain the change" }));
+		await waitFor(() => expect(values(feedbackUrls.at(-1), "answer")).toStrictEqual(["DISAGREE"]));
+		expect(values(feedbackUrls.at(-1), "assessment")).toStrictEqual(["MET"]);
+		expect(values(feedbackUrls.at(-1), "practiceSlug")).toStrictEqual(["explain"]);
 	});
 
 	it("sends the location filter to the feedback endpoint", async () => {
