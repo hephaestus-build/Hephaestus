@@ -22,6 +22,9 @@ public interface AfterReview {
     /** Decides whether the completed measurements need a sandbox for feedback. */
     boolean wantsHandoff(ReviewJob job);
 
+    /** Records when eligible feedback has no available model. The caller holds the review. */
+    void modelUnavailable(ReviewJob job);
+
     List<Reader> readers(AdmissionIdentity attempt, Runnable requireAuthority);
 
     void check(AdmissionIdentity attempt, UUID reader, JsonNode answer, Runnable requireAuthority);

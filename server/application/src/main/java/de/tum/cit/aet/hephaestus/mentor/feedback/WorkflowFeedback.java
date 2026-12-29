@@ -69,10 +69,15 @@ public class WorkflowFeedback implements AfterReview {
         var review = review(job);
         if (!open(review)) return false;
         if (review.getOrigin() != ReviewOrigin.BACKFILL
-                && !ReviewJob.withoutModel(job.getConfigSnapshot())
                 && !readers.read(job, false).isEmpty()) return true;
         writing.record(review, FeedbackWriting.NOTHING_TO_SAY, false);
         return false;
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void modelUnavailable(ReviewJob job) {
+        writing.modelUnavailable(review(job));
     }
 
     @Override
