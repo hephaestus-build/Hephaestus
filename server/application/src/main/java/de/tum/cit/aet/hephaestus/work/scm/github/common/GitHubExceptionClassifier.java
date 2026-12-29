@@ -1,8 +1,11 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.common;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationRefusedException;
 import de.tum.cit.aet.hephaestus.work.scm.github.metrics.GitHubMetrics;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.io.IOException;
@@ -286,6 +289,18 @@ public class GitHubExceptionClassifier {
         return e.getClass().getSimpleName();
     }
 
+    /** A failed page can be skipped. A lost job, ended connection or unusable installation stops the entire run. */
+    public static void rethrowIfStopped(Throwable failure) {
+        var lost = ProviderReply.causeOf(failure, SyncRunLostException.class);
+        if (lost != null) throw lost;
+        var ended = ProviderReply.causeOf(failure, ConnectionEndedException.class);
+        if (ended != null) throw ended;
+        var missing = ProviderReply.causeOf(failure, InstallationNotFoundException.class);
+        if (missing != null) throw missing;
+        var refused = refusedInstallation(failure);
+        if (refused != null) throw refused;
+    }
+
     private static @Nullable InstallationRefusedException refusedInstallation(Throwable e) {
         // Each throwable is visited once, so a cyclic cause chain still ends.
         Set<Throwable> seen = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -294,7 +309,7 @@ public class GitHubExceptionClassifier {
                 return refused;
             }
         }
-        return null;
+        return ProviderReply.causeOf(e, InstallationRefusedException.class);
     }
 
     /** Translated concurrency failures and driver deadlocks both require a fresh write transaction. */

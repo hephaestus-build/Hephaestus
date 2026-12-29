@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.pullrequest;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
+import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.rethrowIfStopped;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.MAX_PAGINATION_PAGES;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.PR_SYNC_PAGE_SIZE;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.adaptPageSize;
@@ -9,7 +10,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
@@ -420,10 +420,8 @@ public class GitHubPullRequestSyncService {
                         break;
                     }
                 }
-            } catch (InstallationNotFoundException | ConnectionEndedException | SyncRunLostException e) {
-                // Re-throw to abort the entire sync operation
-                throw e;
             } catch (Exception e) {
+                rethrowIfStopped(e);
                 ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
                 Category category = classification.category();
 
@@ -639,11 +637,24 @@ public class GitHubPullRequestSyncService {
      *     again; nothing is stored
      */
     public boolean refreshPullRequest(@Nullable Long scopeId, Repository repository, int number, EventSteps attempt) {
-        return readByNumber(scopeId, repository, number, attempt, pullRequestProcessor::process);
+        if (scopeId == null) return false;
+        var grant = sourceWrites.find(scopeId, IntegrationKind.GITHUB).orElse(null);
+        try {
+            return readByNumber(grant, repository, number, attempt, pullRequestProcessor::process);
+        } catch (ConnectionEndedException | SyncRunLostException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            log.warn(
+                    "Pull request refresh failed, the webhook's view stands: repoName={}, prNumber={}, error={}",
+                    sanitizeForLog(repository.getNameWithOwner()),
+                    number,
+                    e.getClass().getSimpleName());
+            return false;
+        }
     }
 
     private boolean readByNumber(
-            @Nullable Long scopeId,
+            @Nullable SourceGrant grant,
             Repository repository,
             int number,
             EventSteps attempt,
@@ -651,11 +662,7 @@ public class GitHubPullRequestSyncService {
         String nameWithOwner = repository.getNameWithOwner();
         String safeNameWithOwner = Objects.requireNonNullElse(sanitizeForLog(nameWithOwner), "<unknown>");
         Optional<RepositoryOwnerAndName> parsedName = GitHubRepositoryNameParser.parse(nameWithOwner);
-        if (parsedName.isEmpty() || scopeId == null) {
-            log.debug("Skipped pull request refresh: reason=noScopeOrName, repoName={}", safeNameWithOwner);
-            return false;
-        }
-        SourceGrant grant = sourceWrites.find(scopeId, IntegrationKind.GITHUB).orElse(null);
+        if (parsedName.isEmpty()) return false;
         if (grant == null) {
             log.info(
                     "Skipped pull request refresh: reason=noActiveConnection, repoName={}, prNumber={}",
@@ -663,55 +670,45 @@ public class GitHubPullRequestSyncService {
                     number);
             return false;
         }
-        try {
-            HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId, syncProperties.extendedGraphqlTimeout());
-            Instant fetchedAt = Instant.now();
-            ClientGraphQlResponse response = ScmGraphQlRead.execute(client.documentName(SINGLE_PR_DOCUMENT)
-                    .variable("owner", parsedName.get().owner())
-                    .variable("name", parsedName.get().name())
-                    .variable("number", number));
-            if (response == null || !response.isValid()) {
-                log.warn(
-                        "Pull request refresh got an invalid response: repoName={}, prNumber={}, errors={}",
-                        safeNameWithOwner,
-                        number,
-                        response != null ? response.getErrors() : "null");
-                return false;
-            }
-            GHPullRequest graphQlPullRequest =
-                    response.field("repository.pullRequest").toEntity(GHPullRequest.class);
-            closingIssueClient.completeReferences(scopeId, graphQlPullRequest);
-            GitHubPullRequestDTO dto = GitHubPullRequestDTO.fromPullRequest(graphQlPullRequest);
-            if (dto == null) {
-                log.debug(
-                        "Skipped pull request refresh: reason=notFound, repoName={}, prNumber={}",
-                        safeNameWithOwner,
-                        number);
-                return false;
-            }
-            Long repositoryId = repository.getId();
-            return sourceWrites.write(grant, () -> {
-                if (!attempt.claim("github.pull_request.refresh." + repositoryId + "." + number)) return true;
-                Repository repo = repositoryRepository.findById(repositoryId).orElse(null);
-                if (repo == null) {
-                    return false;
-                }
-                return store.apply(
-                                dto,
-                                ProcessingContext.forSync(scopeId, repo, IdentityProviderType.GITHUB)
-                                        .withObservedAt(fetchedAt))
-                        != null;
-            });
-        } catch (ConnectionEndedException | SyncRunLostException e) {
-            throw e;
-        } catch (RuntimeException e) {
+        long scopeId = grant.workspaceId();
+        HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId, syncProperties.extendedGraphqlTimeout());
+        Instant fetchedAt = Instant.now();
+        ClientGraphQlResponse response = ScmGraphQlRead.execute(client.documentName(SINGLE_PR_DOCUMENT)
+                .variable("owner", parsedName.get().owner())
+                .variable("name", parsedName.get().name())
+                .variable("number", number));
+        if (response == null || !response.isValid()) {
             log.warn(
-                    "Pull request refresh failed, the webhook's view stands: repoName={}, prNumber={}, error={}",
+                    "Pull request refresh got an invalid response: repoName={}, prNumber={}, errors={}",
                     safeNameWithOwner,
                     number,
-                    e.getClass().getSimpleName());
+                    response != null ? response.getErrors() : "null");
             return false;
         }
+        GHPullRequest graphQlPullRequest =
+                response.field("repository.pullRequest").toEntity(GHPullRequest.class);
+        closingIssueClient.completeReferences(scopeId, graphQlPullRequest);
+        GitHubPullRequestDTO dto = GitHubPullRequestDTO.fromPullRequest(graphQlPullRequest);
+        if (dto == null) {
+            log.debug(
+                    "Skipped pull request refresh: reason=notFound, repoName={}, prNumber={}",
+                    safeNameWithOwner,
+                    number);
+            return false;
+        }
+        Long repositoryId = repository.getId();
+        return sourceWrites.write(grant, () -> {
+            if (!attempt.claim("github.pull_request.refresh." + repositoryId + "." + number)) return true;
+            Repository repo = repositoryRepository.findById(repositoryId).orElse(null);
+            if (repo == null) {
+                return false;
+            }
+            return store.apply(
+                            dto,
+                            ProcessingContext.forSync(scopeId, repo, IdentityProviderType.GITHUB)
+                                    .withObservedAt(fetchedAt))
+                    != null;
+        });
     }
 
     /**
@@ -725,8 +722,18 @@ public class GitHubPullRequestSyncService {
         for (int number : pullRequestRepository.findNumbersWithUnknownCounts(
                 repository.getId(), Limit.of(MAX_UNKNOWN_COUNT_READS))) {
             if (graphQlClientProvider.isRateLimitCritical(scopeId)) break;
-            if (readByNumber(scopeId, repository, number, EventSteps.untracked(), pullRequestProcessor::processFill))
-                read++;
+            try {
+                var grant = sourceWrites.find(scopeId, IntegrationKind.GITHUB).orElse(null);
+                if (readByNumber(grant, repository, number, EventSteps.untracked(), pullRequestProcessor::processFill))
+                    read++;
+            } catch (RuntimeException e) {
+                rethrowIfStopped(e);
+                log.warn(
+                        "Could not read pull request counts: repoName={}, prNumber={}, error={}",
+                        sanitizeForLog(repository.getNameWithOwner()),
+                        number,
+                        e.getClass().getSimpleName());
+            }
         }
         if (read > 0) {
             log.info(
@@ -875,6 +882,7 @@ public class GitHubPullRequestSyncService {
                     OffsetDateTime.parse(rawUpdatedAt.toString()).toInstant();
             return !newestUpdatedAt.isBefore(since);
         } catch (Exception e) {
+            rethrowIfStopped(e);
             // Fail-open: if the probe itself fails, read the pull request pages with the same time bound
             log.warn(
                     "PR update probe failed, continuing with the pull request page query: repoName={}, error={}",

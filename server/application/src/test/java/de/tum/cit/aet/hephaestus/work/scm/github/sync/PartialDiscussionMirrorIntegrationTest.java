@@ -11,6 +11,8 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
@@ -19,6 +21,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationRefusedException;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -898,11 +901,52 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(SourceCompleteness.PARTIAL);
     }
 
-    /** A backfill reads the lists past their first page too, instead of leaving them to a sync that may never come. */
-    @Test
-    void shouldReadEveryThreadAndCaptureThemWholeWhenABackfilledListHasMorePages() {
-        stubPage("GetRepositoryPullRequestsHistorical", pullRequestWithAThreadCommentPage());
-        stubTheRestOfTheFirstThread();
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldSettleOnlyTheFinishedDiscussionWhenBackfillLosesTheInstallation(boolean reviews) {
+        var first = pullRequest();
+        var second = pullRequest();
+        second.setId("PR_second");
+        second.setNumber(NUMBER + 1);
+        second.setFullDatabaseId(BigInteger.valueOf(base + 1));
+        for (var pull : List.of(first, second)) {
+            pull.getReviewThreads().setNodes(List.of());
+            pull.getReviewThreads().setPageInfo(page(false, null));
+            pull.getReviewThreads().setTotalCount(0);
+            if (reviews) {
+                pull.getReviews().setTotalCount(1);
+                pull.getReviews().setPageInfo(page(true, "review"));
+            } else {
+                pull.getComments().setTotalCount(1);
+                pull.getComments().setPageInfo(page(true, "comment"));
+            }
+        }
+        stubPage("GetRepositoryPullRequestsHistorical", first, second);
+        stubNoIssues();
+        var refused = new InstallationRefusedException(17L, new IllegalStateException("fixture"));
+        var tail = mock(RequestSpec.class);
+        when(client.documentName(reviews ? "GetPullRequestReviews" : "GetPullRequestComments"))
+                .thenReturn(tail);
+        when(tail.variable(anyString(), any())).thenReturn(tail);
+        var empty = new GHPullRequestReviewConnection();
+        empty.setNodes(List.of());
+        empty.setPageInfo(page(false, null));
+        var answer = reviews
+                ? valid("repository.pullRequest.reviews", GHPullRequestReviewConnection.class, empty)
+                : conversationPage(base + 200, false);
+        when(tail.execute()).thenReturn(Mono.just(answer)).thenReturn(Mono.error(refused));
+
+        assertThatThrownBy(this::runBackfill).isSameAs(refused);
+
+        verify(tail, times(2)).execute();
+        assertThat(jdbc.queryForList(
+                        "SELECT discussion_read_whole FROM issue WHERE repository_id = ? ORDER BY number",
+                        Boolean.class,
+                        repositoryId))
+                .containsExactly(true, false);
+    }
+
+    private void stubNoIssues() {
         var noIssues = new GHIssueConnection();
         noIssues.setNodes(List.of());
         noIssues.setTotalCount(0);
@@ -912,8 +956,9 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         when(issueSpec.variable(anyString(), any())).thenReturn(issueSpec);
         var issues = valid("repository.issues", GHIssueConnection.class, noIssues);
         when(issueSpec.execute()).thenReturn(Mono.just(issues));
-        stubTheSixthThread();
+    }
 
+    private void runBackfill() {
         backfill.runBackfillBatch(
                 SyncTargetTestBuilder.syncTarget()
                         .id(monitorId)
@@ -924,6 +969,17 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                         .build(),
                 10,
                 BackfillPageObserver.NOOP);
+    }
+
+    /** A backfill reads the lists past their first page too, instead of leaving them to a sync that may never come. */
+    @Test
+    void shouldReadEveryThreadAndCaptureThemWholeWhenABackfilledListHasMorePages() {
+        stubPage("GetRepositoryPullRequestsHistorical", pullRequestWithAThreadCommentPage());
+        stubTheRestOfTheFirstThread();
+        stubNoIssues();
+        stubTheSixthThread();
+
+        runBackfill();
 
         long pullRequestId = pullRequests
                 .findByRepositoryIdAndNumber(repositoryId, NUMBER)
@@ -1125,10 +1181,10 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         stubPage("GetRepositoryPullRequests", pullRequest());
     }
 
-    private void stubPage(String document, GHPullRequest pullRequest) {
+    private void stubPage(String document, GHPullRequest... pulls) {
         var connection = new GHPullRequestConnection();
-        connection.setNodes(List.of(pullRequest));
-        connection.setTotalCount(1);
+        connection.setNodes(List.of(pulls));
+        connection.setTotalCount(pulls.length);
         connection.setPageInfo(page(false, null));
         var spec = mock(RequestSpec.class);
         when(client.documentName(document)).thenReturn(spec);

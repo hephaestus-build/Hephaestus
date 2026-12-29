@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.check;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
+import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.rethrowIfStopped;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
@@ -68,6 +69,11 @@ public class GitHubCommitCheckRuns {
      * @throws ConnectionEndedException when the connection ended during the read; nothing is stored
      */
     public void read(long scopeId, String nameWithOwner, String sha, Consumer<HeadCheckRuns> store) {
+        read(scopeId, nameWithOwner, sha, store, false);
+    }
+
+    /** A hook can leave a snapshot for later. The scheduled read must stop with the rest of its installation. */
+    void read(long scopeId, String nameWithOwner, String sha, Consumer<HeadCheckRuns> store, boolean sync) {
         SourceGrant grant = sourceWrites.find(scopeId, IntegrationKind.GITHUB).orElse(null);
         if (grant == null) {
             log.info(
@@ -76,7 +82,7 @@ public class GitHubCommitCheckRuns {
                     sha);
             return;
         }
-        HeadCheckRuns runs = fetch(scopeId, nameWithOwner, sha).orElse(null);
+        HeadCheckRuns runs = fetch(scopeId, nameWithOwner, sha, sync).orElse(null);
         if (runs == null) return;
         sourceWrites.write(grant, () -> {
             store.accept(runs);
@@ -84,7 +90,7 @@ public class GitHubCommitCheckRuns {
         });
     }
 
-    private Optional<HeadCheckRuns> fetch(long scopeId, String nameWithOwner, String sha) {
+    private Optional<HeadCheckRuns> fetch(long scopeId, String nameWithOwner, String sha, boolean sync) {
         var name = GitHubRepositoryNameParser.parse(nameWithOwner).orElse(null);
         if (name == null) return Optional.empty();
         try {
@@ -118,6 +124,7 @@ public class GitHubCommitCheckRuns {
                 | EncryptionException
                 | UncheckedIOException
                 | IllegalStateException e) {
+            if (sync) rethrowIfStopped(e);
             log.warn(
                     "Check run read failed: repoName={}, sha={}, error={}",
                     sanitizeForLog(nameWithOwner),

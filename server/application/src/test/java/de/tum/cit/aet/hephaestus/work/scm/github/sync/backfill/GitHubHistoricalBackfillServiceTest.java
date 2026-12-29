@@ -14,6 +14,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
+import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationRefusedException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
@@ -411,6 +412,39 @@ class GitHubHistoricalBackfillServiceTest extends BaseUnitTest {
             // repoB: skipped per-repo due to pending incremental sync (counted as pending).
             assertThat(result.pendingRepositories()).isEqualTo(1);
             assertThat(result.repositoriesProcessed()).isZero();
+        }
+
+        @Test
+        void shouldStopOnlyTheSessionWhoseInstallationWasRefused() {
+            var first = createTargetWithBackfillInProgress(SYNC_TARGET_ID_A, "org/first");
+            var next = createTargetWithBackfillInProgress(SYNC_TARGET_ID_B, "org/next");
+            var other = SyncTargetTestBuilder.syncTarget()
+                    .id(SYNC_TARGET_ID_C)
+                    .scopeId(101L)
+                    .installationId(201L)
+                    .authMode(AuthMode.INSTALLATION_APP)
+                    .repositoryNameWithOwner("other/repo")
+                    .build();
+            var another = new SyncSession(
+                    101L,
+                    "other",
+                    "Other",
+                    "other",
+                    201L,
+                    null,
+                    List.of(other),
+                    new SyncContextProvider.SyncContext(101L, "other", "Other", 201L));
+            when(syncTargetProvider.getSyncSessions(IntegrationKind.GITHUB))
+                    .thenReturn(List.of(createSession(List.of(first, next)), another));
+            when(graphQlClientProvider.getRateLimitRemaining(anyLong())).thenReturn(5000);
+            when(backfillRepair.findRepository(first))
+                    .thenThrow(new InstallationRefusedException(INSTALLATION_ID, new IllegalStateException("fixture")));
+
+            var result = service.runBackfillCycle();
+
+            verify(backfillRepair, never()).inspect(next, false);
+            verify(backfillRepair).inspect(other, false);
+            assertThat(result.pendingRepositories()).isEqualTo(2);
         }
 
         @Test

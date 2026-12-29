@@ -6,6 +6,7 @@ import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionF
 import static de.tum.cit.aet.hephaestus.connections.provider.GitCredentialFixtures.granted;
 import static de.tum.cit.aet.hephaestus.connections.provider.GitCredentialFixtures.sentToken;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
@@ -135,6 +136,28 @@ class GitHubGitCredentialsTest extends BaseUnitTest {
     void shouldGiveNothingWhenGitHubRefusesTheInstallationOrTheApp(RuntimeException refusal) {
         failToMint(refusal);
 
+        assertThat(source().find(1L, CLONE_URL)).isEqualTo(new GitAccess.None());
+    }
+
+    @Test
+    void shouldStopSyncBeforeAnotherMintWhenTheInstallationIsGoneDuringGitDiagnosis() {
+        credentials.connect(1L, appConnection());
+        when(appTokens.isAppConfigured()).thenReturn(true);
+        when(appTokens.installationToken(77L)).thenReturn("installation");
+        var missing = new InstallationNotFoundException(77L);
+        when(appTokens.installationToken(eq(77L), any())).thenThrow(missing);
+        var credential = granted(source().findForSync(1L, CLONE_URL));
+
+        assertThatThrownBy(credential::afterRefusal).isSameAs(missing);
+        verify(appTokens).installationToken(77L);
+    }
+
+    @Test
+    void shouldStopOnlyTheSyncWhenTheInstallationGetsNoToken() {
+        var refused = new InstallationSuspendedException(77L, new IllegalStateException("fixture"));
+        failToMint(refused);
+
+        assertThatThrownBy(() -> source().findForSync(1L, CLONE_URL)).isSameAs(refused);
         assertThat(source().find(1L, CLONE_URL)).isEqualTo(new GitAccess.None());
     }
 
