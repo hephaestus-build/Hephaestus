@@ -18,6 +18,7 @@ public interface ScmIdentityLookup {
     List<UserProfile> profiles(Collection<Long> providerIds, Collection<Long> nativeIds);
 
     record UserProfile(
+            long id,
             long providerId,
             long nativeId,
             String login,

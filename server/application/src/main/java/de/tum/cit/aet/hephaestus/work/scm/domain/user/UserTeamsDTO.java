@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.user;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamSummaryDTO;
 import java.util.LinkedHashSet;
@@ -12,8 +14,7 @@ public record UserTeamsDTO(
         @NonNull Long id,
         @NonNull String login,
         String email,
-        @NonNull String name,
-        @NonNull String url,
+        @NonNull ProviderReference reference,
         @NonNull Set<TeamSummaryDTO> teams,
         boolean hidden) {
     /**
@@ -31,19 +32,24 @@ public record UserTeamsDTO(
      * @return the DTO with scope-specific settings applied
      */
     public static UserTeamsDTO fromUserWithScopeSettings(
-            User user, Set<Long> hiddenTeamIds, boolean hidden, Predicate<Team> inScope) {
+            User user, Set<Long> hiddenTeamIds, boolean hidden, Predicate<Team> inScope, ScmReferences.Page page) {
         return new UserTeamsDTO(
                 user.getId(),
                 user.getLogin(),
                 user.getEmail(),
-                user.getName() != null ? user.getName() : user.getLogin(),
-                user.getHtmlUrl(),
+                page.person(
+                        user.getProviderId(),
+                        user.getId(),
+                        user.getLogin(),
+                        user.getName(),
+                        user.getAvatarUrl(),
+                        user.getHtmlUrl()),
                 user.getTeamMemberships().stream()
                         .map(m -> m.getTeam())
                         .filter(t -> t != null)
                         .filter(inScope)
-                        .map(team ->
-                                TeamSummaryDTO.fromTeamWithScopeSettings(team, hiddenTeamIds.contains(team.getId())))
+                        .map(team -> TeamSummaryDTO.fromTeamWithScopeSettings(
+                                team, hiddenTeamIds.contains(team.getId()), page))
                         .collect(Collectors.toCollection(LinkedHashSet::new)),
                 hidden);
     }

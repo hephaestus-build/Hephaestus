@@ -1,9 +1,11 @@
 package de.tum.cit.aet.hephaestus.reviews.result;
 
+import static de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures.WITH_CURRENT_ACCESS;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
+import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ResultMarkDTO;
@@ -67,6 +69,28 @@ class ResultControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldReturnNoDetailsWhenTheResultOrCitationIsUnavailable() {
+        var result = data.result(scenario, ResultOutcome.MET, Instant.now());
+        for (String path : List.of(
+                UUID.randomUUID() + "/evidence/HEADER",
+                result.getId() + "/evidence/CITATION?index=2147483647",
+                result.getId() + "/evidence/PROBLEM?problemId=" + UUID.randomUUID(),
+                result.getId() + "/evidence/QUESTION?index=-1")) {
+            get("/practices/results/" + path)
+                    .expectStatus()
+                    .isOk()
+                    .expectHeader()
+                    .valueEquals("Cache-Control", "no-store")
+                    .expectBody(String.class)
+                    .isEqualTo("{\"kind\":\"UNAVAILABLE\"}");
+        }
+        get("/practices/results/" + result.getId() + "/evidence/CITATION?index=oops")
+                .expectStatus()
+                .isBadRequest()
+                .expectBody(Void.class);
+    }
+
+    @Test
     void detailUsesDecimalItemAndVersionIds() {
         var r = data.result(scenario, ResultOutcome.MET, Instant.now());
         get("/practices/results/" + r.getId())
@@ -86,7 +110,13 @@ class ResultControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldReadLatestFeedbackFactsAndKeepThemScopedToTheResultOwner() {
+    void shouldReadLatestFeedbackFactsAndKeepThemScopedToTheResultOwner(@Autowired MonitoredPullRequestData monitored) {
+        scenario = monitored.of(scenario);
+        jdbc.sql(
+                        "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "
+                                + WITH_CURRENT_ACCESS + " WHERE workspace_id=:ws")
+                .param("ws", scenario.workspace().getId())
+                .update();
         var at = Instant.now().minusSeconds(30).truncatedTo(ChronoUnit.MICROS);
         var result = data.result(scenario, ResultOutcome.NOT_MET, at);
         var feedback = UUID.randomUUID();
@@ -157,6 +187,27 @@ class ResultControllerIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo("Summary")
                 .jsonPath("$.feedback[0].copies[0].externalUrl")
                 .isEqualTo(url);
+        String opened = "/practices/results/" + result.getId() + "/evidence/";
+        get(opened + "HEADER")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.kind")
+                .isEqualTo("HEADER")
+                .jsonPath("$.source.title")
+                .isEqualTo("Standing work")
+                .jsonPath("$.version")
+                .isEqualTo("a".repeat(40));
+        get(opened + "COMMENT")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.kind")
+                .isEqualTo("COMMENT")
+                .jsonPath("$.text")
+                .isEqualTo("Review this change.")
+                .jsonPath("$.sentAt")
+                .exists();
         jdbc.sql("INSERT INTO feedback_decision(id,workspace_id,feedback_id,action,actor_account_id,note,decided_at)"
                         + " VALUES(:id,:ws,:feedback,'WITHDRAW',:actor,'Withdraw this note.',:at)")
                 .param("id", UUID.randomUUID())
@@ -170,6 +221,12 @@ class ResultControllerIntegrationTest extends BaseIntegrationTest {
             assertThat(row.withdrawn()).isTrue();
             assertThat(row.deliveredAt()).isEqualTo(at);
         });
+        get(opened + "COMMENT")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.kind")
+                .isEqualTo("UNAVAILABLE");
         // The developer's own result leaves a withdrawn piece out; the admin's bound read above keeps it.
         get("/practices/results/" + result.getId())
                 .expectStatus()
@@ -178,6 +235,13 @@ class ResultControllerIntegrationTest extends BaseIntegrationTest {
                 .jsonPath("$.feedback.length()")
                 .isEqualTo(0);
         var other = data.scenario();
+        var foreign = data.result(other, ResultOutcome.MET, Instant.now());
+        get("/practices/results/" + foreign.getId() + "/evidence/HEADER")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.kind")
+                .isEqualTo("UNAVAILABLE");
         assertThat(communication.boundFeedback(other.workspace().getId(), result.getId()))
                 .isEmpty();
         assertThat(resultFeedback.own(ws, Objects.requireNonNull(other.account().getId()), List.of(result.getId())))

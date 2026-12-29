@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.label;
 
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryInfoDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
-import java.util.List;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
@@ -12,38 +12,31 @@ public record LabelInfoDTO(
         @NonNull @Schema(description = "Unique identifier of the label")
         Long id,
 
-        @NonNull @Schema(description = "Name of the label") String name,
-
-        @NonNull @Schema(description = "Hex color code of the label (without #)", example = "d73a4a")
-        String color,
-
-        @Nullable @Schema(description = "Repository the label belongs to")
-        RepositoryInfoDTO repository) {
-    /**
-     * Create a LabelInfoDTO from a Label entity.
-     * Uses minimal repository info to avoid circular references and lazy loading issues.
-     * The repository's labels collection is NOT loaded to prevent N+1 queries and LazyInitializationException.
-     */
-    public static LabelInfoDTO fromLabel(Label label) {
-        return new LabelInfoDTO(
-                label.getId(), label.getName(), label.getColor(), createMinimalRepositoryInfo(label.getRepository()));
-    }
-
-    /**
-     * Create minimal repository info without loading the repository's labels collection.
-     * This breaks the circular reference: Label -> Repository -> Labels.
-     */
-    private static @Nullable RepositoryInfoDTO createMinimalRepositoryInfo(@Nullable Repository repository) {
-        if (repository == null) {
-            return null;
+        @NonNull ProviderReference reference,
+        @NonNull String color,
+        @Nullable RepositoryInfoDTO repository) {
+    public static LabelInfoDTO fromLabel(Label label, ScmReferences.Page page, boolean includeRepository) {
+        var repository = label.getRepository();
+        ProviderReference reference = ProviderReference.UNAVAILABLE;
+        RepositoryInfoDTO info = null;
+        if (repository != null && repository.getProviderId().equals(label.getProviderId())) {
+            info = RepositoryInfoDTO.from(repository, page, false, false);
+            if (info.reference() instanceof ProviderReference.Visible place)
+                reference = new ProviderReference.Visible(
+                        "AVAILABLE",
+                        label.getId().toString(),
+                        "scm.label",
+                        place.origin(),
+                        new ProviderReference.Noun("label", "labels"),
+                        null,
+                        label.getName(),
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        place.asPlace());
         }
-        return new RepositoryInfoDTO(
-                repository.getId(),
-                repository.getName(),
-                repository.getNameWithOwner(),
-                repository.getDescription(),
-                repository.getHtmlUrl(),
-                List.of(), // Do NOT load repository.getLabels() - would cause circular reference
-                Boolean.FALSE);
+        return new LabelInfoDTO(label.getId(), reference, label.getColor(), includeRepository ? info : null);
     }
 }

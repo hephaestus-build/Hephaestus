@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.provider.github.connection;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDetailDTO;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
@@ -15,7 +16,6 @@ import de.tum.cit.aet.hephaestus.reviews.groupdetail.ProductItemDirectoryQuery;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
-import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.github.sync.GitHubDataSyncService;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
@@ -223,7 +223,8 @@ class GitHubTokenReconnectIntegrationTest extends AbstractWorkspaceIntegrationTe
         assertThat(repositories.findByNameWithOwner(repository))
                 .hasValueSatisfying(mirror -> assertThat(mirror.getNativeId()).isEqualTo(nativeId));
         assertThat(directory.list(workspace.getId(), null, PageRequest.of(0, 100)))
-                .extracting(ItemRefDTO::title)
+                .extracting(
+                        item -> item.reference() instanceof ProviderReference.Visible visible ? visible.title() : null)
                 .contains(title);
     }
 

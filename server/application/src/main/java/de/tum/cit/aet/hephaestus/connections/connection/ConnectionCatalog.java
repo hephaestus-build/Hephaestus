@@ -2,16 +2,16 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.SummaryRow;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectedRepositories;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
+import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.EnumMap;
 import java.util.List;
 import java.util.Set;
-import java.util.function.BinaryOperator;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -22,14 +22,9 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class ConnectionCatalog {
-    /**
-     * Which connection of a tool the catalog shows: the active one, then one whose data waits for its erasure, then the
-     * newest. A reconnect keeps the row, so the age of a row does not say which one ended last.
-     */
-    private static final Comparator<SummaryRow> SHOWN_FIRST = Comparator.comparing(
-                    (SummaryRow row) -> row.state() == ConnectionState.ACTIVE)
-            .thenComparing(row -> row.eraseAfter() != null)
-            .thenComparing(SummaryRow::createdAt);
+    /** When none is connected, keep the pending erasure or the newest reconnect option. */
+    private static final Comparator<SummaryRow> RECONNECT =
+            Comparator.comparing((SummaryRow row) -> row.eraseAfter() != null).thenComparing(SummaryRow::createdAt);
 
     private final ConnectionRepository connectionRepository;
     private final IntegrationCatalog tools;
@@ -40,23 +35,25 @@ public class ConnectionCatalog {
 
     @Transactional(readOnly = true)
     public List<IntegrationCatalogEntryDTO> catalog(long workspaceId) {
-        var selected = new EnumMap<IntegrationKind, SummaryRow>(IntegrationKind.class);
         var rows = connectionRepository.findSummaryRows(workspaceId, tools.readableKinds());
-        for (var row : rows) {
-            selected.merge(row.kind(), row, BinaryOperator.maxBy(SHOWN_FIRST));
+        boolean bound = rows.stream()
+                .anyMatch(row ->
+                        row.kind().family() == IntegrationFamily.SCM && row.state() != ConnectionState.DISCONNECTED);
+        var entries = new ArrayList<IntegrationCatalogEntryDTO>();
+        for (var kind : tools.connectableKinds().stream().sorted().toList()) {
+            var same = rows.stream().filter(row -> row.kind() == kind).toList();
+            var active = same.stream()
+                    .filter(row -> row.state() != ConnectionState.DISCONNECTED)
+                    .toList();
+            boolean erasing = isErasing(kind.family(), rows);
+            if (!active.isEmpty()) {
+                for (var row : active) entries.add(catalogEntry(workspaceId, kind, row, erasing));
+            } else if (!bound || kind.family() != IntegrationFamily.SCM) {
+                entries.add(catalogEntry(
+                        workspaceId, kind, same.stream().max(RECONNECT).orElse(null), erasing));
+            }
         }
-        // Only a live SCM binding rules out setting up another SCM.
-        var scm = selected.values().stream()
-                .filter(row ->
-                        row.kind().family() == IntegrationFamily.SCM && row.state() != ConnectionState.DISCONNECTED)
-                .map(SummaryRow::kind)
-                .findFirst()
-                .orElse(null);
-        return tools.connectableKinds().stream()
-                .filter(kind -> scm == null || kind.family() != IntegrationFamily.SCM || kind == scm)
-                .sorted()
-                .map(kind -> catalogEntry(workspaceId, kind, selected.get(kind), isErasing(kind.family(), rows)))
-                .toList();
+        return List.copyOf(entries);
     }
 
     /**
@@ -91,7 +88,11 @@ public class ConnectionCatalog {
                 row == null
                         ? null
                         : EntityTagPrecondition.format(
-                                EndingTokens.disconnectTag(row.lifecycleGeneration(), tokenEnds)));
+                                EndingTokens.disconnectTag(row.lifecycleGeneration(), tokenEnds)),
+                row == null
+                        ? ProviderReference.Origin.of("offer:" + kind.name(), kind, null)
+                                .tool(null, false)
+                        : ConnectionSummaryDTO.reference(row.id(), row.config(), row.displayName(), row.state()));
     }
 
     /** Also for a connection that its provider ended: an admin can erase its data before the date. */

@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityQueryRepository.
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityRepositoryDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWorkDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWorkListDTO;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
 import java.time.Clock;
 import java.util.List;
 import java.util.Set;
@@ -23,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class ActivityService {
 
     private final ActivityQueryRepository queries;
+    private final ScmReferences references;
     private final ActivityScopeResolver scopes;
     private final ActivityWorkAssembler workAssembler;
     private final ActivityPeopleService people;
@@ -59,6 +61,7 @@ public class ActivityService {
         var facets = people.facets(workspaceId);
         var repositories = facets.repositories();
         peopleQueries.contributor(
+                references.page(workspaceId),
                 workspaceId,
                 userId,
                 CurrentScmIdentityHolder.getAccountActorIds().contains(userId),
@@ -130,7 +133,7 @@ public class ActivityService {
         boolean hasNext = groups.size() > page.pageSize();
         List<WorkGroup> content = hasNext ? groups.subList(0, page.pageSize()) : groups;
         return new CursorPageDTO<>(
-                workAssembler.assemble(content),
+                workAssembler.assemble(scope, content),
                 hasNext ? ActivityWorkCursor.after(range, content.getLast()).encode() : null);
     }
 }

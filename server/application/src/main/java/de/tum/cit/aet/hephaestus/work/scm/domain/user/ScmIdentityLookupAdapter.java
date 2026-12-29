@@ -46,6 +46,7 @@ class ScmIdentityLookupAdapter implements ScmIdentityLookup {
     public List<UserProfile> profiles(Collection<Long> providerIds, Collection<Long> nativeIds) {
         return users.findIdentityProfiles(providerIds, nativeIds).stream()
                 .map(user -> new UserProfile(
+                        user.getId(),
                         user.getProviderId(),
                         user.getNativeId(),
                         user.getLogin(),

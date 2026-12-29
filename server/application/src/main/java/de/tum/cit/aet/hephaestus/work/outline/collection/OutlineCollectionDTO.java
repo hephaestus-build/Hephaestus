@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.outline.collection;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection.MirrorState;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection.SyncStatus;
@@ -28,9 +30,6 @@ public record OutlineCollectionDTO(
 
         @NonNull @Schema(description = "Outline collection id (UUID; the natural key)")
         String collectionId,
-
-        @Schema(description = "Collection name as shown in Outline, if known") @Nullable
-        String name,
 
         @Schema(description = "Outline url id (the short slug in collection URLs)") @Nullable
         String urlId,
@@ -73,13 +72,14 @@ public record OutlineCollectionDTO(
         String lastSyncError,
 
         @NonNull @Schema(description = "When the collection was registered for mirroring")
-        Instant createdAt) {
+        Instant createdAt,
+
+        @NonNull ProviderReference reference) {
     /** Projects a registry row plus its live document count into the DTO. */
     public static OutlineCollectionDTO from(OutlineCollection collection, long documentCount) {
         return new OutlineCollectionDTO(
                 collection.getId().toString(),
                 collection.getCollectionId(),
-                collection.getName(),
                 collection.getUrlId(),
                 collection.getColor(),
                 collection.getIcon(),
@@ -91,6 +91,11 @@ public record OutlineCollectionDTO(
                 collection.getExportsSkippedForBudget(),
                 collection.getDocumentsSyncedAt(),
                 collection.getLastSyncError(),
-                collection.getCreatedAt());
+                collection.getCreatedAt(),
+                ProviderReference.Origin.connection(collection.getConnectionId(), IntegrationKind.OUTLINE, null)
+                        .collection(
+                                collection.getCollectionId(),
+                                collection.getName(),
+                                collection.getState() == MirrorState.DELETED));
     }
 }

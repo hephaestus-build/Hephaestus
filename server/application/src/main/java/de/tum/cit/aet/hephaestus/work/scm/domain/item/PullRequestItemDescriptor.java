@@ -39,11 +39,13 @@ public class PullRequestItemDescriptor implements ItemDescriptor {
     }
 
     @Override
+    public String group() {
+        return "Code changes";
+    }
+
+    @Override
     public WorkWords words() {
-        return new WorkWords(
-                "Pull or merge request",
-                new Words("pull or merge request", "pull or merge requests"),
-                new Words("file", "files"));
+        return new WorkWords("Work", new Words("work", "work"), new Words("file", "files"));
     }
 
     @Override

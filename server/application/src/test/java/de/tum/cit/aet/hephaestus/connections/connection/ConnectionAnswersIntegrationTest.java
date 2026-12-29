@@ -99,7 +99,8 @@ class ConnectionAnswersIntegrationTest extends BaseIntegrationTest {
                 IntegrationKind.OUTLINE,
                 ConnectionState.DISCONNECTED,
                 former.getProviderAccountId(),
-                former.getLifecycleGeneration());
+                former.getLifecycleGeneration(),
+                former.getOrigin());
         assertThat(syncConnections.findForSync(mine.getId(), former.getId())).contains(source);
         assertThat(source.toRef())
                 .isEqualTo(new WorkspaceConnectionRef(

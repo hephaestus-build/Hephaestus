@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackUsefulness;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.Query;
@@ -79,4 +80,30 @@ interface ResultFeedbackRepository extends Repository<Feedback, UUID> {
 
         Instant getPostedAt();
     }
+
+    record SummaryCopy(
+            UUID feedbackId,
+            UUID copyId,
+            String body,
+            Instant createdAt,
+            @Nullable Instant postedAt) {}
+
+    @Query(value = """
+        SELECT f.id AS feedback_id,c.id AS copy_id,f.body,c.created_at,cp.posted_at
+        FROM feedback f JOIN feedback_copy c ON c.workspace_id=f.workspace_id AND c.feedback_id=f.id
+        JOIN LATERAL public.comment_receipts(c.workspace_id,ARRAY[c.id]) cp ON cp.owner_id=f.id
+        WHERE f.workspace_id=:ws AND f.person_account_id=:developer AND f.review_id=:review AND f.item_id=:item
+          AND f.destination='ON_WORK' AND c.kind='SUMMARY' AND c.removal_asked_at IS NULL
+          AND c.stop_reason IS NULL AND cp.stop_reason IS NULL AND cp.readback IS NULL
+          AND cp.wanted='PRESENT' AND cp.edited_ref IS NULL
+          AND ((f.state='READY' AND cp.state='PLANNED' AND cp.seen='NOTHING' AND cp.posted_at IS NULL)
+            OR (f.state='DELIVERED' AND cp.state='POSTED' AND cp.seen='PRESENT' AND cp.posted_at IS NOT NULL))
+          AND length(f.body) BETWEEN 1 AND 8192
+          AND (SELECT count(*) FROM text_source b WHERE b.workspace_id=f.workspace_id AND b.feedback_id=f.id) BETWEEN 1 AND 64
+          AND EXISTS (SELECT 1 FROM text_source b WHERE b.workspace_id=f.workspace_id AND b.feedback_id=f.id
+            AND b.result_id=:result AND\s""" + FeedbackDisplayEvidence.COMMUNICATED + """
+          )
+        ORDER BY c.created_at DESC,c.id LIMIT 1
+        """, nativeQuery = true)
+    Optional<SummaryCopy> summary(long ws, long developer, UUID review, long item, UUID result);
 }

@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.SyncConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.registry.WorkReferences;
 import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncDetails;
 import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncStateProvider;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationSyncRunner;
@@ -106,7 +107,7 @@ class SyncStatusServiceTest extends BaseUnitTest {
         lenient()
                 .when(syncConnections.findForSync(WORKSPACE_ID, CONNECTION_ID))
                 .thenReturn(Optional.of(new SyncConnections.Source(
-                        WORKSPACE_ID, CONNECTION_ID, IntegrationKind.GITHUB, ConnectionState.ACTIVE, "100", 1)));
+                        WORKSPACE_ID, CONNECTION_ID, IntegrationKind.GITHUB, ConnectionState.ACTIVE, "100", 1, null)));
         lenient().when(githubProvider.kind()).thenReturn(IntegrationKind.GITHUB);
         lenient().when(githubProvider.describe(any(), anyLong())).thenReturn(ConnectionSyncDetails.empty());
         lenient().when(githubProvider.resources(any(), anyLong())).thenReturn(List.of());
@@ -133,14 +134,21 @@ class SyncStatusServiceTest extends BaseUnitTest {
                 taskExecutor,
                 List.of(githubProvider),
                 List.of(githubRunner),
-                syncTargetProvider);
+                syncTargetProvider,
+                mock(WorkReferences.class));
     }
 
     @Test
     void getStatus_disconnectedConnection_healthIsDisconnected() {
         when(syncConnections.findForSync(WORKSPACE_ID, CONNECTION_ID))
                 .thenReturn(Optional.of(new SyncConnections.Source(
-                        WORKSPACE_ID, CONNECTION_ID, IntegrationKind.GITHUB, ConnectionState.DISCONNECTED, "100", 1)));
+                        WORKSPACE_ID,
+                        CONNECTION_ID,
+                        IntegrationKind.GITHUB,
+                        ConnectionState.DISCONNECTED,
+                        "100",
+                        1,
+                        null)));
 
         assertThat(service.getStatus(WORKSPACE_ID, CONNECTION_ID).health()).isEqualTo(ConnectionHealth.DISCONNECTED);
     }
@@ -371,7 +379,8 @@ class SyncStatusServiceTest extends BaseUnitTest {
                 taskExecutor,
                 List.of(),
                 List.of(),
-                mock(SyncTargetProvider.class));
+                mock(SyncTargetProvider.class),
+                mock(WorkReferences.class));
 
         var status = noProviders.getStatus(WORKSPACE_ID, CONNECTION_ID);
 
@@ -430,7 +439,8 @@ class SyncStatusServiceTest extends BaseUnitTest {
                 taskExecutor,
                 List.of(githubProvider),
                 List.of(),
-                mock(SyncTargetProvider.class));
+                mock(SyncTargetProvider.class),
+                mock(WorkReferences.class));
 
         assertThat(noRunners.getStatus(WORKSPACE_ID, CONNECTION_ID).backfillSupported())
                 .isFalse();
@@ -440,7 +450,13 @@ class SyncStatusServiceTest extends BaseUnitTest {
     void triggerSync_notActiveConnection_throwsStateConflict() {
         when(syncConnections.findForSync(WORKSPACE_ID, CONNECTION_ID))
                 .thenReturn(Optional.of(new SyncConnections.Source(
-                        WORKSPACE_ID, CONNECTION_ID, IntegrationKind.GITHUB, ConnectionState.DISCONNECTED, "100", 1)));
+                        WORKSPACE_ID,
+                        CONNECTION_ID,
+                        IntegrationKind.GITHUB,
+                        ConnectionState.DISCONNECTED,
+                        "100",
+                        1,
+                        null)));
 
         assertThatThrownBy(() -> service.triggerSync(WORKSPACE_ID, CONNECTION_ID, SyncJobType.RECONCILIATION, null))
                 .isInstanceOf(SyncStateConflictException.class);
@@ -458,7 +474,8 @@ class SyncStatusServiceTest extends BaseUnitTest {
                 taskExecutor,
                 List.of(githubProvider),
                 List.of(),
-                mock(SyncTargetProvider.class));
+                mock(SyncTargetProvider.class),
+                mock(WorkReferences.class));
 
         assertThatThrownBy(() -> noRunners.triggerSync(WORKSPACE_ID, CONNECTION_ID, SyncJobType.RECONCILIATION, null))
                 .isInstanceOf(SyncNotSupportedException.class);
@@ -642,7 +659,8 @@ class SyncStatusServiceTest extends BaseUnitTest {
                 taskExecutor,
                 List.of(),
                 List.of(slack),
-                syncTargetProvider);
+                syncTargetProvider,
+                mock(WorkReferences.class));
         new ConnectionSync(syncs)
                 .on(new ConnectionAccessRestoredEvent(
                         CONNECTION_ID, WORKSPACE_ID, IntegrationKind.SLACK, 1, true, Instant.now()));
@@ -656,7 +674,7 @@ class SyncStatusServiceTest extends BaseUnitTest {
         var outline = mock(IntegrationSyncRunner.class);
         when(outline.kind()).thenReturn(IntegrationKind.OUTLINE);
         var source = new SyncConnections.Source(
-                WORKSPACE_ID, CONNECTION_ID, IntegrationKind.OUTLINE, ConnectionState.ACTIVE, "team", 1);
+                WORKSPACE_ID, CONNECTION_ID, IntegrationKind.OUTLINE, ConnectionState.ACTIVE, "team", 1, null);
         when(syncConnections.findForSync(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(source));
         var syncs = new SyncStatusService(
                 syncConnections,
@@ -667,7 +685,8 @@ class SyncStatusServiceTest extends BaseUnitTest {
                 taskExecutor,
                 List.of(),
                 List.of(outline),
-                syncTargetProvider);
+                syncTargetProvider,
+                mock(WorkReferences.class));
         when(syncRuns.continues(IntegrationKind.OUTLINE)).thenReturn(true);
 
         new ConnectionSync(syncs).on(event);

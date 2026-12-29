@@ -3,11 +3,14 @@ package de.tum.cit.aet.hephaestus.work.activity.overview;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.activity.overview.WorkItemQueryRepository.ReviewRequest;
 import de.tum.cit.aet.hephaestus.work.activity.overview.WorkItemQueryRepository.StandingReview;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ReviewerDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ReviewerDTO.ReviewerState;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.RequestedReviewer.ReviewState;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview.State;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -15,6 +18,7 @@ import java.time.Instant;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 
 class OpenWorkServiceTest extends BaseUnitTest {
 
@@ -34,8 +38,8 @@ class OpenWorkServiceTest extends BaseUnitTest {
                 review(3, dan, State.CHANGES_REQUESTED, DAY),
                 review(4, cleo, State.COMMENTED, DAY));
 
-        assertThat(OpenWorkService.reviewersOf(ada, reviews, List.of(request(user(6, "Eve"), null)), false))
-                .extracting(reviewer -> reviewer.user().name(), ReviewerDTO::state)
+        assertThat(OpenWorkService.reviewersOf(page, ada, reviews, List.of(request(user(6, "Eve"), null)), false))
+                .extracting(reviewer -> reviewer.user().displayName(), ReviewerDTO::state)
                 .containsExactly(
                         tuple("Dan", ReviewerState.CHANGES_REQUESTED),
                         tuple("Bob", ReviewerState.APPROVED),
@@ -48,17 +52,18 @@ class OpenWorkServiceTest extends BaseUnitTest {
     void shouldLeaveOutTheAuthorWhoReviewedOrIsAsked() {
         var reviews = List.of(review(1, ada, State.COMMENTED, DAY));
 
-        assertThat(OpenWorkService.reviewersOf(ada, reviews, List.of(request(ada, null)), false))
+        assertThat(OpenWorkService.reviewersOf(page, ada, reviews, List.of(request(ada, null)), false))
                 .isEmpty();
-        assertThat(OpenWorkService.reviewersOf(null, reviews, List.of(), false)).hasSize(1);
+        assertThat(OpenWorkService.reviewersOf(page, null, reviews, List.of(), false))
+                .hasSize(1);
     }
 
     @Test
     void shouldShowTheReviewerAsRequestedWhenAReviewIsAskedAgainAfterTheyApproved() {
         var reviews = List.of(review(1, zoe, State.APPROVED, DAY));
 
-        assertThat(OpenWorkService.reviewersOf(ada, reviews, List.of(request(zoe, null)), false))
-                .extracting(reviewer -> reviewer.user().name(), ReviewerDTO::state)
+        assertThat(OpenWorkService.reviewersOf(page, ada, reviews, List.of(request(zoe, null)), false))
+                .extracting(reviewer -> reviewer.user().displayName(), ReviewerDTO::state)
                 .containsExactly(tuple("Zoe", ReviewerState.REQUESTED));
     }
 
@@ -71,8 +76,8 @@ class OpenWorkServiceTest extends BaseUnitTest {
                 review(2, zoe, State.COMMENTED, DAY.plusSeconds(60)),
                 review(1, zoe, State.APPROVED, DAY));
 
-        assertThat(OpenWorkService.reviewersOf(ada, reviews, List.of(), false))
-                .extracting(reviewer -> reviewer.user().name(), ReviewerDTO::state)
+        assertThat(OpenWorkService.reviewersOf(page, ada, reviews, List.of(), false))
+                .extracting(reviewer -> reviewer.user().displayName(), ReviewerDTO::state)
                 .containsExactly(tuple("Bob", ReviewerState.APPROVED), tuple("Zoe", ReviewerState.APPROVED));
     }
 
@@ -80,8 +85,9 @@ class OpenWorkServiceTest extends BaseUnitTest {
     void shouldShowTheReviewOverTheRequestWhenGitLabStatedNoReviewerState() {
         var reviews = List.of(review(1, zoe, State.APPROVED, DAY));
 
-        assertThat(OpenWorkService.reviewersOf(ada, reviews, List.of(request(zoe, null), request(bob, null)), true))
-                .extracting(reviewer -> reviewer.user().name(), ReviewerDTO::state)
+        assertThat(OpenWorkService.reviewersOf(
+                        page, ada, reviews, List.of(request(zoe, null), request(bob, null)), true))
+                .extracting(reviewer -> reviewer.user().displayName(), ReviewerDTO::state)
                 .containsExactly(tuple("Zoe", ReviewerState.APPROVED), tuple("Bob", ReviewerState.REQUESTED));
     }
 
@@ -91,10 +97,10 @@ class OpenWorkServiceTest extends BaseUnitTest {
         var requests = List.of(request(zoe, null));
 
         assertThat(OpenWorkService.reviewersOf(
-                        ada, List.of(review(1, zoe, State.APPROVED, null), changesRequested), requests, true))
+                        page, ada, List.of(review(1, zoe, State.APPROVED, null), changesRequested), requests, true))
                 .extracting(ReviewerDTO::state)
                 .containsExactly(ReviewerState.APPROVED);
-        assertThat(OpenWorkService.reviewersOf(ada, List.of(changesRequested), requests, true))
+        assertThat(OpenWorkService.reviewersOf(page, ada, List.of(changesRequested), requests, true))
                 .as("the approval was withdrawn")
                 .extracting(ReviewerDTO::state)
                 .containsExactly(ReviewerState.CHANGES_REQUESTED);
@@ -112,20 +118,26 @@ class OpenWorkServiceTest extends BaseUnitTest {
             var earlier = stated == ReviewState.APPROVED ? State.CHANGES_REQUESTED : State.APPROVED;
             var requests = List.of(request(zoe, stated));
 
-            assertThat(OpenWorkService.reviewersOf(ada, List.of(review(1, zoe, earlier, DAY)), requests, true))
+            assertThat(OpenWorkService.reviewersOf(page, ada, List.of(review(1, zoe, earlier, DAY)), requests, true))
                     .as("GitLab says %s after another review", stated)
                     .extracting(ReviewerDTO::state)
                     .containsExactly(expected);
-            assertThat(OpenWorkService.reviewersOf(ada, List.of(), requests, true))
+            assertThat(OpenWorkService.reviewersOf(page, ada, List.of(), requests, true))
                     .as("GitLab says %s, and no review stands", stated)
                     .extracting(ReviewerDTO::state)
                     .containsExactly(expected);
         }
     }
 
+    private final ScmReferences.Page page = Mockito.mock(
+            ScmReferences.Page.class,
+            invocation -> ProviderReference.Origin.connection(1L, IntegrationKind.GITHUB, null)
+                    .person("1", invocation.getArgument(2), invocation.getArgument(3), null));
+
     private static User user(long id, String name) {
         User user = new User();
         user.setId(id);
+        user.setProviderId(1L);
         user.setLogin("login-" + id);
         user.setName(name);
         user.setAvatarUrl("https://example.com/" + id + ".png");

@@ -4,13 +4,15 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.ScmIdentityLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.platform.security.ProviderNamespace;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -92,11 +94,7 @@ public class AccountProviderRegistry implements GitProviderRegistry {
         }
         return providers
                 .findById(gitProviderId)
-                .filter(provider ->
-                        provider.type().sourceOrigin(provider.serverUrl()).isPresent())
-                // An OIDC issuer keeps its path, so two realms on one host stay apart.
-                .map(provider -> ProviderNamespace.of(provider.type().name(), provider.serverUrl())
-                        .orElse(provider.serverUrl()))
+                .flatMap(IdentityProviderLookup.Provider::address)
                 .orElse(null);
     }
 
@@ -131,19 +129,37 @@ public class AccountProviderRegistry implements GitProviderRegistry {
             if (requested.contains(key))
                 result.put(
                         key,
-                        new IdentityProfile(user.login(), user.displayName(), user.avatarUrl(), user.profileUrl()));
+                        new IdentityProfile(
+                                user.id(), user.login(), user.displayName(), user.avatarUrl(), user.profileUrl()));
         }
         return Map.copyOf(result);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public boolean visibleInWorkspace(long providerId, long workspaceId) {
-        var provider = providers.findById(providerId).orElse(null);
-        if (provider == null) return false;
-        var origin = provider.type().sourceOrigin(provider.serverUrl());
-        if (origin.isEmpty()) return false;
-        return connections.hasActiveSourceInstance(workspaceId, provider.type(), origin.get());
+    public Map<IdentityKey, ProviderReference.Origin> visibleOrigins(long workspaceId, Collection<IdentityKey> keys) {
+        if (keys.isEmpty()) return Map.of();
+        var instances = providers.requireByIds(
+                keys.stream().map(IdentityKey::providerId).collect(Collectors.toSet()));
+        var active = connections.activeSources(workspaceId);
+        var visible = new HashMap<IdentityKey, ProviderReference.Origin>();
+        for (var key : keys) {
+            var provider = instances.get(key.providerId());
+            if (provider == null) continue;
+            var kind = IntegrationKind.of(provider.type());
+            var origin = provider.type().sourceOrigin(provider.serverUrl());
+            if (kind == null || origin.isEmpty()) continue;
+            var matches = active.stream()
+                    .filter(source -> source.kind() == kind
+                            && source.origin().equals(origin.get())
+                            && source.teamId().equals(key.providerTeamId()))
+                    .toList();
+            if (matches.size() == 1)
+                visible.put(
+                        key,
+                        ProviderReference.Origin.connection(matches.getFirst().connectionId(), kind, origin.get()));
+        }
+        return Map.copyOf(visible);
     }
 
     @Override

@@ -1,0 +1,65 @@
+package de.tum.cit.aet.hephaestus.mentor.feedback;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.delivery.spi.SummaryComment;
+import de.tum.cit.aet.hephaestus.delivery.spi.SummaryPreview;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+
+@Tag("unit")
+class ResultCommentQueryTest {
+    private final ResultFeedbackRepository feedback = mock();
+    private final FeedbackVisibilityService visibility = mock();
+    private final FeedbackBasisRead basis = mock();
+    private final SummaryPreview writer = mock();
+    private final ResultCommentQuery query = new ResultCommentQuery(feedback, visibility, basis, writer);
+    private final UUID review = UUID.randomUUID(),
+            result = UUID.randomUUID(),
+            id = UUID.randomUUID(),
+            copy = UUID.randomUUID();
+
+    @Test
+    void shouldRejectMissingWithdrawnOrPartlyWithheldCopies() {
+        assertThat(query.summary(1, 2, review, 3, result)).isEmpty();
+        when(feedback.summary(1, 2, review, 3, result))
+                .thenReturn(
+                        Optional.of(new ResultFeedbackRepository.SummaryCopy(id, copy, "Body", Instant.EPOCH, null)));
+        when(visibility.withdrawnAt(1, List.of(id))).thenReturn(Map.of(id, Instant.EPOCH));
+        assertThat(query.summary(1, 2, review, 3, result)).isEmpty();
+        verifyNoInteractions(basis);
+        when(visibility.withdrawnAt(1, List.of(id))).thenReturn(Map.of());
+        FeedbackBasisRead.Snapshot snapshot = mock();
+        when(basis.read(1, id)).thenReturn(snapshot);
+        assertThat(query.summary(1, 2, review, 3, result)).isEmpty();
+        verifyNoInteractions(writer);
+    }
+
+    @Test
+    void shouldUseTheWriterWithoutMarkersAndOnlyDateReceiptedWords() {
+        var sent = Instant.ofEpochSecond(2);
+        when(feedback.summary(1, 2, review, 3, result))
+                .thenReturn(
+                        Optional.of(new ResultFeedbackRepository.SummaryCopy(id, copy, "Body", Instant.EPOCH, null)))
+                .thenReturn(
+                        Optional.of(new ResultFeedbackRepository.SummaryCopy(id, copy, "Body", Instant.EPOCH, sent)));
+        FeedbackBasisRead.Snapshot snapshot = mock();
+        when(snapshot.readable()).thenReturn(true);
+        when(basis.read(1, id)).thenReturn(snapshot);
+        when(writer.render(new SummaryComment(copy, "Body", copy.toString(), null)))
+                .thenReturn("Escaped words");
+        var preview = query.summary(1, 2, review, 3, result).orElseThrow();
+        assertThat(preview.text()).isEqualTo("Escaped words");
+        assertThat(preview.sentAt()).isNull();
+        assertThat(query.summary(1, 2, review, 3, result).orElseThrow().sentAt())
+                .isEqualTo(sent);
+    }
+}

@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.EndedConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.EndedConnections;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -18,23 +18,35 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class ConnectionQuery implements EndedConnections, SyncConnections, IdentityProviderLookup.WorkspaceSources {
     private final ConnectionRepository connections;
+    private final IntegrationCatalog catalog;
 
     @Override
-    public boolean hasActiveSourceInstance(long workspaceId, IdentityProviderType type, String origin) {
-        var kind = IntegrationKind.of(type);
-        if (kind == null) return false;
-        return connections.findStored(workspaceId, kind, ConnectionState.ACTIVE).stream()
-                .anyMatch(connection -> connection.config().sourceOrigin(kind).equals(Optional.of(origin)));
+    public List<IdentityProviderLookup.WorkspaceSources.Source> activeSources(long workspaceId) {
+        return connections.findActiveWorkspaceConfigs(List.of(workspaceId), catalog.readableKinds()).stream()
+                .filter(row -> row.config().kind() == row.kind())
+                .flatMap(row -> row
+                        .config()
+                        .sourceOrigin(row.kind())
+                        .map(origin -> new IdentityProviderLookup.WorkspaceSources.Source(
+                                row.connectionId(),
+                                row.kind(),
+                                origin,
+                                row.config()
+                                        .accountLink()
+                                        .map(ConnectionConfig.AccountLink::teamId)
+                                        .orElse("")))
+                        .stream())
+                .toList();
     }
 
     @Override
-    public Optional<Source> findForSync(long workspaceId, long connectionId) {
+    public Optional<SyncConnections.Source> findForSync(long workspaceId, long connectionId) {
         return connections.findSyncSource(workspaceId, connectionId);
     }
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public Optional<Source> holdForSync(long workspaceId, long connectionId) {
+    public Optional<SyncConnections.Source> holdForSync(long workspaceId, long connectionId) {
         // A managed entity can predate the wait for the lock. Read the columns again once we hold it.
         return connections
                 .findAndLockLifecycleConnection(connectionId, workspaceId)

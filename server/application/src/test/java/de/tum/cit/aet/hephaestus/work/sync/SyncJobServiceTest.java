@@ -104,7 +104,7 @@ class SyncJobServiceTest extends BaseUnitTest {
         lenient()
                 .when(syncConnections.holdForSync(WORKSPACE_ID, CONNECTION_ID))
                 .thenReturn(Optional.of(new SyncConnections.Source(
-                        WORKSPACE_ID, CONNECTION_ID, IntegrationKind.GITHUB, ConnectionState.ACTIVE, null, 1)));
+                        WORKSPACE_ID, CONNECTION_ID, IntegrationKind.GITHUB, ConnectionState.ACTIVE, null, 1, null)));
 
         lenient()
                 .when(syncJobRepository.findAbandonedForConnection(anyLong(), anyLong(), anyLong()))
@@ -234,7 +234,13 @@ class SyncJobServiceTest extends BaseUnitTest {
     void beginJob_connectionNotActive_rejectsBeforeCreatingJob() {
         when(syncConnections.holdForSync(WORKSPACE_ID, CONNECTION_ID))
                 .thenReturn(Optional.of(new SyncConnections.Source(
-                        WORKSPACE_ID, CONNECTION_ID, IntegrationKind.GITHUB, ConnectionState.DISCONNECTED, null, 1)));
+                        WORKSPACE_ID,
+                        CONNECTION_ID,
+                        IntegrationKind.GITHUB,
+                        ConnectionState.DISCONNECTED,
+                        null,
+                        1,
+                        null)));
 
         assertThatThrownBy(() -> service.beginJob(defaultRequest()))
                 .isInstanceOf(SyncStateConflictException.class)
@@ -528,7 +534,8 @@ class SyncJobServiceTest extends BaseUnitTest {
                             IntegrationKind.GITHUB,
                             ConnectionState.DISCONNECTED,
                             null,
-                            2)));
+                            2,
+                            null)));
             service.onConnectionEnded(new ConnectionLifecycleEvent.Deactivated(
                     CONNECTION_ID, WORKSPACE_ID, IntegrationKind.GITHUB, 2, true));
             assertThat(handle.isCancellationRequested()).isTrue();

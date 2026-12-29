@@ -1,14 +1,16 @@
 package de.tum.cit.aet.hephaestus.workspaces.onboarding;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.LoginProviderQuery;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -20,11 +22,14 @@ class WorkspaceOnboardingLinks {
     private final ConnectedProvider connected;
     private final LoginProviderQuery providers;
     private final AccountIdentityQuery identities;
-    private final GitProviderRegistry registry;
+    private final IdentityProviderLookup registry;
 
     List<WorkspaceOnboardingDTO.WorkspaceOnboardingLinkDTO> options(
             long workspaceId, long accountId, List<Long> required) {
         var links = identities.activeLinksForAccount(accountId);
+        var instances = registry.requireByIds(links.stream()
+                .map(AccountIdentityQuery.IdentityView::providerId)
+                .collect(Collectors.toSet()));
         var enabledProviders = providers.enabledProviders();
         var result = new ArrayList<WorkspaceOnboardingDTO.WorkspaceOnboardingLinkDTO>();
         for (var connection : connected.findLinkable(workspaceId)) {
@@ -42,9 +47,16 @@ class WorkspaceOnboardingLinks {
                     && !team.isBlank()
                     && origin(server) != null
                     && links.stream()
-                            .anyMatch(link -> type.equals(registry.providerTypeName(link.providerId()))
+                            .anyMatch(link -> type.equals(instances
+                                            .get(link.providerId())
+                                            .type()
+                                            .name())
                                     && Objects.equals(
-                                            origin(registry.providerServerUrl(link.providerId())), origin(server))
+                                            origin(instances
+                                                    .get(link.providerId())
+                                                    .address()
+                                                    .orElse(null)),
+                                            origin(server))
                                     && team.equals(link.providerTeamId()));
             long id = connection.id();
             String name = connection.displayName();
@@ -56,14 +68,24 @@ class WorkspaceOnboardingLinks {
                     connection.teamName(),
                     required.contains(id),
                     available,
-                    linked));
+                    linked,
+                    ProviderReference.Origin.connection(id, connection.kind(), server)
+                            .tool(name, !connection.active())));
         }
         // A removed required integration stays visible as a configuration problem, never a silent
         // waiver.
         for (long id : required)
             if (result.stream().noneMatch(link -> link.connectionId() == id)) {
                 result.add(new WorkspaceOnboardingDTO.WorkspaceOnboardingLinkDTO(
-                        id, "Unavailable integration", "UNKNOWN", null, null, true, false, false));
+                        id,
+                        "Unavailable integration",
+                        "UNKNOWN",
+                        null,
+                        null,
+                        true,
+                        false,
+                        false,
+                        ProviderReference.UNAVAILABLE));
             }
         return List.copyOf(result);
     }

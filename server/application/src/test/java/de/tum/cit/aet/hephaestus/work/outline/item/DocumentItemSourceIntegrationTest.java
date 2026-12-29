@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.privacy.IdentityRestriction;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAiChoices;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
@@ -670,6 +671,29 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
         assertUnavailable(fixture.item(), ItemCaptureCode.ITEM_NOT_VISIBLE);
         assertThat(resolver.permits(fixture.item(), SourceUsePurpose.CONVERSATIONAL_MENTORING))
                 .isFalse();
+    }
+
+    @Autowired
+    private DocumentReferences references;
+
+    @Test
+    void shouldRequireTheSameServerTeamAndASelectedCollectionButWithholdItsName() {
+        var fixture = readableDocument("https://wiki.example.com");
+        var item = fixture.item();
+        var document =
+                documents.findById(Objects.requireNonNull(item.sourceId())).orElseThrow();
+        var page = List.of(item);
+        assertThat(references.references(item.workspaceId(), fixture.collaboratorId(), page))
+                .isEmpty();
+        collection(item.workspaceId(), document.getConnectionId(), "collection", "Private handbook", "hidden");
+        collections.flush();
+        assertThat(references.references(item.workspaceId(), Long.MAX_VALUE, page))
+                .isEmpty();
+        var allowed = references.references(item.workspaceId(), fixture.collaboratorId(), page);
+        var visible = (ProviderReference.Visible) Objects.requireNonNull(allowed.get(item.itemId()));
+        assertThat(visible.title()).isEqualTo("Complete document");
+        assertThat(visible.place()).isEqualTo(ProviderReference.UNAVAILABLE);
+        assertThat(visible.toString()).doesNotContain("Private handbook", "hidden", "document body");
     }
 
     @Test

@@ -401,4 +401,16 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
 
     @WorkspaceAgnostic("Account absorption verifies source references before removing source memberships")
     boolean existsByAuthorAccountId(Long accountId);
+
+    /** Bound the version check before loading text in the same read snapshot. */
+    @Query(value = """
+        SELECT count(*) BETWEEN 1 AND 100 AND sum(bytes) <= 131072 AND count(bytes) = count(*)
+        FROM (
+          SELECT octet_length(m.text) AS bytes FROM slack_message m
+          WHERE m.workspace_id=:workspaceId AND m.slack_team_id=:teamId AND m.slack_channel_id=:channelId
+            AND (m.slack_thread_ts=:threadTs OR m.slack_ts=:threadTs) AND m.deleted_at IS NULL
+          LIMIT 101
+        ) windowed
+        """, nativeQuery = true)
+    boolean fitsEvidenceWindow(long workspaceId, String teamId, String channelId, String threadTs);
 }

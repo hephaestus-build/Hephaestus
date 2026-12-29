@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.dto.AccountRefDTO;
 import de.tum.cit.aet.hephaestus.accounts.auth.dto.ProviderIdentityRefDTO;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpResultSize;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.RoleSource;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
@@ -24,8 +26,9 @@ class ListMembersToolSizeTest {
         String name = "A name of forty characters, which is long";
         String avatar = "https://avatars.githubusercontent.com/u/9000000000?v=4";
         var identities = Stream.of("GITHUB", "GITLAB", "SLACK")
-                .map(provider ->
-                        new ProviderIdentityRefDTO(provider, "a-login-of-thirty-nine-characters-long", name, avatar))
+                .map(provider -> new ProviderIdentityRefDTO(ProviderReference.Origin.connection(
+                                123L, IntegrationKind.valueOf(provider), "https://example.test")
+                        .person("1234", "a-login-of-thirty-nine-characters-long", name, avatar)))
                 .toList();
         var member = new WorkspaceMembershipDTO(
                 new AccountRefDTO("9000000000", Account.Status.ACTIVE, name, avatar, identities),

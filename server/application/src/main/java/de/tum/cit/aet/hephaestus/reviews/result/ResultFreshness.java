@@ -356,7 +356,7 @@ public class ResultFreshness implements FreshnessRead {
         return new Check(currentness, Set.copyOf(changed), Set.copyOf(unread), unreadReason);
     }
 
-    private static Map<SourceKind, String> fingerprints(@Nullable JsonNode facts) {
+    static Map<SourceKind, String> fingerprints(@Nullable JsonNode facts) {
         if (facts == null) return Map.of();
         var node = facts.path(ReviewCaptureDecision.SOURCE_FINGERPRINTS);
         if (!node.isObject() || node.isEmpty()) return Map.of();
@@ -384,7 +384,7 @@ public class ResultFreshness implements FreshnessRead {
     }
 
     /** When the capture read its sources, as its readiness decision recorded it. */
-    private static @Nullable Instant decidedAt(JsonNode decision) {
+    static @Nullable Instant decidedAt(JsonNode decision) {
         var value = decision.path("decidedAt");
         if (!value.isString()) return null;
         try {

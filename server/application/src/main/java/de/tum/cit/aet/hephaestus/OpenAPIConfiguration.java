@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus;
 import static de.tum.cit.aet.hephaestus.platform.openapi.NamedEnumModelConverter.CLOSED_PUBLIC_ENUMS;
 import static de.tum.cit.aet.hephaestus.platform.openapi.NamedEnumModelConverter.OPEN_ENUM_NOTE;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.platform.openapi.NamedEnumModelConverter;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
@@ -190,7 +190,7 @@ public class OpenAPIConfiguration {
             normalizeTags(openApi);
             normalizeDiscriminatedUnions(openApi);
             declareExactDecimals(openApi);
-            declareProviderIdentityKinds(openApi);
+            declareProviderKinds(openApi);
             declareProblemShape(openApi);
             openPublicResponseEnums(openApi, readPublicOperations());
         };
@@ -771,14 +771,16 @@ public class OpenAPIConfiguration {
         return prefix + schemaNames.getOrDefault(original, original);
     }
 
-    private static void declareProviderIdentityKinds(OpenAPI openApi) {
+    private static void declareProviderKinds(OpenAPI openApi) {
         if (openApi.getComponents() == null || openApi.getComponents().getSchemas() == null) return;
-        Schema<?> identity = openApi.getComponents().getSchemas().get("ProviderIdentityRef");
+        Schema<?> identity = openApi.getComponents().getSchemas().get("ProviderOrigin");
         if (identity == null || identity.getProperties() == null) return;
         Schema<String> provider = new StringSchema();
         NamedEnumModelConverter.openWireSchema(
                 provider,
-                Stream.of(IntegrationKind.values()).map(IntegrationKind::name).toList());
+                Stream.of(IdentityProviderType.values())
+                        .map(IdentityProviderType::name)
+                        .toList());
         identity.addProperty("provider", provider);
     }
 

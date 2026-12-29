@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
@@ -73,9 +74,10 @@ class WorkspaceOnboardingServiceTest extends BaseUnitTest {
     private final Map<Long, Account> savedChoices = new HashMap<>();
     private static final WorkspaceOnboardingDTO.WorkspaceOnboardingLinkDTO OPEN_SLACK =
             new WorkspaceOnboardingDTO.WorkspaceOnboardingLinkDTO(
-                    9L, "Slack", "SLACK", "slack", "Team", true, true, false);
+                    9L, "Slack", "SLACK", "slack", "Team", true, true, false, ProviderReference.UNAVAILABLE);
     private static final WorkspaceOnboardingDTO.WorkspaceOnboardingLinkDTO UNAVAILABLE_SLACK =
-            new WorkspaceOnboardingDTO.WorkspaceOnboardingLinkDTO(9L, "Slack", "SLACK", null, null, true, false, false);
+            new WorkspaceOnboardingDTO.WorkspaceOnboardingLinkDTO(
+                    9L, "Slack", "SLACK", null, null, true, false, false, ProviderReference.UNAVAILABLE);
     private final WorkspaceContext context =
             new WorkspaceContext(1L, "engineering", "Engineering", null, null, Set.of());
     private WorkspaceOnboardingService service;

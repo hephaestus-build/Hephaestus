@@ -104,11 +104,13 @@ interface CapturedWorkRepository extends Repository<CapturedWork, Long> {
         int getNormalizerVersion();
 
         String getExtent();
+
+        Instant getCapturedAt();
     }
 
     @NativeQuery("""
             SELECT content AS "content", normalizer_id AS "normalizerId", normalizer_version AS "normalizerVersion",
-                   extent AS "extent"
+                   extent AS "extent", captured_at AS "capturedAt"
             FROM captured_version
             WHERE workspace_id = :workspaceId AND account_id = :accountId AND id = :versionId
               AND expires_at > clock_timestamp()

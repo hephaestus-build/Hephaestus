@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityActionDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWorkDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemDTO;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserInfoDTO;
 import de.tum.cit.aet.hephaestus.work.scm.spi.ActivityScmFacts;
@@ -17,6 +18,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /**
@@ -31,8 +33,10 @@ class ActivityWorkAssembler {
 
     private final WorkItemQueryRepository workItems;
     private final ActivityScmFacts scm;
+    private final ScmReferences references;
 
-    List<ActivityWorkDTO> assemble(List<WorkGroup> groups) {
+    List<ActivityWorkDTO> assemble(ActivityScope scope, List<WorkGroup> groups) {
+        var page = references.page(scope.workspaceId());
         Set<Long> workIds = groups.stream()
                 .map(WorkGroup::getId)
                 .filter(id -> id.startsWith(WORK))
@@ -54,7 +58,7 @@ class ActivityWorkAssembler {
                 .map(group -> new ActivityWorkDTO(
                         group.getId(),
                         group.getId().startsWith(WORK)
-                                ? WorkItemDTO.fromAvailable(workById.get(workId(group.getId())))
+                                ? available(scope, page, workById.get(workId(group.getId())))
                                 : null,
                         Arrays.stream(ActivityKind.values())
                                 .filter(kind -> group.count(kind) > 0)
@@ -65,9 +69,17 @@ class ActivityWorkAssembler {
                                 .map(userById::get)
                                 .filter(Objects::nonNull)
                                 .sorted(ActivityScopeResolver.BY_NAME)
-                                .map(user -> Objects.requireNonNull(UserInfoDTO.fromUser(user)))
+                                .map(user -> Objects.requireNonNull(UserInfoDTO.fromUser(user, page)))
                                 .toList()))
                 .toList();
+    }
+
+    private static @Nullable WorkItemDTO available(ActivityScope scope, ScmReferences.Page page, @Nullable Issue work) {
+        if (work == null
+                || work.getDeletedAt() != null
+                || work.getRepository() == null
+                || !scope.repositoryIds().contains(work.getRepository().getId())) return null;
+        return WorkItemDTO.from(work, page, null, null);
     }
 
     private static Stream<Long> actorIds(WorkGroup group) {

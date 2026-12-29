@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountPublicActivity;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
@@ -63,7 +64,6 @@ import de.tum.cit.aet.hephaestus.work.activity.overview.dto.PublicActivityPerson
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.PublicActivityWorkDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ReviewerDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ReviewerDTO.ReviewerState;
-import de.tum.cit.aet.hephaestus.work.activity.overview.dto.TeamRefDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemDTO;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.AuthorAssociation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -844,8 +844,8 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             userRepository.save(ada);
             var work = issue(monitored, Issue.State.OPEN, ada);
             work.setProviderId(Objects.requireNonNull(provider.getId()));
-            work.setHtmlUrl(
-                    provider.getServerUrl() + "/" + monitored.getNameWithOwner() + "/issues/" + work.getNumber());
+            work.setHtmlUrl(provider.getServerUrl() + "/" + monitored.getNameWithOwner()
+                    + (type == IdentityProviderType.GITLAB ? "/-/issues/" : "/issues/") + work.getNumber());
             issueRepository.save(work);
             record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, work.getId(), DAY);
             boolean scm = type == IdentityProviderType.GITHUB || type == IdentityProviderType.GITLAB;
@@ -857,12 +857,30 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             assertThat(result.repositories()).hasSize(scm ? 1 : 0);
             assertThat(result.coverage().totalRepositories()).isEqualTo(scm ? 1 : 0);
             if (scm) {
-                assertThat(person(ada).person().login()).isEqualTo(ada.getLogin());
+                var detail = person(ada);
+                assertThat(detail.person().login()).isEqualTo(ada.getLogin());
+                assertThat(((ProviderReference.Visible) detail.person().reference()).id())
+                        .isEqualTo(ada.getLogin());
+                assertThat(detail.person().reference())
+                        .isEqualTo(result.people().getFirst().reference());
                 assertThat(personWork(ada, uri -> uri).content())
                         .singleElement()
                         .satisfies(entry -> {
-                            assertThat(entry.work().htmlUrl()).isEqualTo(work.getHtmlUrl());
-                            assertThat(entry.work().title()).isEqualTo(work.getTitle());
+                            var published =
+                                    (ProviderReference.Visible) entry.work().reference();
+                            assertThat(published.url()).isEqualTo(work.getHtmlUrl());
+                            assertThat(published.id()).isEqualTo(monitored.getNameWithOwner() + "#" + work.getNumber());
+                            assertThat(published.origin().sourceKey())
+                                    .isEqualTo("public:" + type.name() + ":"
+                                            + published.origin().host());
+                            assertThat(published.place())
+                                    .isEqualTo(((ProviderReference.Visible)
+                                                    entry.work().repository().reference())
+                                            .asPlace());
+                            assertThat(((ProviderReference.VisiblePlace) Objects.requireNonNull(published.place()))
+                                            .id())
+                                    .isEqualTo(monitored.getNameWithOwner());
+                            assertThat(published.title()).isEqualTo(work.getTitle());
                             assertThat(entry.actions())
                                     .containsExactly(new ActivityActionDTO(ActivityKind.ISSUE_OPENED, 1));
                         });
@@ -971,8 +989,16 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .expectBody()
                     .jsonPath("$.people[0].id")
                     .doesNotExist()
+                    .jsonPath("$.people[0].reference.id")
+                    .isEqualTo(ada.getLogin())
+                    .jsonPath("$.people[0].reference.origin.sourceKey")
+                    .isEqualTo("public:GITHUB:github.com")
                     .jsonPath("$.repositories[0].id")
                     .doesNotExist()
+                    .jsonPath("$.repositories[0].reference.id")
+                    .isEqualTo(monitored.getNameWithOwner())
+                    .jsonPath("$.repositories[0].reference.origin.sourceKey")
+                    .isEqualTo("public:GITHUB:github.com")
                     .jsonPath("$.repositories[0].key")
                     .isEqualTo(monitored.getNameWithOwner());
             webTestClient
@@ -1202,11 +1228,11 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .isEqualTo(outside.getId().intValue())
                     .jsonPath("$[0].login")
                     .isEqualTo(outside.getLogin())
-                    .jsonPath("$[0].name")
+                    .jsonPath("$[0].reference.title")
                     .isEqualTo(outside.getName())
-                    .jsonPath("$[0].avatarUrl")
+                    .jsonPath("$[0].reference.avatarUrl")
                     .isEqualTo(outside.getAvatarUrl())
-                    .jsonPath("$[0].htmlUrl")
+                    .jsonPath("$[0].reference.url")
                     .isEqualTo(outside.getHtmlUrl())
                     .jsonPath("$[0].email")
                     .doesNotHaveJsonPath();
@@ -1856,7 +1882,8 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         private void assertOnlyOwnRow(Issue own) {
             assertThat(person(ada).counts().contributions()).isEqualTo(1);
             assertThat(personWork(ada, uri -> uri).content())
-                    .extracting(entry -> entry.work().htmlUrl())
+                    .extracting(
+                            entry -> ((ProviderReference.Visible) entry.work().reference()).url())
                     .containsExactly(own.getHtmlUrl());
         }
 
@@ -2666,8 +2693,8 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             var after = reads.measure(() -> peopleService.people(workspace.getId(), range, null, Set.of()));
             assertThat(after.value().people()).extracting(p -> p.person().id()).containsAll(added);
             assertThat(after.cost()).isEqualTo(before.cost());
-            // One of them binds the workspace, because row security guards who reads a private repository.
-            assertThat(after.cost().statements()).isEqualTo(11);
+            // Includes one read of the active connections and one match to the identity provider.
+            assertThat(after.cost().statements()).isEqualTo(13);
             assertThat(after.cost().entities()).isZero();
         }
 
@@ -2710,15 +2737,18 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .isEqualTo(DAY.plusSeconds(60));
             assertThat(lastWork(people, zoe).work()).satisfies(work -> {
                 assertThat(work.type()).isEqualTo(WorkItemDTO.WorkItemType.ISSUE);
-                assertThat(work.number()).isEqualTo(discussed.getNumber());
-                assertThat(work.title()).isEqualTo(discussed.getTitle());
+                assertThat(((ProviderReference.Visible) work.reference()).nativeLabel())
+                        .isEqualTo("#" + discussed.getNumber());
+                assertThat(((ProviderReference.Visible) work.reference()).title())
+                        .isEqualTo(discussed.getTitle());
                 assertThat(work.repository().key()).isEqualTo(monitored.getNameWithOwner());
             });
             assertThat(lastWork(people, ada).occurredAt())
                     .as("the range ends before the issue")
                     .isEqualTo(DAY.plusSeconds(120));
             assertThat(lastWork(people, ada).work())
-                    .satisfies(work -> assertThat(work.number()).isEqualTo(zoesWork.getNumber()));
+                    .satisfies(work -> assertThat(((ProviderReference.Visible) work.reference()).nativeLabel())
+                            .isEqualTo("#" + zoesWork.getNumber()));
             assertThat(lastWork(people, caller).work())
                     .as("work that is no longer known keeps its time")
                     .isNull();
@@ -2890,8 +2920,8 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             assertThat(person.counts().peopleHelped()).isEqualTo(1);
             assertThat(person.counts().activeWeeks()).isEqualTo(2);
             assertThat(person.weeks()).hasSize(2);
-            // One of them binds the workspace, because row security guards who reads a private repository.
-            assertThat(measured.cost().statements()).isEqualTo(11);
+            // Includes one read of the active connections and one match to the identity provider.
+            assertThat(measured.cost().statements()).isEqualTo(13);
             assertThat(measured.cost().entities()).isZero();
         }
 
@@ -4544,7 +4574,12 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .singleElement()
                     .satisfies(item -> assertThat(item.requestedTeams())
                             .as("only the teams Zoe is in")
-                            .containsExactly(new TeamRefDTO(web.getId(), "platform-web")));
+                            .singleElement()
+                            .satisfies(team -> {
+                                assertThat(team.id()).isEqualTo(web.getId());
+                                assertThat(((ProviderReference.Visible) team.reference()).title())
+                                        .isEqualTo("platform-web");
+                            }));
             assertThat(zoes.reviewRequests().content())
                     .extracting(WorkItemDTO::id)
                     .doesNotContain(asking.getId());
@@ -5413,7 +5448,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         work.setNumber((int) (nativeId % 100_000));
         work.setTitle("Pull request " + nativeId);
         work.setState(Issue.State.OPEN);
-        work.setHtmlUrl(repository.getHtmlUrl() + "/pull/" + nativeId);
+        work.setHtmlUrl(repository.getHtmlUrl() + "/pull/" + work.getNumber());
         work.setRepository(repository);
         work.setAuthor(author);
         work.setCreatedAt(DAY);
@@ -5462,7 +5497,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         issue.setNumber((int) (nativeId % 100_000));
         issue.setTitle("Issue " + nativeId);
         issue.setState(state);
-        issue.setHtmlUrl(repository.getHtmlUrl() + "/issues/" + nativeId);
+        issue.setHtmlUrl(repository.getHtmlUrl() + "/issues/" + issue.getNumber());
         issue.setRepository(repository);
         issue.setAuthor(zoe);
         issue.setCreatedAt(DAY);

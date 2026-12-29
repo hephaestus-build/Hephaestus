@@ -1,10 +1,11 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
+import de.tum.cit.aet.hephaestus.accounts.access.CurrentScmIdentityHolder;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
 import de.tum.cit.aet.hephaestus.workspaces.contract.PublicActivity;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceAddress;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceDTO;
@@ -32,6 +33,7 @@ public class WorkspaceQueryService implements PublicActivity {
     private final People accounts;
     private final ConnectedProvider provider;
     private final ModelLinkHosts linkHosts;
+    private final MembershipByLink memberships;
     private final PublicActivityPolicy publicActivityPolicy;
     private final WorkspaceAddress addresses;
 
@@ -42,7 +44,8 @@ public class WorkspaceQueryService implements PublicActivity {
             ConnectedProvider provider,
             ModelLinkHosts linkHosts,
             PublicActivityPolicy publicActivityPolicy,
-            WorkspaceAddress addresses) {
+            WorkspaceAddress addresses,
+            MembershipByLink memberships) {
         this.workspaceRepository = workspaceRepository;
         this.workspaceMembershipRepository = workspaceMembershipRepository;
         this.accounts = accounts;
@@ -50,6 +53,7 @@ public class WorkspaceQueryService implements PublicActivity {
         this.linkHosts = linkHosts;
         this.publicActivityPolicy = publicActivityPolicy;
         this.addresses = addresses;
+        this.memberships = memberships;
     }
 
     public WorkspaceDTO createdWorkspace(long workspaceId) {
@@ -57,8 +61,16 @@ public class WorkspaceQueryService implements PublicActivity {
     }
 
     public WorkspaceDTO toWorkspaceDTO(Workspace workspace) {
+        var context = WorkspaceContextHolder.getContext();
+        var source = provider.find(workspace.getId());
         return WorkspaceDTO.from(
-                workspace, provider.find(workspace.getId()).orElse(null), addresses.of(workspace.getWorkspaceSlug()));
+                workspace,
+                source.orElse(null),
+                addresses.of(workspace.getWorkspaceSlug()),
+                memberships.membersFollowProviderRoster(workspace, source.isPresent()),
+                context != null
+                        && context.id() == workspace.getId().longValue()
+                        && CurrentScmIdentityHolder.getUserId().isPresent());
     }
 
     /**
@@ -92,15 +104,13 @@ public class WorkspaceQueryService implements PublicActivity {
                     var listing = Optional.ofNullable(listings.get(workspace.id()));
                     return WorkspaceListItemDTO.from(
                             workspace,
-                            listing.map(ConnectedProvider.Listing::kind)
-                                    .map(IntegrationKind::scmProviderType)
-                                    .orElse(null),
                             addresses.of(workspace.workspaceSlug()),
                             publicActivityAllowed,
                             onlyOwned.contains(workspace.id()),
                             listing.map(ConnectedProvider.Listing::linkHosts)
                                     .map(linkHosts::withInstanceHosts)
-                                    .orElse(Set.of()));
+                                    .orElse(Set.of()),
+                            listing.map(ConnectedProvider.Listing::sites).orElse(List.of()));
                 })
                 .toList();
     }

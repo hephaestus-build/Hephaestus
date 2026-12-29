@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.work.spi.SnapshotBoard;
 import de.tum.cit.aet.hephaestus.work.spi.SnapshotIndex;
 import de.tum.cit.aet.hephaestus.work.submission.document.NumberedElement;
 import de.tum.cit.aet.hephaestus.work.submission.document.SubmittedDraftReader;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -42,7 +43,8 @@ public class CapturedContents {
             List<NumberedElement> elements,
             List<SnapshotIndex.Limitation> limitations,
             CapturedExtent extent,
-            Optional<SnapshotBoard> board) {}
+            Optional<SnapshotBoard> board,
+            Instant capturedAt) {}
 
     /** Empty when the version is not available any more. */
     @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
@@ -56,7 +58,8 @@ public class CapturedContents {
                             NumberedElement.of(reading.elements()),
                             reading.limitations(),
                             CapturedExtent.valueOf(stored.getExtent()),
-                            reader.board(draft));
+                            reader.board(draft),
+                            stored.getCapturedAt());
                 });
     }
 

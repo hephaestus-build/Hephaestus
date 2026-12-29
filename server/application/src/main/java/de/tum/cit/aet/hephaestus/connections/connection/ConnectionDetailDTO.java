@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
@@ -27,7 +28,9 @@ public record ConnectionDetailDTO(
 
         @NonNull
         @Schema(description = "Names the state of the connection. Send it in `If-Match` to disconnect the connection")
-        String etag) {
+        String etag,
+
+        @NonNull ProviderReference reference) {
     static ConnectionDetailDTO from(Connection c, boolean tokenEnds, @Nullable ConnectionProblemDTO problem) {
         var tokenMetadata = c.getConfig().tokenMetadata();
         return new ConnectionDetailDTO(
@@ -41,6 +44,7 @@ public record ConnectionDetailDTO(
                 tokenMetadata == null ? null : tokenMetadata.expiresAt(),
                 tokenMetadata == null ? null : tokenMetadata.checkedAt(),
                 problem,
-                EntityTagPrecondition.format(EndingTokens.disconnectTag(c.getLifecycleGeneration(), tokenEnds)));
+                EntityTagPrecondition.format(EndingTokens.disconnectTag(c.getLifecycleGeneration(), tokenEnds)),
+                ConnectionSummaryDTO.reference(c.getId(), c.getConfig(), c.getDisplayName(), c.getState()));
     }
 }
