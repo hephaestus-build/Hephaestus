@@ -15,7 +15,6 @@ import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
-import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -27,9 +26,6 @@ import org.junit.jupiter.api.Test;
  *   <li>{@link #spiHasNoVendorSdkDependencies} — no port that providers share imports a vendor SDK. {@code
  *       connections.provider.slack} publishes Slack's own calls to the Slack code of the other modules, so they name
  *       the methods of its SDK, and nothing that builds a client.
- *   <li>{@link #kindModulesDoNotImportEachOther} — the GitHub code of an owner cannot
- *       import GitLab code, etc. Cross-kind coupling defeats the point
- *       of the SPI.
  *   <li>{@link #agentDoesNotReadProviderEnumConstants} — agent/** must dispatch via the SPI
  *       registry (a {@code Map<IntegrationKind, …Channel>} keyed by {@code channel.kind()}),
  *       never by naming a concrete enum constant ({@code IntegrationKind.GITHUB} /
@@ -68,22 +64,6 @@ class IntegrationSpiBoundariesTest extends HephaestusArchitectureTest {
                         resideInAPackage("com.slack..").and(resideOutsideOfPackage("com.slack.api.methods..")))
                 .because("The port of Slack hands out the methods of a call, and nothing that builds a client.")
                 .check(classes);
-    }
-
-    @Test
-    void kindModulesDoNotImportEachOther() {
-        List<String> adapters = List.of("..hephaestus..github..", "..hephaestus..gitlab..", "..slack..", "..outline..");
-        for (String adapter : adapters) {
-            check(noClasses()
-                    .that()
-                    .resideInAPackage(adapter)
-                    .should()
-                    .dependOnClassesThat()
-                    .resideInAnyPackage(adapters.stream()
-                            .filter(other -> !other.equals(adapter))
-                            .toArray(String[]::new))
-                    .because("Cross-kind coupling defeats the SPI. Use a port of the owner."));
-        }
     }
 
     /**
@@ -182,9 +162,5 @@ class IntegrationSpiBoundariesTest extends HephaestusArchitectureTest {
                 }
             }
         };
-    }
-
-    private static void check(ArchRule rule) {
-        rule.check(classes);
     }
 }

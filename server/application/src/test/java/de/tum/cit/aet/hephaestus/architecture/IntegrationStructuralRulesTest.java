@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLookup;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProvisioning;
 import de.tum.cit.aet.hephaestus.connections.connection.WorkspaceCreationService;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -39,19 +40,50 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.AccountWorkspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.NewWorkspaces;
 import java.util.ArrayDeque;
 import java.util.HashSet;
-import java.util.Locale;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 /** Structural fitness functions pinning the integration package layout and vendor-neutral core. */
 class IntegrationStructuralRulesTest extends HephaestusArchitectureTest {
 
-    private static final Set<String> VENDOR_LITERALS = Set.of("GitHub", "GitLab", "Slack", "Outline");
+    @Test
+    void shouldKeepEachProviderIndependentOfItsSiblings() {
+        for (String tool : ProviderAdapters.TOOLS) {
+            noClasses()
+                    .that()
+                    .resideInAPackage(BASE_PACKAGE + ".." + tool + "..")
+                    .should()
+                    .dependOnClassesThat()
+                    .resideInAnyPackage(ProviderAdapters.TOOLS.stream()
+                            .filter(other -> !other.equals(tool))
+                            .map(other -> BASE_PACKAGE + ".." + other + "..")
+                            .toArray(String[]::new))
+                    .because("An adapter uses the owner's port to reach another adapter.")
+                    .check(classes);
+        }
+    }
+
+    @Test
+    void shouldOpenAnAdapterOnlyToItsOwnTool() {
+        for (String tool : ProviderAdapters.TOOLS) {
+            noClasses()
+                    .that()
+                    .resideOutsideOfPackages(
+                            BASE_PACKAGE + ".*.provider." + tool + "..",
+                            BASE_PACKAGE + ".*." + tool + "..",
+                            BASE_PACKAGE + ".*.scm.." + tool + "..",
+                            BASE_PACKAGE + ".*.contributors." + tool + "..")
+                    .should()
+                    .dependOnClassesThat()
+                    .resideInAPackage(BASE_PACKAGE + ".*.provider." + tool + "..")
+                    .because("Only the same tool can use the adapter contract of another owner.")
+                    .check(classes);
+        }
+    }
 
     @Test
     void scmDomainDoesNotDependOnVendorAdapters() {
@@ -60,7 +92,7 @@ class IntegrationStructuralRulesTest extends HephaestusArchitectureTest {
                 .resideInAPackage("..scm.domain..")
                 .should()
                 .dependOnClassesThat()
-                .resideInAnyPackage("..hephaestus..github..", "..hephaestus..gitlab..")
+                .resideInAnyPackage(ArchitectureTestConstants.PROVIDER_ADAPTERS)
                 .because("SCM shared kernel must remain vendor-neutral.");
         rule.check(classes);
     }
@@ -115,10 +147,16 @@ class IntegrationStructuralRulesTest extends HephaestusArchitectureTest {
                 .callMethodWhere(target(owner(assignableTo(TokenCheck.class))).and(target(name("check"))))
                 .because("each way to store a token then gets the same answer about it.");
         rule.check(classes);
-        assertThat(classes.stream().filter(type -> type.isAssignableTo(TokenCheck.class) && !type.isInterface()))
+        var acceptsTokens = classes.stream()
+                .filter(type -> type.isAssignableTo(ConnectionStrategy.class))
+                .filter(type -> type.getDirectDependenciesFromSelf().stream()
+                        .anyMatch(dependency -> dependency.getTargetClass().isEquivalentTo(TokenCheck.Question.class)))
+                .map(ConnectionFoldersArchTest::providerFolder)
+                .toList();
+        assertThat(DeclaredCapabilitiesTest.shipped(TokenCheck.class).stream()
+                        .map(check -> check.kind().path()))
                 .as("one check for each tool that connects with a token")
-                .extracting(JavaClass::getSimpleName)
-                .containsExactlyInAnyOrder("GitHubTokenCheck", "GitLabTokenCheck", "OutlineTokenCheck");
+                .containsExactlyInAnyOrderElementsOf(acceptsTokens);
     }
 
     @Test
@@ -304,26 +342,16 @@ class IntegrationStructuralRulesTest extends HephaestusArchitectureTest {
     }
 
     private static <T> ArchCondition<T> hasNoVendorLiteralIn(String what, Function<? super T, String> identifier) {
-        return new ArchCondition<T>("have no vendor literal (GitHub/GitLab/Slack/Outline) in the " + what) {
+        return new ArchCondition<T>("have no provider name in the " + what) {
             @Override
             public void check(T item, ConditionEvents events) {
                 String name = identifier.apply(item);
-                String literal = findVendorLiteral(name);
-                if (literal != null) {
+                var literal = ProviderAdapters.NAME.matcher(name);
+                if (literal.find()) {
                     events.add(SimpleConditionEvent.violated(
-                            item, what + " '" + name + "' contains vendor literal '" + literal + "'"));
+                            item, what + " '" + name + "' contains vendor literal '" + literal.group() + "'"));
                 }
             }
         };
-    }
-
-    private static @Nullable String findVendorLiteral(String identifier) {
-        String lowered = identifier.toLowerCase(Locale.ROOT);
-        for (String literal : VENDOR_LITERALS) {
-            if (lowered.contains(literal.toLowerCase(Locale.ROOT))) {
-                return literal;
-            }
-        }
-        return null;
     }
 }

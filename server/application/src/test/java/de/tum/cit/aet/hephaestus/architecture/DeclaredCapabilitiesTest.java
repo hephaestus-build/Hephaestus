@@ -162,7 +162,7 @@ class DeclaredCapabilitiesTest extends HephaestusArchitectureTest {
      * An instance of every production class of {@code role}, also of those that a configuration switches off. The
      * instances have no state: these roles answer with constants.
      */
-    private static <T> List<T> shipped(Class<T> role) {
+    static <T> List<T> shipped(Class<T> role) {
         return classes.stream()
                 .filter(type -> type.isAssignableTo(role)
                         && !type.isInterface()
