@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -36,8 +37,8 @@ class ReviewPracticeSummaries {
     private final ReviewItemRepository members;
 
     /** Reads each kind of fact in one query for all of the reviews, in the caller's transaction. */
-    Reads read(long workspaceId, List<UUID> reviewIds, boolean onMemberRoutes) {
-        return new Reads(workspaceId, reviewIds, onMemberRoutes);
+    Reads read(long workspaceId, List<UUID> reviewIds, boolean onMemberRoutes, Set<Long> reportVersionIds) {
+        return new Reads(workspaceId, reviewIds, onMemberRoutes, reportVersionIds);
     }
 
     /** What one page of reviews reads about its practices. */
@@ -50,7 +51,7 @@ class ReviewPracticeSummaries {
         /** The reason of each done practice whose run produced only refused candidates. */
         private final Map<UUID, Map<Long, String>> candidateRefusals;
 
-        private Reads(long ws, List<UUID> ids, boolean onMemberRoutes) {
+        private Reads(long ws, List<UUID> ids, boolean onMemberRoutes, Set<Long> reportVersionIds) {
             assignmentsByReview =
                     assignments.findByWorkspaceIdAndReviewIdInOrderByReviewIdAscPracticeIdAsc(ws, ids).stream()
                             .collect(Collectors.groupingBy(ReviewPractice::getReviewId));
@@ -64,12 +65,19 @@ class ReviewPracticeSummaries {
                     .flatMap(List::stream)
                     .map(ReviewPractice::getPracticeVersionId)
                     .filter(Objects::nonNull)
-                    .collect(Collectors.toSet());
+                    .collect(Collectors.toCollection(HashSet::new));
+            versionIds.addAll(reportVersionIds);
             versionById = practices.versions(ws, versionIds);
             candidateRefusals = members.candidateRefusals(ws, ids, null);
             members.practiceCounts(ws, ids)
                     .forEach(row -> counts.computeIfAbsent(row.getReviewId(), ignored -> new HashMap<>())
                             .put(row.getPracticeId(), row));
+        }
+
+        Map<String, String> reviewDigests() {
+            return versionById.values().stream()
+                    .collect(Collectors.toMap(
+                            version -> Long.toString(version.id()), PracticeVersionFacts::reviewDigest));
         }
 
         /** Every practice of the review. */

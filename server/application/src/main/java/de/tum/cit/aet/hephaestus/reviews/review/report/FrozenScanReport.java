@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
@@ -61,16 +62,17 @@ public record FrozenScanReport(
      * How this report's scan differs from {@code baseline}, the report of the review that {@link #baselineScanId}
      * names (ADR 0167 decision 6). The setup changed when the practices differ, when a practice's selector, meaning
      * key or method differs, as {@code ProblemComparison.comparability} recorded it for each practice at the freeze, or
-     * when its check was corrected: another version with another review digest. A corrected check with the same meaning
-     * still compares its problems.
+     * when another version has a different check. Compare the versions' current review digests on the same basis.
+     * A corrected check with the same meaning still compares its problems.
      */
-    public ReviewChangeDTO changeSince(UUID baselineId, boolean sameVersion, FrozenScanReport baseline) {
+    public ReviewChangeDTO changeSince(
+            UUID baselineId, boolean sameVersion, FrozenScanReport baseline, Map<String, String> currentDigests) {
         var earlier = baseline.practices.stream()
                 .collect(Collectors.toUnmodifiableMap(ScanPracticeReportDTO::practiceId, Function.identity()));
         boolean sameSetup = practiceIds().equals(baseline.practiceIds())
                 && practices.stream()
                         .noneMatch(p -> STANDARD_CHANGES.contains(p.comparison())
-                                || corrected(Objects.requireNonNull(earlier.get(p.practiceId())), p));
+                                || corrected(Objects.requireNonNull(earlier.get(p.practiceId())), p, currentDigests));
         return new ReviewChangeDTO(
                 baselineId,
                 sameVersion ? ReviewDifference.SAME : ReviewDifference.CHANGED,
@@ -78,11 +80,15 @@ public record FrozenScanReport(
     }
 
     /**
-     * One version keeps its check, also when an upgrade gave it another form of the digest. A stored report can hold an earlier form of the digest. A later version with the same digest is not a correction.
+     * An upgrade can change how a digest is calculated. Use the recorded digest only for a version that is gone.
+     * Two reports of the same version always refer to the same check.
      */
-    private static boolean corrected(ScanPracticeReportDTO before, ScanPracticeReportDTO after) {
+    private static boolean corrected(
+            ScanPracticeReportDTO before, ScanPracticeReportDTO after, Map<String, String> currentDigests) {
         return !before.practiceVersionId().equals(after.practiceVersionId())
-                && !before.reviewDigest().equals(after.reviewDigest());
+                && !currentDigests
+                        .getOrDefault(before.practiceVersionId(), before.reviewDigest())
+                        .equals(currentDigests.getOrDefault(after.practiceVersionId(), after.reviewDigest()));
     }
 
     private Set<String> practiceIds() {
