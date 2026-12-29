@@ -60,7 +60,9 @@ interface MentoringActivityRepository extends Repository<ConversationTurn, UUID>
                COALESCE(person.display_name, (
                  SELECT string_agg(subject.display_name, ', ' ORDER BY subject.display_name, subject.id)
                  FROM account subject WHERE subject.deleted_at IS NULL AND subject.id IN (
-                   SELECT CAST(i.detail->>'developerId' AS bigint) FROM review_item i
+                   SELECT held.account_id FROM review_item i
+                   JOIN review_practice p ON p.workspace_id=i.workspace_id AND p.review_id=i.review_id AND p.practice_id=i.practice_id
+                   JOIN LATERAL public.review_people(p.workspace_id,p.review_id) held ON held.role=p.about
                    WHERE i.workspace_id=a.workspace_id AND i.review_id=a.review_id AND i.state<>'WITHHELD'
                  )
                )) AS participant, usage.models, usage.cost
