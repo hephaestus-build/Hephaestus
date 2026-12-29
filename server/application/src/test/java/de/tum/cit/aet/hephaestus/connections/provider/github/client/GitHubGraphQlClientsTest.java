@@ -211,8 +211,10 @@ class GitHubGraphQlClientsTest extends AbstractGitHubCallsTest {
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void shouldStopBeforeAnInterruptedRequestOrAfterALongThrottle(boolean interrupt) {
+    @ValueSource(strings = {"interrupt", "throttle", "empty"})
+    void shouldStopOnAnInterruptALongThrottleOrAnEmptyResponse(String stop) {
+        boolean interrupt = stop.equals("interrupt");
+        boolean throttle = stop.equals("throttle");
         var model = mock(GitHubGraphQlModel.class);
         when(model.documents())
                 .thenReturn(name -> Mono.just("query " + name + "($after: String) { repository { databaseId } }"));
@@ -222,8 +224,9 @@ class GitHubGraphQlClientsTest extends AbstractGitHubCallsTest {
             when(client.document(anyString())).thenReturn(page);
             when(page.variables(any())).thenReturn(page);
         }
-        var until = Instant.now().plusSeconds(interrupt ? 60 : 300);
-        if (!interrupt) when(page.execute()).thenReturn(Mono.error(new ThrottleException(until)));
+        var until = Instant.now().plusSeconds(300);
+        if (!interrupt)
+            when(page.execute()).thenReturn(throttle ? Mono.error(new ThrottleException(until)) : Mono.empty());
         var content = GitHubCallsFixture.content(model, client);
         var grant = new Connection.Grant(new Connection(1L, 10L, IntegrationKind.GITHUB.path(), null), 1L, 1L);
 
@@ -237,7 +240,7 @@ class GitHubGraphQlClientsTest extends AbstractGitHubCallsTest {
             assertThat(Thread.currentThread().isInterrupted()).isEqualTo(interrupt);
             assertThat(answer)
                     .isEqualTo(new GitHubContent.Failed(
-                            interrupt ? GitHubContent.Failure.UNAVAILABLE : new GitHubContent.Wait(until)));
+                            throttle ? new GitHubContent.Wait(until) : GitHubContent.Failure.UNAVAILABLE));
         } finally {
             Thread.interrupted();
         }

@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssue;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueConnection;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequest;
+import java.time.Instant;
 import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -94,6 +95,21 @@ class GitHubClosingIssueClientTest extends BaseUnitTest {
         assertThat(pull.getClosingIssuesReferences().getNodes()).hasSize(50);
         assertThat(pull.getClosingIssuesReferences().getPageInfo().getHasNextPage())
                 .isTrue();
+    }
+
+    @Test
+    void shouldNotWaitAgainAfterTheFinalClosingPageThrottle() {
+        var coordinator = mock(GitHubGraphQlSyncCoordinator.class);
+        var reads = GitHubRepositoryPagesFixture.reads(content, coordinator);
+        var client = new GitHubClosingIssueClient(reads);
+        when(content.read(any(), any(), any(), any()))
+                .thenReturn(new GitHubContent.Failed(
+                        new GitHubContent.Wait(Instant.now().plusSeconds(180))));
+
+        assertThatThrownBy(() -> client.completeReferences(42L, pullRequest()))
+                .isInstanceOf(GitHubClosingIssueClient.UnreadableReferences.class);
+        verify(content).read(any(), eq("GetPullRequestClosingIssues"), any(), any());
+        verifyNoInteractions(coordinator);
     }
 
     @Test

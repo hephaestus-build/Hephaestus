@@ -399,6 +399,12 @@ public class GitHubPullRequestSyncService {
                 // Re-throw to abort the entire sync operation
                 throw e;
             } catch (Exception e) {
+                if (e instanceof GitHubClosingIssueClient.UnreadableReferences stop && stop.settled) {
+                    abortReason = stop.failure.category() == Category.RATE_LIMITED
+                            ? SyncResult.Status.ABORTED_RATE_LIMIT
+                            : SyncResult.Status.ABORTED_ERROR;
+                    break;
+                }
                 ClassificationResult classification = e instanceof GitHubClosingIssueClient.UnreadableReferences missing
                         ? missing.failure
                         : exceptionClassifier.classifyWithDetails(e);

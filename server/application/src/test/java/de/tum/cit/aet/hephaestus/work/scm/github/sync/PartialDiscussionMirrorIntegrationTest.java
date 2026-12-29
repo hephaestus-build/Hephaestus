@@ -184,6 +184,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
     // A plain mock, not a @MockitoBean: the services below are built over it, so the shared context stays unchanged.
     private final GitHubGraphQlClientProvider clients = mock(GitHubGraphQlClientProvider.class);
     private final GitHubContent content = mock(GitHubContent.class);
+    private final SimpleMeterRegistry metrics = new SimpleMeterRegistry();
     private final HttpGraphQlClient client = mock(HttpGraphQlClient.class);
     // Answers the reads of a discussion, which go through the client of the application.
     private final MockWebServer gitHub = new MockWebServer();
@@ -250,10 +251,10 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
 
     private void wireServicesOverTheStubbedProvider() {
         var properties = context.getBean(GitHubSyncProperties.class);
-        var classifier = context.getBean(GitHubExceptionClassifier.class);
-        var coordinator = context.getBean(GitHubGraphQlSyncCoordinator.class);
+        var classifier = new GitHubExceptionClassifier(metrics);
+        var coordinator = new GitHubGraphQlSyncCoordinator(clients, classifier);
         var repositories = context.getBean(RepositoryRepository.class);
-        var reads = GitHubRepositoryPagesFixture.reads(content);
+        var reads = GitHubRepositoryPagesFixture.reads(content, coordinator);
         var closingIssues = new GitHubClosingIssueClient(reads);
         var reviews = transactional(
                 GitHubPullRequestReviewSyncService.class,
@@ -380,6 +381,34 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         assertThat(result.status()).isEqualTo(SyncResult.Status.COMPLETED);
         verify(pulls, times(2)).execute();
         verify(content, times(2)).read(any(), eq("GetPullRequestClosingIssues"), any(), any());
+    }
+
+    @Test
+    void shouldCountOneUnavailableClosingPageAfterThreeTransportAttempts() {
+        var pulls = stubPage("GetRepositoryPullRequests", pullRequestWithClosingReferences());
+        for (int attempt = 0; attempt < 3; attempt++) {
+            gitHub.enqueue(new MockResponse.Builder().code(503).build());
+        }
+        var provider = GitHubCallsFixture.content(
+                context.getBean(GitHubGraphQlConfig.class),
+                applicationClient().forScope(workspaceId, Duration.ofSeconds(10)));
+        when(content.read(any(), eq("GetPullRequestClosingIssues"), any(), any()))
+                .thenAnswer(call -> provider.read(
+                        call.getArgument(0), call.getArgument(1), call.getArgument(2), call.getArgument(3)));
+
+        var result =
+                sync.syncForRepository(workspaceId, repositoryId, null, null).result();
+
+        assertThat(result.status()).isEqualTo(SyncResult.Status.ABORTED_ERROR);
+        verify(pulls).execute();
+        verify(content).read(any(), eq("GetPullRequestClosingIssues"), any(), any());
+        assertThat(gitHub.getRequestCount()).isEqualTo(3);
+        assertThat(metrics.counter("github.sync.errors.total", "category", "unavailable")
+                        .count())
+                .isOne();
+        assertThat(metrics.counter("github.sync.errors.total", "category", "unknown")
+                        .count())
+                .isZero();
     }
 
     @Test
@@ -703,21 +732,25 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 .addHeader("Content-Type", "application/json")
                 .body(body)
                 .build());
-        var address = URI.create("http://127.0.0.1:" + gitHub.getPort() + "/graphql");
-        ExchangeFilterFunction http = (request, next) ->
-                next.exchange(ClientRequest.from(request).url(address).build());
-        var application = new GitHubGraphQlClientProvider(GitHubCallsFixture.over(
-                http,
-                "synthetic-token",
-                context.getBean(GitHubGraphQlConfig.class),
-                new SimpleMeterRegistry(),
-                Clock.systemUTC()));
+        var application = applicationClient();
         doAnswer(call -> {
                     askedInTransaction.add(TransactionSynchronizationManager.isActualTransactionActive());
                     return application.forScope(workspaceId, call.<Duration>getArgument(1));
                 })
                 .when(clients)
                 .forScope(eq(workspaceId), any());
+    }
+
+    private GitHubGraphQlClientProvider applicationClient() {
+        var address = URI.create("http://127.0.0.1:" + gitHub.getPort() + "/graphql");
+        ExchangeFilterFunction http = (request, next) ->
+                next.exchange(ClientRequest.from(request).url(address).build());
+        return new GitHubGraphQlClientProvider(GitHubCallsFixture.over(
+                http,
+                "synthetic-token",
+                context.getBean(GitHubGraphQlConfig.class),
+                new SimpleMeterRegistry(),
+                Clock.systemUTC()));
     }
 
     @ParameterizedTest
@@ -1044,6 +1077,24 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         sync.syncForRepository(workspaceId, repositoryId, null, null);
 
         assertThat(issueComments(base + 300)).isEqualTo(1);
+    }
+
+    @Test
+    void shouldStoreTheCommentPrefixWhenTheInstallationRefusesTheNextPage() {
+        stubPage("GetRepositoryPullRequests", pullRequestWithAConversationPage());
+        stubTheSixthThread();
+        stubTheConversation(
+                conversationPage(base + 400, true), new GitHubContent.Failed(new GitHubContent.Refused(17L)));
+
+        var result =
+                sync.syncForRepository(workspaceId, repositoryId, null, null).result();
+
+        assertThat(result.status()).isEqualTo(SyncResult.Status.COMPLETED_WITH_WARNINGS);
+        assertThat(issueComments(base + 400)).isOne();
+        verify(content, times(2)).read(any(), eq("GetPullRequestComments"), any(), any());
+        assertThat(metrics.counter("github.sync.errors.total", "category", "auth_error")
+                        .count())
+                .isOne();
     }
 
     private long issueComments(long nativeId) {

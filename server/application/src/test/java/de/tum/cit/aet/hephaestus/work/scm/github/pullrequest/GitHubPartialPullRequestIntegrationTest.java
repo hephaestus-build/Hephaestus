@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.github.pullrequest;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -66,6 +67,7 @@ import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -488,6 +490,48 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
         assertThat(edits()).isEqualTo(fill ? 0 : 1);
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldKeepClosingLinksAndStoreThePullWhenAReferenceIsNull(boolean embedded) throws Exception {
+        receive(Partial.REVIEW, merged(VERSION));
+        saveIssue(3);
+        var pull = readFromGitHub();
+        pull.setClosingIssuesReferences(closing(3));
+        assertThat(syncServiceReading(requestAnsweredWith(pull))
+                        .refreshPullRequest(workspace.getId(), repository, 1, EventSteps.untracked()))
+                .isTrue();
+        assertThat(pullRequests.findClosingIssuesById(stored().getId()))
+                .extracting(Issue::getNumber)
+                .containsExactly(3);
+
+        pull.setTitle("Updated title");
+        pull.setUpdatedAt(OffsetDateTime.parse(VERSION).plusHours(1));
+        var references = closing(4);
+        if (embedded) {
+            references.setNodes(Collections.singletonList(null));
+        } else {
+            references.getPageInfo().setHasNextPage(true);
+            references.getPageInfo().setEndCursor("next");
+        }
+        pull.setClosingIssuesReferences(references);
+        var request = mock(GitHubContent.class);
+        when(request.read(any(), eq("GetPullRequestByNumber"), any(), any())).thenReturn(answer(pull));
+        if (!embedded)
+            when(request.read(any(), eq("GetPullRequestClosingIssues"), any(), any()))
+                    .thenReturn(new GitHubContent.Data("""
+                        {"node":{"closingIssuesReferences":{"nodes":[null],"pageInfo":{"hasNextPage":false}}}}
+                        """, List.of()));
+
+        assertThat(syncServiceReading(request)
+                        .refreshPullRequest(workspace.getId(), repository, 1, EventSteps.untracked()))
+                .isTrue();
+        verify(request, times(embedded ? 1 : 2)).read(any(), any(), any(), any());
+        assertThat(stored().getTitle()).isEqualTo("Updated title");
+        assertThat(pullRequests.findClosingIssuesById(stored().getId()))
+                .extracting(Issue::getNumber)
+                .containsExactly(3);
+    }
+
     /** Another write stored the row while GitHub answered, so the row keeps its text and takes only what it lacks. */
     @Test
     void shouldRecordNoEditWhenARefusedFillFindsClosingReferences() throws Exception {
@@ -626,12 +670,13 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
     /** The service of the sync, with GitHub's side replaced by {@code request}. */
     private GitHubPullRequestSyncService syncServiceReading(GitHubContent request) {
         GitHubGraphQlClientProvider clients = mock(GitHubGraphQlClientProvider.class);
+        var reads = new GitHubReads(sources, request, model, mock(GitHubGraphQlSyncCoordinator.class));
         return new GitHubPullRequestSyncService(
                 repositories,
                 pullRequests,
                 clients,
                 processor,
-                mock(GitHubClosingIssueClient.class),
+                new GitHubClosingIssueClient(reads),
                 mock(GitHubPullRequestReviewSyncService.class),
                 mock(GitHubPullRequestReviewCommentSyncService.class),
                 mock(GitHubIssueCommentProcessor.class),
@@ -641,7 +686,7 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
                 new SyncSchedulerProperties(true, 7, "0 0 3 * * *", 15, null, null),
                 mock(GitHubExceptionClassifier.class),
                 mock(GitHubGraphQlSyncCoordinator.class),
-                new GitHubReads(sources, request, model, mock(GitHubGraphQlSyncCoordinator.class)));
+                reads);
     }
 
     private GitHubContent requestAnsweredWith(GHPullRequest pullRequest) {

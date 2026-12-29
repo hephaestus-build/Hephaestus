@@ -161,6 +161,7 @@ public class GitHubIssueSyncService {
                 }
                 if (cursor != null) variables.put("after", cursor);
                 var arguments = new Arguments(Map.copyOf(variables), Map.of(), new Page(ISSUE_SYNC_PAGE_SIZE, true));
+                grant = reads.next(grant);
                 Instant observedAt = Instant.now();
                 var result = reads.read(
                         grant, QUERY_DOCUMENT, arguments, Waiter.SYNC, "repository.issues", GHIssueConnection.class);
@@ -201,7 +202,6 @@ public class GitHubIssueSyncService {
                     break;
                 }
                 cursor = next;
-                if (hasMore) grant = reads.next(grant);
                 retryAttempt = 0;
             } catch (InstallationNotFoundException | InstallationRefusedException | ConnectionEndedException stop) {
                 throw stop;

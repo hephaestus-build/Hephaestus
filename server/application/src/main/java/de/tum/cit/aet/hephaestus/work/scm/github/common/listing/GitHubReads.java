@@ -112,9 +112,14 @@ public class GitHubReads {
             SourceGrant grant,
             List<T> nodes,
             boolean complete,
-            boolean rateLimited,
+            boolean missingItem,
             Instant observedAt,
-            @Nullable ClassificationResult missingField) {}
+            @Nullable ClassificationResult missingField,
+            @Nullable ClassificationResult failedRequest) {
+        public boolean rateLimited() {
+            return failedRequest != null && failedRequest.category() == Category.RATE_LIMITED;
+        }
+    }
 
     /** A repository list can remove rows. Require its owner and an explicit end before any write. */
     public <T> Optional<Listing<T>> completeRepositoryList(
@@ -132,6 +137,11 @@ public class GitHubReads {
                 type,
                 Coverage.REQUIRE_COMPLETE,
                 repository.getNativeId());
+        if (result.missingItem()) invalid("repository." + field, workspaceId);
+        // The repository pass moves on to another list, so keep its final pause before that request.
+        var failure = result.failedRequest();
+        if (failure != null && failure.category() == Category.RATE_LIMITED)
+            coordinator.handleFinalGraphQlFailure(failure, "repository." + field, "workspaceId", workspaceId, log);
         return result.complete() ? Optional.of(result) : Optional.empty();
     }
 
@@ -154,7 +164,8 @@ public class GitHubReads {
         int received = 0;
         int attempt = 0;
         boolean complete = false;
-        boolean limited = false;
+        boolean missingItem = false;
+        ClassificationResult failedRequest = null;
         ClassificationResult missingField = null;
         long workspace = grant.connection().workspaceId();
         Instant observedAt = Instant.now();
@@ -163,9 +174,13 @@ public class GitHubReads {
             var request = new Arguments(Map.copyOf(variables), args.numbers(), args.first(), args.timeout());
             var answer = content.read(grant, document, request, waiter);
             if (answer instanceof GitHubContent.Failed failed) {
-                var reason = classify(workspace, failed.reason());
-                if (retry(reason, attempt++, field, workspace, strict, waiter)) continue;
-                limited = reason.category() == Category.RATE_LIMITED;
+                var reason = !strict && failed.reason() instanceof GitHubContent.Refused
+                        ? ClassificationResult.of(Category.AUTH_ERROR, "GitHub refused the installation")
+                        : classify(workspace, failed.reason());
+                if (!(strict && reason.category() == Category.RATE_LIMITED)
+                        && coordinator.handleGraphQlClassification(new GraphQlClassificationContext(
+                                reason, attempt++, 3, field, "workspaceId", workspace, log))) continue;
+                failedRequest = reason;
                 break;
             }
             var data = (GitHubContent.Data) answer;
@@ -200,7 +215,7 @@ public class GitHubReads {
                 var decoded = new ArrayList<T>();
                 int skipped = 0;
                 for (var item : items) {
-                    if (!strict && item.isNull()) {
+                    if (item.isNull()) {
                         skipped++;
                         continue;
                     }
@@ -208,7 +223,11 @@ public class GitHubReads {
                     decoded.add(model.mapper().treeToValue(item, type));
                 }
                 if (decoded.size() + skipped != items.size()) {
-                    invalid(field, workspace);
+                    failedRequest = invalid(field, workspace);
+                    break;
+                }
+                if (strict && skipped > 0) {
+                    missingItem = true;
                     break;
                 }
                 nodes.addAll(decoded);
@@ -224,7 +243,7 @@ public class GitHubReads {
                 variables.put("after", next.stringValue());
                 attempt = 0;
             } catch (JacksonException exception) {
-                invalid(field, workspace);
+                failedRequest = invalid(field, workspace);
                 break;
             }
         }
@@ -234,25 +253,16 @@ public class GitHubReads {
                 writeGrant(grant),
                 strict && !complete ? List.of() : nodes,
                 complete,
-                limited,
+                missingItem,
                 observedAt,
-                missingField);
+                missingField,
+                failedRequest);
     }
 
-    private boolean retry(
-            ClassificationResult reason, int attempt, String field, long workspace, boolean strict, Waiter waiter) {
-        if (strict && reason.category() == Category.RATE_LIMITED) {
-            if (waiter == Waiter.SYNC)
-                coordinator.handleFinalGraphQlFailure(reason, field, "workspaceId", workspace, log);
-            return false;
-        }
-        return coordinator.handleGraphQlClassification(
-                new GraphQlClassificationContext(reason, attempt, 3, field, "workspaceId", workspace, log));
-    }
-
-    private void invalid(String field, long workspace) {
-        coordinator.handleFinalGraphQlFailure(
-                ClassificationResult.of(Category.UNKNOWN, "Invalid GitHub item"), field, "workspaceId", workspace, log);
+    private ClassificationResult invalid(String field, long workspace) {
+        var failure = ClassificationResult.of(Category.UNKNOWN, "Invalid GitHub item");
+        coordinator.handleFinalGraphQlFailure(failure, field, "workspaceId", workspace, log);
+        return failure;
     }
 
     /** The existing sync loop still takes exceptions for a stop and classifications for a failed page. */

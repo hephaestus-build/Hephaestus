@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.common.listing;
 
+import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.MAX_PAGINATION_PAGES;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -7,6 +8,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -206,6 +208,57 @@ class GitHubRepositoryPagesTest extends BaseUnitTest {
         assertThat(requests.get()).isOne();
         assertThat(result.complete()).isEqualTo(coverage == Coverage.KEEP_PARTIAL);
         assertThat(result.nodes()).hasSize(coverage == Coverage.KEEP_PARTIAL ? 1 : 0);
+    }
+
+    @Test
+    void shouldStopBeforeThePageLimitWithoutReportingACompleteList() {
+        var requests = new AtomicInteger();
+        var reads = GitHubRepositoryPagesFixture.reads((source, document, args, waiter) ->
+                page(1234L, "{\"hasNextPage\":true,\"endCursor\":\"page-" + requests.incrementAndGet() + "\"}"));
+        var result = reads.collect(
+                grant,
+                "Read",
+                new GitHubContent.Arguments(Map.of(), Map.of(), null),
+                GitHubContent.Waiter.SYNC,
+                "repository.labels",
+                GHLabel.class,
+                Coverage.REQUIRE_COMPLETE,
+                1234L);
+        assertThat(result.complete()).isFalse();
+        assertThat(requests.get()).isEqualTo(MAX_PAGINATION_PAGES - 1);
+    }
+
+    @Test
+    void shouldNotAskForAPageWhenAlreadyInterrupted() {
+        var content = mock(GitHubContent.class);
+        var reads = GitHubRepositoryPagesFixture.reads(content);
+        Thread.currentThread().interrupt();
+        try {
+            var result = reads.collect(
+                    grant,
+                    "Read",
+                    new GitHubContent.Arguments(Map.of(), Map.of(), null),
+                    GitHubContent.Waiter.SYNC,
+                    "repository.labels",
+                    GHLabel.class,
+                    Coverage.REQUIRE_COMPLETE,
+                    1234L);
+            assertThat(result.complete()).isFalse();
+            assertThat(Thread.currentThread().isInterrupted()).isTrue();
+        } finally {
+            Thread.interrupted();
+        }
+        verifyNoInteractions(content);
+    }
+
+    @Test
+    void shouldStopAtANullConnectionWithoutReadingAnotherPage() {
+        answers.add(page(1234L, "{\"hasNextPage\":true,\"endCursor\":\"next\"}"));
+        answers.add(new GitHubContent.Data("""
+                {"repository":{"databaseId":1234,"labels":null}}
+                """, List.of()));
+        assertThat(read()).isEmpty();
+        assertThat(answers).isEmpty();
     }
 
     private static GitHubContent.Data page(long id, String info) {

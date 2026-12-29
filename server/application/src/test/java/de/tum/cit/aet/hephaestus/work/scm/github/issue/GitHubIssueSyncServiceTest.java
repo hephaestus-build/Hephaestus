@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.github.issue;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
@@ -83,7 +83,7 @@ class GitHubIssueSyncServiceTest extends BaseUnitTest {
             };
             return new GitHubContent.Data(body, List.of());
         }));
-        doReturn(renewed).when(reads).next(first);
+        doAnswer(call -> current.get()).when(reads).next(first);
         var issue = new Issue();
         issue.setNumber(1);
         issue.setRepository(repository);

@@ -28,15 +28,16 @@ public final class GitHubRepositoryPagesFixture {
     }
 
     public static GitHubReads reads(GitHubContent content) {
+        return reads(content, mock(GitHubGraphQlSyncCoordinator.class));
+    }
+
+    public static GitHubReads reads(GitHubContent content, GitHubGraphQlSyncCoordinator coordinator) {
         var sources = mock(RepositorySources.class);
         lenient()
                 .when(sources.source(anyLong(), eq(RepositorySources.Use.REQUEST)))
                 .thenAnswer(call -> Optional.of(new Source(grant(call.getArgument(0, Long.class)))));
         return new GitHubReads(
-                sources,
-                content,
-                new GitHubGraphQlConfig(GitHubGraphQlTestMapper.create()),
-                mock(GitHubGraphQlSyncCoordinator.class));
+                sources, content, new GitHubGraphQlConfig(GitHubGraphQlTestMapper.create()), coordinator);
     }
 
     public static GitHubReads over(ApplicationContext context, HttpGraphQlClient client) {
