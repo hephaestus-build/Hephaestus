@@ -49,6 +49,8 @@ DROP FUNCTION public.mentor_source_owner(bigint, text, text);
 DROP FUNCTION public.mentor_call_source(uuid, bigint);
 DROP TRIGGER llm_usage_mentor_call_run_agrees ON public.llm_usage_event;
 DROP TRIGGER mentor_attempt_run_agrees ON public.mentor_attempt;
+UPDATE public.llm_usage_event SET run_id = NULL
+    WHERE source_type IN ('PERSONAL_CONVERSATION', 'MENTOR_ATTEMPT') AND run_id IS NOT NULL;
 ALTER TABLE public.llm_usage_event
     ADD CONSTRAINT ck_llm_usage_mentor_call_has_no_run
     CHECK (source_type NOT IN ('PERSONAL_CONVERSATION', 'MENTOR_ATTEMPT') OR run_id IS NULL);
@@ -66,6 +68,26 @@ DELETE FROM public.mentor_attempt_basis_edge WHERE owner_kind <> 'BOARD';
 DELETE FROM public.mentor_attempt_basis WHERE owner_kind <> 'BOARD';
 DELETE FROM public.mentor_attempt WHERE owner_kind <> 'BOARD';
 DELETE FROM public.mentor_request WHERE owner_kind <> 'BOARD';
+
+-- A board event that opened a request still references it. Attempts, bases and edges cascade from their parents.
+DELETE FROM public.mentor_event e
+    WHERE e.owner_kind = 'BOARD' AND (
+        (e.disposition <> 'PENDING' AND e.request_id IS NULL
+            AND e.reason IN ('AUTHOR_MISMATCH', 'ALREADY_OPENED', 'NO_REQUEST', 'STALE_REVISION',
+                'SOURCE_DELETED', 'REQUEST_SETTLED', 'NOT_OWNER', 'DIVERTED', 'AUTHOR_NOT_MEMBER',
+                'OWNER_REFUSED', 'MEMBER_UNAVAILABLE')
+            AND NOT EXISTS (SELECT FROM public.mentor_request r WHERE r.event_id = e.id))
+        OR EXISTS (
+            SELECT FROM public.mentor_request r
+            WHERE r.id = e.request_id AND r.board_id = e.board_id AND r.workspace_id = e.workspace_id
+              AND r.state NOT IN ('OPEN', 'RUNNING')
+              AND r.end_reason IN ('STOPPED', 'SOURCE_DELETED', 'OWNER_UNAVAILABLE', 'ALREADY_ANSWERED')
+        ));
+DELETE FROM public.mentor_attempt
+    WHERE owner_kind = 'BOARD' AND state = 'ENDED' AND end_reason IN ('CONTINUED', 'ALREADY_ANSWERED');
+DELETE FROM public.mentor_request
+    WHERE owner_kind = 'BOARD' AND state NOT IN ('OPEN', 'RUNNING')
+      AND end_reason IN ('STOPPED', 'SOURCE_DELETED', 'OWNER_UNAVAILABLE', 'ALREADY_ANSWERED');
 
 ALTER TABLE public.mentor_event
     DROP CONSTRAINT sfk_mentor_event_request,
