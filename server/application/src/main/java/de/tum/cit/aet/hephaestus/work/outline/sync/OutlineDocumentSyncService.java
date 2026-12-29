@@ -352,8 +352,9 @@ public class OutlineDocumentSyncService {
      * Webhook targeted refresh of one document. A dated {@link #ARCHIVE_EVENT} stamps {@code archivedAt} without an API
      * call. A deletion here proves none, so it reads the document first, and so does {@link #UNPUBLISH_EVENT}. Anything
      * else reads the document from Outline and upserts it if its collection is mirrored. A document that Outline
-     * does not show or that is not published tombstones. A notice from another collection, or about a new document in
-     * none, asks Outline nothing.
+     * does not have or that is not published tombstones. If Outline refuses the document to the key, only
+     * {@link #UNPUBLISH_EVENT} tombstones it, and any other read fails. A notice from another collection, or about a new
+     * document in none, asks Outline nothing.
      */
     public void refreshDocument(
             DocumentGrant grant,
@@ -388,15 +389,19 @@ public class OutlineDocumentSyncService {
         boolean archives = ARCHIVE_EVENT.equals(eventName);
         // OutlineMirrorRetentionService#applyDeletion takes each deletion that the delivery proves. One that
         // arrives here has no time, or does not show the document as deleted.
-        boolean removes = OutlineEventType.deletesDocument(eventName) || UNPUBLISH_EVENT.equals(eventName);
+        boolean unpublishes = UNPUBLISH_EVENT.equals(eventName);
+        boolean removes = OutlineEventType.deletesDocument(eventName) || unpublishes;
         if (mirrored.isEmpty() && (removes || archives)) return;
         // An undated lifecycle event cannot prove deletion or archival of the current document, and an unpublish event
         // does not say whether somebody published the document again.
         // Read the provider now instead of applying a replayed event name to newer state.
         if (removes || (archives && notice.updatedAt() == null)) {
-            // A failed confirmation must reach the consumer retry before deletion can be applied.
+            // A failed confirmation must reach the consumer retry before deletion can be applied. Outline shows
+            // a draft to few people, so a refusal confirms an unpublish event. For any other event it proves nothing.
             Optional<OutlineDocumentModel> current = ctx.limitWaits()
-                    .read(() -> deletionCheck.findReadableDocument(ctx.grant(), documentId))
+                    .read(() -> unpublishes
+                            ? deletionCheck.findReadableDocument(ctx.grant(), documentId)
+                            : outlineApiClient.getDocumentInfo(ctx.grant(), documentId))
                     .filter(OutlineDocumentSyncService::isPublished);
             if (current.isEmpty()) {
                 mirrored.filter(d -> !d.isDeleted())
@@ -484,7 +489,7 @@ public class OutlineDocumentSyncService {
             return;
         }
         OutlineDocumentModel meta = ctx.limitWaits()
-                .read(() -> deletionCheck.findReadableDocument(ctx.grant(), documentId))
+                .read(() -> outlineApiClient.getDocumentInfo(ctx.grant(), documentId))
                 .filter(OutlineDocumentSyncService::isPublished)
                 .orElse(null);
         if (meta == null) {

@@ -427,7 +427,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
     void shouldRecheckTheGrantWhenAnUndatedDeletionReturnsAfterKeyRotation() {
         var queued = grant();
         saveBody(connectionId, COLLECTION_ID, "keep this body");
-        when(deletionCheck.findReadableDocument(any(), eq(DOC_ONE))).thenAnswer(call -> {
+        when(outlineApiClient.getDocumentInfo(any(), eq(DOC_ONE))).thenAnswer(call -> {
             var current = storedConnection(connectionId);
             current.setCredentials(new BearerToken("replacement", null), credentialConverter);
             connectionRepository.saveAndFlush(current);
@@ -436,8 +436,8 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
 
         syncService.refreshDocument(queued, "documents.delete", DOC_ONE, UNDATED, EventSteps.untracked());
 
-        verify(deletionCheck).findReadableDocument(any(), eq(DOC_ONE));
-        verify(deletionCheck, never()).findReadableDocument(grant(), DOC_ONE);
+        verify(outlineApiClient).getDocumentInfo(any(), eq(DOC_ONE));
+        verify(outlineApiClient, never()).getDocumentInfo(grant(), DOC_ONE);
         assertThat(grant().connection().lifecycleGeneration())
                 .isEqualTo(queued.connection().lifecycleGeneration());
         assertThat(grant().connection().credentialGeneration())
@@ -454,7 +454,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
     void shouldApplyADeletionOnItsRetryWhenTheKeyIsReplacedWhileItIsHandled() {
         registerRoute();
         saveBody(connectionId, COLLECTION_ID, "delete this body");
-        when(deletionCheck.findReadableDocument(any(), eq(DOC_ONE)))
+        when(outlineApiClient.getDocumentInfo(any(), eq(DOC_ONE)))
                 .thenAnswer(call -> {
                     var current = storedConnection(connectionId);
                     current.setCredentials(new BearerToken("replacement", null), credentialConverter);
@@ -501,7 +501,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
 
         assertThat(documentById(DOC_ONE).isDeleted()).isTrue();
         assertThat(bodyOf(connectionId)).isNull();
-        verify(deletionCheck, never()).findReadableDocument(any(), any());
+        verify(outlineApiClient, never()).getDocumentInfo(any(), any());
     }
 
     @ParameterizedTest
@@ -535,13 +535,13 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
     void shouldApplyAnUpdateWhenTheSubscriptionStillUsesTheDeliveryRoute() {
         registerRoute();
         saveBody(connectionId, COLLECTION_ID, "old body");
-        when(deletionCheck.findReadableDocument(any(), eq(DOC_ONE))).thenReturn(Optional.of(docOneUpdate()));
+        when(outlineApiClient.getDocumentInfo(any(), eq(DOC_ONE))).thenReturn(Optional.of(docOneUpdate()));
         when(outlineApiClient.exportDocument(any(), eq(DOC_ONE))).thenReturn(V2_BODY);
         long delivery = received("documents.update", DOC_ONE, COLLECTION_ID, T2);
 
         assertThat(consumer.claimAndHandle()).isTrue();
 
-        verify(deletionCheck).findReadableDocument(any(), eq(DOC_ONE));
+        verify(outlineApiClient).getDocumentInfo(any(), eq(DOC_ONE));
         assertThat(bodyOf(connectionId)).isEqualTo(V2_BODY);
         assertThat(stateAndSize(delivery)).startsWith("DONE");
         assertThat(activity.findByWorkspaceIdAndConnectionId(workspaceId, connectionId))
@@ -636,7 +636,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         var row = saveBody(connectionId, COLLECTION_ID, "restored words");
         row.setOutlineUpdatedAt(T2);
         documentRepository.saveAndFlush(row);
-        when(deletionCheck.findReadableDocument(any(), eq(DOC_ONE))).thenReturn(Optional.of(docOneUpdate()));
+        when(outlineApiClient.getDocumentInfo(any(), eq(DOC_ONE))).thenReturn(Optional.of(docOneUpdate()));
         long late = received("documents.delete", DOC_ONE, COLLECTION_ID, T2, null);
         if (suspended) eventJdbc.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", workspaceId);
 
@@ -645,7 +645,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         assertThat(documentById(DOC_ONE).isDeleted()).isFalse();
         assertThat(bodyOf(connectionId)).isEqualTo("restored words");
         // Nobody asks Outline for a suspended workspace.
-        verify(deletionCheck, times(suspended ? 0 : 1)).findReadableDocument(any(), eq(DOC_ONE));
+        verify(outlineApiClient, times(suspended ? 0 : 1)).getDocumentInfo(any(), eq(DOC_ONE));
     }
 
     /** The event has the time of the stored document, one time with a collection and one time without. */
@@ -1079,7 +1079,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
     void shouldNotWriteAnExportThatReturnsAfterKeyRotation() {
         var queued = grant();
         saveBody(connectionId, COLLECTION_ID, "keep this body");
-        when(deletionCheck.findReadableDocument(any(), eq(DOC_ONE))).thenReturn(Optional.of(docOneUpdate()));
+        when(outlineApiClient.getDocumentInfo(any(), eq(DOC_ONE))).thenReturn(Optional.of(docOneUpdate()));
         when(outlineApiClient.exportDocument(any(), eq(DOC_ONE))).thenAnswer(call -> {
             var current = storedConnection(connectionId);
             current.setCredentials(new BearerToken("replacement", null), credentialConverter);
@@ -1208,7 +1208,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepTheOriginalUpdateWhenTheWebhookWroteTheDeliveryVersionFirst() {
         reconcileDocOne(T1, "# Alpha");
-        when(deletionCheck.findReadableDocument(any(), eq(DOC_ONE))).thenReturn(Optional.of(docOneUpdate()));
+        when(outlineApiClient.getDocumentInfo(any(), eq(DOC_ONE))).thenReturn(Optional.of(docOneUpdate()));
         when(outlineApiClient.exportDocument(any(), eq(DOC_ONE))).thenReturn(V2_BODY);
         Consumer<EventSteps> refresh =
                 attempt -> syncService.refreshDocument(grant(), "documents.update", DOC_ONE, docOneNotice(), attempt);
@@ -1275,7 +1275,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
     void shouldRecordNoUpdateWhenAnUndatedDeleteConfirmsTheReconciledVersion() {
         OutlineDocument reconciled = reconcileDocOne(T2, V2_BODY);
         clearInvocations(outlineApiClient);
-        when(deletionCheck.findReadableDocument(any(), eq(DOC_ONE))).thenReturn(Optional.of(docOneUpdate()));
+        when(outlineApiClient.getDocumentInfo(any(), eq(DOC_ONE))).thenReturn(Optional.of(docOneUpdate()));
         long delivery = StoredEventHandling.leased(eventStore, eventJdbc, workspaceId, "outline.sub.documents~delete");
 
         StoredEventHandling.dispatch(
@@ -1285,7 +1285,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                 RECEIVED_AT,
                 attempt -> syncService.refreshDocument(grant(), "documents.delete", DOC_ONE, UNDATED, attempt));
 
-        verify(deletionCheck).findReadableDocument(any(), eq(DOC_ONE));
+        verify(outlineApiClient).getDocumentInfo(any(), eq(DOC_ONE));
         assertNoDocumentItem(reconciled);
         assertDocumentUntouched(reconciled);
     }
