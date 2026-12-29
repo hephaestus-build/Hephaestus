@@ -695,6 +695,7 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 	http.get("*/user/settings", () => HttpResponse.json({ practiceFeedbackDeliveryEnabled: true })),
 	http.get("*/user/passkeys", () => HttpResponse.json(passkeys)),
 	http.get("*/user/identities", () => HttpResponse.json([])),
+	http.get("*/user/person-data-deliveries", () => HttpResponse.json([])),
 	http.get("*/identity-providers", () => HttpResponse.json([])),
 	http.get("*/product-feedback/sharing", () => HttpResponse.json(sharing)),
 	// Never restored: no banner shows.
