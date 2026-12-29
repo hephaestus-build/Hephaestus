@@ -161,9 +161,9 @@ class PersonDataExternalRemovals {
     private boolean live(UUID request, String store) {
         var ids = jdbc.queryForList("""
                 SELECT action_id FROM person_data_external_removal
-                WHERE request_id=? AND store=? AND outcome IS NULL AND action_id IS NOT NULL
+                WHERE request_id=? AND store=? AND outcome IS NULL
                 """, UUID.class, request, store);
-        return !actions.running(ids).isEmpty();
+        return !actions.running(ids.stream().filter(Objects::nonNull).toList()).isEmpty();
     }
 
     /** One overdue removal or one without a running action needs a pass for the whole request. */
