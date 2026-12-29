@@ -106,7 +106,7 @@ public class WorkspaceCreationService {
                     owner);
             var choice = confirmed.selection();
             if (choice != null) {
-                followed.followFirst(id, choice.all(), choice.repositories());
+                followed.followFirst(id, choice.mode(), choice.repositories());
             }
             confirmed.attach(id);
             return id;
