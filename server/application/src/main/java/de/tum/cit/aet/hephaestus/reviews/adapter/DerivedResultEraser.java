@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReportService;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultErasureCause;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import java.util.ArrayList;
 import java.util.List;
@@ -86,9 +85,9 @@ class DerivedResultEraser {
                 work.everySource() ? null : ids);
     }
 
-    /** A review can hold a staged copy before it stores its first result. */
+    /** A review can hold a copy of the work before it stores its first result. */
     private int clearCopies(long ws, List<LockedReview> reviews) {
-        return copies.clear(ws, reviews.stream().map(LockedReview::getId).toList(), ReviewStopReason.CANCELLED.name());
+        return copies.clear(ws, reviews.stream().map(LockedReview::getId).toList());
     }
 
     /**

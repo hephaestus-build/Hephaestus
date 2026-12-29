@@ -83,14 +83,7 @@ public final class ProvenanceDigest {
             var hashes = new TreeMap<String, String>();
             for (var entry : paths.entrySet()) {
                 try (var input = Files.newInputStream(entry.getValue())) {
-                    // Attempt-specific task metadata is small; source records and Git objects are streamed exactly.
-                    hashes.put(
-                            entry.getKey(),
-                            entry.getKey().equals(SandboxLayout.TASK_ENVELOPE_FILENAME)
-                                    ? elidedContentDigestHex(
-                                            input.readAllBytes(),
-                                            jobId.toString().getBytes(StandardCharsets.UTF_8))
-                                    : sha256Hex(input));
+                    hashes.put(entry.getKey(), sha256Hex(input));
                 }
             }
             for (var entry : scaffolding.entrySet()) {

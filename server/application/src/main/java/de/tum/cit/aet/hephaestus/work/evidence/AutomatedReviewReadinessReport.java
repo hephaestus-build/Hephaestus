@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.evidence;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
@@ -16,32 +15,9 @@ public record AutomatedReviewReadinessReport(
         Instant manifestCapturedAt,
         Instant decidedAt,
         List<AutomatedReviewReadinessDecision> decisions,
-        Map<String, AppliesWhenCheck> applicability,
-        // What this attempt kept instead of running. Not part of the report's schema: nothing reads it after
-        // preparation.
-        @JsonIgnore Set<String> reused) {
-    public AutomatedReviewReadinessReport(
-            SourceContractVersion contractVersion,
-            String catalogDigest,
-            String itemKind,
-            Instant manifestCapturedAt,
-            Instant decidedAt,
-            List<AutomatedReviewReadinessDecision> decisions,
-            Map<String, AppliesWhenCheck> applicability) {
-        this(
-                contractVersion,
-                catalogDigest,
-                itemKind,
-                manifestCapturedAt,
-                decidedAt,
-                decisions,
-                applicability,
-                Set.of());
-    }
-
+        Map<String, AppliesWhenCheck> applicability) {
     public AutomatedReviewReadinessReport {
         applicability = Map.copyOf(applicability);
-        reused = reused == null ? Set.of() : Set.copyOf(reused);
         Objects.requireNonNull(contractVersion, "contractVersion");
         Objects.requireNonNull(catalogDigest, "catalogDigest");
         if (!catalogDigest.matches("[0-9a-f]{64}")) {
@@ -66,10 +42,10 @@ public record AutomatedReviewReadinessReport(
         }
     }
 
-    /** A practice runs when its evidence is ready, its conditions are not proven absent, and no result was reused. */
+    /** A practice runs when its evidence is ready, its conditions are not proven absent. */
     public boolean runs(AutomatedReviewReadinessDecision decision) {
         var check = applicability.get(decision.practiceSlug());
-        return decision.ready() && (check == null || !check.absent()) && !reused.contains(decision.practiceSlug());
+        return decision.ready() && (check == null || !check.absent());
     }
 
     /** The same report for these practices only; the others ended or are decided elsewhere. */
@@ -85,19 +61,6 @@ public record AutomatedReviewReadinessReport(
                         .toList(),
                 applicability.entrySet().stream()
                         .filter(check -> practiceSlugs.contains(check.getKey()))
-                        .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue)),
-                reused);
-    }
-
-    public AutomatedReviewReadinessReport withReused(Set<String> practiceSlugs) {
-        return new AutomatedReviewReadinessReport(
-                contractVersion,
-                catalogDigest,
-                itemKind,
-                manifestCapturedAt,
-                decidedAt,
-                decisions,
-                applicability,
-                practiceSlugs);
+                        .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue)));
     }
 }

@@ -38,9 +38,9 @@ import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepFixtures;
-import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepStatus;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView;
 import de.tum.cit.aet.hephaestus.reviews.trace.ReviewStepsService;
-import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewStepContents;
+import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallDTO.ContentState;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
@@ -344,9 +344,9 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
         var job = Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT id FROM review_job WHERE workspace_id=? AND review_id=?", UUID.class, ws, trial));
         var step = ReviewStepFixtures.store(
-                ws, job, "read", ReviewStepStatus.SUCCEEDED, "{\"output\":\"%s\"}".formatted(WORDS));
+                ws, job, "read", ReviewStepView.State.SUCCEEDED, "{\"answer\":\"%s\"}".formatted(WORDS));
         assertThat(Objects.requireNonNull(
-                                steps.one(ws, trial, step, tried.admin()).output())
+                                steps.one(ws, trial, step, tried.admin()).answer())
                         .asString())
                 .isEqualTo(WORDS);
         var team = Objects.requireNonNull(jdbc.queryForObject(
@@ -373,8 +373,8 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
                     .isOne();
             assertDetailWithheld(tried, before, trials);
             var hidden = steps.one(ws, trial, step, tried.admin());
-            assertThat(hidden.step().contents()).isEqualTo(ReviewStepContents.UNAVAILABLE);
-            assertThat(hidden.output()).isNull();
+            assertThat(hidden.call().contentState()).isEqualTo(ContentState.HIDDEN);
+            assertThat(hidden.answer()).isNull();
             assertThat(consent.recordChannelMessageOptIn(ws, team, "U2", now.plusSeconds(1)))
                     .isTrue();
             assertDetailWithheld(tried, before, trials);

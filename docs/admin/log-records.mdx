@@ -339,12 +339,6 @@ The stop signal of the deletion is not the sandbox's own end.
 `deleted` means that the Pod was gone, or that the claim was gone before the server ended the sandbox.
 A container that the kernel killed and the kubelet started again shows as `oom_killed`, with its restart count.
 
-A practice review can stop with some practices still without a result, for example when a practice reaches its deadline.
-The runtime then keeps the results that it staged and exits with code 78.
-The server logs this end at `INFO` as `partial`, not as an error.
-`sandbox.review.without_result` names each practice without a result by its position and stop code, such as `practice=9 program_stop=deadline`.
-If the attempt staged a practice that no earlier attempt had, the next attempt runs only the open practices and spends no retry.
-
 ## Database logs
 
 The bundled PostgreSQL image logs four kinds of events that show contention and maintenance:

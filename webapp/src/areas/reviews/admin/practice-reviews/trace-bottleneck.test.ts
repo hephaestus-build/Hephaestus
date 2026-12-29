@@ -89,7 +89,6 @@ function job(fields: Partial<ReviewJob>): ReviewJob {
 		availableAt: at("13:35:00"),
 		startedAt: at("13:36:00"),
 		completedAt: at("13:43:00"),
-		exitCode: 0,
 		errorMessage: null,
 		traceId: "trace",
 		...fields,

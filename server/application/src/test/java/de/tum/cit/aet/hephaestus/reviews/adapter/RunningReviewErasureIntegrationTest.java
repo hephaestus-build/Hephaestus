@@ -31,8 +31,6 @@ import de.tum.cit.aet.hephaestus.mentor.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelErasure;
 import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackRetentionPurger;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.context.CapturedCopies;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewIssueNotes;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCompletionService;
@@ -50,11 +48,9 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestRejected;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
-import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStagingStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultStore;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
@@ -104,7 +100,6 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
-import tools.jackson.databind.json.JsonMapper;
 
 /** An erasure of reviewed work against the reviews of that work that still run, or that start beside it. */
 class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegrationTest {
@@ -120,9 +115,6 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
     private ResultStore store;
 
     @Autowired
-    private PracticeStagingStore staging;
-
-    @Autowired
     private ReviewService requests;
 
     @Autowired
@@ -136,9 +128,6 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
 
     @Autowired
     private ReviewRuntimeRepository runtimeRows;
-
-    @Autowired
-    private PracticeVersionService versions;
 
     @Autowired
     private DerivedResultEraser eraser;
@@ -178,9 +167,6 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
 
     @Autowired
     private JdbcTemplate jdbc;
-
-    @Autowired
-    private JsonMapper json;
 
     @Autowired
     private IdentityProviderRepository providers;
@@ -306,28 +292,23 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
     @Test
     void shouldClearOnlyCopiesOfTheExpiredThreadEvenWithoutResults() {
         var running = reviewOfOldThread();
-        stage(running);
         keepCopies(running);
         var ended = admissions.pending(running.scenario(), Instant.now(), running.developerId());
         keepCopies(ended);
         finishJob(ended);
         endReview(ended);
         var other = running("chat.thread");
-        stage(other);
         keepCopies(other);
-        assertThat(stagedQuotes(running)).isTrue();
         assertThat(copies(ended)).isEqualTo(2);
         assertThat(results(running) + results(ended)).isZero();
 
         retention.purgeWorkspaceBefore(workspace, Instant.ofEpochSecond(1_700_000_001));
 
-        assertThat(stagedQuotes(running)).isFalse();
-        assertThat(member(running)).isEqualTo(tuple("WITHHELD", "CANCELLED"));
         assertThat(copies(ended)).isZero();
         assertThat(copies(running)).isEqualTo(2);
         settle();
         assertThat(copies(running)).isZero();
-        assertThat(stagedQuotes(other)).isTrue();
+        assertThat(member(running)).isEqualTo(tuple("WITHHELD", "CANCELLED"));
         assertThat(copies(other)).isEqualTo(2);
     }
 
@@ -367,7 +348,6 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
     @ValueSource(strings = {"scm.pull_request", "chat.thread", "docs.document"})
     void shouldClearEveryCopyOfTheErasedWork(String kind) {
         var running = running(kind);
-        stage(running);
         keepCopies(running);
         var ended = running(kind);
         keepCopies(ended);
@@ -389,13 +369,10 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
         }
         finishJob(ended);
         var other = running(kind.equals("chat.thread") ? "scm.pull_request" : "chat.thread");
-        stage(other);
         keepCopies(other);
 
         erase(work(kind), () -> {});
 
-        assertThat(stagedQuotes(running)).isFalse();
-        assertThat(member(running)).isEqualTo(tuple("WITHHELD", "CANCELLED"));
         assertThat(copies(ended)).isZero();
 
         assertThat(runtimeRows.unreadIssues(workspace, ended.review().getId())).isEmpty();
@@ -403,44 +380,11 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
         // The job of the stopped review was still active, so its settlement clears what it stored.
         settle();
         assertThat(copies(running)).isZero();
+        assertThat(member(running)).isEqualTo(tuple("WITHHELD", "CANCELLED"));
         assertThat(state(running)).isEqualTo(tuple("CANCELLED", true));
 
-        assertThat(stagedQuotes(other)).isTrue();
-        assertThat(member(other)).isEqualTo(tuple("STAGED", null));
+        assertThat(member(other)).isEqualTo(tuple("LISTED", null));
         assertThat(copies(other)).isEqualTo(2);
-    }
-
-    @Test
-    void shouldSettleAStoppedReviewThatReusedAnErasedResult() {
-        var version = "reused-" + UUID.randomUUID();
-        var scenario = on("scm.pull_request");
-        var reused = data.result(scenario, ResultOutcome.NOT_MET, Instant.now(), Instant.now(), version);
-        var pending = admissions.pending(
-                scenario, Instant.now(), Objects.requireNonNull(base.account().getId()), version);
-        admissions.running(pending, 1);
-        admissions.assigned(
-                pending,
-                versions.create(new PracticeVersionService.NewPractice(
-                        workspace,
-                        "still-running",
-                        scenario.item().getKind(),
-                        DefinitionTestFixtures.definition(),
-                        null,
-                        1,
-                        base.account().getId())));
-        sql.sql("UPDATE review_item SET state='REUSED',result_id=:result WHERE review_id=:id AND practice_id=:practice")
-                .param("result", reused.getId())
-                .param("id", pending.review().getId())
-                .param("practice", scenario.practice().getId())
-                .update();
-
-        erase(ErasedWork.CODE, () -> {});
-
-        // The membership goes with the result that it reused.
-        assertThat(member(pending)).isEqualTo(tuple("LISTED", null));
-        settle();
-        assertThat(state(pending)).isEqualTo(tuple("CANCELLED", true));
-        assertThat(member(pending)).isEqualTo(tuple("WITHHELD", "CANCELLED"));
     }
 
     @ParameterizedTest
@@ -752,21 +696,6 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
         }
     }
 
-    private void stage(ReviewAdmissionData.Pending pending) {
-        var candidate = admissions.candidate(pending, ResultOutcome.NOT_MET);
-        staging.stage(
-                workspace,
-                pending.jobId(),
-                new PracticeStagingStore.StagedPractice(
-                        new ReviewAssignmentId(pending.review().getId(), candidate.practiceId(), candidate.itemId()),
-                        1,
-                        "a".repeat(64),
-                        candidate,
-                        json.createObjectNode().put("quote", "a quote"),
-                        null,
-                        null));
-    }
-
     /** The output of the job and its copy of the work. */
     private void keepCopies(ReviewAdmissionData.Pending pending) {
         sql.sql("UPDATE review_job SET output='{\"rawOutput\":\"a quote\"}'::jsonb WHERE id=:id")
@@ -787,13 +716,6 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
                         + " + (SELECT COUNT(*) FROM review_composition_basis WHERE job_id=:id)")
                 .param("id", pending.jobId())
                 .query(Integer.class)
-                .single();
-    }
-
-    private boolean stagedQuotes(ReviewAdmissionData.Pending pending) {
-        return sql.sql("SELECT " + EndedVersionRepository.STAGED_CONTENT + " FROM review_item m WHERE m.review_id=:id")
-                .param("id", pending.review().getId())
-                .query(Boolean.class)
                 .single();
     }
 

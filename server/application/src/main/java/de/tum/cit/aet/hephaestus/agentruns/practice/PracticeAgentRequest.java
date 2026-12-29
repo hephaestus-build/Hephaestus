@@ -5,8 +5,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
 
 /**
- * Input for the sandbox of one practice review. Carries no prompt — that travels in the
- * {@code task.json} envelope the handler writes.
+ * Input for the sandbox of one practice review.
  *
  * @param jobToken the job's one proxy credential
  */

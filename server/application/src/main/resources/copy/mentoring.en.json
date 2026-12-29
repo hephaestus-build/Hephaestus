@@ -319,7 +319,6 @@
   "work.reason.work-changed": "The work changed.",
   "work.reason.practice-changed": "The practice changed.",
   "work.reason.work-and-practice-changed": "The work and the practice changed.",
-  "work.reason.role-ambiguous": "More than one person holds the required role.",
   "work.reason.role-unavailable": "The review could not identify the required role.",
   "work.reason.silenced": "Silent mode prevented delivery.",
   "work.reason.source-branch-missing": "The source branch is missing.",

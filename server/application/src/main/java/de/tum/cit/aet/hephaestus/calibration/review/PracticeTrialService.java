@@ -38,7 +38,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -144,9 +143,7 @@ public class PracticeTrialService {
     }
 
     private TrialReviews.Trial requireTrial(long workspaceId, UUID trialId, long accountId) {
-        return trials.find(workspaceId, trialId)
-                .filter(found -> found.origin() == ReviewOrigin.TRIAL)
-                .filter(found -> trials.mayRead(workspaceId, found, accountId))
+        return trials.find(workspaceId, trialId, accountId)
                 .orElseThrow(() -> new EntityNotFoundException("Trial", trialId.toString()));
     }
 
@@ -212,13 +209,7 @@ public class PracticeTrialService {
                 || (item.sourceId() != null
                         && sourceSuppressions.isSuppressed(
                                 workspaceId, item.kind().value(), item.sourceId()))) return false;
-        var developers = trials.items(workspaceId, trialId).stream()
-                .map(TrialReviews.TrialItem::detail)
-                .filter(Objects::nonNull)
-                .map(detail -> detail.path("developerId"))
-                .filter(JsonNode::isIntegralNumber)
-                .map(JsonNode::longValue)
-                .collect(Collectors.toSet());
+        var developers = Set.copyOf(trials.people(workspaceId, trialId));
         return removals.removedAccounts(developers).isEmpty();
     }
 

@@ -3,7 +3,6 @@ import { existsSync, readFileSync } from "node:fs";
 import type { ExtensionFactory, ModelRuntime } from "@earendil-works/pi-coding-agent";
 
 import type { RunContext } from "./driver.ts";
-import { diagnose, errorKind } from "./pi-diagnostics.ts";
 import { hasText } from "./pi-text.ts";
 
 /** A JSON object: the loop's compiled code imports nothing from the practice-script toolkit. */
@@ -44,26 +43,8 @@ export interface ProviderConfig {
 	maxOutputTokens?: number;
 }
 
-/** The header that names the practice whose session makes a model call; the gateway checks it against the run. */
-export const PRACTICE_HEADER = "X-Agent-Practice";
-
 /** The header that names the open step of the package whose session makes a model call. */
 export const STEP_HEADER = "X-Agent-Step";
-
-/**
- * Names the session's practice on each of its model calls, so the gateway can attribute the call's usage, and the step
- * when a workflow package asked for the session.
- */
-export function practiceHeaderExtension(practiceId: string, stepId?: string): ExtensionFactory {
-	return (pi) => {
-		pi.on("before_provider_headers", ({ headers }) => {
-			headers[PRACTICE_HEADER] = practiceId;
-			if (stepId !== undefined) {
-				headers[STEP_HEADER] = stepId;
-			}
-		});
-	};
-}
 
 /**
  * Require one tool, by name, when the session must answer with it: the recording tool after exploration has ended,
@@ -205,35 +186,14 @@ export function loadProviderConfig(cwd = DEFAULT_WORKSPACE_ROOT): ProviderConfig
 	try {
 		const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
 		return asProviderConfig(parsed);
-	} catch (error) {
-		diagnose("provider.parse_failed", { error: errorKind(error) }, "provider");
+	} catch {
+		console.error("[pi-provider] provider.parse_failed");
 		return null;
 	}
 }
 
 /** A provider config complete enough to register: it names the protocol and the model. */
 export type RegisteredProviderConfig = ProviderConfig & { apiProtocol: string; modelId: string };
-
-/**
- * The claim of the run that the sandbox's driver started a program for, from `LLM_PROXY_CLAIM`: a JSON object of
- * exactly the run's two claim headers, each with a text value (review-measure.ts writes it). The gateway bills each call
- * to that run and refuses it once the claim is gone, so a program without a claim is refused here, before any call.
- */
-export function parseProxyClaim(
-	value: string | undefined,
-): Readonly<{ "x-agent-run": string; "x-agent-epoch": string }> {
-	if (value === undefined || value === "") {
-		throw new Error("LLM_PROXY_CLAIM is missing: the program runs only for a sandbox's run");
-	}
-	const parsed: unknown = JSON.parse(value);
-	if (isRecord(parsed) && Object.keys(parsed).length === 2) {
-		const { "x-agent-run": run, "x-agent-epoch": epoch } = parsed;
-		if (typeof run === "string" && hasText(run) && typeof epoch === "string" && hasText(epoch)) {
-			return { "x-agent-run": run, "x-agent-epoch": epoch };
-		}
-	}
-	throw new Error("LLM_PROXY_CLAIM names exactly the run's claim headers, each with a value");
-}
 
 /**
  * The provider of a run that a sandbox drives: the gateway's model routes, called with the sandbox token and the

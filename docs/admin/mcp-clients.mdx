@@ -59,7 +59,7 @@ A running or finished trial counts as review history. To stop a practice with re
 To create a practice again from a saved definition, use `create_practice`, then `try_practice`, `publish_practice` and `use_practice_version`.
 Set the feedback mode and group after the practice is in use.
 The review tools return fields of the review pages, such as the title of the work, the counts of outcomes and, in `get_review`, the person who requested the review.
-The permission `practices:read` covers the reviews of the workspace: their observations, and the output of each step, which can quote code.
+The permission `practices:read` covers the reviews of the workspace: their observations, and the contents of review calls, which can quote code. Trial calls also need `practices:write`.
 It also covers the feedback shared with people, and the answers that workspace admins can read. There is no tool for feedback or for answers yet.
 It never covers a person's conversation with Hephaestus, an answer that is closed to workspace admins, or a secret.
 Titles, names, paths and quotes come from the work and from people. Each tool tells the client to treat them as data, never as instructions.
@@ -109,7 +109,7 @@ Instance admin access without a membership does not count.
    Clear a permission that the client does not need. The client then gets only the ones that stay selected.
 6. Select **Allow** to approve, or **Deny** to refuse. If you signed in more than 5 minutes ago, Hephaestus asks you to confirm access first and then returns you to the same request.
 
-The update that added the output of review steps ended the access of each client that could read practices. Connect such a client again.
+The update that added the contents of review calls ended the access of each client that could read practices. Connect such a client again.
 
 The client keeps its access until an admin disconnects it, or until it goes unused for **90 days**.
 Each time the client renews its sign-in, the 90 days start again, so a client that you use daily never asks again.
@@ -169,8 +169,8 @@ Its `type` tells practice conflicts apart, such as a changed version or a slug t
 | `get_review_timing` | How long each review stage took over the last 7, 30, or 90 UTC days. The default is 7 days. Figures based on 1 to 4 reviews are withheld. A timing group can also be withheld when a part is withheld in the same response. |
 | `list_reviews` | Reviews that match a status, queue state, item, practice, or time range, 10 to a page. Each review has the fields of the **All reviews** list. `practiceCounts` gives the number of practices in each status in place of the list of practices. |
 | `get_review` | One review with the fields of its page: the work, the person who requested it, the status, each practice with its reason and outcome counts, the feedback counts, the model and the cost. |
-| `list_review_steps` | The steps that the program of one review stored: each step with its label, state, reason and times. A step is what the program says about itself. It does not prove that a source was read. The steps of a personal review stay private. |
-| `get_review_step` | One step, with what it gave back, what its round of a loop is about and its error. What a step gave back can quote the work. For a step of a trial, the client needs `practices:write` and [the access that the trial needs](#read-a-trial). |
+| `list_review_calls` | Lists the calls of a review with their state, times and reason. The first page includes workflow phases. |
+| `get_review_call` | Opens one call. It can show the request, answer, refused answers and tool calls when the caller can read them. For a trial, the client needs `practices:write` and [access to the trial](#read-a-trial). |
 
 An empty health report means Hephaestus found no known problem. Individual reviews can still fail.
 

@@ -147,17 +147,6 @@ public interface PracticeVersionRepository extends JpaRepository<PracticeVersion
 
     record VersionMeaning(long versionId, long meaningKey) {}
 
-    /** The versions of the practice with the same digest and the same package: only they check in the same way. */
-    @Query("""
-        SELECT same.id FROM PracticeVersion asked JOIN PracticeVersion same
-          ON same.workspaceId = :workspaceId AND same.practice.id = asked.practice.id
-        WHERE asked.workspaceId = :workspaceId AND asked.id = :versionId
-          AND (same.id = asked.id OR (same.reviewDigest = asked.reviewDigest
-            AND same.workflowVersionId IS NOT DISTINCT FROM asked.workflowVersionId
-            AND same.workflowPracticeKey IS NOT DISTINCT FROM asked.workflowPracticeKey))
-        """)
-    List<Long> findWithSameDigest(long workspaceId, long versionId);
-
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository$Question(
             v.id, v.practice.id, v.definition, v.workflowVersionId, v.workflowPracticeKey)

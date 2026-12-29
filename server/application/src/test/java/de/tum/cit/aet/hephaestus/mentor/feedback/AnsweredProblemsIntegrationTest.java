@@ -38,11 +38,11 @@ class AnsweredProblemsIntegrationTest extends AbstractFeedbackDeliveryIntegratio
     private Problem problem;
 
     @BeforeEach
-    void keyTheProblem() {
+    void identifyTheProblem() {
         problem = problems.findByWorkspaceIdAndResultIdInOrderByResultIdAscPositionAsc(
                         workspace.getId(), List.of(supportingResult.getId()))
                 .getFirst();
-        jdbc.update("UPDATE problem SET key='cover-failure' WHERE id=?", problem.getId());
+        jdbc.update("UPDATE problem SET identity='cover-failure' WHERE id=?", problem.getId());
     }
 
     @ParameterizedTest
@@ -105,7 +105,8 @@ class AnsweredProblemsIntegrationTest extends AbstractFeedbackDeliveryIntegratio
         assertThat(problemAnswers.answeredNow(workspace.getId(), developerId + 1, List.of(problem.getId())))
                 .isEmpty();
 
-        // The feedback of this review counts too, and its later answer is the newest. Without a key, only the problem
+        // The feedback of this review counts too, and its later answer is the newest. Without an identity, only the
+        // problem
         // itself matches.
         var own = answer(
                 FeedbackDestination.PRACTICE_PAGE,
@@ -115,7 +116,7 @@ class AnsweredProblemsIntegrationTest extends AbstractFeedbackDeliveryIntegratio
                 problem.getId(),
                 AT.plusSeconds(1));
         assertThat(answeredNow()).containsExactlyEntriesOf(Map.of(problem.getId(), FeedbackResolution.DISAGREE));
-        jdbc.update("UPDATE problem SET key=NULL WHERE id=?", problem.getId());
+        jdbc.update("UPDATE problem SET identity=NULL WHERE id=?", problem.getId());
         assertThat(answeredNow()).containsExactlyEntriesOf(Map.of(problem.getId(), FeedbackResolution.DISAGREE));
 
         responses.saveAndFlush(FeedbackResponse.builder()
@@ -157,7 +158,7 @@ class AnsweredProblemsIntegrationTest extends AbstractFeedbackDeliveryIntegratio
     void shouldNotCountATakenBackDisagreementWhenAnotherProblemsCommentWasRemoved() {
         UUID other = Objects.requireNonNull(jdbc.queryForObject("""
                 INSERT INTO problem SELECT (jsonb_populate_record(NULL::problem, to_jsonb(p)
-                  || jsonb_build_object('id', gen_random_uuid()::text, 'position', 1, 'key', NULL))).*
+                  || jsonb_build_object('id', gen_random_uuid()::text, 'position', 1, 'identity', NULL))).*
                 FROM problem p WHERE p.id = ? RETURNING id
                 """, UUID.class, problem.getId()));
         UUID prior = answer(
@@ -200,7 +201,7 @@ class AnsweredProblemsIntegrationTest extends AbstractFeedbackDeliveryIntegratio
 
     record Earlier(UUID review, UUID result, UUID problem) {}
 
-    /** An earlier review of the same practice on the same work, whose ended result found the same problem key. */
+    /** An earlier review of the same practice on the same work, whose ended result found the same problem. */
     static Earlier copyEarlier(JdbcTemplate jdbc, UUID reviewId, UUID resultId, UUID problemId) {
         UUID review = UUID.randomUUID();
         UUID result = UUID.randomUUID();

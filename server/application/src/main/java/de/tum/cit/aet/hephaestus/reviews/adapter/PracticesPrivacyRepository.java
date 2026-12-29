@@ -30,7 +30,9 @@ interface PracticesPrivacyRepository extends Repository<Result, UUID> {
             WHERE (CAST(:person AS bigint) IS NULL AND CAST(:copied AS jsonb) IS NULL) AND q.workspace_id=:ws AND q.item_kind LIKE :kinds
               AND (:everySource OR q.item_id=ANY(CAST(:itemIds AS bigint[])))
              UNION SELECT m.review_id FROM review_item m
-            WHERE ((CAST(:person AS bigint) IS NULL AND CAST(:copied AS jsonb) IS NULL) OR m.detail->>'developerId'=CAST(CAST(:person AS bigint) AS text)) AND m.workspace_id=:ws AND m.item_kind LIKE :kinds
+            WHERE ((CAST(:person AS bigint) IS NULL AND CAST(:copied AS jsonb) IS NULL)
+                OR EXISTS(SELECT 1 FROM public.review_people(m.workspace_id,m.review_id) a WHERE a.account_id=CAST(:person AS bigint)))
+              AND m.workspace_id=:ws AND m.item_kind LIKE :kinds
               AND (:everySource OR m.item_id=ANY(CAST(:itemIds AS bigint[])))
              UNION SELECT r.review_id FROM result r
             WHERE ((CAST(:person AS bigint) IS NULL AND CAST(:copied AS jsonb) IS NULL) OR r.person_account_id=CAST(:person AS bigint)) AND r.workspace_id=:ws AND r.item_kind LIKE :kinds
@@ -167,11 +169,7 @@ interface PracticesPrivacyRepository extends Repository<Result, UUID> {
     int reassignResults(long claimed, long unclaimed);
 
     @WorkspaceAgnostic("Moves frozen member attribution between two globally locked, verified accounts")
-    @Modifying
-    @Query(
-            value = "UPDATE review_item SET detail=jsonb_set(detail,'{developerId}',to_jsonb(CAST(:claimed AS bigint)))"
-                    + " WHERE detail->>'developerId'=CAST(:unclaimed AS text)",
-            nativeQuery = true)
+    @Query(value = "SELECT public.reassign_review_people(:claimed,:unclaimed)", nativeQuery = true)
     int reassignMembers(long claimed, long unclaimed);
 
     @WorkspaceAgnostic("Verifies that the absorbed global account no longer owns result attribution")

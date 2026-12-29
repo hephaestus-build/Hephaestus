@@ -319,7 +319,6 @@
   "work.reason.work-changed": "Die Arbeit hat sich geändert.",
   "work.reason.practice-changed": "Die Praktik hat sich geändert.",
   "work.reason.work-and-practice-changed": "Die Arbeit und die Praktik haben sich geändert.",
-  "work.reason.role-ambiguous": "Mehrere Personen haben die erforderliche Rolle.",
   "work.reason.role-unavailable": "Die Prüfung konnte die erforderliche Rolle nicht ermitteln.",
   "work.reason.silenced": "Der stille Modus hat die Zustellung verhindert.",
   "work.reason.source-branch-missing": "Der Quellbranch fehlt.",

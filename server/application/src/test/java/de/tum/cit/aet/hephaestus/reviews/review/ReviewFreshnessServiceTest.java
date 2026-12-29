@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.spi.CheckoutUnverifiedException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import java.time.Clock;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -36,13 +35,7 @@ class ReviewFreshnessServiceTest extends BaseUnitTest {
     private ReviewRepository reviews;
 
     @Mock
-    private ReviewItemRepository items;
-
-    @Mock
     private ReviewPracticeRepository practices;
-
-    @Mock
-    private ReviewInvocationFence fence;
 
     @Mock
     private ResultFreshness freshness;
@@ -72,15 +65,7 @@ class ReviewFreshnessServiceTest extends BaseUnitTest {
                         .build()));
         when(work.find(WORKSPACE, 3)).thenReturn(Optional.of(ITEM));
         service = new ReviewFreshnessService(
-                reviews,
-                items,
-                practices,
-                fence,
-                Clock.systemUTC(),
-                JsonMapper.builder().build(),
-                freshness,
-                results,
-                work);
+                reviews, practices, JsonMapper.builder().build(), freshness, results, work);
     }
 
     @Test

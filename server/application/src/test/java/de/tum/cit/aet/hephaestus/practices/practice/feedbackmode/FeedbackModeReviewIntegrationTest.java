@@ -229,7 +229,6 @@ class FeedbackModeReviewIntegrationTest extends AbstractWorkspaceIntegrationTest
                         Instant.now(),
                         null,
                         null,
-                        null,
                         "mode-test")))));
         when(custody.find(workspaceId, List.of(pending.jobId())))
                 .thenReturn(new HistoryCustody(true, false, List.of(), List.of(), List.of(pending.jobId())));

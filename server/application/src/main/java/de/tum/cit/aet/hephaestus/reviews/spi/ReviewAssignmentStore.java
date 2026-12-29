@@ -21,17 +21,10 @@ public interface ReviewAssignmentStore {
     /** The practices of the job whose membership an earlier attempt of the job already ended. */
     Set<Long> endedPractices(long workspaceId, UUID reviewId, UUID jobId);
 
-    /** Whether an invocation retains verified practices that still need its seal. */
-    boolean hasStaged(long workspaceId, UUID reviewId, UUID jobId);
+    /** Whether a practice of this job saved results or a trial report. */
+    boolean hasSavedResults(long workspaceId, UUID reviewId, UUID jobId);
 
-    /**
-     * Records what capture decided. In a requested item review, a ready practice whose current result read the same
-     * sources keeps that result instead of running.
-     *
-     * @param copyId the copy of the work that the ready practices are checked on; null when nothing was captured
-     * @return the practices that reuse a result and must not run
-     */
-    Set<Long> capture(
+    void capture(
             long workspaceId,
             UUID reviewId,
             UUID jobId,
@@ -39,13 +32,10 @@ public interface ReviewAssignmentStore {
             @Nullable UUID copyId,
             List<ReviewCaptureDecision> decisions);
 
-    /** The practices of this job that keep an earlier result: they do not run, and no later attempt runs them. */
-    Set<Long> reusedPractices(long workspaceId, UUID reviewId, UUID jobId);
-
     void withhold(long workspaceId, ReviewAssignmentId assignment, CandidateRefusal reason, String message);
 
     /**
-     * Ends a listed or staged practice without a result. Only {@code jobId}, the invocation bound to it, may do so:
+     * Ends a listed practice without a result. Only {@code jobId}, the invocation bound to it, may do so:
      * while it runs, and after it ends until its processing settles. The caller fences {@code jobId} on its lease and
      * attempt.
      */

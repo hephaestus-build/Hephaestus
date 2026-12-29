@@ -47,7 +47,7 @@ export function ReportPracticeTable({ practices, progress }: ReportPracticeTable
 					<TableHead scope="col">Status</TableHead>
 					<TableHead scope="col">Comparison</TableHead>
 					<TableHead scope="col" className="text-right">
-						Reviewed or reused
+						Reviewed
 					</TableHead>
 					<TableHead scope="col" className="text-right">
 						Not met

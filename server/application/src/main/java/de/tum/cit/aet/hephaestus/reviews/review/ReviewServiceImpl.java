@@ -81,7 +81,7 @@ public class ReviewServiceImpl implements ReviewService {
                 var unlocked = unlockedRead(request, admitted, pinned);
                 requireNoHold(request, pinned);
                 yield new RetryTemplate(ERASURE_WAIT)
-                        .invoke(() -> transactions.write(() -> {
+                        .invoke(() -> transactions.writeOfWorkspace(request.workspaceId(), () -> {
                             var workspace = lockWorkspace(request.workspaceId()).orElseThrow();
                             shareContext(request.workspaceId());
                             if (request.eventId() != null)
