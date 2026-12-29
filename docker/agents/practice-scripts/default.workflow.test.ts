@@ -66,13 +66,10 @@ void test("the default workflow judges two reviewers of one practice", async () 
 	assert.match(prompts[0] ?? "", /Judge the work of person a1\./u);
 	assert.match(prompts[1] ?? "", /Judge the work of person b2\./u);
 	for (const prompt of prompts) {
-		assert.match(prompt, /this person's own words/u);
+		assert.match(prompt, /only this person's own words or a permitted source they cite/u);
+		assert.match(prompt, /Do not supply the explanation yourself/u);
 		assert.doesNotMatch(prompt, /the work as a whole/u);
 		assert.ok(prompt.includes(`${practice.text}\n\n## The reason field`));
-		assert.match(
-			prompt,
-			/source you could not read.*choose COULD_NOT_DETERMINE\. State the open question in the reason\./u,
-		);
 	}
 	assert.deepEqual(
 		results.map(({ practice: key, person }) => [key, person]),

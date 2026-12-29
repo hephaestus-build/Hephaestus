@@ -120,7 +120,7 @@ First, does the practice apply? Look for what it is about.
 DOES_NOT_APPLY: The work holds nothing of what the practice is about. Say what is not there. Something good or bad beside it does not make the practice apply.
 ${
 	person
-		? "Use the rest of the work as context. Judge only what this person did or said. If the practice asks them to explain something, find the explanation in this person's own words. Do not supply it yourself or take it from someone else."
+		? "Use the rest of the work as context. Judge only what this person did or said. If the practice requires an explanation, use only this person's own words or a permitted source they cite. Do not supply the explanation yourself."
 		: "If it applies, judge what the practice asks for in the work as a whole."
 }
 MET: The work does what the practice asks for. It does not have to be perfect.
@@ -135,6 +135,5 @@ For the reason field alone, these instructions take precedence over all requests
 Write to the person who did the work. Use plain words and at most 20 words per sentence.
 For MET or NOT_MET, start with one specific place in the work. Say what happens there and why it matters.
 For DOES_NOT_APPLY, give only the fact that puts this work outside the practice, in one short sentence.
-Leave out how you did the review. Put quotes and source paths in the evidence fields.
-If a source you could not read might change the outcome, choose COULD_NOT_DETERMINE. State the open question in the reason.`;
+Leave out how you did the review. Put quotes and source paths in the evidence fields.`;
 }
