@@ -168,7 +168,9 @@ class KeptCopiesTest extends BaseUnitTest {
 
     @ParameterizedTest
     @EnumSource(value = Currentness.class, names = "CURRENT", mode = EnumSource.Mode.EXCLUDE)
-    void shouldCaptureAgainWhenTheSourcesOfAnOpenPracticeAreNotCurrent(Currentness currentness) {
+    void shouldCaptureAgainWhenAnUnansweredCopyIsNotCurrent(Currentness currentness) {
+        ReflectionTestUtils.setField(job, "evidenceCopyId", COPY_ID);
+        when(journal.hasKeptAnswer(job.getWorkspaceId(), job.getId(), COPY_ID)).thenReturn(false);
         when(assignments.startCurrentness(job, open.practiceSlug()))
                 .thenReturn(new PracticeStartCheck(currentness, "unread"));
 

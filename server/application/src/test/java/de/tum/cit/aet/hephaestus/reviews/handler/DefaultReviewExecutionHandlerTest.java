@@ -41,6 +41,7 @@ import de.tum.cit.aet.hephaestus.reviews.handler.spi.ReviewSourceNotReadyExcepti
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewMemberAiPolicy;
+import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewWriters;
 import de.tum.cit.aet.hephaestus.reviews.review.SavedTrialInputs;
 import de.tum.cit.aet.hephaestus.reviews.spi.PinnedPractice;
@@ -318,6 +319,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
     @Test
     void reusesTheSavedAnswersCopyEvenWhenTheProviderCanNoLongerPinTheItem() {
         var job = prepare(true);
+        job.setCapture(mapper.createObjectNode().put("answerAttempt", 0));
         var open = documentPractice(ReadNeed.REQUIRED);
         var stopped = practice(
                 open, open.item(), 99L, "stopped", open.practice().definition().reads(PracticeLevel.ITEM));
@@ -336,6 +338,62 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
             assertThat(decision.practiceId()).isEqualTo(99L);
             assertThat(decision.reason()).isEqualTo(ReviewWithholdings.PRACTICE_STOPPED);
         });
+    }
+
+    @Test
+    void recapturesOnlyTheOpenPracticeAfterLosingTheSavedAnswersCopy() {
+        var job = lostCopy();
+        var open = documentPractice(ReadNeed.REQUIRED);
+
+        try (var prepared = handler.prepareInputs(job)) {
+            assertThat(prepared.folderIndex()).isNotNull();
+        }
+
+        assertThat(job.getCapture()).isNull();
+        assertThat(recordedDecisions(job)).singleElement().satisfies(decision -> {
+            assertThat(decision.practiceId()).isEqualTo(open.practice().practiceId());
+            assertThat(decision.status()).isEqualTo(ReviewPracticeStatus.READY);
+        });
+        verify(admission)
+                .restartAfterCopyLoss(new ResultAdmissionService.AdmissionIdentity(
+                        job.getId(), job.getWorkspaceId(), job.getAttempt(), job.getRunId()));
+        verify(context).prepare(any(), any());
+        verify(catalog).inject(any(), eq(List.of(open)), eq(Map.of()));
+    }
+
+    @Test
+    void refusesToRecaptureWhenAWriterOfTheLostCopyNowRefusesAi() {
+        var job = lostCopy();
+        when(memberAi.choiceExcludesModel(job, 5L)).thenReturn(true);
+        when(writers.refusing(eq(source), any(), any()))
+                .thenAnswer(call -> call.<LongPredicate>getArgument(2).test(5L) ? Set.of(5L) : Set.of());
+
+        try (var prepared = handler.prepareInputs(job)) {
+            assertThat(prepared.folderIndex()).isNull();
+        }
+
+        assertThat(recordedDecisions(job)).singleElement().satisfies(decision -> {
+            assertThat(decision.practiceId()).isEqualTo(31L);
+            assertThat(decision.reason()).isEqualTo(ReviewWithholdings.CONSENT_WITHHELD);
+        });
+        verify(context, never()).prepare(any(), any());
+    }
+
+    private ReviewJob lostCopy() {
+        var job = RuntimeJobTestData.attempt(prepare(true), 1);
+        var open = documentPractice(ReadNeed.REQUIRED);
+        var judged = practice(
+                open, open.item(), 99L, "judged", open.practice().definition().reads(PracticeLevel.ITEM));
+        job.setCapture(mapper.createObjectNode().put("answerAttempt", 0));
+        when(assignments.load(job)).thenReturn(List.of(judged, open));
+        when(members.endedPractices(1L, job.getReviewId(), job.getId())).thenReturn(Set.of(99L));
+        // The judged membership still holds a result after the job drops its capture.
+        when(keptCopies.holdsAnswer(job)).thenReturn(true);
+        when(keptCopies.usable(job, List.of(open))).thenReturn(Optional.empty());
+        when(admission.restartAfterCopyLoss(new ResultAdmissionService.AdmissionIdentity(
+                        job.getId(), job.getWorkspaceId(), job.getAttempt(), job.getRunId())))
+                .thenReturn(true);
+        return job;
     }
 
     @Test
