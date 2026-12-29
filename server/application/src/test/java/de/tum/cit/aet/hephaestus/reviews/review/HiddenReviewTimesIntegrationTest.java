@@ -183,7 +183,7 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
     @EnumSource(
             value = CandidateRefusal.class,
             names = {"ABSENCE_NOT_SEARCHED", "SOURCE_UNAVAILABLE", "MET_COVERAGE_INCOMPLETE"})
-    void shouldGiveTheToolOnlyThePracticeProgressThatThePageShows(CandidateRefusal refusal) {
+    void shouldGiveTheToolThePracticeProgressThatThePageShows(CandidateRefusal refusal) {
         var work = data.onOtherWork(scm);
         var kept =
                 data.result(work, ResultOutcome.MET, LATER_AT, ReviewStatus.PARTIAL, ReviewStopReason.RESULT_WITHHELD);
@@ -203,38 +203,16 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
         var page = detail.path("live");
         asTheAdministrator();
         var answer = call("get_review", Map.of("reviewId", id.toString()));
-        assertThat(answer.propertyNames())
-                .containsExactlyInAnyOrder(
-                        "id",
-                        "contentState",
-                        "kind",
-                        "origin",
-                        "status",
-                        "createdAt",
-                        "completedAt",
-                        "stopReason",
-                        "item",
-                        "practices",
-                        "linkedIssueNotes",
-                        "jobCount",
-                        "activeJobCount");
-        assertThat(answer.path("linkedIssueNotes")).isEqualTo(detail.path("linkedIssueNotes"));
-        assertThat(answer.path("status")).isEqualTo(page.path("status"));
-        assertThat(answer.path("status").asString()).isEqualTo("PARTIAL");
-        assertThat(answer.path("practices")).hasSize(2);
-        var practice = refusedPractice(answer, "reasonCode", refusal.name());
+        assertThat(json.readTree(answer.toString())).isEqualTo(detail);
+        assertThat(page.path("status").asString()).isEqualTo("PARTIAL");
         var shown = refusedPractice(page, "reason", refusal.wireValue());
         assertThat(refusedPractice(detail, "reason", refusal.wireValue()).path("practiceSlug"))
                 .isEqualTo(shown.path("slug"));
         assertThat(refusedPractice(listed, "reason", refusal.wireValue()).path("practiceSlug"))
                 .isEqualTo(shown.path("slug"));
-        assertThat(practice.path("slug")).isEqualTo(shown.path("slug"));
-        assertThat(practice.path("status")).isEqualTo(shown.path("status"));
-        assertThat(practice.path("status").asString()).isEqualTo("DONE");
-        assertThat(practice.propertyNames())
-                .containsExactlyInAnyOrder("slug", "status", "reasonCode", "listed", "finished");
-        assertThat(practice.path("listed").isNull()).isTrue();
-        assertThat(practice.path("finished").isNull()).isTrue();
+        assertThat(shown.path("status").asString()).isEqualTo("DONE");
+        assertThat(shown.has("listed")).isFalse();
+        assertThat(shown.has("finished")).isFalse();
     }
 
     private static JsonNode refusedPractice(JsonNode review, String field, String expected) {

@@ -68,7 +68,7 @@ export function FeedbackExamplePage({
 				<AlertTitle id={titleId}>This is an example, not your work</AlertTitle>
 				<AlertDescription>
 					A made-up {itemKindNoun(example.work.kind, 1, example.work.provider)} in a made-up web
-					shop. Nothing you do here is sent, and your own feedback stays private.
+					shop. Nothing you do here is sent.
 				</AlertDescription>
 			</Alert>
 			<nav aria-label="Steps of the example">

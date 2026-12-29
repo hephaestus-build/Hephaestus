@@ -5925,12 +5925,23 @@ export const FeedbackResolutionSchema = {
 export const FeedbackResponseSchema = {
 	type: "object",
 	properties: {
+		adminsMayRead: {
+			type: "boolean",
+			description:
+				"Whether the workspace admins can read this response. A change never opens one. Absent when there is no response.",
+		},
 		comment: {
 			type: "string",
 		},
 		createdAt: {
 			type: "string",
 			format: "date-time",
+		},
+		id: {
+			type: "string",
+			format: "uuid",
+			description:
+				"The id of this response, which a change of it names as replacesId. Absent when there is no response.",
 		},
 		resolution: {
 			$ref: "#/components/schemas/FeedbackResolution",
@@ -5945,9 +5956,14 @@ export const FeedbackResponseRequestSchema = {
 	type: "object",
 	description: "The complete response to delivered feedback",
 	properties: {
+		adminsMayRead: {
+			type: "boolean",
+			description:
+				"Whether the page told the person that the workspace admins can read this response. Without it the response is closed to them. A change never opens a response that was closed.",
+		},
 		comment: {
 			type: "string",
-			description: "Optional note. Only the recipient reads it, a disagreement's included.",
+			description: "Optional note",
 			maxLength: 2000,
 			minLength: 0,
 		},
@@ -5955,6 +5971,12 @@ export const FeedbackResponseRequestSchema = {
 			type: "boolean",
 			description:
 				"With DISAGREE, also removes the comments that Hephaestus posted about this point. A later response does not bring them back.",
+		},
+		replacesId: {
+			type: "string",
+			format: "uuid",
+			description:
+				"The id of the response that the page showed, or nothing when it showed none. With adminsMayRead, the server refuses the request when another response is the current one. A retry with the same content succeeds.",
 		},
 		resolution: {
 			$ref: "#/components/schemas/FeedbackResolution",
@@ -17557,6 +17579,20 @@ export const ReviewFeedbackDetailSchema = {
 			type: ["string", "null"],
 			format: "uuid",
 		},
+		response: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/FeedbackResponse",
+					description:
+						"The developer's answer, rating and note. Null without one, for feedback in a conversation, and for a response given before its page said that admins can read it",
+				},
+				{
+					type: "null",
+				},
+			],
+			description:
+				"The developer's answer, rating and note. Null without one, for feedback in a conversation, and for a response given before its page said that admins can read it",
+		},
 		resultCount: {
 			type: "integer",
 			format: "int32",
@@ -17612,6 +17648,7 @@ export const ReviewFeedbackDetailSchema = {
 		"markedComment",
 		"person",
 		"replacesId",
+		"response",
 		"resultCount",
 		"reviewId",
 		"sends",

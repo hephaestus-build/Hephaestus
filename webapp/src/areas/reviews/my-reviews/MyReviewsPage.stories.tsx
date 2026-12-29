@@ -142,7 +142,9 @@ export const NoObservation = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Not reviewed. This says nothing about the work.")).toBeVisible();
+		await expect(
+			canvas.getByText("It was not reviewed. This says nothing about the work."),
+		).toBeVisible();
 	},
 });
 export const FeedbackHeldBack = meta.story({

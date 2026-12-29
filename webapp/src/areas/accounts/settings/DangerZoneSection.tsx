@@ -201,8 +201,8 @@ function DeliveredRecordsRow({
 							<Item key={records.id} role="listitem" variant="row" size="sm">
 								<ItemContent>
 									<ItemDescription>
-										Your instance admin prepared these records for your request. Only you can
-										download them. They expire <RelativeTime value={records.expiresAt} upcoming />.
+										Your instance admin prepared these records for your request. They expire{" "}
+										<RelativeTime value={records.expiresAt} upcoming />.
 									</ItemDescription>
 								</ItemContent>
 								<ItemActions>

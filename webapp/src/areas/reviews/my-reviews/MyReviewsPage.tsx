@@ -77,7 +77,7 @@ function progress({ detail, steps, profile }: Pick<Props, "detail" | "steps" | "
 						// Here the server also gives this reason for a missing consent, so the sentence names no cause.
 						const reason =
 							p.reason === "ROLE_UNAVAILABLE"
-								? "Not reviewed. This says nothing about the work."
+								? "It was not reviewed. This says nothing about the work."
 								: reviewReasonSentence(p.reason ?? null);
 						return (
 							<li key={p.slug} className="space-y-1 py-3">
