@@ -1,0 +1,71 @@
+package de.tum.cit.aet.hephaestus.reviews.job;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRun;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
+import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
+import de.tum.cit.aet.hephaestus.reviews.spi.AfterReview;
+import java.time.Duration;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
+
+class ReviewFeedbackHandoffTest {
+    private final ReviewJobAssignments assignments = mock(ReviewJobAssignments.class);
+    private final AfterReview feedback = mock(AfterReview.class);
+    private final ReviewRunKind runs = mock(ReviewRunKind.class);
+    private final AgentSandboxes owner = mock(AgentSandboxes.class);
+    private final ReviewFeedbackHandoff handoff =
+            new ReviewFeedbackHandoff(assignments, feedback, runs, owner, mock(ReviewSandboxBinding.class));
+    private final AgentRunFence fence = new AgentRunFence(UUID.randomUUID(), 1, 1);
+    private final AgentSandboxes.LiveSandbox sandbox = new AgentSandboxes.LiveSandbox(
+            UUID.randomUUID(), 1, "review:" + UUID.randomUUID(), AgentSandboxKind.REVIEW);
+    private final SandboxRun request = new SandboxRun(sandbox, fence, AgentRunKind.REVIEW, 0);
+    private final ReviewJob job = new ReviewJob();
+
+    @BeforeEach
+    void startMeasuring() {
+        job.setId(UUID.randomUUID());
+        job.setConfigSnapshot(new JsonMapper().createObjectNode().put(ReviewSandboxBinding.FEEDBACK, false));
+    }
+
+    @Test
+    void shouldLeaveAnUnfinishedMeasurementInItsClaim() {
+        assertThat(handoff.handOn(request, job)).isFalse();
+        verifyNoInteractions(feedback, runs, owner);
+    }
+
+    @Test
+    void shouldUseTheSameClaimToSealWhenThereIsNoReader() {
+        when(assignments.readyToSeal(job, List.of())).thenReturn(true);
+        assertThat(handoff.handOn(request, job)).isFalse();
+        verify(feedback).wantsHandoff(job);
+        verifyNoInteractions(runs, owner);
+    }
+
+    @Test
+    void shouldRequeueOnlyOnceAndTakeBackTheMeasuringSandbox() {
+        when(assignments.readyToSeal(job, List.of())).thenReturn(true);
+        when(feedback.wantsHandoff(job)).thenReturn(true);
+        when(runs.requeue(job.getId(), fence, AgentRuns.Charge.FREE, Duration.ZERO, AgentRunHold.SANDBOX_ROOM))
+                .thenReturn(true);
+
+        assertThat(handoff.handOn(request, job)).isTrue();
+        assertThat(handoff.handOn(request, job)).isFalse();
+
+        verify(runs).requeue(job.getId(), fence, AgentRuns.Charge.FREE, Duration.ZERO, AgentRunHold.SANDBOX_ROOM);
+        verify(owner).revoke(sandbox, AgentSandboxes.Revocation.CARRIES_SOURCE);
+        assertThat(ReviewSandboxBinding.feedback(job.getConfigSnapshot())).isTrue();
+    }
+}

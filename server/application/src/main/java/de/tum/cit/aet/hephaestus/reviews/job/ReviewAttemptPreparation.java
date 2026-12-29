@@ -174,7 +174,7 @@ public class ReviewAttemptPreparation {
             // Sandboxes access providers through the LLM proxy with an attempt-scoped credential.
             Instant started = owned(jobId, fence).getExecutionStartedAt();
             if (started == null) started = jobRepository.databaseClock();
-            Instant workDeadline = workDeadline(started, model);
+            Instant workDeadline = workDeadline(started, model, feedbackOnly);
             Instant tokenExpiry = workDeadline.plus(SandboxLayout.GATEWAY_GRACE);
             String jobToken = attemptTokenIssuer.issueForReview(
                     jobId, job.getWorkspaceId(), fence.epoch(), fence.runId(), workDeadline, tokenExpiry);
@@ -269,6 +269,12 @@ public class ReviewAttemptPreparation {
 
     static Instant workDeadline(Instant started, @Nullable FrozenRunModel model) {
         return started.plusSeconds(timeoutSeconds(model)).truncatedTo(ChronoUnit.SECONDS);
+    }
+
+    static Instant workDeadline(Instant started, @Nullable FrozenRunModel model, boolean feedbackOnly) {
+        return feedbackOnly
+                ? started.plusSeconds(Math.min(180, timeoutSeconds(model))).truncatedTo(ChronoUnit.SECONDS)
+                : workDeadline(started, model);
     }
 
     /**

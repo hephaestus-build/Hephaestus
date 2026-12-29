@@ -369,6 +369,16 @@ interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
         """)
     boolean acceptedFeedbackAnswer(long workspaceId, UUID jobId, UUID reader, String answer);
 
+    @NativeQuery("""
+        SELECT s.reason FROM review_step s
+        JOIN review_job j ON j.workspace_id=s.workspace_id AND j.id=s.job_id
+        WHERE s.workspace_id=:workspaceId AND s.job_id=:jobId AND s.evidence_copy_id=j.evidence_copy_id
+          AND s.reader_key=:reader AND s.reason IS NOT NULL AND s.status='FAILED'
+          AND s.content->'feedbackReader'=jsonb_extract_path(j.capture, 'feedbackReaders', CAST(:reader AS text))
+        ORDER BY s.ended_at DESC LIMIT 1
+        """)
+    Optional<String> failedFeedbackReason(long workspaceId, UUID jobId, UUID reader);
+
     interface WorkflowMetadata {
         String getMetadata();
 

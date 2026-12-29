@@ -29,6 +29,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.BiPredicate;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -136,6 +137,7 @@ public class WorkflowFeedback implements AfterReview {
             AdmissionIdentity attempt,
             Supplier<Submission> submission,
             BiPredicate<UUID, JsonNode> answered,
+            Function<UUID, @Nullable String> failedCall,
             Runnable requireAuthority) {
         var job = own(attempt, requireAuthority);
         var review = review(job);
@@ -144,8 +146,9 @@ public class WorkflowFeedback implements AfterReview {
         var capture = job.getCapture() instanceof ObjectNode kept ? kept.deepCopy() : json.createObjectNode();
         var planned = capture.path("feedbackReaders");
         var outcomes = capture.putObject("feedbackOutcomes");
-        var failure = submitted instanceof Failure failed ? ReviewFeedbackWriting.Failure.of(failed.reason()) : null;
-        if (failure != null) capture.putObject("feedbackFailure").put("reason", failure.name());
+        var stopped = submitted instanceof Failure failed ? ReviewFeedbackWriting.Failure.of(failed.reason()) : null;
+        if (stopped != null) capture.putObject("feedbackFailure").put("reason", stopped.name());
+        var failure = stopped;
         var pieces = submitted instanceof Pieces supplied ? supplied.pieces() : List.<Piece>of();
         var entries = pieces.isEmpty() ? List.<WorkflowFeedbackReaders.Entry>of() : readers.read(job, false);
         var entriesById = entries.stream()
@@ -168,8 +171,12 @@ public class WorkflowFeedback implements AfterReview {
                     .put("place", plan.path("place").asString());
             var answer = answers.get(reader);
             if (answer == null) {
-                if (failure == null) failure = ReviewFeedbackWriting.Failure.WORKFLOW_FAILED;
-                outcome.put("outcome", FeedbackWriting.FAILED.name()).put("reason", failure.name());
+                var journalReason = failedCall.apply(reader);
+                var reason = journalReason == null
+                        ? (stopped == null ? ReviewFeedbackWriting.Failure.WORKFLOW_FAILED : stopped)
+                        : ReviewFeedbackWriting.Failure.of(journalReason);
+                if (failure == null || reason.ordinal() > failure.ordinal()) failure = reason;
+                outcome.put("outcome", FeedbackWriting.FAILED.name()).put("reason", reason.name());
                 workFailed |= work;
                 continue;
             }

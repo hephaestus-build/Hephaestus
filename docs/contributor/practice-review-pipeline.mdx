@@ -1042,7 +1042,10 @@ The identity of a scan problem can also be a digest over the exact quote, and la
 
 ## Write feedback [#compose-feedback]
 
-The review sandbox asks the server for readers after the last practice ends.
+After the last practice ends, the server checks whether the review has a reader for feedback.
+If it has one, the same run waits for a new sandbox. The server takes back the sandbox that measured the work.
+The new sandbox opens a feedback-only claim and asks for its readers.
+A review with feedback off or with no reader ends in the sandbox that measured it.
 A reader names one person and one place: on the work or on the practice page.
 The server selects the eligible results and earlier feedback for that person and place.
 It includes only public results and public history for a reader on the work.
@@ -1054,9 +1057,7 @@ The host stores the answer in that reader's agent call and returns an empty comp
 A private answer cannot be passed to another agent call.
 A reader reuses its saved answer when the attempt resumes with the same input.
 
-The review reserves its last quarter, up to three minutes, for feedback.
-It leaves up to 30 seconds to store the feedback and end.
-A review that uses no model stores an empty response for this step.
+A feedback claim has up to three minutes. The host leaves up to 30 seconds to store its answers and end.
 
 ### Review history start
 
@@ -1107,7 +1108,7 @@ Each card on the practice page uses results of one practice.
 
 The sandbox sends the accepted answers in one request. The server stores them in one transaction.
 A repeat has no effect after the first commit.
-If one reader's call fails, the other calls can still finish.
+The server stores an outcome for each reader. If one reader's call fails, the server keeps the other answers.
 The send checks the current rights and reads back before it repeats a provider write.
 
 After a push, a provider can move a note with the lines it cites.
