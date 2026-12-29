@@ -179,6 +179,9 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                 .when(receipts.indexLateRead(any(), any(), any()))
                 .thenAnswer(call -> ((Supplier<?>) call.getArgument(1)).get());
         lenient()
+                .when(receipts.readLiveCopy(any(), any()))
+                .thenAnswer(call -> ((Supplier<?>) call.getArgument(1)).get());
+        lenient()
                 .when(feedback.compositionContext(anyLong(), any(), any()))
                 .thenReturn(new FeedbackCompositionContext(null, null));
         lenient()
@@ -291,7 +294,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         when(receipts.holdVouchingReceipt(identity(), copy)).thenReturn(true);
         when(receipts.vouchesForLiveAttempt(identity())).thenReturn(true);
         when(assignments.admissible(job)).thenReturn(List.of(assignment));
-        when(output.save(any(), any()))
+        when(output.save(any(), any(), any()))
                 .thenReturn(new AdmissionReceipt(
                         List.of(),
                         List.of(new WithheldItem(
@@ -315,8 +318,8 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
     @Test
     void readsOnlyAnOpenAnswerWithALiveCopyAndConsentingWriters() {
         var attempt = identity();
-        when(receipts.vouchesForLiveAttempt(attempt)).thenReturn(true, false, true);
-        when(receipts.writerRefusesAi(job.getId(), 1, 0)).thenReturn(false, true, false);
+        when(receipts.vouchesForLiveAttempt(attempt)).thenReturn(true, true, false, true);
+        when(receipts.writerRefusesAi(job.getId(), 1, 0)).thenReturn(false, false, true);
 
         UUID id = service.readAnswer(attempt, ReviewJob::getId);
         assertThat(id).isEqualTo(job.getId());
@@ -415,9 +418,11 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                 .thenReturn(loss.equals("missing") ? Optional.empty() : Optional.of(copy));
         when(receipts.holdVouchingReceipt(identity(), copy)).thenReturn(!loss.equals("erased"));
         if (loss.equals("no inputs")) {
-            when(output.save(eq(job), any())).thenReturn(new AdmissionReceipt(List.of(UUID.randomUUID()), List.of()));
+            when(output.save(eq(job), any(), any()))
+                    .thenReturn(new AdmissionReceipt(List.of(UUID.randomUUID()), List.of()));
         } else {
-            when(output.save(eq(job), any())).thenThrow(new AssertionError("A lost receipt cannot authorize results"));
+            when(output.save(eq(job), any(), any()))
+                    .thenThrow(new AssertionError("A lost receipt cannot authorize results"));
         }
 
         assertThatThrownBy(() -> submit(assignment.practiceSlug()))
@@ -441,7 +446,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         when(receipts.completeReceipt(identity())).thenReturn(Optional.of(copy));
         when(receipts.holdVouchingReceipt(identity(), copy)).thenReturn(true);
         when(items.lockAssignment(1, job.getReviewId(), 31, 2)).thenReturn(Optional.of(member));
-        when(output.save(eq(job), any())).thenAnswer(call -> {
+        when(output.save(eq(job), any(), any())).thenAnswer(call -> {
             member.tried();
             member.setDetail(mapper.createObjectNode().put("admissionAttempt", 0));
             return new AdmissionReceipt(List.of(), List.of());
@@ -1035,7 +1040,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         when(receipts.completeReceipt(identity())).thenReturn(Optional.of(copy));
         when(receipts.holdVouchingReceipt(identity(), copy)).thenReturn(true);
         when(items.lockAssignment(1, job.getReviewId(), 31, 2)).thenReturn(Optional.of(member));
-        when(output.save(eq(job), any())).thenAnswer(call -> {
+        when(output.save(eq(job), any(), any())).thenAnswer(call -> {
             member.judge();
             member.setDetail(mapper.createObjectNode().put("admissionAttempt", 0));
             return new AdmissionReceipt(List.of(UUID.randomUUID()), List.of());

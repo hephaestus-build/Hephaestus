@@ -300,8 +300,7 @@ public class ReviewAnswers {
                         || !contract.appliesTo(assignment.item().kind().value())
                         || !catalogs.isSourceUsePermitted(source, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW)
                         || !evidence.availableSources().contains(source)) continue;
-                for (var text : evidence.texts(source)) {
-                    if (!path.equals(text.path())) continue;
+                for (var text : evidence.textsAt(source, path)) {
                     if (text.commit() == null && contract.citation().commit() == CitationRequirement.REQUIRED) continue;
                     if (text.commit() != null && contract.citation().commit() == CitationRequirement.FORBIDDEN)
                         continue;

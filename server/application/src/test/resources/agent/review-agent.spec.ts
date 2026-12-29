@@ -401,6 +401,55 @@ void test("a busy gateway pool waits beyond the provider outage window", async (
 	assert.ok(busy > 1);
 });
 
+for (const [reason, limitMs] of [
+	["CONTEXT_BUSY", AWAY_MS],
+	["CALLS_IN_FLIGHT", 3 * 60 * 60 * 1000],
+	["CAPACITY", 3 * 60 * 60 * 1000],
+] as const) {
+	void test(`a persistent ${reason} refusal ends the step after growing waits`, async (t) => {
+		const waits: number[] = [];
+		let now = 0;
+		let calls = 0;
+		const gateway = createServer((_request, response) => {
+			calls += 1;
+			response.writeHead(503, { "Hephaestus-Proxy-Refusal": reason }).end();
+		});
+		gateway.listen(0, "127.0.0.1");
+		await once(gateway, "listening");
+		t.after(() => {
+			gateway.closeAllConnections();
+			gateway.close();
+		});
+		const address = gateway.address();
+		assert.ok(address !== null && typeof address !== "string");
+		const { run } = await agent(t, [], {
+			clock: {
+				now: () => now,
+				wait: async (ms) => {
+					waits.push(ms);
+					now = waits.length === 5 ? limitMs - 200 : now + ms;
+				},
+			},
+			stream: async (model, _request, options) => {
+				await options?.fetch?.(`http://127.0.0.1:${address.port}`);
+				return reply(model, []);
+			},
+		});
+		await assert.rejects(run(fixture), {
+			cause: {
+				reason: "WORKFLOW_FAILED",
+				message:
+					reason === "CONTEXT_BUSY"
+						? "The server stayed busy and could not start the model call."
+						: "The server stayed busy waiting for a place for the model call.",
+			},
+		});
+		assert.deepEqual(waits, [1000, 2000, 4000, 8000, 15_000, 200]);
+		assert.equal(calls, waits.length);
+		assert.equal(now, limitMs);
+	});
+}
+
 void test("a retry keeps its claim and distinguishes the agent limit from the end of the attempt", async (t) => {
 	let limited = false;
 	let fetched = 0;

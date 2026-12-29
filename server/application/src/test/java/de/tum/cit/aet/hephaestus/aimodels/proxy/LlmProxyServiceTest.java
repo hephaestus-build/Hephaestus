@@ -1071,6 +1071,24 @@ class LlmProxyServiceTest extends BaseUnitTest {
             verify(callLedger).complete(any(), eq(CALL), eq(LlmUsageRecorder.CallUsage.NONE), any());
         }
 
+        @Test
+        void shouldRefuseABusyReviewBeforeItClaimsAProviderCall() throws Exception {
+            fenceOfEachSend(_ -> {
+                throw new ProxyRoutingService.ModelRequestRefused(true);
+            });
+            authenticate(streamingRouting());
+            var answer = Objects.requireNonNull(streamingController.proxy(
+                    request("POST", "/internal/llm/chat/completions"),
+                    new MockHttpServletResponse(),
+                    new HttpHeaders(),
+                    "{\"stream\":true,\"messages\":[]}".getBytes(StandardCharsets.UTF_8)));
+
+            assertThat(answer.getHeaders().getFirst(LlmProxyService.REFUSAL_HEADER))
+                    .isEqualTo("CONTEXT_BUSY");
+            assertThat(upstream.getRequestCount()).isZero();
+            verify(callLedger, never()).open(any(), any(), any(), any());
+        }
+
         /** What refused the call has passed by the time its reason is asked: the call asks again and never leaves here. */
         @Test
         void shouldLetACallAskAgainWhenNothingRefusesItAnyMore() throws Exception {
@@ -1111,7 +1129,11 @@ class LlmProxyServiceTest extends BaseUnitTest {
         }
 
         private ResponseEntity<?> reviewWithFence(Consumer<Runnable> fence) throws Exception {
-            fenceOfEachSend(fence);
+            var checks = new AtomicInteger();
+            fenceOfEachSend(handoff -> {
+                if (checks.getAndIncrement() == 0) handoff.run();
+                else fence.accept(handoff);
+            });
             ProxyRouting routing = streamingRouting();
             authenticate(routing);
             stubCredential(

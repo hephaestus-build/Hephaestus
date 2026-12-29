@@ -45,7 +45,6 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.node.ObjectNode;
 
 /** Admission is fenced by workspace, review, job, server and exact execution attempt. */
 @Service
@@ -89,20 +88,41 @@ public class ResultAdmissionService {
 
     public <T> T readAnswer(AdmissionIdentity identity, Function<ReviewJob, T> read) {
         receipts.ensureAttemptFolder(identity);
+        var first = readableAnswer(identity);
+        T answer;
+        try {
+            answer = receipts.readLiveCopy(first, () -> read.apply(first));
+        } catch (RuntimeException invalid) {
+            requireSameCopy(first, readableAnswer(identity));
+            throw invalid;
+        }
+        requireSameCopy(first, readableAnswer(identity));
+        return answer;
+    }
+
+    private ReviewJob readableAnswer(AdmissionIdentity identity) {
         return Objects.requireNonNull(transactions.execute(status -> {
             var open = open(identity, false);
             if (isAdmitted(open.job())
                     || !receipts.vouchesForLiveAttempt(identity)
                     || receipts.writerRefusesAi(identity.jobId(), identity.workspaceId(), identity.attempt()))
                 throw new StaleAttemptException();
-            return read.apply(open.job());
+            return open.job();
         }));
+    }
+
+    private static void requireSameCopy(ReviewJob first, ReviewJob current) {
+        if (!Objects.equals(first.getEvidenceCopyId(), current.getEvidenceCopyId())) throw new StaleAttemptException();
     }
 
     public record PracticeEnd(
             List<ResultCandidate> results,
             @Nullable ReviewStopReason failure,
             @Nullable String message) {}
+
+    private record OpenAnswer(ReviewJob job, ReviewAssignmentSnapshot assignment, UUID copy) {}
+
+    private record CheckedAnswer(PracticeEnd end, ReviewCompletion.AnswerInputs inputs) {}
 
     public void saveAnswer(
             AdmissionIdentity identity,
@@ -111,28 +131,57 @@ public class ResultAdmissionService {
             Runnable requireAuthority,
             BiFunction<ReviewJob, ReviewAssignmentSnapshot, PracticeEnd> check) {
         receipts.ensureAttemptFolder(identity);
+        String digest = ProvenanceDigest.sha256Hex(mapper.writeValueAsBytes(end));
+        var first = transactions.execute(status -> openAnswer(identity, practice, digest, requireAuthority));
+        if (first == null) return;
+        CheckedAnswer checked;
+        try {
+            checked = receipts.readLiveCopy(first.job(), () -> {
+                var result = check.apply(first.job(), first.assignment());
+                return new CheckedAnswer(result, completion.answerInputs(first.job(), identity, result));
+            });
+        } catch (RuntimeException invalid) {
+            // A correction may refer to this capture. Only the still-owning attempt may receive it.
+            var current = transactions.execute(status -> openAnswer(identity, practice, digest, requireAuthority));
+            if (current == null) return;
+            requireSameAnswer(first, current);
+            throw invalid;
+        }
         transactions.executeWithoutResult(status -> {
-            var opened = open(identity, false);
-            var job = opened.job();
+            var current = openAnswer(identity, practice, digest, requireAuthority);
+            if (current == null) return;
+            requireSameAnswer(first, current);
+            completion.save(
+                    current.job(), current.assignment(), digest, checked.end(), current.copy(), checked.inputs());
             requireAuthority.run();
-            // The review keeps nothing of a version that ended. The attempt goes on to its end, which withholds.
-            if (opened.ended()) return;
-            if (!receipts.vouchesForLiveAttempt(identity)
-                    || receipts.writerRefusesAiHeld(job.getId(), job.getWorkspaceId(), job.getAttempt()))
-                throw new StaleAttemptException();
-            var assignment = assignments.admissible(job).stream()
-                    .filter(value -> value.practiceSlug().equals(practice))
-                    .findFirst()
-                    .orElseThrow(() -> new JobDeliveryException("Choose a practice assigned to this attempt."));
-            String digest = ProvenanceDigest.sha256Hex(mapper.writeValueAsBytes(end));
-            if (isAdmitted(job)) throw new StaleAttemptException();
-            if (completion.alreadySaved(job, assignment, digest)) return;
-            var checked = check.apply(job, assignment);
-            requireAuthority.run();
-            completion.save(job, identity, assignment, digest, checked);
-            requireAuthority.run();
-            jobs.saveAndFlush(job);
+            jobs.saveAndFlush(current.job());
         });
+    }
+
+    private @Nullable OpenAnswer openAnswer(
+            AdmissionIdentity identity, String practice, String digest, Runnable requireAuthority) {
+        var opened = open(identity, false);
+        var job = opened.job();
+        requireAuthority.run();
+        // The attempt goes on to its seal, which records that it kept nothing of an ended version.
+        if (opened.ended()) return null;
+        if (isAdmitted(job)
+                || !receipts.vouchesForLiveAttempt(identity)
+                || receipts.writerRefusesAiHeld(job.getId(), job.getWorkspaceId(), job.getAttempt()))
+            throw new StaleAttemptException();
+        var assignment = assignments.admissible(job).stream()
+                .filter(value -> value.practiceSlug().equals(practice))
+                .findFirst()
+                .orElseThrow(() -> new JobDeliveryException("Choose a practice assigned to this attempt."));
+        if (completion.alreadySaved(job, assignment, digest)) return null;
+        var copy = receipts.completeReceipt(identity).orElseThrow(StaleAttemptException::new);
+        if (!receipts.holdVouchingReceipt(identity, copy)) throw new StaleAttemptException();
+        return new OpenAnswer(job, assignment, copy);
+    }
+
+    private static void requireSameAnswer(OpenAnswer first, OpenAnswer current) {
+        if (!first.copy().equals(current.copy()) || !first.assignment().equals(current.assignment()))
+            throw new StaleAttemptException();
     }
 
     public void finishAnswers(AdmissionIdentity identity, Runnable requireAuthority, Consumer<ReviewJob> complete) {
@@ -216,7 +265,7 @@ public class ResultAdmissionService {
         var receipt = completion.receipt(owned);
         // The receipt can admit an applicability result whose evidence belongs to an earlier capture.
         receipts.adoptWriters(identity, completion.savedCopies(owned));
-        var retained = (ObjectNode) Objects.requireNonNull(owned.getCapture()).deepCopy();
+        var retained = completion.copyCapture(owned);
         retained.set("admission", mapper.valueToTree(receipt));
         retained.remove("program");
         var slugs = assignments.load(owned).stream()

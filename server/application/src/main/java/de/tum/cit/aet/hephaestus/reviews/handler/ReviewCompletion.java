@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmissionReceipt;
+import de.tum.cit.aet.hephaestus.reviews.spi.CapturedTextProbe;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
@@ -79,13 +80,12 @@ public class ReviewCompletion {
     @Transactional(propagation = Propagation.MANDATORY)
     public void save(
             ReviewJob job,
-            AdmissionIdentity identity,
             ReviewAssignmentSnapshot assignment,
             String digest,
-            ResultAdmissionService.PracticeEnd end) {
-        var copy = receipts.completeReceipt(identity).orElseThrow(StaleAttemptException::new);
-        if (!receipts.holdVouchingReceipt(identity, copy)) throw new StaleAttemptException();
-        var capture = (ObjectNode) Objects.requireNonNull(job.getCapture()).deepCopy();
+            ResultAdmissionService.PracticeEnd end,
+            UUID copy,
+            AnswerInputs inputs) {
+        var capture = copyCapture(job);
         if (end.failure() != null) {
             membership.fail(
                     job.getWorkspaceId(),
@@ -93,20 +93,23 @@ public class ReviewCompletion {
                     job.getId(),
                     ReviewWithholdings.unmeasured(end.failure()),
                     ReviewJobOutput.detail(Objects.requireNonNull(end.message())));
-            capture.withArray("nonResults")
+            var nonResults = capture.withArray("nonResults").deepCopy();
+            nonResults
                     .addObject()
                     .put("practiceSlug", assignment.practiceSlug())
                     .put("reason", end.failure().name());
+            capture.set("nonResults", nonResults);
         } else {
-            var receipt = output.save(job, end.results());
+            var receipt = output.save(job, end.results(), inputs.captured());
             var review = assignments.review(job);
             // A withheld practice keeps its reason, and the other practices of the attempt go on.
             if (review.kind() == ReviewKind.ITEM && receipt.withheldItems().isEmpty()) {
                 var expires = Instant.now().plus(ReviewCompositionBasis.RETENTION);
                 var expiry = review.evidenceExpiresAt();
                 if (expiry != null && expiry.isBefore(expires)) expires = expiry;
-                var original = reads.originalCompositionInputs(identity).orElseThrow(StaleAttemptException::new);
-                var basis = storeCompositionInputs(job, copy, expires, original);
+                var original = inputs.original();
+                if (original == null) throw new StaleAttemptException();
+                var basis = compositionInputs(job, copy, expires, original);
                 var pinned = new LinkedHashMap<String, byte[]>();
                 catalog.inject(pinned, List.of(assignment), Map.of());
                 CompositionEvidence.add(
@@ -133,6 +136,29 @@ public class ReviewCompletion {
         job.setCapture(capture.put("answerAttempt", job.getAttempt()));
     }
 
+    record AnswerInputs(
+            CapturedTextProbe captured, @Nullable Map<String, byte[]> original) {}
+
+    AnswerInputs answerInputs(ReviewJob job, AdmissionIdentity identity, ResultAdmissionService.PracticeEnd end) {
+        if (end.failure() != null) return new AnswerInputs(CapturedTextProbe.NONE, null);
+        var captured = output.quoteProbe(job);
+        if (assignments.review(job).kind() != ReviewKind.ITEM) return new AnswerInputs(captured, null);
+        var quotes = end.results().stream()
+                .flatMap(result -> CompositionEvidence.citations(result).stream())
+                .toList();
+        var original = (quotes.isEmpty()
+                        ? reads.originalCompositionInputs(identity)
+                        : reads.originalCompositionInputs(identity, quotes))
+                .orElse(null);
+        return new AnswerInputs(captured, original);
+    }
+
+    ObjectNode copyCapture(ReviewJob job) {
+        var copy = mapper.createObjectNode();
+        if (job.getCapture() instanceof ObjectNode capture) copy.setAll(capture);
+        return copy;
+    }
+
     @Transactional(propagation = Propagation.MANDATORY)
     public FeedbackProducerSelection.BoardHold holdBoard(long workspaceId, UUID reviewId) {
         return producers.holdBoard(workspaceId, reviewId);
@@ -152,9 +178,7 @@ public class ReviewCompletion {
         var choice = producers.observationsOnly(job, board);
         job.setFeedbackProducer(choice.producer());
         job.setFeedbackProducerReason(choice.reason());
-        var capture = job.getCapture() == null
-                ? mapper.createObjectNode()
-                : (ObjectNode) job.getCapture().deepCopy();
+        var capture = copyCapture(job);
         capture.set("admission", mapper.valueToTree(new AdmissionReceipt(List.of(), withheld)));
         capture.set(
                 "withheld",
@@ -176,10 +200,8 @@ public class ReviewCompletion {
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void failOpen(ReviewJob job, ReviewStopReason reason) {
-        var capture = job.getCapture() == null
-                ? mapper.createObjectNode()
-                : (ObjectNode) job.getCapture().deepCopy();
-        var nonResults = capture.withArray("nonResults");
+        var capture = copyCapture(job);
+        var nonResults = capture.withArray("nonResults").deepCopy();
         for (var assignment : assignments.open(job)) {
             membership.fail(
                     job.getWorkspaceId(),
@@ -192,7 +214,7 @@ public class ReviewCompletion {
                     .put("practiceSlug", assignment.practiceSlug())
                     .put("reason", reason.name());
         }
-        job.setCapture(capture);
+        job.setCapture(capture.set("nonResults", nonResults));
     }
 
     public AdmissionReceipt receipt(ReviewJob job) {
@@ -298,7 +320,7 @@ public class ReviewCompletion {
                         : reads.publicCompositionInputs(identity))
                 .orElse(null);
         if (original == null) return;
-        storeCompositionInputs(job, copy, expiresAt, original);
+        bases.save(compositionInputs(job, copy, expiresAt, original));
     }
 
     /**
@@ -312,7 +334,7 @@ public class ReviewCompletion {
                 .toList());
     }
 
-    private ReviewCompositionBasis storeCompositionInputs(
+    private ReviewCompositionBasis compositionInputs(
             ReviewJob job, UUID copy, Instant expiresAt, Map<String, byte[]> original) {
         var previous = bases.findByWorkspaceIdAndJobId(job.getWorkspaceId(), job.getId());
         if (previous.isPresent()) return previous.orElseThrow();
@@ -322,16 +344,18 @@ public class ReviewCompletion {
         basis.setAdmissionAttempt(job.getAttempt());
         basis.setAdmissionDigest(null);
         basis.setBasisVersion(ReviewCompositionBasis.VERSION);
-        basis.setBasisDigest(ReviewCompositionBasis.digest(original));
+        var context = new LinkedHashMap<>(original);
+        context.keySet().removeIf(path -> path.startsWith(SandboxLayout.REPO_MOUNT_RELATIVE));
+        basis.setBasisDigest(ReviewCompositionBasis.digest(context));
         basis.setCopyId(copy);
         basis.setExpiresAt(expiresAt);
         var payload = mapper.createObjectNode();
         var staged = payload.putObject("files");
-        original.forEach((path, bytes) -> staged.put(path, Base64.getEncoder().encodeToString(bytes)));
+        context.forEach((path, bytes) -> staged.put(path, Base64.getEncoder().encodeToString(bytes)));
         basis.setPayload(payload);
         // New inputs of another attempt: what the earlier inputs staged and traced does not carry over.
         basis.setCopies(mapper.createArrayNode());
         basis.setTools(mapper.createArrayNode());
-        return bases.save(basis);
+        return basis;
     }
 }

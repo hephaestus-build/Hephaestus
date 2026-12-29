@@ -4,6 +4,7 @@ import type { AssistantMessage, AssistantMessageEventStream } from "@earendil-wo
 import type { AgentSession } from "@earendil-works/pi-coding-agent";
 
 import {
+	gatewayBusyBackoff,
 	gatewayConnectionFailure,
 	GATEWAY_RECONNECT_MS,
 	PROXY_REFUSAL_HEADER,
@@ -37,7 +38,13 @@ const liveClock: ModelClock = {
 	now: () => performance.now(),
 	wait: async (ms, signal) => sleep(ms, undefined, { signal }),
 };
-const poolRefusals = new Set(["CALLS_IN_FLIGHT", "CAPACITY", "CONTEXT_BUSY"]);
+// Pool waits may last as long as a review. A lock refusal should clear within the gateway's restart window.
+const MAX_REVIEW_MS = 3 * 60 * 60 * 1000;
+const poolRefusals = new Map([
+	["CALLS_IN_FLIGHT", MAX_REVIEW_MS],
+	["CAPACITY", MAX_REVIEW_MS],
+	["CONTEXT_BUSY", AWAY_MS],
+]);
 
 /** One provider outage window across all agents of the review. Pending requests may be waiting in the gateway's pool. */
 export function providerCalls(clock: ModelClock = liveClock) {
@@ -65,9 +72,12 @@ export function providerCalls(clock: ModelClock = liveClock) {
 	) {
 		const signal = options.signal ?? new AbortController().signal;
 		const fetch = options.fetch ?? globalThis.fetch;
+		const sinceRefusal = new Map<string, number>();
+		let nextBusyWait = gatewayBusyBackoff();
 		for (;;) {
 			signal.throwIfAborted();
 			let transient = false;
+			let poolWait: { reason: string; limit: number } | undefined;
 			open += 1;
 			try {
 				const { message, refusal, status } = await receive(
@@ -79,7 +89,10 @@ export function providerCalls(clock: ModelClock = liveClock) {
 					progress,
 				);
 				signal.throwIfAborted();
-				if (refusal === null || !poolRefusals.has(refusal)) {
+				const limit = refusal === null ? undefined : poolRefusals.get(refusal);
+				if (refusal !== null && limit !== undefined) {
+					poolWait = { reason: refusal, limit };
+				} else {
 					count(message);
 					const failure = providerFailure(message);
 					if (failure.ended || refusal === "ATTEMPT_ENDED") {
@@ -109,6 +122,24 @@ export function providerCalls(clock: ModelClock = liveClock) {
 			} finally {
 				open -= 1;
 			}
+			if (poolWait !== undefined) {
+				const since = sinceRefusal.get(poolWait.reason) ?? clock.now();
+				sinceRefusal.set(poolWait.reason, since);
+				const remaining = poolWait.limit - (clock.now() - since);
+				if (remaining > 0) {
+					await clock.wait(Math.min(nextBusyWait(), remaining), signal);
+					signal.throwIfAborted();
+					if (clock.now() - since < poolWait.limit) continue;
+				}
+				throw new AgentRunError(
+					poolWait.reason === "CONTEXT_BUSY"
+						? "The server stayed busy and could not start the model call."
+						: "The server stayed busy waiting for a place for the model call.",
+					"WORKFLOW_FAILED",
+				);
+			}
+			sinceRefusal.clear();
+			nextBusyWait = gatewayBusyBackoff();
 			if (transient) {
 				failed();
 			}

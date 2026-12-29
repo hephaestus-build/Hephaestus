@@ -223,6 +223,17 @@ class LlmProxyService {
             byte[] body,
             @Nullable Consumer<byte[]> capture) {
         accounting.recordGatewayRequest(body.length);
+        if (routing.attempt().sourceType() == UsageSourceType.REVIEW_JOB) {
+            var fence = routingService.sendFence(routing);
+            if (fence != null) {
+                try {
+                    // Fail before allocating a provider connection. Only the fence at the send can authorize it.
+                    fence.accept(() -> {});
+                } catch (ProxyRoutingService.ModelRequestRefused refused) {
+                    return sendRefusal(routing, refused);
+                }
+            }
+        }
         // Begun first and closed last, so that nothing before the provider call can leave it open for the turn's end.
         try (var evaluationCall = evaluation == null
                         ? null
@@ -418,6 +429,16 @@ class LlmProxyService {
         Instant now = now();
         if (upstream.status() == 503 && RetryAfter.parse(upstream.headers(), now) == null) return false;
         return !now.plus(asked).isAfter(absorbUntil);
+    }
+
+    private ResponseEntity<String> sendRefusal(ProxyRouting routing, ProxyRoutingService.ModelRequestRefused refused) {
+        if (refused.busy()) return refusals.busy();
+        if (routingService.decidesAtSend(routing)) {
+            // The fence refuses the call. A fresh policy read can explain why, but cannot allow it to go.
+            ResponseEntity<String> reason = refusals.now(routing);
+            return reason == null ? refusals.busy() : reason;
+        }
+        return refusals.of(HttpStatus.CONFLICT, ProxyRefusal.ATTEMPT_ENDED, ProxyAttempt.ATTEMPT_ENDED);
     }
 
     private @Nullable ResponseEntity<?> forward(
@@ -727,14 +748,7 @@ class LlmProxyService {
                 if (e instanceof ProxyRoutingService.ModelRequestRefused refused) {
                     permit.released();
                     row.notSent();
-                    if (refused.busy()) return refusals.busy();
-                    if (routingService.decidesAtSend(routing)) {
-                        // The fence said only that the call may not go. This asks for the reason that the run records.
-                        // It never lets the call go: when nothing refuses any more, the caller asks again.
-                        ResponseEntity<String> reason = refusals.now(routing);
-                        return reason == null ? refusals.busy() : reason;
-                    }
-                    return refusals.of(HttpStatus.CONFLICT, ProxyRefusal.ATTEMPT_ENDED, ProxyAttempt.ATTEMPT_ENDED);
+                    return sendRefusal(routing, refused);
                 }
                 if (e instanceof FenceFailed failed) {
                     // No byte left, so the provider's health takes no failure from it and the row keeps no cost bound.
