@@ -72,7 +72,7 @@ Each prop overrides one part of the preset. Remove the prop to use the preset ag
 Select **Drag To Turn** to check the eyes from the side.
 
 In **Interactive**, tap the flame or hold it and pull it to one side. Release it and watch the tip.
-In **Rising Flames**, the tips release small flames without a tap. Pause to inspect the shape.
+In **Rising Flames**, point at the flame. The tips release small flames without a tap. Move the pointer away to inspect the shape.
 
 If you change `BODY` in `form.ts` or the clay, render the light first.
 This needs [Blender](https://www.blender.org/download/) 5.3. The repository does not install it. The render takes a few minutes at most on a laptop.
@@ -150,8 +150,9 @@ It keeps the figure clear of the corners, because the platform can crop the icon
 
 In Storybook, open **brand/Assets** to check the source pictures, icons, lockups and share images.
 **Brand Color** shows both steps of ember on light and dark surfaces.
-On the About page, use **Pause flame animation** and **Resume flame animation** to control the figure.
-With reduced motion or without WebGL, the page shows the still picture and hides the control.
+On the About page, the figure moves for less than five seconds, then rests.
+It moves again while a person points at it or touches it.
+With reduced motion or without WebGL, the page shows the still picture.
 
 The share images use the [product headline and tagline](./practice-feedback-language.mdx#tagline-and-lead).
 If you change their words, update the image descriptions in `webapp/index.html` and `docs/src/layouts/layout.astro`.

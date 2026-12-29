@@ -122,12 +122,12 @@ function DialogContent({
 					],
 					placement === "center" &&
 						size === "panes" && [
-							"fixed inset-0 z-50 flex flex-col overflow-hidden bg-background text-sm outline-none before:h-[env(safe-area-inset-top)] before:shrink-0 md:inset-auto md:top-1/2 md:left-1/2 md:h-[min(50rem,calc(100svh-4rem))] md:w-[min(64rem,calc(100vw-4rem))] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-xl md:ring-1 md:ring-foreground/10 md:before:hidden",
+							"fixed inset-0 z-50 flex flex-col overflow-clip bg-background text-sm outline-none before:h-[env(safe-area-inset-top)] before:shrink-0 md:inset-auto md:top-1/2 md:left-1/2 md:h-[min(50rem,calc(100svh-4rem))] md:w-[min(64rem,calc(100vw-4rem))] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-xl md:ring-1 md:ring-foreground/10 md:before:hidden",
 							DIALOG_MOTION[motion].content,
 						],
 					placement === "center" &&
 						size === "default" && [
-							"fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-background p-4 text-sm ring-1 ring-foreground/10 outline-none sm:max-w-sm",
+							"fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-background p-4 text-sm text-foreground ring-1 ring-foreground/10 outline-none sm:max-w-sm",
 							DIALOG_MOTION[motion].content,
 							// `svh`, not `dvh`: mobile browser chrome collapses while scrolling, and `dvh` would
 							// resize the dialog under the user's finger.

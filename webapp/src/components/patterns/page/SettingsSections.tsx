@@ -20,7 +20,10 @@ export interface SettingsSection {
 	content: ReactNode;
 }
 
-/** Give long settings pages one ordered list of sections and a way to jump between them. */
+/**
+ * Give long settings pages one ordered list of sections and a way to jump between them. The page
+ * around it is `<PageLayout width="sections">`, which centres the links and the sections as a pair.
+ */
 export function SettingsSections({
 	sections,
 	cards = false,
@@ -72,7 +75,7 @@ export function SettingsSections({
 					</ul>
 				</nav>
 				<SectionIndexBody
-					className="max-w-3xl min-w-0"
+					className="min-w-0"
 					render={cards ? <div className="space-y-5" /> : <SectionStack />}
 				>
 					{sections.map(({ id, content }) => (

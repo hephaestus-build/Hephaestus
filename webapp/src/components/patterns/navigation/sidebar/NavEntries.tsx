@@ -23,44 +23,57 @@ export interface EntryMark {
 }
 
 export interface NavEntriesProps {
-	/** Names the list, above the entries. */
+	/** Names the list for a screen reader, and above the entries where they need a heading. */
 	label: string;
+	showLabel?: boolean;
 	entries: readonly NavigationEntry[];
 	/** All entries of the sidebar, which decide together which one is current. */
 	siblings?: readonly NavigationEntry[];
 	mark?: EntryMark;
 }
 
-export function NavEntries({ label, entries, siblings = entries, mark }: NavEntriesProps) {
+export function NavEntries({ showLabel = false, ...list }: NavEntriesProps) {
+	return (
+		<SidebarGroup>
+			{showLabel && <SidebarGroupLabel>{list.label}</SidebarGroupLabel>}
+			<NavList {...list} />
+		</SidebarGroup>
+	);
+}
+
+/** The entries alone, for a part of the sidebar with its own spacing. */
+export function NavList({
+	label,
+	entries,
+	siblings = entries,
+	mark,
+}: Omit<NavEntriesProps, "showLabel">) {
 	const matchRoute = useMatchRoute();
 	const current = currentEntry(
 		siblings,
 		({ to, params }, fuzzy) => matchRoute({ to, params, fuzzy, includeSearch: false }) !== false,
 	);
 	return (
-		<SidebarGroup>
-			<SidebarGroupLabel>{label}</SidebarGroupLabel>
-			<SidebarMenu aria-label={label}>
-				{entries.map(({ id, link }) => {
-					const Icon = pageIcons[id];
-					return (
-						<NavItem
-							key={id}
-							label={entryLabel(id)}
-							icon={Icon && <Icon aria-hidden />}
-							link={link}
-							active={current?.id === id}
-							mark={mark?.id === id ? mark : undefined}
-							agentConfirm={
-								id === "ask-hephaestus"
-									? "Opens your conversation with Hephaestus and marks its answers read."
-									: undefined
-							}
-						/>
-					);
-				})}
-			</SidebarMenu>
-		</SidebarGroup>
+		<SidebarMenu aria-label={label}>
+			{entries.map(({ id, link }) => {
+				const Icon = pageIcons[id];
+				return (
+					<NavItem
+						key={id}
+						label={entryLabel(id)}
+						icon={Icon && <Icon aria-hidden />}
+						link={link}
+						active={current?.id === id}
+						mark={mark?.id === id ? mark : undefined}
+						agentConfirm={
+							id === "ask-hephaestus"
+								? "Opens your conversation with Hephaestus and marks its answers read."
+								: undefined
+						}
+					/>
+				);
+			})}
+		</SidebarMenu>
 	);
 }
 
@@ -97,7 +110,7 @@ export function NavItem({ label, icon, link, active, mark, agentConfirm }: NavIt
 					<span
 						aria-hidden
 						className={cn(
-							"absolute start-5 top-1.5 size-2 rounded-full bg-primary ring-2 ring-sidebar",
+							"absolute start-5 top-1/2 -mt-2.5 size-2 rounded-full bg-primary ring-2 ring-sidebar",
 							// An open sidebar has room for the number.
 							mark.count !== undefined && "hidden group-data-[collapsible=icon]:block",
 						)}

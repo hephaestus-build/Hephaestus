@@ -99,7 +99,7 @@ describe("your reports route", () => {
 		);
 	});
 
-	it("sends Allow public for a private issue and shows the switch as the server saved it", async () => {
+	it("sends Allow a public issue for a private issue and shows the switch as the server saved it", async () => {
 		const privateIssue = {
 			...publicIssue,
 			route: "PRIVATE",
@@ -124,14 +124,18 @@ describe("your reports route", () => {
 		renderRouteAt("/product-feedback");
 		const user = userEvent.setup();
 
-		const allow = await screen.findByRole("switch", { name: "Allow public" }, ROUTE_RENDER_WAIT);
+		const allow = await screen.findByRole(
+			"switch",
+			{ name: "Allow a public issue" },
+			ROUTE_RENDER_WAIT,
+		);
 		expect(allow.getAttribute("aria-checked")).toBe("false");
 		await user.click(allow);
 
 		await waitFor(() => expect(sent).toStrictEqual([{ allowPublic: true }]));
 		await waitFor(() =>
 			expect(
-				screen.getByRole("switch", { name: "Allow public" }).getAttribute("aria-checked"),
+				screen.getByRole("switch", { name: "Allow a public issue" }).getAttribute("aria-checked"),
 			).toBe("true"),
 		);
 		// It stays private until the maintainers publish it.

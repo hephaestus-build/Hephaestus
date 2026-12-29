@@ -535,7 +535,7 @@ function WorkspaceSettingsPage() {
 	);
 
 	return (
-		<PageLayout>
+		<PageLayout width="sections">
 			<PageHeader
 				title={PAGE_LABELS["instance-settings"]}
 				description="Manage delivery, public pages, and access for this server."

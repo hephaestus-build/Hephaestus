@@ -16,7 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SETTINGS } from "@/lib/commands/settings-pages";
 
-import { SettingsGroup, SettingsRow } from "./SettingsGroup";
+import { SettingsEmpty, SettingsGroup, SettingsRow } from "./SettingsGroup";
 
 export interface LeavableWorkspace {
 	slug: string;
@@ -72,7 +72,7 @@ export function LeaveWorkspaceSection({
 					</SettingsRow>
 				)}
 				{state.status === "ready" && state.workspaces.length === 0 && (
-					<p className="text-sm text-muted-foreground">You are not a member of a workspace.</p>
+					<SettingsEmpty>You are not a member of a workspace.</SettingsEmpty>
 				)}
 				{state.status === "ready" &&
 					state.workspaces.map((workspace) => (

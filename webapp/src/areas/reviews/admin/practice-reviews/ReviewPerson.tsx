@@ -35,15 +35,3 @@ export function ReviewPerson({ person, prefix, className }: ReviewPersonProps) {
 		</span>
 	);
 }
-
-/**
- * Who a piece of feedback is for. Only feedback on the work names its developer, as the work does:
- * feedback on a practice page or in a conversation names nobody to staff.
- */
-export function FeedbackPerson({ person }: { person: ReviewPersonData | null }) {
-	return person === null ? (
-		<span className="text-xs text-muted-foreground">Not shown</span>
-	) : (
-		<ReviewPerson person={person} />
-	);
-}

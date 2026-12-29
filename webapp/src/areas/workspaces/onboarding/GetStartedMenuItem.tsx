@@ -1,5 +1,4 @@
 import { Link } from "@tanstack/react-router";
-import { ListChecksIcon } from "lucide-react";
 
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { GET_STARTED_ID } from "@/lib/get-started-id";
@@ -20,7 +19,6 @@ export function GetStartedMenuItem({ workspaceSlug, done, total }: GetStartedMen
 				<Link to="/w/$workspaceSlug/onboarding" params={{ workspaceSlug }} hash={GET_STARTED_ID} />
 			}
 		>
-			<ListChecksIcon aria-hidden />
 			<span>{PAGE_LABELS["get-started"]}</span>
 			<span className="ms-auto text-xs text-muted-foreground tabular-nums">
 				{`${done} of ${total}`}

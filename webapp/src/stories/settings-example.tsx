@@ -20,7 +20,11 @@ import { PublicActivitySetting } from "@/areas/accounts/settings/PublicActivityS
 import { ResearchSetting } from "@/areas/accounts/settings/ResearchSetting";
 import { SessionsSection } from "@/areas/accounts/settings/SessionsSection";
 import { SettingsDialog, type SettingsDialogProps } from "@/areas/accounts/settings/SettingsDialog";
-import { SettingsRows, SettingsTargetContext } from "@/areas/accounts/settings/SettingsGroup";
+import {
+	SettingsGroup,
+	SettingsRows,
+	SettingsTargetContext,
+} from "@/areas/accounts/settings/SettingsGroup";
 import { SlackPreferencesSection } from "@/areas/accounts/settings/SlackPreferencesSection";
 import { ThemeSetting } from "@/areas/accounts/settings/ThemeSetting";
 import { TimeZoneSetting } from "@/areas/accounts/settings/TimeZoneSetting";
@@ -87,18 +91,28 @@ const PANES = {
 				onLeave={fn(async () => undefined)}
 				onDismissError={fn()}
 			/>
-			<DeleteAccountSetting
-				available
-				deleting={false}
-				solelyOwned={{ status: "ready", items: [] }}
-				onDelete={fn()}
-				confirmation={{
-					open: false,
-					onOpenChange: fn(),
-					state: { status: "ready", providers: [] },
-					onSignIn: fn(),
-				}}
-			/>
+			<SettingsGroup title="Your data">
+				<ExportDataSetting
+					state="idle"
+					downloading={false}
+					onRequest={fn()}
+					onDownload={fn()}
+					delivered={{ status: "ready", items: [] }}
+					onDownloadDelivered={fn()}
+				/>
+				<DeleteAccountSetting
+					available
+					deleting={false}
+					solelyOwned={{ status: "ready", items: [] }}
+					onDelete={fn()}
+					confirmation={{
+						open: false,
+						onOpenChange: fn(),
+						state: { status: "ready", providers: [] },
+						onSignIn: fn(),
+					}}
+				/>
+			</SettingsGroup>
 		</>
 	),
 	security: (
@@ -188,7 +202,7 @@ const PANES = {
 					<AiChoiceSection state={{ status: "ready", choice }} onChoose={setChoice} />
 				)}
 			</Stateful>
-			<SettingsRows>
+			<SettingsGroup title="Where AI can act">
 				<Stateful<boolean> initial>
 					{(enabled, setEnabled) => (
 						<PracticeFeedbackSetting
@@ -196,12 +210,12 @@ const PANES = {
 						/>
 					)}
 				</Stateful>
-			</SettingsRows>
+			</SettingsGroup>
 		</>
 	),
 	privacy: (
 		<>
-			<SettingsRows>
+			<SettingsGroup title="What everyone can see">
 				<Stateful<boolean> initial>
 					{(visible, setVisible) => (
 						<PublicActivitySetting
@@ -210,7 +224,7 @@ const PANES = {
 					)}
 				</Stateful>
 				<ProductFeedbackSharingSetting state={SHARING} />
-			</SettingsRows>
+			</SettingsGroup>
 			<SlackPreferencesSection
 				state={{ status: "ready", pending: false, onReload: fn() }}
 				workspaces={[
@@ -244,18 +258,16 @@ const PANES = {
 				)}
 			</Stateful>
 			<OperatorStatementSection
-				state={{ status: "ready", statement: { name: "Example University", notEmployer: true } }}
+				state={{
+					status: "ready",
+					statement: {
+						name: "Example University",
+						statementUrl: "https://example.org/operator",
+						notEmployer: true,
+						supportResources: "Ask the service desk: https://example.org/help",
+					},
+				}}
 			/>
-			<SettingsRows>
-				<ExportDataSetting
-					state="idle"
-					downloading={false}
-					onRequest={fn()}
-					onDownload={fn()}
-					delivered={{ status: "ready", items: [] }}
-					onDownloadDelivered={fn()}
-				/>
-			</SettingsRows>
 		</>
 	),
 } satisfies Record<SettingsSectionId, ReactNode>;
@@ -289,6 +301,9 @@ export function SettingsExample({
 			view={view}
 			available={available}
 			linkTo={(next, setting) => settingsLink(next, setting, depth)}
+			onChoose={(next, setting) => {
+				void navigate(settingsLink(next, setting, depth));
+			}}
 			onBack={() => {
 				void navigate({ ...settingsLink("menu", undefined, depth) });
 			}}

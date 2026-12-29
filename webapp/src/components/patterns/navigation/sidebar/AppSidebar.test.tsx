@@ -32,13 +32,13 @@ const workspace = {
 	linkHosts: [] as string[],
 } as const;
 
-function renderMobileSidebar() {
+function renderMobileSidebar(onOpenSearch = vi.fn()) {
 	const rootRoute = createRootRoute({
 		component: () => (
 			<SidebarProvider>
 				<PhoneNavigationButton />
 				<AppSidebar
-					brand={{ home: { to: "/" }, search: { onOpen: vi.fn() } }}
+					brand={{ home: { to: "/" }, search: { onOpen: onOpenSearch } }}
 					account={
 						<AccountMenu
 							name="Test developer"
@@ -89,6 +89,16 @@ describe("AppSidebar on mobile", () => {
 		const work = await screen.findByRole("link", { name: "Work" });
 		fireEvent.click(work);
 
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+	});
+
+	it("closes when search opens, so the page that search finds is not behind it", async () => {
+		const onOpenSearch = vi.fn();
+		renderMobileSidebar(onOpenSearch);
+		fireEvent.click(await screen.findByRole("button", { name: "Toggle sidebar" }));
+		fireEvent.click(await screen.findByRole("button", { name: "Search pages and actions" }));
+
+		expect(onOpenSearch).toHaveBeenCalledOnce();
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 	});
 });

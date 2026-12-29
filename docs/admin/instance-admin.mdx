@@ -143,7 +143,6 @@ Slack and Outline are in this group.
 
 Before you disable or delete a sign-in provider, the confirmation shows how many active accounts sign in only with it.
 Those accounts cannot sign in without the provider.
-A count of 1 to 4 shows as **1 to 4 accounts**.
 
 These are not another way to sign in:
 
@@ -236,7 +235,7 @@ Three exports can hold personal data:
 
 - The [authentication events](#audit) hold names, email addresses, IP addresses and browsers.
 - A [research dataset](./research-program.mdx) holds pseudonymous data of people who allowed research use.
-- The [report of a repository review](/user/repository-reviews#export-sarif) of a workspace that you open as an admin quotes the work. A quote can contain names.
+- The [report of a repository review](/user/repository-reviews#export-sarif) of a workspace that you open as an admin quotes the work. A quote can contain names. The export works only if Hephaestus can confirm that you may read the repository.
 
 ## Audit
 
@@ -337,7 +336,7 @@ They can read it before they join a workspace.
    - **Name**: the organization or person who runs the server.
    - **Statement address**: an `http` or `https` page that explains how you run it.
    - **Not the employer of the people who use this server**: turn it on only when this is true.
-     People then read "Your employer sees nothing about you".
+     People then read that you say you are not their employer.
      The declaration needs a name.
    - **Where to find help**: plain text. Web addresses become links.
 3. Select **Save**.

@@ -52,7 +52,7 @@ export interface MyProductFeedbackListProps {
 /**
  * The person's own reports, newest first, as the server orders them. Each row offers only the
  * changes its flags allow, so every state keeps its reverse: held → Keep private or Edit, public →
- * Make private, private → Allow public and back.
+ * Make private, private → Allow a public issue and back.
  */
 export function MyProductFeedbackList({ state, pending, ...actions }: MyProductFeedbackListProps) {
 	if (state.status === "error") {
@@ -73,7 +73,7 @@ export function MyProductFeedbackList({ state, pending, ...actions }: MyProductF
 			<EmptyState
 				icon={<MessageSquarePlus />}
 				title="No reports yet"
-				description="Choose Send feedback in the header to report a problem or suggest a change. You can track each report here."
+				description="To report a problem or suggest a change, choose Send feedback in your account menu. Track your reports here."
 			/>
 		);
 	}
@@ -81,9 +81,8 @@ export function MyProductFeedbackList({ state, pending, ...actions }: MyProductF
 		<div className="flex flex-col gap-4">
 			{state.reports.some((report) => report.canAllowPublic) && (
 				<p className="max-w-prose text-sm text-muted-foreground">
-					Allow public on a private report lets the Hephaestus maintainers publish it as a public
-					issue. {SHARING_COPY.detail} Turning it on also makes public your default for new reports.
-					Turning it off changes only that report. Change your default in{" "}
+					Allow a public issue on a private report lets the Hephaestus maintainers publish it on
+					GitHub. {SHARING_COPY.detail} Change your default in{" "}
 					<InlineLink
 						render={<Link {...settingsLink("privacy", "product-feedback")} />}
 						tone="prose"
@@ -187,9 +186,11 @@ function MyProductFeedbackRow({
 							}}
 						/>
 						<FieldContent>
-							<FieldLabel>Allow public</FieldLabel>
+							<FieldLabel>Allow a public issue</FieldLabel>
 							<FieldDescription>
-								The maintainers can then publish it as a public issue.
+								Hephaestus maintainers can publish this report as a public GitHub issue. Turning
+								this on also selects public issues by default for new reports. Turning it off
+								affects only this report.
 							</FieldDescription>
 						</FieldContent>
 					</Field>

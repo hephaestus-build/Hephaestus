@@ -11,34 +11,55 @@ interface ContributorGridProps {
 	contributors: readonly Contributor[];
 	/** Reserve room for the first set of profiles. */
 	loading?: boolean;
-	/** Compact fits a team card. Comfortable gives contributors more room on a full page. */
-	layout?: "compact" | "comfortable";
+	/** `card` fits many people into a team card. `page` gives each person more room. */
+	layout?: "card" | "page";
 	/** Omit when a nested team or the surrounding page already explains an empty list. */
 	emptyState?: ReactElement | undefined;
 }
 
-/** Link each person to their provider profile. The name and login stay visible without a photo. */
+/** The columns of the people on a page, for those whom the page introduces first too. */
+export const PEOPLE_GRID = "grid gap-x-4 gap-y-3 @lg:grid-cols-2";
+
+const LAYOUTS = {
+	card: {
+		grid: "grid-cols-2 gap-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 xl:grid-cols-10",
+		tile: "flex-col items-center gap-1 rounded-lg p-1",
+		link: "h-full hover:bg-accent hover:text-accent-foreground",
+		avatar: "size-12",
+		words: "px-1 text-center wrap-anywhere",
+		name: "font-medium",
+	},
+	page: {
+		grid: PEOPLE_GRID,
+		tile: "items-center gap-3 rounded-lg",
+		link: "hover:text-highlight",
+		avatar: "size-12",
+		words: "wrap-anywhere",
+		name: "text-sm font-medium",
+	},
+} as const;
+
+/** Link each person to their provider profile. The name stays visible without a photo. */
 export function ContributorGrid({
 	contributors,
 	loading = false,
-	layout = "comfortable",
+	layout = "card",
 	emptyState,
 }: ContributorGridProps) {
-	const compact = layout === "compact";
-	const grid = compact
-		? "grid grid-cols-2 gap-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 xl:grid-cols-10"
-		: "grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8";
-	const tile = cn("flex min-w-0 flex-col items-center", compact ? "gap-1 p-1" : "gap-2 p-2");
-	const avatar = compact ? "size-12" : "size-16";
+	const look = LAYOUTS[layout];
+	const grid = cn("grid", look.grid);
+	const tile = cn("flex min-w-0", look.tile);
 
 	if (loading) {
 		return (
 			<div className={grid} aria-busy>
-				{Array.from({ length: compact ? 4 : 10 }, (_, index) => (
+				{Array.from({ length: layout === "card" ? 4 : 8 }, (_, index) => (
 					<div key={index} className={tile} aria-hidden>
-						<Skeleton className={cn(avatar, "rounded-full")} />
-						<Skeleton className="h-3 w-16 max-w-full" />
-						<Skeleton className="h-2 w-12 max-w-full" />
+						<Skeleton className={cn(look.avatar, "shrink-0 rounded-full")} />
+						<div className="space-y-1.5">
+							<Skeleton className="h-3 w-16" />
+							<Skeleton className="h-2 w-12" />
+						</div>
 					</div>
 				))}
 			</div>
@@ -57,17 +78,13 @@ export function ContributorGrid({
 						href={htmlUrl}
 						target="_blank"
 						rel="noopener noreferrer"
-						className={cn(
-							tile,
-							FOCUS_RING,
-							"h-full rounded-lg transition-colors hover:bg-accent hover:text-accent-foreground",
-						)}
+						className={cn(tile, FOCUS_RING, "transition-colors", look.link)}
 					>
-						<PersonAvatar className={avatar} person={{ avatarUrl, name, login }} />
-						<span className="flex w-full flex-col gap-0.5 px-1 text-center text-xs leading-tight wrap-anywhere">
-							<span className={cn("font-medium", !compact && "text-sm leading-tight")}>
+						<PersonAvatar className={look.avatar} person={{ avatarUrl, name, login }} />
+						<span className={cn("flex w-full min-w-0 flex-col text-xs", look.words)}>
+							<span className={look.name}>
 								{name}
-								<OutboundMark />
+								<OutboundMark wordsOnly />
 							</span>
 							<span className="text-muted-foreground">@{login}</span>
 						</span>

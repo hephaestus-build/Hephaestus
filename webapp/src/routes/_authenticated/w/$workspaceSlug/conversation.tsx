@@ -103,6 +103,10 @@ function ConversationPage() {
 							parent={preferProfile ? profile : home}
 							alternateParent={preferProfile ? home : profile}
 						/>
+						{/* The entry stands above the workspace switcher, and each workspace has its own conversation. */}
+						<p className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
+							{workspace?.displayName}
+						</p>
 						<div className="max-w-sm min-w-0">
 							<ConversationMenu status={deletion.status} onDelete={deletion.onDelete} />
 						</div>

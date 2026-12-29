@@ -86,11 +86,7 @@ export function TeamsPage({ teams, state }: TeamsPageProps) {
 			) : undefined;
 		const content = (
 			<>
-				<ContributorGrid
-					contributors={filteredContributors}
-					layout="compact"
-					emptyState={maybeEmptyState}
-				/>
+				<ContributorGrid contributors={filteredContributors} emptyState={maybeEmptyState} />
 				{children.length > 0 && (
 					<div className="space-y-5">
 						{children.map((child) => renderTeamNode(child, depth + 1))}
@@ -195,7 +191,7 @@ export function TeamsPage({ teams, state }: TeamsPageProps) {
 							<Skeleton className="h-6 w-1/4" />
 						</CardHeader>
 						<CardContent>
-							<ContributorGrid contributors={[]} loading layout="compact" />
+							<ContributorGrid contributors={[]} loading />
 						</CardContent>
 					</Card>
 				))}

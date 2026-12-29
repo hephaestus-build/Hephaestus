@@ -89,7 +89,7 @@ export const Revoking = meta.story({
 	play: async ({ canvas }) => {
 		const revoking = canvas.getByRole("listitem", { name: "Firefox on Linux" });
 		await expect(
-			within(revoking).getByRole("button", { name: "Signing out Firefox on Linux" }),
+			within(revoking).getByRole("button", { name: "Sign out Firefox on Linux" }),
 		).toHaveAttribute("aria-disabled", "true");
 		const other = canvas.getByRole("listitem", { name: "Safari on iOS" });
 		await expect(

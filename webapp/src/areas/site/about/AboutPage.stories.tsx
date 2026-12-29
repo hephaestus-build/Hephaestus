@@ -1,83 +1,79 @@
-import { expect, fn } from "storybook/test";
+import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { HOME_BACK_PARENT, PageBack } from "@/components/patterns/details/PageBack";
 import { withStandardPage } from "@/stories/decorators";
-import { STORY_CONTRIBUTORS, STORY_PROJECT_LEAD } from "@/stories/people-story-data";
+import { STORY_CONTRIBUTORS } from "@/stories/people-story-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
 import { AboutPage } from "./AboutPage";
-import { PROJECT_LEAD } from "./project-lead";
+import { TEAM } from "./team";
 
 const meta = preview.meta({
 	component: AboutPage,
-	tags: ["page"],
-	parameters: {
-		layout: "fullscreen",
-		router: { initialUrl: "/about" },
-	},
 	decorators: [withStandardPage],
+	parameters: { layout: "fullscreen" },
 	args: {
-		back: <PageBack parent={HOME_BACK_PARENT} />,
-		server: {
-			environmentName: "Production",
-			build: {
-				version: "0.74.0",
-				commit: "cb544ad6fa0c1d2e3f405162738495a6b7c8d9e0",
-			},
-			showPublicUsage: true,
+		reader: "member",
+		people: {
+			team: TEAM,
+			contributors: STORY_CONTRIBUTORS,
+			contributorsState: { status: "ready" },
 		},
+		build: { version: "0.74.0", commit: "cb544ad6fa0c1d2e3f405162738495a6b7c8d9e0" },
 	},
-	argTypes: { back: { control: false } },
+	tags: ["page"],
 });
 
-export const Showcase = meta.story({
+export const Default = meta.story({
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("link", { name: /^Version 0\.74\.0/u })).toHaveAttribute(
+			"href",
+			"https://github.com/hephaestus-build/Hephaestus/releases/tag/v0.74.0",
+		);
+		await expect(
+			within(canvas.getByRole("navigation", { name: "More about this server" }))
+				.getAllByRole("link")
+				.map((link) => link.textContent),
+		).toEqual(["Privacy", "Imprint", "Accessibility"]);
+	},
+});
+
+export const Phone = meta.story({
+	globals: { viewport: { value: "phone390" } },
+	play: async () => expectNoPageOverflow(),
+});
+
+/** A build without a release number and without a commit. */
+export const DevelopmentBuild = meta.story({ args: { build: { version: "Development build" } } });
+
+/** A server that publishes Hephaestus in numbers links the page here, for people who are signed in too. */
+export const WithNumbers = meta.story({
+	args: { showPublicUsage: true },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("link", { name: "Hephaestus in numbers" })).toHaveAttribute(
+			"href",
+			"/usage",
+		);
+	},
+});
+
+export const ContributorsLoading = meta.story({
 	args: {
-		projectManager: STORY_PROJECT_LEAD,
-		contributors: { people: STORY_CONTRIBUTORS, state: { status: "ready" } },
+		people: { team: TEAM, contributors: [], contributorsState: { status: "loading" } },
+	},
+});
+
+export const ContributorsFailed = meta.story({
+	args: {
+		people: {
+			team: TEAM,
+			contributors: [],
+			contributorsState: { status: "error", error: { status: 503 }, pending: false, onRetry: fn() },
+		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("link", { name: "Back to Home" })).toBeVisible();
-		await expect(canvas.getByRole("heading", { level: 1 })).toHaveTextContent("About Hephaestus");
-		await expect(canvas.getByText("Your personal AI mentor.")).toBeVisible();
-		await expect(canvas.getByText(/No study results are published yet/u)).toBeVisible();
-		await expect(canvas.getByRole("heading", { name: "Who builds it" })).toBeVisible();
-		await expect(canvas.getByRole("link", { name: /^How research use works/u })).toBeVisible();
+		await expect(canvas.getByRole("alert")).toHaveTextContent(
+			"We could not load the contributor list",
+		);
 	},
-});
-
-export const IsLoading = meta.story({
-	args: {
-		projectManager: STORY_PROJECT_LEAD,
-		contributors: { people: [], state: { status: "loading" } },
-	},
-});
-
-export const IsError = meta.story({
-	args: {
-		projectManager: STORY_PROJECT_LEAD,
-		contributors: {
-			people: [],
-			state: { status: "error", error: { status: 503 }, pending: false, onRetry: fn() },
-		},
-	},
-});
-
-export const NoContributors = meta.story({
-	args: {
-		projectManager: { ...PROJECT_LEAD, avatarUrl: "" },
-		contributors: { people: [], state: { status: "ready" } },
-	},
-});
-
-export const Mobile = meta.story({
-	args: NoContributors.input.args,
-	parameters: { chromatic: { viewports: [320] } },
-	globals: { viewport: { value: "reflow" } },
-	play: expectNoPageOverflow,
-});
-
-export const DarkMode = meta.story({
-	args: NoContributors.input.args,
-	globals: { theme: "dark" },
 });

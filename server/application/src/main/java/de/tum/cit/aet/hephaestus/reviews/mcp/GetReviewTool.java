@@ -74,7 +74,7 @@ class GetReviewTool implements McpTool {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST, "The argument reviewId is not a review id.", malformed);
         }
-        // A trial reads only for the admin who started it; to anyone else it reads as an unknown review (ADR 0118).
+        // A trial reads as an unknown review to an admin who may not read the repository of its work.
         ReviewDetailDTO review = reviews.detailForRequester(
                 WorkspaceContextHolder.getContext().id(),
                 reviewId,

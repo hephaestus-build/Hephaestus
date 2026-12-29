@@ -129,12 +129,16 @@ public class PersonDataAdminController {
         NOT_CONFIRMED
     }
 
-    /**
-     * One store that the erasure covers. A number of rows, or that there are none, would tell an administrator how much
-     * a person uses Hephaestus, so each store reads the same (ADR 0197, amendment of 2026-12-24).
-     */
+    /** One store that the erasure covers. */
     public record PersonDataStoreDTO(
-            @NonNull String name, @NonNull PersonDataStoreState state) {}
+            @NonNull String name,
+
+            @Schema(
+                    requiredMode = RequiredMode.REQUIRED,
+                    description = "How many records of the person the request found in this store")
+            long records,
+
+            @NonNull PersonDataStoreState state) {}
 
     public record PersonDataRequestDTO(
             @NonNull UUID id,

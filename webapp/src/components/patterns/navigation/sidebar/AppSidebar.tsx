@@ -4,20 +4,18 @@ import { type MouseEvent, type ReactNode, useEffect, useRef } from "react";
 import type { WorkspaceListItem, Workspace } from "@/api/types.gen";
 import type { WorkspaceCreation } from "@/components/patterns/status/NoWorkspace";
 import { Button } from "@/components/ui/button";
-import { InlineLink } from "@/components/ui/inline-link";
 import {
 	Sidebar,
 	SidebarContent,
 	SidebarFooter,
 	SidebarGroup,
-	SidebarGroupLabel,
 	SidebarHeader,
 	SidebarMenu,
 	SidebarMenuItem,
 	SidebarMenuSkeleton,
+	SidebarRail,
 	useSidebar,
 } from "@/components/ui/sidebar";
-import { Skeleton } from "@/components/ui/skeleton";
 import {
 	PROBLEM_COPY,
 	type ProblemCopy,
@@ -32,9 +30,8 @@ import type { NavigationEntry } from "@/lib/commands/navigation-entry";
 import { GET_STARTED_ID, getStartedHeading } from "@/lib/get-started-id";
 import { hasText } from "@/lib/text";
 
-import { LEGAL_PAGES } from "@/components/patterns/navigation/shell/legal-pages";
 import { NavContextHeader } from "./NavContextHeader";
-import { type EntryMark, NavEntries } from "./NavEntries";
+import { NavEntries, NavList } from "./NavEntries";
 import { SidebarBrand, type SidebarBrandProps } from "./SidebarBrand";
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 
@@ -52,7 +49,7 @@ export interface AppSidebarProps extends React.ComponentProps<typeof Sidebar> {
 	area?: ReactNode;
 	isAdmin: boolean;
 	isOwner?: boolean;
-	/** Lists Ask Hephaestus in the main navigation of the active workspace; the container decides from membership and setup. */
+	/** Shows Ask Hephaestus above the switcher, with the conversation of the active workspace; the container decides from membership and setup. */
 	showConversation: boolean;
 	conversationUnread?: boolean;
 	workspaces: WorkspaceListItem[];
@@ -107,6 +104,8 @@ export function AppSidebar({
 		}
 	};
 	let contextHeader: ReactNode = null;
+	// What is for the person and not a page of the workspace, above the switcher.
+	let personalEntries: ReactNode = null;
 	// Without a workspace it stays empty: the switcher says so, and the page has the next step.
 	let sidebarContent: ReactNode;
 	if (administrationWorkspaceSlug !== undefined) {
@@ -180,13 +179,19 @@ export function AppSidebar({
 		);
 	} else if (workspacesLoading || administrationWorkspaceSlug !== undefined) {
 		// Also an administration target whose details have neither arrived nor failed: still loading.
+		if (administrationWorkspaceSlug === undefined) {
+			personalEntries = (
+				<SidebarMenu>
+					<SidebarMenuItem>
+						<SidebarMenuSkeleton showIcon />
+					</SidebarMenuItem>
+				</SidebarMenu>
+			);
+		}
 		sidebarContent = (
 			<SidebarGroup>
-				<SidebarGroupLabel>
-					<Skeleton className="h-3 w-16" />
-				</SidebarGroupLabel>
 				<SidebarMenu>
-					{Array.from({ length: 5 }).map((_, index) => (
+					{Array.from({ length: 3 }).map((_, index) => (
 						<SidebarMenuItem key={index}>
 							<SidebarMenuSkeleton showIcon />
 						</SidebarMenuItem>
@@ -196,11 +201,23 @@ export function AppSidebar({
 		);
 	} else if (activeWorkspace) {
 		const { workspaceSlug, practicesEnabled } = activeWorkspace;
+		const entries = memberEntries({ workspaceSlug, practicesEnabled, showConversation, isAdmin });
+		const adminEntries = isAdmin ? workspaceAdminEntries({ workspaceSlug, isOwner }) : undefined;
+		const personal = entries.filter(({ id }) => id === CONVERSATION);
+		if (personal.length > 0) {
+			personalEntries = (
+				<NavList
+					label="Personal"
+					entries={personal}
+					siblings={entries}
+					mark={conversationUnread ? { id: CONVERSATION, label: "new answer" } : undefined}
+				/>
+			);
+		}
 		sidebarContent = (
 			<WorkspaceEntries
-				entries={memberEntries({ workspaceSlug, practicesEnabled, showConversation, isAdmin })}
-				adminEntries={isAdmin ? workspaceAdminEntries({ workspaceSlug, isOwner }) : undefined}
-				mark={conversationUnread ? { id: "ask-hephaestus", label: "new answer" } : undefined}
+				entries={entries.filter(({ id }) => id !== CONVERSATION)}
+				adminEntries={adminEntries}
 			/>
 		);
 	}
@@ -213,6 +230,7 @@ export function AppSidebar({
 		>
 			<SidebarHeader onClick={handleSectionClick}>
 				<SidebarBrand {...brand} />
+				{personalEntries}
 				{area === undefined && administrationWorkspaceSlug === undefined && (
 					<WorkspaceSwitcher
 						loading={workspacesLoading}
@@ -239,43 +257,29 @@ export function AppSidebar({
 				<div className="flex flex-col gap-1">
 					{getStarted}
 					{account}
-					{isMobile && (
-						<nav aria-label="Legal" className="flex flex-wrap gap-x-4 px-1 text-xs">
-							{LEGAL_PAGES.map(({ label, link }) => (
-								<InlineLink
-									key={label}
-									tone="muted"
-									render={<Link {...link} />}
-									className="inline-flex min-h-8 items-center"
-								>
-									{label}
-								</InlineLink>
-							))}
-						</nav>
-					)}
 				</div>
 			</SidebarFooter>
+			<SidebarRail />
 		</Sidebar>
 	);
 }
 
+const CONVERSATION = "ask-hephaestus";
 const NO_ENTRIES: readonly NavigationEntry[] = [];
 
 function WorkspaceEntries({
 	entries,
 	adminEntries = NO_ENTRIES,
-	mark,
 }: {
 	entries: readonly NavigationEntry[];
 	adminEntries?: readonly NavigationEntry[];
-	mark?: EntryMark;
 }) {
 	const siblings = [...entries, ...adminEntries];
 	return (
 		<>
-			<NavEntries label="Workspace" entries={entries} siblings={siblings} mark={mark} />
+			<NavEntries label="Workspace" entries={entries} siblings={siblings} />
 			{adminEntries.length > 0 && (
-				<NavEntries label="Admin" entries={adminEntries} siblings={siblings} />
+				<NavEntries label="Admin" showLabel entries={adminEntries} siblings={siblings} />
 			)}
 		</>
 	);

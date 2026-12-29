@@ -30,7 +30,7 @@ export function PracticeFeedbackSetting({ state }: PracticeFeedbackSettingProps)
 		<SettingSwitch
 			id="practice-feedback"
 			label={SETTINGS["practice-feedback"].label}
-			description="Hephaestus posts AI-generated feedback on your pull requests and merge requests, in all workspaces. When this is off, you still get reviews and private feedback."
+			description="Hephaestus posts AI feedback on your pull and merge requests in all workspaces. When this is off, you still get reviews and private feedback."
 			checked={state.enabled}
 			onChange={state.onChange}
 			pending={state.pending}

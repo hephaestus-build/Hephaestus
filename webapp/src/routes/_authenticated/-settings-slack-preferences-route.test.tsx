@@ -201,7 +201,7 @@ function sent(slack: SlackServer) {
 
 function channelMessagesSwitch(workspace: WorkspaceSlackPreferences) {
 	const group = screen.getByRole("group", { name: `${workspace.workspaceName} Slack preferences` });
-	return within(group).getByRole("switch", { name: "Use your channel messages" });
+	return within(group).getByRole("switch", { name: /^Use your channel messages/u });
 }
 
 /**

@@ -3,7 +3,7 @@ import preview, { isolatedDocs } from "#.storybook/preview";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import type { ResultList } from "@/api/types.gen";
 
-import { ARRIVAL_STILL_MS } from "@/areas/mentor/feedback/ArrivalHighlight";
+import { ARRIVAL_STILL_MS } from "@/components/patterns/details/ArrivalHighlight";
 import type { DetailStackEntry } from "@/components/patterns/details/drawer/detail-stack";
 import { DetailDrawerHeader } from "@/components/patterns/details/drawer/DetailDrawerHeader";
 import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";

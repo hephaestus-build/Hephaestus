@@ -374,7 +374,7 @@ function PaletteSearch({
 	const nothingMatches =
 		unloaded.length === 0
 			? "No results"
-			: `We could not load ${andList.format(unloaded)}. Try again.`;
+			: `Hephaestus could not load ${andList.format(unloaded)}. Try again.`;
 
 	return (
 		<CommandRoot
