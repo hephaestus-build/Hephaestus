@@ -76,18 +76,16 @@ public class WorkspaceJoinLinks implements WorkspacePurgeContributor {
 
     public void revoke(long workspaceId) {
         lockForAdmin(workspaceId);
-        revokeUnderLock(workspaceId);
+        if (!revokeUnderLock(workspaceId)) throw refused();
     }
 
-    public void revokeUnderLock(long workspaceId) {
+    public boolean revokeUnderLock(long workspaceId) {
         owners.ofWorkspaceJob(workspaceId);
-        links.current(workspaceId)
-                .ifPresent(link -> audit.record(ConfigAuditEntry.deleted(
-                        ConfigAuditEntityType.WORKSPACE_TOKEN,
-                        workspaceId,
-                        workspaceId,
-                        new Invitation(link.getExpiresAt()))));
+        var current = links.current(workspaceId);
+        current.ifPresent(link -> audit.record(ConfigAuditEntry.deleted(
+                ConfigAuditEntityType.WORKSPACE_TOKEN, workspaceId, workspaceId, new Invitation(link.getExpiresAt()))));
         links.revoke(workspaceId);
+        return current.isPresent();
     }
 
     @Override
@@ -103,8 +101,9 @@ public class WorkspaceJoinLinks implements WorkspacePurgeContributor {
                 .findActiveIdBySlug(slug)
                 .orElseThrow(WorkspaceJoinLinks::refused)
                 .id();
-        var workspace = lock(id);
         owners.ofWorkspaceJob(id);
+        if (!links.admits(id, token)) throw refused();
+        var workspace = lock(id);
         if (!slug.equals(workspace.getWorkspaceSlug())
                 || memberships.membersFollowProviderRoster(id)
                 || !removals.holdForAccount(accountId, Removals.AccountWrite.RECORD)

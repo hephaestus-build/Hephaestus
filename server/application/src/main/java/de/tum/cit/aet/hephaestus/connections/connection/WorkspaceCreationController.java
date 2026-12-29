@@ -114,7 +114,7 @@ public class WorkspaceCreationController {
     @RequiresRecentSignIn(refusal = "WORKSPACE_CREATION_WITH_TOKEN")
     @Operation(summary = "Create a workspace without a Git source")
     @ApiResponse(responseCode = "201", description = "Workspace created")
-    @Audited(ledger = AuditLedger.CONNECTION_AUDIT)
+    @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "WORKSPACE_ROLE")
     public ResponseEntity<WorkspaceDTO> createWorkspaceWithoutSource(
             @Valid @RequestBody CreateWorkspaceWithoutSourceRequestDTO request) {
         workspaces.requireCreationPasskey();

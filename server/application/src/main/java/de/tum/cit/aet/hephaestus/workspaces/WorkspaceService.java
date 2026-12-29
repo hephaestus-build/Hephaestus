@@ -102,7 +102,8 @@ public class WorkspaceService {
             Workspace saved = workspaceRepository.saveAndFlush(workspace);
             Long owner = ownerAccount.get();
             if (owner != null) {
-                workspaceMembershipService.createMembership(saved, owner, Membership.WorkspaceRole.OWNER);
+                if (accountLogin == null) workspaceMembershipService.createOwnerWithoutSource(saved, owner);
+                else workspaceMembershipService.createMembership(saved, owner, Membership.WorkspaceRole.OWNER);
             }
             events.publishEvent(new WorkspaceCreatedEvent(saved.getId()));
             return saved;

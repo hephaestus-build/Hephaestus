@@ -81,6 +81,7 @@ class WorkspaceInvitationIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .isEmpty();
         var other = workspaces.save(Workspace.create("other-" + slug, "Another course", null, null));
         open(other.getWorkspaceSlug(), token, student, false).expectStatus().isNotFound();
+        open(slug, "x".repeat(43), student, false).expectStatus().isNotFound();
         open(slug, "x".repeat(44), student, false).expectStatus().isNotFound();
         open(slug, token, student, false).expectStatus().isOk();
         open(slug, token, student, false).expectStatus().isOk();
@@ -126,6 +127,12 @@ class WorkspaceInvitationIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @Test
     void shouldRefuseRevokedAndExpiredLinks() {
+        client.delete()
+                .uri(LINK, slug)
+                .headers(h -> h.setBearerAuth(auth(owner)))
+                .exchange()
+                .expectStatus()
+                .isNotFound();
         String token = replace();
         client.delete()
                 .uri(LINK, slug)
@@ -171,9 +178,40 @@ class WorkspaceInvitationIntegrationTest extends AbstractWorkspaceIntegrationTes
         }
     }
 
+    @Test
+    void shouldStopInvitationsWhenTheOrganizationConnectsItsRoster() {
+        var organization = workspaces.save(Workspace.create("org-" + slug, "Course", slug, AccountType.ORG));
+        workspaceMembershipService.createMembership(organization, owner, WorkspaceRole.OWNER);
+        String target = organization.getWorkspaceSlug();
+        String token = replace(target);
+        open(target, token, student, true).expectStatus().isOk();
+        open(slug, token, student, false).expectStatus().isNotFound();
+        connectActivitySource(organization, ensureGitHubProvider());
+        client.get()
+                .uri(LINK, target)
+                .headers(h -> h.setBearerAuth(auth(owner)))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.available")
+                .isEqualTo(false);
+        client.post()
+                .uri(LINK, target)
+                .headers(h -> h.setBearerAuth(auth(owner)))
+                .exchange()
+                .expectStatus()
+                .isNotFound();
+        open(target, token, student, false).expectStatus().isNotFound();
+    }
+
     private String replace() {
+        return replace(slug);
+    }
+
+    private String replace(String target) {
         var link = client.post()
-                .uri(LINK, slug)
+                .uri(LINK, target)
                 .headers(h -> h.setBearerAuth(auth(owner)))
                 .exchange()
                 .expectStatus()

@@ -33,13 +33,21 @@ function Invitation({
 }) {
 	const client = useQueryClient();
 	const navigate = useNavigate();
-	const [token] = useState(() => readJoinToken(workspaceSlug, arrival));
+	const [expired, setExpired] = useState(false);
+	function invitationToken() {
+		const token = readJoinToken(workspaceSlug, arrival);
+		if (token === undefined) {
+			setExpired(true);
+			throw new Error("Open the invitation again.");
+		}
+		return token;
+	}
 	const preview = useMutation({
 		gcTime: 0,
-		mutationFn: async (secret: string) => {
+		mutationFn: async () => {
 			const response = await previewWorkspaceJoin({
 				path: { workspaceSlug },
-				body: { token: secret },
+				body: { token: invitationToken() },
 				throwOnError: true,
 			});
 			return response.data;
@@ -47,19 +55,16 @@ function Invitation({
 	});
 	const check = preview.mutate;
 	useEffect(() => {
-		if (token !== undefined) {
-			check(token);
-		}
-	}, [token, check]);
+		check();
+	}, [check]);
 	const join = useMutation({
 		gcTime: 0,
-		mutationFn: async () => {
-			const held = readJoinToken(workspaceSlug, arrival);
-			if (held === undefined) {
-				throw new Error("Open the invitation again.");
-			}
-			return joinWorkspace({ path: { workspaceSlug }, body: { token: held }, throwOnError: true });
-		},
+		mutationFn: async () =>
+			joinWorkspace({
+				path: { workspaceSlug },
+				body: { token: invitationToken() },
+				throwOnError: true,
+			}),
 		onSuccess: async () => {
 			forgetJoinToken(workspaceSlug, arrival);
 			await client.invalidateQueries({ queryKey: listWorkspacesQueryKey(), refetchType: "all" });
@@ -67,9 +72,12 @@ function Invitation({
 		},
 	});
 	const refused =
-		token === undefined ||
-		problemStatusOf(preview.error) === 404 ||
-		problemStatusOf(join.error) === 404;
+		expired || problemStatusOf(preview.error) === 404 || problemStatusOf(join.error) === 404;
+	useEffect(() => {
+		if (refused) {
+			forgetJoinToken(workspaceSlug, arrival);
+		}
+	}, [refused, workspaceSlug, arrival]);
 	return (
 		<PageLayout width="reading">
 			<PageHeader title="Join workspace" />
@@ -77,7 +85,7 @@ function Invitation({
 			{!refused && preview.isError && (
 				<div>
 					<p>We could not load the invitation.</p>
-					<Button onClick={() => check(token)}>Retry</Button>
+					<Button onClick={() => check()}>Retry</Button>
 				</div>
 			)}
 			{!refused && (preview.isIdle || preview.isPending) && (

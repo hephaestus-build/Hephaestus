@@ -52,6 +52,13 @@ public class MembershipService {
         return providerMemberships.humanForUser(scmUserId).requireAccountId();
     }
 
+    /** A workspace without a source has no connection audit. Record its first owner in the role history. */
+    public void createOwnerWithoutSource(Workspace workspace, long accountId) {
+        var member = createMembership(workspace, accountId, Membership.WorkspaceRole.OWNER);
+        audit.record(ConfigAuditEntry.created(
+                ConfigAuditEntityType.WORKSPACE_ROLE, accountId, workspace.getId(), snapshot(member)));
+    }
+
     public Membership createMembership(Workspace workspace, Long accountId, Membership.WorkspaceRole role) {
         var existing = decisions.find(workspace, accountId);
         return switch (MembershipDecisions.answer(accountId, existing, new MembershipRequest.Create(role))) {

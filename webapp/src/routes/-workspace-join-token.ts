@@ -7,7 +7,7 @@ import { z } from "zod";
  */
 const KEY_PREFIX = "hephaestus-workspace-join:";
 
-/** Long enough for a sign-in and a first-login consent, short enough that a forgotten tab holds nothing. */
+/** A sign-in and first-login consent must finish within this time. */
 export const JOIN_TOKEN_LIFETIME_MS = 30 * 60_000;
 
 /** The secret part of a workspace join link, as the server issues it. */
@@ -40,6 +40,7 @@ export function storeJoinToken(workspaceSlug: string, fragment: string): string 
 				keyOf(workspaceSlug),
 				JSON.stringify({ token: fragment, arrival, storedAt } satisfies StoredJoinToken),
 			);
+			setTimeout(() => forgetJoinToken(workspaceSlug, arrival), JOIN_TOKEN_LIFETIME_MS);
 		} else {
 			sessionStorage.removeItem(keyOf(workspaceSlug));
 		}
@@ -77,6 +78,8 @@ export function readJoinToken(
 	const age = Date.now() - held.storedAt;
 	// A token from the future, after the clock was set back, is not recent.
 	if (age >= 0 && age < JOIN_TOKEN_LIFETIME_MS) {
+		// Sign-in can reload the page and cancel the timer set by the public entry.
+		setTimeout(() => forgetJoinToken(workspaceSlug, arrival), JOIN_TOKEN_LIFETIME_MS - age);
 		return held.token;
 	}
 	forgetJoinToken(workspaceSlug, arrival);
