@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -74,9 +75,7 @@ class ReviewEstimatesIntegrationTest extends BaseIntegrationTest {
                         from,
                         to,
                         new Long[] {from.getEpochSecond()},
-                        new UUID[0],
-                        new Integer[0],
-                        new Integer[0]))
+                        new ReviewOverviewRepository.FeedbackBuckets(List.of())))
                 .extracting(ReviewOverviewRepository.BucketCount::getReviews)
                 .containsExactly(1);
         assertThat(timing.window(workspace, from, to, null, null))

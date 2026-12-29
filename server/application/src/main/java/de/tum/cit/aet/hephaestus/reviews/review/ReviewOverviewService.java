@@ -93,15 +93,7 @@ public class ReviewOverviewService {
                         range.from(),
                         range.to(),
                         starts,
-                        figures.buckets().stream()
-                                .map(ReviewFeedbackCounts.BucketReview::reviewId)
-                                .toArray(UUID[]::new),
-                        figures.buckets().stream()
-                                .map(ReviewFeedbackCounts.BucketReview::pieces)
-                                .toArray(Integer[]::new),
-                        figures.buckets().stream()
-                                .map(ReviewFeedbackCounts.BucketReview::bucket)
-                                .toArray(Integer[]::new))
+                        new ReviewOverviewRepository.FeedbackBuckets(figures.buckets()))
                 .stream()
                 .collect(Collectors.toMap(ReviewOverviewRepository.BucketCount::getBucket, b -> b));
         boolean withheldReviewBucket =

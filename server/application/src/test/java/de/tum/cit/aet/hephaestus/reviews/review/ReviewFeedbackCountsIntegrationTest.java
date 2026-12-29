@@ -93,6 +93,49 @@ class ReviewFeedbackCountsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldCountEachReviewOnceWhenItsResultAndFeedbackShareADay(@Autowired ReviewOverviewService overview) {
+        var from = Instant.parse("2026-03-10T00:00:00Z");
+        var range = new TimeRange(from, from.plusSeconds(86400));
+        var local = data.scenario();
+        long workspaceId = local.workspace().getId();
+        var foreign = data.inAnotherWorkspace(local);
+        withheld(data.operationalResult(foreign, ResultOutcome.NOT_MET, from), "ON_WORK");
+        for (int i = 0; i < 4; i++) {
+            withheld(
+                    data.operationalResult(data.onOtherWork(local), ResultOutcome.NOT_MET, from.minusSeconds(1), from),
+                    "ON_WORK");
+        }
+
+        // All four reviews started yesterday. Even the zero for reviews started today is withheld.
+        var four = overview.overview(workspaceId, range);
+        assertThat(four.buckets().getFirst().reviews()).isNull();
+        assertThat(four.practices().getFirst().feedback()).isNull();
+
+        // The bucket now has five reviews, but the practice still has only four.
+        withheld(data.result(local, ResultOutcome.NOT_MET, from.minusSeconds(1), from), "ON_WORK");
+        var five = overview.overview(workspaceId, range);
+        assertThat(five.buckets().getFirst().reviews()).isZero();
+        assertThat(five.practices().getFirst().feedback()).isNull();
+
+        withheld(
+                data.operationalResult(data.onOtherWork(local), ResultOutcome.NOT_MET, from.minusSeconds(1), from),
+                "ON_WORK");
+        var shown = overview.overview(workspaceId, range);
+        assertThat(shown.buckets().getFirst().results()).isEqualTo(5);
+        assertThat(shown.buckets().getFirst().feedback()).isEqualTo(6);
+        assertThat(shown.practices())
+                .singleElement()
+                .satisfies(practice -> assertThat(practice.feedback())
+                        .isNotNull()
+                        .extracting(row -> row.withheld())
+                        .isEqualTo(5));
+        assertThat(counts.overview(workspaceId, range.from(), range.to(), new Long[] {from.getEpochSecond()})
+                        .practices())
+                .hasSize(5)
+                .allMatch(row -> row.practiceId() == local.practice().getId());
+    }
+
+    @Test
     void shouldCountFeedbackOnTheWorkAndThePracticePageButNoneOfAConversation() {
         withheld(older, "ON_WORK");
         withheld(older, "PRACTICE_PAGE");

@@ -291,8 +291,7 @@ class ReviewOverviewServiceTest extends BaseUnitTest {
     }
 
     private void buckets(BucketCount... rows) {
-        when(repository.buckets(anyLong(), any(), any(), any(), any(), any(), any()))
-                .thenReturn(List.of(rows));
+        when(repository.buckets(anyLong(), any(), any(), any(), any())).thenReturn(List.of(rows));
     }
 
     private void cells(CellReviews... rows) {

@@ -83,8 +83,8 @@ public interface ReviewOverviewRepository extends Repository<Review, UUID> {
                     ), cells AS (
                     SELECT kind,review_id,0 AS pieces,width_bucket(CAST(extract(epoch FROM at) AS float8), CAST(:starts AS float8[])) AS bucket FROM dates
                     UNION ALL
-                    SELECT 'FEEDBACK',review_id,pieces,bucket FROM unnest(CAST(:feedbackReviews AS uuid[]),
-                      CAST(:pieces AS int[]),CAST(:buckets AS int[])) AS f(review_id,pieces,bucket)
+                    SELECT 'FEEDBACK',review_id,pieces,bucket FROM unnest(CAST(:#{#feedback.reviews()} AS uuid[]),
+                      CAST(:#{#feedback.pieces()} AS int[]),CAST(:#{#feedback.buckets()} AS int[])) AS f(review_id,pieces,bucket)
                     )
                     SELECT bucket,count(DISTINCT review_id) AS cellReviews,
                       count(*) FILTER(WHERE kind='REVIEW') AS reviews,
@@ -95,14 +95,19 @@ public interface ReviewOverviewRepository extends Repository<Review, UUID> {
                     FROM cells GROUP BY bucket
                     """,
             nativeQuery = true)
-    List<BucketCount> buckets(
-            long ws,
-            Instant from,
-            Instant to,
-            Long[] starts,
-            UUID[] feedbackReviews,
-            Integer[] pieces,
-            Integer[] buckets);
+    List<BucketCount> buckets(long ws, Instant from, Instant to, Long[] starts, FeedbackBuckets feedback);
+
+    /** Keep the columns of the same PostgreSQL unnest in the same order. */
+    record FeedbackBuckets(UUID[] reviews, Integer[] pieces, Integer[] buckets) {
+        public FeedbackBuckets(List<ReviewFeedbackCounts.BucketReview> rows) {
+            this(
+                    rows.stream()
+                            .map(ReviewFeedbackCounts.BucketReview::reviewId)
+                            .toArray(UUID[]::new),
+                    rows.stream().map(ReviewFeedbackCounts.BucketReview::pieces).toArray(Integer[]::new),
+                    rows.stream().map(ReviewFeedbackCounts.BucketReview::bucket).toArray(Integer[]::new));
+        }
+    }
 
     interface OutcomeCount {
         @Nullable
