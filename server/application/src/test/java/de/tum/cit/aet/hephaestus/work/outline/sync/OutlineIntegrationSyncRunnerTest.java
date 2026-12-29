@@ -56,7 +56,8 @@ class OutlineIntegrationSyncRunnerTest extends BaseUnitTest {
             value = SyncJobType.class,
             names = {"INITIAL", "RECONCILIATION"})
     void shouldReadTheWholeConnectionWithTheTypeOfTheJob(SyncJobType type) {
-        runner.reconcile(REF, handle, type);
+        when(handle.firstRead()).thenReturn(type == SyncJobType.INITIAL);
+        runner.reconcile(REF, handle);
 
         verify(syncService).syncWorkspace(eq(GRANT), eq(handle), eq(type), any());
         verify(handle, never()).reportCancelled();
@@ -74,7 +75,7 @@ class OutlineIntegrationSyncRunnerTest extends BaseUnitTest {
     void shouldReportACancelledJobWhenTheReadStopsEarly() {
         when(handle.isCancellationRequested()).thenReturn(true);
 
-        runner.reconcile(REF, handle, SyncJobType.RECONCILIATION);
+        runner.reconcile(REF, handle);
 
         verify(handle).reportCancelled();
     }

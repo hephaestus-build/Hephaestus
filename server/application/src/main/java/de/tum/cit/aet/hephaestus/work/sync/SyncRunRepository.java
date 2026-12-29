@@ -43,8 +43,8 @@ public interface SyncRunRepository extends Repository<SyncJob, Long> {
     List<Waiting> findWaiting(@Param("kinds") Collection<String> kinds);
 
     @WorkspaceAgnostic("Queue read across workspaces")
-    @Query(value = "SELECT id FROM sync_job WHERE kind IN (:kinds) AND " + LOST, nativeQuery = true)
-    List<Long> findLost(@Param("kinds") Collection<String> kinds);
+    @Query(value = "SELECT id FROM sync_job WHERE " + LOST, nativeQuery = true)
+    List<Long> findLost();
 
     /**
      * Takes a job from a server that disappeared. {@code FOR UPDATE} conflicts with the share of an open page

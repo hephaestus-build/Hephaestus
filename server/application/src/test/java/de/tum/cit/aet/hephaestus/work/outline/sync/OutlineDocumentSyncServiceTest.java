@@ -369,11 +369,11 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
                 "0 0 3 * * *");
         var handle = mock(SyncExecutionHandle.class);
         var selected = new WorkspaceConnectionRef(IntegrationKind.OUTLINE, WORKSPACE, "team-1", 99L);
-        runner.reconcile(selected, handle, SyncJobType.RECONCILIATION);
+        runner.reconcile(selected, handle);
         verify(handle).reportWarnings(any(SyncProgress.class));
         verifyNoInteractions(outlineApiClient, documentRepository, collectionRepository);
         assertThat(workspaces.tokenReads()).isZero();
-        runner.reconcile(REF.ref(), handle, SyncJobType.RECONCILIATION);
+        runner.reconcile(REF.ref(), handle);
         verify(outlineApiClient).listCollections(SERVER_URL, "token", LimitWaits.JOB);
     }
 

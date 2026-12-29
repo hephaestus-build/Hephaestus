@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.outline.collection;
 
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.NativeId;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
@@ -172,7 +171,7 @@ public class OutlineCollectionAdminService {
             return collectionRepository.save(row);
         }));
 
-        syncRuns.sourceAdded(workspaceId, grant.connectionId(), IntegrationKind.OUTLINE);
+        syncRuns.sourceAdded(grant.ref());
         return new RegistrationOutcome(true, OutlineCollectionDTO.from(saved, 0L));
     }
 
@@ -187,7 +186,7 @@ public class OutlineCollectionAdminService {
         DocumentGrant grant = access.require(workspaceId);
         StateChange change =
                 Objects.requireNonNull(transactions.execute(status -> changeState(grant, collectionId, targetState)));
-        if (change.resumed()) syncRuns.sourceAdded(workspaceId, grant.connectionId(), IntegrationKind.OUTLINE);
+        if (change.resumed()) syncRuns.sourceAdded(grant.ref());
         return change.collection();
     }
 

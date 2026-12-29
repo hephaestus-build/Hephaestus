@@ -477,8 +477,6 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "PracticeDeletionTags", // Only draft tags need PracticeTrials, which exists on the server role.
                     "ResultQueriesImpl", // Persistence slices load this repository fragment without the
                     // capture-role ResultFreshness bean, required only by source-filtered reads.
-                    "WorkspaceSyncStarter", // Workspace activation exists on each role. Only the server starts stored
-                    // syncs.
                     "SyncJobWorkspacePurgeGuard", // Exists wherever workspaces are purged; SyncRuns is server-only.
                     "ConnectionPurgeContributor", // Exists wherever workspaces are purged;
                     // ConnectionProviderResourceCleanup is server-only.

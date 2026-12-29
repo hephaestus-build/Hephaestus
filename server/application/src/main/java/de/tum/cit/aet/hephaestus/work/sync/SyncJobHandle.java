@@ -49,6 +49,7 @@ public final class SyncJobHandle implements SyncExecutionHandle {
 
     private volatile @Nullable Instant startedAt;
 
+    private boolean firstRead;
     private volatile boolean cancellationRequested;
     private volatile boolean cancelledReported;
     private volatile boolean warningsReported;
@@ -88,7 +89,13 @@ public final class SyncJobHandle implements SyncExecutionHandle {
         this.clock = clock;
     }
 
-    void claimed(UUID hold, @Nullable Instant startedAt) {
+    @Override
+    public boolean firstRead() {
+        return firstRead;
+    }
+
+    void claimed(UUID hold, @Nullable Instant startedAt, boolean firstRead) {
+        this.firstRead = firstRead;
         this.hold = hold;
         this.startedAt = startedAt;
     }

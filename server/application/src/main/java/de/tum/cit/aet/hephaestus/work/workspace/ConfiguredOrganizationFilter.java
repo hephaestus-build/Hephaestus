@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.workspaces.adapter;
+package de.tum.cit.aet.hephaestus.work.workspace;
 
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.OrganizationFilter;

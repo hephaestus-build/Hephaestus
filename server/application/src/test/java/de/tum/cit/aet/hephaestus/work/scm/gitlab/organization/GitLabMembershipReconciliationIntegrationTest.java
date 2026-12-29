@@ -92,10 +92,12 @@ import de.tum.cit.aet.hephaestus.work.scm.workspace.gitlab.GitLabRepositorySelec
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
+import de.tum.cit.aet.hephaestus.work.sync.StoredSyncJob;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRequest;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobService;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRequests;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
@@ -1444,11 +1446,15 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                 .onOrganizationMembershipsSynced(any());
         var sync = memberSync(erased, handoff);
         var stopped = new AtomicBoolean();
-        beanFactory.getBean(SyncJobService.class).run(request, handle -> {
-            assertThatThrownBy(() -> sync.syncGroupMemberships(id, COURSE, course))
-                    .isInstanceOf(SyncRunLostException.class);
-            stopped.set(true);
-        });
+        new StoredSyncJob(
+                        beanFactory.getBean(SyncRequests.class),
+                        beanFactory.getBean(SyncJobService.class),
+                        transactionTemplate)
+                .run(request, handle -> {
+                    assertThatThrownBy(() -> sync.syncGroupMemberships(id, COURSE, course))
+                            .isInstanceOf(SyncRunLostException.class);
+                    stopped.set(true);
+                });
 
         assertThat(stopped).isTrue();
         assertThat(groupRoleOf(STUDENT)).contains(OrganizationMemberRole.MEMBER);

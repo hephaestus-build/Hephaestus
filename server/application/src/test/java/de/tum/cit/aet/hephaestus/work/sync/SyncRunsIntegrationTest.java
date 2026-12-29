@@ -33,7 +33,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CyclicBarrier;
@@ -46,7 +45,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.core.task.TaskRejectedException;
 import org.springframework.core.task.support.TaskExecutorAdapter;
 import org.springframework.data.domain.Pageable;
@@ -152,8 +150,8 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private record Runner(Server server, IntegrationKind kind, Consumer<SyncExecutionHandle> body)
             implements IntegrationSyncRunner {
         @Override
-        public Optional<String> schedule() {
-            return Optional.of("0 0 3 * * *");
+        public String schedule() {
+            return "0 0 3 * * *";
         }
 
         @Override
@@ -162,7 +160,7 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         }
 
         @Override
-        public void reconcile(WorkspaceConnectionRef ref, SyncExecutionHandle handle, SyncJobType type) {
+        public void reconcile(WorkspaceConnectionRef ref, SyncExecutionHandle handle) {
             server.reads.add(FULL);
             body.accept(handle);
         }
@@ -529,8 +527,7 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldReadASourceThatWasAddedDuringAJobRightAfterIt() {
         var server = new Server[1];
         server[0] = new Server(handle -> {
-            if (server[0].reads.size() == 1)
-                server[0].runs.sourceAdded(workspace.getId(), connection.getId(), IntegrationKind.OUTLINE);
+            if (server[0].reads.size() == 1) server[0].runs.sourceAdded(connection.toRef());
         });
 
         server[0].runs.request(request(SyncJobTrigger.MANUAL), null);
@@ -547,7 +544,7 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldReadASourceAtOnceWhenNoJobRuns() {
         var server = server();
 
-        server.runs.sourceAdded(workspace.getId(), connection.getId(), IntegrationKind.OUTLINE);
+        server.runs.sourceAdded(connection.toRef());
 
         assertThat(server.reads).containsExactly(WAITING);
     }
@@ -621,22 +618,28 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
+    void shouldReleaseALostJobEvenWhenThisServerHasNoRunnerForItsTool() {
+        long id = lostJob(0, false);
+        jdbc.update("UPDATE sync_job SET kind = 'GITHUB', held_by = NULL WHERE id = ?", id);
+        var guard = new SyncJobWorkspacePurgeGuard(jobRows);
+        assertThat(guard.reasonToWait(workspace.getId()))
+                .contains(
+                        "This workspace has an active integration sync. Cancel the sync, wait for it to stop, then try again.");
+
+        server().runs.tick();
+
+        assertThat(onlyJob().getStatus()).isEqualTo(SyncJobStatus.PENDING);
+        assertThat(guard.reasonToWait(workspace.getId())).isEmpty();
+    }
+
+    @Test
     void shouldPurgeAWorkspaceWhoseJobWaits() {
         var busy = server();
         busy.busy = true;
         busy.runs.request(request(SyncJobTrigger.MANUAL), null);
 
-        var beans = new StaticListableBeanFactory(Map.of("syncRuns", busy.runs));
-        var guard = new SyncJobWorkspacePurgeGuard(jobRows, beans.getBeanProvider(SyncRuns.class));
-
+        var guard = new SyncJobWorkspacePurgeGuard(jobRows);
         assertThat(guard.reasonToWait(workspace.getId())).isEmpty();
-        // The other tools start a waiting job without a look at the workspace, so it blocks the purge as one that runs.
-        jdbc.update("UPDATE sync_job SET kind = 'GITHUB' WHERE workspace_id = ?", workspace.getId());
-        assertThat(guard.reasonToWait(workspace.getId()))
-                .contains(
-                        "This workspace has an active integration sync. Cancel the sync, wait for it to stop, then try again.");
-        jdbc.update("UPDATE sync_job SET kind = 'OUTLINE' WHERE workspace_id = ?", workspace.getId());
-
         assertThat(workspaceLifecycle.purgeAgain(workspace.getId())).isTrue();
 
         var next = server();
@@ -703,7 +706,7 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var server = server();
         server.runs.request(request(SyncJobTrigger.MANUAL), null);
         finishedAgo("25 hours");
-        server.runs.sourceAdded(workspace.getId(), connection.getId(), IntegrationKind.OUTLINE);
+        server.runs.sourceAdded(connection.toRef());
 
         assertThat(server.reads).containsExactly(FULL, WAITING, FULL);
     }

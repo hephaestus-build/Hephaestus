@@ -1699,7 +1699,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         when(outlineApiClient.listDocuments(any(), eq(COLLECTION_ID), any())).thenAnswer(call -> {
             if (added.compareAndSet(false, true)) {
                 registerSecondCollection();
-                syncRuns.sourceAdded(workspaceId, connectionId, IntegrationKind.OUTLINE);
+                syncRuns.sourceAdded(grant().ref());
             }
             return List.of();
         });
@@ -1725,7 +1725,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
 
         doReturn(List.of()).when(outlineApiClient).listDocuments(any(), eq(COLLECTION_ID), any());
         registerSecondCollection();
-        syncRuns.sourceAdded(workspaceId, connectionId, IntegrationKind.OUTLINE);
+        syncRuns.sourceAdded(grant().ref());
 
         assertThat(collectionRepository.findByWorkspaceIdOrderByCreatedAtAsc(workspaceId))
                 .hasSize(2)

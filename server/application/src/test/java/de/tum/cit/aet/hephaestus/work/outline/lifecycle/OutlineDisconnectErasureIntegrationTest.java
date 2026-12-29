@@ -35,9 +35,9 @@ import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineMirrorTransactions;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRequest;
-import de.tum.cit.aet.hephaestus.work.sync.SyncJobService;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRequests;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -91,7 +91,7 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     private OutlineMirrorTransactions mirror;
 
     @Autowired
-    private SyncJobService jobs;
+    private SyncRequests requests;
 
     @Autowired
     private OutlineDocumentRepository documents;
@@ -210,13 +210,16 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldWriteNoDocumentWhenTheWholeDisconnectRunsBeforeTheWrite() {
         var grant = access.require(workspaceId);
-        var sync = jobs.beginJob(new SyncJobRequest(
-                workspaceId,
-                connection.getId(),
-                IntegrationKind.OUTLINE,
-                SyncJobType.RECONCILIATION,
-                SyncJobTrigger.SCHEDULED,
-                null));
+        var sync = requests.request(
+                        new SyncJobRequest(
+                                workspaceId,
+                                connection.getId(),
+                                IntegrationKind.OUTLINE,
+                                SyncJobType.RECONCILIATION,
+                                SyncJobTrigger.SCHEDULED,
+                                null),
+                        null)
+                .orElseThrow();
 
         assertThatThrownBy(() -> mirror.upsertDocument(
                         grant,
@@ -241,7 +244,7 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
                         "SELECT status FROM sync_job WHERE workspace_id = ? AND id = ?",
                         String.class,
                         workspaceId,
-                        sync.job().getId()))
+                        sync.getId()))
                 .isEqualTo("CANCELLED");
     }
 

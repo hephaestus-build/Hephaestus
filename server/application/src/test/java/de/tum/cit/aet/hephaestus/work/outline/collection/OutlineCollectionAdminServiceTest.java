@@ -185,7 +185,7 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
         assertThat(saved.getValue().getIcon()).isEqualTo("ruler");
         assertThat(saved.getValue().getDescription()).isEqualTo("Design team docs");
 
-        verify(syncRuns).sourceAdded(WS, CONNECTION_ID, IntegrationKind.OUTLINE);
+        verify(syncRuns).sourceAdded(REF.ref());
     }
 
     @Test
@@ -286,13 +286,13 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
                     return null;
                 })
                 .when(syncRuns)
-                .sourceAdded(WS, CONNECTION_ID, IntegrationKind.OUTLINE);
+                .sourceAdded(REF.ref());
 
         OutlineCollectionDTO dto = service.updateState(WS, COLLECTION_ID, MirrorState.ENABLED);
 
         assertThat(dto.state()).isEqualTo(MirrorState.ENABLED);
         assertThat(dto.syncStatus()).isEqualTo(SyncStatus.PENDING);
-        verify(syncRuns).sourceAdded(WS, CONNECTION_ID, IntegrationKind.OUTLINE);
+        verify(syncRuns).sourceAdded(REF.ref());
     }
 
     @Test

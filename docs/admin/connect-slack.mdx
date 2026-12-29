@@ -104,6 +104,9 @@ After that, the server ignores the client ID and secret of the chart for account
    If Slack cannot confirm the announcement, the channel shows **Activation failed**.
    Select **Retry activation** in the actions menu of the channel.
 
+Hephaestus starts a history sync when an admin activates a channel.
+If a server stops during that sync, another server can continue the job.
+
 ## Undo
 
 1. In each workspace with a Slack connection, select **Disconnect Slack** if its Slack data must be erased.

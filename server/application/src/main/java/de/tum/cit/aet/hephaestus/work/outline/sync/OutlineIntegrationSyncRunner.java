@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
 import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
-import java.util.Optional;
 import java.util.function.Consumer;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -46,8 +45,8 @@ public class OutlineIntegrationSyncRunner implements IntegrationSyncRunner {
     }
 
     @Override
-    public Optional<String> schedule() {
-        return Optional.of(cron);
+    public String schedule() {
+        return cron;
     }
 
     @Override
@@ -55,15 +54,16 @@ public class OutlineIntegrationSyncRunner implements IntegrationSyncRunner {
         return collectionRepository.existsWaiting(workspaceId, connectionId);
     }
 
-    /**
-     * Outline infers upstream deletion by absence: a clean full enumeration of a collection tombstones the
-     * mirrored documents it did not list. {@code type} is therefore forwarded, not dropped — that inference
-     * is {@code RECONCILIATION}-only, the same rule the SCM sweeps obey, so an {@code INITIAL} run populates
-     * the mirror without ever tombstoning against a mirror it is still building.
-     */
     @Override
-    public void reconcile(WorkspaceConnectionRef ref, SyncExecutionHandle handle, SyncJobType type) {
-        read(ref, handle, grant -> syncService.syncWorkspace(grant, handle, type, EventSteps.untracked()));
+    public void reconcile(WorkspaceConnectionRef ref, SyncExecutionHandle handle) {
+        read(
+                ref,
+                handle,
+                grant -> syncService.syncWorkspace(
+                        grant,
+                        handle,
+                        handle.firstRead() ? SyncJobType.INITIAL : SyncJobType.RECONCILIATION,
+                        EventSteps.untracked()));
     }
 
     @Override
