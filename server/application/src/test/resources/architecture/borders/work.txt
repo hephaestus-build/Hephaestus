@@ -1,5 +1,4 @@
 # debt: shrink-only
-Connections ConnectableTool
 Connections ConnectionLocks
 Connections ConnectionState
 Connections GitHubApp
