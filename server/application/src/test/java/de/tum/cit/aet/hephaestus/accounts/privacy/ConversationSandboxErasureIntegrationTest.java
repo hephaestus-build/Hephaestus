@@ -6,12 +6,10 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.AdministratorWorkspaceHold;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OutlinePersonCopyScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
@@ -510,13 +508,13 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
 
     /** The server's person-data service, with the store of copied tool results on the given physical copy owner. */
     private PersonDataService productionService(ConversationSandboxCopies copies) {
-        var catalogs = new ArrayList<PersonDataCatalog>(
-                beans.getBeansOfType(PersonDataCatalog.class).values());
-        catalogs.removeIf(ConversationToolResultCopyPersonDataCatalog.class::isInstance);
-        catalogs.add(conversationCatalog(copies));
+        var copied = conversationCatalog(copies).contributors();
+        var owners = beans.getBeansOfType(DataOwner.class).values().stream()
+                .map(owner -> owner.owner() == DataOwner.Owner.MENTOR ? TestDataOwner.replacing(owner, copied) : owner)
+                .toList();
         return new PersonDataService(
                 beans.getBean(PersonDataScopeResolver.class),
-                new PersonDataRegistry(catalogs),
+                new PersonDataRegistry(owners),
                 beans.getBean(PersonDataRequestRepository.class),
                 beans.getBean(PersonDataErasureHold.class),
                 beans.getBean(AccountDeletion.class),
@@ -558,8 +556,8 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
                 .orElseThrow();
         return new PersonDataService(
                 new PersonDataScopeResolver(
-                        beans.getBean(PersonIdentityResolver.class), List.of(), new OwnerScope(jdbc)),
-                new PersonDataRegistry(List.of(new ToolCopyStore(List.of(store)))),
+                        beans.getBean(PersonIdentityResolver.class), TestDataOwner.registry(), new OwnerScope(jdbc)),
+                TestDataOwner.registry(store),
                 beans.getBean(PersonDataRequestRepository.class),
                 new PersonDataErasureHold(
                         beans.getBean(IdentityRestrictionService.class),
@@ -575,9 +573,6 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
                 mock(PrivacyJournalShipping.class),
                 replyDeletions);
     }
-
-    @PersonDataStores(ConversationEntryRepository.COPIES_PERSON_DATA_STORE)
-    private record ToolCopyStore(List<PersonDataContributor> contributors) implements PersonDataCatalog {}
 
     private static final class PhysicalClaims implements SandboxClaims {
         private final Path root;

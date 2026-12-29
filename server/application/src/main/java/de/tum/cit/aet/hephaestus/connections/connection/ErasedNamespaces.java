@@ -80,6 +80,13 @@ class ErasedNamespaces {
         return erased;
     }
 
+    /** Whether {@link #eraseSelected} still erases this connection of a person, or records it for a purge. */
+    @Transactional(readOnly = true)
+    public boolean isLeft(long workspaceId, long connectionId) {
+        return workspaces.isPersonal(workspaceId)
+                && !pending.findConnectionIds(workspaceId).contains(connectionId);
+    }
+
     /**
      * The purge of a workspace, which holds the workspace row: erases the namespace that a person erasure left for the
      * purge, with the source connections that the workspace got after the request. A workspace with nothing pending,

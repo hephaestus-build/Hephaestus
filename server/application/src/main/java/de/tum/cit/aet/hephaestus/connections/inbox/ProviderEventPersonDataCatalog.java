@@ -21,9 +21,6 @@ import tools.jackson.databind.ObjectMapper;
 @PersonDataStores({"provider_event", "provider_event_replay"})
 @ErasesColumns("provider_event.subject")
 public class ProviderEventPersonDataCatalog implements PersonDataCatalog.ConnectionStores {
-    // Scan live inbox matches after source erasure, before the final conversation copy scrub records its receipt.
-    private static final int INBOX_ERASURE_ORDER = Integer.MAX_VALUE - 1;
-
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final List<PersonInDelivery> deliveries;
@@ -53,8 +50,7 @@ public class ProviderEventPersonDataCatalog implements PersonDataCatalog.Connect
     }
 
     private PersonDataContributor eventStore(String store, String predicate, String columns, String redaction) {
-        return new LiveJdbcPersonDataStore(
-                jdbc, mapper, store, "provider_event", predicate, columns, "id", redaction, INBOX_ERASURE_ORDER) {
+        return new LiveJdbcPersonDataStore(jdbc, mapper, store, "provider_event", predicate, columns, "id", redaction) {
             @Override
             protected String eraseStatement(String where) {
                 // A disconnect can hold the same events. Both erasures take them in id order.

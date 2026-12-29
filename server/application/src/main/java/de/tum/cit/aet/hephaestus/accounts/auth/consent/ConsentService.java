@@ -40,11 +40,12 @@ public class ConsentService implements ResearchParticipationQuery {
      * render the form when the two disagree. A wording change must update both constants and review
      * {@link #ACCEPTED_NOTICE_VERSIONS}, including the current version.
      */
-    static final String WORDING_VERSION = "2026-10-31";
+    static final String WORDING_VERSION = "2026-12-28";
 
     // Removing survey answers narrows the 2026-10-04 scope. Only wordings reviewed to cover the
-    // retained purposes belong here; a later version must not automatically inherit these grants.
-    private static final Set<String> ACCEPTED_NOTICE_VERSIONS = Set.of("2026-10-04", "2026-10-31");
+    // retained purposes belong here. 2026-12-28 only puts a short text in the settings before the same
+    // full text. A later version must not automatically inherit these grants.
+    private static final Set<String> ACCEPTED_NOTICE_VERSIONS = Set.of("2026-10-04", "2026-10-31", "2026-12-28");
 
     private final PrivacyJournal journal;
     private final ConsentDecisionRepository decisionRepository;

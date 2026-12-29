@@ -5,7 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService.ListedCopy;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureReplyOutcome;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureReplyRecord;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureReplyRemovals;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor.ExternalDelivery;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;

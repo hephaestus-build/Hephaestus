@@ -13,6 +13,7 @@ function whenIdle(run: () => void): void {
 
 interface ReplaceStillOptions {
 	className: string | undefined;
+	mirrored: boolean;
 	/** The living flame that stands in `host` now, or `undefined` when the still picture is back. */
 	onChange: (flame: LivingFlame | undefined) => void;
 }
@@ -24,7 +25,7 @@ interface ReplaceStillOptions {
  */
 export function replaceStill(
 	host: HTMLElement,
-	{ className, onChange }: ReplaceStillOptions,
+	{ className, mirrored, onChange }: ReplaceStillOptions,
 ): (() => void) | undefined {
 	if (typeof IntersectionObserver === "undefined") {
 		return undefined;
@@ -41,7 +42,7 @@ export function replaceStill(
 				flame = undefined;
 				onChange(undefined);
 			};
-			const started = await startFlame(host, { className, onLost });
+			const started = await startFlame(host, { className, mirrored, onLost });
 			if (ended) {
 				started.dispose();
 				return;

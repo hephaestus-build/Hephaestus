@@ -28,7 +28,7 @@ import { useAuth } from "@/runtime/auth/AuthContext";
 interface CommandPaletteContainerProps {
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
-	/** Opens the feedback composer, which the header owns. */
+	/** Opens the feedback composer, which the shell owns. */
 	onSendFeedback: () => void;
 	/** Opens the keyboard shortcuts sheet. */
 	onShowKeyboardShortcuts: () => void;
@@ -49,7 +49,10 @@ export default function CommandPaletteContainer({
 	onAskHephaestus,
 	canAskAboutPage,
 }: CommandPaletteContainerProps) {
-	const { commands: allCommands, run } = useCommands({ onSendFeedback, onShowKeyboardShortcuts });
+	const { commands: allCommands, run } = useCommands({
+		onSendFeedback,
+		onShowKeyboardShortcuts,
+	});
 	// A row names its shortcut, in its key cap and `aria-keyshortcuts`, only while the shortcut works.
 	const characterKeysOn = useCharacterKeyShortcutsOn();
 	const commands = characterKeysOn

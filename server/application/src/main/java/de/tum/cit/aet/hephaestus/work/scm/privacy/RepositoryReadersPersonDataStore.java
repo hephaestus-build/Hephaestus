@@ -24,11 +24,6 @@ final class RepositoryReadersPersonDataStore implements PersonDataCatalog.Store 
     }
 
     @Override
-    public int getOrder() {
-        return 100;
-    }
-
-    @Override
     public boolean selectionMustStayUnchanged() {
         return false;
     }

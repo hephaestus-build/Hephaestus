@@ -132,12 +132,7 @@ export function PrimitiveCatalog({ exportsByFile }: { exportsByFile?: Record<str
 											<ArrowUpRightIcon aria-hidden className="size-4" />
 										</a>
 									</h3>
-									{/* The color picker reads the gradient direction when it mounts. */}
-									<div
-										key={part === "Color Picker" ? String(rtl) : part}
-										dir={rtl ? "rtl" : "ltr"}
-										className={styles.sample}
-									>
+									<div dir={rtl ? "rtl" : "ltr"} className={styles.sample}>
 										{previews[part]}
 									</div>
 								</div>

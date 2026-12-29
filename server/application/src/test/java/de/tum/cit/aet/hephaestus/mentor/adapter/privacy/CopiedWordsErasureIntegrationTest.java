@@ -7,6 +7,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
+import de.tum.cit.aet.hephaestus.accounts.privacy.TestDataOwner;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
@@ -1279,7 +1281,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                             .externalDeliveries(
                                     Objects.requireNonNull(select(person).get("feedback_copy"))))
                     .as("the Resume asks for the removal of the late copy")
-                    .extracting(PersonDataContributor.ExternalDelivery::locator)
+                    .extracting(ExternalDelivery::locator)
                     .containsExactly("late-edit");
             erase(person);
         } else assertThat(eraseInOrder(frozen, person).get("feedback")).isEqualTo(2L);
@@ -1487,7 +1489,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
     private Map<String, Long> eraseInOrder(Map<String, PersonDataSelection> frozen, PersonScope person) {
         Map<String, Long> erased = new HashMap<>();
         practices.contributors().stream()
-                .sorted(Comparator.comparingInt(PersonDataContributor::getOrder))
+                .sorted(Comparator.comparingInt(store -> TestDataOwner.position(store.store())))
                 .forEach(store -> erased.put(
                         store.store(),
                         Objects.requireNonNull(transactions.execute(

@@ -152,6 +152,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "DELETE /workspaces/{workspaceSlug}/practice-trials/cases/{caseRef}/expected",
+		"access": "internal"
+	},
+	{
 		"operation": "DELETE /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/response",
 		"access": "internal"
 	},
@@ -2131,6 +2135,10 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/my-reviews/{reviewId}/calls/{callId}",
+		"access": "internal"
+	},
+	{
+		"operation": "PUT /workspaces/{workspaceSlug}/practice-trials/cases/{caseRef}/expected",
 		"access": "internal"
 	},
 	{

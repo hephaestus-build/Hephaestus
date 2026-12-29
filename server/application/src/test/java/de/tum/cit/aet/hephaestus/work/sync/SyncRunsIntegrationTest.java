@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.sync;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.doAnswer;
@@ -28,7 +27,6 @@ import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeBlockedException;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -631,11 +629,12 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var beans = new StaticListableBeanFactory(Map.of("syncRuns", busy.runs));
         var guard = new SyncJobWorkspacePurgeGuard(jobRows, beans.getBeanProvider(SyncRuns.class));
 
-        assertThatCode(() -> guard.verifyQuiescent(workspace.getId())).doesNotThrowAnyException();
+        assertThat(guard.reasonToWait(workspace.getId())).isEmpty();
         // The other tools start a waiting job without a look at the workspace, so it blocks the purge as one that runs.
         jdbc.update("UPDATE sync_job SET kind = 'GITHUB' WHERE workspace_id = ?", workspace.getId());
-        assertThatThrownBy(() -> guard.verifyQuiescent(workspace.getId()))
-                .isInstanceOf(WorkspacePurgeBlockedException.class);
+        assertThat(guard.reasonToWait(workspace.getId()))
+                .contains(
+                        "This workspace has an active integration sync. Cancel the sync, wait for it to stop, then try again.");
         jdbc.update("UPDATE sync_job SET kind = 'OUTLINE' WHERE workspace_id = ?", workspace.getId());
 
         assertThat(workspaceLifecycle.purgeAgain(workspace.getId())).isTrue();

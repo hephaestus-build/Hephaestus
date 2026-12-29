@@ -190,7 +190,7 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             "SilentMode", // One state for all sends of this instance
             "PublicActivityChoice", // Whether workspaces of this instance may publish their activity page
             "ReleaseActivation", // Each rollout of this instance's server, by its Deployment revision
-            "UsageRelease", // Hephaestus in numbers: instance totals after the disclosure rules (ADR 0153)
+            "UsageRelease", // The Statistics page: instance totals after the disclosure rules (ADR 0153)
             "GitHubWebhookRedeliveryPosition" // Where webhook redelivery of the instance's one GitHub App reads from
             );
 

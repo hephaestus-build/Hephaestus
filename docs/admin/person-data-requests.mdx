@@ -7,7 +7,7 @@ page_type: how-to
 Answer a request from one person to see or erase their data with **Instance administration → Person data**.
 The console also finds people who never signed in, such as contributors whose work a workspace collected.
 It is not a request portal: requests and replies go through the privacy contact of your instance.
-A member can also delete their own account under [Danger zone](/user/user-settings#danger-zone).
+A member can also delete their own account under [Delete account](/user/user-settings#delete-your-account).
 
 ## Before you start
 
@@ -49,7 +49,7 @@ You never receive them yourself ([ADR 0197](https://github.com/hephaestus-build/
 2. Select **Deliver to the person**.
    The preview shows **Delivered to the person**.
 3. Tell the person that the records are ready.
-   They download them under [Export your data](/user/user-settings#export-your-data) until the preview expires.
+   They download them under [Export data](/user/user-settings#export-your-data) until the preview expires.
 4. Write the reply from your [record of processing](./dsms/record-of-processing.mdx).
    Include the purposes, categories, recipients, retention, rights, complaint route, sources and transfer safeguards (GDPR Art. 15).
 
@@ -111,6 +111,7 @@ A second delivery of the same preview changes nothing. Its entry has `first` set
    If it takes longer, the page shows **Waiting for earlier changes to finish**.
    Then the erasure finds the person's data again, so it also erases what those writes stored.
    If it finds a new copy outside Hephaestus, it stops and lists the copy. Follow [An erasure stops](#an-erasure-stops).
+   After its last store, it looks once more, and erases what was stored about the person while it ran.
    While Slack has not answered every delete of a reply, the page shows **Waiting for Slack to confirm deletion**.
    Slack can answer a delete with "not now", for example during Silent Mode or a Slack outage.
    Then the delete tries again for up to 24 hours after the erasure asked for it.
@@ -257,7 +258,8 @@ If the erasure stops before that, for example for a copy that you must remove, t
 
 The wait does not cover every transaction that began before the erasure and wrote its first row after it.
 Such a transaction can store more than one row if it uses the isolation level `REPEATABLE READ`.
-The sweep removes the profile, memberships, item links and item text that it stored, normally within seconds.
+The erasure looks again after its last store, and erases the rows that it finds then.
+The sweep removes the profile, memberships, item links and item text that such a transaction stored, normally within seconds.
 
 At the latest, the next scheduled pass removes them, 15 minutes later.
 After the erasure has found the data again, this also holds while it is still running or stopped.
@@ -507,6 +509,14 @@ The page shows **Erasure stopped**.
 While the request is in `ERASING` or `FAILED`, history does not show the results of migrated history in the workspaces where the person was active.
 When the erasure completes, history shows them again without their text.
 
+A request also stops with `STORE_ERASURE_FAILED` if new data of the person keeps arriving.
+After its last store, the erasure checks each store for rows that still hold data of the person.
+If it finds any, it starts another round. It selects the data again and checks for new copies before it erases the rows.
+
+If rows remain after three rounds in one uninterrupted pass, the erasure stops.
+The server log event `person_data.erasure.failed` then names each store with its number of rows in `person_data.left`.
+If the pass ends early, the next pass starts its own count.
+
 A store that waits too long for a row that another transaction holds, for example during a workspace purge, does not stop the request.
 The request stays in `ERASING`, and a later pass continues from that store.
 If this continues for an hour, the `HephaestusPersonErasureDeferred` alert fires.
@@ -525,7 +535,9 @@ Examples are feedback that was posted since, and an answer that Slack did not co
 If that answer is still on its way when the erasure finds the data again, the request stops later, when it reaches the Slack replies.
 Some stores can be erased then.
 An upgrade can also make Hephaestus find such a copy after some stores were erased.
-The request lists the copy.
+
+If the next round finds a new copy that you must remove, the request stops before it erases more rows.
+In each case, the request lists the copy.
 
 An erasure that an earlier release started can have erased some stores before it stops with one of these two codes.
 It keeps their receipts.
@@ -536,6 +548,9 @@ This happens even if you confirmed them before the upgrade.
 
 1. Read the failure code of the request.
 2. For `STORE_ERASURE_FAILED`, correct the failed store, for example the database connection.
+   If the log event has `person_data.left`, there is nothing to correct. Resume starts a new pass.
+   If the request stops again with the same stores, send the maintainers the value of `person_data.left` and your release.
+   The value holds no data of the person.
    For `SELECTION_INCOMPLETE`, there is nothing to correct.
    For `OPEN_WRITES_NOT_ENDED`, end the open transaction, as the [runbook](./production-operations-runbook#alert-response) describes.
    For `EXTERNAL_COPIES_REQUIRE_REMOVAL`, remove the listed copies.

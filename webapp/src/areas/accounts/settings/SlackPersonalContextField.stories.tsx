@@ -17,7 +17,6 @@ const meta = preview.meta({
 		),
 	],
 	args: {
-		workspaceSlug: "hephaestustest",
 		slackWorkspaceName: "hephaestus-test",
 		grantedAt: daysBefore(4),
 		pending: false,

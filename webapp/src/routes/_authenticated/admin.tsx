@@ -64,7 +64,11 @@ function AdminLayout() {
 	}
 	return (
 		<>
-			{topStrip ? <div className="mx-auto mb-6 w-full max-w-6xl">{topStrip}</div> : null}
+			{topStrip ? (
+				<div data-slot="page-notice" className="mx-auto mb-6 w-full max-w-6xl">
+					{topStrip}
+				</div>
+			) : null}
 			<Outlet />
 		</>
 	);

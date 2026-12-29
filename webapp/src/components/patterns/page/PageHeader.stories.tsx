@@ -48,6 +48,15 @@ export const WithAction = meta.story({
 	},
 });
 
+/** A text that a reader opens from outside the task: the title and its lead over the column of text. */
+export const Document = meta.story({
+	args: {
+		variant: "document",
+		title: "Accessibility",
+		description: "How to report a barrier, and which ones we know.",
+	},
+});
+
 /** On a tab of a sidebar entry, the entry gives the title and the page's guidance follows the tabs. */
 export const InSection = meta.story({
 	args: {

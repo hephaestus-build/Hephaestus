@@ -124,7 +124,7 @@ export function installBrowserFaults(router: AnyRouter): BrowserFaults {
 			page: journeyPageOf(router.state.matches.map(({ routeId }) => routeId)),
 			errorType: failure.errorType ?? errorTypeOf(error),
 			// The build commit tells two builds of one version apart, such as a stale tab after a deploy.
-			release: environment.buildInfo.commit || environment.version,
+			release: environment.build.commit || environment.version,
 			frames: framesOf(error),
 			count: 1,
 			traceId: failure.traceId,

@@ -27,6 +27,7 @@ import {
 import { InlineLink } from "@/components/ui/inline-link";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { settingsLink } from "@/lib/commands/settings-pages";
 import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 
@@ -167,8 +168,11 @@ export function InstanceEmailCard({ state, pending, result, onSendTest }: Instan
 					{result?.outcome === "SENT" && (
 						<p className="text-sm text-muted-foreground">
 							Choose your optional email notifications in{" "}
-							<InlineLink render={<Link to="/settings" />} tone="prose">
-								Your settings
+							<InlineLink
+								render={<Link {...settingsLink("notifications", "email")} />}
+								tone="prose"
+							>
+								your settings
 							</InlineLink>
 							.
 						</p>

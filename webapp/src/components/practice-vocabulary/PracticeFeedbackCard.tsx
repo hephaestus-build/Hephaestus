@@ -467,7 +467,7 @@ function CopyOnlyCard({
 						{work.label}
 					</InlineLink>
 				</p>
-				<h3 id={headingId} className="max-w-3xl text-lg leading-snug font-semibold">
+				<h3 id={headingId} className="max-w-3xl text-lg font-semibold">
 					{COPY_ONLY_HEADING}
 				</h3>
 				<p className="max-w-3xl text-sm text-foreground">Only its copy on the work shows here.</p>
@@ -645,7 +645,7 @@ function WordedCard({
 			>
 				<div className="flex flex-col gap-3 p-4">
 					{head}
-					<h3 id={headingId} className="max-w-3xl text-lg leading-snug font-semibold">
+					<h3 id={headingId} className="max-w-3xl text-lg font-semibold">
 						This feedback was withdrawn
 					</h3>
 					<p className="max-w-3xl text-sm text-foreground">
@@ -686,10 +686,7 @@ function WordedCard({
 				{head}
 				<h3
 					id={headingId}
-					className={cn(
-						"max-w-3xl text-lg leading-snug font-semibold",
-						point !== undefined && "sr-only",
-					)}
+					className={cn("max-w-3xl text-lg font-semibold", point !== undefined && "sr-only")}
 				>
 					{headline}
 				</h3>
@@ -1224,7 +1221,7 @@ function CardTint() {
 		<span
 			aria-hidden
 			data-card-tint=""
-			className="pointer-events-none absolute inset-0 -z-10 bg-muted/0 transition-colors group-hover/card:bg-muted/25 group-has-[[data-card-link]:focus-visible]/card:bg-muted/25"
+			className="pointer-events-none absolute inset-0 -z-10 bg-transparent transition-colors group-hover/card:bg-muted/50 group-has-[[data-card-link]:focus-visible]/card:bg-muted/50"
 		/>
 	);
 }

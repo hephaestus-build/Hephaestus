@@ -18,7 +18,7 @@ import type * as React from "react";
 import { cn } from "cn";
 import type { AccessibleNameProps } from "@/components/ui/accessible-name";
 import { buttonVariants } from "@/components/ui/button";
-import { entryControl, highlightedItem } from "@/components/ui/part-class";
+import { entryControl, listFrame, listLabel, listRow } from "@/components/ui/part-class";
 
 /** Only a string: UI SDK also takes a function of the part's state, which no caller needs. */
 type Styled<P> = Omit<P, "className"> & { className?: string };
@@ -27,7 +27,7 @@ type Styled<P> = Omit<P, "className"> & { className?: string };
  * A text field that suggests ways to finish the text. The value is the text, whether or not a suggestion matches it.
  *
  * **Use it** when any text is valid and common answers save typing, such as a search, a branch name or a label.
- * **Not for** a value that must come from the list. Use Combobox. For text with nothing useful to suggest, use Input.
+ * **Not for** a value that must come from the list. Use Select, or SelectSearch in a long list. For text with nothing useful to suggest, use Input.
  *
  * Choosing a suggestion fills in its text. Typing on, Escape and leaving the field all keep the text as typed.
  * Leave `autoHighlight` off, so that Enter submits the typed text and not a suggestion that the person did not choose.
@@ -61,11 +61,21 @@ function AutocompleteControl({ className, ...props }: React.ComponentProps<"div"
 /** The text field. It takes the `name`, `disabled` and `required` of its Autocomplete. */
 function AutocompleteInput({
 	className,
+	variant = "default",
 	...props
-}: Styled<React.ComponentProps<typeof AutocompleteInputPrimitive>>) {
+}: Styled<React.ComponentProps<typeof AutocompleteInputPrimitive>> & {
+	/** `grouped` inside an InputGroup, which draws the frame and the focus ring. */
+	variant?: "default" | "grouped";
+}) {
 	return (
 		<AutocompleteInputPrimitive
-			className={cn(entryControl, "h-9 py-1 text-ellipsis", className)}
+			className={cn(
+				entryControl,
+				"h-9 py-1 text-ellipsis",
+				variant === "grouped" &&
+					"h-full flex-1 rounded-none border-0 bg-transparent shadow-none focus-visible:ring-0 dark:bg-transparent [&::-webkit-search-cancel-button]:appearance-none",
+				className,
+			)}
 			{...props}
 		/>
 	);
@@ -105,7 +115,8 @@ function AutocompleteContent({
 		<AutocompleteContentPrimitive
 			sideOffset={sideOffset}
 			className={cn(
-				"isolate z-50 flex max-h-(--available-height) w-(--anchor-width) max-w-(--available-width) min-w-36 flex-col overflow-hidden rounded-lg bg-popover text-popover-foreground shadow-lg ring-1 ring-foreground/10 outline-none",
+				listFrame,
+				"isolate flex w-(--anchor-width) min-w-36 flex-col overflow-hidden p-0",
 				className,
 			)}
 			{...props}
@@ -121,7 +132,7 @@ function AutocompleteList({
 	return (
 		<AutocompleteListPrimitive
 			className={cn(
-				"max-h-72 min-h-0 scroll-py-1 overflow-x-hidden overflow-y-auto p-1 outline-none not-has-[[role=option]:not([hidden])]:p-0",
+				"max-h-72 min-h-0 scroll-py-1 overflow-x-hidden overflow-y-auto overscroll-contain p-1.5 outline-none not-has-[[role=option]:not([hidden])]:p-0",
 				className,
 			)}
 			{...props}
@@ -141,14 +152,7 @@ function AutocompleteItem({
 	children?: React.ReactNode;
 }) {
 	return (
-		<AutocompleteItemPrimitive
-			className={cn(
-				"flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
-				highlightedItem,
-				className,
-			)}
-			{...props}
-		>
+		<AutocompleteItemPrimitive className={cn(listRow, className)} {...props}>
 			{children ?? <AutocompleteItemText />}
 		</AutocompleteItemPrimitive>
 	);
@@ -188,12 +192,7 @@ function AutocompleteGroupLabel({
 	className,
 	...props
 }: Styled<React.ComponentProps<typeof AutocompleteGroupLabelPrimitive>>) {
-	return (
-		<AutocompleteGroupLabelPrimitive
-			className={cn("px-2 py-1.5 text-xs font-medium text-muted-foreground", className)}
-			{...props}
-		/>
-	);
+	return <AutocompleteGroupLabelPrimitive className={cn(listLabel, className)} {...props} />;
 }
 
 /** Place after the list to explain that unmatched text is valid. The SDK keeps the popup open while typing. */
@@ -203,7 +202,7 @@ function AutocompleteEmpty({
 }: Styled<React.ComponentProps<typeof AutocompleteEmptyPrimitive>>) {
 	return (
 		<AutocompleteEmptyPrimitive
-			className={cn("px-3 py-2 text-sm wrap-anywhere text-muted-foreground empty:p-0", className)}
+			className={cn("px-3.5 py-3 text-sm wrap-anywhere text-muted-foreground empty:p-0", className)}
 			{...props}
 		/>
 	);
@@ -217,7 +216,7 @@ function AutocompleteStatus({
 	return (
 		<AutocompleteStatusPrimitive
 			className={cn(
-				"flex items-center gap-2 px-3 py-2 text-sm wrap-anywhere text-muted-foreground empty:p-0",
+				"flex items-center gap-2 px-3.5 py-3 text-sm wrap-anywhere text-muted-foreground empty:p-0",
 				className,
 			)}
 			{...props}

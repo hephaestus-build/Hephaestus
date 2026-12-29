@@ -99,6 +99,12 @@ final class ReviewSandboxStub implements SandboxClaims {
     /** How much of the work the captured version's folder index says that it holds, by review. */
     private final Map<String, String> extents = new ConcurrentHashMap<>();
 
+    private volatile Consumer<Map<String, byte[]>> observer = workspace -> {};
+
+    void observeWorkspace(Consumer<Map<String, byte[]>> observer) {
+        this.observer = observer;
+    }
+
     private record MeasuringClaim(String base, Map<String, String> headers) {}
 
     private volatile boolean checkHandoff;
@@ -203,6 +209,7 @@ final class ReviewSandboxStub implements SandboxClaims {
         claims.clear();
         measured.clear();
         served.clear();
+        observer = workspace -> {};
         calls.clear();
         judged.clear();
         files = null;
@@ -368,6 +375,7 @@ final class ReviewSandboxStub implements SandboxClaims {
     private @Nullable Loss measure(String name, String proxy, String base, Map<String, String> token, String credential)
             throws IOException, InterruptedException {
         var workspace = untar(send(base + "/runtime/workspace", token, null).body());
+        observer.accept(workspace);
         JsonNode input = mapper.readTree(workspace.get("review.json"));
         if (checkHandoff)
             checkHandoff(base, token, input.path("feedback").path("measuring").asBoolean());

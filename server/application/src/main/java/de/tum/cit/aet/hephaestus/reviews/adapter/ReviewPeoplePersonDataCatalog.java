@@ -30,7 +30,6 @@ public class ReviewPeoplePersonDataCatalog implements PersonDataCatalog {
                 "t.account_id=:account",
                 "workspace_id,review_id,account_id,role",
                 "workspace_id,review_id,account_id,role",
-                "",
-                -174));
+                ""));
     }
 }

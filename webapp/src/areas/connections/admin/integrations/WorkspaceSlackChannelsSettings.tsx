@@ -1,7 +1,8 @@
-import { PlugZapIcon, PlusIcon, RadioIcon } from "lucide-react";
+import { PlusIcon, RadioIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 import type { SlackChannelCandidate, SlackMonitoredChannel } from "@/api/types.gen";
+import { ConnectionIcon } from "@/components/icons/concept-icons";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
@@ -289,7 +290,7 @@ function ChannelsContent({
 		return (
 			<EmptyState
 				variant="plain"
-				icon={<PlugZapIcon />}
+				icon={<ConnectionIcon />}
 				title="Connect Slack to monitor channels"
 				description="Channel monitoring needs an installed Slack app. Connect a Slack workspace in the Slack integration card above, then add the channels that Hephaestus should read."
 			/>

@@ -1,6 +1,8 @@
 import type { StoryContext } from "@storybook/react-vite";
 import { checkPattern } from "@ui-sdk/core/testing";
+import { SearchIcon } from "lucide-react";
 import type * as React from "react";
+import { useState } from "react";
 import { expect, fn, screen, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
 
@@ -20,6 +22,7 @@ import {
 } from "@/components/ui/autocomplete";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
+import { InputGroup, InputGroupAddon } from "@/components/ui/input-group";
 import { Spinner } from "@/components/ui/spinner";
 import { expectFocusRing } from "@/stories/focus";
 import {
@@ -134,6 +137,10 @@ export const Default = meta.story({
 		const option = screen.getByRole("option", { name: "release/2026.2" });
 		await expect(input).toHaveAttribute("aria-activedescendant", option.id);
 		await expect(getComputedStyle(option).outlineStyle).toBe("solid");
+		const other = screen.getByRole("option", { name: "release/2026.1" });
+		await expect(getComputedStyle(option).backgroundColor).not.toBe(
+			getComputedStyle(other).backgroundColor,
+		);
 		await userEvent.keyboard("{Enter}");
 		await expect(input).toHaveValue("release/2026.2");
 		await expect(input).toHaveFocus();
@@ -438,5 +445,34 @@ export const RightToLeft = meta.story({
 			.getByRole("button", { name: "Clear target branch" })
 			.getBoundingClientRect();
 		await expect(clear.left - input.left).toBeLessThan(input.right - clear.right);
+	},
+});
+
+function GroupedField(props: AutocompleteProps) {
+	const [frame, setFrame] = useState<HTMLElement | null>(null);
+	return (
+		<Autocomplete {...props}>
+			<InputGroup ref={setFrame} className="max-w-80">
+				<InputGroupAddon>
+					<SearchIcon aria-hidden />
+				</InputGroupAddon>
+				<AutocompleteInput variant="grouped" aria-label="Target branch" placeholder="Search" />
+			</InputGroup>
+			<AutocompleteContent anchor={frame}>{popup}</AutocompleteContent>
+		</Autocomplete>
+	);
+}
+
+/**
+ * An `InputGroup` draws the frame and the focus ring, and the field in it takes `variant="grouped"`.
+ * Pass the frame as the `anchor` of the content, so the list is as wide as the frame.
+ */
+export const Grouped = meta.story({
+	render: (args) => <GroupedField {...args} />,
+	play: async ({ canvas, userEvent }) => {
+		const input = branchInput(canvas);
+		await userEvent.type(input, "rel");
+		await waitFor(async () => expect(optionNames()).toHaveLength(2));
+		await expect(getComputedStyle(input).borderTopWidth).toBe("0px");
 	},
 });

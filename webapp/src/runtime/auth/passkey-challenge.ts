@@ -1,6 +1,7 @@
 import type { AnyRouter } from "@tanstack/react-router";
 
 import { client } from "@/api/client.gen";
+import { isRecord } from "@/lib/is-record";
 import { isProblemType } from "@/lib/problem-detail";
 import { safeReturnTo } from "@/runtime/auth/return-to";
 
@@ -31,9 +32,12 @@ export function passkeyLeaveTo(returnTo: string | undefined): string {
 
 // Settings and the MCP consent page confirm passkeys in place, and the challenge page is where the
 // refusal would lead.
-function handlesItsOwnRefusals(pathname: string): boolean {
+function handlesItsOwnRefusals({ pathname, search }: AnyRouter["state"]["location"]): boolean {
 	return (
-		pathname === "/settings" || pathname === "/mcp/authorize" || pathname === PASSKEY_CHALLENGE_PATH
+		/^\/settings(?:\/|$)/u.test(pathname) ||
+		(isRecord(search) && search.settings !== undefined) ||
+		pathname === "/mcp/authorize" ||
+		pathname === PASSKEY_CHALLENGE_PATH
 	);
 }
 
@@ -82,11 +86,11 @@ export function installPasskeyChallenge(router: AnyRouter): () => void {
 	});
 	const handling = client.interceptors.response.use(async (response, _request, options) => {
 		const here = router.state.location;
-		if (madeOn.get(options) === here.href && !handlesItsOwnRefusals(here.pathname)) {
+		if (madeOn.get(options) === here.href && !handlesItsOwnRefusals(here)) {
 			await handlePasskeyChallenge(response, async () => {
 				// Fetch resolves at the headers; the page may change while the error body arrives.
 				const current = router.state.location;
-				if (madeOn.get(options) === current.href && !handlesItsOwnRefusals(current.pathname)) {
+				if (madeOn.get(options) === current.href && !handlesItsOwnRefusals(current)) {
 					// The router's own href: the workspace rewrite maps it back to a workspace address.
 					await router.navigate({
 						to: PASSKEY_CHALLENGE_PATH,

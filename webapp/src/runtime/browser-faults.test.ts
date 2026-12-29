@@ -18,8 +18,8 @@ vi.mock("@/environment", async (original) => {
 		default: {
 			...actual,
 			version: "0.95.1",
-			buildInfo: {
-				...actual.buildInfo,
+			build: {
+				...actual.build,
 				get commit() {
 					return operator.commit;
 				},

@@ -67,7 +67,7 @@ const corners = [
 const typeSamples = [
 	["Page title", "type-display text-2xl"],
 	["Narrow page", "type-display text-xl"],
-	["Narrow drawer", "type-display text-lg leading-snug"],
+	["Narrow drawer", "type-display text-lg"],
 	["Large section", sectionTitleVariants({ size: "lg" })],
 	["Section", sectionTitleVariants()],
 	["Prose", "text-base"],
@@ -109,7 +109,7 @@ function DesignGuide() {
 			<section className="space-y-4">
 				<div className="space-y-1">
 					<h2 className="text-xl type-display">Where Ember belongs</h2>
-					<p className="max-w-2xl leading-relaxed text-pretty text-muted-foreground">
+					<p className="max-w-2xl text-pretty text-muted-foreground">
 						Use ember for the main action, a selection or keyboard focus. Keep nearby actions
 						neutral. Pair each status with an icon and words.
 					</p>
@@ -118,7 +118,7 @@ function DesignGuide() {
 					<div className="space-y-2">
 						<p className="text-xs font-medium text-highlight">Personal practice</p>
 						<h3 className="text-lg font-semibold">Explain a design decision</h3>
-						<p className="max-w-sm leading-relaxed text-pretty text-muted-foreground">
+						<p className="max-w-sm text-pretty text-muted-foreground">
 							Describe the trade-off in your next pull request. Give the reader one example.
 						</p>
 					</div>

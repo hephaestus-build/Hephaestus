@@ -5046,6 +5046,16 @@ export const zResultMark = z.object({
 
 export const zResultOutcome = z.enum(["MET", "NOT_MET", "DOES_NOT_APPLY", "COULD_NOT_DETERMINE"]);
 
+export const zExpectedAnswer = z.object({
+	outcome: zResultOutcome,
+	setAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	setByAccountId: z.int().nullable(),
+});
+
+export const zExpectedAnswerRequest = z.object({
+	outcome: zResultOutcome,
+});
+
 export const zResultSort = z.enum(["NEWEST", "OLDEST", "ACTIONABILITY"]);
 
 export const zReviewAudience = z.enum(["OPERATIONAL", "BOARD", "PERSONAL"]);
@@ -6281,6 +6291,7 @@ export const zSavePersonalGoal = z.object({
 export const zSavedCase = z.object({
 	capturedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	caseRef: z.uuid(),
+	expected: zExpectedAnswer.nullable(),
 	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	itemId: z.string(),
 	itemVersion: z.string(),

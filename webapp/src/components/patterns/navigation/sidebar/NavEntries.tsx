@@ -1,4 +1,6 @@
-import { Link, useMatchRoute } from "@tanstack/react-router";
+import { Link, type LinkOptions, useMatchRoute } from "@tanstack/react-router";
+import { cn } from "cn";
+import type { ReactNode } from "react";
 
 import { pageIcons } from "@/components/patterns/navigation/page-icons";
 import {
@@ -21,9 +23,9 @@ export interface EntryMark {
 }
 
 export interface NavEntriesProps {
-	/** Names the list. It shows above the entries unless `labelHidden`. */
+	/** Names the list for a screen reader, and above the entries where they need a heading. */
 	label: string;
-	labelHidden?: boolean;
+	showLabel?: boolean;
 	entries: readonly NavigationEntry[];
 	/** All entries of the sidebar, which decide together which one is current. */
 	siblings?: readonly NavigationEntry[];
@@ -32,7 +34,7 @@ export interface NavEntriesProps {
 
 export function NavEntries({
 	label,
-	labelHidden = false,
+	showLabel = false,
 	entries,
 	siblings = entries,
 	mark,
@@ -44,51 +46,74 @@ export function NavEntries({
 	);
 	return (
 		<SidebarGroup>
-			{!labelHidden && <SidebarGroupLabel>{label}</SidebarGroupLabel>}
+			{showLabel && <SidebarGroupLabel>{label}</SidebarGroupLabel>}
 			<SidebarMenu aria-label={label}>
 				{entries.map(({ id, link }) => {
-					const name = entryLabel(id);
 					const Icon = pageIcons[id];
-					const marked = mark?.id === id ? mark : undefined;
-					const fullName = marked ? `${name}, ${marked.label}` : name;
-					const active = current?.id === id;
 					return (
-						<SidebarMenuItem key={id}>
-							<SidebarMenuButton
-								tooltip={fullName}
-								aria-label={marked && fullName}
-								data-agent-confirm={
-									id === "ask-hephaestus"
-										? "Opens your conversation with Hephaestus and marks its answers read."
-										: undefined
-								}
-								isActive={active}
-								render={
-									<Link
-										{...link}
-										// The entry stays current on each of its tabs, not only on the one it opens.
-										activeOptions={{ exact: true, includeSearch: false }}
-									/>
-								}
-							>
-								{Icon && <Icon aria-hidden />}
-								{marked && marked.count === undefined && (
-									<span
-										aria-hidden
-										className="absolute start-5 top-1.5 size-2 rounded-full bg-primary ring-2 ring-sidebar"
-									/>
-								)}
-								<span>{name}</span>
-							</SidebarMenuButton>
-							{marked?.count !== undefined && (
-								<SidebarMenuBadge aria-hidden>
-									{marked.count > 99 ? "99+" : marked.count}
-								</SidebarMenuBadge>
-							)}
-						</SidebarMenuItem>
+						<NavItem
+							key={id}
+							label={entryLabel(id)}
+							icon={Icon && <Icon aria-hidden />}
+							link={link}
+							active={current?.id === id}
+							mark={mark?.id === id ? mark : undefined}
+							agentConfirm={
+								id === "ask-hephaestus"
+									? "Opens your conversation with Hephaestus and marks its answers read."
+									: undefined
+							}
+						/>
 					);
 				})}
 			</SidebarMenu>
 		</SidebarGroup>
+	);
+}
+
+interface NavItemProps {
+	label: string;
+	icon: ReactNode;
+	link: LinkOptions;
+	active: boolean;
+	mark?: Pick<EntryMark, "label" | "count">;
+	/** What a browser assistant asks the person before it follows the link. */
+	agentConfirm?: string;
+}
+
+function NavItem({ label, icon, link, active, mark, agentConfirm }: NavItemProps) {
+	const fullName = mark ? `${label}, ${mark.label}` : label;
+	return (
+		<SidebarMenuItem>
+			<SidebarMenuButton
+				tooltip={fullName}
+				aria-label={mark && fullName}
+				data-agent-confirm={agentConfirm}
+				isActive={active}
+				render={
+					<Link
+						{...link}
+						// The entry stays current on each of its tabs, not only on the one it opens.
+						activeOptions={{ exact: true, includeSearch: false, includeHash: true }}
+					/>
+				}
+			>
+				{icon}
+				{mark && (
+					<span
+						aria-hidden
+						className={cn(
+							"absolute start-5 top-1/2 -mt-2.5 size-2 rounded-full bg-primary ring-2 ring-sidebar",
+							// An open sidebar has room for the number.
+							mark.count !== undefined && "hidden group-data-[collapsible=icon]:block",
+						)}
+					/>
+				)}
+				<span>{label}</span>
+			</SidebarMenuButton>
+			{mark?.count !== undefined && (
+				<SidebarMenuBadge aria-hidden>{mark.count > 99 ? "99+" : mark.count}</SidebarMenuBadge>
+			)}
+		</SidebarMenuItem>
 	);
 }

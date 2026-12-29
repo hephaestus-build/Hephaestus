@@ -27,7 +27,7 @@ function Textarea({ className, variant = "default", ...props }: TextareaProps) {
 				entryControl,
 				"flex min-h-16 py-2",
 				variant === "bare" &&
-					"border-0 bg-transparent p-0 shadow-none outline-none focus-visible:ring-0 md:text-base",
+					"border-0 bg-transparent p-0 shadow-none outline-none focus-visible:ring-0 pointer-fine:text-base",
 				className,
 			)}
 			{...props}

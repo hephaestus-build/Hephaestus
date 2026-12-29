@@ -20,7 +20,7 @@ import { server } from "@/mocks/server";
 import { captureNavigation, restoreNavigation } from "@/test/navigation";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAt } from "@/test/router-harness";
 
-beforeAll(async () => loadRouteCode("/settings", "/login"), ROUTE_RENDER_WAIT.timeout);
+beforeAll(async () => loadRouteCode("/settings/account", "/login"), ROUTE_RENDER_WAIT.timeout);
 
 afterEach(restoreNavigation);
 
@@ -191,9 +191,9 @@ describe("connected accounts on the settings page", () => {
 					},
 				},
 			]);
-			const cache = renderRouteAt("/settings");
+			const cache = renderRouteAt("/settings/account");
 			const accounts = await connectedAccounts();
-			accounts.getByText("Figma account");
+			accounts.getByText("Figma");
 			expect(success).toHaveBeenCalledWith("Connected Example designer");
 			expect(accounts.queryByText("Example designer")).toBeNull();
 			expect(JSON.stringify(cache.getQueryData(listLinkedIdentitiesQueryKey({})))).not.toContain(
@@ -204,7 +204,7 @@ describe("connected accounts on the settings page", () => {
 		}
 	});
 
-	it.each(["/settings", "/settings?chromeWorkspace=beta#connected-accounts"])(
+	it.each(["/settings/account", "/settings/account?chromeWorkspace=beta#connected-accounts"])(
 		"keeps the current settings destination when connecting an account from %s",
 		async (returnTo) => {
 			serveAccount([github, publicGitLab]);
@@ -229,7 +229,7 @@ describe("connected accounts on the settings page", () => {
 
 	it("offers another GitLab instance while GitLab.com is connected, until that instance is connected too", async () => {
 		const account = serveAccount([github, publicGitLab]);
-		renderRouteAt("/settings");
+		renderRouteAt("/settings/account");
 		const region = await connectedAccounts();
 
 		expect(connectAction(region, "LRZ GitLab")).toHaveLength(1);
@@ -240,7 +240,7 @@ describe("connected accounts on the settings page", () => {
 		// Connecting goes through the provider's sign-in and back, so the page reads the account anew.
 		account.connected.push(lrzGitLab);
 		cleanup();
-		renderRouteAt("/settings");
+		renderRouteAt("/settings/account");
 		const after = await connectedAccounts();
 		await after.findByText("Tux at LRZ");
 		expect(connectAction(after, "LRZ GitLab")).toHaveLength(0);
@@ -249,7 +249,7 @@ describe("connected accounts on the settings page", () => {
 
 	it("keeps a second Outline offered while the first is connected, and offers the first again once it is disconnected", async () => {
 		const account = serveAccount([github, publicGitLab, acmeOutline]);
-		renderRouteAt("/settings");
+		renderRouteAt("/settings/account");
 		const region = await connectedAccounts();
 
 		expect(connectAction(region, "Research Outline")).toHaveLength(1);
@@ -257,7 +257,7 @@ describe("connected accounts on the settings page", () => {
 
 		account.connected.push(researchOutline);
 		cleanup();
-		renderRouteAt("/settings");
+		renderRouteAt("/settings/account");
 		const both = await connectedAccounts();
 		await both.findByText("Octo in Research");
 		expect(connectAction(both, "Research Outline")).toHaveLength(0);
@@ -281,13 +281,11 @@ describe("connected accounts on the settings page", () => {
 
 	it("keeps the only sign-in account beside a link-only one, and lets the link-only one go", async () => {
 		const account = serveAccount([github, acmeOutline]);
-		renderRouteAt("/settings");
+		renderRouteAt("/settings/account");
 		const region = await connectedAccounts();
 
 		// GitLab is offered to connect, which would let GitHub go; Outline would not.
-		region.getByText(
-			"This is your only sign-in method. Connect another one before you disconnect this account.",
-		);
+		region.getByText("This is your only way to sign in. Connect another one to disconnect it.");
 		expect(region.queryByRole("button", { name: "Disconnect The Octocat" })).toBeNull();
 
 		fireEvent.click(region.getByRole("button", { name: "Disconnect Octo at ACME" }));
@@ -314,14 +312,14 @@ describe("connected accounts on the settings page", () => {
 
 	it("lets either of two sign-in accounts go, and keeps the one left", async () => {
 		const account = serveAccount([github, publicGitLab, acmeOutline]);
-		renderRouteAt("/settings");
+		renderRouteAt("/settings/account");
 		const region = await connectedAccounts();
-		expect(region.queryByText(/only sign-in method/u)).toBeNull();
+		expect(region.queryByText(/only way to sign in/u)).toBeNull();
 
 		fireEvent.click(region.getByRole("button", { name: "Disconnect Tux on GitLab.com" }));
 		fireEvent.click(await screen.findByRole("button", { name: "Disconnect" }));
 		await waitFor(() => expect(account.disconnected).toStrictEqual([2]));
-		await region.findByText(/only sign-in method/u);
+		await region.findByText(/only way to sign in/u);
 		expect(region.queryByRole("button", { name: "Disconnect The Octocat" })).toBeNull();
 		region.getByRole("button", { name: "Disconnect Octo at ACME" });
 	});
@@ -332,7 +330,7 @@ describe("connected accounts on the settings page", () => {
 			connected(2, "Tux somewhere", { type: "GITLAB" }, "SIGN_IN"),
 			connected(3, "Octo in some Outline", { type: "OUTLINE" }, "LINK_ONLY"),
 		]);
-		renderRouteAt("/settings");
+		renderRouteAt("/settings/account");
 		const region = await connectedAccounts();
 
 		expect(connectAction(region, "GitLab")).toHaveLength(1);

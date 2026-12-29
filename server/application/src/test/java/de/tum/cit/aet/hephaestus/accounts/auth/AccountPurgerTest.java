@@ -1,15 +1,15 @@
 package de.tum.cit.aet.hephaestus.accounts.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.AccountErasure;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.RecordingPrivacyJournal;
-import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
@@ -24,11 +24,16 @@ class AccountPurgerTest extends BaseUnitTest {
     void shouldRecordTheAccountErasureWhenThePurgeDeletesTheAccountRows() {
         var erasures = mock(AccountErasureRepository.class);
         var journal = new RecordingPrivacyJournal();
-        var purger = new AccountPurger(mock(AccountRepository.class), erasures, List.of(), personErasure, journal);
+        var modules = mock(AccountErasure.class);
+        when(personErasure.getObject()).thenReturn(modules);
+        var purger = new AccountPurger(mock(AccountRepository.class), erasures, personErasure, journal);
 
         purger.purgeInCurrentTransaction(5L);
 
-        verify(erasures).deleteIdentities(5L);
+        // A module reads the identities of the account, so they go after its references.
+        var order = inOrder(modules, erasures);
+        order.verify(modules).eraseReferences(5L);
+        order.verify(erasures).deleteIdentities(5L);
         assertThat(journal.facts())
                 .containsExactly(
                         new RecordingPrivacyJournal.Fact(PrivacyJournalKind.ACCOUNT_ERASED, Map.of("accountId", 5L)));

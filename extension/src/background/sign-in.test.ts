@@ -27,8 +27,8 @@ describe("readCallback", () => {
 });
 
 describe("callbackErrorMessage", () => {
-	it("points a person without a linked account to Your settings", () => {
-		expect(callbackErrorMessage("no_account")).toContain("Your settings");
+	it("points a person without a linked account to your settings", () => {
+		expect(callbackErrorMessage("no_account")).toContain("your settings");
 	});
 
 	it("says that Figma did not finish, for a sign-in and for a connection", () => {

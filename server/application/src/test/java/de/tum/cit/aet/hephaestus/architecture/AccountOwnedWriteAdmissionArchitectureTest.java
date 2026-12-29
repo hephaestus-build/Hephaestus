@@ -129,7 +129,7 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                 .contains("fromPrincipal", "holdForCapture", "holdWorkspace");
         Map.of(
                         "SavedCasesService",
-                        List.of("save", "editNote", "delete"),
+                        List.of("save", "editNote", "editExpected", "delete"),
                         "TrialComparisonsService",
                         List.of("start", "cancelTrial"))
                 .forEach((type, writes) -> writes.forEach(write -> assertThat(

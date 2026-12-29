@@ -24,7 +24,7 @@ const meta = preview.meta({
 	},
 });
 
-const SWITCH = "Publish Hephaestus in numbers";
+const SWITCH = "Publish statistics";
 
 /** The switch keeps its own state here, so the story shows what an admin sees after each answer. */
 function StatefulCard(args: InstancePublicUsageCardProps) {
@@ -142,9 +142,7 @@ export const Failed = meta.story({
 		state: { pending: false, status: "error", error: new Error("Network down"), onRetry: fn() },
 	},
 	play: async ({ canvas }) => {
-		await expect(
-			canvas.getByRole("button", { name: "Retry (Hephaestus in numbers setting)" }),
-		).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Retry (Statistics setting)" })).toBeVisible();
 	},
 });
 

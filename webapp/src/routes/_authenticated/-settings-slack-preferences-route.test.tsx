@@ -16,7 +16,7 @@ import { type Deferred, deferred } from "@/test/async";
 import { captureNavigation, restoreNavigation } from "@/test/navigation";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAt } from "@/test/router-harness";
 
-beforeAll(async () => loadRouteCode("/settings"), ROUTE_RENDER_WAIT.timeout);
+beforeAll(async () => loadRouteCode("/settings/privacy"), ROUTE_RENDER_WAIT.timeout);
 
 afterEach(restoreNavigation);
 
@@ -203,7 +203,7 @@ function sent(slack: SlackServer) {
 
 function channelMessagesSwitch(workspace: WorkspaceSlackPreferences) {
 	const group = screen.getByRole("group", { name: `${workspace.workspaceName} Slack preferences` });
-	return within(group).getByRole("switch", { name: "Use your channel messages" });
+	return within(group).getByRole("switch", { name: /^Use your channel messages/u });
 }
 
 /**
@@ -269,7 +269,7 @@ describe("Slack channel-message choices on the settings page", () => {
 	it("refreshes only the rejected choice and waits for a new click on the new revision", async () => {
 		const user = userEvent.setup();
 		const slack = serveSlack();
-		const queryClient = renderRouteAt("/settings");
+		const queryClient = renderRouteAt("/settings/privacy");
 		try {
 			const group = await screen.findByRole(
 				"group",
@@ -305,7 +305,7 @@ describe("Slack channel-message choices on the settings page", () => {
 	it("still says the change was not saved when overlapping reads remove the workspace", async () => {
 		const user = userEvent.setup();
 		const slack = serveSlack([ALPHA_QUIET, BETA]);
-		const queryClient = renderRouteAt("/settings");
+		const queryClient = renderRouteAt("/settings/privacy");
 		try {
 			await screen.findByRole("group", { name: "Beta Lab Slack preferences" }, ROUTE_RENDER_WAIT);
 			await user.click(channelMessagesSwitch(BETA));
@@ -339,7 +339,7 @@ describe("Slack channel-message choices on the settings page", () => {
 	it("offers no new choice of a rejected workspace until a read succeeds, whatever another workspace saves", async () => {
 		const user = userEvent.setup();
 		const slack = serveSlack([ALPHA_QUIET, BETA]);
-		const queryClient = renderRouteAt("/settings");
+		const queryClient = renderRouteAt("/settings/privacy");
 		try {
 			await screen.findByRole("group", { name: "Alpha Lab Slack preferences" }, ROUTE_RENDER_WAIT);
 			await user.click(channelMessagesSwitch(ALPHA_QUIET));
@@ -392,7 +392,7 @@ describe("Slack channel-message choices on the settings page", () => {
 				return new HttpResponse(null, { status: 204 });
 			}),
 		);
-		const queryClient = renderRouteAt("/settings");
+		const queryClient = renderRouteAt("/settings/privacy");
 		try {
 			await screen.findByRole("group", { name: "Alpha Lab Slack preferences" }, ROUTE_RENDER_WAIT);
 			await user.click(channelMessagesSwitch(ALPHA_QUIET));
@@ -416,7 +416,7 @@ describe("Slack channel-message choices on the settings page", () => {
 	it("takes an accepted choice back while the read after it is still out", async () => {
 		const user = userEvent.setup();
 		const slack = serveSlack([ALPHA_QUIET]);
-		const queryClient = renderRouteAt("/settings");
+		const queryClient = renderRouteAt("/settings/privacy");
 		try {
 			await screen.findByRole("group", { name: "Alpha Lab Slack preferences" }, ROUTE_RENDER_WAIT);
 			await user.click(channelMessagesSwitch(ALPHA_QUIET));
@@ -449,7 +449,7 @@ describe("Slack channel-message choices on the settings page", () => {
 				() => new HttpResponse(null, { status: 204 }),
 			),
 		);
-		const queryClient = renderRouteAt("/settings");
+		const queryClient = renderRouteAt("/settings/privacy");
 		try {
 			await screen.findByRole("group", { name: "Alpha Lab Slack preferences" }, ROUTE_RENDER_WAIT);
 			await user.click(channelMessagesSwitch(ALPHA_QUIET));
@@ -469,7 +469,7 @@ describe("Slack channel-message choices on the settings page", () => {
 
 	it("leaves message use off until a server supplies the current revision", async () => {
 		const slack = serveSlack([{ ...BETA, bindingRevision: undefined }]);
-		renderRouteAt("/settings");
+		renderRouteAt("/settings/privacy");
 		const reload = await screen.findByRole(
 			"button",
 			{ name: "Reload preferences" },
@@ -483,7 +483,7 @@ describe("Slack channel-message choices on the settings page", () => {
 		expect(slack.writes).toHaveLength(0);
 	});
 
-	it.each(["/settings", "/settings?chromeWorkspace=beta#slack"])(
+	it.each(["/settings/privacy", "/settings/privacy?chromeWorkspace=beta#slack"])(
 		"keeps the current settings destination when connecting Slack from %s",
 		async (returnTo) => {
 			server.use(
@@ -494,7 +494,11 @@ describe("Slack channel-message choices on the settings page", () => {
 				http.get("*/user/slack/preferences", () => HttpResponse.json({ workspaces: [] })),
 			);
 			renderRouteAt(returnTo);
-			const region = await screen.findByRole("region", { name: "Slack" }, ROUTE_RENDER_WAIT);
+			const region = await screen.findByRole(
+				"region",
+				{ name: "Slack messages" },
+				ROUTE_RENDER_WAIT,
+			);
 			const connect = await within(region).findByRole("button", { name: "Connect Slack" });
 			const assigned = captureNavigation();
 
@@ -516,7 +520,7 @@ describe("Slack channel-message choices on the settings page", () => {
 	it("lets a person who disconnected Slack turn message use off, and not on again", async () => {
 		const user = userEvent.setup();
 		const slack = serveSlack([{ ...ALPHA, slackAccountConnected: false }], linkedIdentities);
-		const queryClient = renderRouteAt("/settings");
+		const queryClient = renderRouteAt("/settings/privacy");
 		try {
 			await screen.findByRole(
 				"group",
@@ -546,7 +550,7 @@ describe("Slack channel-message choices on the settings page", () => {
 	it("keeps a workspace's write pending after a later write to another workspace finishes first", async () => {
 		const user = userEvent.setup();
 		const slack = serveSlack();
-		const queryClient = renderRouteAt("/settings");
+		const queryClient = renderRouteAt("/settings/privacy");
 		try {
 			await startBothWrites(user, slack);
 
@@ -578,7 +582,7 @@ describe("Slack channel-message choices on the settings page", () => {
 	it("keeps the old choice and a retry when a held write is refused after another finishes", async () => {
 		const user = userEvent.setup();
 		const slack = serveSlack();
-		const queryClient = renderRouteAt("/settings");
+		const queryClient = renderRouteAt("/settings/privacy");
 		try {
 			await startBothWrites(user, slack);
 
@@ -608,7 +612,7 @@ describe("Slack channel-message choices on the settings page", () => {
 	it("keeps the later write pending when the earlier one finishes first", async () => {
 		const user = userEvent.setup();
 		const slack = serveSlack();
-		const queryClient = renderRouteAt("/settings");
+		const queryClient = renderRouteAt("/settings/privacy");
 		try {
 			await startBothWrites(user, slack);
 

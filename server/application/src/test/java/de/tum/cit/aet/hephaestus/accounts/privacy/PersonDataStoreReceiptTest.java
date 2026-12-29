@@ -3,12 +3,10 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Policy;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.StillMatchingJdbcPersonDataStore;
-import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Tag;
@@ -24,48 +22,42 @@ import tools.jackson.databind.ObjectMapper;
 class PersonDataStoreReceiptTest {
     private static final PersonDataSelection.RowKey EARLIER = new PersonDataSelection.RowKey(Map.of("id", "1"));
     private static final PersonDataSelection.RowKey ADDED = new PersonDataSelection.RowKey(Map.of("id", "2"));
-    private static final Map<String, PersonDataStoreReceipt> RECEIPT =
-            Map.of("step", new PersonDataStoreReceipt(1, Instant.EPOCH, null));
+    private static final Policy STABLE = new Policy(true, false, false);
+    private static final Policy LIVE = new Policy(false, false, false);
 
     @Test
     void shouldEraseTheWholeSelectionOfAStepWithoutAReceipt() {
         var selection = new PersonDataSelection(List.of(EARLIER));
 
-        assertThat(PersonDataStoreReceipt.stillErases(store(true), Map.of(), selection))
-                .isEqualTo(selection);
+        assertThat(STABLE.stillErases(selection, false)).isEqualTo(selection);
     }
 
     @Test
     void shouldEraseTheWholeSelectionOfALiveStepWithAReceipt() {
         var selection = new PersonDataSelection(List.of(EARLIER));
 
-        assertThat(PersonDataStoreReceipt.stillErases(store(false), RECEIPT, selection))
-                .isEqualTo(selection);
+        assertThat(LIVE.stillErases(selection, true)).isEqualTo(selection);
     }
 
     @Test
     void shouldEraseNothingForAFixedStepWithAReceiptAndNoAddedRows() {
         var selection = new PersonDataSelection(List.of(EARLIER));
 
-        assertThat(PersonDataStoreReceipt.stillErases(store(true), RECEIPT, selection))
-                .isNull();
+        assertThat(STABLE.stillErases(selection, true)).isNull();
     }
 
     @Test
     void shouldEraseOnlyTheRowsThatAResumeAddedAfterTheStepRan() {
         var selection = new PersonDataSelection(List.of(EARLIER, ADDED), null, List.of(ADDED), 1);
 
-        assertThat(PersonDataStoreReceipt.stillErases(store(true), Map.of(), selection))
-                .isEqualTo(new PersonDataSelection(List.of(ADDED)));
+        assertThat(STABLE.stillErases(selection, false)).isEqualTo(new PersonDataSelection(List.of(ADDED)));
     }
 
-    /** A server of the previous release ignores the unerased rows and runs the step over the whole selection. */
     @Test
     void shouldEraseNothingWhenAReceiptCoversTheUnerasedRowsToo() {
         var selection = new PersonDataSelection(List.of(EARLIER, ADDED), null, List.of(ADDED), 1);
 
-        assertThat(PersonDataStoreReceipt.stillErases(store(true), RECEIPT, selection))
-                .isNull();
+        assertThat(STABLE.stillErases(selection, true)).isNull();
     }
 
     /** Only a redaction can run again: a store that deletes its rows would change its count on a later pass. */
@@ -80,7 +72,6 @@ class PersonDataStoreReceiptTest {
                         "id,author_id",
                         "id",
                         "",
-                        0,
                         true))
                 .isInstanceOf(IllegalArgumentException.class);
     }
@@ -89,26 +80,9 @@ class PersonDataStoreReceiptTest {
     @Test
     void shouldEraseTheWholeSelectionAgainOfAStepThatReappliesOnRetry() {
         var selection = new PersonDataSelection(List.of(EARLIER, ADDED), null, List.of(ADDED), 1);
-        var store = new StillMatchingJdbcPersonDataStore(
-                mock(NamedParameterJdbcTemplate.class),
-                mock(ObjectMapper.class),
-                "step",
-                "item",
-                "t.author_id = ANY(:users)",
-                "id,author_id",
-                "id",
-                "author_id=NULL",
-                0,
-                true);
 
-        assertThat(PersonDataStoreReceipt.stillErases(store, RECEIPT, selection))
-                .isEqualTo(selection);
-    }
-
-    private static PersonDataContributor store(boolean fixed) {
-        var store = mock(PersonDataContributor.class);
-        when(store.store()).thenReturn("step");
-        when(store.selectionMustStayUnchanged()).thenReturn(fixed);
-        return store;
+        var policy = new Policy(true, true, false);
+        assertThat(policy.stillErases(selection, true)).isEqualTo(selection);
+        assertThat(policy.stillErases(selection, false)).isEqualTo(selection);
     }
 }

@@ -1,23 +1,16 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 import { useLegalContent } from "@/areas/site/hooks/use-legal-content";
-import { LegalPage } from "@/areas/site/LegalPage";
-import { LEGAL_PAGE_TITLES } from "@/areas/site/lib/legal";
-import { HOME_BACK_PARENT, PageBack } from "@/components/patterns/details/PageBack";
+import { useSiteReader } from "@/areas/site/hooks/use-site-reader";
+import { PrivacyPage } from "@/areas/site/PrivacyPage";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { pageHead } from "@/lib/page-title";
 
 export const Route = createFileRoute("/privacy")({
-	head: pageHead(LEGAL_PAGE_TITLES.privacy),
+	head: pageHead(PAGE_LABELS.privacy),
 	component: PrivacyContainer,
 });
 
 function PrivacyContainer() {
-	const state = useLegalContent("privacy");
-	return (
-		<LegalPage
-			back={<PageBack parent={HOME_BACK_PARENT} />}
-			title={LEGAL_PAGE_TITLES.privacy}
-			state={state}
-		/>
-	);
+	return <PrivacyPage reader={useSiteReader()} state={useLegalContent("privacy")} />;
 }
