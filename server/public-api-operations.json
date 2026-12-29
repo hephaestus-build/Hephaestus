@@ -776,7 +776,15 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /workspaces/{workspaceSlug}/llm/usage/breakdown",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /workspaces/{workspaceSlug}/llm/usage/period",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/llm/usage/recent-models",
 		"access": "internal"
 	},
 	{
@@ -1032,6 +1040,10 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/practices/reviews/feedback",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/practices/reviews/feedback/latest-posts",
 		"access": "internal"
 	},
 	{

@@ -1,7 +1,7 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { MODEL_PURPOSES } from "./model-purpose-defs";
+import { MODEL_PURPOSES } from "@/components/practice-vocabulary/model-purpose-defs";
 import { ModelKindMark } from "./ModelKindMark";
 
 const meta = preview.meta({

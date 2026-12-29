@@ -1,6 +1,6 @@
 import type { AvailableLlmModel, RecentModelUsage } from "@/api/types.gen";
-import { groupsOf, resourcePurpose } from "@/areas/reviews/admin/overview/resource-groups";
 import { formatCostUsd } from "@/lib/money";
+import { groupsOf, resourcePurpose } from "@/lib/resource-groups";
 
 export function modelActivity(rows: RecentModelUsage[]) {
 	const sum = (value: (row: RecentModelUsage) => number) =>

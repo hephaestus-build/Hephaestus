@@ -7,7 +7,7 @@ import { BucketBars, type BucketBarsProps } from "@/components/patterns/metrics/
 import { Button } from "@/components/ui/button";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import type { Timeline } from "./review-timeline";
+import type { Timeline } from "@/lib/review-timeline";
 
 interface ActivityRowProps {
 	icon: LucideIcon;

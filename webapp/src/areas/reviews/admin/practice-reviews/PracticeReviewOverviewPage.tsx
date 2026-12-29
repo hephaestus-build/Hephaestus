@@ -1,14 +1,10 @@
 import type { ReactNode } from "react";
 
 import type { Practice } from "@/api/types.gen";
-import {
-	REVIEW_RANGE_DEFS,
-	type ReviewRange,
-	REVIEW_RANGE_OPTIONS,
-} from "@/areas/reviews/admin/practice-reviews/review-range";
 import { Section } from "@/components/patterns/page/Section";
 import { RangeControls } from "@/components/patterns/results/RangeControls";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { REVIEW_RANGE_DEFS, type ReviewRange, REVIEW_RANGE_OPTIONS } from "@/lib/review-range";
 
 import type { DeliveryBreakdownReads } from "@/areas/reviews/hooks/use-practice-review-overview";
 import { DeliveryBreakdownCard } from "./DeliveryBreakdownCard";

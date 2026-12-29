@@ -11,6 +11,7 @@ import { InlineLink } from "@/components/ui/inline-link";
 import { TableCell, TableRow } from "@/components/ui/table";
 import { shownFigure } from "@/lib/small-counts";
 
+import type { ReviewRange } from "@/lib/review-range";
 import {
 	CountCells,
 	CountInfo,
@@ -23,7 +24,6 @@ import {
 import { needsALookFirst } from "./review-attention";
 import { practiceLevel } from "./review-levels";
 import { resultSlots } from "./review-outcomes";
-import type { ReviewRange } from "./review-range";
 
 import { isTurnedOff } from "./ShowTurnedOffSwitch";
 

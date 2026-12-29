@@ -1,12 +1,12 @@
 import { Link } from "@tanstack/react-router";
 import { WalletIcon } from "lucide-react";
 import { PURSE_DEFS } from "@/areas/ai-models/vocabulary/purse-defs";
-import type { ReviewRange } from "@/areas/reviews/admin/practice-reviews/review-range";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useNow } from "@/hooks/use-now";
 import { formatCostUsd, formatCapUsd } from "@/lib/money";
+import type { ReviewRange } from "@/lib/review-range";
 import { CapMeter } from "./CapMeter";
 import {
 	formatMonthLabel,

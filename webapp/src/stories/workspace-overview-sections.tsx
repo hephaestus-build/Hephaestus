@@ -8,7 +8,7 @@ import {
 	Delayed,
 } from "@/areas/reviews/admin/overview/WorkspaceNow.stories";
 import { WorkspaceReviewActivity } from "@/areas/reviews/admin/overview/WorkspaceReviewActivity";
-import type { ReviewRange } from "@/areas/reviews/admin/practice-reviews/review-range";
+import type { ReviewRange } from "@/lib/review-range";
 import { Stateful } from "@/stories/stateful";
 import { activityPeriod, monthlyBudget, type Phase } from "./overview-activity-fixtures";
 

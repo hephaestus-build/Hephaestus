@@ -11,18 +11,14 @@ import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 
 import type { OutcomeScope } from "@/areas/reviews/admin/practice-reviews/review-outcomes";
-import {
-	REVIEW_RANGE_DEFS,
-	REVIEW_RANGE_OPTIONS,
-	type ReviewRange,
-} from "@/areas/reviews/admin/practice-reviews/review-range";
 import type {
 	PreviousReviewPeriodState,
 	ReviewOverviewState,
 } from "@/areas/reviews/admin/practice-reviews/review-states";
 import type { ReviewTimingState } from "@/areas/reviews/admin/practice-reviews/ReviewTimeCard";
 import { utcDayWindow } from "@/lib/date-range-search";
-import { runTimeline } from "./review-timeline";
+import { REVIEW_RANGE_DEFS, REVIEW_RANGE_OPTIONS, type ReviewRange } from "@/lib/review-range";
+import { runTimeline } from "@/lib/review-timeline";
 import { WorkspaceReviewCalendar } from "./WorkspaceReviewCalendar";
 
 export interface WorkspaceReviewActivityProps {

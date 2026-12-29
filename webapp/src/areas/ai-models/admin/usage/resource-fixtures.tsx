@@ -1,6 +1,6 @@
 import { fn } from "storybook/test";
 import type { PeriodModelUsage, WorkspaceLlmUsageReport } from "@/api/types.gen";
-import { groupsOf } from "@/areas/reviews/admin/overview/resource-groups";
+import { groupsOf } from "@/lib/resource-groups";
 import { STORY_NOW } from "@/stories/story-clock";
 import { STORY_MONTH, usageReport } from "./fixtures";
 import type { UsagePeriod } from "./usage-breakdown";

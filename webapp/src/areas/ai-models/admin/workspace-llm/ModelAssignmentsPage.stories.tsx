@@ -624,12 +624,9 @@ export const RecentModels = meta.story({
 		],
 		lastChange: {
 			id: 62,
-			actorKind: "USER",
-			actor: { id: 42, displayName: "Robin Baker" },
-			entityType: "MODEL_ASSIGNMENT",
-			action: "UPDATED",
+			actor: "Robin Baker",
+			summary: "changed the model assignment for Practice reviews",
 			occurredAt: new Date("2026-07-07T08:12:07Z"),
-			elevatedViaInstanceAdmin: false,
 		},
 		recentUsage: [
 			...Array.from({ length: 7 }, (_, index) => ({

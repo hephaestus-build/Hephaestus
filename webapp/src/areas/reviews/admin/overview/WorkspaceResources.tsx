@@ -14,9 +14,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { durationText } from "@/lib/dates";
 import { formatCostUsd } from "@/lib/money";
 import type { PanelState } from "@/lib/panel-state";
+import { groupsOf, resourcePurpose as group } from "@/lib/resource-groups";
+import { byDate, type Timeline } from "@/lib/review-timeline";
 import { ActivityRow } from "./ActivityRow";
-import { groupsOf, resourcePurpose as group } from "./resource-groups";
-import { byDate, type Timeline } from "./review-timeline";
 
 export type UsageState = PanelState<{ usage: PeriodUsage }>;
 

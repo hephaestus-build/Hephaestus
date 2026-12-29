@@ -62,12 +62,7 @@ import {
 	type ProviderTestResult,
 	WorkspaceLlmProviderPanel,
 } from "@/areas/ai-models/admin/workspace-llm/WorkspaceLlmProviderPanel";
-import {
-	UNKNOWN_MODEL_PURPOSE_DEF,
-	MODEL_PURPOSE_DEFS,
-	MODEL_PURPOSES,
-	isModelPurpose,
-} from "@/areas/ai-models/vocabulary/model-purpose-defs";
+import { actorDisplay, changeSummary } from "@/areas/operations/admin/audit/config-audit-format";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import {
 	UNKNOWN_DATA_HANDLING_DEF,
@@ -75,6 +70,12 @@ import {
 	DATA_HANDLING_TIERS,
 	type DataHandlingTier,
 } from "@/components/practice-vocabulary/data-handling-defs";
+import {
+	UNKNOWN_MODEL_PURPOSE_DEF,
+	MODEL_PURPOSE_DEFS,
+	MODEL_PURPOSES,
+	isModelPurpose,
+} from "@/components/practice-vocabulary/model-purpose-defs";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
 import { filedUnder, pathNumber, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
 import { isRecord } from "@/lib/is-record";
@@ -179,6 +180,7 @@ function ModelsContainer() {
 		query: { size: 1, entityType: ["MODEL_ASSIGNMENT", "WORKSPACE_LLM_MODEL"] },
 	});
 	const audit = useQuery(auditOptions);
+	const lastChange = audit.isError ? undefined : audit.data?.content[0];
 	useQueryReadRefusal(recentOptions.queryKey, recent.isError, recent.error);
 	useQueryReadRefusal(auditOptions.queryKey, audit.isError, audit.error);
 	const usageQuery = useQuery({
@@ -309,7 +311,14 @@ function ModelsContainer() {
 			}
 			usage={usageQuery.data}
 			recentUsage={recent.isError ? undefined : recent.data}
-			lastChange={audit.isError ? undefined : audit.data?.content[0]}
+			lastChange={
+				lastChange && {
+					id: lastChange.id,
+					occurredAt: lastChange.occurredAt,
+					actor: actorDisplay(lastChange).primary,
+					summary: changeSummary(lastChange),
+				}
+			}
 			historyFailure={combineReadFailures([recent, audit], isRefusal)}
 			focusPurpose={focusPurpose}
 			onFocusPurposeClosed={() => {

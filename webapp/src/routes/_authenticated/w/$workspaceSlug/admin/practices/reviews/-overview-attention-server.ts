@@ -7,7 +7,7 @@ import {
 	practiceReviewOverview,
 	practiceReviewTiming,
 } from "@/areas/reviews/admin/practice-reviews/fixtures";
-import { reviewRangeStart } from "@/areas/reviews/admin/practice-reviews/review-range";
+import { reviewRangeStart } from "@/lib/review-range";
 import { server } from "@/mocks/server";
 import { reviewHandlers } from "@/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-reviews-server";
 

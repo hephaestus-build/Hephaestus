@@ -557,6 +557,7 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 				cacheWriteTokens: 0,
 				inputTokens: 0,
 				outputTokens: 0,
+				reasoningTokens: 0,
 				totalCalls: byDay.reduce((sum, day) => sum + day.events, 0),
 			},
 		],

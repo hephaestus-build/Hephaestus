@@ -23,11 +23,6 @@ import { recordLevel } from "@/areas/reviews/admin/practice-reviews/review-layer
 import { parsePracticeReviewLevels } from "@/areas/reviews/admin/practice-reviews/review-levels";
 import { rangeScope } from "@/areas/reviews/admin/practice-reviews/review-outcomes";
 import {
-	ALL_TIME,
-	REVIEW_RANGE_DEFS,
-	reviewRangeStart,
-} from "@/areas/reviews/admin/practice-reviews/review-range";
-import {
 	usePracticeReviewOverview,
 	usePracticeReviewQueue,
 	usePracticeReviewTiming,
@@ -52,6 +47,7 @@ import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { combinePanelStates, panelState } from "@/lib/panel-state";
 import { problemIsRetryable } from "@/lib/problem-detail";
 import { isScmProvider } from "@/lib/provider/provider-terms";
+import { ALL_TIME, REVIEW_RANGE_DEFS, reviewRangeStart } from "@/lib/review-range";
 import { useSearchState } from "@/lib/search-params";
 import { useAuth } from "@/runtime/auth/AuthContext";
 import { BACKGROUND_POLL_MS } from "@/runtime/tanstack-query/query-defaults";

@@ -1,13 +1,13 @@
 import { z } from "zod";
 import { entryLabel } from "@/lib/navigation-labels";
 
-import { REVIEW_RANGES } from "@/areas/reviews/admin/practice-reviews/review-range";
 import {
 	type DetailStackEntry,
 	detailStackSchema,
 	parseDetailStack,
 } from "@/components/patterns/details/drawer/detail-stack";
 import { workspaceAdminHead } from "@/lib/page-title";
+import { REVIEW_RANGES } from "@/lib/review-range";
 
 const LEVEL_KINDS = [
 	"review",

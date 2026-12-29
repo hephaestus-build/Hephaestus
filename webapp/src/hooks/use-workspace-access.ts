@@ -77,7 +77,7 @@ export function useWorkspaceAccess() {
 		role,
 		hasAdminMembership:
 			!membershipQuery.isError &&
-			!membership?.elevatedViaInstanceAdmin &&
+			membership?.elevatedViaInstanceAdmin !== true &&
 			hasMinimumWorkspaceRole(role, "ADMIN"),
 		isAdmin: administrationWorkspace !== undefined || hasMinimumWorkspaceRole(role, "ADMIN"),
 		// Sign-in usernames can name another linked identity; workspace activity needs this provider's login.

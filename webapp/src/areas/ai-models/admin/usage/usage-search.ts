@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { REVIEW_RANGES } from "@/areas/reviews/admin/practice-reviews/review-range";
+import { REVIEW_RANGES } from "@/lib/review-range";
 import { currentMonthUtc } from "./usage-utils";
 
 const ISO_MONTH = /^\d{4}-(?:0[1-9]|1[0-2])$/u;

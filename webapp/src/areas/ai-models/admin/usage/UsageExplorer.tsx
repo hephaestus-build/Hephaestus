@@ -1,9 +1,5 @@
 import { Link } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
-import {
-	REVIEW_RANGE_OPTIONS,
-	type ReviewRange,
-} from "@/areas/reviews/admin/practice-reviews/review-range";
 import { SettingGroup } from "@/components/patterns/forms/SettingGroup";
 import { BucketBars } from "@/components/patterns/metrics/BucketBars";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
@@ -29,6 +25,7 @@ import {
 } from "@/components/ui/table";
 import { formatNumber } from "@/lib/numbers";
 import type { PanelState } from "@/lib/panel-state";
+import { REVIEW_RANGE_OPTIONS, type ReviewRange } from "@/lib/review-range";
 import {
 	breakdown,
 	cacheShare,

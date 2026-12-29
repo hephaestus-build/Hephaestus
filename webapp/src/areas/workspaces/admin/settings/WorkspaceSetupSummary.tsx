@@ -72,7 +72,7 @@ function rowLink(id: WorkspaceSetupRowId, workspaceSlug: string): ReactElement {
 		case "reviewModel": {
 			return (
 				<Link
-					to="/w/$workspaceSlug/admin/models"
+					to="/w/$workspaceSlug/models"
 					params={params}
 					search={{ purpose: "PRACTICE_REVIEW" }}
 				/>

@@ -9,7 +9,7 @@ import {
 	reviewQueueHead,
 	workspacePractices,
 } from "@/areas/reviews/admin/practice-reviews/fixtures";
-import { reviewRangeStart } from "@/areas/reviews/admin/practice-reviews/review-range";
+import { reviewRangeStart } from "@/lib/review-range";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";

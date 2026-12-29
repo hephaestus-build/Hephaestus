@@ -1,7 +1,7 @@
 import type { ConfigAuditEntryView } from "@/api/types.gen";
-import { MODEL_PURPOSE_DEFS } from "@/areas/ai-models/vocabulary/model-purpose-defs";
 import { refLabel } from "@/areas/operations/admin/audit/ref-label";
 import { definitionFor } from "@/components/patterns/status/status-def";
+import { MODEL_PURPOSE_DEFS } from "@/components/practice-vocabulary/model-purpose-defs";
 import { isRecord } from "@/lib/is-record";
 import { hasText } from "@/lib/text";
 

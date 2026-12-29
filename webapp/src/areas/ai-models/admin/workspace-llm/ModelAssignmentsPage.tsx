@@ -1,8 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
 import { type ReactElement, type ReactNode, useId, useState } from "react";
-import { actorDisplay, changeSummary } from "@/areas/operations/admin/audit/config-audit-format";
-import { groupsOf } from "@/areas/reviews/admin/overview/resource-groups";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { DocLink } from "@/components/patterns/details/DocLink";
 import { BucketBars } from "@/components/patterns/metrics/BucketBars";
@@ -10,6 +8,7 @@ import { weekBuckets } from "@/components/patterns/metrics/week-buckets";
 import { definitionFor, type StatusDef } from "@/components/patterns/status/status-def";
 import { useNow } from "@/hooks/use-now";
 import { formatNumber } from "@/lib/numbers";
+import { groupsOf } from "@/lib/resource-groups";
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 import { modelActivity } from "./model-activity";
 
@@ -26,13 +25,6 @@ import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import type { LoadState } from "@/lib/panel-state";
 
-import {
-	UNKNOWN_MODEL_PURPOSE_DEF,
-	MODEL_PURPOSE_DEFS,
-	MODEL_PURPOSES,
-	type ModelPurpose,
-	isModelPurpose,
-} from "@/areas/ai-models/vocabulary/model-purpose-defs";
 import { ModelKindMark } from "@/areas/ai-models/vocabulary/ModelKindMark";
 import {
 	PURPOSE_STATUS_DEFS,
@@ -51,6 +43,13 @@ import {
 	UNKNOWN_DATA_HANDLING_DEF,
 	MEMBER_AI_CHOICE_DEFS,
 } from "@/components/practice-vocabulary/data-handling-defs";
+import {
+	UNKNOWN_MODEL_PURPOSE_DEF,
+	MODEL_PURPOSE_DEFS,
+	MODEL_PURPOSES,
+	type ModelPurpose,
+	isModelPurpose,
+} from "@/components/practice-vocabulary/model-purpose-defs";
 import {
 	Accordion,
 	AccordionContent,
@@ -119,7 +118,7 @@ function servingBinding(
 
 export interface ModelAssignmentsPageProps {
 	recentUsage?: RecentModelUsage[];
-	lastChange?: ConfigAuditEntryView;
+	lastChange?: Pick<ConfigAuditEntryView, "id" | "occurredAt"> & { actor: string; summary: string };
 	historyFailure?: RefreshFailure;
 
 	workspaceSlug: string;
@@ -222,7 +221,7 @@ export function ModelAssignmentsPage({
 									Last model change
 								</Link>
 								<span>
-									{actorDisplay(lastChange).primary} {changeSummary(lastChange)}
+									{lastChange.actor} {lastChange.summary}
 								</span>
 								<RelativeTime value={lastChange.occurredAt} />
 							</p>

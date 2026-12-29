@@ -78,7 +78,7 @@ export const Default = meta.story({
 		);
 		await expect(canvas.getByRole("link", { name: "Review model" })).toHaveAttribute(
 			"href",
-			"/w/ase-complete/admin/models?purpose=PRACTICE_REVIEW",
+			"/w/ase-complete/models?purpose=PRACTICE_REVIEW",
 		);
 		await expect(canvas.getByRole("link", { name: "Practice reviews" })).toHaveAttribute(
 			"href",
