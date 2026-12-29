@@ -15,6 +15,13 @@
                 <constraints nullable="false"/>
             </column>
         </createTable>
+        <sql>
+            ALTER TABLE public.workspace_join_link ENABLE ROW LEVEL SECURITY;
+            CREATE POLICY workspace_join_link_owner ON public.workspace_join_link TO hephaestus_app
+                USING (workspace_id = public.current_owner_workspace())
+                WITH CHECK (workspace_id = public.current_owner_workspace());
+        </sql>
+        <rollback><dropTable tableName="workspace_join_link"/></rollback>
     </changeSet>
     <changeSet id="1798460582253-3" author="hephaestus">
         <addUniqueConstraint columnNames="token" constraintName="uk_workspace_join_link_token" tableName="workspace_join_link"/>

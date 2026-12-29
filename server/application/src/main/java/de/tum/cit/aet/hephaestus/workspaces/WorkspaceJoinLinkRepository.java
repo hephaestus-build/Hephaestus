@@ -1,12 +1,10 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
-import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
-import org.springframework.transaction.annotation.Transactional;
 
 public interface WorkspaceJoinLinkRepository extends JpaRepository<WorkspaceJoinLink, Long> {
     @Query(
@@ -33,10 +31,4 @@ public interface WorkspaceJoinLinkRepository extends JpaRepository<WorkspaceJoin
     @Modifying
     @Query(value = "DELETE FROM workspace_join_link WHERE workspace_id = :workspaceId", nativeQuery = true)
     int revoke(@Param("workspaceId") long workspaceId);
-
-    @WorkspaceAgnostic("A recovery start ends every workspace join link")
-    @Modifying
-    @Transactional
-    @Query(value = "DELETE FROM workspace_join_link", nativeQuery = true)
-    int deleteAllLinks();
 }

@@ -2,17 +2,23 @@ package de.tum.cit.aet.hephaestus.workspaces;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredMemberships;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceJoinLinks.WorkspaceJoinLinkDTO;
+import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import org.awaitility.Awaitility;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 class WorkspaceInvitationIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final String LINK = "/workspaces/{slug}/members/join-link";
@@ -31,7 +37,7 @@ class WorkspaceInvitationIntegrationTest extends AbstractWorkspaceIntegrationTes
     private JdbcTemplate jdbc;
 
     @Autowired
-    private RestoredMemberships recovery;
+    private PlatformTransactionManager transactions;
 
     private String slug;
     private long workspaceId;
@@ -119,7 +125,7 @@ class WorkspaceInvitationIntegrationTest extends AbstractWorkspaceIntegrationTes
     }
 
     @Test
-    void shouldRefuseRevokedExpiredAndRestoredLinks() {
+    void shouldRefuseRevokedAndExpiredLinks() {
         String token = replace();
         client.delete()
                 .uri(LINK, slug)
@@ -129,13 +135,40 @@ class WorkspaceInvitationIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .isNoContent();
         open(slug, token, student, false).expectStatus().isNotFound();
         String expired = replace();
-        jdbc.update(
-                "UPDATE workspace_join_link SET created_at=now()-interval '31 days', expires_at=now()-interval '1 day' WHERE workspace_id=?",
-                workspaceId);
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "UPDATE workspace_join_link SET created_at=now()-interval '31 days', expires_at=now()-interval '1 day' WHERE workspace_id=?",
+                        workspaceId);
         open(slug, expired, student, false).expectStatus().isNotFound();
-        String restored = replace();
-        recovery.forgetJoinLinks();
-        open(slug, restored, student, false).expectStatus().isNotFound();
+    }
+
+    @Test
+    void shouldRefuseAReplacementThatWaitedForTheAdminsRemoval() throws Exception {
+        workspaceMembershipService.createMembership(
+                workspaces.findById(workspaceId).orElseThrow(), student, WorkspaceRole.ADMIN);
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var replacement = Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> {
+                workspaces.findByIdForUpdate(workspaceId).orElseThrow();
+                int holder = Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
+                var waiting = executor.submit(() -> client.post()
+                        .uri(LINK, slug)
+                        .headers(headers -> headers.setBearerAuth(auth(student)))
+                        .exchange()
+                        .returnResult(Void.class)
+                        .getStatus()
+                        .value());
+                Awaitility.await()
+                        .atMost(20, TimeUnit.SECONDS)
+                        .until(() -> Boolean.TRUE.equals(jdbc.queryForObject(
+                                "SELECT EXISTS (SELECT FROM pg_stat_activity WHERE ? = ANY(pg_blocking_pids(pid)))",
+                                Boolean.class,
+                                holder)));
+                assertThat(memberships.endAgain(workspaceId, student, "PROVIDER", Instant.now()))
+                        .isOne();
+                return waiting;
+            }));
+            assertThat(replacement.get(20, TimeUnit.SECONDS)).isEqualTo(403);
+        }
     }
 
     private String replace() {

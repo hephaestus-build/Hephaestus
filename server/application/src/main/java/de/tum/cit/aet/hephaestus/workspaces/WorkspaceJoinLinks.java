@@ -3,8 +3,10 @@ package de.tum.cit.aet.hephaestus.workspaces;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditSnapshot;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.workspaces.exception.InsufficientWorkspacePermissionsException;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeContributor;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.security.SecureRandom;
@@ -17,6 +19,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+@OwnerScope.StoredOwnerOperation
 @Service
 @RequiredArgsConstructor
 @Transactional
@@ -25,6 +28,8 @@ public class WorkspaceJoinLinks implements WorkspacePurgeContributor {
     private static final Pattern TOKEN = Pattern.compile("[A-Za-z0-9_-]{43}");
     private final WorkspaceJoinLinkRepository links;
     private final WorkspaceRepository workspaces;
+    private final OwnerScope owners;
+    private final MembershipDecisions decisions;
     private final MembershipByLink memberships;
     private final MembershipAudit audit;
     private final Removals removals;
@@ -49,14 +54,16 @@ public class WorkspaceJoinLinks implements WorkspacePurgeContributor {
     @Transactional(readOnly = true)
     public WorkspaceJoinLinkDTO read(long workspaceId) {
         if (memberships.membersFollowProviderRoster(workspaceId)) return new WorkspaceJoinLinkDTO(false, null, null);
+        owners.ofWorkspaceJob(workspaceId);
         return links.current(workspaceId)
                 .map(link -> new WorkspaceJoinLinkDTO(true, link.getToken(), link.getExpiresAt()))
                 .orElseGet(() -> new WorkspaceJoinLinkDTO(true, null, null));
     }
 
     public WorkspaceJoinLinkDTO replace(long workspaceId) {
-        lock(workspaceId);
+        lockForAdmin(workspaceId);
         if (memberships.membersFollowProviderRoster(workspaceId)) throw refused();
+        owners.ofWorkspaceJob(workspaceId);
         byte[] bytes = new byte[32];
         RANDOM.nextBytes(bytes);
         String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
@@ -68,11 +75,12 @@ public class WorkspaceJoinLinks implements WorkspacePurgeContributor {
     }
 
     public void revoke(long workspaceId) {
-        lock(workspaceId);
+        lockForAdmin(workspaceId);
         revokeUnderLock(workspaceId);
     }
 
     public void revokeUnderLock(long workspaceId) {
+        owners.ofWorkspaceJob(workspaceId);
         links.current(workspaceId)
                 .ifPresent(link -> audit.record(ConfigAuditEntry.deleted(
                         ConfigAuditEntityType.WORKSPACE_TOKEN,
@@ -84,6 +92,7 @@ public class WorkspaceJoinLinks implements WorkspacePurgeContributor {
 
     @Override
     public void deleteWorkspaceData(Long workspaceId) {
+        owners.ofWorkspaceJob(workspaceId);
         links.revoke(workspaceId);
     }
 
@@ -95,12 +104,21 @@ public class WorkspaceJoinLinks implements WorkspacePurgeContributor {
                 .orElseThrow(WorkspaceJoinLinks::refused)
                 .id();
         var workspace = lock(id);
+        owners.ofWorkspaceJob(id);
         if (!slug.equals(workspace.getWorkspaceSlug())
                 || memberships.membersFollowProviderRoster(id)
                 || !removals.holdForAccount(accountId, Removals.AccountWrite.RECORD)
                 || !links.admits(id, token)) throw refused();
         if (join) memberships.join(id, accountId);
         return new WorkspaceJoinPreviewDTO(slug, workspace.getDisplayName());
+    }
+
+    private void lockForAdmin(long id) {
+        var workspace = lock(id);
+        if (!decisions.actor(workspace).manages().contains(Membership.WorkspaceRole.ADMIN)) {
+            throw new InsufficientWorkspacePermissionsException(
+                    workspace.getWorkspaceSlug(), "Only a workspace admin can change an invitation link.");
+        }
     }
 
     private Workspace lock(long id) {
