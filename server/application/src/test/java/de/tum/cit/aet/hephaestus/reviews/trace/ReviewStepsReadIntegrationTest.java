@@ -283,7 +283,7 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest {
         var otherReader = feedbackCall(review, erased, AfterReview.Place.PAGE, root);
         var work = feedbackCall(review, reader, AfterReview.Place.WORK, root);
         recordResultRead(call, scenario);
-        var otherWork = pulls.of(data.onOtherWork(scenario));
+        var otherWork = pulls.another(scenario);
         var other = about(otherWork, ReviewAudience.OPERATIONAL);
         var otherCall = feedbackCall(other, reader, AfterReview.Place.PAGE, succeeded(other, "root"));
         var prior = recordResultRead(otherCall, otherWork);
