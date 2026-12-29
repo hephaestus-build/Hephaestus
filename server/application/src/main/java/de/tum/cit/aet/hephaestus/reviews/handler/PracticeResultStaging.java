@@ -248,9 +248,8 @@ public class PracticeResultStaging {
             List<StagedPractice> staged,
             FeedbackProducerSelection.BoardHold board) {
         var review = assignments.review(job);
-        boolean handsOff = review.kind() == ReviewKind.ITEM;
         // The producer is chosen before the seal keeps any input, so a later unit can keep less for a new producer.
-        if (handsOff) {
+        if (review.kind() == ReviewKind.ITEM) {
             var choice = producers.choose(job, review, digest, board);
             job.setFeedbackProducer(choice.producer());
             job.setFeedbackProducerReason(choice.reason());
@@ -273,7 +272,6 @@ public class PracticeResultStaging {
                         .distinct()
                         .toList());
         jobs.saveAndFlush(job);
-        if (handsOff) producers.handOff(job);
     }
 
     /** The copy whose kept files the seal's basis holds; null when the seal keeps no basis. */

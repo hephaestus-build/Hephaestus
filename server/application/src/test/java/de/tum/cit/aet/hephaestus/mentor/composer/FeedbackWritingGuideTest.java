@@ -1,8 +1,9 @@
-package de.tum.cit.aet.hephaestus.agentruns.runtime;
+package de.tum.cit.aet.hephaestus.mentor.composer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.agentruns.runtime.InternalFeedbackTerms;
 import de.tum.cit.aet.hephaestus.mentor.conversation.host.ConversationTurns;
 import de.tum.cit.aet.hephaestus.mentor.feedback.PracticePageFeedbackBody;
 import java.io.IOException;

@@ -89,7 +89,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewProducerPin;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSealed;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
@@ -1015,10 +1014,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         assertThat(service.sealUnmeasured(identity(), sealRequest())).isTrue();
 
         verify(output).seal(any(), any());
-        var seal = inOrder(jobs, events);
-        seal.verify(jobs).saveAndFlush(job);
-        seal.verify(events).publishEvent(new ReviewSealed(job.getReviewId(), job.getWorkspaceId(), job.getId()));
-        verify(events).publishEvent(new ReviewSealed(job.getReviewId(), job.getWorkspaceId(), job.getId()));
+        verify(jobs).saveAndFlush(job);
         // The first seal reads the staged copies before and after it refuses any; the repeated seal reads none.
         verify(stagingStore, times(2)).staged(1, job.getReviewId(), job.getId());
     }
@@ -1037,7 +1033,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
     /** A trial never gets a producer. A scan composes nothing, so its job takes only its observations, with no pin. */
     @ParameterizedTest
     @CsvSource({"TRIAL, TRIAL, ,", "SCAN, REQUEST, OBSERVATIONS, SCAN"})
-    void shouldPublishNoItemSealForATrialOrScan(
+    void shouldSkipItemProducerSelectionForATrialOrScan(
             ReviewKind kind,
             ReviewOrigin origin,
             @Nullable FeedbackProducer producer,
