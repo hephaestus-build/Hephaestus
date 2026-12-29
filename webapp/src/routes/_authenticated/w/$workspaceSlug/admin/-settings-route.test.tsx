@@ -18,6 +18,7 @@ import { currentUser } from "@/mocks/fixtures/auth";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { workspaceMembershipQueryOptions } from "@/runtime/auth/guard";
+import { QUERY_STALE_TIME_MS } from "@/runtime/tanstack-query/query-defaults";
 import { apiPathOf } from "@/test/api-path";
 import { deferred, nextFrame } from "@/test/async";
 import { expectPendingRetry } from "@/test/read-retry";
@@ -1551,7 +1552,10 @@ it("reads again only the failed membership when Retry is pressed", async () => {
 		status: 200,
 		body: ownMembership("ADMIN"),
 	});
-	const client = renderRouteAt("/w/acme/admin/settings", testQueryClient({ retryOnMount: false }));
+	const client = renderRouteAt(
+		"/w/acme/admin/settings",
+		testQueryClient({ retryOnMount: false, staleTime: QUERY_STALE_TIME_MS }),
+	);
 	await screen.findByRole("heading", { name: "Capabilities" }, ROUTE_RENDER_WAIT);
 
 	// The route guard passed; the page's own membership read now fails, so the page offers Retry.
@@ -1559,7 +1563,10 @@ it("reads again only the failed membership when Retry is pressed", async () => {
 	await act(async () => {
 		await client.resetQueries({ queryKey: workspaceMembershipQueryOptions("acme").queryKey });
 	});
-	const retry = await within(screen.getByRole("main")).findByRole("button", { name: "Retry" });
+	// A settings panel can offer its own Retry before the membership error replaces the page.
+	const main = within(screen.getByRole("main"));
+	await main.findByText("We could not load workspace settings", undefined, ROUTE_RENDER_WAIT);
+	const retry = main.getByRole("button", { name: "Retry" });
 
 	const requested: string[] = [];
 	const record = ({ request }: { request: Request }) => {

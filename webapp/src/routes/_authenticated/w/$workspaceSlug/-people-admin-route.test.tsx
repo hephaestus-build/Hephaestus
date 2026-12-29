@@ -1191,7 +1191,8 @@ it("keeps Retry pending while the members list loads again", async () => {
 			return read.answer();
 		}),
 	);
-	renderRouteAt("/w/acme/people/manage");
+	// Keep healthy reads fresh on mount, as the application does, to isolate what Retry requests.
+	renderRouteAt("/w/acme/people/manage", testQueryClient({ staleTime: QUERY_STALE_TIME_MS }));
 	await screen.findByText("Couldn’t load members", undefined, ROUTE_RENDER_WAIT);
 	const retry = screen.getByRole("button", { name: "Retry" });
 
