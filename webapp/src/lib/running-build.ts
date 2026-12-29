@@ -1,4 +1,4 @@
-import { hasText } from "@/lib/text";
+import { isRelease } from "@/lib/source-links";
 
 /** What runs on this server. */
 export interface RunningBuild {
@@ -7,8 +7,7 @@ export interface RunningBuild {
 	commit?: string;
 }
 
-/** The build as text, for a bug report. */
-export function buildText(name: string | undefined, { version, commit }: RunningBuild) {
-	const running = `Hephaestus ${version}${name === undefined ? "" : ` (${name})`}`;
-	return hasText(commit) ? `${running}\nCommit: ${commit}` : running;
+/** The version, or the commit of a build between two releases. A developer's own server has neither. */
+export function shortVersion({ version, commit }: RunningBuild) {
+	return isRelease(version) ? version : commit?.slice(0, 7);
 }

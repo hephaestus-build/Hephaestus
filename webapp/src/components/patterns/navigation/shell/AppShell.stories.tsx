@@ -15,7 +15,6 @@ import { AppShell } from "./AppShell";
 import { PhoneNavigationButton } from "./PhoneNavigationButton";
 import { PublicFooter } from "./PublicFooter";
 import { PublicHeader } from "./PublicHeader";
-import { RunningVersion } from "./RunningVersion";
 
 type Canvas = StoryContext["canvas"];
 
@@ -25,10 +24,7 @@ const COMMIT = "cb544ad6fa0c1d2e3f405162738495a6b7c8d9e0";
 
 const STAGING = {
 	environmentName: "Staging",
-	build: {
-		version: "0.74.0-rc.2",
-		commit: COMMIT,
-	},
+	build: { version: "0.74.0-rc.2", commit: COMMIT },
 };
 
 async function openAccountMenu(canvas: Pick<Canvas, "getByRole">) {
@@ -67,7 +63,6 @@ const meta = preview.meta({
 		SidebarBrand,
 		AreaNavigation,
 		AccountMenu,
-		RunningVersion,
 		PhoneNavigationButton,
 		PublicHeader,
 		PublicFooter,
@@ -89,11 +84,10 @@ export const Member = meta.story({
 			"page",
 		);
 		await expect(canvas.queryByRole("contentinfo")).toBeNull();
-		// Ask Hephaestus stands above the workspace, and the pages of the workspace below its name.
-		const ask = navigation.getByRole("link", { name: "Ask Hephaestus" });
+		// The conversation belongs to the workspace, so it stands below the workspace's name.
 		const workspace = navigation.getByRole("button", { name: "Orbit Labs" });
-		await expect(precedes(ask, workspace)).toBe(true);
-		await expect(precedes(workspace, navigation.getByRole("link", { name: "Work" }))).toBe(true);
+		const ask = navigation.getByRole("link", { name: "Ask Hephaestus" });
+		await expect(precedes(workspace, ask)).toBe(true);
 	},
 });
 
@@ -261,7 +255,6 @@ export const AccountMenuOpen = meta.story({
 		).toBeVisible();
 		await expect(menu.getByRole("menuitem", { name: /^Send feedback/u })).toBeVisible();
 		await expect(menu.queryByRole("menuitem", { name: "Imprint" })).toBeNull();
-		await expect(menu.getByRole("menuitem", { name: /^Hephaestus 0\.74\.0/u })).toBeVisible();
 	},
 });
 
@@ -278,7 +271,7 @@ export const HelpOpen = meta.story({
 			"href",
 			"/imprint",
 		);
-		await expect(menu.getByRole("menuitem", { name: "About Hephaestus" })).toHaveAttribute(
+		await expect(menu.getByRole("menuitem", { name: "About Hephaestus 0.74.0" })).toHaveAttribute(
 			"href",
 			"/about",
 		);
@@ -307,45 +300,39 @@ export const NewMemberPutsTheStepsAway = meta.story({
 	},
 });
 
-/** Outside production the last row starts with the name of the server. */
-export const StagingVersion = meta.story({
-	args: { running: STAGING },
+/** A server that is not production says so beside the name of the app, on every page. */
+export const Staging = meta.story({
+	args: STAGING,
 	play: async ({ canvas }) => {
-		const menu = await openAccountMenu(canvas);
-		await expect(
-			menu.getByRole("menuitem", { name: /^Staging 0\.74\.0-rc\.2 Copy version details$/u }),
-		).toBeVisible();
+		await expect(canvas.getByText("Staging")).toBeVisible();
+	},
+});
+
+/** An operator chooses the name, which can be longer than the room beside the name of the app. */
+export const LongEnvironmentName = meta.story({
+	args: { ...STAGING, environmentName: "Acceptance-test-of-the-winter-term" },
+	play: async ({ canvas }) => {
+		const name = canvas.getByText("Acceptance-test-of-the-winter-term").getBoundingClientRect();
+		const search = canvas.getByRole("button", { name: "Search pages and actions" });
+		await expect(name.right).toBeLessThanOrEqual(search.getBoundingClientRect().left);
 	},
 });
 
 /** A build between two releases has no number, so its commit stands in its place. */
-export const StagingBetweenReleases = meta.story({
-	args: { running: { ...STAGING, build: { ...STAGING.build, version: COMMIT } } },
+export const HelpBetweenReleases = meta.story({
+	args: { ...STAGING, build: { version: COMMIT, commit: COMMIT } },
 	play: async ({ canvas }) => {
-		const menu = await openAccountMenu(canvas);
-		await expect(menu.getByRole("menuitem", { name: /^Staging cb544ad/u })).toBeVisible();
-	},
-});
-
-/** An operator chooses the name, which can be longer than the menu. The version stays whole. */
-export const LongEnvironmentName = meta.story({
-	args: { running: { ...STAGING, environmentName: "Acceptance-test-of-the-winter-term" } },
-	play: async ({ canvas }) => {
-		const menu = await openAccountMenu(canvas);
-		const row = menu.getByRole("menuitem", { name: /Copy version details$/u });
-		await expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth);
-		await expect(within(row).getByText("0.74.0-rc.2")).toBeVisible();
+		const menu = await openHelp(canvas);
+		await expect(menu.getByRole("menuitem", { name: "About Hephaestus cb544ad" })).toBeVisible();
 	},
 });
 
 /** A developer's own server knows no version and no commit. */
-export const LocalServer = meta.story({
-	args: { running: { environmentName: "Local", build: { version: "Development build" } } },
+export const HelpOnALocalServer = meta.story({
+	args: { build: { version: "Development build" } },
 	play: async ({ canvas }) => {
-		const menu = await openAccountMenu(canvas);
-		await expect(
-			menu.getByRole("menuitem", { name: /^Local Copy version details$/u }),
-		).toBeVisible();
+		const menu = await openHelp(canvas);
+		await expect(menu.getByRole("menuitem", { name: "About Hephaestus" })).toBeVisible();
 	},
 });
 
@@ -396,11 +383,11 @@ export const PhoneOpen = meta.story({
 });
 
 export const PhoneAccountMenuOpen = meta.story({
-	args: { reader: "admin", isAppAdmin: true, waitingReports: 3, running: STAGING },
+	args: { reader: "admin", isAppAdmin: true, waitingReports: 3, ...STAGING },
 	globals: { viewport: { value: "phone390" } },
 	play: async ({ canvas }) => {
 		const menu = await openAccountMenu(await openPhoneNavigation(canvas));
-		await expectWithinViewport(menu.getByRole("menuitem", { name: /Copy version details$/u }));
+		await expectWithinViewport(menu.getByRole("menuitem", { name: "Sign out" }));
 	},
 });
 

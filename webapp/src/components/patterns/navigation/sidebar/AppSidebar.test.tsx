@@ -42,8 +42,11 @@ function renderMobileSidebar(onOpenSearch = vi.fn()) {
 					account={
 						<AccountMenu
 							name="Test developer"
-							help={{ isAdmin: false, onShowKeyboardShortcuts: vi.fn() }}
-							running={{ build: { version: "1.0.0" } }}
+							help={{
+								isAdmin: false,
+								build: { version: "1.0.0" },
+								onShowKeyboardShortcuts: vi.fn(),
+							}}
 							onSendFeedback={vi.fn()}
 							onSignOut={vi.fn()}
 						/>

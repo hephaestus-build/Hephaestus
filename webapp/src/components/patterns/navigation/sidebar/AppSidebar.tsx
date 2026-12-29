@@ -31,7 +31,7 @@ import { GET_STARTED_ID, getStartedHeading } from "@/lib/get-started-id";
 import { hasText } from "@/lib/text";
 
 import { NavContextHeader } from "./NavContextHeader";
-import { NavEntries, NavList } from "./NavEntries";
+import { type EntryMark, NavEntries } from "./NavEntries";
 import { SidebarBrand, type SidebarBrandProps } from "./SidebarBrand";
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 
@@ -49,7 +49,7 @@ export interface AppSidebarProps extends React.ComponentProps<typeof Sidebar> {
 	area?: ReactNode;
 	isAdmin: boolean;
 	isOwner?: boolean;
-	/** Shows Ask Hephaestus above the switcher, with the conversation of the active workspace; the container decides from membership and setup. */
+	/** Lists Ask Hephaestus in the main navigation of the active workspace; the container decides from membership and setup. */
 	showConversation: boolean;
 	conversationUnread?: boolean;
 	workspaces: WorkspaceListItem[];
@@ -104,8 +104,6 @@ export function AppSidebar({
 		}
 	};
 	let contextHeader: ReactNode = null;
-	// What is for the person and not a page of the workspace, above the switcher.
-	let personalEntries: ReactNode = null;
 	// Without a workspace it stays empty: the switcher says so, and the page has the next step.
 	let sidebarContent: ReactNode;
 	if (administrationWorkspaceSlug !== undefined) {
@@ -179,19 +177,10 @@ export function AppSidebar({
 		);
 	} else if (workspacesLoading || administrationWorkspaceSlug !== undefined) {
 		// Also an administration target whose details have neither arrived nor failed: still loading.
-		if (administrationWorkspaceSlug === undefined) {
-			personalEntries = (
-				<SidebarMenu>
-					<SidebarMenuItem>
-						<SidebarMenuSkeleton showIcon />
-					</SidebarMenuItem>
-				</SidebarMenu>
-			);
-		}
 		sidebarContent = (
 			<SidebarGroup>
 				<SidebarMenu>
-					{Array.from({ length: 3 }).map((_, index) => (
+					{Array.from({ length: 4 }).map((_, index) => (
 						<SidebarMenuItem key={index}>
 							<SidebarMenuSkeleton showIcon />
 						</SidebarMenuItem>
@@ -201,23 +190,11 @@ export function AppSidebar({
 		);
 	} else if (activeWorkspace) {
 		const { workspaceSlug, practicesEnabled } = activeWorkspace;
-		const entries = memberEntries({ workspaceSlug, practicesEnabled, showConversation, isAdmin });
-		const adminEntries = isAdmin ? workspaceAdminEntries({ workspaceSlug, isOwner }) : undefined;
-		const personal = entries.filter(({ id }) => id === CONVERSATION);
-		if (personal.length > 0) {
-			personalEntries = (
-				<NavList
-					label="Personal"
-					entries={personal}
-					siblings={entries}
-					mark={conversationUnread ? { id: CONVERSATION, label: "new answer" } : undefined}
-				/>
-			);
-		}
 		sidebarContent = (
 			<WorkspaceEntries
-				entries={entries.filter(({ id }) => id !== CONVERSATION)}
-				adminEntries={adminEntries}
+				entries={memberEntries({ workspaceSlug, practicesEnabled, showConversation, isAdmin })}
+				adminEntries={isAdmin ? workspaceAdminEntries({ workspaceSlug, isOwner }) : undefined}
+				mark={conversationUnread ? { id: "ask-hephaestus", label: "new answer" } : undefined}
 			/>
 		);
 	}
@@ -230,7 +207,6 @@ export function AppSidebar({
 		>
 			<SidebarHeader onClick={handleSectionClick}>
 				<SidebarBrand {...brand} />
-				{personalEntries}
 				{area === undefined && administrationWorkspaceSlug === undefined && (
 					<WorkspaceSwitcher
 						loading={workspacesLoading}
@@ -264,20 +240,21 @@ export function AppSidebar({
 	);
 }
 
-const CONVERSATION = "ask-hephaestus";
 const NO_ENTRIES: readonly NavigationEntry[] = [];
 
 function WorkspaceEntries({
 	entries,
 	adminEntries = NO_ENTRIES,
+	mark,
 }: {
 	entries: readonly NavigationEntry[];
 	adminEntries?: readonly NavigationEntry[];
+	mark?: EntryMark;
 }) {
 	const siblings = [...entries, ...adminEntries];
 	return (
 		<>
-			<NavEntries label="Workspace" entries={entries} siblings={siblings} />
+			<NavEntries label="Workspace" entries={entries} siblings={siblings} mark={mark} />
 			{adminEntries.length > 0 && (
 				<NavEntries label="Admin" showLabel entries={adminEntries} siblings={siblings} />
 			)}

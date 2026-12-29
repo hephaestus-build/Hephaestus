@@ -15,6 +15,7 @@ import {
 	shortcutLabel,
 } from "@/lib/keyboard-shortcuts";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { type RunningBuild, shortVersion } from "@/lib/running-build";
 import { releaseNotesUrl } from "@/lib/source-links";
 
 export interface HelpEntriesProps {
@@ -22,6 +23,8 @@ export interface HelpEntriesProps {
 	isAdmin: boolean;
 	/** The entry of Get started. Absent once every step is done. */
 	getStarted?: ReactNode;
+	/** What runs on this server. */
+	build: RunningBuild;
 	onShowKeyboardShortcuts: () => void;
 }
 
@@ -29,7 +32,12 @@ export interface HelpEntriesProps {
  * What a person reads to find their way, or about this server, in the Help menu. Only the main menu has
  * icons, so its entries stand out.
  */
-export function HelpEntries({ isAdmin, getStarted, onShowKeyboardShortcuts }: HelpEntriesProps) {
+export function HelpEntries({
+	isAdmin,
+	getStarted,
+	build,
+	onShowKeyboardShortcuts,
+}: HelpEntriesProps) {
 	return (
 		<>
 			<DropdownMenuGroup>
@@ -49,7 +57,12 @@ export function HelpEntries({ isAdmin, getStarted, onShowKeyboardShortcuts }: He
 				<DropdownMenuItem render={<Link to="/accessibility" />}>
 					{PAGE_LABELS.accessibility}
 				</DropdownMenuItem>
-				<DropdownMenuItem render={<Link to="/about" />}>About Hephaestus</DropdownMenuItem>
+				<DropdownMenuItem render={<Link to="/about" />}>
+					<span>About Hephaestus</span>
+					<span className="ms-auto text-xs text-muted-foreground tabular-nums">
+						{shortVersion(build)}
+					</span>
+				</DropdownMenuItem>
 			</DropdownMenuGroup>
 		</>
 	);

@@ -15,7 +15,6 @@ import { AppShell } from "@/components/patterns/navigation/shell/AppShell";
 import { PhoneNavigationButton } from "@/components/patterns/navigation/shell/PhoneNavigationButton";
 import { PublicFooter } from "@/components/patterns/navigation/shell/PublicFooter";
 import { PublicHeader } from "@/components/patterns/navigation/shell/PublicHeader";
-import type { RunningVersionProps } from "@/components/patterns/navigation/shell/RunningVersion";
 import { AppSidebar } from "@/components/patterns/navigation/sidebar/AppSidebar";
 import { AreaNavigation } from "@/components/patterns/navigation/sidebar/AreaNavigation";
 import { instanceGroups } from "@/components/patterns/navigation/sidebar/instance-area";
@@ -32,6 +31,7 @@ import { memberEntries, nonMemberEntries } from "@/lib/commands/member-pages";
 import { currentEntry, type NavigationEntry } from "@/lib/commands/navigation-entry";
 import { reportsWaiting } from "@/lib/commands/reports-waiting";
 import { entryLabel, PAGE_LABELS } from "@/lib/navigation-labels";
+import type { RunningBuild } from "@/lib/running-build";
 
 import { ada, OPEN_WORK, OVERVIEW, readyOverview, WORK_LOG } from "./activity-story-data";
 import { SettingsExample } from "./settings-example";
@@ -51,7 +51,7 @@ export const ORBIT = {
 	linkHosts: [],
 } satisfies WorkspaceListItem;
 
-const PRODUCTION: RunningVersionProps = { build: { version: "0.74.0" } };
+const RELEASE: RunningBuild = { version: "0.74.0" };
 
 export interface ShellExampleProps {
 	/** `signed-out` shows the landing page, the others a page of the app. */
@@ -60,7 +60,8 @@ export interface ShellExampleProps {
 	waitingReports?: number;
 	conversationUnread?: boolean;
 	/** Production where it is absent. */
-	running?: RunningVersionProps;
+	environmentName?: string;
+	build?: RunningBuild;
 	/** Which steps a new member has done. Absent once they are all done, or the card is put away. */
 	getStarted?: { done: number; total: number; next?: string };
 	workspaces: WorkspaceListItem[];
@@ -82,7 +83,8 @@ export function ShellExample({
 	isAppAdmin = false,
 	waitingReports = 0,
 	conversationUnread = false,
-	running = PRODUCTION,
+	environmentName,
+	build = RELEASE,
 	getStarted,
 	workspaces,
 	workspacesLoading = false,
@@ -177,7 +179,7 @@ export function ShellExample({
 			}
 			sidebar={
 				<AppSidebar
-					brand={{ home, search }}
+					brand={{ home, environmentName, search }}
 					area={area}
 					getStarted={
 						getStarted !== undefined &&
@@ -214,10 +216,10 @@ export function ShellExample({
 										total={getStarted.total}
 									/>
 								),
+								build,
 								onShowKeyboardShortcuts: fn(),
 							}}
 							onSendFeedback={fn()}
-							running={running}
 							onSignOut={fn()}
 						/>
 					}

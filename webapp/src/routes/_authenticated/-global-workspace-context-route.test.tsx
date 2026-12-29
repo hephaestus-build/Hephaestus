@@ -43,8 +43,7 @@ function Chrome() {
 						name="Test developer"
 						isAppAdmin
 						workspaceSlug={active.chromeWorkspaceSlug}
-						help={{ isAdmin: true, onShowKeyboardShortcuts: vi.fn() }}
-						running={{ build: { version: "1.0.0" } }}
+						help={{ isAdmin: true, build: { version: "1.0.0" }, onShowKeyboardShortcuts: vi.fn() }}
 						onSendFeedback={vi.fn()}
 						onSignOut={vi.fn()}
 					/>

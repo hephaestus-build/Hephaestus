@@ -810,7 +810,11 @@ function AppSidebarContainer({
 
 	return (
 		<AppSidebar
-			brand={{ home: homeOf(chromeWorkspaceSlug), search }}
+			brand={{
+				home: homeOf(chromeWorkspaceSlug),
+				environmentName: environment.deployment.nameBesideProduction,
+				search,
+			}}
 			area={areaNavigation}
 			account={
 				<AccountMenu
@@ -830,13 +834,10 @@ function AppSidebarContainer({
 						getStarted: isMember && (
 							<GetStarted workspaceSlug={chromeWorkspaceSlug} variant="menu" />
 						),
+						build: environment.build,
 						onShowKeyboardShortcuts: () => actions.current?.showKeyboardShortcuts(),
 					}}
 					onSendFeedback={() => actions.current?.sendFeedback()}
-					running={{
-						environmentName: environment.deployment.nameBesideProduction,
-						build: environment.build,
-					}}
 					onSignOut={() => {
 						void logout();
 					}}

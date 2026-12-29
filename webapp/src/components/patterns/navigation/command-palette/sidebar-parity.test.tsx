@@ -31,8 +31,7 @@ async function accountMenuPages(isAppAdmin: boolean) {
 				workspaceSlug={workspace.workspaceSlug}
 				name="Test developer"
 				isAppAdmin={isAppAdmin}
-				help={{ isAdmin: true, onShowKeyboardShortcuts: vi.fn() }}
-				running={{ build: { version: "1.0.0" } }}
+				help={{ isAdmin: true, build: { version: "1.0.0" }, onShowKeyboardShortcuts: vi.fn() }}
 				onSendFeedback={vi.fn()}
 				onSignOut={vi.fn()}
 			/>
