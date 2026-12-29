@@ -36,13 +36,14 @@ class ReviewAnswersQuery implements ReviewAnswers {
             for (var link : links) {
                 var item = link.getItemId();
                 if (item != null) items.add(item);
-                items.addAll(snapshots.get(link.getFeedbackId()).itemIds());
             }
+            snapshots.values().forEach(snapshot -> items.addAll(snapshot.itemIds()));
             var readable = work.readable(workspaceId, items, accountId);
             for (var link : links) {
                 var support = snapshots.get(link.getFeedbackId());
                 var item = link.getItemId();
-                if (support.readable()
+                if (support != null
+                        && support.readable()
                         && (item == null || readable.contains(item))
                         && readable.containsAll(support.itemIds())) {
                     visible.add(link);
