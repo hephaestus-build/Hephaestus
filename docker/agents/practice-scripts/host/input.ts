@@ -44,6 +44,7 @@ const input = z.strictObject({
 	budget: z.int().nonnegative().nullable(),
 	workflows: z.record(name, workflowPackage),
 	review: workflowPackage,
+	feedback: z.strictObject({ code: text, style: text, work: text, page: text }),
 	deadline: z.int().positive(),
 	models: z.strictObject({ strong: model, quick: model.nullable() }),
 	limits: z.strictObject({
@@ -106,6 +107,15 @@ export const answered = z.object({
 	tokens: z.int().nonnegative(),
 });
 export const begun = z.object({ id: z.string().min(1), answer: answered.optional() });
+export const readers = z.array(
+	z.object({
+		id: text,
+		person: text,
+		place: z.enum(["WORK", "PAGE"]),
+		results: z.array(z.record(z.string(), z.json())),
+		said: z.array(z.object({ at: text, text })),
+	}),
+);
 export const evidence = z.array(
 	z.union([
 		z.object({

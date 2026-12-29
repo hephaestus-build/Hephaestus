@@ -56,7 +56,8 @@ public class ReviewInputFiles {
                 open.stream()
                         .map(assignment -> assignment.practice().practiceVersionId())
                         .collect(Collectors.toSet()));
-        var item = open.getFirst().item();
+        var assigned = assignments.load(job);
+        var item = assigned.getFirst().item();
         var record = copies.captured(job)
                 .map(CapturedInputs::item)
                 .orElseThrow(() -> new IllegalStateException("The capture has no record for the reviewed item"));
@@ -75,7 +76,7 @@ public class ReviewInputFiles {
         root.set("budget", budget.isIntegralNumber() ? budget : mapper.nullNode());
         var people = new LinkedHashMap<Long, ObjectNode>();
         var all = root.putArray("people");
-        for (var assignment : assignments.load(job)) {
+        for (var assignment : assigned) {
             for (var account : assignment.people()) {
                 var role = Objects.requireNonNull(
                         assignment.practice().definition().about());
@@ -155,6 +156,11 @@ public class ReviewInputFiles {
                 .put("modelCallsOfAgent", limit.modelCallsOfAgent())
                 .put("answerBytes", limit.answerBytes());
         root.set("review", earlier == null ? mapper.valueToTree(shipped.review()) : earlier.path("review"));
+        root.set(
+                "feedback",
+                earlier != null && earlier.hasNonNull("feedback")
+                        ? earlier.path("feedback")
+                        : mapper.valueToTree(shipped.feedback()));
         root.set("workflows", mapper.valueToTree(packages));
         return Map.of(FILE, mapper.writeValueAsBytes(root));
     }

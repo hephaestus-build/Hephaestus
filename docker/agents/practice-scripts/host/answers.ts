@@ -7,7 +7,7 @@ import { errorWith } from "../lib/core/workflow-failure.ts";
 import { quote, result, type EvidenceQuote, type Result } from "../lib/result.ts";
 import type { Json, Practice, Person } from "../lib/workflow.ts";
 import { answerShape } from "./answer-shape.ts";
-import type { Server, SavedResult } from "./contract.ts";
+import type { Reader, Server, SavedResult } from "./contract.ts";
 import type { PackedPart } from "./parts.ts";
 
 function subject(value: Result, practices: readonly Practice[]) {
@@ -116,6 +116,21 @@ If the answer is refused, correct all reasons you can verify.`;
 	};
 }
 
+export function feedbackPrompt(
+	task: string,
+	style: string,
+	instructions: string,
+	{ results, said }: Reader,
+	maxBytes: number,
+) {
+	const system = `${style}\n\n${instructions}`;
+	const prompt = `${task}\n\n${block("data", JSON.stringify({ results, said }))}`;
+	if (Buffer.byteLength(system) + Buffer.byteLength(prompt) > maxBytes) {
+		throw errorWith({ reason: "LIMIT", message: "The feedback prompt is too large." });
+	}
+	return { system, prompt };
+}
+
 async function verifyEvidence(
 	server: Server,
 	row: string,
@@ -193,6 +208,7 @@ export async function answerTo(options: {
 	practices: readonly Practice[];
 	row: string;
 	server: Server;
+	reader?: string;
 	size: number;
 	/** The name of a text for the server, also when the agent read it as a file of the folder. */
 	textPath: (path: string) => string;
@@ -211,13 +227,22 @@ export async function answerTo(options: {
 	}
 	if (schema !== undefined) {
 		if (typeof value === "string") {
-			value = await decodeString(value, validate);
+			value = await decodeString(
+				value,
+				options.reader === undefined
+					? validate
+					: async (raw) => ({ malformed: answerShape(schema, raw).refusal }),
+			);
 		}
 		const shape = answerShape(schema, value);
 		if (shape.refusal !== undefined) {
 			return { refused: shape.refusal };
 		}
 		value = shape.normalized;
+	}
+	if (options.reader !== undefined) {
+		const refused = await server.checkFeedback(options.reader, value);
+		return refused === undefined ? { accepted: value } : { refused };
 	}
 	const author = await validate(value);
 	if (author.malformed !== undefined) {

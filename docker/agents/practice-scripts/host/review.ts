@@ -6,7 +6,7 @@ import { json } from "../lib/core/ipc.ts";
 import { canonicalJson } from "../lib/core/json.ts";
 import { errorWith, workflowFailure } from "../lib/core/workflow-failure.ts";
 import type { Effort, Json, Person, Practice } from "../lib/workflow.ts";
-import { answerTo, resultsOf, promptFor } from "./answers.ts";
+import { answerTo, feedbackPrompt, resultsOf, promptFor } from "./answers.ts";
 import { hash, openCapture, type Capture } from "./capture.ts";
 import {
 	AttemptEndedError,
@@ -16,6 +16,7 @@ import {
 	type CallEnd,
 	type Failure,
 	type Facts,
+	type Reader,
 	type Answered,
 	type RunReview,
 	type WorkflowPackage,
@@ -98,6 +99,7 @@ export const runReview: RunReview = async (input, outside) => {
 		failed?: Failure;
 		logs: ReturnType<typeof logRecord>;
 	}
+	type AgentFrame = Pick<Frame, "practices" | "people" | "row" | "agents" | "tokens">;
 	async function end(
 		call: Call,
 		id: string,
@@ -114,13 +116,20 @@ export const runReview: RunReview = async (input, outside) => {
 		});
 		return stored;
 	}
-	async function runAgent(message: ProgramRequest, frame: Frame) {
-		const { scope } = frame;
+	async function runAgent(
+		message: ProgramRequest,
+		frame: AgentFrame,
+		scope?: Scope,
+		reader?: Reader,
+	) {
 		const { request } = message;
 		if (request.op !== "agent") {
 			throw new Error("Expected an agent request.");
 		}
-		const model = request.model ?? "strong";
+		if (reader === undefined && request.reader !== undefined) {
+			throw new Error("Only feedback.ts can name a reader.");
+		}
+		const model = reader === undefined ? (request.model ?? "strong") : "strong";
 		if (message.meta.models !== undefined) {
 			throw new Error("This workflow cannot call an agent.");
 		}
@@ -134,32 +143,44 @@ export const runReview: RunReview = async (input, outside) => {
 			request.effort === undefined
 				? (modelSpec.efforts.at(-1) ?? null)
 				: nearestEffort(request.effort, modelSpec.efforts);
-		const parts = scope.resolveParts(request.parts);
+		const parts = scope?.resolveParts(request.parts ?? []) ?? [];
+		const maxBytes =
+			contextSize(modelSpec.contextTokens).prompt -
+			(request.schema === undefined ? 0 : Buffer.byteLength(JSON.stringify(request.schema)));
 
 		const trace = {
-			...promptFor(
-				request.prompt,
-				parts,
-				request.data,
-				frame.practices,
-				frame.people,
-				request.schema !== undefined,
-				await scope.gaps(),
-				contextSize(modelSpec.contextTokens).prompt -
-					(request.schema === undefined ? 0 : Buffer.byteLength(JSON.stringify(request.schema))),
-			),
+			...(reader === undefined
+				? promptFor(
+						request.prompt,
+						parts,
+						request.data,
+						frame.practices,
+						frame.people,
+						request.schema !== undefined,
+						(await scope?.gaps()) ?? [],
+						maxBytes,
+					)
+				: feedbackPrompt(
+						request.prompt,
+						input.feedback.style,
+						reader.place === "WORK" ? input.feedback.work : input.feedback.page,
+						reader,
+						maxBytes,
+					)),
 			schema: request.schema,
 		};
 		const call: Call = {
 			key: identify(frame.row?.call, [
 				trace.system,
 				trace.prompt,
+				...(reader === undefined ? [] : [reader.id]),
 				request.tools,
 				request.schema ?? null,
 				modelSpec.id,
 				effort,
 			]),
 			parent: frame.row?.id,
+			reader: reader?.id,
 			kind: "AGENT",
 			phase,
 			label: request.label,
@@ -167,7 +188,7 @@ export const runReview: RunReview = async (input, outside) => {
 			model,
 			asked: askedFor({
 				prompt: request.prompt,
-				data: request.data,
+				data: reader === undefined ? request.data : { results: reader.results, said: reader.said },
 				parts: parts.map(({ title, sources, paths, characters }) => ({
 					title,
 					sources,
@@ -180,8 +201,8 @@ export const runReview: RunReview = async (input, outside) => {
 		frame.agents.asked += 1;
 		const did = toolRecord();
 		function answered(stored: Answered) {
-			scope.observeTools(stored.did ?? did.entries);
-			scope.observeParts(parts);
+			scope?.observeTools(stored.did ?? did.entries);
+			scope?.observeParts(parts);
 			frame.tokens += stored.tokens;
 			return charge(stored);
 		}
@@ -208,10 +229,11 @@ export const runReview: RunReview = async (input, outside) => {
 					value,
 					server,
 					row: journal.id,
+					reader: reader?.id,
 					schema: request.schema,
 					size: input.limits.answerBytes,
 					practices: frame.practices,
-					textPath: scope.textPath,
+					textPath: scope?.textPath ?? ((path) => path),
 					validate: message.check,
 				});
 				message.signal.throwIfAborted();
@@ -223,7 +245,7 @@ export const runReview: RunReview = async (input, outside) => {
 				accepted = { value: checked.accepted };
 				return checked;
 			} catch (error) {
-				if (endsAttempt(error)) {
+				if (error instanceof AttemptEndedError || (reader === undefined && endsAttempt(error))) {
 					stop(error);
 				}
 				throw error;
@@ -240,11 +262,11 @@ export const runReview: RunReview = async (input, outside) => {
 						call: journal.id,
 						model,
 						effort,
-						tools: request.tools,
+						tools: reader === undefined && request.tools,
 						answer: validate,
 						refuse,
 						did: (tool) => {
-							const on = tool.tool === "read" ? scope.textPath(tool.on) : tool.on;
+							const on = tool.tool === "read" ? (scope?.textPath(tool.on) ?? tool.on) : tool.on;
 							did.push({ at: Date.now(), ...tool, on });
 						},
 						maxModelCalls: Math.min(40, input.limits.modelCallsOfAgent),
@@ -282,11 +304,11 @@ export const runReview: RunReview = async (input, outside) => {
 			}
 			return answered(stored);
 		} catch (error) {
-			if (endsAttempt(error)) {
+			if (error instanceof AttemptEndedError || (reader === undefined && endsAttempt(error))) {
 				stop(error);
 				throw error;
 			}
-			scope.observeTools(did.entries);
+			scope?.observeTools(did.entries);
 			frame.agents.failed += 1;
 			const failure = workflowFailure(error, message.at);
 			await end(call, journal.id, { failure, refused: refused.entries, did: did.entries }, trace);
@@ -513,7 +535,7 @@ export const runReview: RunReview = async (input, outside) => {
 							return workflow(frame, pack, message);
 						}
 						case "agent": {
-							return runAgent(message, frame);
+							return runAgent(message, frame, scope);
 						}
 						case "record": {
 							return scope.record(request.name);
@@ -548,31 +570,144 @@ export const runReview: RunReview = async (input, outside) => {
 		}
 	}
 
-	try {
-		signal.throwIfAborted();
-		capture = await openCapture(outside.folder);
-		await checkTrial();
-		const reviewFrame = frameFor(input.practices, people);
+	async function writeFeedback(feedbackSignal: AbortSignal) {
 		try {
-			const value = await program(input.review, "workflow.ts", reviewFrame, undefined, signal);
-			await save(value, reviewFrame);
+			const readers = await server.readers();
+			if (readers.length === 0) {
+				await server.feedback({ pieces: [] });
+				return;
+			}
+			const byId = new Map(readers.map((reader) => [reader.id, reader]));
+			const called = new Set<string>();
+			const pieces = new Map<string, Json>();
+			const frame: AgentFrame = {
+				practices: [],
+				people: [],
+				agents: { asked: 0, failed: 0 },
+				tokens: 0,
+			};
+			await runProgram(
+				{
+					code: { "feedback.ts": input.feedback.code },
+					file: "feedback.ts",
+					args: json.parse({
+						readers: readers.map(({ id, person, place }) => ({ id, person, place })),
+					}),
+					root: false,
+					kind: input.kind,
+					name: "Feedback",
+					by: {},
+					spent,
+					budget: input.budget,
+					dataBytes: 0,
+					primary: null,
+					item: null,
+					diff: null,
+				},
+				{
+					signal: feedbackSignal,
+					meters,
+					stop,
+					mark: () => undefined,
+					markChange: () => undefined,
+					log: () => undefined,
+					request: async (message) => {
+						const { request } = message;
+						if (
+							request.op !== "agent" ||
+							request.reader === undefined ||
+							request.schema === undefined ||
+							request.data !== undefined ||
+							request.parts !== undefined ||
+							request.tools
+						) {
+							throw new Error("Feedback requires one reader and an answer schema.");
+						}
+						const reader = byId.get(request.reader);
+						if (reader === undefined || called.has(reader.id)) {
+							throw new Error("Choose a reader that has not been called.");
+						}
+						called.add(reader.id);
+						try {
+							pieces.set(reader.id, await runAgent(message, frame, undefined, reader));
+						} catch (error) {
+							if (error instanceof AttemptEndedError) {
+								throw error;
+							}
+							// Model errors and corrections can contain the reader's text.
+							throw new Error("The agent could not write feedback for this reader.");
+						}
+						return null;
+					},
+				},
+			).catch((error: unknown) => {
+				if (pieces.size === 0 || !feedbackSignal.aborted || signal.aborted) {
+					throw error;
+				}
+			});
+			if (pieces.size === 0) {
+				throw new Error("No reader received an answer.");
+			}
+			await server.feedback({
+				pieces: readers.flatMap(({ id }) =>
+					pieces.has(id) ? [{ reader: id, answer: pieces.get(id) ?? null }] : [],
+				),
+			});
 		} catch (error) {
-			if (endsAttempt(error) || signal.aborted) {
+			signal.throwIfAborted();
+			if (error instanceof AttemptEndedError) {
 				throw error;
 			}
-			reviewFrame.failed = workflowFailure(error);
-		}
-		for (const key of open) {
-			signal.throwIfAborted();
-			await server.save(key, {
-				failure: failures.get(key) ??
-					(reports.has(key) ? undefined : reviewFrame.failed) ?? {
-						reason: "WORKFLOW_FAILED",
-						message: "The workflow gave no result for this practice",
-					},
+			await server.feedback({
+				failure: feedbackSignal.aborted
+					? { reason: "TIME", message: "The feedback deadline elapsed." }
+					: { reason: "WORKFLOW_FAILED", message: "The workflow could not write feedback." },
 			});
 		}
+	}
+
+	try {
 		signal.throwIfAborted();
+		const remaining = Math.max(0, Math.min(2_147_483_647, input.deadline - Date.now()));
+		// Reserve the last quarter, up to three minutes, for feedback. Keep up to 30 seconds to store it and end.
+		const reserve = Math.min(180_000, Math.floor(remaining / 4));
+		if (open.size > 0) {
+			const measure = AbortSignal.timeout(remaining - reserve);
+			const reviewSignal = AbortSignal.any([signal, measure]);
+			capture = await openCapture(outside.folder);
+			await checkTrial();
+			const reviewFrame = frameFor(input.practices, people);
+			try {
+				const value = await program(
+					input.review,
+					"workflow.ts",
+					reviewFrame,
+					undefined,
+					reviewSignal,
+				);
+				await save(value, reviewFrame);
+			} catch (error) {
+				if (endsAttempt(error) || signal.aborted) {
+					throw error;
+				}
+				reviewFrame.failed = measure.aborted
+					? { reason: "TIME", message: "The review reached the time reserved for feedback." }
+					: workflowFailure(error);
+			}
+			for (const key of open) {
+				signal.throwIfAborted();
+				await server.save(key, {
+					failure: failures.get(key) ??
+						(reports.has(key) ? undefined : reviewFrame.failed) ?? {
+							reason: "WORKFLOW_FAILED",
+							message: "The workflow gave no result for this practice",
+						},
+				});
+			}
+		}
+		const flush = Math.min(30_000, Math.floor(reserve / 5));
+		const feedbackTime = Math.max(0, Math.min(remaining, input.deadline - Date.now() - flush));
+		await writeFeedback(AbortSignal.any([signal, AbortSignal.timeout(feedbackTime)]));
 		await server.finish();
 	} catch (error) {
 		if (signal.aborted) {

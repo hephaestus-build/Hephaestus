@@ -52,6 +52,12 @@ async function folder(t: TestContext, deadline = Date.now() + 30_000) {
 				digest: "a".repeat(64),
 				files: { "workflow.ts": "export default () => undefined;" },
 			},
+			feedback: {
+				code: "export default () => undefined;",
+				style: "Style",
+				work: "Work",
+				page: "Page",
+			},
 			deadline,
 			models: { strong: { id: "fixture", contextTokens: 32_768, efforts: [] }, quick: null },
 			limits: {
@@ -207,4 +213,40 @@ void test("the server adapter distinguishes a refused answer from an ended attem
 		/needs a quote/u,
 	);
 	await assert.rejects(server.finish(), { name: "AttemptEndedError" });
+});
+
+void test("the server adapter reads readers, passes a correction and retries the same feedback write", async () => {
+	const paths: string[] = [];
+	const writes: (BodyInit | null | undefined)[] = [];
+	const entry = { id: "reader", person: "41", place: "PAGE", results: [], said: [] };
+	const server = reviewServer(context("http://gateway.invalid"), async (input, init) => {
+		const route = new URL(input instanceof Request ? input.url : input).pathname.split(
+			"/review/",
+		)[1];
+		paths.push(`${init?.method} ${route}`);
+		switch (route) {
+			case "feedback/readers":
+				assert.equal(init?.body, undefined);
+				return Response.json([entry]);
+			case "feedback/check":
+				assert.equal(init?.body, JSON.stringify({ reader: "reader", answer: { nothing: true } }));
+				return Response.json({ detail: "Check the cards field." }, { status: 422 });
+			case "feedback":
+				writes.push(init?.body);
+				return new Response(null, { status: writes.length === 1 ? 503 : 204 });
+			default:
+				return assert.fail(`Unexpected route ${route}`);
+		}
+	});
+	assert.deepEqual(await server.readers(), [entry]);
+	assert.equal(await server.checkFeedback("reader", { nothing: true }), "Check the cards field.");
+	const body = { pieces: [{ reader: "reader", answer: { nothing: true } }] };
+	await server.feedback(body);
+	assert.deepEqual(paths, [
+		"GET feedback/readers",
+		"POST feedback/check",
+		"PUT feedback",
+		"PUT feedback",
+	]);
+	assert.deepEqual(writes, [JSON.stringify(body), JSON.stringify(body)]);
 });
