@@ -220,9 +220,8 @@ class ReviewPermissionIntegrationTest extends AbstractResultAdmissionIntegration
                 "UPDATE review_job SET config_snapshot = config_snapshot || jsonb_build_object('feedbackOnly', true) WHERE run_id = ?",
                 run.id());
         assertThat(kind.mayGo(run)).as("feedback").isInstanceOf(RunOwner.End.class);
-        assertThat(transactions.execute(status -> kind.mayGoHeld(run)))
-                .as("a model call")
-                .isInstanceOf(RunOwner.End.class);
+        RunOwner.Answer held = transactions.execute(status -> kind.mayGoHeld(run));
+        assertThat(held).as("a model call").isInstanceOf(RunOwner.End.class);
     }
 
     @Test

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.job;
 
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFacts;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ReviewCallUsage;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
@@ -202,6 +203,8 @@ public class ReviewRuntimeQueryAdapter implements ReviewRuntimeQuery {
                 usage.pricingState(),
                 usage.includesUpperBound());
     }
+
+    private static final BigDecimal NO_COST = new BigDecimal("0.000000");
 
     private static ReviewUsageAttempt withoutCalls(ClaimedAttempt claim) {
         return new ReviewUsageAttempt(
