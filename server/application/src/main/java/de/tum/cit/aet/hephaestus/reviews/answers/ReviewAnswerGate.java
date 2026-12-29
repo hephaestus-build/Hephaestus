@@ -41,8 +41,8 @@ public class ReviewAnswerGate {
         authority.check(run.fence(), AuthorityBoundary.CONTEXT_READ);
         switch (permission.askHeld(run.fence().run())) {
             case ReviewPermission.May _ -> {}
-            case ReviewPermission.Later(var reason) -> {
-                if (reason == WaitReason.BUSY)
+            case ReviewPermission.Later later -> {
+                if (later.reason() == WaitReason.BUSY)
                     throw new ResponseStatusException(
                             HttpStatus.SERVICE_UNAVAILABLE, "Try again when the review is ready.");
                 throw new StaleRunException(run.fence());
