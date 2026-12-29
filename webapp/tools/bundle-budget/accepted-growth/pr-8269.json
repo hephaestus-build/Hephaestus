@@ -1,6 +1,12 @@
 {
 	"accepted": [
 		{
+			"load": "src/routes/_authenticated/join.$workspaceSlug.confirm.tsx?tsr-split=component",
+			"growthBytes": 4064,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8269",
+			"reason": "The invitation page loads only when someone opens a link. It shows the workspace name before the person decides to join."
+		},
+		{
 			"load": "src/routes/_authenticated/workspaces/new/gitlab.tsx?tsr-split=component",
 			"growthBytes": 1040,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8269",

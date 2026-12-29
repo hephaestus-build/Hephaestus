@@ -72,7 +72,7 @@ public class WorkspaceJoinLinks implements WorkspacePurgeContributor {
         revokeUnderLock(workspaceId);
     }
 
-    void revokeUnderLock(long workspaceId) {
+    public void revokeUnderLock(long workspaceId) {
         links.current(workspaceId)
                 .ifPresent(link -> audit.record(ConfigAuditEntry.deleted(
                         ConfigAuditEntityType.WORKSPACE_TOKEN,

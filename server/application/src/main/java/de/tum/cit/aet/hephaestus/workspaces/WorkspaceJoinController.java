@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceJoinLinks.WorkspaceJoinPreviewDTO;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -33,14 +34,14 @@ public class WorkspaceJoinController {
     @PostMapping("/preview")
     @RateLimited(RateLimit.OPEN_REQUEST)
     public WorkspaceJoinPreviewDTO previewWorkspaceJoin(
-            @PathVariable String workspaceSlug, @RequestBody WorkspaceJoinRequestDTO request) {
+            @PathVariable String workspaceSlug, @Valid @RequestBody WorkspaceJoinRequestDTO request) {
         return links.open(workspaceSlug, CurrentAccount.requireId(), request.token(), false);
     }
 
     @PostMapping
     @RateLimited(RateLimit.OPEN_REQUEST)
     public WorkspaceJoinPreviewDTO joinWorkspace(
-            @PathVariable String workspaceSlug, @RequestBody WorkspaceJoinRequestDTO request) {
+            @PathVariable String workspaceSlug, @Valid @RequestBody WorkspaceJoinRequestDTO request) {
         return links.open(workspaceSlug, CurrentAccount.requireId(), request.token(), true);
     }
 }
