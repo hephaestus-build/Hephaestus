@@ -14,8 +14,6 @@ public interface WorkspaceQueries {
 
     long countActiveTeamWorkspaces(List<Long> workspaceIds);
 
-    List<RepositoryTarget> reviewRepositoryTargets(long workspaceId);
-
     @Nullable
     IdentityProviderType scmProviderType(long workspaceId);
 
@@ -42,10 +40,4 @@ public interface WorkspaceQueries {
             boolean eventReviewsEnabled,
             boolean requestReviewsEnabled,
             boolean boardReviewsEnabled) {}
-
-    record RepositoryTarget(long repositoryMonitorId, List<String> baseBranches) {
-        public RepositoryTarget {
-            baseBranches = List.copyOf(baseBranches);
-        }
-    }
 }

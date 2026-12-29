@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
@@ -613,7 +614,8 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
                     .orElseThrow()
                     .getId());
 
-            var originalComment = Objects.requireNonNull(commentProcessor.process(comment(31), 31, createContext()));
+            var originalComment = Objects.requireNonNull(
+                    commentProcessor.process(comment(31), 31, createContext(), CommentRead.UNCONFIRMED));
             processor.process(createBasicPullRequestDto(PULL_REQUEST_ID, 31), createContext());
 
             PullRequest promoted = stored(31);
