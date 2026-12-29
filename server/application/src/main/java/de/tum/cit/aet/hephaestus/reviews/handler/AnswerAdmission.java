@@ -136,8 +136,7 @@ public class AnswerAdmission {
         }
         transactions.executeWithoutResult(status -> {
             if (!recheckAnswer(identity, first, digest, requireAuthority)) return;
-            var nonResult = completion.save(
-                    first.job(), first.assignment(), digest, checked.end(), checked.inputs());
+            var nonResult = completion.save(first.job(), first.assignment(), digest, checked.end(), checked.inputs());
             requireAuthority.run();
             // PostgreSQL rewrites the JSON value when a key changes. Set the progress marker once.
             if (nonResult == null && first.job().progressed()) return;

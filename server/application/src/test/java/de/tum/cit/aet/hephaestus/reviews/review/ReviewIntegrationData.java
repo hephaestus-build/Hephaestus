@@ -255,6 +255,12 @@ public class ReviewIntegrationData {
 
     @Transactional
     public Result operationalResult(Scenario s, ResultOutcome outcome, Instant orderedAt, Instant recordedAt) {
+        return operationalResult(s, outcome, orderedAt, recordedAt, null);
+    }
+
+    @Transactional
+    public Result operationalResult(
+            Scenario s, ResultOutcome outcome, Instant orderedAt, Instant recordedAt, @Nullable UUID copyId) {
         return result(
                 s,
                 outcome,
@@ -266,7 +272,8 @@ public class ReviewIntegrationData {
                 null,
                 null,
                 true,
-                ReviewAudience.OPERATIONAL);
+                ReviewAudience.OPERATIONAL,
+                copyId);
     }
 
     @Transactional
@@ -319,7 +326,8 @@ public class ReviewIntegrationData {
                 null,
                 kinds,
                 true,
-                ReviewAudience.PERSONAL);
+                ReviewAudience.PERSONAL,
+                null);
     }
 
     private Result result(
@@ -342,7 +350,8 @@ public class ReviewIntegrationData {
                 reason,
                 null,
                 true,
-                ReviewAudience.PERSONAL);
+                ReviewAudience.PERSONAL,
+                null);
     }
 
     /** A result that names no person, such as a scan's result for a file. */
@@ -359,7 +368,8 @@ public class ReviewIntegrationData {
                 null,
                 null,
                 false,
-                ReviewAudience.PERSONAL);
+                ReviewAudience.PERSONAL,
+                null);
     }
 
     private Result result(
@@ -373,7 +383,8 @@ public class ReviewIntegrationData {
             @Nullable ReviewStopReason reason,
             @Nullable Set<SourceKind> declaredSources,
             boolean withPerson,
-            ReviewAudience audience) {
+            ReviewAudience audience,
+            @Nullable UUID copyId) {
         @Nullable Long person = withPerson ? s.account().getId() : null;
         var review = Review.builder()
                 .id(UUID.randomUUID())
@@ -452,6 +463,7 @@ public class ReviewIntegrationData {
                 .explanation("The captured change supports this result.")
                 .severity(outcome == ResultOutcome.NOT_MET ? Severity.MAJOR : null)
                 .evidence(evidence)
+                .evidenceCopyId(copyId)
                 .facts(json.valueToTree(coverage))
                 .recordedAt(recordedAt)
                 .build();

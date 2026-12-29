@@ -183,13 +183,6 @@ class BoardReviewSealTest {
 
     private BoardReviewSeal selection() {
         return new BoardReviewSeal(
-                pins,
-                mock(OwnerScope.class),
-                reviews,
-                workspaces,
-                boards,
-                handoff,
-                boardFeedback,
-                sharedWorkAi);
+                pins, mock(OwnerScope.class), reviews, workspaces, boards, handoff, boardFeedback, sharedWorkAi);
     }
 }

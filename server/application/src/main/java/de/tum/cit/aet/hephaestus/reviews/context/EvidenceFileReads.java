@@ -33,6 +33,7 @@ import tools.jackson.databind.json.JsonMapper;
 public class EvidenceFileReads {
     /** Invalid UTF-8 cannot match a quote: this lone surrogate is rejected by quoteDigest. */
     private static final String UNDECODABLE = "\uDC00";
+
     private static final long TEXT_READ_LIMIT = 32 * 1024 * 1024L;
 
     private final JobEvidenceFiles folders;

@@ -129,8 +129,7 @@ class EvidenceFileReadsTest extends BaseUnitTest {
         var job = job();
         var folders = mock(JobEvidenceFiles.class);
         recordPinnedChange(job, BYTES.length);
-        when(folders.retainedFile(job, "context/change.json"))
-                .thenReturn(Optional.of(BYTES));
+        when(folders.retainedFile(job, "context/change.json")).thenReturn(Optional.of(BYTES));
 
         assertThat(reads(folders).pinnedChange(job)).contains("Captured text\n");
         verify(folders).retainedFile(job, "context/change.json");
@@ -151,8 +150,10 @@ class EvidenceFileReadsTest extends BaseUnitTest {
         var json = new JsonMapper();
         var capture = EvidenceSnapshotFixtures.snapshot(json);
         var source = EvidenceSnapshotFixtures.availableSource(capture, "scm.pull-request.core", null);
-        EvidenceSnapshotFixtures.file(capture, source, "context/change.json", DIGEST).put("bytes", bytes);
-        EvidenceSnapshotFixtures.file(capture, source, "repos/reviewed/uncited.txt", DIGEST).put("bytes", BYTES.length);
+        EvidenceSnapshotFixtures.file(capture, source, "context/change.json", DIGEST)
+                .put("bytes", bytes);
+        EvidenceSnapshotFixtures.file(capture, source, "repos/reviewed/uncited.txt", DIGEST)
+                .put("bytes", BYTES.length);
         job.setCapture(capture);
     }
 }

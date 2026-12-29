@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.reviews.proxy.dto.SealResultsRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.AfterReview;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
-import tools.jackson.databind.node.ObjectNode;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWriteGuard;
 import java.io.Serial;
@@ -35,6 +34,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /** Admission is fenced by workspace, review, job, server and exact execution attempt. */
 @Service
@@ -246,7 +246,8 @@ public class ResultAdmissionService {
     }
 
     private <T> T withSeal(AdmissionIdentity identity, Function<Opened, T> operation) {
-        Supplier<T> seal = () -> Objects.requireNonNull(transactions.execute(status -> operation.apply(open(identity, true))));
+        Supplier<T> seal =
+                () -> Objects.requireNonNull(transactions.execute(status -> operation.apply(open(identity, true))));
         try {
             return seal.get();
         } catch (AttemptFolderBusyException missing) {
