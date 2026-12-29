@@ -1,0 +1,207 @@
+package de.tum.cit.aet.hephaestus.accounts.identity.spi;
+
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonSubTypes;
+import com.fasterxml.jackson.annotation.JsonTypeInfo;
+import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
+import io.swagger.v3.oas.annotations.media.DiscriminatorMapping;
+import io.swagger.v3.oas.annotations.media.Schema;
+import java.net.URI;
+import java.time.Instant;
+import java.util.List;
+import java.util.Objects;
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
+
+/** A reference is local to a workspace. A visible object is identified by its source, kind and opaque id. */
+@Schema(
+        name = "ProviderReference",
+        oneOf = {ProviderReference.Visible.class, ProviderReference.Unavailable.class},
+        discriminatorProperty = "availability",
+        discriminatorMapping = {
+            @DiscriminatorMapping(value = "AVAILABLE", schema = ProviderReference.Visible.class),
+            @DiscriminatorMapping(value = "REMOVED", schema = ProviderReference.Visible.class),
+            @DiscriminatorMapping(value = "UNAVAILABLE", schema = ProviderReference.Unavailable.class)
+        })
+@JsonTypeInfo(
+        use = JsonTypeInfo.Id.NAME,
+        include = JsonTypeInfo.As.EXISTING_PROPERTY,
+        property = "availability",
+        visible = true)
+@JsonSubTypes({
+    @JsonSubTypes.Type(
+            value = ProviderReference.Visible.class,
+            names = {"AVAILABLE", "REMOVED"}),
+    @JsonSubTypes.Type(value = ProviderReference.Unavailable.class, name = "UNAVAILABLE")
+})
+public sealed interface ProviderReference {
+    Unavailable UNAVAILABLE = new Unavailable("UNAVAILABLE");
+
+    @Schema(
+            name = "ProviderPlace",
+            oneOf = {VisiblePlace.class, Unavailable.class},
+            discriminatorProperty = "availability",
+            discriminatorMapping = {
+                @DiscriminatorMapping(value = "AVAILABLE", schema = VisiblePlace.class),
+                @DiscriminatorMapping(value = "REMOVED", schema = VisiblePlace.class),
+                @DiscriminatorMapping(value = "UNAVAILABLE", schema = Unavailable.class)
+            })
+    @JsonTypeInfo(
+            use = JsonTypeInfo.Id.NAME,
+            include = JsonTypeInfo.As.EXISTING_PROPERTY,
+            property = "availability",
+            visible = true)
+    @JsonSubTypes({
+        @JsonSubTypes.Type(
+                value = VisiblePlace.class,
+                names = {"AVAILABLE", "REMOVED"}),
+        @JsonSubTypes.Type(value = ProviderReference.Unavailable.class, name = "UNAVAILABLE")
+    })
+    sealed interface Place {}
+
+    @Schema(name = "UnavailableReference")
+    record Unavailable(
+            @NonNull @Schema(allowableValues = "UNAVAILABLE")
+            String availability) implements ProviderReference, Place {
+        public Unavailable {
+            if (!"UNAVAILABLE".equals(availability)) throw new IllegalArgumentException("Invalid availability");
+        }
+    }
+
+    @Schema(name = "ProviderOrigin")
+    record Origin(
+            @NonNull String sourceKey,
+            @NonNull String provider,
+            @NonNull String name,
+            @Nullable String host) {
+        public static Origin connection(long id, IntegrationKind kind, @Nullable String server) {
+            return of(Long.toString(id), kind, server);
+        }
+
+        public static Origin submission(IntegrationKind kind) {
+            return of("submission:" + kind.name(), kind, null);
+        }
+
+        public static Origin of(String key, IntegrationKind kind, @Nullable String server) {
+            var host = ScmOrigin.serverUrl(server)
+                    .map(url -> URI.create(url).getRawAuthority())
+                    .orElse(null);
+            return new Origin(key, kind.name(), kind.displayName(), host);
+        }
+
+        public Visible tool(@Nullable String title, boolean disconnected) {
+            return new Visible(
+                    disconnected ? "REMOVED" : "AVAILABLE",
+                    sourceKey,
+                    "tool",
+                    this,
+                    new Noun("tool", "tools"),
+                    null,
+                    Objects.requireNonNullElse(title, name),
+                    null,
+                    null,
+                    null,
+                    null,
+                    disconnected ? List.of(new Fact("DISCONNECTED", "Disconnected")) : null,
+                    null);
+        }
+
+        public Visible person(String id, @Nullable String login, @Nullable String title, @Nullable String avatarUrl) {
+            return new Visible(
+                    "AVAILABLE",
+                    id,
+                    "person",
+                    this,
+                    new Noun("person", "people"),
+                    login,
+                    title,
+                    null,
+                    null,
+                    avatarUrl,
+                    null,
+                    null,
+                    null);
+        }
+    }
+
+    @Schema(name = "ProviderNoun")
+    record Noun(@NonNull String one, @NonNull String many) {}
+
+    @Schema(name = "ProviderFact")
+    record Fact(@NonNull String code, @NonNull String name) {}
+
+    @Schema(name = "ProviderState")
+    record State(
+            @NonNull String code,
+            @NonNull String name,
+            @Nullable Instant observedAt) {}
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    @Schema(name = "VisibleReference")
+    record Visible(
+            @NonNull @Schema(allowableValues = {"AVAILABLE", "REMOVED"})
+            String availability,
+
+            @NonNull String id,
+            @NonNull String kind,
+            @NonNull Origin origin,
+            @NonNull Noun noun,
+            @Nullable String nativeLabel,
+            @Nullable String title,
+            @Nullable String path,
+            @Nullable String url,
+            @Nullable String avatarUrl,
+            @Nullable State state,
+            @Nullable List<Fact> traits,
+            @Nullable Place place)
+            implements ProviderReference {
+        public Visible {
+            if (removed(availability)) {
+                url = null;
+                avatarUrl = null;
+            }
+            if (traits != null) traits = List.copyOf(traits);
+        }
+
+        public VisiblePlace asPlace() {
+            return new VisiblePlace(
+                    availability, id, kind, origin, noun, nativeLabel, title, path, url, avatarUrl, state, traits);
+        }
+    }
+
+    /** A place cannot have a place of its own. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    @Schema(name = "VisibleProviderPlace")
+    record VisiblePlace(
+            @NonNull @Schema(allowableValues = {"AVAILABLE", "REMOVED"})
+            String availability,
+
+            @NonNull String id,
+            @NonNull String kind,
+            @NonNull Origin origin,
+            @NonNull Noun noun,
+            @Nullable String nativeLabel,
+            @Nullable String title,
+            @Nullable String path,
+            @Nullable String url,
+            @Nullable String avatarUrl,
+            @Nullable State state,
+            @Nullable List<Fact> traits)
+            implements Place {
+        public VisiblePlace {
+            if (removed(availability)) {
+                url = null;
+                avatarUrl = null;
+            }
+            if (traits != null) traits = List.copyOf(traits);
+        }
+    }
+
+    private static boolean removed(String availability) {
+        return switch (availability) {
+            case "AVAILABLE" -> false;
+            case "REMOVED" -> true;
+            default -> throw new IllegalArgumentException("Invalid availability");
+        };
+    }
+}
