@@ -198,7 +198,8 @@ public class ReviewPermission {
         if (reads.jobHeld().test(job.id())) return new Never(Why.ERASED, null);
         var state = assignments.caseState(job.workspaceId(), job.reviewId());
         // The claim applies the time limit for a refused tool. A running job cannot send work while it is refused.
-        if (state == SavedTrialInputs.State.PAUSED || state == SavedTrialInputs.State.LIVE_PAUSED
+        if (state == SavedTrialInputs.State.PAUSED
+                || state == SavedTrialInputs.State.LIVE_PAUSED
                 || (state == SavedTrialInputs.State.REFUSED && job.status() != ReviewJobStatus.QUEUED))
             return new Later(WaitReason.PAUSED);
         if (state == SavedTrialInputs.State.GONE) return new Never(Why.GONE, null);

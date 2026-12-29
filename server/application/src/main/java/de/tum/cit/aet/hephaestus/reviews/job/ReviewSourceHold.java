@@ -81,8 +81,8 @@ class ReviewSourceHold {
         boolean paused = wait == SourceWait.PAUSED;
         if (paused) {
             if (ResultAdmissionService.isContinuation(job)
-                    && assignments.caseState(job.getWorkspaceId(), job.getReviewId()) != SavedTrialInputs.State.LIVE_PAUSED)
-                return null;
+                    && assignments.caseState(job.getWorkspaceId(), job.getReviewId())
+                            != SavedTrialInputs.State.LIVE_PAUSED) return null;
         } else if (job.getSubmittedAt() != null
                 && Duration.between(job.getSubmittedAt(), Instant.now()).compareTo(MAX_JOB_AGE) > 0) return null;
         log.info(

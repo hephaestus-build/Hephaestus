@@ -78,8 +78,7 @@ class ReviewPermissionTest extends BaseUnitTest {
 
     @Test
     void shouldLeaveARefusalToTheClaimButPreventAModelCall() {
-        when(assignments.caseState(job.getWorkspaceId(), job.getReviewId()))
-                .thenReturn(SavedTrialInputs.State.REFUSED);
+        when(assignments.caseState(job.getWorkspaceId(), job.getReviewId())).thenReturn(SavedTrialInputs.State.REFUSED);
         assertThat(permission.askBeforeClaim(job.run())).isEqualTo(new May(EVERY));
 
         job.start(Instant.now());
