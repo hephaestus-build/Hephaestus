@@ -23,6 +23,7 @@ import { contextSize, packParts } from "./host/parts.ts";
 
 import { runReview } from "./host/review.ts";
 import { json, workflowMessageSchema } from "./lib/core/ipc.ts";
+import { workflowFailure } from "./lib/core/workflow-failure.ts";
 import { SOURCES, type Json } from "./lib/workflow.ts";
 
 const SOURCE = "docs.document.core";
@@ -283,6 +284,19 @@ void test("an error carries the author's file, line and column", async (t) => {
 		message: "This is the failing line.",
 		at: "workflow.ts:4:7",
 	});
+	const at = `${"nested/".repeat(40)}workflow.ts:42:9`;
+	const message = "a".repeat(4097);
+	const thrown = new Error(message);
+	thrown.stack = `at run (workflow:///${at})`;
+	const cause = { reason: "WORKFLOW_FAILED", message, at };
+	for (const failure of [
+		workflowFailure(thrown),
+		workflowFailure(new Error("wrapped", { cause })),
+		workflowFailure(message, at),
+	]) {
+		assert.equal(failure.at, `…${at.slice(-255)}`);
+		assert.equal(failure.message, message.slice(0, 2000));
+	}
 });
 
 void test("the message limit refuses oversized requests and the deadline stops a loop", async (t) => {

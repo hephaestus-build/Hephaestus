@@ -38,17 +38,15 @@ class ListReviewCallsTool implements McpTool {
 
     private static final String OUTPUT_SCHEMA = """
             {"type": "object", "required": ["contentState", "calls", "page", "hasMore", "workflows"], "additionalProperties": false,
-             "properties": {"contentState": {"type": "string", "enum": ["SHOWN", "HIDDEN"], "description": "HIDDEN: the calls are private."},
+             "properties": {"contentState": {"type": "string", "enum": ["SHOWN", "HIDDEN"], "description": "HIDDEN: a board or personal review. Its calls stay private."},
                  "page": {"type": "integer"}, "hasMore": {"type": "boolean"}, "calls": {"type": "array", "items": %s}, "workflows":{"type":"array","items":{"type":"object"}}}}
             """.formatted(ReviewCallSchema.ROW);
 
     private final ReviewStepsService steps;
-    private final ReviewCallAccess access;
     private final JsonMapper jsonMapper;
     private final McpSchema.Tool definition;
 
-    ListReviewCallsTool(ReviewStepsService steps, ReviewCallAccess access, JsonMapper jsonMapper) {
-        this.access = access;
+    ListReviewCallsTool(ReviewStepsService steps, JsonMapper jsonMapper) {
         this.steps = steps;
         this.jsonMapper = jsonMapper;
         this.definition = McpTools.readTool(
@@ -68,13 +66,11 @@ class ListReviewCallsTool implements McpTool {
     @Override
     @RequireWorkspaceAdminMembership
     public McpSchema.CallToolResult call(Map<String, Object> arguments) {
-        var workspace = WorkspaceContextHolder.getContext();
-        var id = McpTools.requiredId(arguments, "reviewId");
-        long account = SecurityUtils.getCurrentAccountId()
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
-        var found = steps.ofReview(workspace.id(), id, account);
-        if (found.contentState() == ReviewContentState.SHOWN && !access.permits(workspace, id, account))
-            found = new ReviewCallsDTO(id, ReviewContentState.HIDDEN, List.of(), List.of());
+        var found = steps.ofReview(
+                WorkspaceContextHolder.getContext().id(),
+                McpTools.requiredId(arguments, "reviewId"),
+                SecurityUtils.getCurrentAccountId()
+                        .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED)));
         return McpTools.pageResult(jsonMapper, page(found, McpTools.optionalInt(arguments, "page", 0)));
     }
 
