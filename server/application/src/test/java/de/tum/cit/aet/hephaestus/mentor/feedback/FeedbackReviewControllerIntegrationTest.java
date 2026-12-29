@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendState;
-import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponse;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckFacts;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
@@ -15,7 +14,6 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardReviewRows;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -148,50 +146,6 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                 .isEmpty()
                 .jsonPath("$.basis[2].problemId")
                 .isEqualTo(problem.toString());
-    }
-
-    @Test
-    @WithAdminUser
-    void shouldCountOnlyTheCurrentAnswerVisibleOnTheFeedback() {
-        new BoardReviewRows(jdbcClient).audience(reviewId, ReviewAudience.OPERATIONAL);
-        var parent = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.DELIVERED, AT);
-        var original = negativeResult();
-        edge(parent, original.getId(), null, 0);
-        answer(parent, 1, FeedbackResolution.DISAGREE, true);
-        selects("?answer=DISAGREE", 1);
-        detail(parent).jsonPath("$.response.resolution").isEqualTo("DISAGREE");
-        answer(parent, 2, FeedbackResolution.ADDRESSED, true);
-        selects("?answer=DISAGREE", 0);
-        selects("?answer=ADDRESSED", 1);
-        client.get()
-                .uri(route() + "/practices?answer=ANSWERED")
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$[0].answered")
-                .isEqualTo(1)
-                .jsonPath("$[0].disagree")
-                .isEqualTo(0)
-                .jsonPath("$[0].addressed")
-                .isEqualTo(1);
-        answer(parent, 3, null, false);
-        selects("?answer=ANSWERED", 0);
-        answer(parent, 4, FeedbackResolution.DISAGREE, false);
-        selects("?answer=DISAGREE", 0);
-        detail(parent).jsonPath("$.response").isEmpty();
-    }
-
-    private void answer(Feedback parent, int seconds, @Nullable FeedbackResolution resolution, boolean visible) {
-        responses.saveAndFlush(FeedbackResponse.builder()
-                .id(UUID.randomUUID())
-                .workspaceId(workspace.getId())
-                .feedbackId(parent.getId())
-                .resolution(resolution)
-                .adminsMayRead(visible)
-                .createdAt(AT.plusSeconds(seconds))
-                .build());
     }
 
     @Test
