@@ -239,7 +239,8 @@ class ScmFeedbackFormatterTest extends BaseUnitTest {
                 .thenAnswer(call -> Optional.of(new WorkspaceSummaryQuery.WorkspaceSummary(1L, slug.get(), "Team")));
         var formatter = new ScmCommentFormatter(
                 new ApplicationProperties(null, new ApplicationProperties.Webapp("https://hephaestus.example")),
-                workspaces);
+                workspaces,
+                ScmFeedbackFixtures.ADDRESSES);
         var footer = formatter.footer(item());
         slug.set("renamed");
         assertThat(footer.summary(ScmFeedbackFixtures.summary("Words", null))).contains("/w/team/feedback/42");
@@ -251,7 +252,9 @@ class ScmFeedbackFormatterTest extends BaseUnitTest {
 
     private static ScmCommentFormatter formatter(String webappUrl) {
         return new ScmCommentFormatter(
-                new ApplicationProperties(null, new ApplicationProperties.Webapp(webappUrl)), teamWorkspace());
+                new ApplicationProperties(null, new ApplicationProperties.Webapp(webappUrl)),
+                teamWorkspace(),
+                slug -> webappUrl.replaceAll("/+$", "") + "/w/" + slug);
     }
 
     @Test

@@ -27,7 +27,7 @@ It also grew: minimum counts, times without a clock, vague reasons, and tests th
    This covers each review, result, step, feedback text, reason, failure, time, token count and cost.
    It also covers who turned AI off, who disagreed and why, and who uses the Mentor and at what cost.
 2. **One thing is private: a person's conversation with the Mentor, and what they write for themselves there.**
-   Examples are goals, plans and private notes. Answers to feedback from before this decision ships also stay closed: the answer, the rating and the note.
+   Examples are goals, plans and private notes. An answer to feedback from before this decision ships also stays closed, with its rating and note. An edit does not open it. An answer that starts later is open.
 3. **Hephaestus is never a performance instrument.** It has no score, ranking or comparison of people.
    An admin can filter a list by person. A person's own practice standing stays with that person.
 4. **Access follows the workspace and the work.** Workspaces are separate. A repository has the readers that it has on the provider. Hephaestus reads a Slack channel only after consent.

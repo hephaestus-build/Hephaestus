@@ -16,8 +16,8 @@ public interface FeedbackResponseRepository extends JpaRepository<FeedbackRespon
 
     @Modifying
     @Query(value = """
-        INSERT INTO feedback_response (id, workspace_id, feedback_id, resolution, usefulness, comment, created_at)
-        VALUES (:id, :workspaceId, :feedbackId, :resolution, :usefulness, :comment, clock_timestamp())
+        INSERT INTO feedback_response (id, workspace_id, feedback_id, resolution, usefulness, comment, admins_may_read, created_at)
+        VALUES (:id, :workspaceId, :feedbackId, :resolution, :usefulness, :comment, :adminsMayRead, clock_timestamp())
         """, nativeQuery = true)
     void append(
             @Param("id") UUID id,
@@ -25,7 +25,8 @@ public interface FeedbackResponseRepository extends JpaRepository<FeedbackRespon
             @Param("feedbackId") UUID feedbackId,
             @Param("resolution") @Nullable String resolution,
             @Param("usefulness") @Nullable String usefulness,
-            @Param("comment") @Nullable String comment);
+            @Param("comment") @Nullable String comment,
+            @Param("adminsMayRead") boolean adminsMayRead);
 
     Optional<FeedbackResponse> findByIdAndWorkspaceId(UUID id, long workspaceId);
 
