@@ -6,6 +6,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.connection.ErasureProgress;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler.Answer;
@@ -26,9 +27,12 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class QuillroomDocumentsTest extends BaseUnitTest {
+    private static final PersonIdentity AUTHOR = new PersonIdentity(9L, "ari", null);
+    private static final PersonIdentity OTHER = new PersonIdentity(9L, "rowan", null);
     private static final ItemRef WIKI = new ItemRef(7L, 41L, DocumentEvents.DOCUMENT, 19L, null, null, 21L, "OUTLINE");
     private static final ItemRef DRAFT =
             new ItemRef(7L, 42L, DocumentEvents.DOCUMENT, 19L, null, null, 22L, "QUILLROOM");
@@ -76,7 +80,13 @@ class QuillroomDocumentsTest extends BaseUnitTest {
         verifyNoInteractions(steps);
         when(steps.claimEvent()).thenReturn(true, false);
         assertThat(source.handle(original, steps)).isInstanceOf(Answer.Done.class);
+        assertThat(source.permits(DRAFT, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
+                .isFalse();
+        store.attest(DRAFT, Set.of(AUTHOR, OTHER));
+        assertThatThrownBy(() -> source.pin(DRAFT, null)).isInstanceOf(ItemCaptureException.class);
+        store.attest(DRAFT, Set.of(AUTHOR));
         var first = source.pin(DRAFT, null);
+        assertThat(first.roles().getFirst().identity()).isEqualTo(AUTHOR);
         deliver(DRAFT, "Revision");
         assertThat(source.handle(original, steps)).isInstanceOf(Answer.Done.class);
         var request = ItemSource.recordRequest(DocumentContentSource.SOURCE, null);
@@ -94,6 +104,8 @@ class QuillroomDocumentsTest extends BaseUnitTest {
         assertThat(source.permits(PEER, SourceUsePurpose.CONVERSATIONAL_MENTORING))
                 .isFalse();
 
+        store.attest(DRAFT, Set.of(OTHER));
+        assertThatThrownBy(() -> source.capture(pinned, request)).isInstanceOf(ItemCaptureException.class);
         store.deselect(DRAFT);
         assertThat(source.permits(DRAFT, SourceUsePurpose.CONVERSATIONAL_MENTORING))
                 .isFalse();
@@ -112,6 +124,7 @@ class QuillroomDocumentsTest extends BaseUnitTest {
         assertThat(store.erase(ended)).isEqualTo(ErasureProgress.DONE);
         assertThat(store.erase(ended)).isEqualTo(ErasureProgress.DONE);
         store.select(DRAFT);
+        store.attest(DRAFT, Set.of(AUTHOR));
         assertThat(store.read(DRAFT)).isEmpty();
         assertThat(store.read(PEER).orElseThrow().title()).isEqualTo("Other server");
     }
@@ -121,6 +134,8 @@ class QuillroomDocumentsTest extends BaseUnitTest {
         var steps = mock(EventSteps.class);
         when(steps.claimEvent()).thenReturn(true);
         assertThat(source.handle(event(item, title), steps)).isInstanceOf(Answer.Done.class);
+        assertThat(store.read(item)).isEmpty();
+        store.attest(item, Set.of(AUTHOR));
     }
 
     private static Event event(ItemRef item, String title) {

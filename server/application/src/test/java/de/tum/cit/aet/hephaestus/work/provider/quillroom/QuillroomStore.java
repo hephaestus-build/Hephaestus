@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.provider.quillroom;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataErasure;
 import de.tum.cit.aet.hephaestus.connections.connection.ErasureProgress;
 import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.Erased;
@@ -19,6 +20,7 @@ import java.util.Set;
 /** The test mirror and its eraser outlive the reader and the delivery handler. */
 public class QuillroomStore implements ConnectionDataErasure {
     private final Set<ItemRef> selected = new HashSet<>();
+    private final Map<ItemRef, PersonIdentity> verified = new HashMap<>();
     private final Map<ItemRef, Document> documents = new HashMap<>();
 
     public record Document(String title, String body) {
@@ -42,19 +44,34 @@ public class QuillroomStore implements ConnectionDataErasure {
 
     public void deselect(ItemRef item) {
         selected.remove(item);
+        verified.remove(item);
     }
 
     boolean selected(ItemRef item) {
         return selected.contains(item);
     }
 
-    public void store(ItemRef item, Document document) {
+    void store(ItemRef item, Document document) {
         if (!selected(item)) throw new IllegalStateException("Document was not selected");
         documents.put(item, document);
+        verified.remove(item);
+    }
+
+    /** The test grants a read of this revision to one independently confirmed author. An event cannot grant it. */
+    public void attest(ItemRef item, Set<PersonIdentity> authors) {
+        if (selected(item) && documents.containsKey(item) && authors.size() == 1) {
+            verified.put(item, authors.iterator().next());
+        } else {
+            verified.remove(item);
+        }
+    }
+
+    Optional<PersonIdentity> author(ItemRef item) {
+        return Optional.ofNullable(verified.get(item));
     }
 
     public Optional<Document> read(ItemRef item) {
-        return selected(item) ? Optional.ofNullable(documents.get(item)) : Optional.empty();
+        return author(item).map(ignored -> documents.get(item));
     }
 
     @Override
@@ -81,6 +98,7 @@ public class QuillroomStore implements ConnectionDataErasure {
     public ErasureProgress erase(WorkspaceConnectionRef ref) {
         if (!covers(ref.kind())) throw new IllegalArgumentException("Wrong tool");
         selected.removeIf(item -> belongsTo(item, ref));
+        verified.keySet().removeIf(item -> belongsTo(item, ref));
         documents.keySet().removeIf(item -> belongsTo(item, ref));
         return ErasureProgress.DONE;
     }

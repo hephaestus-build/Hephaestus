@@ -19,6 +19,8 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
+import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
+import de.tum.cit.aet.hephaestus.workspaces.spi.RoleHolder;
 import java.time.Clock;
 import java.util.Collection;
 import java.util.HashMap;
@@ -120,18 +122,22 @@ public class QuillroomDocuments implements ItemSource, ItemSourceAccess, EventHa
                 QuillroomWork.KIND, item.workspaceId(), null, Objects.requireNonNull(item.connectionId()));
     }
 
+    private List<RoleHolder> roles(ItemRef item) {
+        return List.of(new RoleHolder(AboutRole.AUTHOR, store.author(item).orElseThrow(), true, false));
+    }
+
     @Override
     public ItemSnapshot pin(ItemRef item, @Nullable ItemVersion requested) {
         var doc = require(item, requested);
         return new ItemSnapshot(
-                item, doc.version(), connection(item), Map.of("state", "ACTIVE"), List.of(), label(item, doc));
+                item, doc.version(), connection(item), Map.of("state", "ACTIVE"), roles(item), label(item, doc));
     }
 
     @Override
     public CaptureContribution capture(ItemSnapshot pinned, CaptureRequest request) {
         var item = pinned.item();
         var doc = require(item, pinned.version());
-        if (!connection(item).equals(pinned.integration()))
+        if (!connection(item).equals(pinned.integration()) || !roles(item).equals(pinned.roles()))
             throw new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Wrong connection");
         var metadata = mapper.createObjectNode();
         metadata.put("id", Long.toString(item.itemId()));

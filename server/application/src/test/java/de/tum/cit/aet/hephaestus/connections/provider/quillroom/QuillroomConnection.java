@@ -21,9 +21,11 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 
+@TestConfiguration(proxyBeanMethods = false)
 @Import(QuillroomConnection.Stored.class)
 public class QuillroomConnection {
     public static final String SERVER = "https://quillroom.example.test";

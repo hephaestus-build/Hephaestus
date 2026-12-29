@@ -26,12 +26,21 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.context.annotation.ComponentScan;
 import tools.jackson.databind.JacksonModule;
 import tools.jackson.databind.exc.InvalidTypeIdException;
 import tools.jackson.databind.json.JsonMapper;
 
 class QuillroomTest extends BaseUnitTest {
+    @ComponentScan(
+            basePackages = {"de.tum.cit.aet.hephaestus.connections.provider", "de.tum.cit.aet.hephaestus.work.provider"
+            },
+            useDefaultFilters = false,
+            includeFilters = @ComponentScan.Filter(TestConfiguration.class))
+    static class TestAdapters {}
+
     private final ApplicationContextRunner server = new ApplicationContextRunner()
             .withUserConfiguration(
                     IntegrationCatalog.class,
@@ -59,26 +68,23 @@ class QuillroomTest extends BaseUnitTest {
         assertThat(eventKinds.convertToDatabaseColumn(key)).isEqualTo("quillroom");
         assertThat(eventKinds.convertToEntityAttribute("quillroom")).isEqualTo(key);
 
-        server.withUserConfiguration(QuillroomConnection.class, QuillroomWork.class)
-                .run(context -> {
-                    assertThat(context).hasNotFailed();
-                    var reader = JsonMapper.builder()
-                            .addModule(context.getBean(JacksonModule.class))
-                            .build();
-                    var body = Objects.requireNonNull(reader.readValue(request, CreateConnectionRequest.class));
-                    var strategy = context.getBean(ConnectionStrategies.class).require(body.integration());
-                    var check =
-                            strategy.initiate(new ConnectionStrategy.InitiateRequest(1L, key, null, body.token(), 2L));
-                    assertThat(check)
-                            .isInstanceOfSatisfying(
-                                    ConnectionStrategy.ConnectInitiation.CheckToken.class,
-                                    token -> assertThat(context.getBean(TokenCheck.class)
-                                                    .check(token.question()))
-                                            .isInstanceOf(TokenCheck.Answer.Confirmed.class));
-                    assertThat(context.getBean(IntegrationManifestRegistry.class)
-                                    .manifestFor(key))
-                            .isPresent();
-                });
+        server.withUserConfiguration(TestAdapters.class).run(context -> {
+            assertThat(context).hasNotFailed();
+            var reader = JsonMapper.builder()
+                    .addModule(context.getBean(JacksonModule.class))
+                    .build();
+            var body = Objects.requireNonNull(reader.readValue(request, CreateConnectionRequest.class));
+            var strategy = context.getBean(ConnectionStrategies.class).require(body.integration());
+            var check = strategy.initiate(new ConnectionStrategy.InitiateRequest(1L, key, null, body.token(), 2L));
+            assertThat(check)
+                    .isInstanceOfSatisfying(
+                            ConnectionStrategy.ConnectInitiation.CheckToken.class,
+                            token -> assertThat(
+                                            context.getBean(TokenCheck.class).check(token.question()))
+                                    .isInstanceOf(TokenCheck.Answer.Confirmed.class));
+            assertThat(context.getBean(IntegrationManifestRegistry.class).manifestFor(key))
+                    .isPresent();
+        });
         server.run(context -> {
             assertThat(context).hasNotFailed();
             assertThat(new IntegrationKindConverter().convertToEntityAttribute("QUILLROOM"))
@@ -144,7 +150,7 @@ class QuillroomTest extends BaseUnitTest {
 
     @Test
     void shouldRejectDuplicateOrConflictingDeclarations() {
-        var installed = server.withUserConfiguration(QuillroomConnection.class, QuillroomWork.class);
+        var installed = server.withUserConfiguration(TestAdapters.class);
         installed
                 .withBean(IntegrationManifest.class, QuillroomWork::quillroomManifest)
                 .run(context -> assertThat(context.getStartupFailure())

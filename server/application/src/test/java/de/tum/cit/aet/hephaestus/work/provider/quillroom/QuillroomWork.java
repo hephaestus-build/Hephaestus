@@ -8,9 +8,11 @@ import de.tum.cit.aet.hephaestus.work.spi.CapabilitiesFixture;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import java.util.Map;
 import java.util.Set;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 
+@TestConfiguration(proxyBeanMethods = false)
 @Import(QuillroomStore.class)
 public class QuillroomWork {
     public static final IntegrationKind KIND =
