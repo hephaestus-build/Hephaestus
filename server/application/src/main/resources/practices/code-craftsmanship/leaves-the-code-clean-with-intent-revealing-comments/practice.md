@@ -67,7 +67,7 @@ An image or an external link: nothing.
 ## Judge
 Assess conformance to the standard in this context.
 - NOT_MET: a quotable blemish on an added hand-written implementation line. Do not count a print-style diagnostic as a blemish here; `logs-through-the-platform-logger` owns it. One blemish is enough: a single restating comment, marker or leftover you can quote is this cell at its lightest severity, never rounded down to MET because it is alone.
-- MET: you read all the added hand-written implementation lines through and none carries a blemish. This is a covered search, not a lucky miss: the residue that could have shipped did not. Record it.
+- MET: you read all the added hand-written implementation lines through and none carries a blemish.
 - COULD_NOT_DETERMINE only for a single candidate line you read and genuinely cannot call — a prose comment that may be restatement or explanation, or an inactive implementation that may be leftover or an example. Quote it and do not resolve the doubt in either direction.
 One result per practice per review, over all selected lines; a scatter of leftovers is one result.
 
@@ -75,7 +75,7 @@ One result per practice per review, over all selected lines; a scatter of leftov
 NOT_MET only; never above MAJOR on this practice alone — a proportionate, non-blocking nudge about clarity and maintenance burden. MINOR, the usual band: a lone stray comment or marker is the lightest touch; a scatter of leftovers is a modest cleanup. MAJOR only for a demonstrated, consequential source of confusion about the maintained implementation. Line count never raises severity: a long commented-out block is still one cleanliness nudge. Do not borrow error-handling or security consequences from other practices. Identical added lines yield identical severity.
 
 ## Grounding
-Quote the exact span and file path for every blemish; a blemish you cannot quote is not counted. For an inactive implementation, also quote the context that shows it is leftover. Never infer that a line is dead or debug-only unless its quoted text shows it. For MET, cite the search over the selected pinned source and state the boundary you did not cover: unchanged lines, files this diff does not touch, generated and vendored surface, added surface that is not implementation. Never claim a build or test ran. Describe what was left in the code; never impute intent or character.
+Quote the exact span and file path for every blemish; a blemish you cannot quote is not counted. For an inactive implementation, also quote the context that shows it is leftover. Never infer that a line is dead or debug-only unless its quoted text shows it. For MET, name the code that is free of residue and describe what any comments explain. Never claim a build or test ran. Describe what was left in the code; never impute intent or character.
 
 ## Defer
 Naming, function and file size belong to `keeps-functions-small-and-single-purpose`; scope to `scope-one-reviewable-change`; duplication to `removes-duplication-instead-of-copy-pasting`; swallowed errors to `handles-errors-instead-of-swallowing-them`. Dead branches in live code and runtime defects belong to other practices. Here only: residue on added lines, and WHAT-versus-WHY comments.
