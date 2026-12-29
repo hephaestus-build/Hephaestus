@@ -131,7 +131,7 @@ export function SlackPreferencesSection({
 			title={SETTINGS.slack.label}
 			description={
 				rows.length > 0 &&
-				"Hephaestus reviews what you write in monitored channels, and uses it in answers to you and to others in the same thread."
+				"Hephaestus reviews what you write in monitored channels, and uses it in answers to you and to others in the same thread. A workspace admin can try a practice on a thread and read the lines the trial quotes."
 			}
 			busy={state.status === "loading"}
 			notice={

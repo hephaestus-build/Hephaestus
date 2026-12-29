@@ -26,7 +26,6 @@ import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationDispatchScope;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
 import de.tum.cit.aet.hephaestus.connections.inbox.SubjectParser;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectableTool;
@@ -561,9 +560,7 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         case null -> received.events().add(delivery);
                         case ToolResponse.WaitUntil wait -> throw new ThrottleException(wait.until());
                         case ToolResponse.TokenRefused _ -> {
-                            long workspaceId = Objects.requireNonNull(IntegrationDispatchScope.current()
-                                    .orElseThrow()
-                                    .workspaceId());
+                            long workspaceId = Objects.requireNonNull(delivery.workspaceId());
                             String token = tokens.findActiveBearerToken(workspaceId, TOOL)
                                     .orElseThrow()
                                     .token();

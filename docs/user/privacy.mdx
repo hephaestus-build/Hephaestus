@@ -141,13 +141,21 @@ If your work never gets a review, someone can still guess that a setting is the 
 ### Can an admin test a practice on my work?
 
 A workspace admin can try a practice on your work to improve it.
-Other workspace admins see which work the trial checked and its status in the review list.
+This includes your threads in monitored Slack channels and your documents in Outline.
+
 The admin who started the trial can read the findings, reasons and cited lines.
-Other workspace admins can read them if Hephaestus can confirm their access to the repository.
+If the work is in a repository, other workspace admins can read them if Hephaestus can confirm their access to the repository.
+For Slack threads, documents and saved cases, only the admin who started the trial can read them.
+
+For live trials, the review list shows workspace admins which work the trial used and its status.
+Trials on saved cases stay out of the list.
 
 If an admin uses an AI client to read the result, the client can send it to its own model provider.
 The trial gives you no feedback and adds no observation about you.
-**No AI** prevents trials on your pull requests, merge requests and issues.
+
+If you choose **No AI**, an admin cannot run a trial about you.
+An admin can still try a practice on a Slack thread with other people. Hephaestus leaves out your messages.
+A repository trial can read files you wrote. Hephaestus does not filter files by author.
 
 ### What can instance admins see and export?
 

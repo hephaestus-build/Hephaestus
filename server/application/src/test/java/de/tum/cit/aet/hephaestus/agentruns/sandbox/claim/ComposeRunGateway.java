@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.agentruns.sandbox.claim;
 
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.ratelimit.BucketResolver;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptKeyFixtures;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptSigningKey;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenIssuer;
@@ -37,6 +36,7 @@ import de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionClaim;
 import de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionContinuation;
 import de.tum.cit.aet.hephaestus.platform.errors.GlobalControllerAdvice;
 import de.tum.cit.aet.hephaestus.platform.locks.ClusterLock;
+import de.tum.cit.aet.hephaestus.platform.ratelimit.BucketResolver;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.reviews.context.ReviewAttemptCustody;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;

@@ -69,7 +69,8 @@ class DerivedResultEraserOrderTest {
         var ended = review("COMPLETE");
         var resumed = review("PARTIAL");
         var work = ErasedWork.DOCUMENTS;
-        when(rows.lockReviews(WORKSPACE, "docs.%", true, new Long[0], null)).thenReturn(List.of(open, ended, resumed));
+        when(rows.lockReviews(WORKSPACE, "docs.%", true, new Long[0], null, null))
+                .thenReturn(List.of(open, ended, resumed));
         when(rows.reviewsWithOpenJob(WORKSPACE, new UUID[] {ended.getId(), resumed.getId()}))
                 .thenReturn(List.of(resumed.getId()));
 
@@ -77,17 +78,17 @@ class DerivedResultEraserOrderTest {
 
         var order = inOrder(context, rows, termination, copies);
         order.verify(context).requireExcluded(WORKSPACE);
-        order.verify(rows).lockReviews(WORKSPACE, "docs.%", true, new Long[0], null);
+        order.verify(rows).lockReviews(WORKSPACE, "docs.%", true, new Long[0], null, null);
         order.verify(termination).cancel(WORKSPACE, open.getId());
         order.verify(termination).stopResumed(WORKSPACE, resumed.getId());
         order.verify(rows).resultIds(WORKSPACE, "docs.%", true, new Long[0], null);
-        order.verify(copies).clear(WORKSPACE, List.of(open.getId(), ended.getId(), resumed.getId()), "CANCELLED");
+        order.verify(copies).clear(WORKSPACE, List.of(open.getId(), ended.getId(), resumed.getId()));
         verifyNoMoreInteractions(termination, items);
     }
 
     @Test
     void shouldResolveSourcesOnceInsideTheFenceAndKeepThePersonForBothSelections() {
-        var work = ErasedWork.of(new ItemKind("chat.thread"), List.of(32L, 33L)).about(15L);
+        var work = ErasedWork.of(new ItemKind("chat.thread"), List.of(32L, 33L)).about(15L, null);
         var indexed = new ItemIndexService.Source("chat.thread", 32L);
         var sources = List.of(indexed, new ItemIndexService.Source("chat.thread", 33L));
         when(items.idsOfSources(WORKSPACE, sources)).thenReturn(Map.of(indexed, 41L));
@@ -97,7 +98,7 @@ class DerivedResultEraserOrderTest {
         var order = inOrder(context, items, rows);
         order.verify(context).requireExcluded(WORKSPACE);
         order.verify(items).idsOfSources(WORKSPACE, sources);
-        order.verify(rows).lockReviews(WORKSPACE, "chat.thread", false, new Long[] {41L}, 15L);
+        order.verify(rows).lockReviews(WORKSPACE, "chat.thread", false, new Long[] {41L}, 15L, null);
         order.verify(rows).resultIds(WORKSPACE, "chat.thread", false, new Long[] {41L}, 15L);
         verifyNoMoreInteractions(items);
     }

@@ -30,14 +30,12 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.agentruns.practice.ReviewEngineBuild;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
 import de.tum.cit.aet.hephaestus.mentor.adapter.privacy.PracticesPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceStatementInspector;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCompletionService;
@@ -54,18 +52,12 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemCustody;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewChangeDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewCoverageDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewDifference;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewItemCountsDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPracticeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ScanMembershipQueries;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReferenceErasure;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReportService;
 import de.tum.cit.aet.hephaestus.reviews.scan.dto.JudgedScanReportItemDTO;
-import de.tum.cit.aet.hephaestus.reviews.scan.dto.ReusedScanReportItemDTO;
 import de.tum.cit.aet.hephaestus.reviews.scan.dto.ScanReportProblemDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.reviews.spi.Comparison;
@@ -89,14 +81,12 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewPracticeStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQueue;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeSnapshot;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewScanReuse;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewScanStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewTimingFactsQuery;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ScanExcludedItem;
 import de.tum.cit.aet.hephaestus.reviews.spi.ScanExecutionSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ScanListedItem;
@@ -111,7 +101,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemExclusionReason;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
@@ -128,11 +117,9 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -151,6 +138,7 @@ import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.ObjectNode;
 
 class ScanReportIntegrationTest extends BaseIntegrationTest {
@@ -177,9 +165,6 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     ReviewScanStore store;
-
-    @Autowired
-    ReviewScanReuse reuse;
 
     @Autowired
     ReviewAssignmentStore assignments;
@@ -426,7 +411,7 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                 scan.getId(),
                 null,
                 20,
-                new ScanMembershipQueries.ItemFilter(null, null, null, null, null));
+                new ScanMembershipQueries.ItemFilter(null, null, null, null));
         assertThat(first.content())
                 .singleElement()
                 .isInstanceOfSatisfying(
@@ -442,14 +427,14 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                 null,
                 20,
                 new ScanMembershipQueries.ItemFilter(
-                        null, null, null, null, scenario.file().getPath()));
+                        null, null, null, scenario.file().getPath()));
         assertThat(reportItems
                         .items(
                                 scan.getWorkspaceId(),
                                 scan.getId(),
                                 null,
                                 20,
-                                new ScanMembershipQueries.ItemFilter(null, null, null, null, "absent-file.java"))
+                                new ScanMembershipQueries.ItemFilter(null, null, null, "absent-file.java"))
                         .content())
                 .isEmpty();
         assertThat(removed.content())
@@ -520,7 +505,7 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                                 scan.getId(),
                                 null,
                                 20,
-                                new ScanMembershipQueries.ItemFilter(null, null, null, null, null))
+                                new ScanMembershipQueries.ItemFilter(null, null, null, null))
                         .content())
                 .hasSize(1);
         assertThat(reportItems
@@ -558,38 +543,16 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
         assertThat(report.problemChanges().added()).isEqualTo(2);
     }
 
-    @Test
-    void shouldPinTheEngineBeforeScanReuse() {
-        var earlier = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(120));
-        var result = data.result(scenario, earlier);
-        var scan = data.scan(scenario, ReviewStatus.RUNNING, Instant.now());
-        long workspace = scan.getWorkspaceId();
-        assertThat(store.reuse(
-                        workspace, new ReviewAssignmentId(scan.getId(), result.getPracticeId(), result.getItemId())))
-                .contains(result.getId());
-        assertThat(jdbcTemplate.queryForObject("""
-            SELECT r.engine_build FROM review r
-            JOIN review_practice p ON p.review_id=r.id AND p.workspace_id=r.workspace_id
-            WHERE r.workspace_id=? AND r.id=? AND p.method->>'engineBuild'=r.engine_build
-            """, String.class, workspace, scan.getId()))
-                .isEqualTo(ReviewEngineBuild.CURRENT.digest());
-    }
-
-    /** The scan has a result to reuse and a file to queue, and this build may do neither. */
+    /** The scan has a file to queue, and this build may not queue it. */
     @Test
     void shouldEndTheScanOfAnotherEngineAtItsNextTickAndAddNothingToIt(@Autowired ReviewJobLifecycleService lifecycle) {
-        var earlier = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(120));
-        var result = data.result(scenario, earlier);
         var scan = data.scan(scenario, ReviewStatus.RUNNING, Instant.now());
+        var kept = data.result(scenario, scan);
         long workspace = scan.getWorkspaceId();
+        var queued = jobsOf(scan);
         jdbcTemplate.update(
-                "UPDATE review SET engine_build='another-build' WHERE workspace_id=? AND id=?",
-                workspace,
-                scan.getId());
+                "UPDATE review SET engine_build='before-steps' WHERE workspace_id=? AND id=?", workspace, scan.getId());
         assertThat(store.active(100)).contains(new ReviewScanStore.ActiveScan(workspace, scan.getId()));
-        assertThat(store.reuse(
-                        workspace, new ReviewAssignmentId(scan.getId(), result.getPracticeId(), result.getItemId())))
-                .isEmpty();
         var files = mock(ReviewQueue.class);
         var affordable = mock(ScanBudget.class);
 
@@ -597,12 +560,21 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
 
         assertThat(end(scan)).isEqualTo("CANCELLED ENGINE_CHANGED");
         verifyNoInteractions(files, affordable);
-        assertThat(jdbcTemplate.queryForObject(
-                        "SELECT count(*) FROM review_job WHERE workspace_id=? AND review_id=?",
-                        Long.class,
+        assertThat(jdbcTemplate.queryForList(
+                        "SELECT id FROM result WHERE workspace_id=? AND review_id=?",
+                        UUID.class,
                         workspace,
                         scan.getId()))
-                .isZero();
+                .containsExactly(kept.getId());
+        assertThat(jobsOf(scan)).as("the tick queues no file").isEqualTo(queued);
+    }
+
+    private List<UUID> jobsOf(Review scan) {
+        return jdbcTemplate.query(
+                "SELECT id FROM review_job WHERE workspace_id=? AND review_id=?",
+                (row, number) -> Objects.requireNonNull(row.getObject(1, UUID.class)),
+                scan.getWorkspaceId(),
+                scan.getId());
     }
 
     @Test
@@ -673,7 +645,6 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                         scan.getWorkspaceId(), scan.getId(), assignment.practiceId(), assignment.itemId())
                 .orElseThrow();
         assertThat(bound.getJobId()).isEqualTo(next);
-        assertThat(bound.getResultId()).isNull();
     }
 
     private UUID invocation(long workspaceId, UUID reviewId, ReviewJobStatus status) {
@@ -774,7 +745,6 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
     private ScanDriver driver(ScanBudget affordable, ReviewQueue files, ReviewJobLifecycleService lifecycle) {
         return new ScanDriver(
                 store,
-                mock(ReviewScanReuse.class),
                 reviews,
                 mock(ReviewStart.class),
                 mock(ScanService.class),
@@ -791,13 +761,10 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldEndAScanAsPartialWithTheReasonOfThePracticeThatPlanningWithheld(
             @Autowired ReviewJobLifecycleService lifecycle, @Autowired ItemIndexService index) {
-        var earlier = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(120));
-        var result = data.result(scenario, earlier);
         var scan = data.scan(scenario, ReviewStatus.RUNNING, Instant.now().minusSeconds(60));
+        data.result(scenario, scan);
         long workspace = scan.getWorkspaceId();
         long file = scenario.file().getId();
-        assertThat(store.reuse(workspace, new ReviewAssignmentId(scan.getId(), result.getPracticeId(), file)))
-                .contains(result.getId());
         var withheld = data.filePractice(scenario, scan, "MODEL_PURPOSE_UNKNOWN");
         var listed = new ScanListedItem(
                 Objects.requireNonNull(index.findAll(workspace, List.of(file)).get(file)),
@@ -939,7 +906,6 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                         Instant.now(),
                         null,
                         null,
-                        null,
                         job.toString())))));
         when(runtime.activeJobIds(scan.getWorkspaceId(), scan.getId())).thenReturn(Set.of(job));
         var copiedPerson = new PersonCopyIdentity("GITHUB", "https://github.com", "copied-from-refused-file", null);
@@ -978,7 +944,6 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
         assertThat(detail.path("custody").path("complete").asBoolean()).isFalse();
         assertThat(detail.path("custody").path("sourceJobIds").get(0).asString())
                 .isEqualTo(job.toString());
-        assertThat(refused.getResultId()).isNull();
         assertThat(store.pending(scan.getWorkspaceId(), scan.getId(), 10))
                 .extracting(s -> s.id().itemId())
                 .containsExactly(other.getId());
@@ -1007,7 +972,7 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
         assertThat(jdbc.sql("""
                         SELECT count(*) AS requested,
                           count(*) FILTER (WHERE detail->>'captureStatus' = 'READY') AS possible,
-                          count(*) FILTER (WHERE state IN ('JUDGED','REUSED')) AS covered
+                          count(*) FILTER (WHERE state='JUDGED') AS covered
                         FROM review_item WHERE workspace_id=:ws AND review_id=:review
                         """)
                         .param("ws", scan.getWorkspaceId())
@@ -1342,164 +1307,6 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldExportTheOriginalRuleWhenAReusedResultPredatesAnEdit(@Autowired PracticeVersionService versions) {
-        scenario = data.scenarioWithSource("course-org/scanned");
-        var earlier = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(120));
-        var result = data.result(scenario, earlier);
-        var later = data.scan(scenario, ReviewStatus.RUNNING, Instant.now().minusSeconds(60));
-        var id = new ReviewAssignmentId(later.getId(), result.getPracticeId(), result.getItemId());
-        assertThat(store.reuse(later.getWorkspaceId(), id)).contains(result.getId());
-        data.terminal(later, ReviewStatus.COMPLETE, null);
-        var practice = scenario.owner().practice();
-        var original = versions.definitionOf(practice.getCurrentVersion());
-        versions.append(practice, DefinitionTestFixtures.withCriteria(original, "Check the new rule."), null);
-
-        var run = scanJson("/workspaces/" + scenario.owner().workspace().getWorkspaceSlug() + "/practices/reviews/"
-                        + later.getId() + "/report/sarif")
-                .path("runs")
-                .path(0);
-        var rule = run.path("tool").path("driver").path("rules").path(0);
-        assertThat(rule.path("id").asString()).isEqualTo(practice.getSlug());
-        assertThat(rule.path("fullDescription").path("text").asString()).isEqualTo(original.criteria());
-    }
-
-    @Test
-    void reusedMembershipKeepsItsOriginalProducerAndAcceptedVerdictIsReusable() {
-        var original = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(120));
-        var result = data.result(scenario, original);
-        marks.create(
-                original.getWorkspaceId(),
-                result.getId(),
-                ResultMarkKind.ACCEPTED,
-                scenarioAccountId,
-                "Accept the known tradeoff");
-        var current = data.scan(scenario, ReviewStatus.RUNNING, Instant.now().minusSeconds(10));
-        var id = new ReviewAssignmentId(current.getId(), result.getPracticeId(), result.getItemId());
-        assertThat(store.reuse(current.getWorkspaceId(), id)).contains(result.getId());
-        data.terminal(current, ReviewStatus.COMPLETE, null);
-        var page = reportItems.items(
-                current.getWorkspaceId(),
-                current.getId(),
-                null,
-                10,
-                new ScanMembershipQueries.ItemFilter(null, null, null, null, null));
-        assertThat(page.content()).hasSize(1);
-        assertThat(page.content().getFirst()).isInstanceOf(ReusedScanReportItemDTO.class);
-        var report = query.report(current.getWorkspaceId(), current.getId());
-        assertThat(report.counts().reviewed()).isOne();
-        assertThat(report.counts().reused()).isOne();
-        assertThat(report.counts().openProblems()).isZero();
-    }
-
-    @Test
-    void shouldPersistOneReusePassAndKeepReusedMembershipAfterALaterMark() {
-        var original = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(120));
-        var result = data.result(scenario, original);
-        var current = data.scan(scenario, ReviewStatus.RUNNING, Instant.now().minusSeconds(10));
-        reuse.reuseListed(
-                current.getWorkspaceId(), current.getId(), Instant.now().plusSeconds(60));
-        var member = membership
-                .findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId(
-                        current.getWorkspaceId(), current.getId(), result.getPracticeId(), result.getItemId())
-                .orElseThrow();
-        assertThat(member.getState()).isEqualTo(ReviewItemState.REUSED);
-        assertThat(member.getResultId()).isEqualTo(result.getId());
-        assertThat(reports.require(current.getWorkspaceId(), current.getId())
-                        .getChecks()
-                        .path("reuseComplete")
-                        .asBoolean())
-                .isTrue();
-        marks.create(
-                current.getWorkspaceId(),
-                result.getId(),
-                ResultMarkKind.INCORRECT,
-                scenarioAccountId,
-                "The claim is incorrect");
-        reuse.reuseListed(
-                current.getWorkspaceId(), current.getId(), Instant.now().plusSeconds(60));
-        var id = new ReviewAssignmentId(current.getId(), result.getPracticeId(), result.getItemId());
-        assertThat(store.reuse(current.getWorkspaceId(), id)).contains(result.getId());
-    }
-
-    @ParameterizedTest
-    @CsvSource(
-            nullValues = "-",
-            value = {
-                "REUSED, false, COMPLETE, DONE, -",
-                "REUSED, true, CANCELLED, DONE, -",
-                "REUSED_AND_UNREACHED, false, PARTIAL, WITHHELD, NOT_RUN",
-                "NONE, false, PARTIAL, WITHHELD, NOT_RUN"
-            })
-    void shouldEndAPracticeThatNoFileStartedAsDoneOnlyWhenTheScanReusedEveryPair(
-            String pairs, boolean cancelled, ReviewStatus end, ReviewPracticeStatus status, @Nullable String reason) {
-        var original = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(120));
-        data.result(scenario, original);
-        var current = data.scan(scenario, ReviewStatus.RUNNING, Instant.now().minusSeconds(10));
-        long workspaceId = current.getWorkspaceId();
-        jdbc.sql("UPDATE review_practice SET status='QUEUED',listing_complete=:listed WHERE workspace_id=:ws AND"
-                        + " review_id=:review")
-                .param("listed", !pairs.equals("NONE"))
-                .param("ws", workspaceId)
-                .param("review", current.getId())
-                .update();
-        if (pairs.equals("NONE"))
-            jdbc.sql("DELETE FROM review_item WHERE workspace_id=:ws AND review_id=:review")
-                    .param("ws", workspaceId)
-                    .param("review", current.getId())
-                    .update();
-        reuse.reuseListed(workspaceId, current.getId(), Instant.now().plusSeconds(60));
-        if (pairs.equals("REUSED_AND_UNREACHED")) listAnotherFile(current);
-
-        if (cancelled) assertThat(reviews.cancel(workspaceId, current.getId())).isTrue();
-        else
-            reviews.complete(
-                    workspaceId,
-                    current.getId(),
-                    new ReviewCompletion(ReviewStatus.COMPLETE, null, Instant.now(), current.getOrderedAt()));
-
-        var report = query.report(workspaceId, current.getId());
-        assertThat(report.status()).isEqualTo(end);
-        assertThat(report.counts().reused()).isEqualTo(pairs.equals("NONE") ? 0 : 1);
-        assertThat(report.practices()).singleElement().satisfies(practice -> {
-            assertThat(practice.status()).isEqualTo(status);
-            assertThat(practice.reason()).isEqualTo(reason);
-        });
-        assertThat(summaries
-                        .summary(reports.require(workspaceId, current.getId()))
-                        .practices())
-                .singleElement()
-                .satisfies(practice -> {
-                    assertThat(practice.status().name()).isEqualTo(status.name());
-                    assertThat(practice.reason()).isEqualTo(reason);
-                    // The observation that the scan kept, not a claim that it recorded none.
-                    assertThat(Objects.requireNonNull(practice.results()).notMet())
-                            .isEqualTo(pairs.equals("NONE") ? 0 : 1);
-                });
-    }
-
-    @Test
-    void shouldReadAnOlderScanAsOperationalAndCountItsReusedPairAsReviewed() {
-        var original = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(120));
-        var result = data.result(scenario, original);
-        var current = data.scan(scenario, ReviewStatus.RUNNING, Instant.now().minusSeconds(10));
-        var id = new ReviewAssignmentId(current.getId(), result.getPracticeId(), result.getItemId());
-        assertThat(store.reuse(current.getWorkspaceId(), id)).contains(result.getId());
-        data.terminal(current, ReviewStatus.COMPLETE, null);
-
-        var summary = summaries.summary(reports.require(current.getWorkspaceId(), current.getId()));
-
-        assertThat(summary.audience()).isEqualTo(ReviewAudience.OPERATIONAL);
-        assertThat(summary.versionKind()).isEqualTo(ReviewVersionKind.REPOSITORY_COMMIT);
-        // The same practice of the same commit as the scan it compares with.
-        assertThat(summary.change())
-                .isEqualTo(new ReviewChangeDTO(original.getId(), ReviewDifference.SAME, ReviewDifference.SAME));
-        assertThat(summary.practices()).extracting(ReviewPracticeDTO::level).containsOnly(PracticeLevel.MEMBER);
-        // The one planned pair is reviewed, and it is the reused one.
-        assertThat(summary.coverage())
-                .containsExactly(new ReviewCoverageDTO(PracticeLevel.MEMBER, new ReviewItemCountsDTO(1, 1, 1, 0, 0)));
-    }
-
-    @Test
     void runtimeWithheldAndClosedUnreachedRemainSeparate() {
         var scan = data.scan(scenario, ReviewStatus.RUNNING, Instant.now());
         assignments.withhold(
@@ -1555,7 +1362,7 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                         scan.getId(),
                         null,
                         20,
-                        new ScanMembershipQueries.ItemFilter(null, null, null, null, null)))
+                        new ScanMembershipQueries.ItemFilter(null, null, null, null)))
                 .isInstanceOf(ResponseStatusException.class)
                 .satisfies(error -> assertThat(((ResponseStatusException) error)
                                 .getStatusCode()
@@ -1600,7 +1407,7 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                                 scan.getId(),
                                 null,
                                 20,
-                                new ScanMembershipQueries.ItemFilter(null, null, null, null, null))
+                                new ScanMembershipQueries.ItemFilter(null, null, null, null))
                         .content())
                 .isEmpty();
     }
@@ -1614,7 +1421,7 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
         var foreign =
                 data.scan(data.scenario(), ReviewStatus.COMPLETE, Instant.now().minusSeconds(60));
         var before = query.report(scan.getWorkspaceId(), scan.getId());
-        var filter = new ScanMembershipQueries.ItemFilter(null, null, null, null, null);
+        var filter = new ScanMembershipQueries.ItemFilter(null, null, null, null);
         var items = reportItems
                 .items(scan.getWorkspaceId(), scan.getId(), null, 20, filter)
                 .content();
@@ -2006,13 +1813,12 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                         .itemKind(workItem.getKind().value())
                         .itemPath(workItem.getPath())
                         .itemVersion(ScanReportTestData.version())
-                        .detail(json.createObjectNode().putNull("developerId"))
                         .build()));
     }
 
     /** Records that the member's capture copied one person, named {@code subject}. */
     private ReviewItem copiedBy(ReviewItem member, String subject) {
-        var detail = (ObjectNode) Objects.requireNonNull(member.getDetail()).deepCopy();
+        var detail = JsonNodeFactory.instance.objectNode();
         new TransactionTemplate(transactions)
                 .executeWithoutResult(ignored -> custodies.record(
                         member,

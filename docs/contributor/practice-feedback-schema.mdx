@@ -43,33 +43,28 @@ Standing skips an observation that was admitted in feedback mode Off or On reque
 A later mode change does not alter that record ([ADR 0118](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md)).
 
 `review_item` owns the selected practice/item pairs and their proof references.
-Its stored states are LISTED, STAGED, JUDGED, REUSED and WITHHELD.
-`ReviewItemState` owns the transition table, and `ReviewItem` changes its state only through `stage`, `judge`, `reuse` and `withhold`.
+Its stored states are LISTED, JUDGED, WITHHELD and TRIED.
+`ReviewItemState` owns the transition table, and `ReviewItem` changes its state only through `judge`, `withhold` and `tried`.
 These methods refuse an illegal move.
-The one native writer moves only a staged pair to WITHHELD when its staged payload can no longer be used.
 
 ```mermaid
 stateDiagram-v2
     accTitle: Lifecycle of a review item
-    accDescr: A selected pair starts in LISTED, or in WITHHELD when its plan refuses it. A running attempt stages its candidate. Admission judges a listed or staged pair, a matching earlier result reuses a listed pair, and a refusal or failure withholds a listed or staged pair. JUDGED, REUSED and WITHHELD have no exit.
+    accDescr: A selected pair starts in LISTED, or in WITHHELD when its plan refuses it. A save judges the listed pair. A trial ends it as TRIED. A refusal or failure withholds it. JUDGED, TRIED and WITHHELD have no exit.
     [*] --> LISTED: selection
     [*] --> WITHHELD: plan refuses
-    LISTED --> STAGED: stage
     LISTED --> JUDGED: judge
-    STAGED --> JUDGED: judge
-    LISTED --> REUSED: reuse
+    LISTED --> TRIED: trial
     LISTED --> WITHHELD: withhold
-    STAGED --> WITHHELD: withhold
     JUDGED --> [*]
-    REUSED --> [*]
+    TRIED --> [*]
     WITHHELD --> [*]
 ```
 
 After closure, a remaining LISTED pair is Not reviewed.
 An outcome and a membership state are different facts.
 
-Reused results keep their original producer review.
-Report queries therefore join through membership rather than only through `result.review_id`.
+Report queries join through the membership and match results by review, practice and item.
 The aggregate report contains no second copy of quotes or detailed proof.
 
 ## Results and problems
@@ -99,21 +94,21 @@ Earlier releases compared no results of two methods and wrote no rows for them. 
 
 A row names the newer result, the previous result and the problem on each side.
 New has no previous problem, and No longer present (`ABSENT`) has no newer problem.
-The seal writes the rows in the transaction that writes the result. Rows never change.
+Admission writes the rows in the transaction that stores the result. Rows never change.
 
 There are no rows when there is no previous comparable result.
 A problem matches by its key, as in a scan's comparison.
 A problem with no key matches by the source and the normalized quote of its first citation.
 
-No longer present needs a judged result of a changed version with trusted coverage.
+No longer present needs a judged result of a changed version.
 It also needs the quoted texts to be gone from the newer review's capture.
 These are the texts of every earlier problem with the same identity under the same meaning key.
 The [problem states](./practice-feedback-language.mdx#problems-and-severity) define the four states.
 
 Each problem holds its identity (`problem.identity`), so a reader can tell that a problem came back in a later comparison.
 A row reads the identity from its problem: the newer problem, or the previous one when it is no longer present.
-The seal writes the identity of each problem.
-A problem sealed before this column gets its identity when a lineage row names it.
+Admission writes the identity of each problem.
+A problem stored before this column gets its identity when a lineage row names it.
 A problem without a key and without a witness citation has no identity.
 
 `feedback_thread_resolution` holds the Mentor's decision for one workspace, item and thread.
@@ -127,14 +122,13 @@ True means resolved and false means open.
 When the Mentor withdraws a resolve before it starts, both values are null.
 A decision with a `stop_reason` is stopped. Otherwise the change is pending if `wanted IS DISTINCT FROM seen` and done if they match.
 
-Before the write, Delivery records the provider account (`actor`), the provider and whether it can reopen the thread.
-`resolve_written` records that a resolve could have reached the provider since the last confirmed reopen.
+Before the write, Delivery records the provider account (`actor`), and the provider.
+`resolve_written` records that a resolve could have reached the provider.
 Deleting the copy deletes the decision and its message.
 
 Historical evidence uses `evidence_version=0` and retains unknown fields.
 New admission requires version 1.
 It never constructs strict current proof from missing historical coverage, roles or quotations.
-Archived proof cannot support scan reuse.
 
 ## Feedback and delivery
 

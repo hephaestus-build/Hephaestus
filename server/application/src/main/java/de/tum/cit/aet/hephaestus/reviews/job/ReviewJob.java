@@ -172,6 +172,9 @@ public class ReviewJob {
     @Column(name = "config_snapshot", nullable = false, columnDefinition = "jsonb")
     private JsonNode configSnapshot;
 
+    public static final String PLANNING_BUDGET = "planningBudgetTokens";
+    static final String MEASUREMENT_STOP = "measurementStop";
+
     public static JsonNode programConfig(@Nullable JsonNode feedback) {
         var config = JsonNodeFactory.instance
                 .objectNode()
@@ -214,25 +217,6 @@ public class ReviewJob {
     @Enumerated(EnumType.STRING)
     @Column(name = "outcome", length = 32)
     private @Nullable RefusalOutcome outcome;
-
-    /**
-     * How the measurement ended, when it did not complete and its admitted review was handed on. The composition ends
-     * the job with it.
-     */
-    @Setter(AccessLevel.NONE)
-    @Enumerated(EnumType.STRING)
-    @Column(name = "measured_status", length = 20)
-    private @Nullable MeasuredStatus measuredStatus;
-
-    /** The error of that measurement, in the server's own words. */
-    @Setter(AccessLevel.NONE)
-    @ToString.Exclude
-    @Column(name = "measured_error", columnDefinition = "text")
-    @RawObservationAccess
-    private @Nullable String measuredError;
-
-    @Column(name = "exit_code")
-    private @Nullable Integer exitCode;
 
     @ToString.Exclude
     @Column(name = "error_message", columnDefinition = "text")
@@ -331,6 +315,11 @@ public class ReviewJob {
         return status == ReviewJobStatus.RUNNING && this.attempt == attempt;
     }
 
+    /** Whether the current attempt saved the end of a practice. Such an attempt spends no retry when it is lost. */
+    public boolean progressed() {
+        return capture != null && capture.path("answerAttempt").asInt(-1) == attempt;
+    }
+
     /**
      * Whether the job ended under the claim that ran {@code attempt} on this run, for what the attempt still releases or
      * reads after its end. Never true while the job waits: its next attempt then owns it.
@@ -340,34 +329,13 @@ public class ReviewJob {
         return ended && this.attempt == attempt && this.runId.equals(runId);
     }
 
-    /** Keeps an attempt's report in place of the earlier report, outcome and measurement's end. */
-    public void keepReport(JsonNode report) {
-        replaceOutput(report, null, null, null);
-    }
-
-    /** Keeps the report of a measurement that did not complete, with how it ended. */
-    public void keepReport(JsonNode report, MeasuredStatus status, @Nullable String error) {
-        replaceOutput(report, null, status, error);
-    }
-
-    /** Records why the job ends, in place of the report and the measurement's end. The caller ends the job. */
+    /** A refusal clears the report that an earlier release could store. */
     public void dropReport(RefusalOutcome outcome) {
-        replaceOutput(null, outcome, null, null);
-    }
-
-    /** An update of {@link ReviewJobRepository} that sets an outcome replaces the same four columns together. */
-    private void replaceOutput(
-            @Nullable JsonNode report,
-            @Nullable RefusalOutcome outcome,
-            @Nullable MeasuredStatus status,
-            @Nullable String error) {
-        this.output = report;
+        this.output = null;
         this.outcome = outcome;
-        this.measuredStatus = status;
-        this.measuredError = error;
     }
 
-    /** Keeps the report, the measurement and the admitted results when composition cannot record all its decisions. */
+    /** Keeps the admitted results when composition cannot record all its decisions. */
     public void markCompositionUnrecorded() {
         outcome = RefusalOutcome.COMPOSITION_UNCONFIRMED;
     }

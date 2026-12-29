@@ -23,7 +23,6 @@ import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasis;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasisRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -53,8 +52,7 @@ class ReviewCompositionContinuationTest extends BaseUnitTest {
         basis.setPayload(new JsonMapper().createObjectNode());
         when(bases.findByWorkspaceIdAndJobId(1, job.getId())).thenReturn(Optional.of(basis));
         when(receipts.originalCopy(basis.getCopyId(), job.getId(), 1, 0)).thenReturn(OriginalCopy.VOUCHES);
-        var continuation = new ReviewCompositionContinuation(
-                bases, files, receipts, new JsonMapper(), mock(ReviewAssignmentStore.class));
+        var continuation = new ReviewCompositionContinuation(bases, files, receipts, new JsonMapper());
         assertThatThrownBy(() -> continuation.restore(job))
                 .isInstanceOfSatisfying(
                         ReviewCompositionContinuation.InputsUnavailableException.class,
@@ -86,8 +84,7 @@ class ReviewCompositionContinuationTest extends BaseUnitTest {
         basis.setPayload(payload);
         when(bases.findByWorkspaceIdAndJobId(1, job.getId())).thenReturn(Optional.of(basis));
         when(receipts.originalCopy(basis.getCopyId(), job.getId(), 1, 0)).thenReturn(OriginalCopy.ERASED);
-        var continuation = new ReviewCompositionContinuation(
-                bases, files, receipts, new JsonMapper(), mock(ReviewAssignmentStore.class));
+        var continuation = new ReviewCompositionContinuation(bases, files, receipts, new JsonMapper());
         assertThatThrownBy(() -> continuation.restore(job))
                 .isInstanceOfSatisfying(
                         ReviewCompositionContinuation.InputsUnavailableException.class,
@@ -119,8 +116,8 @@ class ReviewCompositionContinuationTest extends BaseUnitTest {
         when(custody.getCopies()).thenReturn("[]");
         when(bases.findCustody(1, job.getId())).thenReturn(Optional.of(custody));
         when(receipts.originalCopy(copy, job.getId(), 1, 0)).thenReturn(OriginalCopy.ERASED);
-        var continuation = new ReviewCompositionContinuation(
-                bases, mock(JobEvidenceFiles.class), receipts, new JsonMapper(), mock(ReviewAssignmentStore.class));
+        var continuation =
+                new ReviewCompositionContinuation(bases, mock(JobEvidenceFiles.class), receipts, new JsonMapper());
 
         assertThatThrownBy(() -> continuation.requireRetained(job))
                 .isInstanceOfSatisfying(
@@ -153,8 +150,8 @@ class ReviewCompositionContinuationTest extends BaseUnitTest {
         when(bases.findCustody(1, job.getId())).thenReturn(Optional.of(custody));
         when(receipts.originalCopy(copy, job.getId(), 1, 0)).thenReturn(OriginalCopy.VOUCHES);
         when(receipts.writerRefusesAi(job)).thenReturn(false, true);
-        var continuation = new ReviewCompositionContinuation(
-                bases, mock(JobEvidenceFiles.class), receipts, new JsonMapper(), mock(ReviewAssignmentStore.class));
+        var continuation =
+                new ReviewCompositionContinuation(bases, mock(JobEvidenceFiles.class), receipts, new JsonMapper());
 
         assertThat(continuation.requireRetained(job)).isEqualTo("b".repeat(64));
         assertThatThrownBy(() -> continuation.requireRetained(job))
@@ -184,8 +181,8 @@ class ReviewCompositionContinuationTest extends BaseUnitTest {
         when(bases.findCustody(1, job.getId())).thenReturn(Optional.of(custody));
         // The receipt no longer vouches, as for an incomplete copied-job lineage, and no erasure took it.
         when(receipts.originalCopy(copy, job.getId(), 1, 0)).thenReturn(OriginalCopy.GONE);
-        var continuation = new ReviewCompositionContinuation(
-                bases, mock(JobEvidenceFiles.class), receipts, new JsonMapper(), mock(ReviewAssignmentStore.class));
+        var continuation =
+                new ReviewCompositionContinuation(bases, mock(JobEvidenceFiles.class), receipts, new JsonMapper());
 
         assertThatThrownBy(() -> continuation.requireRetained(job))
                 .isInstanceOfSatisfying(
@@ -231,8 +228,7 @@ class ReviewCompositionContinuationTest extends BaseUnitTest {
         // The receipt vouches when the read starts; an erasure commits while the files decode.
         when(receipts.originalCopy(basis.getCopyId(), job.getId(), 1, 0))
                 .thenReturn(OriginalCopy.VOUCHES, OriginalCopy.ERASED);
-        var continuation = new ReviewCompositionContinuation(
-                bases, mock(JobEvidenceFiles.class), receipts, mapper, mock(ReviewAssignmentStore.class));
+        var continuation = new ReviewCompositionContinuation(bases, mock(JobEvidenceFiles.class), receipts, mapper);
         var noHold = new ReviewAttemptCustody(mock(AgentRuns.class));
         var attempt = new ResultAdmissionService.AdmissionIdentity(job.getId(), 1, 1, UUID.randomUUID());
 

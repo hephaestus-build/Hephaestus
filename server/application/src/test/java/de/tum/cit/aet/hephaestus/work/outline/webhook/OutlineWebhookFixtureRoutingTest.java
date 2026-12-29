@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.outline.webhook;
 
-import static de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt.handle;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -11,20 +10,18 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentGrant;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookRoutingProperties;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier.VerificationResult;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier.WebhookRequest;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineDeletion;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient.Deliveries.Removal;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventType;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConnectionResolver;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineDeliveryFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineSubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineSubjectParser;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookEventHandler;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookSignatureVerifier;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookSigningSecret;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentNotice;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncService;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineMirrorRetentionService;
@@ -185,25 +182,19 @@ class OutlineWebhookFixtureRoutingTest extends BaseUnitTest {
                 new ConnectionFencingToken(71L, IntegrationKind.OUTLINE, 2L, 4L));
         boolean deletes = event.equals("documents.delete");
         if (deletes) when(deliveries.forDeletion(subscriptionId, ROUTE)).thenReturn(Optional.of(grant.ref()));
-        else when(deliveries.forDelivery(subscriptionId, ROUTE)).thenReturn(Optional.of(grant));
-
-        OutlineWebhookEventHandler handler =
-                new OutlineWebhookEventHandler(deliveries, new OutlineMirrorChanges(syncService, retention));
-
-        var message = ProviderEvents.event(
-                subject,
-                kept,
-                new ProviderEvent.Details(
-                        null, new ProviderEvent.Subscription(ROUTE), List.of(), null, null, Map.of()));
-
-        handle(handler, message);
+        else {
+            when(deliveries.forDelivery(subscriptionId, ROUTE)).thenReturn(Optional.of(grant));
+            when(deliveries.isCurrent(grant)).thenReturn(true);
+        }
+        var delivery = new OutlineDeliveryFixture(deliveries, WORKSPACE_ID);
+        var handler = new OutlineWebhookEventHandler(delivery.access(), syncService, retention);
+        delivery.handle(handler, subject, kept, ROUTE);
 
         if (deletes) {
             // The recorded deletion of a real server carries its time, so nobody asks Outline about it.
             var at = Instant.parse(payload.path("model").path("updatedAt").asString());
             verify(retention)
-                    .applyDeletion(
-                            eq(grant.ref()), eq(new OutlineDeletion(OutlineEventType.DOCUMENT, payloadId, at)), any());
+                    .applyDeletion(eq(new Removal(grant.ref(), OutlineEventType.DOCUMENT, payloadId, at)), any());
             verifyNoInteractions(syncService);
         } else if (event.startsWith("documents.")) {
             var model = payload.path("model");

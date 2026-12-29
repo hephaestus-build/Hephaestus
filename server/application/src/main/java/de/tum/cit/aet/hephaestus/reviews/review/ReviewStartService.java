@@ -46,7 +46,8 @@ public class ReviewStartService implements ReviewStart {
     public boolean start(long workspaceId, UUID reviewId) {
         var review = reviews.lockByIdAndWorkspaceId(reviewId, workspaceId).orElseThrow();
         if (review.getStatus().isTerminal() || review.isCancelRequested()) return false;
-        return engines.pin(review) && review.start(clock.instant());
+        engines.pin(review);
+        return review.start(clock.instant());
     }
 
     @Override
@@ -110,11 +111,10 @@ public class ReviewStartService implements ReviewStart {
                         .filter(member -> member.getState() == ReviewItemState.LISTED)
                         .toList();
         if (listed.isEmpty()) return null;
-        // Out of scope: admission would withhold each listed practice for the same reason after the run. A review with
-        // one practice still in scope runs.
+        // All people in the shared prompt must still be in scope.
         var scope = coverage.scope(workspace);
         if (!coverage.admitsWork(workspaceId, scope, review.getItemId())
-                || listed.stream().allMatch(member -> namesPersonOutside(member, scope)))
+                || memberships.people(workspaceId, reviewId).stream().anyMatch(account -> !scope.admitsPerson(account)))
             return end(
                     review,
                     listed,
@@ -183,13 +183,6 @@ public class ReviewStartService implements ReviewStart {
         closure.withholdListed(review, listed, reason, message, at);
         closure.close(review, status, stop, at);
         return stop;
-    }
-
-    private static boolean namesPersonOutside(ReviewItem member, WorkspaceReviewScope scope) {
-        var detail = member.getDetail();
-        if (detail == null) return false;
-        var developer = detail.path("developerId");
-        return developer.isIntegralNumber() && !scope.admitsPerson(developer.longValue());
     }
 
     @Override

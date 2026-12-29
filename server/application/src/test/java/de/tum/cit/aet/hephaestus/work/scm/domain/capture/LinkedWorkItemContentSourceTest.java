@@ -38,6 +38,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager.CommitSignature;
@@ -187,6 +188,74 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldKeepEachOccurrenceAndMatchOnlyThePinnedRepository() throws Exception {
+        var pr = new PullRequest();
+        pr.setTitle("Fix #7");
+        String body =
+                "<!-- #7 --> See #7 and #7. See group/sub/api#7 and [this](https://scm.example/owner/repo/-/issues/7). "
+                        + "Compare https://other.example/owner/repo/issues/7 and #99.";
+        pr.setBody(body);
+        when(pullRequestRepository.findById(PR_ID)).thenReturn(Optional.of(pr));
+        when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, 7)).thenReturn(Optional.of(issue(7, "Title", "")));
+        commitMessages("Fixes #7");
+        var metadata = sampleMetadata().put("source_branch", "feature/7-fix");
+
+        var root = payload(metadata);
+        var refs = root.path("references");
+        assertThat(refs).hasSize(8);
+        assertThat(root.at("/workItems/0/local").asBoolean()).isTrue();
+        assertThat(refs.valueStream().map(ref -> ref.path("field").asString()))
+                .doesNotContain("message")
+                .contains("title", "body", "source_branch");
+        assertThat(refs.valueStream()
+                        .filter(ref -> ref.path("field").asString().equals("body"))
+                        .map(ref -> body.substring(
+                                ref.path("start").asInt(), ref.path("end").asInt())))
+                .containsExactlyInAnyOrder(
+                        "#7",
+                        "#7",
+                        "group/sub/api#7",
+                        "https://scm.example/owner/repo/-/issues/7",
+                        "https://other.example/owner/repo/issues/7",
+                        "#99");
+        assertThat(refs.valueStream().filter(ref -> !ref.path("local").asBoolean()))
+                .hasSize(2);
+        assertThat(root.path("unresolvedReferences").toString()).isEqualTo("[99]");
+    }
+
+    @Test
+    void shouldLocateMarkdownDestinationsAcrossLinesAndInDefinitions() throws Exception {
+        String body = "See [issue][ticket] and [another](\nhttps://scm.example/owner/repo/issues/9?x=1&amp;y=2)."
+                + "\n\n[ticket]: https://scm.example/owner/repo/issues/7"
+                + "\n[unused]: https://scm.example/owner/repo/issues/10";
+        pullRequestWithBody(body);
+        var root = payload(sampleMetadata());
+        assertThat(numbers(root.path("unresolvedReferences"))).containsExactlyInAnyOrder(7, 9);
+        assertThat(root.path("references")
+                        .valueStream()
+                        .map(ref -> body.substring(
+                                ref.path("start").asInt(), ref.path("end").asInt())))
+                .containsExactlyInAnyOrder(
+                        "https://scm.example/owner/repo/issues/7", "https://scm.example/owner/repo/issues/9");
+    }
+
+    @Test
+    void shouldSkipReferencesWhenTheChangeAuthorsWordsAreLeftOut() {
+        var author = new User();
+        author.setId(41L);
+        var change = new PullRequest();
+        change.setAuthor(author);
+        change.setTitle("Fix #12");
+        change.setBody("Also team/docs#5");
+        when(pullRequestRepository.findById(PR_ID)).thenReturn(Optional.of(change));
+
+        var capture = provider.capture(ScmCaptureFixtures.leavingOut(request(sampleMetadata()), 41L), Set.of(KIND));
+        var root = objectMapper.readTree(capture.files().get(LinkedWorkItemContentSource.OUTPUT_FILE));
+        assertThat(root.propertyNames()).doesNotContain("references", "otherRepositories");
+        assertThat(root.path("unresolvedReferences")).isEmpty();
+    }
+
+    @Test
     void shouldResolveGitLabPathsAndBoundTheList() {
         var metadata = sampleMetadata();
         metadata.put("repository_full_name", "group/sub/web");
@@ -208,6 +277,9 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
 
     private Issue issue(int number, String title, String body) {
         Issue issue = new Issue();
+        var repository = new Repository();
+        repository.setId(REPO_ID);
+        issue.setRepository(repository);
         issue.setNumber(number);
         issue.setTitle(title);
         issue.setBody(body);
@@ -232,9 +304,9 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
 
         var captured = provider.capture(request(sampleMetadata()), Set.of(KIND));
 
-        JsonNode items = objectMapper
-                .readTree(captured.files().get(LinkedWorkItemContentSource.OUTPUT_FILE))
-                .path("workItems");
+        var root = objectMapper.readTree(captured.files().get(LinkedWorkItemContentSource.OUTPUT_FILE));
+        JsonNode items = root.path("workItems");
+        assertThat(root.at("/workItems/0/local").asBoolean()).isTrue();
         assertThat(items.get(0).path("title").asString()).isEqualTo(LeftOutWords.MARKER);
         assertThat(items.get(0).path("body").asString()).isEqualTo(LeftOutWords.MARKER);
         assertThat(items.get(0).propertyNames()).doesNotContain("url", "createdAt", "closedAt");
@@ -254,6 +326,9 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
     void tombstonedClosingIssueHasNoCurrentMaterialKey() {
         var pr = new PullRequest();
         pr.setId(PR_ID);
+        var repository = new Repository();
+        repository.setId(REPO_ID);
+        pr.setRepository(repository);
         pr.setHeadRefOid(HEAD);
         pr.setTitle("Closes #18");
         Issue linked = issue(18, "Acceptance criteria", "- [x] Confirm repair");
@@ -270,17 +345,20 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
         Issue second = issue(19, "Release check", "- [x] Verify release");
         var captured = closingManifest(List.of(first, second));
 
-        assertThat(LinkedWorkItemContentSource.capturedClosingMaterialMatches(captured, List.of(second, first)))
+        assertThat(LinkedWorkItemContentSource.capturedClosingMaterialMatches(
+                        captured, REPO_ID, List.of(second, first)))
                 .contains(true);
         second.setBody("- [ ] Verify release");
-        assertThat(LinkedWorkItemContentSource.capturedClosingMaterialMatches(captured, List.of(first, second)))
+        assertThat(LinkedWorkItemContentSource.capturedClosingMaterialMatches(
+                        captured, REPO_ID, List.of(first, second)))
                 .contains(false);
         second.setBody("- [x] Verify release");
         assertThat(LinkedWorkItemContentSource.capturedClosingMaterialMatches(
-                        closingManifest(List.of(first)), List.of(first, second)))
+                        closingManifest(List.of(first)), REPO_ID, List.of(first, second)))
                 .isEmpty();
         first.setDeletedAt(Instant.now());
-        assertThat(LinkedWorkItemContentSource.capturedClosingMaterialMatches(captured, List.of(first, second)))
+        assertThat(LinkedWorkItemContentSource.capturedClosingMaterialMatches(
+                        captured, REPO_ID, List.of(first, second)))
                 .isEmpty();
     }
 
@@ -368,13 +446,14 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
             JsonNode root = payload(sampleMetadata());
 
             assertThat(root.propertyNames())
-                    .containsExactlyInAnyOrder("workItems", "unresolvedReferences", "truncated");
+                    .containsExactlyInAnyOrder("workItems", "unresolvedReferences", "truncated", "references");
             JsonNode items = root.get("workItems");
             assertThat(items).hasSize(1);
             JsonNode item = items.get(0);
             assertThat(item.propertyNames())
                     .containsExactlyInAnyOrder(
                             "number",
+                            "local",
                             "how",
                             "title",
                             "state",
@@ -383,7 +462,8 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
                             "labels",
                             "subIssuesTotal",
                             "subIssuesCompleted",
-                            "subIssuesSource");
+                            "subIssuesSource",
+                            "path");
             assertThat(item.get("number").asInt()).isEqualTo(42);
             assertThat(item.get("how").asString()).isEqualTo("mentions");
             assertThat(item.get("title").asString()).isEqualTo("Add token refresh");
@@ -477,6 +557,33 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
                             .valueStream()
                             .map(item -> item.get("how").asString()))
                     .containsExactly("closesOnMerge", "mentions");
+        }
+
+        @Test
+        void shouldCaptureBothIssuesWhenAClosingIssueSharesTheNumberOfALocalMention() throws Exception {
+            var pr = new PullRequest();
+            pr.setId(PR_ID);
+            pr.setBody("See #42");
+            when(pullRequestRepository.findById(PR_ID)).thenReturn(Optional.of(pr));
+            var other = issue(42, "Foreign closing issue", "Foreign text");
+            other.requireRepository().setId(456L);
+            when(pullRequestRepository.findClosingIssuesById(PR_ID)).thenReturn(List.of(other));
+            when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, 42))
+                    .thenReturn(Optional.of(issue(42, "Local mention", "Local text")));
+
+            var captured = provider.capture(request(sampleMetadata()), Set.of(KIND));
+            var root = objectMapper.readTree(captured.files().get(LinkedWorkItemContentSource.OUTPUT_FILE));
+            var items = root.path("workItems");
+            assertThat(items.path(0).path("local").asBoolean(true)).isFalse();
+            assertThat(items.path(1).path("local").asBoolean()).isTrue();
+            assertThat(items.valueStream().map(item -> item.path("how").asString()))
+                    .containsExactly("closesOnMerge", "mentions");
+            assertThat(new String(
+                            captured.files().get(items.path(0).path("path").asString()), StandardCharsets.UTF_8))
+                    .contains("Foreign text");
+            assertThat(new String(
+                            captured.files().get(items.path(1).path("path").asString()), StandardCharsets.UTF_8))
+                    .contains("Local text");
         }
 
         @Test

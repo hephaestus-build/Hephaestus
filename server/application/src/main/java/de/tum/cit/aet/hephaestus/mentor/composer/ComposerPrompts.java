@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentor.composer;
 
-import de.tum.cit.aet.hephaestus.agentruns.runtime.FeedbackWritingGuide;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;

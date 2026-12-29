@@ -53,9 +53,7 @@ public class ReviewTermination {
                                         .stream()
                                         .anyMatch(p -> !Boolean.TRUE.equals(p.getListingComplete()))))
                 || memberships.existsByWorkspaceIdAndReviewIdAndStateIn(
-                        workspaceId,
-                        reviewId,
-                        List.of(ReviewItemState.WITHHELD, ReviewItemState.LISTED, ReviewItemState.STAGED));
+                        workspaceId, reviewId, List.of(ReviewItemState.WITHHELD, ReviewItemState.LISTED));
         boolean cancellationRequested = review.isCancelRequested();
         var status = cancellationRequested
                 ? ReviewStatus.CANCELLED
@@ -70,10 +68,10 @@ public class ReviewTermination {
                                 ? ReviewStopReason.CANCELLED
                                 : completion.reason()
                         : completion.reason() == null ? unmeasuredReason(review) : completion.reason();
-        // The job knows only its own assignments. Another practice can have a result, including a reused one.
+        // The job knows only its own assignments. Another practice can have a result.
         if (reason == ReviewStopReason.LINKED_WORK_NOT_ACCESSIBLE
-                && memberships.existsByWorkspaceIdAndReviewIdAndStateInAndResultIdIsNotNull(
-                        workspaceId, reviewId, List.of(ReviewItemState.JUDGED, ReviewItemState.REUSED)))
+                && memberships.existsByWorkspaceIdAndReviewIdAndStateIn(
+                        workspaceId, reviewId, List.of(ReviewItemState.JUDGED)))
             reason = ReviewStopReason.EXECUTION_INCOMPLETE;
         closure.close(review, status, reason, completion.completedAt(), completion.completedAndSealed());
     }
@@ -112,8 +110,7 @@ public class ReviewTermination {
         var reasons = new HashSet<@Nullable String>();
         for (var member : memberships.findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(
                 review.getWorkspaceId(), review.getId())) {
-            if (member.getState() == ReviewItemState.LISTED || member.getState() == ReviewItemState.STAGED)
-                return ReviewStopReason.EXECUTION_INCOMPLETE;
+            if (member.getState() == ReviewItemState.LISTED) return ReviewStopReason.EXECUTION_INCOMPLETE;
             if (member.getState() == ReviewItemState.WITHHELD) reasons.add(member.getReason());
         }
         return unmeasuredReason(reasons);

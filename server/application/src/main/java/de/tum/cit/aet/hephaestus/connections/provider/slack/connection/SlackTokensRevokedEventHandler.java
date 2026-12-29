@@ -52,7 +52,8 @@ public class SlackTokensRevokedEventHandler extends ProviderEventHandling<JsonNo
     protected void handlePayload(Event delivery, JsonNode root, EventSteps attempt) {
         String teamId = SlackSubjectKeyDeriver.teamId(root);
         if (!revokesTheBotToken(teamId, root)) return;
-        removals.onUninstall(teamId, eventName(), root.path("event_id").asString(""), attempt);
+        removals.onUninstall(
+                delivery, teamId, eventName(), root.path("event_id").asString(""), attempt);
     }
 
     private static boolean revokesTheBotToken(String teamId, JsonNode root) {

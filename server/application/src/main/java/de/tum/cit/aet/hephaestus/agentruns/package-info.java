@@ -23,9 +23,9 @@
             "platform::tenancy",
             "platform::time",
             "work::evidence",
-            "work::evidence-capture",
             "workspaces::authority",
             "workspaces::authority-spi",
+            "workspaces::contract",
             "workspaces::spi",
         })
 @NullMarked

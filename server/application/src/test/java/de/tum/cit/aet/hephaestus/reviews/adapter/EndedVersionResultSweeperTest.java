@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.adapter;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -13,9 +12,8 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.CleanupRuns;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
-import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EndedVersionRepository.ReviewedVersion;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultErasureCause;
@@ -26,7 +24,6 @@ import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.SubmittedVersions;
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -51,7 +48,7 @@ class EndedVersionResultSweeperTest extends BaseUnitTest {
     private final ItemIndexService items = mock(ItemIndexService.class);
     private final ConversationContextLocks context = mock(ConversationContextLocks.class);
     private final ReviewRuntimeQuery runtime = mock(ReviewRuntimeQuery.class);
-    private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
+    private final CleanupRuns.Cleanup cleanup = mock(CleanupRuns.Cleanup.class);
 
     @Test
     void shouldSucceedWithoutAnyReviewOfSubmittedWork() {
@@ -59,7 +56,7 @@ class EndedVersionResultSweeperTest extends BaseUnitTest {
 
         sweeper().sweepNow();
 
-        assertThat(runs("success")).isOne();
+        verify(cleanup).ended(0, true);
     }
 
     @Test
@@ -75,7 +72,7 @@ class EndedVersionResultSweeperTest extends BaseUnitTest {
         sweeper().sweepNow();
 
         verify(eraser).erase(WORKSPACE, List.of(free.result()), ResultErasureCause.WITHDRAWAL);
-        assertThat(runs("incomplete")).isOne();
+        verify(cleanup).ended(1, false);
     }
 
     @Test
@@ -91,7 +88,7 @@ class EndedVersionResultSweeperTest extends BaseUnitTest {
         sweeper().sweepNow();
 
         verify(eraser).erase(WORKSPACE, List.of(free.result()), ResultErasureCause.WITHDRAWAL);
-        assertThat(runs("failure")).isOne();
+        verify(cleanup).failed(1);
     }
 
     @Test
@@ -111,14 +108,14 @@ class EndedVersionResultSweeperTest extends BaseUnitTest {
 
         verify(eraser).erase(WORKSPACE, List.of(first.result()), ResultErasureCause.WITHDRAWAL);
         verify(eraser, never()).erase(WORKSPACE, List.of(second.result()), ResultErasureCause.WITHDRAWAL);
-        assertThat(runs("incomplete")).isOne();
+        verify(cleanup).ended(0, false);
 
         sweeper.sweepNow();
 
         verify(reviews).page(eq(cursor), anyInt());
         verify(eraser, times(2)).erase(WORKSPACE, List.of(first.result()), ResultErasureCause.WITHDRAWAL);
         verify(eraser, times(2)).erase(WORKSPACE, List.of(second.result()), ResultErasureCause.WITHDRAWAL);
-        assertThat(runs("success")).isOne();
+        verify(cleanup).ended(0, true);
     }
 
     @Test
@@ -130,8 +127,8 @@ class EndedVersionResultSweeperTest extends BaseUnitTest {
 
         sweeper().sweepNow();
 
-        verify(reviews, never()).lockReviewAndReusers(anyLong(), any());
-        assertThat(runs("success")).isOne();
+        verify(reviews, never()).lockReview(anyLong(), any());
+        verify(cleanup).ended(0, true);
     }
 
     /** The fence comes before the review, as every eraser takes it. */
@@ -146,7 +143,7 @@ class EndedVersionResultSweeperTest extends BaseUnitTest {
 
         var order = inOrder(context, reviews, eraser);
         order.verify(context).exclude(List.of(WORKSPACE));
-        order.verify(reviews).lockReviewAndReusers(WORKSPACE, review);
+        order.verify(reviews).lockReview(WORKSPACE, review);
         order.verify(eraser).erase(WORKSPACE, List.of(ended.result()), ResultErasureCause.WITHDRAWAL);
     }
 
@@ -184,7 +181,7 @@ class EndedVersionResultSweeperTest extends BaseUnitTest {
         UUID review = row.getReviewId();
         var ref = new SubmittedVersions.Ref(
                 row.getItemId(), UUID.fromString(Objects.requireNonNull(row.getItemVersion())));
-        when(reviews.lockReviewAndReusers(WORKSPACE, review)).thenReturn(List.of(review));
+        when(reviews.lockReview(WORKSPACE, review)).thenReturn(List.of(review));
         when(reviews.resultIds(WORKSPACE, review)).thenReturn(List.of(result));
         return new Ended(row, ref, result);
     }
@@ -221,16 +218,8 @@ class EndedVersionResultSweeperTest extends BaseUnitTest {
                 versions,
                 runtime,
                 mock(ReviewJobOutputs.class),
-                new PrivacyJobMetrics(registry),
+                name -> cleanup,
                 mock(PlatformTransactionManager.class),
                 clock);
-    }
-
-    private double runs(String outcome) {
-        return registry.get(CoreMetrics.PRIVACY_JOB_COMPLETED)
-                .tag("job", "board_result_cleanup")
-                .tag("outcome", outcome)
-                .counter()
-                .count();
     }
 }

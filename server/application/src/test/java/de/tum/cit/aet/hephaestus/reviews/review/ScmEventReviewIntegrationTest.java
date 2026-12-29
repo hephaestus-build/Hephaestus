@@ -52,6 +52,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumerProperties;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventProof;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.ScriptedGitLabNotes;
@@ -138,7 +139,6 @@ import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.api.ItemEventOffered;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventRecorded;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventView.Stop;
@@ -204,7 +204,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
-import de.tum.cit.aet.hephaestus.work.spi.ItemEventState;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
@@ -214,9 +213,9 @@ import de.tum.cit.aet.hephaestus.work.sync.MutableClock;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryWithdrawnFromWorkspaceEvent;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
-import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MemberAiPreferences;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RoleHolder;
 import java.math.BigDecimal;
@@ -1415,7 +1414,6 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                         Instant.now(),
                         null,
                         null,
-                        null,
                         "late-capture")))));
     }
 
@@ -1537,11 +1535,12 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(admitted.getItemVersion()).isEqualTo(prepared.version().value());
         assertThat(admitted.getBaseVersion()).isEqualTo("a".repeat(40));
         assertThat(admitted.getOrderedAt()).isEqualTo(occasion.getOccurredAt());
-        var member = jdbc.queryForMap(
-                "SELECT state, detail->>'developerId' AS developer FROM review_item"
-                        + " WHERE workspace_id=? AND review_id=?",
-                workspaceId,
-                admitted.getId());
+        var member = PostgreSQLTestContainer.ownerJdbc()
+                .queryForMap(
+                        "SELECT state, p.account_id::text AS developer FROM review_item m JOIN review_person p USING(workspace_id,review_id)"
+                                + " WHERE workspace_id=? AND review_id=?",
+                        workspaceId,
+                        admitted.getId());
         assertThat(member.get("state")).isEqualTo("LISTED");
         assertThat(member.get("developer")).isEqualTo(Long.toString(author));
     }
@@ -1790,11 +1789,12 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(admitted.getItemVersion()).isEqualTo(prepared.version().value());
         assertThat(admitted.getBaseVersion()).isEqualTo("a".repeat(40));
         assertThat(admitted.getOrderedAt()).isEqualTo(occasion.getOccurredAt());
-        var member = jdbc.queryForMap(
-                "SELECT state, detail->>'developerId' AS developer FROM review_item"
-                        + " WHERE workspace_id=? AND review_id=?",
-                workspaceId,
-                admitted.getId());
+        var member = PostgreSQLTestContainer.ownerJdbc()
+                .queryForMap(
+                        "SELECT state, p.account_id::text AS developer FROM review_item m JOIN review_person p USING(workspace_id,review_id)"
+                                + " WHERE workspace_id=? AND review_id=?",
+                        workspaceId,
+                        admitted.getId());
         assertThat(member.get("state")).isEqualTo("LISTED");
         assertThat(member.get("developer"))
                 .as("the feedback is about the person who merged, not the author or a later pusher")
@@ -1856,8 +1856,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 .isFalse();
         var earlier = decision(restaged, merged.approval().getNativeId());
         assertThat(earlier.path("dismissed").asBoolean()).isTrue();
-        assertThat(earlier.path("state").asString())
-                .isEqualTo(type == IdentityProviderType.GITLAB ? "DISMISSED" : "APPROVED");
+        assertThat(earlier.path("state").asString()).isEqualTo("APPROVED");
         assertThat(Instant.parse(earlier.path("submittedAt").asString())).isEqualTo(merged.approvedAt());
         var reapproved = decision(restaged, reapproval.getNativeId());
         assertThat(reapproved.path("state").asString()).isEqualTo("APPROVED");
@@ -2028,7 +2027,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
     }
 
     @Test
-    void shouldHoldALaterOccasionWhileTheEarlierReviewOnlyStagedThePractice() {
+    void shouldStartALaterOccasionOnceTheEarlierReviewSavedThePractice() {
         var prepared = prepare(
                 IdentityProviderType.GITHUB,
                 false,
@@ -2041,24 +2040,23 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 pullRequestPayload(prepared, "b".repeat(40), Instant.now().plusSeconds(60)));
         var admitted = itemReviews(prepared).stream().map(Review::getId).toList();
         assertThat(admitted).hasSize(1);
-        // The earlier review measured the practice and staged its result, but has not sealed it.
-        jdbc.update("UPDATE review_item SET state='STAGED', staged_attempt=0 WHERE review_id=?", admitted.getFirst());
+        // The earlier review saved its result of the practice and still runs.
+        jdbc.update("UPDATE review_item SET state='JUDGED' WHERE review_id=?", admitted.getFirst());
         jdbc.update(
                 "UPDATE review SET checks = checks || jsonb_build_object('startedAt', now()) WHERE id=?",
                 admitted.getFirst());
-        long jobsBefore = jobs(prepared);
 
         deliver(
                 prepared,
                 "synchronize",
                 pullRequestPayload(prepared, "c".repeat(40), Instant.now().plusSeconds(120)));
 
-        assertThat(itemReviews(prepared)).extracting(Review::getId).containsExactlyElementsOf(admitted);
-        assertThat(jobs(prepared)).isEqualTo(jobsBefore);
-        assertThat(itemEvents(prepared))
-                .filteredOn(occasion -> occasion.getState() == ItemEventState.WAITING)
-                .extracting(OccasionHistory::getReason)
-                .containsOnly(ReviewRequestReason.REVIEW_IN_PROGRESS);
+        assertThat(itemReviews(prepared))
+                .extracting(Review::getItemVersion)
+                .hasSize(2)
+                .anySatisfy(version -> assertThat(version).contains("c".repeat(40)));
+        assertThat(reviews.findById(admitted.getFirst()).orElseThrow().getStatus())
+                .isEqualTo(ReviewStatus.QUEUED);
     }
 
     @Test
@@ -5685,18 +5683,25 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
     }
 
     private void raceCommandWrite(CountDownLatch together, Runnable write) {
-        try {
-            transactions.executeWithoutResult(status -> {
-                together.countDown();
-                awaitLatch(together);
-                write.run();
-            });
-        } catch (DataIntegrityViolationException conflict) {
-            if (!Objects.toString(conflict.getMostSpecificCause().getMessage(), "")
-                    .contains("uq_issue_comment_provider_native_id")) throw conflict;
-            write.run();
-        } catch (ConcurrencyFailureException conflict) {
-            write.run();
+        for (int attempt = 1; attempt <= 3; attempt++) {
+            try {
+                if (attempt == 1) {
+                    transactions.executeWithoutResult(status -> {
+                        together.countDown();
+                        awaitLatch(together);
+                        write.run();
+                    });
+                } else {
+                    write.run();
+                }
+                return;
+            } catch (DataIntegrityViolationException conflict) {
+                if (attempt == 3
+                        || !Objects.toString(conflict.getMostSpecificCause().getMessage(), "")
+                                .contains("uq_issue_comment_provider_native_id")) throw conflict;
+            } catch (ConcurrencyFailureException conflict) {
+                if (attempt == 3) throw conflict;
+            }
         }
     }
 
@@ -5897,8 +5902,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                     .put("login", author.getLogin())
                     .put("type", "User");
             var event = mapper.treeToValue(payload, GitHubIssueCommentEventDTO.class);
-            return () -> transactions.executeWithoutResult(
-                    status -> TestEventAttempt.handle(context.getBean(GitHubIssueCommentEventHandler.class), event));
+            return () -> transactions.executeWithoutResult(status -> handleIn(
+                    prepared.item().workspaceId(), context.getBean(GitHubIssueCommentEventHandler.class), event));
         }
 
         payload.putObject("project")
@@ -5928,7 +5933,10 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 context.getBean(GitLabProjectAdmission.class),
                 mapper,
                 transactions,
-                context.getBean(GitLabCalls.class).defaultServerUrl());
+                context.getBean(GitLabCalls.class).defaultServerUrl(),
+                context.getBeanProvider(ProviderEventProof.class)
+                        .orderedStream()
+                        .toList());
         return () -> route.handle(
                 workspace,
                 repository,
@@ -6560,7 +6568,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         jdbc.update(
                 """
                 INSERT INTO result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,item_path,item_version,
-                    outcome,evidence,coverage,recorded_at)
+                    outcome,evidence,facts,recorded_at)
                 VALUES(?,?,?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),(SELECT path FROM item WHERE id=? AND workspace_id=?),?,'MET','{}'::jsonb,'{}'::jsonb,now())
                 """,
                 UUID.randomUUID(),

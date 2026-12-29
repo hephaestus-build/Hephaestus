@@ -75,7 +75,7 @@ class ScanEndToEndIntegrationTest extends ScanEndToEndFixtures {
         sandbox.judgeFiles((slug, path) -> Judgement.met());
         int calls = runtime.modelRequests();
 
-        var scan = scan(upstream, false, practice);
+        var scan = scan(upstream, practice);
 
         assertThat(awaitClosed(scan)).containsEntry("status", "COMPLETE").containsEntry("stop_reason", null);
         assertThat(sandbox.judged).containsExactly(new Judged("clear-files", "src/Main.java"));
@@ -104,7 +104,7 @@ class ScanEndToEndIntegrationTest extends ScanEndToEndFixtures {
         sandbox.judgeFiles((slug, path) ->
                 path.equals("src/Util.java") ? Judgement.notMet("Name what the helper is for") : Judgement.met());
 
-        var scan = scan(upstream, false, practice);
+        var scan = scan(upstream, practice);
 
         assertThat(awaitClosed(scan))
                 .as("%s", sandbox.calls)
@@ -181,7 +181,7 @@ class ScanEndToEndIntegrationTest extends ScanEndToEndFixtures {
         var upstream = upstream(Map.of("src/Util.java", "class Util {}\n"));
         var practice = practice(upstream.workspace(), "clear-files", List.of("src/**"), List.of());
         sandbox.judgeFiles((slug, path) -> Judgement.notMet("Name what the helper is for"));
-        var scan = scan(upstream, false, practice);
+        var scan = scan(upstream, practice);
         assertThat(awaitClosed(scan)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
         copyJudgedFile(scan, "src/Util.java", copies, problemsPerCopy);
 
@@ -214,8 +214,8 @@ class ScanEndToEndIntegrationTest extends ScanEndToEndFixtures {
         jdbc.update("UPDATE practice SET state='STOPPED', stopped_at=now() WHERE id=?", stopped.getId());
         sandbox.judgeFiles((slug, path) -> Judgement.met());
 
-        assertThatThrownBy(() -> scan(upstream, false, stopped)).isInstanceOf(ReviewRequestRejected.class);
-        var scan = scan(upstream, false);
+        assertThatThrownBy(() -> scan(upstream, stopped)).isInstanceOf(ReviewRequestRejected.class);
+        var scan = scan(upstream);
 
         assertThat(awaitClosed(scan)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
         assertThat(sandbox.judged).containsExactly(new Judged("clear-files", "src/Main.java"));
@@ -235,7 +235,7 @@ class ScanEndToEndIntegrationTest extends ScanEndToEndFixtures {
         var practice = practice(upstream.workspace(), "clear-sources", List.of("src/**"), List.of("src/generated/**"));
         sandbox.judgeFiles((slug, path) -> Judgement.met());
 
-        var scan = scan(upstream, true, practice);
+        var scan = scan(upstream, practice);
 
         assertThat(awaitClosed(scan))
                 .as("%s", sandbox.calls)
@@ -260,7 +260,7 @@ class ScanEndToEndIntegrationTest extends ScanEndToEndFixtures {
         var practice = practice(upstream.workspace(), "clear-files", List.of("src/**"), List.of());
         sandbox.judgeFiles((slug, path) -> Judgement.met());
 
-        var scan = scan(upstream, false, oneFileBudget(), practice);
+        var scan = scan(upstream, oneFileBudget(), practice);
 
         assertThat(awaitClosed(scan))
                 .as("%s", sandbox.calls)
@@ -290,7 +290,7 @@ class ScanEndToEndIntegrationTest extends ScanEndToEndFixtures {
             var repository = repositoryPractice(upstream.workspace(), REPOSITORY);
             sandbox.judgeFiles((slug, path) -> Judgement.notMet("Name what the file is for"));
 
-            var first = scan(upstream, false, new BigDecimal("7.5"), files, repository);
+            var first = scan(upstream, new BigDecimal("7.5"), files, repository);
             assertThat(awaitClosed(first)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
 
             var firstDetail = read(upstream, reviewPath(first), ReviewDetailDTO.class);
@@ -301,8 +301,8 @@ class ScanEndToEndIntegrationTest extends ScanEndToEndFixtures {
                             tuple(FILES, PracticeLevel.MEMBER), tuple(REPOSITORY, PracticeLevel.ITEM));
             assertThat(firstDetail.coverage())
                     .containsExactlyInAnyOrder(
-                            new ReviewCoverageDTO(PracticeLevel.MEMBER, new ReviewItemCountsDTO(2, 2, 0, 0, 0)),
-                            new ReviewCoverageDTO(PracticeLevel.ITEM, new ReviewItemCountsDTO(1, 1, 0, 0, 0)));
+                            new ReviewCoverageDTO(PracticeLevel.MEMBER, new ReviewItemCountsDTO(2, 2, 0, 0)),
+                            new ReviewCoverageDTO(PracticeLevel.ITEM, new ReviewItemCountsDTO(1, 1, 0, 0)));
             var firstReport = read(upstream, reportPath(first), ScanReportDTO.class);
             assertThat(firstReport.comparison()).isEqualTo(Comparison.FIRST_SCAN);
             assertThat(firstReport.baselineScanId()).isNull();
@@ -340,7 +340,7 @@ class ScanEndToEndIntegrationTest extends ScanEndToEndFixtures {
             sandbox.judgeFiles((slug, path) ->
                     path.equals(MAIN) ? Judgement.met() : Judgement.notMet("Name what the file is for"));
 
-            var second = scan(upstream, false, oneFileBudget(), files, repository);
+            var second = scan(upstream, oneFileBudget(), files, repository);
             awaitClosed(second);
             var secondDetail = read(upstream, reviewPath(second), ReviewDetailDTO.class);
             assertThat(secondDetail.status()).isEqualTo(ReviewStatus.PARTIAL);
@@ -348,8 +348,8 @@ class ScanEndToEndIntegrationTest extends ScanEndToEndFixtures {
             // The budget ends after the first file, so the repository pair is not reviewed either.
             assertThat(secondDetail.coverage())
                     .containsExactlyInAnyOrder(
-                            new ReviewCoverageDTO(PracticeLevel.MEMBER, new ReviewItemCountsDTO(2, 1, 0, 0, 1)),
-                            new ReviewCoverageDTO(PracticeLevel.ITEM, new ReviewItemCountsDTO(1, 0, 0, 0, 1)));
+                            new ReviewCoverageDTO(PracticeLevel.MEMBER, new ReviewItemCountsDTO(2, 1, 0, 1)),
+                            new ReviewCoverageDTO(PracticeLevel.ITEM, new ReviewItemCountsDTO(1, 0, 0, 1)));
             var secondCoverage = coverage(upstream, secondDetail);
             assertThat(secondCoverage.practices())
                     .filteredOn(practice -> practice.level() == PracticeLevel.ITEM)

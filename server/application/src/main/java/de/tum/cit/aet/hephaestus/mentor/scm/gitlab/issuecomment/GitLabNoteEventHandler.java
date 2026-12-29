@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.workspace.GitLabCommentReplySink;
-import de.tum.cit.aet.hephaestus.mentor.handler.events.MentorEventHandling;
 import de.tum.cit.aet.hephaestus.mentor.scm.ReviewCommandPublisher;
 import de.tum.cit.aet.hephaestus.mentor.scm.ReviewCommandPublisher.Command;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
@@ -21,6 +20,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.GitLabMergeRequestR
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreview.GitLabReviewReconciler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreviewcomment.GitLabDiffNoteWebhookProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabEventHandling;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewCommand;
 import de.tum.cit.aet.hephaestus.work.spi.SyncedReviewCommand;
 import java.time.Instant;
@@ -35,7 +35,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
 /** Handles GitLab note webhook events, routing to the appropriate processor by noteable type. */
 @Component
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true", matchIfMissing = false)
-public class GitLabNoteEventHandler extends MentorEventHandling<GitLabNoteEventDTO> {
+public class GitLabNoteEventHandler extends GitLabEventHandling<GitLabNoteEventDTO> {
 
     private static final Logger log = LoggerFactory.getLogger(GitLabNoteEventHandler.class);
 

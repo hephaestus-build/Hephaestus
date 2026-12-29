@@ -16,11 +16,3 @@ Reviews review_item reads
 Reviews review_job database-reads
 Reviews review_job reads
 Reviews review_job writes
-Work CapturedSource
-Work EvidenceDirectory
-Work JobFolderIndex
-Work PreparedEvidence
-Work SourceCapture
-Work SourceCaptureState
-Work SourceFingerprint
-Work SourceKind

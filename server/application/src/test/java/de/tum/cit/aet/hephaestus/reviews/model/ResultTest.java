@@ -57,8 +57,14 @@ class ResultTest {
                 .isFalse();
         assertThat(complete().evidence(null).build().facts().carriesCapturedProof())
                 .isFalse();
-        assertThat(complete().coverage(null).build().facts().carriesCapturedProof())
-                .isFalse();
+    }
+
+    @Test
+    void anEarlierResultWithoutWorkflowFactsStillCarriesItsCapturedProof() {
+        var earlier = complete().facts(null).build();
+        assertThat(earlier.facts().carriesCapturedProof()).isTrue();
+        assertThat(earlier.isAdmissibleProof()).isTrue();
+        assertThat(earlier.getFacts()).isNull();
     }
 
     private static Result.ResultBuilder complete() {
@@ -76,7 +82,7 @@ class ResultTest {
                 .summary("Summary")
                 .explanation("Explanation")
                 .evidence(json.objectNode())
-                .coverage(json.objectNode())
+                .facts(json.objectNode())
                 .recordedAt(Instant.parse("2026-10-14T12:00:00Z"));
     }
 }

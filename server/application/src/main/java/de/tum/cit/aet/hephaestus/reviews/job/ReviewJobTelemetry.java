@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.agentruns.metrics.ReviewStageTelemetry;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.platform.metrics.ReviewRefusalRecorder;
+import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import io.micrometer.core.instrument.Counter;
@@ -15,11 +16,13 @@ import io.micrometer.tracing.Tracer;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.EnumMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -41,6 +44,31 @@ final class ReviewJobTelemetry {
         Duration.ofHours(2),
         Duration.ofHours(4)
     };
+
+    record StoppedCalls(long workspaceId, List<ReviewJobRepository.StoppedCallCount> counts) {}
+
+    void countStoppedAfterCommit(List<ReviewJobRepository.StoppedCallCount> counts) {
+        if (!counts.isEmpty()) TransactionCallbacks.afterCommit(() -> count(counts));
+    }
+
+    @EventListener
+    void countStopped(StoppedCalls stopped) {
+        countStoppedAfterCommit(stopped.counts());
+    }
+
+    private void count(List<ReviewJobRepository.StoppedCallCount> counts) {
+        for (var count : counts) {
+            registry.counter(
+                            PracticeMetrics.REVIEW_STEPS_ENDED,
+                            "kind",
+                            count.getKind().toLowerCase(Locale.ROOT),
+                            "status",
+                            "stopped",
+                            "reason",
+                            count.getReason().toLowerCase(Locale.ROOT))
+                    .increment((double) count.getCalls());
+        }
+    }
 
     enum Phase {
         QUEUE("queue"),
@@ -184,6 +212,12 @@ final class ReviewJobTelemetry {
 
     void record(Phase phase, Duration duration) {
         Objects.requireNonNull(durations.get(phase)).record(duration);
+    }
+
+    void executed(ReviewJob job) {
+        Instant start = job.getExecutionStartedAt();
+        Instant end = Instant.now();
+        if (start != null && !end.isBefore(start)) record(Phase.EXECUTION, Duration.between(start, end));
     }
 
     void terminal(ReviewJob job, ReviewJobStatus status, Duration duration) {

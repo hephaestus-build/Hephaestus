@@ -76,6 +76,7 @@ mentor	Mentor
 mentor.slack.capture	Work
 mentor.slack.channel	Work
 mentor.slack.domain	Work
+mentor.slack.domain.EarlierConnection	Mentor
 mentor.slack.domain.SlackPersonalContextGrant	Mentor
 mentor.slack.domain.SlackPersonalContextGrantRepository	Mentor
 mentor.slack.item	Work
@@ -93,16 +94,13 @@ reviews.feedback	Mentor
 reviews.handler.FeedbackProducerSelection	Mentor
 reviews.job.CompositionAttemptEnded	Mentor
 reviews.job.FeedbackProducerReason	Mentor
-reviews.job.KeptCompositionInputs	Mentor
 reviews.job.ReviewCompositionBasis	Mentor
 reviews.job.ReviewCompositionBasisRepository	Mentor
-reviews.result.DeterministicGroupGuidanceComposer	Mentor
 reviews.result.FeedbackViews	Mentor
 reviews.result.FeedbackViewsService	Mentor
 reviews.result.ResultCommunicationRepository	Mentor
 reviews.result.ResultFeedback	Mentor
 reviews.result.SealedFeedbackMode	Mentor
-reviews.result.dto.FeedbackSourceCountDTO	Mentor
 reviews.review.CompositionTrace	Mentor
 reviews.review.CopyAssignment	Mentor
 reviews.review.CopyAssignments	Mentor
@@ -111,7 +109,6 @@ reviews.review.DeliveryTarget	Mentor
 reviews.review.FeedbackReviews	Mentor
 reviews.review.FeedbackReviewsService	Mentor
 reviews.review.ReviewCommandListener	Mentor
-reviews.review.ReviewFeedbackCounts	Mentor
 reviews.review.ReviewFeedbackTabCount	Mentor
 reviews.review.model.ReviewCommand	Mentor
 reviews.spi.ConversationFeedbackErasure	Mentor

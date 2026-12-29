@@ -93,6 +93,10 @@ public class ProviderOutages {
         return usage.latestOutage(claim.workspaceId(), claim.runId(), claim.epoch());
     }
 
+    boolean hasFailedCall(AgentRunFence claim) {
+        return usage.latestFailure(claim.workspaceId(), claim.runId(), claim.epoch()) != null;
+    }
+
     /** The retry backoff of the attempt's number: no retry is spent, so the spent count would not grow it. */
     private static Duration backoff(AgentRunFence claim) {
         return AgentRuns.backoff(ReviewRunKind.attempt(claim.epoch()) + 1);
@@ -112,7 +116,7 @@ public class ProviderOutages {
      * Whether the review is still inside its outage window, counted from its pool's first admission, so a review that
      * waited its turn for a busy pool keeps its whole window. A job that no pool admitted yet counts from its submission.
      */
-    private boolean withinWindow(ReviewJob job) {
+    boolean withinWindow(ReviewJob job) {
         Instant from = job.getAdmittedAt() != null ? job.getAdmittedAt() : job.getSubmittedAt();
         return Instant.now().isBefore(from.plus(capacity.modelOutageWindow()));
     }

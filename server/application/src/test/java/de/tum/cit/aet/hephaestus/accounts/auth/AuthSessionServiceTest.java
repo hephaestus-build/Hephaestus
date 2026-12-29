@@ -76,7 +76,7 @@ class AuthSessionServiceTest extends BaseUnitTest {
         AuthProperties properties = mock(AuthProperties.class);
         authEventWriter = mock(AuthEventWriter.class);
         lenient().when(authEventWriter.writeNowInCurrentTransaction(any())).thenReturn(true);
-        AuthEventLogger eventLogger = new AuthEventLogger(authEventWriter);
+        AuthEventLogger eventLogger = new AuthEventLogger(authEventWriter, _ -> false);
         Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
         meterRegistry = new SimpleMeterRegistry();
 

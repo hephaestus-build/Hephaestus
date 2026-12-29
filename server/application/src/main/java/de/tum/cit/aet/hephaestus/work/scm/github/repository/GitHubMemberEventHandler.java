@@ -21,7 +21,6 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.ProcessingContextFactory
 import de.tum.cit.aet.hephaestus.work.scm.github.repository.collaborator.GitHubReaderRemovals;
 import de.tum.cit.aet.hephaestus.work.scm.github.repository.dto.GitHubMemberEventDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.GitHubUserProcessor;
-import de.tum.cit.aet.hephaestus.work.spi.ScopeIdResolver;
 import java.util.Objects;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -42,7 +41,6 @@ public class GitHubMemberEventHandler extends WorkEventHandling<GitHubMemberEven
     private final ErasedScmPeople erased;
     private final RepositoryCollaboratorRepository collaboratorRepository;
     private final RepositoryObservationStore observations;
-    private final ScopeIdResolver scopeIdResolver;
     private final GitHubAccessReader accessReader;
     private final GitHubReaderRemovals readerRemovals;
     private final SourceWrites sourceWrites;
@@ -53,7 +51,6 @@ public class GitHubMemberEventHandler extends WorkEventHandling<GitHubMemberEven
             ErasedScmPeople erased,
             RepositoryCollaboratorRepository collaboratorRepository,
             RepositoryObservationStore observations,
-            ScopeIdResolver scopeIdResolver,
             GitHubAccessReader accessReader,
             GitHubReaderRemovals readerRemovals,
             SourceWrites sourceWrites) {
@@ -62,7 +59,6 @@ public class GitHubMemberEventHandler extends WorkEventHandling<GitHubMemberEven
         this.erased = erased;
         this.collaboratorRepository = collaboratorRepository;
         this.observations = observations;
-        this.scopeIdResolver = scopeIdResolver;
         this.accessReader = accessReader;
         this.readerRemovals = readerRemovals;
         this.sourceWrites = sourceWrites;
@@ -90,9 +86,9 @@ public class GitHubMemberEventHandler extends WorkEventHandling<GitHubMemberEven
      */
     @Override
     protected void handlePayload(Event delivery, GitHubMemberEventDTO event, EventSteps attempt) {
-        Optional<CurrentAccess> current = currentAccess(event);
+        Optional<CurrentAccess> current = currentAccess(delivery, event);
         if (current.isEmpty()) return;
-        writeOnce(attempt, () -> apply(event, current.get()));
+        writeOnce(attempt, () -> apply(delivery, event, current.get()));
     }
 
     /** The person's role on the repository as GitHub reports it now and the connection that read it, or neither. */
@@ -106,7 +102,7 @@ public class GitHubMemberEventHandler extends WorkEventHandling<GitHubMemberEven
      * the repository, it is not an addition, change or removal, or no active workspace reads the repository. A removal that cannot be
      * read is applied, because removing is the safe direction.
      */
-    private Optional<CurrentAccess> currentAccess(GitHubMemberEventDTO event) {
+    private Optional<CurrentAccess> currentAccess(Event delivery, GitHubMemberEventDTO event) {
         var memberDto = event.member();
         var repositoryRef = event.repository();
         boolean removed = event.actionType() == GitHubEventAction.Member.REMOVED;
@@ -121,7 +117,7 @@ public class GitHubMemberEventHandler extends WorkEventHandling<GitHubMemberEven
             return Optional.empty();
         }
         String[] ownerAndName = repositoryRef.fullName().split("/", 2);
-        Optional<Long> scopeId = scopeIdResolver.findScopeIdByRepositoryName(repositoryRef.fullName());
+        Optional<Long> scopeId = Optional.ofNullable(delivery.workspaceId());
         if (ownerAndName.length != 2 || scopeId.isEmpty()) {
             log.debug("Skipped member event: reason=noWorkspace, action={}", event.action());
             return Optional.empty();
@@ -147,7 +143,7 @@ public class GitHubMemberEventHandler extends WorkEventHandling<GitHubMemberEven
         }
     }
 
-    private void apply(GitHubMemberEventDTO event, CurrentAccess current) {
+    private void apply(Event delivery, GitHubMemberEventDTO event, CurrentAccess current) {
         var memberDto = event.member();
 
         log.debug(
@@ -156,7 +152,8 @@ public class GitHubMemberEventHandler extends WorkEventHandling<GitHubMemberEven
                 memberDto.getDatabaseId(),
                 event.repository() != null ? sanitizeForLog(event.repository().fullName()) : "unknown");
 
-        ProcessingContext context = contextFactory.forWebhookEvent(event).orElse(null);
+        ProcessingContext context =
+                contextFactory.forWebhookEvent(delivery, event).orElse(null);
         if (context == null) {
             return;
         }

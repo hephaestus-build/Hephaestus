@@ -86,7 +86,7 @@ public class ReviewSummaryQueryService {
     public Review requireForTrialReader(long ws, UUID id, long accountId) {
         var review = require(ws, id);
         boolean readable = review.isSavedTrial()
-                ? !review.isTrialOfAnother(accountId) && saved.available(ws, id)
+                ? !review.isTrialOfAnother(accountId) && saved.available(review)
                 : access.permitsInHistory(review, accountId);
         if (!readable) throw new EntityNotFoundException("Review", id.toString());
         return review;
@@ -190,7 +190,7 @@ public class ReviewSummaryQueryService {
             boolean hidden = !shown;
             var item = Objects.requireNonNull(reads.refs.items().get(review.getItemId()));
             var feedback = shown
-                    ? reads.feedback.getOrDefault(review.getId(), ReviewFeedbackCountsDTO.NONE)
+                    ? ReviewFeedbackCountsDTO.from(reads.feedback.get(review.getId()))
                     : ReviewFeedbackCountsDTO.NONE;
             summaries.put(
                     review.getId(),
@@ -249,7 +249,7 @@ public class ReviewSummaryQueryService {
         final Map<UUID, Map<ReviewJobStatus, Long>> jobCounts;
         final ReviewPracticeSummaries.Reads practices;
         final Map<UUID, Map<Long, ReviewRepository.ResultCounts>> results = new HashMap<>();
-        final Map<UUID, ReviewFeedbackCountsDTO> feedback;
+        final Map<UUID, ReviewFeedbackCounts.Counts> feedback;
         final Map<UUID, FeedbackAfterReviewDTO> outcomes;
         final ReviewReferences.PageRefs refs;
         final Map<UUID, ReviewProgressDTO> progress;

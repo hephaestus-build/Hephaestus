@@ -39,7 +39,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepCalls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
-import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer.WaitReason;
 import java.util.Optional;
 import java.util.Set;
@@ -121,7 +121,7 @@ class ReviewAttemptCallsTest extends BaseUnitTest {
 
     @Test
     void shouldSendNothingOnceAWriterOfTheCaptureRefusesAi() {
-        when(receipts.writerRefusesAi(any(), anyLong(), anyInt())).thenReturn(true);
+        when(receipts.writerRefusesAiHeld(any(), anyLong(), anyInt())).thenReturn(true);
         assertThat(send()).isEqualTo(Sent.ENDED);
         assertThat(sent).hasValue(0);
     }

@@ -38,27 +38,25 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.reviews.answers.ReviewAnswers;
 import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.reviews.handler.EvidenceSnapshotFixtures;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.PreparedJobInputs;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
-import de.tum.cit.aet.hephaestus.reviews.proxy.dto.AdmissionRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.proxy.dto.SealResultsRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
-import de.tum.cit.aet.hephaestus.reviews.review.admission.SubmittedResultDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReadReceipt;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReadReceiptStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.ReviewAnswerFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.ReviewAnswerFixtures.PracticeAnswer;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -71,7 +69,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
-import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -113,9 +111,6 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
 
     @Autowired
     private ReviewAdmissionData admissions;
-
-    @Autowired
-    private ResultAdmissionService admission;
 
     @Autowired
     private CompositionAdmissions compositionAdmissions;
@@ -386,6 +381,7 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
     }
 
     private record Claimed(
+            long developerId,
             ResultAdmissionService.AdmissionIdentity identity,
             UUID reviewId,
             String practiceSlug,
@@ -527,9 +523,10 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
         staged.put("context/citable/old/" + PATH, file("    export();").getBytes(StandardCharsets.UTF_8));
         var captured = capture(staged, head);
         staged.put("INDEX.json", mapper.writeValueAsBytes(captured.path("manifest")));
-        files.beginPersonCapture(job);
+        UUID copy = files.beginPersonCapture(job);
         recorder.recordIdentity(new PersonCopyIdentity(
                 "GITLAB", ScriptedGitLabNotes.SERVER, Long.toString(work.authorNativeId()), null));
+        admissions.captured(job, copy);
         var inputs = files.prepare(job, new PreparedEvidence(Map.copyOf(staged), null), null);
         job.setCapture(captured);
         job.setConfigSnapshot(new ConfigSnapshot(
@@ -553,6 +550,7 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
         jobs.saveAndFlush(job);
         gitlab.diffVersion(work.iid(), BASE, START, head, PATH, hunk(line));
         return new Claimed(
+                work.developerId(),
                 new ResultAdmissionService.AdmissionIdentity(job.getId(), work.workspaceId(), 0, job.getRunId()),
                 pending.review().getId(),
                 work.practiceSlug(),
@@ -606,21 +604,7 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
     }
 
     /** A complete read of the reviewed file, which makes the review's coverage a proof of absence. */
-    private ReadReceipt receipt(Claimed review) {
-        return new ReadReceipt(
-                new SourceKind(DIFF),
-                CHANGE,
-                PATH,
-                review.head(),
-                ReadReceiptStatus.COMPLETE,
-                sha(review.text().getBytes(StandardCharsets.UTF_8)),
-                null,
-                null,
-                null,
-                null);
-    }
-
-    private SubmittedResultDTO notMet(Claimed review) {
+    private PracticeAnswer notMet(Claimed review) {
         var candidate = mapper.readTree("""
             {"outcome":"NOT_MET","summary":"The export handler drops the failure cause",
              "explanation":"The merge request's export handler returns without the failure cause, so an operator cannot trace a failed export.",
@@ -636,7 +620,7 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
         return submitted(review, (ObjectNode) candidate);
     }
 
-    private SubmittedResultDTO met(Claimed review) {
+    private PracticeAnswer met(Claimed review) {
         var candidate = mapper.readTree("""
             {"outcome":"MET","summary":"The export handler keeps the failure cause",
              "explanation":"The merge request's export handler rethrows the failure with its cause.",
@@ -647,26 +631,13 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
         return submitted(review, (ObjectNode) candidate);
     }
 
-    private SubmittedResultDTO submitted(Claimed review, ObjectNode candidate) {
-        var receipts = List.of(receipt(review));
-        candidate
-                .putObject("coverage")
-                .put("source", "host")
-                .put("reads", 1)
-                .put("truncatedReads", 0)
-                .put("failedReads", 0)
-                .put("complete", true)
-                .set("receipts", mapper.valueToTree(receipts));
-        return new SubmittedResultDTO(
-                review.practiceSlug(), Long.toString(review.itemId()), review.itemVersion(), candidate, receipts, null);
+    private PracticeAnswer submitted(Claimed review, ObjectNode candidate) {
+        return ReviewAnswerFixtures.result(review.practiceSlug(), candidate, review.developerId());
     }
 
-    private AdmissionResponseDTO admitStaged(Claimed review, SubmittedResultDTO result) {
+    private AdmissionResponseDTO admitStaged(Claimed review, PracticeAnswer result) {
         var identity = review.identity();
-        admission.stage(
-                identity,
-                new AdmissionRequestDTO(
-                        3, review.reviewId(), identity.jobId(), identity.attempt(), List.of(result), List.of()));
+        saveAnswers(identity, ReviewAnswerFixtures.answers(List.of(result), List.of()));
         return compositionAdmissions.admit(
                 identity,
                 new SealResultsRequestDTO(3, review.reviewId(), identity.jobId(), identity.attempt()),
@@ -702,5 +673,12 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
 
     private void silence(boolean engaged) {
         SilentModeRows.set(jdbc, engaged);
+    }
+
+    @Autowired
+    private ReviewAnswers workflowAnswers;
+
+    private void saveAnswers(ResultAdmissionService.AdmissionIdentity identity, List<PracticeAnswer> answers) {
+        ReviewAnswerFixtures.save(workflowAnswers, identity, answers);
     }
 }

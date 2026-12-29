@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.util.Collection;
 import java.util.Map;
 import java.util.Objects;
@@ -81,6 +82,10 @@ public class ScmRepositoryAccess {
         return kind.equals(ScmItemEvents.REPOSITORY) || kind.equals(ScmItemEvents.FILE);
     }
 
+    Repository require(long repositoryId) {
+        return repositories.findById(repositoryId).orElseThrow(ScmItemService::gone);
+    }
+
     /** The mirror that a repository or a file item reads, behind the item checks that its pin makes first. */
     public Remote remote(ItemRef item) {
         if (!readsMirror(item.kind())) throw new IllegalArgumentException("Work reads no repository mirror");
@@ -88,8 +93,7 @@ public class ScmRepositoryAccess {
         items.require(item);
         if (file ? item.path() == null : item.sourceId() == null) throw ScmItemAccess.invisible();
         ItemRef holder = file ? items.parent(item, ScmItemEvents.REPOSITORY) : item;
-        Repository repository =
-                repositories.findById(Objects.requireNonNull(holder.sourceId())).orElseThrow(ScmItemService::gone);
+        Repository repository = require(Objects.requireNonNull(holder.sourceId()));
         return remote(item.workspaceId(), repository);
     }
 
@@ -101,6 +105,12 @@ public class ScmRepositoryAccess {
         String clone = GitCloneUrl.of(connection.serverUrl(), repository.getNameWithOwner())
                 .orElseThrow(() -> unavailable("Repository path is invalid"));
         return new Remote(new RepositoryKey(workspaceId, repository.getId()), clone, connection.kind());
+    }
+
+    /** Whether the mirror was fetched and holds the commit that {@code version} of a repository or a file reads. */
+    boolean holds(Remote remote, ItemRef item, ItemVersion version) {
+        String sha = item.kind().equals(ScmItemEvents.FILE) ? version.baseVersion() : version.value();
+        return sha != null && git.isRepositoryCloned(remote.key()) && git.commitExists(remote.key(), sha);
     }
 
     /**
