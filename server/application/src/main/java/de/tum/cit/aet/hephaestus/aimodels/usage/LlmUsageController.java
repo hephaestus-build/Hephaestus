@@ -48,13 +48,17 @@ public class LlmUsageController {
     public PeriodUsageDTO period(
             WorkspaceContext workspace,
             @ParameterObject TimeRangeFilterParams range,
-            @RequestParam(defaultValue = "false") boolean allTime) {
+            @RequestParam(defaultValue = "false") boolean allTime,
+            @RequestParam(defaultValue = "false") boolean hourly) {
         var retained = clock.instant().minus(usageProperties.retention());
         var window = allTime
                 ? new TimeRange(retained, clock.instant())
                 : range.toRange(clock).utcDays();
+        if (hourly) {
+            TimeRangeFilterParams.requireSingleDay(window);
+        }
         return llmUsageService.period(
-                workspace.id(), window, allTime || window.from().isBefore(retained));
+                workspace.id(), window, allTime || window.from().isBefore(retained), hourly);
     }
 
     @GetMapping

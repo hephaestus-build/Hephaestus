@@ -11157,6 +11157,7 @@ export const PeriodModelUsageSchema = {
 		day: {
 			type: "string",
 			format: "date-time",
+			description: "Start of the UTC day or requested hour. Board activity stays at UTC midnight.",
 		},
 		funding: {
 			type: "string",
@@ -26200,6 +26201,7 @@ export const WorkspaceRunDaySchema = {
 		day: {
 			type: "string",
 			format: "date-time",
+			description: "Start of the UTC day or requested hour. Board activity stays at UTC midnight.",
 		},
 		elapsed: {
 			type: "number",
@@ -26389,6 +26391,7 @@ export const WorkspaceTestDaySchema = {
 		day: {
 			type: "string",
 			format: "date-time",
+			description: "Start of the UTC day or requested hour. Board activity stays at UTC midnight.",
 		},
 		failed: {
 			type: "integer",

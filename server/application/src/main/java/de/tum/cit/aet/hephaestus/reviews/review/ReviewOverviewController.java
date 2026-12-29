@@ -20,11 +20,9 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.time.Clock;
-import java.time.Duration;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springdoc.core.annotations.ParameterObject;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -32,7 +30,6 @@ import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.server.ResponseStatusException;
 
 /** The workspace's practice reviews in aggregate: counts over time, how long each stage took, and the queue now. */
 @ConditionalOnServerRole
@@ -94,9 +91,8 @@ public class ReviewOverviewController {
                         ? overviewService.allTime(workspaceContext.id(), reader, range.to())
                         : range.toRange(clock))
                 .utcDays();
-        if (bucket == TimeBucketSize.HOUR
-                && Duration.between(counted.from(), counted.to()).compareTo(Duration.ofDays(1)) > 0) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Select one UTC day for hourly counts.");
+        if (bucket == TimeBucketSize.HOUR) {
+            TimeRangeFilterParams.requireSingleDay(counted);
         }
         return ResponseEntity.ok(overviewService.overview(workspaceContext.id(), reader, counted, bucket));
     }

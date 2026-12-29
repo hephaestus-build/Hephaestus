@@ -13303,6 +13303,12 @@ paths:
         schema:
           type: boolean
           default: false
+      - in: query
+        name: hourly
+        required: false
+        schema:
+          type: boolean
+          default: false
       responses:
         "200":
           content:
@@ -14990,6 +14996,12 @@ paths:
           format: date-time
       - in: query
         name: allTime
+        required: false
+        schema:
+          type: boolean
+          default: false
+      - in: query
+        name: hourly
         required: false
         schema:
           type: boolean
@@ -32486,6 +32498,8 @@ components:
         day:
           type: string
           format: date-time
+          description: Start of the UTC day or requested hour. Board activity stays
+            at UTC midnight.
         funding:
           type: string
         inputTokens:
@@ -44849,6 +44863,8 @@ components:
         day:
           type: string
           format: date-time
+          description: Start of the UTC day or requested hour. Board activity stays
+            at UTC midnight.
         elapsed:
           type: number
           format: double
@@ -45014,6 +45030,8 @@ components:
         day:
           type: string
           format: date-time
+          description: Start of the UTC day or requested hour. Board activity stays
+            at UTC midnight.
         failed:
           type: integer
           format: int64

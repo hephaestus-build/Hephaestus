@@ -5819,6 +5819,9 @@ export type PeriodModelUsage = {
 	cacheReadTokens: number;
 	cacheWriteTokens: number;
 	confirmedUsd: number;
+	/**
+	 * Start of the UTC day or requested hour. Board activity stays at UTC midnight.
+	 */
 	day: string;
 	funding: string;
 	inputTokens: number;
@@ -12300,6 +12303,9 @@ export type WorkspaceRunDay = {
 	 * Sum of seconds from creation to completion for completed runs, including the initial wait.
 	 */
 	completionSeconds?: number;
+	/**
+	 * Start of the UTC day or requested hour. Board activity stays at UTC midnight.
+	 */
 	day: string;
 	elapsed?: number;
 	operation: string;
@@ -12402,6 +12408,9 @@ export type WorkspaceTestDay = {
 	amount: number;
 	cancelled: number;
 	complete: number;
+	/**
+	 * Start of the UTC day or requested hour. Board activity stays at UTC midnight.
+	 */
 	day: string;
 	failed: number;
 	partial: number;
@@ -23539,6 +23548,7 @@ export type GetPeriodUsageData = {
 		 */
 		to?: string;
 		allTime?: boolean;
+		hourly?: boolean;
 	};
 	url: "/workspaces/{workspaceSlug}/llm/usage/period";
 };
@@ -24960,6 +24970,7 @@ export type GetMentoringActivityData = {
 		 */
 		to?: string;
 		allTime?: boolean;
+		hourly?: boolean;
 	};
 	url: "/workspaces/{workspaceSlug}/overview/mentoring";
 };
