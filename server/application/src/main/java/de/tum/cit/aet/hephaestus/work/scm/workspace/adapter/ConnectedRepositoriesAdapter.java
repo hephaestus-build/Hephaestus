@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace.adapter;
 
-import de.tum.cit.aet.hephaestus.connections.connection.RepositorySelection;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectedRepositories;
 import de.tum.cit.aet.hephaestus.connections.contract.FirstRepository;
 import de.tum.cit.aet.hephaestus.connections.contract.InstalledAccount;
+import de.tum.cit.aet.hephaestus.connections.contract.RepositorySelection;
 import de.tum.cit.aet.hephaestus.connections.contract.SelectedRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.InstalledRepositories;
@@ -83,9 +83,9 @@ public class ConnectedRepositoriesAdapter implements ConnectedRepositories {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public void followFirst(long workspaceId, boolean all, List<SelectedRepository> first) {
+    public void followFirst(long workspaceId, RepositorySelection selection, List<SelectedRepository> first) {
         var _ = workspaces.findStateForUpdate(workspaceId).orElseThrow();
-        states.select(workspaceId, all ? RepositorySelection.ALL : RepositorySelection.SELECTED);
+        states.select(workspaceId, selection);
         first.forEach(repository -> commands.add(workspaceId, repository.nameWithOwner(), repository.nativeId()));
     }
 }
