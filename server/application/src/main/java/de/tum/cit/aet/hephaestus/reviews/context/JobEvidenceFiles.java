@@ -760,15 +760,10 @@ public class JobEvidenceFiles {
         return sweep.cleanEndedAttempts();
     }
 
-    /** A feedback claim stages its program in a new attempt folder without an evidence capture. */
-    public Path feedbackArchiveDirectory(ReviewJob job) {
-        return directory(jobsRoot, job).resolve(".archives");
-    }
-
-    /** Gateway archives belong to the same durable receipt and folder lease as the frozen attempt. */
-    public Path archiveDirectory(ReviewJob job) {
+    /** The measurement archive belongs to its frozen folder. A feedback claim stages its program in a new folder. */
+    public Path archiveDirectory(ReviewJob job, boolean feedbackOnly) {
         Path root = directory(jobsRoot, job);
-        if (!Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS))
+        if (!feedbackOnly && !Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS))
             throw new UncheckedIOException(new NoSuchFileException(root.toString()));
         return root.resolve(".archives");
     }

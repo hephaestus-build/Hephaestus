@@ -964,7 +964,7 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
                 record(job, captured, null);
                 var input = new SandboxWorkspaceManager()
                         .createInputArchive(
-                                server.files.archiveDirectory(job),
+                                server.files.archiveDirectory(job, false),
                                 Map.of(),
                                 captured.filesOnDisk(),
                                 captured.directories());
