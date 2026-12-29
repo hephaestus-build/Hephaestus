@@ -59,6 +59,11 @@ public final class RunModelPortFixtures {
             }
 
             @Override
+            public Optional<FrozenRunModel> freezeIfAvailable(ModelRoute route) {
+                return admission.freezeIfAvailable(route);
+            }
+
+            @Override
             public Optional<FrozenRunModel> readmit(ModelRoute route, JsonNode frozen) {
                 var model = admission.read(frozen);
                 return Objects.requireNonNullElse(model.tier(), DataHandlingTier.UNDECLARED) == route.tier()
