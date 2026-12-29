@@ -7,6 +7,10 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.JobDeliveryException;
 import de.tum.cit.aet.hephaestus.reviews.spi.AfterReview;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepQuery;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.parameters.RequestBody;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -19,7 +23,6 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -50,7 +53,19 @@ public class ReviewFeedbackController {
     @PostMapping("/check")
     @ReadsContext
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void check(SandboxRun run, @RequestBody JsonNode request) {
+    @ApiResponse(
+            responseCode = "422",
+            description = "The answer needs a correction",
+            content = @Content(mediaType = "application/problem+json", schema = @Schema(ref = "Problem")))
+    public void check(
+            SandboxRun run,
+            @RequestBody(
+                            content =
+                                    @Content(
+                                            mediaType = "application/json",
+                                            schema = @Schema(implementation = AfterReview.Piece.class)))
+                    @org.springframework.web.bind.annotation.RequestBody
+                    JsonNode request) {
         gate.checked(run, null, identity -> {
             var piece = piece(request);
             feedback.check(identity, piece.reader(), piece.answer(), () -> gate.requireAuthority(run));
@@ -61,7 +76,24 @@ public class ReviewFeedbackController {
     @PutMapping
     @ReadsContext
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void store(SandboxRun run, @RequestBody(required = false) byte @Nullable [] request) {
+    @ApiResponse(
+            responseCode = "422",
+            description = "The submission needs a correction",
+            content = @Content(mediaType = "application/problem+json", schema = @Schema(ref = "Problem")))
+    public void store(
+            SandboxRun run,
+            @RequestBody(
+                            content =
+                                    @Content(
+                                            mediaType = "application/json",
+                                            schema =
+                                                    @Schema(
+                                                            oneOf = {
+                                                                AfterReview.Pieces.class,
+                                                                AfterReview.FailedSubmission.class
+                                                            })))
+                    @org.springframework.web.bind.annotation.RequestBody(required = false)
+                    byte @Nullable [] request) {
         gate.checked(run, null, identity -> {
             feedback.store(
                     identity,

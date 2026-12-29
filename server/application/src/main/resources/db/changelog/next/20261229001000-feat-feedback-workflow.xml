@@ -20,14 +20,24 @@ ALTER TABLE public.review_step ADD COLUMN reader_id bigint,
 
 CREATE INDEX idx_review_step_reader ON public.review_step (reader_id, workspace_id, job_id)
     WHERE reader_id IS NOT NULL;
-CREATE INDEX idx_review_step_feedback_content ON public.review_step (workspace_id, job_id)
+CREATE INDEX idx_review_step_feedback_content ON public.review_step
+    (workspace_id, job_id, (content->'feedbackReader'->>'person'), (content->'feedbackReader'->>'place'))
+    WHERE reader_key IS NOT NULL AND content IS NOT NULL;
+
+CREATE INDEX idx_review_step_feedback_history ON public.review_step
+    USING gin ((content->'feedbackReader'->'history') jsonb_path_ops)
     WHERE reader_key IS NOT NULL AND content IS NOT NULL;
 
 CREATE FUNCTION public.person_review_feedback_calls()
 RETURNS TABLE (id uuid, workspace_id bigint, job_id uuid, asked_at timestamptz, content jsonb)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
     SELECT s.id, s.workspace_id, s.job_id, s.asked_at,
-           s.content - ARRAY['feedbackReader','feedbackReaderId']
+           jsonb_strip_nulls(jsonb_build_object(
+               'asked', s.content->'asked',
+               'answer', s.content->'answer',
+               'tokens', s.content->'tokens',
+               'refusedAnswers', s.content->'refusedAnswers',
+               'failureReason', s.content->'failure'->'reason'))
     FROM public.review_step s
     WHERE s.reader_id = public.current_owner_account() AND s.content IS NOT NULL
 $$;
@@ -50,21 +60,32 @@ $$;
 REVOKE ALL ON FUNCTION public.erase_person_review_feedback_calls() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.erase_person_review_feedback_calls() TO hephaestus_app;
 
+CREATE FUNCTION public.forget_feedback_calls(
+    p_workspace_id bigint, p_review_id uuid, p_person_id bigint, p_place text, p_feedback_id uuid
+) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+    IF p_place IS NOT NULL THEN
+        UPDATE public.review_step s SET content = NULL
+        FROM public.review_job j
+        WHERE s.workspace_id = p_workspace_id AND j.workspace_id = s.workspace_id AND j.id = s.job_id
+          AND j.review_id = p_review_id AND s.reader_key IS NOT NULL AND s.content IS NOT NULL
+          AND s.content->'feedbackReader'->>'person' = p_person_id::text
+          AND s.content->'feedbackReader'->>'place' = p_place;
+    END IF;
+    UPDATE public.review_step s SET content = NULL
+    WHERE s.workspace_id = p_workspace_id AND s.reader_key IS NOT NULL AND s.content IS NOT NULL
+      AND s.content->'feedbackReader'->'history' @> jsonb_build_array(p_feedback_id::text);
+END $$;
+REVOKE ALL ON FUNCTION public.forget_feedback_calls(bigint, uuid, bigint, text, uuid) FROM PUBLIC;
+
 CREATE FUNCTION public.clear_feedback_call_content() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
-    IF OLD.destination NOT IN ('ON_WORK', 'PRACTICE_PAGE') THEN RETURN OLD; END IF;
-    UPDATE public.review_step s SET content = NULL
-    FROM public.review_job j
-    WHERE s.workspace_id = OLD.workspace_id AND j.workspace_id = s.workspace_id AND j.id = s.job_id
-      AND s.reader_key IS NOT NULL AND s.content IS NOT NULL
-      AND (
-          (j.review_id = OLD.review_id
-           AND s.content->'feedbackReader'->>'person' = OLD.person_account_id::text
-           AND s.content->'feedbackReader'->>'place' = CASE OLD.destination
-                WHEN 'ON_WORK' THEN 'WORK' WHEN 'PRACTICE_PAGE' THEN 'PAGE' END)
-          OR jsonb_exists(s.content->'feedbackReader'->'history', OLD.id::text)
-      );
+    PERFORM public.forget_feedback_calls(
+        OLD.workspace_id, OLD.review_id, OLD.person_account_id,
+        CASE OLD.destination WHEN 'ON_WORK' THEN 'WORK' WHEN 'PRACTICE_PAGE' THEN 'PAGE' END,
+        OLD.id);
     RETURN OLD;
 END $$;
 REVOKE ALL ON FUNCTION public.clear_feedback_call_content() FROM PUBLIC;

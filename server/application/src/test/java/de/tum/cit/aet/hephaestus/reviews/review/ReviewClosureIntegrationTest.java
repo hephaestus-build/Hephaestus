@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompletion;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
@@ -483,6 +484,35 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
         assertThat(recorded(pending.review().getId()))
                 .as("the review does not read as cancelled when nobody cancelled it")
                 .containsExactly("PERSON SILENT NO_FEEDBACK", "WORK SILENT NO_FEEDBACK");
+    }
+
+    @Test
+    void shouldRecordMissingFeedbackWhenTheReviewSettlesWithSavedResults() {
+        var scenario = data.scenario();
+        var result = data.result(scenario, ResultOutcome.NOT_MET, Instant.now(), ReviewStatus.RUNNING);
+        long workspace = result.getWorkspaceId();
+        var reviewId = result.getReviewId();
+        var now = Instant.now();
+        var counter = meters.get(PracticeMetrics.REVIEW_FEEDBACK_FAILED).counter();
+        var before = counter.count();
+        var settled = new ReviewCompletion(ReviewStatus.COMPLETE, null, now, now, true);
+
+        reviews.complete(workspace, reviewId, settled);
+        reviews.complete(workspace, reviewId, settled);
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT status||'/'||feedback_writing FROM review WHERE workspace_id=? AND id=?",
+                        String.class,
+                        workspace,
+                        reviewId))
+                .isEqualTo("COMPLETE/FAILED");
+        assertThat(jdbc.queryForObject(
+                        "SELECT outcome FROM result WHERE workspace_id=? AND id=?",
+                        String.class,
+                        workspace,
+                        result.getId()))
+                .isEqualTo("NOT_MET");
+        assertThat(counter.count()).isEqualTo(before + 1);
     }
 
     /** Only the practices that the review took up name the people who get a feedback record. */

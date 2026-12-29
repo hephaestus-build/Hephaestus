@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.spi;
 
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService.AdmissionIdentity;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
@@ -26,17 +27,22 @@ public interface AfterReview {
         return UUID.nameUUIDFromBytes((review + "/" + person + "/" + place).getBytes(StandardCharsets.UTF_8));
     }
 
+    @Schema(name = "FeedbackPlace")
     enum Place {
         WORK,
         PAGE
     }
 
+    @Schema(name = "FeedbackReader")
     record Reader(UUID id, String person, Place place, List<StoredResult> results, List<Said> said) {}
 
+    @Schema(name = "FeedbackSeenText")
     record Said(Instant at, String text) {}
 
+    @Schema(name = "FeedbackPractice")
     record Practice(String key, String name, String text) {}
 
+    @Schema(name = "FeedbackStoredResult")
     record StoredResult(
             UUID id,
             Practice practice,
@@ -45,30 +51,47 @@ public interface AfterReview {
             List<Problem> problems,
             @Nullable Example example) {}
 
+    @Schema(name = "FeedbackStoredProblem")
     record Problem(String what, @Nullable String why, Severity severity, List<Evidence> evidence) {}
 
+    @Schema(name = "FeedbackStoredEvidence")
     record Evidence(int index, @Nullable String path, int startLine, int endLine, String quote) {}
 
+    @Schema(name = "FeedbackStoredExample")
     record Example(Evidence evidence, String note) {}
 
-    record Piece(UUID reader, JsonNode answer) {}
+    @Schema(name = "FeedbackPiece")
+    record Piece(
+            UUID reader,
+
+            @Schema(oneOf = {Nothing.class, WorkText.class, PageCards.class})
+            JsonNode answer) {}
 
     sealed interface Submission permits Pieces, Failure {}
 
+    @Schema(name = "FeedbackPieces")
     record Pieces(List<Piece> pieces) implements Submission {}
 
+    @Schema(name = "FeedbackFailure")
     record Failure(String reason, String message, @Nullable String at) implements Submission {}
+
+    record FailedSubmission(Failure failure) {}
 
     sealed interface Answer permits Nothing, WorkText, PageCards {}
 
+    @Schema(name = "FeedbackNoText")
     record Nothing(boolean nothing) implements Answer {}
 
+    @Schema(name = "FeedbackWorkText")
     record WorkText(String text, List<UUID> results, List<Note> notes) implements Answer {}
 
+    @Schema(name = "FeedbackLineNote")
     record Note(UUID result, int evidence, String text) {}
 
+    @Schema(name = "FeedbackPageCards")
     record PageCards(List<Card> cards) implements Answer {}
 
+    @Schema(name = "FeedbackPageCard")
     record Card(
             String practice,
             String title,

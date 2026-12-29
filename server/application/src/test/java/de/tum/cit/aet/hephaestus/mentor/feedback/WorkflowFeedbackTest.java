@@ -7,13 +7,13 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.mentor.metrics.MentorMetrics;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryQuery;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.context.EvidenceFileReads;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService.AdmissionIdentity;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewFeedbackWriting;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.JobDeliveryException;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
@@ -59,11 +59,10 @@ class WorkflowFeedbackTest extends BaseUnitTest {
             feedback,
             JSON,
             Clock.fixed(NOW, ZoneOffset.UTC),
-            meters);
+            new ReviewFeedbackWriting(meters));
 
     @BeforeEach
     void setup() {
-        service.registerMetric();
         job.setWorkspaceId(attempt.workspaceId());
         job.setReviewId(reviewId);
         when(admission.ownedJob(attempt)).thenReturn(job);
@@ -95,7 +94,7 @@ class WorkflowFeedbackTest extends BaseUnitTest {
                 AfterReview.Place.WORK,
                 List.of(),
                 List.of());
-        var entry = new WorkflowFeedbackReaders.Entry(3, reader, List.of(), Set.of(), List.of(), null);
+        var entry = new WorkflowFeedbackReaders.Entry(3, reader, List.of(), Set.of(), Set.of(), List.of(), null);
         when(readers.read(job, true)).thenReturn(List.of(entry));
         when(readers.read(job, false)).thenReturn(List.of(entry));
         assertThat(service.readers(attempt, () -> {})).containsExactly(reader);
@@ -120,7 +119,7 @@ class WorkflowFeedbackTest extends BaseUnitTest {
     @Test
     void shouldCountACommittedFailureOnceAndKeepSavedResults() {
         job.setCapture(JSON.createObjectNode().put("answerAttempt", 0));
-        var counter = meters.counter(MentorMetrics.REVIEW_FEEDBACK_FAILED);
+        var counter = meters.get("practice.review.feedback.failed").counter();
         TransactionSynchronizationManager.initSynchronization();
         try {
             service.store(

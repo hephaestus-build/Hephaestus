@@ -2,17 +2,16 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.mentor.handler.composition.PinnedInlineAnchors;
-import de.tum.cit.aet.hephaestus.mentor.metrics.MentorMetrics;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryEntry;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryQuery;
-import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.context.EvidenceFileReads;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService.AdmissionIdentity;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewFeedbackWriting;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.JobDeliveryException;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
@@ -20,8 +19,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.AfterReview;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackWriting;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import io.micrometer.core.instrument.MeterRegistry;
-import jakarta.annotation.PostConstruct;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -54,12 +51,7 @@ public class WorkflowFeedback implements AfterReview {
     private final FeedbackPreparationStore feedback;
     private final JsonMapper json;
     private final Clock clock;
-    private final MeterRegistry meters;
-
-    @PostConstruct
-    void registerMetric() {
-        meters.counter(MentorMetrics.REVIEW_FEEDBACK_FAILED);
-    }
+    private final ReviewFeedbackWriting writing;
 
     @Override
     @Transactional
@@ -124,9 +116,7 @@ public class WorkflowFeedback implements AfterReview {
         if (!open(review)) return;
         var submitted = submission.get();
         if (submitted instanceof Failure) {
-            review.setFeedbackWriting(FeedbackWriting.FAILED);
-            TransactionCallbacks.afterCommit(
-                    () -> meters.counter(MentorMetrics.REVIEW_FEEDBACK_FAILED).increment());
+            writing.record(review, FeedbackWriting.FAILED);
             forgetReaders(job);
             return;
         }
@@ -154,9 +144,9 @@ public class WorkflowFeedback implements AfterReview {
             workAnswered |= entry.reader().place() == Place.WORK;
         }
         requireAuthority.run();
-        if (!drafts.isEmpty()) feedback.prepareAll(job.getWorkspaceId(), job.getReviewId(), drafts, null);
+        if (!drafts.isEmpty()) feedback.writeWorkflow(job.getWorkspaceId(), job.getReviewId(), drafts);
         if (workAnswered && review.getWorkFeedbackAt() == null) review.setWorkFeedbackAt(clock.instant());
-        review.setFeedbackWriting(drafts.isEmpty() ? FeedbackWriting.NOTHING_TO_SAY : FeedbackWriting.WRITTEN);
+        writing.record(review, drafts.isEmpty() ? FeedbackWriting.NOTHING_TO_SAY : FeedbackWriting.WRITTEN);
         forgetReaders(job);
     }
 
@@ -249,6 +239,7 @@ public class WorkflowFeedback implements AfterReview {
                 entry.reader(),
                 entry.rows(),
                 entry.lineNotes(),
+                entry.answeredProblems(),
                 earlier,
                 plan.path("publicationContext").asString(null));
     }

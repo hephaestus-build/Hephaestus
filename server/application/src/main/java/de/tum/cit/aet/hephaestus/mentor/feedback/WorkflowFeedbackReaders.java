@@ -57,6 +57,7 @@ class WorkflowFeedbackReaders {
             AfterReview.Reader reader,
             List<AdmittedResultSnapshot> rows,
             Set<UUID> lineNotes,
+            Set<UUID> answeredProblems,
             List<FeedbackHistoryEntry> history,
             @Nullable String publicationContext) {
         List<PersonCopyIdentity> copiedPeople() {
@@ -186,7 +187,7 @@ class WorkflowFeedbackReaders {
                         .lineNotes())
                 .map(AdmittedResultSnapshot::id)
                 .collect(Collectors.toUnmodifiableSet());
-        return new Entry(person, reader, rows, lineNotes, earlier, context);
+        return new Entry(person, reader, rows, lineNotes, answered, earlier, context);
     }
 
     private List<FeedbackHistoryEntry> earlier(

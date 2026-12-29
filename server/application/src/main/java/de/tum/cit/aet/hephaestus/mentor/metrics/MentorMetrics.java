@@ -52,8 +52,5 @@ public final class MentorMetrics {
     /** Deletes of Hephaestus's own Slack replies for an erasure, by {@code outcome} and {@code code}. */
     public static final String ERASED_REPLY_DELETES = "person.data.slack.reply.deletes";
 
-    /** Reviews that recorded a failure to write feedback. */
-    public static final String REVIEW_FEEDBACK_FAILED = "practice.review.feedback.failed";
-
     private MentorMetrics() {}
 }
