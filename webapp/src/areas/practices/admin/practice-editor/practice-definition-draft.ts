@@ -168,13 +168,14 @@ function reviewTextOrNull(text: string): string | null {
 export function definitionOfDraft(
 	draft: PracticeDefinitionDraft,
 	itemType: PracticeItemTypeOption | undefined,
+	sourceContract: string,
 ): PracticeDefinitionSubmission {
 	const definition: PracticeDefinitionInput = {
 		name: draft.name,
 		reviewOn: normalizeReviewOn(draft.settings.reviewOn),
 		appliesWhen: parseAppliesWhen(draft.appliesWhen, itemType).value,
 		about: draft.about,
-		reads: { sources: draft.settings.reads },
+		reads: { contract: sourceContract, sources: draft.settings.reads },
 		reviewedBy: reviewedByOf(draft.reviewedBy),
 		criteria: draft.criteria,
 		script: null,

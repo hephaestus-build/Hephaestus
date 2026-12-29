@@ -101,7 +101,9 @@ export const UsedInRepositoryReviews = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Include: **/*.ts, **/*.tsx")).toBeVisible();
 		await expect(canvas.getByText("Exclude: **/*.gen.ts")).toBeVisible();
-		await expect(canvas.queryByText(/Item kind:|scm\.repository\.tree/u)).not.toBeInTheDocument();
+		await expect(
+			canvas.queryByText(/Item kind:|Read contract:|scm\.repository\.tree/u),
+		).not.toBeInTheDocument();
 	},
 });
 
@@ -134,7 +136,7 @@ export const ReviewedByPeople = meta.story({
 				humanReason: { code: "DESIGN_JUDGEMENT", description: "Design choices need a person." },
 				limits: [],
 			},
-			reads: { sources: [] },
+			reads: { contract: "3.0.0", sources: [] },
 		}),
 	},
 	play: async ({ canvas }) => {
@@ -148,7 +150,7 @@ export const ReviewedByNobody = meta.story({
 		kind: "scm.pull_request",
 		definition: definitionOf({
 			reviewedBy: { by: "NOBODY", humanReason: null, limits: [] },
-			reads: { sources: [] },
+			reads: { contract: "3.0.0", sources: [] },
 		}),
 	},
 	play: async ({ canvas }) => {

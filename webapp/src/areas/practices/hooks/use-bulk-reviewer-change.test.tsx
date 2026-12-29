@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, renderHook, screen } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
@@ -7,7 +7,11 @@ import { describe, expect, it } from "vitest";
 import type { Practice, ReviewedBy } from "@/api/types.gen";
 import { mockScriptedPractice } from "@/areas/practices/admin/practices/fixtures";
 import { ToastHost } from "@/components/ui/ToastHost";
-import { definitionOf, mockPracticeOf } from "@/mocks/fixtures/practice";
+import {
+	definitionOf,
+	mockPracticeOf,
+	mockPracticeDefinitionOptions,
+} from "@/mocks/fixtures/practice";
 import { server } from "@/mocks/server";
 import { useBulkReviewerChange } from "./use-bulk-reviewer-change";
 
@@ -20,6 +24,7 @@ function practice(slug: string, reviewedBy: Partial<ReviewedBy> = {}): Practice 
 		definition: definitionOf({
 			name: slug,
 			reads: {
+				contract: "2.0.0",
 				sources: [{ source: "scm.pull-request.core", need: "REQUIRED" }],
 			},
 			reviewedBy: { by: "HEPHAESTUS", humanReason: null, limits: [LIMIT], ...reviewedBy },
@@ -35,6 +40,9 @@ function people(reason: string): Partial<ReviewedBy> {
 function serve(refuse: Record<string, { status: number; detail: string }> = {}) {
 	const saved = new Map<string, unknown>();
 	server.use(
+		http.get("*/workspaces/acme/practices/definition-options", () =>
+			HttpResponse.json(mockPracticeDefinitionOptions),
+		),
 		http.get(
 			"*/workspaces/acme/practices/:practiceSlug/guidance",
 			() => new HttpResponse(null, { status: 404 }),
@@ -66,7 +74,7 @@ function renderChange() {
 }
 
 describe("useBulkReviewerChange", () => {
-	it("saves a new version and keeps the sources and limits", async () => {
+	it("saves a new version under the current source contract and keeps the limits", async () => {
 		const saved = serve();
 		const { result } = renderChange();
 
@@ -77,7 +85,7 @@ describe("useBulkReviewerChange", () => {
 		expect(saved.get("one")).toMatchObject({
 			expectedVersionId: "one01",
 			definition: {
-				reads: { sources: [{ source: "scm.pull-request.core", need: "REQUIRED" }] },
+				reads: { contract: mockPracticeDefinitionOptions.sourceContract },
 				reviewedBy: { by: "NOBODY", humanReason: null, limits: [LIMIT] },
 			},
 		});
@@ -160,6 +168,30 @@ describe("useBulkReviewerChange", () => {
 
 		expect(saved.size).toBe(0);
 		await screen.findByText("We could not change 1 practice.");
+	});
+
+	it("clears the progress and offers Retry when the source contract cannot be read", async () => {
+		const saved = serve();
+		server.use(
+			http.get(
+				"*/workspaces/acme/practices/definition-options",
+				() => HttpResponse.json({ detail: "The catalog is unavailable." }, { status: 503 }),
+				{ once: true },
+			),
+		);
+		const { result } = renderChange();
+
+		await act(async () => {
+			await result.current.setManyReviewers([practice("one"), practice("two")], { by: "NOBODY" });
+		});
+
+		expect(saved.size).toBe(0);
+		expect(result.current.bulk).toBeNull();
+		await screen.findByText("We could not change 2 practices. Nothing was saved.");
+		fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+
+		await screen.findByText("Changed 2 practices.");
+		expect([...saved.keys()]).toStrictEqual(["one", "two"]);
 	});
 
 	it("saves nothing when every selected practice already has the reviewer", async () => {

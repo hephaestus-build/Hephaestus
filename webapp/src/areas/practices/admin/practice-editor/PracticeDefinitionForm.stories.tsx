@@ -100,7 +100,7 @@ export const AboutWhoeverMergedIt = meta.story({
 export const ReviewedByPeople = meta.story({
 	args: editing(
 		practiceValueOf({
-			reads: { sources: [] },
+			reads: { contract: "3.0.0", sources: [] },
 			reviewedBy: {
 				by: "PEOPLE",
 				humanReason: {
@@ -160,6 +160,7 @@ export const ReadsCompleteVersusRequired = meta.story({
 	args: editing(
 		practiceValueOf({
 			reads: {
+				contract: "3.0.0",
 				sources: [
 					{ source: "scm.pull-request.core", need: "REQUIRED" },
 					{ source: "scm.review-threads", need: "COMPLETE" },

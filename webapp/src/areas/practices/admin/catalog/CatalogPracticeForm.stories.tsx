@@ -122,7 +122,7 @@ export const ReviewedByPeople = meta.story({
 		practice: catalogPractice({
 			...practice,
 			definition: catalogPracticeDefinition({
-				reads: { sources: [] },
+				reads: { contract: "3.0.0", sources: [] },
 				reviewedBy: {
 					by: "PEOPLE",
 					humanReason: {
@@ -152,7 +152,7 @@ export const EarlierScriptWithScan = meta.story({
 					include: ["src/**/*.ts"],
 					exclude: ["**/*.test.ts"],
 					context: [],
-					reads: { sources: [] },
+					reads: { contract: "3.0.0", sources: [] },
 				},
 			}),
 		}),

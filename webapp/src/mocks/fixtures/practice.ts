@@ -15,6 +15,8 @@ import type { FeedbackMode } from "@/lib/practice-feedback-mode";
 
 type ReviewFields = Pick<PracticeDefinition, "reviewOn" | "about" | "reads" | "appliesWhen">;
 
+export const MOCK_SOURCE_CONTRACT = "3.4.0";
+
 export const mockPullRequestReviewedBy = {
 	by: "HEPHAESTUS",
 	humanReason: null,
@@ -34,6 +36,7 @@ export const mockPullRequestReviewFields = {
 	about: "AUTHOR",
 	appliesWhen: null,
 	reads: {
+		contract: MOCK_SOURCE_CONTRACT,
 		sources: [
 			{ source: "scm.pull-request.comments", need: "REQUIRED" },
 			{ source: "scm.pull-request.core", need: "REQUIRED" },
@@ -47,6 +50,7 @@ export const mockMergeReviewFields = {
 	about: "AUTHOR",
 	appliesWhen: null,
 	reads: {
+		contract: MOCK_SOURCE_CONTRACT,
 		sources: [
 			{ source: "scm.pull-request.core", need: "REQUIRED" },
 			{ source: "scm.repository.tree", need: "OPTIONAL" },
@@ -60,6 +64,7 @@ export const mockIssueReviewFields = {
 	about: "AUTHOR",
 	appliesWhen: null,
 	reads: {
+		contract: MOCK_SOURCE_CONTRACT,
 		sources: [
 			{ source: "scm.issue.comments", need: "REQUIRED" },
 			{ source: "scm.issue.core", need: "REQUIRED" },
@@ -82,6 +87,7 @@ const SCM_PROVIDERS = [
 ] satisfies PracticeItemTypeOption["events"][number]["raisedBy"];
 
 export const mockPracticeDefinitionOptions = {
+	sourceContract: MOCK_SOURCE_CONTRACT,
 	itemTypes: [
 		{
 			kind: "scm.pull_request",
@@ -330,6 +336,7 @@ export function definitionOf(overrides: Partial<PracticeDefinition> = {}): Pract
 		appliesWhen: null,
 		about: "AUTHOR",
 		reads: {
+			contract: MOCK_SOURCE_CONTRACT,
 			sources: [
 				{ source: "scm.pull-request.core", need: "REQUIRED" },
 				{ source: "scm.pull-request.diff", need: "REQUIRED" },

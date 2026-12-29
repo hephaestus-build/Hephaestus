@@ -6,7 +6,7 @@ import type {
 	ReadSourceOption,
 	ScanDefinition,
 } from "@/api/types.gen";
-import { definitionOf } from "@/mocks/fixtures/practice";
+import { definitionOf, MOCK_SOURCE_CONTRACT } from "@/mocks/fixtures/practice";
 
 import type { PracticeDefinitionValue } from "./PracticeDefinitionForm";
 
@@ -175,6 +175,7 @@ export const mockFileItemType = {
 } satisfies PracticeItemTypeOption;
 
 export const mockDefinitionOptions = {
+	sourceContract: MOCK_SOURCE_CONTRACT,
 	itemTypes: [
 		mockPullRequestItemType,
 		mockPullRequestReviewItemType,
@@ -191,6 +192,7 @@ export const mockScan = {
 	exclude: ["**/*.gen.ts"],
 	context: ["**/*"],
 	reads: {
+		contract: MOCK_SOURCE_CONTRACT,
 		sources: [{ source: "scm.repository.tree", need: "COMPLETE" }],
 	},
 } satisfies ScanDefinition;
