@@ -69,7 +69,7 @@ public class OutlineLimits {
     }
 
     /** The refusal of this server with the longest wait, on any route; empty while Outline refused nothing since the start. */
-    public Optional<RateLimitSnapshot> latest(String serverUrl) {
+    public Optional<RateLimitSnapshot> latestLimit(String serverUrl) {
         String server = server(serverUrl);
         return limits.latest(name -> name.startsWith(server));
     }

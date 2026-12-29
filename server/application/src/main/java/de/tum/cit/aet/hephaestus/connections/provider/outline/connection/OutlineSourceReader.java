@@ -57,7 +57,7 @@ public class OutlineSourceReader implements Outline {
                 config.sourceOrigin(IntegrationKind.OUTLINE).orElse(null),
                 !includeLimit || url == null
                         ? null
-                        : limits.flatMap(reader -> reader.latest(url)).orElse(null));
+                        : limits.flatMap(reader -> reader.latestLimit(url)).orElse(null));
     }
 
     @Override

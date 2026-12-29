@@ -15,7 +15,11 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-@RestControllerAdvice(basePackageClasses = OutlineCollectionAdminController.class)
+@RestControllerAdvice(
+        basePackages = {
+            "de.tum.cit.aet.hephaestus.connections.provider.outline",
+            "de.tum.cit.aet.hephaestus.work.outline"
+        })
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class OutlineCollectionControllerAdvice {
 

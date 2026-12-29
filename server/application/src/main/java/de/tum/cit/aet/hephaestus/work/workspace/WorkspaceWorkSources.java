@@ -7,8 +7,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.Messag
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
-import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Server;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
@@ -21,8 +19,6 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider.SourceState;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
-import java.util.Map;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -37,7 +33,6 @@ public class WorkspaceWorkSources {
     private final ConnectedProvider connections;
     private final WorkspaceRepositoryMonitors monitors;
     private final ReviewedMonitors reviewed;
-    private final Outline documents;
     private final CollectionReadiness collections;
     private final MessageTeams teams;
     private final MessageRequests messages;
@@ -54,7 +49,11 @@ public class WorkspaceWorkSources {
         teams.findActive(workspaceId)
                 .ifPresent(team -> sources.add(
                         channels(team, recorded.get(team.connection().kind()) == SourceState.ACTIVE)));
-        documents.active(workspaceId).forEach(server -> sources.add(collections(server, recorded)));
+        collections
+                .active(
+                        workspaceId,
+                        kind -> recorded.get(kind) == SourceState.ACTIVE && readableToken(workspaceId, kind))
+                .forEach(state -> sources.add(collections(state)));
         var found = sources.stream().map(WorkSourceDTO::provider).collect(Collectors.toSet());
         recorded.forEach((kind, state) -> {
             if (found.contains(kind)) return;
@@ -107,24 +106,15 @@ public class WorkspaceWorkSources {
                 usable && read.stream().anyMatch(row -> row.getUnavailableSince() == null));
     }
 
-    private WorkSourceDTO collections(Server server, Map<IntegrationKind, SourceState> recorded) {
-        var tool = IntegrationKind.valueOf(server.connection().tool().toUpperCase(Locale.ROOT));
-        var selection = collections.forConnection(server.workspaceId(), server.connectionId());
-        boolean usable = recorded.get(tool) == SourceState.ACTIVE
-                && readableToken(server.workspaceId(), tool)
-                && documents
-                        .access(server.workspaceId())
-                        .filter(grant -> grant.connectionId() == server.connectionId())
-                        .filter(grant -> documents.accepts(grant, Outline.Check.CURRENT))
-                        .isPresent();
+    private static WorkSourceDTO collections(CollectionReadiness.State state) {
         return new WorkSourceDTO(
-                tool,
+                state.kind(),
                 true,
-                usable,
-                selection.selected(),
-                selection.firstRead(),
-                selection.failed() || !usable,
-                usable && selection.firstRead());
+                state.usable(),
+                state.selected(),
+                state.firstRead(),
+                state.failed() || !state.usable(),
+                state.usable() && state.firstRead());
     }
 
     private WorkSourceDTO channels(MessageTeam team, boolean running) {
