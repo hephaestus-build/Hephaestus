@@ -117,7 +117,7 @@ export const RunningWithCalls = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("heading", { name: "Review calls" })).toBeVisible();
+		await expect(await canvas.findByRole("heading", { name: "Review calls" })).toBeVisible();
 		await expect(canvas.getByRole("list", { name: "Review calls" })).toHaveTextContent(
 			/Check issue link/u,
 		);

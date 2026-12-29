@@ -1100,11 +1100,11 @@ export const WithCalls = meta.story({
 	args: { calls: { status: "ready", journal: callJournal(reviewDetailCompleted.id) } },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
+		await expect(await panel.findByText(CALLS_DESCRIPTION)).toBeVisible();
 		const headings = panel
 			.getAllByRole("heading", { level: 3 })
 			.map((heading) => heading.textContent);
 		await expect(headings.indexOf("Review calls")).toBe(headings.indexOf("Every practice") + 1);
-		await expect(panel.getByText(CALLS_DESCRIPTION)).toBeVisible();
 		await expect(panel.getByText("Check issue link")).toBeVisible();
 	},
 });
