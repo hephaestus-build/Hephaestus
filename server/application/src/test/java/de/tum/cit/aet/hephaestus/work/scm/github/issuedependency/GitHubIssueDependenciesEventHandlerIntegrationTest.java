@@ -59,6 +59,8 @@ class GitHubIssueDependenciesEventHandlerIntegrationTest extends BaseIntegration
 
     private Repository repository;
 
+    private long workspaceId;
+
     @BeforeEach
     void setUp() {
         databaseTestUtils.cleanDatabase();
@@ -100,13 +102,13 @@ class GitHubIssueDependenciesEventHandlerIntegrationTest extends BaseIntegration
         workspace.setOrganizationId(organization.getId());
         workspace.setAccountLogin("HephaestusTest");
         workspace.setAccountType(AccountType.ORG);
-        workspaceRepository.save(workspace);
+        workspaceId = workspaceRepository.save(workspace).getId();
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"blocked_by_added", "blocking_added"})
     void shouldRecordTheBlockerWhenEitherSideReportsIt(String action) throws IOException {
-        handle(handler, load(action));
+        handleIn(workspaceId, handler, load(action));
 
         assertThat(blockerNumbers()).containsExactly(BLOCKING_NUMBER);
     }
@@ -114,8 +116,8 @@ class GitHubIssueDependenciesEventHandlerIntegrationTest extends BaseIntegration
     @ParameterizedTest
     @CsvSource({"blocked_by_added, blocked_by_removed", "blocking_added, blocking_removed"})
     void shouldRemoveTheBlockerWhenEitherSideReportsItsRemoval(String added, String removed) throws IOException {
-        handle(handler, load(added));
-        handle(handler, load(removed));
+        handleIn(workspaceId, handler, load(added));
+        handleIn(workspaceId, handler, load(removed));
 
         assertThat(blockerNumbers()).isEmpty();
     }
@@ -127,7 +129,7 @@ class GitHubIssueDependenciesEventHandlerIntegrationTest extends BaseIntegration
                 .put("id", 1L)
                 .put("full_name", "HephaestusTest/Unsynchronized");
 
-        handle(handler, objectMapper.treeToValue(payload, GitHubIssueDependenciesEventDTO.class));
+        handleIn(workspaceId, handler, objectMapper.treeToValue(payload, GitHubIssueDependenciesEventDTO.class));
 
         assertThat(issueRepository.findByRepositoryIdAndNumber(repository.getId(), BLOCKING_NUMBER))
                 .isEmpty();

@@ -72,7 +72,9 @@ class GitLabDeliveryProof implements ProviderEventProof, EventConnections {
                 sender.hook(),
                 sender.projectId());
         try {
-            return route.covers(mapper.readTree(event.contentAsText())) ? reference : null;
+            var root = mapper.readTree(event.contentAsText());
+            if (!root.isObject()) throw new PayloadParsingException("GitLab webhook payload cannot be parsed");
+            return route.covers(root) ? reference : null;
         } catch (JacksonException failure) {
             throw new PayloadParsingException("GitLab webhook payload cannot be parsed", failure);
         }

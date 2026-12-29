@@ -45,8 +45,8 @@ public class GitLabEventPreparation {
     private static final ScopedValue<Delivery> CURRENT = ScopedValue.newInstance();
 
     /**
-     * The connection a delivery was admitted for, the GitLab instance it is on and the group its webhook covers. {@code
-     * proof} is what the receiver proved about the webhook, so each write can check that its authority still holds.
+     * The connection, GitLab instance and group of an admitted delivery. At dispatch, Connections checks the stored
+     * sender and issues the opaque reference {@code proof}. Each write uses it to check that the authority still holds.
      */
     public record AdmittedRoute(
             long connectionId,

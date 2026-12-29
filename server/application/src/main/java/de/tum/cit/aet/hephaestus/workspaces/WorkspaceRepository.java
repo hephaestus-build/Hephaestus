@@ -171,10 +171,6 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
 
     @Query(
             "SELECT w FROM Workspace w WHERE lower(w.accountLogin) = lower(:login) AND w.kind = de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind.TEAM")
-    Optional<Workspace> findByAccountLoginIgnoreCase(@Param("login") String login);
-
-    @Query(
-            "SELECT w FROM Workspace w WHERE lower(w.accountLogin) = lower(:login) AND w.kind = de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind.TEAM")
     List<Workspace> findAllByAccountLoginIgnoreCase(@Param("login") String login);
 
     /** The workspaces, in any status, that are named after the provider account of a person with this login. */

@@ -17,10 +17,10 @@ import org.springframework.stereotype.Component;
  * The handler for GitLab project events ({@code project_create}, {@code project_destroy}, {@code project_rename},
  * {@code project_transfer} and {@code project_update}), normalized to the "project" event key by the webhook receiver.
  *
- * <p>{@link GitLabEventPreparation} does the work before this handler runs, through {@link GitLabRouteWrites}: it
- * stores the project as GitLab reports it to the connection and adjusts the workspace's monitor. A destroy event can
- * also close public activity when a separate, unauthenticated project lookup confirms loss of public access.
- * This handler exists so the dispatcher routes the event to admission.
+ * <p>The inherited {@link GitLabEventHandling#handle} calls {@link GitLabEventPreparation} before it reads the
+ * payload into the DTO. Through {@link GitLabRouteWrites}, preparation stores the project that GitLab reports to
+ * the connection and adjusts the workspace's monitor. A destroy event can also close public activity when a
+ * separate, unauthenticated project lookup confirms loss of public access.
  */
 @Component
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true", matchIfMissing = false)

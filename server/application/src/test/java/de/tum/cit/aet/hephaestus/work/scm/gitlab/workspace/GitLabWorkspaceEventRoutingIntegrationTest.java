@@ -42,6 +42,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.connections.connection.RepositorySelection;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.contract.ProviderWriteGuard;
+import de.tum.cit.aet.hephaestus.connections.inbox.PayloadParsingException;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventClaimers;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventNotifications;
@@ -146,6 +147,7 @@ import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepository;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepositoryRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -698,6 +700,35 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         deliverOnRoute(connected, fixture("gitlab/issue.open.json"), "issue");
         deliverOnRoute(connected, fixture("gitlab/note.issue.create.json"), "note");
         assertIssueAndNotePersistedOnce();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "  \n", "[]", "null", "42"})
+    void shouldHoldUnreadableGitLabContentOnReceiptAndReplay(String content) throws Exception {
+        Workspace connected = connectGroup();
+        awaitMonitoringIdle();
+        stopClaimers();
+        var issue = fixture("gitlab/issue.open.json");
+        deliver(connected, issue, "unreadable");
+        long event = storedEvent(connected, issue, "unreadable");
+        eventJdbc.update(
+                "UPDATE provider_event SET payload = ? WHERE workspace_id = ? AND id = ?",
+                content.getBytes(StandardCharsets.UTF_8),
+                connected.getId(),
+                event);
+
+        startClaimers();
+        awaitHeldForReplay(event);
+        assertThat(eventStore.replay(connected.getId(), event, 1L)).isPresent();
+        awaitHeldForReplay(event);
+        assertThat(issueRepository.findAll()).noneMatch(row -> NATIVE_ISSUE_ID.equals(row.getNativeId()));
+    }
+
+    private void awaitHeldForReplay(long event) {
+        awaitAcknowledged();
+        assertThat(eventJdbc.queryForMap("SELECT state, error_class FROM provider_event WHERE id = ?", event))
+                .containsEntry("state", "DEAD")
+                .containsEntry("error_class", PayloadParsingException.class.getName());
     }
 
     @Test

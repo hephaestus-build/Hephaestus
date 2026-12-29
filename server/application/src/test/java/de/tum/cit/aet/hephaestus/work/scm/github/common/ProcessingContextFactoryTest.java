@@ -1,9 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.common;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -18,7 +16,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.github.repository.dto.GitHubRepositoryRefDTO;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryScopeFilter;
-import de.tum.cit.aet.hephaestus.work.spi.ScopeIdResolver;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
@@ -45,7 +42,6 @@ class ProcessingContextFactoryTest {
     private RepositoryRepository repositoryRepository;
     private IdentityProviderLookup identityProviders;
     private static final Event DELIVERY = new Event("github", "fixture", 42L, Instant.EPOCH, "", null);
-    private ScopeIdResolver scopeIdResolver;
     private RepositoryScopeFilter repositoryScopeFilter;
     private ProcessingContextFactory factory;
 
@@ -57,10 +53,8 @@ class ProcessingContextFactoryTest {
                 .thenReturn(Optional.of(
                         Objects.requireNonNull(TestEntities.gitProvider(GITHUB_PROVIDER_ID, IdentityProviderType.GITHUB)
                                 .getId())));
-        scopeIdResolver = mock(ScopeIdResolver.class);
         repositoryScopeFilter = mock(RepositoryScopeFilter.class);
-        factory = new ProcessingContextFactory(
-                repositoryRepository, identityProviders, scopeIdResolver, repositoryScopeFilter);
+        factory = new ProcessingContextFactory(repositoryRepository, identityProviders, repositoryScopeFilter);
     }
 
     @Nested
@@ -100,7 +94,7 @@ class ProcessingContextFactoryTest {
                     .thenReturn(Optional.empty());
 
             assertThat(factory.forWebhookEvent(DELIVERY, event)).isEmpty();
-            verifyNoInteractions(repositoryRepository, scopeIdResolver);
+            verifyNoInteractions(repositoryRepository);
         }
 
         @Test
@@ -132,7 +126,6 @@ class ProcessingContextFactoryTest {
             assertThat(result).isPresent();
             assertThat(result.get().repository()).isEqualTo(repository);
             assertThat(result.get().scopeId()).isEqualTo(42L);
-            verifyNoInteractions(scopeIdResolver);
         }
 
         @Test
@@ -151,9 +144,9 @@ class ProcessingContextFactoryTest {
                             .orElseThrow()
                             .scopeId())
                     .isNull();
-            verifyNoInteractions(scopeIdResolver);
-            when(scopeIdResolver.findScopeIdByOrgLogin("shared")).thenReturn(Optional.of(99L));
-            assertThat(factory.forSync(repository).scopeId()).isEqualTo(99L);
+            assertThat(ProcessingContext.forSync(99L, repository, IdentityProviderType.GITHUB)
+                            .scopeId())
+                    .isEqualTo(99L);
             assertThat(factory.forWebhookEvent(DELIVERY, payload).orElseThrow().scopeId())
                     .isEqualTo(42L);
         }
@@ -227,78 +220,6 @@ class ProcessingContextFactoryTest {
 
         private static GitHubRepositoryRefDTO repositoryRef(String fullName, @Nullable Long nativeId) {
             return new GitHubRepositoryRefDTO(nativeId, "node_id", "repo", fullName, false, "url", null);
-        }
-    }
-
-    @Nested
-    class ScopeIdResolution {
-
-        @Test
-        void resolvesScopeId_byOrgLogin_forOrgOwnedRepos() {
-            String repoFullName = "ls1intum/Hephaestus";
-            String orgLogin = "ls1intum";
-            Long expectedScopeId = 100L;
-
-            Repository repository = TestEntities.repository(1L, repoFullName);
-            repository.setOrganization(TestEntities.organization(1L, orgLogin));
-
-            when(scopeIdResolver.findScopeIdByOrgLogin(orgLogin)).thenReturn(Optional.of(expectedScopeId));
-
-            ProcessingContext result = factory.forSync(repository);
-
-            assertThat(result.scopeId()).isEqualTo(expectedScopeId);
-            verify(scopeIdResolver).findScopeIdByOrgLogin(orgLogin);
-            verify(scopeIdResolver, never()).findScopeIdByRepositoryName(repoFullName);
-        }
-
-        @Test
-        void resolvesScopeId_byRepoName_forPersonalRepos() {
-            String repoFullName = "octocat/hello-world";
-            Long expectedScopeId = 200L;
-
-            Repository repository = TestEntities.repository(1L, repoFullName);
-            repository.setOrganization(null); // Personal repo - no org!
-
-            when(scopeIdResolver.findScopeIdByRepositoryName(repoFullName)).thenReturn(Optional.of(expectedScopeId));
-
-            ProcessingContext result = factory.forSync(repository);
-
-            assertThat(result.scopeId()).isEqualTo(expectedScopeId);
-            verify(scopeIdResolver, never()).findScopeIdByOrgLogin(any());
-            verify(scopeIdResolver).findScopeIdByRepositoryName(repoFullName);
-        }
-
-        @Test
-        void fallsBackToRepoLookup_whenOrgLookupFails() {
-            String repoFullName = "some-org/some-repo";
-            String orgLogin = "some-org";
-            Long expectedScopeId = 300L;
-
-            Repository repository = TestEntities.repository(1L, repoFullName);
-            repository.setOrganization(TestEntities.organization(1L, orgLogin));
-
-            when(scopeIdResolver.findScopeIdByOrgLogin(orgLogin)).thenReturn(Optional.empty());
-            when(scopeIdResolver.findScopeIdByRepositoryName(repoFullName)).thenReturn(Optional.of(expectedScopeId));
-
-            ProcessingContext result = factory.forSync(repository);
-
-            assertThat(result.scopeId()).isEqualTo(expectedScopeId);
-            verify(scopeIdResolver).findScopeIdByOrgLogin(orgLogin);
-            verify(scopeIdResolver).findScopeIdByRepositoryName(repoFullName);
-        }
-
-        @Test
-        void returnsNullScopeId_whenNoResolutionSucceeds() {
-            String repoFullName = "unknown/unknown-repo";
-
-            Repository repository = TestEntities.repository(1L, repoFullName);
-            repository.setOrganization(null);
-
-            when(scopeIdResolver.findScopeIdByRepositoryName(repoFullName)).thenReturn(Optional.empty());
-
-            ProcessingContext result = factory.forSync(repository);
-
-            assertThat(result.scopeId()).isNull();
         }
     }
 }

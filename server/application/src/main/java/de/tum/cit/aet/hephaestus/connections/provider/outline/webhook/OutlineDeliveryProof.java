@@ -46,6 +46,7 @@ class OutlineDeliveryProof implements ProviderEventProof, Deliveries {
         } catch (JacksonException failure) {
             throw new PayloadParsingException("Outline webhook payload cannot be parsed", failure);
         }
+        if (!root.isObject()) throw new PayloadParsingException("Outline webhook payload cannot be parsed");
         String id = root.path("webhookSubscriptionId").asString("");
         var deletion = OutlineDeletion.in(root).orElse(null);
         if (deletion != null) {

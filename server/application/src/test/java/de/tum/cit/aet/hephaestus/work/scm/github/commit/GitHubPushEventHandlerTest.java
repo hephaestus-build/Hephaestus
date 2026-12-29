@@ -621,7 +621,7 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
             });
 
             assertThatThrownBy(() -> RejectedInboxWrite.during(
-                            refused, attempt -> TestEventAttempt.handle(handler, event, attempt)))
+                            refused, attempt -> TestEventAttempt.handleIn(deliveryWorkspace, handler, event, attempt)))
                     .isSameAs(refused);
 
             verify(persister).persist(any(), any(), any(), any());
