@@ -107,8 +107,6 @@ A review with one other person, or with an assignment that names nobody, runs.
 The claim first acts on an AI choice or the board rule that refuses the review.
 Otherwise, while the workspace is paused or closing, the claim puts the review back and spends no retry. A review that already runs ends.
 
-A composition that is claimed only to withhold calls no model. An AI choice or the board rule does not end its steps, so each open destination gets its recorded reason. Every other refusal ends it.
-
 The dispatch asks whether the tool refuses this server's access to the work for now (`ItemSource.refusedForNow`), for example while Slack refuses the token.
 The run then waits for one hour with the hold `SOURCE`. It spends no retry and no sandbox starts for it.
 While the provider suspends the tool (`ItemToolPause`), the hold is `SOURCE_PAUSED` instead.
@@ -116,7 +114,6 @@ The claim asks again, because the refusal can start while the sandbox starts. Th
 
 Only the claim ends a queued review that a person declined or that became obsolete. Such a review also waits here before it ends, and no model reads it.
 If an attempt runs when the refusal starts, that attempt can fail and spends its retry.
-A run that composes waits in the same way, and its composition leaves both private destinations open.
 After 7 days the review no longer waits, and its attempts bound it.
 An item event that finds the tool in this state decides nothing: its occasion stays open, and the ledger offers it again.
 
@@ -486,7 +483,6 @@ If the job has no feedback model, the attempt checks the writer’s current choi
 If the choice refuses that model, each open practice is withheld with `CONSENT_WITHHELD`.
 The claim uses the same check when a choice changes after admission.
 A job that no model may serve for that cause is cancelled with `MEMBER_AI_DECLINED`.
-A composition withholds with `NO_AI`.
 
 Before each call to the AI, a review checks the AI choice of the people who wrote the work and the comments that it reads.
 The receipt of the capture lists these people as its `writers`.
@@ -502,7 +498,7 @@ If a writer refuses AI, the model gateway sends nothing:
   The workspace pays for the calls that the attempt sent before.
   The next attempt captures again, because it does not use a copy with a writer who chose No AI.
 - After the review ends, nothing captures again.
-  A composition stops with `INPUTS_GONE`, and a request to the mentor ends with `AUTHORIZATION_CHANGED`.
+  A request to the mentor ends with `AUTHORIZATION_CHANGED`.
   The results stay.
 
 `INPUTS_GONE` and `AUTHORIZATION_CHANGED` have other causes too, and they name no person and no choice.
@@ -589,7 +585,7 @@ Nothing runs it again by itself.
 
 These stages ask the check ([#5527](https://github.com/hephaestus-build/Hephaestus/issues/5527)):
 
-- The claim, after erasure and before every other refusal. A refused job is cancelled. An admitted composition is claimed only to withhold its feedback.
+- The claim, after erasure and before every other refusal. A refused job is cancelled.
 - Both model bindings and the scan driver. A refused scan closes before budget.
 - The model proxy, before each call. If the check refuses the call, the runner receives the answer of an ended attempt. The board rule records why a refused review ended.
 - Result admission checks the board rule before a save.
