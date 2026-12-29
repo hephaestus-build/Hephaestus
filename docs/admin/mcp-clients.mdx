@@ -195,6 +195,7 @@ The output schema of `try_practice` and `get_practice_trial` describes each valu
   For example, this happens while a Slack channel is paused or Slack refuses the token.
   An author can turn off the use of their Slack messages.
   After that choice or the start of person erasure, Hephaestus withholds details until it clears the affected report.
+  If an author renews permission after the trial request, the details stay hidden even if the author never opted out.
   The client still gets the outcome, status and recorded reason codes.
   As with any trial that has an outcome, `nextStep` is `null`.
   Hephaestus omits the summary, explanation, `notRead`, problems and citations.
