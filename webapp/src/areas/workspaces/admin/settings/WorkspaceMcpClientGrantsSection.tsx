@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDate, formatDateTime } from "@/lib/dates";
-import { MCP_PERMISSIONS } from "@/lib/mcp-permissions";
+import { effectiveMcpScopes, MCP_PERMISSIONS } from "@/lib/mcp-permissions";
 
 /** One connected MCP client, as the workspace's admins see it. */
 export interface McpClientGrantView {
@@ -40,15 +40,6 @@ export interface WorkspaceMcpClientGrantsSectionProps {
 	/** The grant whose disconnection is in flight. */
 	revokingId?: string;
 	onRevoke: (grantId: string) => void;
-}
-
-/** A write grant includes read access even when the client asked only for write access. */
-function allowedWords(scopes: string[]) {
-	const included =
-		scopes.includes("practices:write") && !scopes.includes("practices:read")
-			? ["practices:read", ...scopes]
-			: scopes;
-	return included.map((scope) => MCP_PERMISSIONS[scope]?.label ?? scope).join(", ");
 }
 
 /** The MCP clients that admins connected to this workspace, which an admin can disconnect (ADR 0110). */
@@ -105,7 +96,11 @@ export function WorkspaceMcpClientGrantsSection({
 							<ItemContent>
 								<ItemTitle>{grant.clientHost}</ItemTitle>
 								{/* Outside the clamped description, so a long name never hides what the client may do. */}
-								<p className="text-sm font-medium">{allowedWords(grant.scopes)}</p>
+								<p className="text-sm font-medium">
+									{effectiveMcpScopes(grant.scopes)
+										.map((scope) => MCP_PERMISSIONS[scope]?.label ?? scope)
+										.join(", ")}
+								</p>
 								<ItemDescription>
 									<bdi>{grant.clientName}</bdi> (name supplied by the client). Approved by{" "}
 									<bdi>{grant.approvedBy}</bdi>

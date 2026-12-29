@@ -24,8 +24,8 @@ A published version changes no review. `use_practice_version` makes it the one t
 `list_practice_versions` lists the versions of a practice with their state, test state and workflow. Versions that wait for their first use come first, then the newest use.
 Each of these calls names the version that the client read. If the practice changed since then, the call changes nothing.
 A client without the scope to publish can only save and try a version. An admin then puts it in use in the web app, or a client with the scope to publish does.
-For a practice in use, a change to the criteria, the name, **Why it matters** or who reviews it saves the whole edit as a proposal.
-The review depends on all four. Other guidance, the line notes and when a review starts can change directly.
+For a practice in use, a change to the name, **Why it matters**, criteria, evidence, applicability, attribution, scans or who reviews it saves the whole edit as a proposal.
+Other guidance, the line notes and when a review starts can change directly.
 Pass the returned `proposedVersionId` as `practiceVersionId` to `try_practice`.
 [Review the change in the web app](/user/practice-files#review-a-draft-in-the-web-app).
 `list_practice_proposals` lists each proposal and draft that waits to come into use.
@@ -103,7 +103,7 @@ Instance admin access without a membership does not count.
 4. Read the consent page. Check the host below the name. The client supplies its own name.
    Open **Details** to check where Hephaestus sends your response. Select the arrow next to a permission to see what it covers.
 5. Choose the permissions. Each one that the client asks for has its own checkbox, and all are selected at first.
-   Clear a permission that the client does not need. The client then gets only the ones that stay selected.
+   Clear a permission that the client does not need. The client gets the permissions that stay selected, including any access they require.
 6. Select **Allow** to approve, or **Deny** to refuse. If you signed in more than 5 minutes ago, Hephaestus asks you to confirm access first and then returns you to the same request.
 
 The update that added the contents of review calls ended the access of each client that could read practices. Connect such a client again.
@@ -142,16 +142,17 @@ The policy refuses each of its calls, and the client must be approved again.
 | Scope | The client may |
 |---|---|
 | `practices:read` | Read the practice configuration, review status, review health, the review queue, and review timing. |
-| `practices:write` | Also change it: practices, whether each practice is stopped, feedback modes, the review scope, and whether feedback is paused. For a practice in use, edits to line notes, review triggers and guidance can take effect immediately. If you change the criteria, name, **Why it matters** or who reviews the practice, the whole edit becomes a proposal. Also save a draft practice, try a practice on a pull request, merge request or issue, and read what the trial found. |
+| `practices:write` | Also change it: practices, whether each practice is stopped, feedback modes, the review scope, and whether feedback is paused. For a practice in use, edits to line notes, review triggers and guidance can take effect immediately. If any part of the edit needs a proposal, the whole edit becomes a proposal. Also save a draft practice, try a practice on a pull request, merge request or issue, and read what the trial found. |
 | `practices:publish` | Publish a practice version, even without a test, and choose the version for new reviews. Also add practices and groups from the catalog, accept or decline catalog updates, and reset a practice to the catalog. |
 
 The client asks for its scopes. Check the permissions on the consent page before you approve.
 `practices:write` includes `practices:read`, so the page keeps **Read practices and reviews** selected while **Change practices** is.
+If the client asks only for **Change practices**, you cannot grant read access separately.
 Publishing needs separate consent. A client that was connected before Hephaestus had this permission does not have it.
 To add a permission, let the client request it with the permissions it still needs.
 If you already use this client in this workspace, the page marks each requested permission **Already allowed** or **New**.
 These permissions can belong to different installations of the same client.
-Only the permissions that you select apply to the new connection. Approving or denying the request leaves the other connections in place.
+The new connection gets the permissions that you select, including read access when you select **Change practices**. Approving or denying the request leaves the other connections in place.
 To remove access, disconnect the connection that holds it.
 You cannot allow a client without a permission: select at least one, or select **Deny**.
 

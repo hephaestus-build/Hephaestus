@@ -48,7 +48,7 @@ function serveRequest(
 	passkeyRequired = false,
 	{
 		scopes = ["practices:read"],
-		currentScopes,
+		currentScopes = [],
 		refusal,
 	}: { scopes?: string[]; currentScopes?: string[]; refusal?: string } = {},
 ) {
@@ -187,6 +187,24 @@ describe("the MCP consent route", () => {
 		fireEvent.click(allow);
 		await waitFor(() => expect(assigned).toStrictEqual([CLIENT_CALLBACK]));
 		expect(received).toStrictEqual([{ scopes: ["practices:publish"] }]);
+	});
+
+	it("shows included read access without adding a scope to a write-only request", async () => {
+		serveRequest(false, { scopes: ["practices:write"] });
+		const received: unknown[] = [];
+		server.use(
+			http.put(`*/mcp/oauth/requests/${REQUEST_ID}/approval`, async ({ request }) => {
+				received.push(await request.json());
+				return HttpResponse.json({ redirectUri: CLIENT_CALLBACK });
+			}),
+		);
+		renderRouteAt(`/mcp/authorize?request=${REQUEST_ID}`);
+		const allow = await screen.findByRole("button", { name: "Allow" }, ROUTE_RENDER_WAIT);
+		expect(screen.getByText(/Included with Change practices/u)).not.toBeNull();
+		const assigned = captureNavigation();
+		fireEvent.click(allow);
+		await waitFor(() => expect(assigned).toStrictEqual([CLIENT_CALLBACK]));
+		expect(received).toStrictEqual([{ scopes: ["practices:write"] }]);
 	});
 
 	it("can grant draft changes without publishing", async () => {

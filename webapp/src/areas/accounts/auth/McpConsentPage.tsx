@@ -27,7 +27,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import { isolated } from "@/lib/isolate-text";
-import { MCP_PERMISSIONS } from "@/lib/mcp-permissions";
+import { effectiveMcpScopes, MCP_PERMISSIONS } from "@/lib/mcp-permissions";
 
 /** What the consent page knows about the client's request, as the server answers it. */
 export interface McpConsentRequestView {
@@ -216,9 +216,10 @@ function Request({
 			<FieldSet className="gap-1">
 				<FieldLegend>Requested permissions</FieldLegend>
 				<FieldGroup className="gap-0 divide-y border-y">
-					{request.scopes.map((scope) => {
+					{effectiveMcpScopes(request.scopes).map((scope) => {
 						const words = MCP_PERMISSIONS[scope];
 						const label = words?.label ?? scope;
+						const implicit = !request.scopes.includes(scope);
 						// Changing practices includes reading them, so the box cannot say otherwise.
 						const included = scope === "practices:read" && chosenScopes.includes("practices:write");
 						return (
@@ -227,7 +228,9 @@ function Request({
 									<Field orientation="horizontal">
 										<Checkbox
 											checked={included || chosenScopes.includes(scope)}
-											disabled={included || refusal !== undefined || pending !== undefined}
+											disabled={
+												implicit || included || refusal !== undefined || pending !== undefined
+											}
 											onCheckedChange={(chosen) => onScopeChange(scope, chosen)}
 										/>
 										<FieldContent>
@@ -244,7 +247,12 @@ function Request({
 														</Badge>
 													))}
 											</FieldLabel>
-											{words !== undefined && <FieldDescription>{words.summary}</FieldDescription>}
+											{words !== undefined && (
+												<FieldDescription>
+													{implicit && "Included with Change practices. "}
+													{words.summary}
+												</FieldDescription>
+											)}
 										</FieldContent>
 									</Field>
 									{words !== undefined && (

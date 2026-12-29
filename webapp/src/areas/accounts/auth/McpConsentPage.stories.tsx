@@ -68,7 +68,7 @@ export const Ready = meta.story({
 });
 
 function ChoosingScopes({ state, ...props }: McpConsentPageProps) {
-	const [chosen, setChosen] = useState(allScopes);
+	const [chosen, setChosen] = useState(state.status === "ready" ? state.chosenScopes : []);
 	return (
 		<McpConsentPage
 			{...props}
@@ -127,6 +127,32 @@ export const AdditionalPermission = meta.story({
 			await expect(args.state.onRefuse).toHaveBeenCalledOnce();
 			await expect(args.state.onApprove).not.toHaveBeenCalled();
 		}
+	},
+});
+
+/** The client asks only for write access. Reading comes with it and has no separate choice. */
+export const ChangeIncludesRead = meta.story({
+	args: {
+		state: {
+			...choice,
+			status: "ready",
+			request: { ...request, scopes: ["practices:write"] },
+			chosenScopes: ["practices:write"],
+		},
+	},
+	render: (args) => <ChoosingScopes {...args} />,
+	play: async ({ canvas, userEvent }) => {
+		const read = canvas.getByRole("checkbox", { name: "Read practices and reviews" });
+		await expect(read).toBeChecked();
+		await expect(read).toBeDisabled();
+		await expect(canvas.getByText(/Included with Change practices.*code excerpts/u)).toBeVisible();
+		const change = canvas.getByRole("checkbox", { name: "Change practices" });
+		await userEvent.click(change);
+		await expect(read).not.toBeChecked();
+		await expect(read).toBeDisabled();
+		await expect(canvas.getByRole("button", { name: "Allow" })).toBeDisabled();
+		await userEvent.click(change);
+		await expect(read).toBeChecked();
 	},
 });
 
