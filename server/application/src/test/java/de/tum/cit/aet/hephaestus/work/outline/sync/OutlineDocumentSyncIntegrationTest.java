@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.times;
@@ -287,13 +288,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connectionId = connectionRepository.save(connection).getId();
 
-        OutlineCollection registered = new OutlineCollection();
-        registered.setWorkspaceId(workspaceId);
-        registered.setConnectionId(connectionId);
-        registered.setCollectionId(COLLECTION_ID);
-        registered.setState(MirrorState.ENABLED);
-        registered.setSyncStatus(SyncStatus.PENDING);
-        collectionRepository.save(registered);
+        registerCollection();
 
         // The registered collection is visible to the token unless a test says otherwise.
         lenient()
@@ -306,6 +301,16 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         lenient()
                 .when(outlineApiClient.text(any(), eq(Part.MARKDOWN), eq(DOC_TWO), any()))
                 .thenReturn(new Text("# Beta"));
+    }
+
+    private void registerCollection() {
+        var registered = new OutlineCollection();
+        registered.setWorkspaceId(workspaceId);
+        registered.setConnectionId(connectionId);
+        registered.setCollectionId(COLLECTION_ID);
+        registered.setState(MirrorState.ENABLED);
+        registered.setSyncStatus(SyncStatus.PENDING);
+        collectionRepository.save(registered);
     }
 
     private void dispatchWebhook(ProviderEventStore.Claimed claimed, EventHandler handler) {
@@ -1432,6 +1437,56 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         assertThat(write.get(30, TimeUnit.SECONDS)).isNull();
         assertThat(documentRepository.findSnapshotByDocumentId(workspaceId, connectionId, DOC_ONE))
                 .isEmpty();
+    }
+
+    @Test
+    void shouldHoldTheDeletedRegistrationUntilCleanupCommitsAndLeaveItsReplacementAlone() throws Exception {
+        var queued = grant();
+        saveBody(connectionId, COLLECTION_ID, "old body");
+        assertThat(mirrorWriter.markCollectionDeleted(queued, COLLECTION_ID, EventSteps.untracked()))
+                .isTrue();
+        var held = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var step = mock(EventSteps.class);
+        when(step.claim(any())).thenAnswer(call -> {
+            held.countDown();
+            await(release);
+            return true;
+        });
+        var cleanup = CompletableFuture.runAsync(
+                () -> mirrorWriter.clearDocument(queued, DOC_ONE, null, COLLECTION_ID, step));
+        try {
+            await(held);
+            // The removal must take this lock before it can delete the registration and let another one use its ID.
+            assertThat(eventJdbc.queryForList(
+                            "SELECT id FROM outline_collection WHERE workspace_id=? AND connection_id=? AND collection_id=? FOR UPDATE SKIP LOCKED",
+                            Long.class,
+                            workspaceId,
+                            connectionId,
+                            COLLECTION_ID))
+                    .isEmpty();
+        } finally {
+            release.countDown();
+            cleanup.get(30, TimeUnit.SECONDS);
+        }
+        assertThat(documentById(DOC_ONE).isDeleted()).isTrue();
+        transactions.executeWithoutResult(status -> {
+            long registration = collectionRepository
+                    .lockForRemoval(workspaceId, connectionId, COLLECTION_ID)
+                    .orElseThrow();
+            documentErasure.eraseCollection(workspaceId, connectionId, COLLECTION_ID);
+            collectionRepository.deleteById(registration);
+            collectionRepository.flush();
+        });
+        registerCollection();
+        saveBody(connectionId, COLLECTION_ID, "new body");
+
+        var later = mock(EventSteps.class);
+        mirrorWriter.endEvents(queued, Resource.COLLECTION, COLLECTION_ID, later);
+        mirrorWriter.clearDocument(queued, DOC_ONE, null, COLLECTION_ID, later);
+
+        verifyNoInteractions(later);
+        assertThat(documentById(DOC_ONE).getBodyMarkdown()).isEqualTo("new body");
     }
 
     /** A document of a collection that is not registered is not mirrored. */

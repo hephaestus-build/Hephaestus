@@ -125,7 +125,7 @@ public class OutlineMirrorTransactions {
         String collectionId = doc.getCollectionId();
         if (collectionId != null
                 && collectionRepository
-                        .shareForWrite(workspaceId, connectionId, collectionId)
+                        .shareForWrite(workspaceId, connectionId, collectionId, false)
                         .isEmpty()) {
             // Losing the registration must also undo any author admissions and the inbox claim.
             TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
@@ -316,9 +316,11 @@ public class OutlineMirrorTransactions {
         fence.check();
         return proof instanceof Removal
                 || collectionRepository
-                        .findByWorkspaceIdAndConnectionIdAndCollectionId(
-                                source.workspaceId(), source.connectionId(), Objects.requireNonNull(markedCollection))
-                        .filter(row -> row.getState() == MirrorState.DELETED)
+                        .shareForWrite(
+                                source.workspaceId(),
+                                source.connectionId(),
+                                Objects.requireNonNull(markedCollection),
+                                true)
                         .isPresent();
     }
 

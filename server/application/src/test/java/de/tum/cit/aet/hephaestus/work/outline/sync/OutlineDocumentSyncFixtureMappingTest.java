@@ -110,7 +110,7 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
         OutlineRosterIdentityResolver people = mock(OutlineRosterIdentityResolver.class);
         // Every collection these tests write into is registered.
         lenient()
-                .when(collectionRepository.shareForWrite(anyLong(), anyLong(), anyString()))
+                .when(collectionRepository.shareForWrite(anyLong(), anyLong(), anyString(), eq(false)))
                 .thenReturn(Optional.of(1L));
         var access = new OutlineConnectionResolver(
                 workspaces.query(),

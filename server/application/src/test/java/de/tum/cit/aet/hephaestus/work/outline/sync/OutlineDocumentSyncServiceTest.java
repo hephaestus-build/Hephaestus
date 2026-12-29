@@ -152,7 +152,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         OutlineProperties properties = properties(exportBudget, cacheMaxSizeMb);
         // Every collection these tests write into is registered.
         lenient()
-                .when(collectionRepository.shareForWrite(anyLong(), anyLong(), anyString()))
+                .when(collectionRepository.shareForWrite(anyLong(), anyLong(), anyString(), eq(false)))
                 .thenReturn(Optional.of(1L));
         var access = access();
         OutlineMirrorWriter mirrorWriter = mirrorWriter(access);
@@ -187,6 +187,9 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
     }
 
     private OutlineMirrorWriter mirrorWriter(OutlineConnectionResolver access) {
+        lenient()
+                .when(collectionRepository.shareForWrite(WORKSPACE, CONNECTION, COLLECTION_ID, true))
+                .thenAnswer(call -> collection.getState() == MirrorState.DELETED ? Optional.of(1L) : Optional.empty());
         return new OutlineMirrorWriter(new OutlineMirrorTransactions(
                 OutlineClientFixture.sources(access),
                 locks,
@@ -1896,7 +1899,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
 
         // Two tries at once, and two more at the end of the pass.
         verify(locks, times(4)).tryShare(WORKSPACE, ConnectionFencingToken.from(REF.grant()));
-        verify(collectionRepository, never()).shareForWrite(anyLong(), anyLong(), anyString());
+        verify(collectionRepository, never()).shareForWrite(anyLong(), anyLong(), anyString(), eq(false));
         verify(documentRepository, never()).saveAndFlush(any());
         assertThat(collection.getSyncStatus()).isEqualTo(SyncStatus.PENDING);
         assertThat(collection.getDocumentsSyncedAt()).isNull();
