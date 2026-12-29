@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.AuthorAssociation;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItems;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
@@ -218,16 +219,19 @@ class GitLabNoteReconciliationIntegrationTest extends AbstractWorkspaceIntegrati
         assertThat(service.reconcileRepository(workspaceId, repository, null).removed())
                 .isEqualTo(2);
 
-        assertThat(noteWriter.processFromSync(syncNote(5003), issue, repository.getProviderId(), workspaceId, null))
+        assertThat(noteWriter.processFromSync(
+                        syncNote(5003), issue, repository.getProviderId(), workspaceId, null, CommentRead.UNCONFIRMED))
                 .isNull();
-        assertThat(noteWriter.processFromSync(syncNote(5005), mr, repository.getProviderId(), workspaceId, null))
+        assertThat(noteWriter.processFromSync(
+                        syncNote(5005), mr, repository.getProviderId(), workspaceId, null, CommentRead.UNCONFIRMED))
                 .isNull();
 
         assertThat(comments.findNoteIdsByParentId(issue.getId(), Instant.now().plusSeconds(60)))
                 .isEmpty();
         assertThat(comments.findNoteIdsByParentId(mr.getId(), Instant.now().plusSeconds(60)))
                 .isEmpty();
-        assertThat(noteWriter.processFromSync(syncNote(5006), issue, repository.getProviderId(), workspaceId, null))
+        assertThat(noteWriter.processFromSync(
+                        syncNote(5006), issue, repository.getProviderId(), workspaceId, null, CommentRead.UNCONFIRMED))
                 .isNotNull();
     }
 
@@ -424,7 +428,8 @@ class GitLabNoteReconciliationIntegrationTest extends AbstractWorkspaceIntegrati
         assertThat(comments.findById(missing.getId())).isPresent();
         assertThat(comments.findById(stillPresent.getId())).isPresent();
         // Nothing was deleted, so nothing is remembered as deleted.
-        assertThat(noteWriter.processFromSync(syncNote(5400), issue, repository.getProviderId(), workspaceId, null))
+        assertThat(noteWriter.processFromSync(
+                        syncNote(5400), issue, repository.getProviderId(), workspaceId, null, CommentRead.UNCONFIRMED))
                 .isNotNull();
         assertThat(service(
                                 complete,

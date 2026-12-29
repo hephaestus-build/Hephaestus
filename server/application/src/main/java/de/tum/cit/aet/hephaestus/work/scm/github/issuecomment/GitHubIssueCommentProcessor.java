@@ -98,7 +98,7 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
     /**
      * Process a GitHub comment DTO and persist it as an IssueComment entity.
      * <p>
-     * This overload requires the parent issue/PR to already exist in the database.
+     * This method requires the parent issue/PR to already exist in the database.
      * For webhook processing where the parent might not exist, use
      * {@link #processWithParentCreation(GitHubCommentDTO, GitHubIssueDTO, ProcessingContext)} instead.
      *
@@ -107,11 +107,6 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
      * @param context processing context with scope information (must contain repository)
      * @return the persisted IssueComment entity, or null if processing failed
      */
-    @Transactional
-    public @Nullable IssueComment process(@Nullable GitHubCommentDTO dto, int issueNumber, ProcessingContext context) {
-        return process(dto, issueNumber, context, new CommentRead(null, true));
-    }
-
     @Transactional
     public @Nullable IssueComment process(
             @Nullable GitHubCommentDTO dto, int issueNumber, ProcessingContext context, CommentRead read) {
@@ -223,7 +218,7 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
             }
         }
 
-        return processCommentInternal(dto, issue, context, new CommentRead(null, true));
+        return processCommentInternal(dto, issue, context, CommentRead.UNCONFIRMED);
     }
 
     /**

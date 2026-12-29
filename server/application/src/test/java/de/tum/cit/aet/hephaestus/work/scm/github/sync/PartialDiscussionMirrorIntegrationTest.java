@@ -35,6 +35,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmCaptureFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource.Outcome;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
@@ -860,7 +861,8 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                                 synced,
                                 NUMBER,
                                 ProcessingContext.forSync(
-                                        workspaceId, work.requireRepository(), IdentityProviderType.GITHUB)));
+                                        workspaceId, work.requireRepository(), IdentityProviderType.GITHUB),
+                                CommentRead.UNCONFIRMED));
         var reading = CompletableFuture.supplyAsync(
                 () -> discussionReader().read(workspaceId, ScmDiscussionSource.Target.of(work)));
         sync.commitAfter(

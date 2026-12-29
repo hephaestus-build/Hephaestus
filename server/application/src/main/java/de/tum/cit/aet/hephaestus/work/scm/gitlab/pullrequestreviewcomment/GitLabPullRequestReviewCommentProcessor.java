@@ -119,12 +119,6 @@ public class GitLabPullRequestReviewCommentProcessor {
      * @return the persisted comment entity, or null if noteGlobalId is invalid
      */
     @Transactional
-    @Nullable
-    public PullRequestReviewComment findOrCreateComment(DiffNoteData data, CommentContext context) {
-        return findOrCreateComment(data, context, new CommentRead(null, false));
-    }
-
-    @Transactional
     public @Nullable PullRequestReviewComment findOrCreateComment(
             DiffNoteData data, CommentContext context, CommentRead read) {
         long nativeId;

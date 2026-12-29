@@ -90,7 +90,8 @@ public class GitHubDiscussionReader implements ScmDiscussionSource {
                 var issue =
                         issues.findDiscussionTarget(workspaceId, target.id()).orElse(null);
                 if (issue == null || !target.equals(Target.of(issue))) return Outcome.NOT_ADMITTED;
-                if (!storeComments(workspaceId, issue, messages, null)) return Outcome.NOTE_NOT_STORED;
+                if (!storeComments(workspaceId, issue, messages, CommentRead.UNCONFIRMED))
+                    return Outcome.NOTE_NOT_STORED;
                 return issue.getCommentsCount() != null
                                 || issues.supplyCommentCount(workspaceId, target.id(), messages.totalCount()) == 1
                         ? Outcome.WHOLE
@@ -151,7 +152,7 @@ public class GitHubDiscussionReader implements ScmDiscussionSource {
             EmbeddedReviewsDTO submitted,
             EmbeddedReviewThreadsDTO inline,
             @Nullable String head) {
-        if (!storeComments(workspaceId, current, messages, head)) return Outcome.NOTE_NOT_STORED;
+        if (!storeComments(workspaceId, current, messages, new CommentRead(head, true))) return Outcome.NOTE_NOT_STORED;
         var context = ProcessingContext.forSync(workspaceId, current.requireRepository(), IdentityProviderType.GITHUB);
         for (var review : submitted.reviews()) {
             if (reviews.process(review, current.getId(), context) == null) return Outcome.NOTE_NOT_STORED;
@@ -165,10 +166,10 @@ public class GitHubDiscussionReader implements ScmDiscussionSource {
         return Outcome.WHOLE;
     }
 
-    private boolean storeComments(long workspaceId, Issue work, EmbeddedCommentsDTO messages, @Nullable String head) {
+    private boolean storeComments(long workspaceId, Issue work, EmbeddedCommentsDTO messages, CommentRead read) {
         var context = ProcessingContext.forSync(workspaceId, work.requireRepository(), IdentityProviderType.GITHUB);
         for (var message : messages.comments()) {
-            if (comments.process(message, work.getNumber(), context, new CommentRead(head, true)) == null) return false;
+            if (comments.process(message, work.getNumber(), context, read) == null) return false;
         }
         return true;
     }

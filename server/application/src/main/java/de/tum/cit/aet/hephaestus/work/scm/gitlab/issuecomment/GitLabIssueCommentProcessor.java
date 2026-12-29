@@ -201,13 +201,6 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
             @Nullable String updatedAt) {}
 
     @Transactional
-    @Nullable
-    public IssueComment processFromSync(
-            SyncNoteData data, Issue suppliedParent, Long providerId, Long scopeId, @Nullable String discussionId) {
-        return processFromSync(data, suppliedParent, providerId, scopeId, discussionId, new CommentRead(null, false));
-    }
-
-    @Transactional
     public @Nullable IssueComment processFromSync(
             SyncNoteData data,
             Issue suppliedParent,

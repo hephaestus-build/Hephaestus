@@ -19,6 +19,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.UnstoredNotes;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
@@ -105,7 +106,7 @@ class GitLabNoteSyncServiceTest extends BaseUnitTest {
         scriptedResponses.add(page(true));
         scriptedResponses.add(page(false));
         var conflict = new ObjectOptimisticLockingFailureException("private-repository-canary", "private-row-canary");
-        when(issueCommentProcessor.processFromSync(any(), any(), any(), any(), any()))
+        when(issueCommentProcessor.processFromSync(any(), any(), any(), any(), any(), eq(CommentRead.UNCONFIRMED)))
                 .thenThrow(conflict);
 
         assertThatThrownBy(() -> service.syncNotesForIssue(SCOPE_ID, repository, 3, parent()))
@@ -119,7 +120,7 @@ class GitLabNoteSyncServiceTest extends BaseUnitTest {
         scriptedResponses.add(page(true));
         scriptedResponses.add(page(false));
         var failure = new IllegalStateException("ordinary failure");
-        when(issueCommentProcessor.processFromSync(any(), any(), any(), any(), any()))
+        when(issueCommentProcessor.processFromSync(any(), any(), any(), any(), any(), eq(CommentRead.UNCONFIRMED)))
                 .thenThrow(failure);
 
         assertThat(service.syncNotesForIssue(SCOPE_ID, repository, 3, parent())).isZero();
@@ -138,13 +139,13 @@ class GitLabNoteSyncServiceTest extends BaseUnitTest {
         var last = Map.of("count", 2, "nodes", List.of(hidden), "pageInfo", Map.of("hasNextPage", false));
         scriptedResponses.add(GraphQlResponses.of(
                 Map.of("project", Map.of("issue", Map.of("id", "gid://gitlab/Issue/88", "notes", last))), List.of()));
-        when(issueCommentProcessor.processFromSync(any(), any(), any(), any(), any()))
+        when(issueCommentProcessor.processFromSync(any(), any(), any(), any(), any(), eq(CommentRead.UNCONFIRMED)))
                 .thenReturn(new IssueComment());
 
         assertThat(service.syncNotesForIssue(SCOPE_ID, repository, 3, issue)).isOne();
 
         verify(issues).recordIssueDiscussion(SCOPE_ID, 8L, 2, 2, UnstoredNotes.INTERNAL, null);
-        verify(issueCommentProcessor).processFromSync(any(), any(), any(), any(), any());
+        verify(issueCommentProcessor).processFromSync(any(), any(), any(), any(), any(), eq(CommentRead.UNCONFIRMED));
     }
 
     @Test
@@ -152,7 +153,7 @@ class GitLabNoteSyncServiceTest extends BaseUnitTest {
         var issue = parent();
         scriptedResponses.add(page(true));
         scriptedResponses.add(page(false));
-        when(issueCommentProcessor.processFromSync(any(), any(), any(), any(), any()))
+        when(issueCommentProcessor.processFromSync(any(), any(), any(), any(), any(), eq(CommentRead.UNCONFIRMED)))
                 .thenReturn(new IssueComment())
                 .thenReturn(null);
 
@@ -169,7 +170,7 @@ class GitLabNoteSyncServiceTest extends BaseUnitTest {
         var issue = parent();
         scriptedResponses.add(page(true));
         scriptedResponses.add(page(false));
-        when(issueCommentProcessor.processFromSync(any(), any(), any(), any(), any()))
+        when(issueCommentProcessor.processFromSync(any(), any(), any(), any(), any(), eq(CommentRead.UNCONFIRMED)))
                 .thenReturn(null);
         when(issueCommentProcessor.isErasedAuthor(any(), any())).thenReturn(true);
 
@@ -181,7 +182,7 @@ class GitLabNoteSyncServiceTest extends BaseUnitTest {
     @Test
     void shouldNotRecordTheLastPageWhenTheCountExceedsTheNodes() {
         scriptedResponses.add(page(false));
-        when(issueCommentProcessor.processFromSync(any(), any(), any(), any(), any()))
+        when(issueCommentProcessor.processFromSync(any(), any(), any(), any(), any(), eq(CommentRead.UNCONFIRMED)))
                 .thenReturn(new IssueComment());
 
         assertThat(service.syncNotesForIssue(SCOPE_ID, repository(), 3, parent()))
@@ -234,7 +235,8 @@ class GitLabNoteSyncServiceTest extends BaseUnitTest {
         assertThat(service.syncNotesForIssue(SCOPE_ID, repository(), 3, original))
                 .isZero();
 
-        verify(issueCommentProcessor, never()).processFromSync(any(), any(), any(), any(), any());
+        verify(issueCommentProcessor, never())
+                .processFromSync(any(), any(), any(), any(), any(), eq(CommentRead.UNCONFIRMED));
         verify(issues, never()).recordIssueDiscussion(anyLong(), anyLong(), any(), anyInt(), any(), any());
     }
 

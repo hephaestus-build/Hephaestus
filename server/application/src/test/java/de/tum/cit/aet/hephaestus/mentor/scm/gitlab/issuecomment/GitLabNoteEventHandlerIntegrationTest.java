@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItemKind;
 import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItems;
@@ -766,7 +767,8 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
                     issueRepository.findById(savedIssue.getId()).orElseThrow(),
                     Objects.requireNonNull(savedProvider.getId()),
                     workspaceId,
-                    null));
+                    null,
+                    CommentRead.UNCONFIRMED));
         }
 
         /**

@@ -274,12 +274,12 @@ public class GitHubIssueCommentSyncService {
                 }
                 commentsReceived += connection.getNodes().size();
 
-                var head = isPullRequest ? response.field(parentPath + ".headRefOid") : null;
-                var read = new CommentRead(
-                        head != null && head.getErrors().isEmpty() && head.getValue() instanceof String sha
-                                ? sha
-                                : null,
-                        true);
+                var read = CommentRead.UNCONFIRMED;
+                if (isPullRequest) {
+                    var head = response.field(parentPath + ".headRefOid");
+                    read = new CommentRead(
+                            head.getErrors().isEmpty() && head.getValue() instanceof String sha ? sha : null, true);
+                }
                 for (var node : connection.getNodes()) fetched.add(new FetchedComment(node, read));
 
                 GHPageInfo pageInfo = connection.getPageInfo();

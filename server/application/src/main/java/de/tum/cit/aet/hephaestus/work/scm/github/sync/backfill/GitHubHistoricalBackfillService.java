@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
@@ -1146,7 +1147,9 @@ public class GitHubHistoricalBackfillService {
 
                         EmbeddedCommentsDTO embeddedComments = issueData.embeddedComments();
                         for (var commentDto : embeddedComments.comments()) {
-                            if (issueCommentProcessor.process(commentDto, processed.getNumber(), context) != null) {
+                            if (issueCommentProcessor.process(
+                                            commentDto, processed.getNumber(), context, CommentRead.UNCONFIRMED)
+                                    != null) {
                                 commentCount++;
                             }
                         }
@@ -1252,7 +1255,9 @@ public class GitHubHistoricalBackfillService {
                         // excludes PRs, so backfill is the only place a backfilled repo can pick these up.
                         EmbeddedCommentsDTO embeddedComments = prData.embeddedComments();
                         for (var commentDto : embeddedComments.comments()) {
-                            if (issueCommentProcessor.process(commentDto, processed.getNumber(), context) != null) {
+                            if (issueCommentProcessor.process(
+                                            commentDto, processed.getNumber(), context, CommentRead.UNCONFIRMED)
+                                    != null) {
                                 commentCount++;
                             }
                         }

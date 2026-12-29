@@ -8,6 +8,8 @@ import org.slf4j.LoggerFactory;
 
 /** The head and visibility reported with a comment, checked against the parent in the write transaction. */
 public record CommentRead(@Nullable String head, boolean publicNote) {
+    public static final CommentRead UNCONFIRMED = new CommentRead(null, false);
+
     private static final Logger log = LoggerFactory.getLogger(CommentRead.class);
 
     public boolean canRecover(

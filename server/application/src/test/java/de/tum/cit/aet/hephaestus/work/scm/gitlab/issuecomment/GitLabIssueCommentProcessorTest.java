@@ -19,6 +19,7 @@ import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItems;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -263,7 +264,8 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
                 parent,
                 PROVIDER_ID,
                 SCOPE_ID,
-                null);
+                null,
+                CommentRead.UNCONFIRMED);
 
         assertThat(saved).isNotNull();
         assertThat(saved.getBody()).isEmpty();
@@ -459,7 +461,12 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
                 .thenReturn(erasedAuthor);
 
         assertThat(processor.processFromSync(
-                        syncNote("gid://gitlab/User/" + AUTHOR_NATIVE_ID), parent, PROVIDER_ID, SCOPE_ID, null))
+                        syncNote("gid://gitlab/User/" + AUTHOR_NATIVE_ID),
+                        parent,
+                        PROVIDER_ID,
+                        SCOPE_ID,
+                        null,
+                        CommentRead.UNCONFIRMED))
                 .isNull();
 
         verify(gitLabUserService, never()).isErased(any(GitLabUserLookup.class), anyLong());
@@ -478,7 +485,7 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
                 .thenReturn(true);
         when(commentRepository.withhold(10L)).thenReturn(1);
 
-        assertThat(processor.processFromSync(note, parent, PROVIDER_ID, SCOPE_ID, null))
+        assertThat(processor.processFromSync(note, parent, PROVIDER_ID, SCOPE_ID, null, CommentRead.UNCONFIRMED))
                 .isNull();
 
         var order = inOrder(commentRepository, gitLabUserService, entityManager);
@@ -524,7 +531,7 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
         when(gitLabUserService.isErased(any(GitLabUserLookup.class), eq(PROVIDER_ID)))
                 .thenReturn(true);
 
-        assertThat(processor.processFromSync(note, parent, PROVIDER_ID, SCOPE_ID, null))
+        assertThat(processor.processFromSync(note, parent, PROVIDER_ID, SCOPE_ID, null, CommentRead.UNCONFIRMED))
                 .isNull();
 
         verify(commentRepository, never()).save(any(IssueComment.class));
@@ -619,7 +626,12 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
         savesComments();
 
         IssueComment saved = processor.processFromSync(
-                syncNote("gid://gitlab/User/" + AUTHOR_NATIVE_ID), parent, PROVIDER_ID, SCOPE_ID, null);
+                syncNote("gid://gitlab/User/" + AUTHOR_NATIVE_ID),
+                parent,
+                PROVIDER_ID,
+                SCOPE_ID,
+                null,
+                CommentRead.UNCONFIRMED);
 
         assertThat(saved).isNotNull();
         assertThat(saved.getAuthor()).isSameAs(author);

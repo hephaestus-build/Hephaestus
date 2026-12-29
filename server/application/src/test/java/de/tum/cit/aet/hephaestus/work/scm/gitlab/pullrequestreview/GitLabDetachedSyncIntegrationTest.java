@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
@@ -231,7 +232,8 @@ class GitLabDetachedSyncIntegrationTest extends BaseIntegrationTest {
                 NOTE_AT.toString(),
                 NOTE_AT.toString());
 
-        var result = commentProcessor.processFromSync(note, parent, fixture.providerId(), fixture.workspaceId(), null);
+        var result = commentProcessor.processFromSync(
+                note, parent, fixture.providerId(), fixture.workspaceId(), null, CommentRead.UNCONFIRMED);
 
         assertThat(result).isNotNull();
         assertThat(comments.findByNativeIdAndProviderId(note.id(), fixture.providerId()))
@@ -288,7 +290,7 @@ class GitLabDetachedSyncIntegrationTest extends BaseIntegrationTest {
                 true,
                 null);
 
-        var result = diffCommentProcessor.findOrCreateComment(data, context);
+        var result = diffCommentProcessor.findOrCreateComment(data, context, CommentRead.UNCONFIRMED);
 
         assertThat(result).isNotNull();
         var stored = diffComments
