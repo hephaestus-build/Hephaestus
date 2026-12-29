@@ -1140,11 +1140,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 .containsExactly(
                         "key:problem-1",
                         comparison.identity(
-                                scenario.practice().getId(),
-                                scenario.item().getId(),
-                                keyless.getFirst(),
-                                "src/Main.java",
-                                0));
+                                scenario.practice().getId(), scenario.item().getId(), keyless.getFirst(), 0));
     }
 
     @Test
@@ -2611,8 +2607,6 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 .practiceId(owed)
                 .practiceVersionId(pinned.getPracticeVersionId())
                 .status(ReviewPracticeStatus.QUEUED)
-                .itemsListed(1)
-                .listingComplete(true)
                 .method(pinned.getMethod())
                 .build());
 

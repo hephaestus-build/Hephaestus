@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.Collections;
 import java.util.List;
-import java.util.Set;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -13,27 +12,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 @Tag("unit")
 class GeneratedPathsTest {
-    @Test
-    void shouldMarkOnlyGeneratedFilesWhenChangeMixesGeneratedAndHandWrittenWork() {
-        var policy = GeneratedPaths.review(
-                List.of("src/api/**"), Set.of("src/api/client.ts", "src/api/nested/types.ts", "src/service.ts"));
-        assertThat(policy.excludedPaths()).containsExactly("src/api/client.ts", "src/api/nested/types.ts");
-        assertThat(policy.patterns()).containsExactly("src/api/**");
-    }
-
-    @Test
-    void shouldMarkAllFilesWhenChangeContainsOnlyGeneratedFiles() {
-        var policy = GeneratedPaths.review(
-                List.of("**/*.generated.ts"), Set.of("types.generated.ts", "src/types.generated.ts"));
-        assertThat(policy.excludedPaths()).containsExactly("src/types.generated.ts", "types.generated.ts");
-    }
-
-    @Test
-    void shouldCheckBothNamesWhenGeneratedFileIsRenamed() {
-        var policy = GeneratedPaths.review(List.of("generated/**"), Set.of("generated/old.ts", "src/new.ts"));
-        assertThat(policy.excludedPaths()).containsExactly("generated/old.ts");
-    }
-
     @Test
     void shouldMatchCaseSensitivelyAndAtRepositoryRoot() {
         assertThat(GeneratedPaths.matches(List.of("*.ts"), "src/a.ts")).isFalse();
@@ -46,9 +24,8 @@ class GeneratedPathsTest {
     }
 
     @Test
-    void shouldClearClassificationWhenPatternsAreEmpty() {
-        assertThat(GeneratedPaths.review(List.of(), Set.of("src/api/client.ts")).excludedPaths())
-                .isEmpty();
+    void shouldNormalizeThePatternsOfARepository() {
+        assertThat(GeneratedPaths.normalize(List.of())).isEmpty();
         assertThat(GeneratedPaths.normalize(List.of(" b/** ", "a/**", "b/**"))).containsExactly("a/**", "b/**");
     }
 

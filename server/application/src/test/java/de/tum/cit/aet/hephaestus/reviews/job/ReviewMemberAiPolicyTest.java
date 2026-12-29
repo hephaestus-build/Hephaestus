@@ -179,8 +179,7 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
                 mock(BoardReviewRequesters.class));
 
         assertThat(policy.route(job)).isEmpty();
-        assertThat(policy.route(
-                        job.getWorkspaceId(), job.getReviewId(), job.getInput().assignments()))
+        assertThat(policy.route(job, List.of(RuntimeReviewTestData.assignment(null, null))))
                 .isEmpty();
         verifyNoInteractions(routing);
     }
@@ -230,8 +229,7 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
                 },
                 mock(BoardReviewRequesters.class));
 
-        assertThatThrownBy(() -> policy.route(
-                        job.getWorkspaceId(), job.getReviewId(), job.getInput().assignments()))
+        assertThatThrownBy(() -> policy.route(job, List.of(RuntimeReviewTestData.assignment(null, null))))
                 .isInstanceOf(ReviewMemberAiPolicy.BoardSwitchUnreadable.class)
                 .hasCauseInstanceOf(IllegalStateException.class);
     }

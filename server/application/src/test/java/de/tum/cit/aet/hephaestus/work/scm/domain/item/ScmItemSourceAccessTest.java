@@ -272,7 +272,7 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
                 .isTrue();
         assertThat(service.readsWithholdablePart(Set.of(RepositoryTreeContentSource.KIND), List.of()))
                 .isTrue();
-        assertThat(service.readsWithholdablePart(record, List.of(PullRequestContentSource.COMMITS_ROOT)))
+        assertThat(service.readsWithholdablePart(record, List.of(PullRequestContentSource.COMMITS_FILE)))
                 .isTrue();
         assertThat(service.readsWithholdablePart(record, List.of("context/description.md")))
                 .isFalse();

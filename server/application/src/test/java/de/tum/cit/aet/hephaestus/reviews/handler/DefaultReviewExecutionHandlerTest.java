@@ -250,7 +250,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
             assertThat(prepared.folderIndex()).isNotNull();
         }
         verify(files).beginPersonCapture(job);
-        verify(catalog).inject(any(), any(), eq(Map.of()));
+        verify(catalog).inject(any(), any());
         assertDecision(job, ReviewPracticeStatus.READY);
     }
 
@@ -352,7 +352,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 .restartAfterCopyLoss(new ResultAdmissionService.AdmissionIdentity(
                         job.getId(), job.getWorkspaceId(), job.getAttempt(), job.getRunId()));
         verify(context).prepare(any(), any());
-        verify(catalog).inject(any(), eq(List.of(open)), eq(Map.of()));
+        verify(catalog).inject(any(), eq(List.of(open)));
     }
 
     @Test
@@ -418,7 +418,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
             assertThat(prepared).isSameAs(rebuilt);
         }
 
-        verify(catalog).inject(any(), eq(List.of(assignment)), eq(Map.of()));
+        verify(catalog).inject(any(), eq(List.of(assignment)));
         verify(context, never()).prepare(any(), any());
         verify(source, never()).record(any(), any());
         verify(files, never()).beginPersonCapture(any());
@@ -586,7 +586,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 });
         verify(files, times(2)).beginPersonCapture(job);
         verify(files, times(1)).abortPersonCapture(job);
-        verify(catalog).inject(any(), eq(List.of(comments)), eq(Map.of()));
+        verify(catalog).inject(any(), eq(List.of(comments)));
     }
 
     /** A practice that reads several sources is withheld whole when any one is refused. */
@@ -619,7 +619,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
             assertThat(decision.status()).isEqualTo(ReviewPracticeStatus.WITHHELD);
             assertThat(decision.reason()).isEqualTo(ReviewWithholdings.CONSENT_WITHHELD);
         });
-        verify(catalog, never()).inject(any(), any(), any());
+        verify(catalog, never()).inject(any(), any());
     }
 
     /** A named refusal that reaches the handler inside another exception still withholds the practice that reads it. */
@@ -751,7 +751,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                                 report != null && report.decisions().stream().noneMatch(report::runs)),
                         any(),
                         any());
-        verify(catalog).inject(any(), eq(List.of()), eq(Map.of()));
+        verify(catalog).inject(any(), eq(List.of()));
         verify(source, never()).record(any(), any());
         verify(files, never()).abortPersonCapture(job);
     }
@@ -848,7 +848,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                             .otherwise())
                     .isEqualTo("The change touches no Swift file.");
         }
-        verify(catalog).inject(any(), eq(List.of()), eq(Map.of()));
+        verify(catalog).inject(any(), eq(List.of()));
         assertDecision(job, ReviewPracticeStatus.READY);
     }
 
@@ -863,7 +863,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                     .isFalse();
         }
         ArgumentCaptor<List<ReviewAssignmentSnapshot>> staged = ArgumentCaptor.captor();
-        verify(catalog).inject(any(), staged.capture(), eq(Map.of()));
+        verify(catalog).inject(any(), staged.capture());
         assertThat(staged.getValue())
                 .singleElement()
                 .satisfies(assignment -> assertThat(assignment.practiceSlug()).isEqualTo("clear-names"));
@@ -975,7 +975,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                                     .isEqualTo(mapper.valueToTree(
                                             List.of(SourceReadinessReason.SOURCE_NOT_AVAILABLE.name(), reason.name())));
                         });
-        verify(catalog).inject(any(), eq(List.of(available)), eq(Map.of()));
+        verify(catalog).inject(any(), eq(List.of(available)));
     }
 
     /**
@@ -1530,7 +1530,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                             assertThat(decision.facts().path("itemKind").asString())
                                     .isEqualTo("scm.pull_request");
                         });
-        verify(catalog).inject(any(), eq(List.of(valid)), eq(Map.of()));
+        verify(catalog).inject(any(), eq(List.of(valid)));
     }
 
     @Test
@@ -1676,7 +1676,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                     assertThat(decision.facts().hasNonNull("unofferedAbout")).isFalse();
                 });
         // The withheld practice is not staged for the model.
-        verify(catalog).inject(any(), eq(List.of(opened, author)), eq(Map.of()));
+        verify(catalog).inject(any(), eq(List.of(opened, author)));
     }
 
     @Test
@@ -1703,7 +1703,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
             assertThat(decision.status()).isEqualTo(ReviewPracticeStatus.READY);
             assertThat(decision.reason()).isNull();
         });
-        verify(catalog).inject(any(), eq(List.of(linked)), eq(Map.of()));
+        verify(catalog).inject(any(), eq(List.of(linked)));
     }
 
     @Test
@@ -1745,7 +1745,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                             assertThat(decision.facts().path("unofferedAbout").asString())
                                     .isEqualTo("AUTHOR");
                         });
-        verify(catalog).inject(any(), eq(List.of(reviewer)), eq(Map.of()));
+        verify(catalog).inject(any(), eq(List.of(reviewer)));
     }
 
     @Test
@@ -1766,6 +1766,6 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
         });
         verify(source, never()).pin(any(), any());
         verify(files, never()).beginPersonCapture(job);
-        verify(catalog, never()).inject(any(), any(), any());
+        verify(catalog, never()).inject(any(), any());
     }
 }

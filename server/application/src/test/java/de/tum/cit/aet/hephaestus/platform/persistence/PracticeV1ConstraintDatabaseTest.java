@@ -28,6 +28,33 @@ class PracticeV1ConstraintDatabaseTest {
                 .doesNotContainPattern("(?i)\\b(?:FROM|JOIN)\\s+(?:public\\.)?(?:item|practice_version)\\b");
     }
 
+    @Test
+    void shouldRejectResultsOutsideThePinnedReview() {
+        var database = NativePracticeFixture.resultParent("prod");
+        var insert = NativePracticeFixture.insertResult("MET", "'{}'");
+        assertThatThrownBy(() -> PracticeMigrationFixture.execute(
+                        database, insert.replace("workspace_id,id,978004", "978002,id,978004")))
+                .hasMessageContaining("result review is outside workspace");
+        assertThatThrownBy(() ->
+                        PracticeMigrationFixture.execute(database, insert.replace("978004,978005", "978004,978099")))
+                .hasMessageContaining("result does not match pinned practice version");
+        PracticeMigrationFixture.execute(database, """
+            INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,ordered_at,version_kind,audience)
+            VALUES('00000000-0000-0000-0000-000000978012',978001,978006,'scm.pull_request','TRIAL','native-v1',
+                   'TRIAL',now(),'ITEM_REVISION','OPERATIONAL')
+            """);
+        assertThatThrownBy(() -> PracticeMigrationFixture.execute(
+                        database, insert.replace(REVIEW, "00000000-0000-0000-0000-000000978012")))
+                .hasMessageContaining("a trial review has no results");
+
+        // Match the assignment but disagree with the review. No membership can exempt a result from this check.
+        PracticeMigrationFixture.execute(
+                database, "UPDATE review_item SET item_version='other' WHERE review_id='" + REVIEW + "'");
+        assertThatThrownBy(() -> PracticeMigrationFixture.execute(
+                        database, insert.replace("item_version,978003", "'other',978003")))
+                .hasMessageContaining("item result differs from review scope/version");
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"prod", "dev"})
     void shouldEnforceCompleteChildrenAndRestoreTheSeverityCacheOnRollback(String context) throws Exception {

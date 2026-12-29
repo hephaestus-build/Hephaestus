@@ -1,5 +1,16 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <preConditions onFail="HALT" onError="HALT" onFailMessage="A repository review has feedback. The upgrade stopped before it changed the database. Start the previous release again and contact the maintainers. Keep the feedback, its answers and its delivery records.">
+        <or>
+            <not><tableExists tableName="feedback"/></not>
+            <sqlCheck expectedResult="0">
+                SELECT count(*) FROM public.feedback f
+                JOIN public.review r ON (r.workspace_id, r.id) = (f.workspace_id, f.review_id)
+                JOIN public.item i ON (i.workspace_id, i.id) = (r.workspace_id, r.item_id)
+                WHERE r.kind = 'SCAN' OR i.kind IN ('scm.repository', 'scm.file')
+            </sqlCheck>
+        </or>
+    </preConditions>
     <changeSet id="1798563595468-1" author="hephaestus" labels="mentoring-cutover">
         <preConditions onFail="HALT" onError="HALT">
             <columnExists tableName="review" columnName="kind"/>
@@ -46,19 +57,27 @@ BEGIN
     ORDER BY r.id FOR UPDATE;
 END $$;
 
--- Placements and thread messages have no foreign key to the feedback that owns them.
-DELETE FROM public.comment_placement p
-USING public.feedback_copy c, public.feedback f
-WHERE (p.workspace_id, p.copy_id) = (c.workspace_id, c.id)
-  AND (c.workspace_id, c.feedback_id) = (f.workspace_id, f.id)
-  AND f.review_id IN (SELECT id FROM public.repository_reviews_to_delete);
-DELETE FROM public.thread_message m
-USING public.feedback_thread_resolution t, public.feedback_copy c, public.feedback f
-WHERE (m.workspace_id, m.id) = (t.workspace_id, t.id)
-  AND (t.workspace_id, t.copy_id) = (c.workspace_id, c.id)
-  AND (c.workspace_id, c.feedback_id) = (f.workspace_id, f.id)
-  AND f.review_id IN (SELECT id FROM public.repository_reviews_to_delete);
-DELETE FROM public.feedback WHERE review_id IN (SELECT id FROM public.repository_reviews_to_delete);
+-- An old feedback record can have no list of people. Erasure then uses the workspaces
+-- in which a copy named the person, even when the last such copy goes with a review.
+WITH lost AS (
+    SELECT DISTINCT c.workspace_id, c.provider_type, c.provider_origin, c.subject, c.team_id
+    FROM public.review_item_copied_identity c
+    JOIN public.repository_reviews_to_delete d ON (d.workspace_id, d.id) = (c.workspace_id, c.review_id)
+)
+INSERT INTO public.feedback_copied_identity
+    (workspace_id, feedback_id, provider_type, provider_origin, subject, team_id, only_named)
+SELECT f.workspace_id, f.id, l.provider_type, l.provider_origin, l.subject, l.team_id, true
+FROM lost l JOIN public.feedback f ON f.workspace_id = l.workspace_id
+JOIN public.review v ON (v.workspace_id, v.id) = (f.workspace_id, f.review_id)
+WHERE (jsonb_exists(v.checks, 'MIGRATION') OR EXISTS (
+    SELECT FROM public.text_source s JOIN public.result r
+        ON (r.workspace_id, r.id) = (s.workspace_id, s.result_id)
+    WHERE (s.workspace_id, s.feedback_id) = (f.workspace_id, f.id) AND r.evidence_version = 0))
+AND NOT EXISTS (
+    SELECT FROM public.feedback_copied_identity i
+    WHERE (i.workspace_id, i.feedback_id) = (f.workspace_id, f.id)
+      AND (i.provider_type, i.provider_origin, i.subject) = (l.provider_type, l.provider_origin, l.subject)
+      AND i.team_id IS NOT DISTINCT FROM l.team_id);
 
 -- The cleanup job needs the sandbox ID to remove files outside the database.
 UPDATE public.person_evidence_copy c

@@ -207,7 +207,7 @@ public class PracticesPersonDataCatalog
     /**
      * A migrated result keeps no derivable source kinds once its evidence is gone. When the upgrade could not record
      * them, the result stays withheld: a citation without a source kind withholds it as it did before.
-     * Erasure keeps the item identity, including its kind and file path, as Work keeps the item itself.
+     * Erasure keeps the item identity, including its kind, as Work keeps the item itself.
      */
     static final String WITHHELD_EVIDENCE = EvidenceVersion.CLEARED_EVIDENCE;
 
@@ -626,7 +626,7 @@ public class PracticesPersonDataCatalog
                         },
                         // A result of migrated history has no copy record, so nothing tells whose words it
                         // holds. In each workspace where the person was active, its text goes and its facts stay:
-                        // practice and version, item with its kind, path and version, developer, outcome, severity,
+                        // practice and version, item with its kind and version, developer, outcome, severity,
                         // dates and end reason.
                         // The text of its problems and marks goes in the same transaction. The rows that the result
                         // step deletes are not selected. A person export lists these results by their keys alone.

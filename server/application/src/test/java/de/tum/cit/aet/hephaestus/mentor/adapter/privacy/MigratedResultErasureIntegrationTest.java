@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyCleanupCustody;
@@ -505,6 +506,28 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
 
         assertThat(summary(migrated)).isEqualTo(PracticesPersonDataCatalog.ERASED_TEXT);
         assertThat(summary(unrelated)).isEqualTo(MIGRATED_SUMMARY);
+    }
+
+    @Test
+    void shouldFindMigratedFeedbackUsingOnlyTheIdentityKeptByTheUpgrade() {
+        var provider = identityProviders.saveAndFlush(
+                new IdentityProvider(IdentityProviderType.GITLAB, "https://former-reader.example"));
+        var marked = migratedFeedback(migrated(otherDeveloper));
+        var cited = feedbackOnMigratedResult(migrated(data.onOtherWork(otherDeveloper)));
+        var unrelated = migratedFeedback(migrated(data.scenario()));
+        jdbc.update("""
+            INSERT INTO feedback_copied_identity(workspace_id,feedback_id,provider_origin,provider_type,subject,only_named)
+            SELECT workspace_id,id,?,'GITLAB','former-reader',true FROM feedback WHERE id IN (?,?)
+            """, provider.getServerUrl(), marked, cited);
+
+        erase(new PersonScope(
+                null,
+                List.of(new PersonIdentity(Objects.requireNonNull(provider.getId()), "former-reader", null)),
+                List.of()));
+
+        assertThat(count("SELECT count(*) FROM feedback WHERE id=?", marked)).isZero();
+        assertThat(count("SELECT count(*) FROM feedback WHERE id=?", cited)).isZero();
+        assertThat(count("SELECT count(*) FROM feedback WHERE id=?", unrelated)).isOne();
     }
 
     @Test

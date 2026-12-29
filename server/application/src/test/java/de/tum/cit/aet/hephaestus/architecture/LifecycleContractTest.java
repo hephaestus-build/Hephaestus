@@ -85,10 +85,7 @@ class LifecycleContractTest extends HephaestusArchitectureTest {
                 new Contract<>(
                         ReviewBatchStatus.class,
                         Set.of(ReviewBatchStatus.AWAITING_CONFIRMATION, ReviewBatchStatus.RUNNING),
-                        Set.of(
-                                ReviewBatchStatus.COMPLETED,
-                                ReviewBatchStatus.CANCELLED,
-                                ReviewBatchStatus.BUDGET_EXHAUSTED)),
+                        Set.of(ReviewBatchStatus.COMPLETED, ReviewBatchStatus.CANCELLED)),
                 new Contract<>(
                         ReviewStatus.class,
                         Set.of(ReviewStatus.QUEUED),

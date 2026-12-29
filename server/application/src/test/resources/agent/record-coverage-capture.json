@@ -9,7 +9,7 @@
   },
   "manifest" : {
     "contractVersion" : "3.3.0",
-    "catalogDigest" : "01c229c68723ff56be5f0324e0e6ad92e520df2fc52351d638e3ac308746f8bf",
+    "catalogDigest" : "6f84ac591f515dfdbd9d91b355bdc40a976818afacb8aaddca17671997ce260a",
     "itemKind" : "scm.pull_request",
     "capturedAt" : "2026-10-14T00:00:00Z",
     "sources" : [ {
