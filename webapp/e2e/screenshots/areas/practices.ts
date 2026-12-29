@@ -903,6 +903,9 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 		http.get(`${ws}/practices/releases`, () =>
 			admin ? HttpResponse.json([release]) : forbidden(),
 		),
+		http.post(`${ws}/practices/releases/:slug/preview`, ({ params }) =>
+			admin && params.slug === release.practiceSlug ? HttpResponse.json(release) : missing(),
+		),
 		http.get(`${ws}/practices/:practiceSlug/workflow`, ({ params, request }) => {
 			const practice = all().find(({ slug }) => slug === params.practiceSlug);
 			if (!admin || !practice) {

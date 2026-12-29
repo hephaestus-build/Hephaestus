@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { pageTitle } from "@/lib/page-title";
-import { PracticeAnalysis, practiceAnalysisSearch } from "./-PracticeAnalysis";
+import { PracticeAnalysis } from "./-PracticeAnalysis";
+import { practiceAnalysisSearch } from "./-practices-search";
 import { requirePracticeAdmin } from "./-require-practice-admin";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/practices_/calibration")({

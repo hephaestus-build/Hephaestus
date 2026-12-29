@@ -910,8 +910,21 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/practices/reviews/feedback", () =>
 			HttpResponse.json(page(reviewFeedback)),
 		),
+		http.get("*/workspaces/:workspaceSlug/practices/reviews/by-practice", () =>
+			HttpResponse.json({
+				from: practiceReviewOverview.from,
+				to: practiceReviewOverview.to,
+				practices: [],
+			}),
+		),
 		http.get("*/workspaces/:workspaceSlug/practices/reviews/overview", () =>
-			HttpResponse.json(practiceReviewOverview),
+			HttpResponse.json({
+				...practiceReviewOverview,
+				// Keep the results and the settings on the same set of practices for the sweep.
+				practices: practiceReviewOverview.practices.filter(({ practiceSlug }) =>
+					sweptPractices.some(({ slug }) => slug === practiceSlug),
+				),
+			}),
 		),
 		http.get("*/workspaces/:workspaceSlug/practices/reviews/timing", () =>
 			HttpResponse.json(practiceReviewTiming),

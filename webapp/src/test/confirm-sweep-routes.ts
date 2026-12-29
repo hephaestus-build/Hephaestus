@@ -225,6 +225,18 @@ export const PRACTICE_ADMIN_ROUTES = {
 		url: "/w/acme/admin/practices",
 		heading: "Practices",
 	},
+	"/_authenticated/w/$workspaceSlug/practices_/manage": {
+		url: "/w/acme/practices/manage",
+		heading: "Manage practices",
+	},
+	"/_authenticated/w/$workspaceSlug/practices_/results": {
+		url: "/w/acme/practices/results",
+		heading: "Results by practice",
+	},
+	"/_authenticated/w/$workspaceSlug/practices_/calibration": {
+		url: "/w/acme/practices/calibration",
+		heading: "Calibration",
+	},
 	"/_authenticated/w/$workspaceSlug/practices_/new": {
 		url: "/w/acme/practices/new",
 		heading: "Add practice",

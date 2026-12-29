@@ -85,6 +85,7 @@ function AddPracticeRoute() {
 				practiceId: practice.id,
 				practiceTab: version === undefined ? undefined : "versions",
 			},
+			search: { version },
 		});
 	};
 	const save = useMutation({

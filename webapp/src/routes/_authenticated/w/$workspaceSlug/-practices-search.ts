@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { REVIEW_RANGES } from "@/areas/reviews/admin/practice-reviews/review-range";
 
 import { feedbackSearch } from "@/areas/mentor/feedback/feedback-search";
 import {
@@ -27,6 +28,7 @@ const levelSearchSchema = z.object({
 export const PRACTICE_PROFILE_LEVEL_PARAMS = levelSearchSchema.keyof().options;
 
 const filterSchema = z.object({
+	practiceQuery: z.string().max(200).catch("").default(""),
 	dir: practiceGroupSortSchema,
 	feedback: feedbackSearch.feedback,
 	...levelSearchSchema.shape,
@@ -38,7 +40,6 @@ export const PRACTICES_SEARCH_DEFAULTS = filterSchema.parse({});
 /** Practices reads its two tabs from one address: `?view=yours` is the reader's own. */
 export const practicesSearchSchema = filterSchema.extend({
 	view: pageViewSchema,
-	practiceQuery: z.string().max(200).catch("").default(""),
 	practiceKind: z
 		.string()
 		.max(100)
@@ -53,3 +54,12 @@ export const practicesSearchSchema = filterSchema.extend({
 });
 
 export type PracticesSearch = z.infer<typeof practicesSearchSchema>;
+
+export const practiceAnalysisSearch = z.object({
+	range: z.enum(REVIEW_RANGES).catch("30d").default("30d"),
+	practiceId: z
+		.string()
+		.regex(/^[1-9][0-9]{0,18}$/u)
+		.optional()
+		.catch(undefined),
+});

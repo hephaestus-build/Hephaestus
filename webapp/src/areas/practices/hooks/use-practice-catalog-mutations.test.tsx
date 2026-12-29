@@ -9,7 +9,7 @@ import {
 	getPracticeQueryKey,
 	listAdoptablePracticesQueryKey,
 	listPracticeGroupsQueryKey,
-	listPracticesQueryKey,
+	listAdminPracticePagesQueryKey,
 	movePracticeMutation,
 	previewGroupAdoptionQueryKey,
 	setPracticeStateMutation,
@@ -35,7 +35,7 @@ vi.mock("@/api/@tanstack/react-query.gen", async (importOriginal) => {
 });
 
 const WORKSPACE = "acme";
-const queryKey = listPracticesQueryKey({ path: { workspaceSlug: WORKSPACE } });
+const queryKey = listAdminPracticePagesQueryKey({ path: { workspaceSlug: WORKSPACE } });
 const groupsQueryKey = listPracticeGroupsQueryKey({ path: { workspaceSlug: WORKSPACE } });
 const adoptionCatalogQueryKey = listAdoptablePracticesQueryKey({
 	path: { workspaceSlug: WORKSPACE },

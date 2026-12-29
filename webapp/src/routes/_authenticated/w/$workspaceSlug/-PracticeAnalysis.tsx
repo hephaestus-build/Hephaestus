@@ -1,14 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation } from "@tanstack/react-router";
-import { z } from "zod";
+import type { z } from "zod";
 import { listAdminPracticePagesOptions } from "@/api/@tanstack/react-query.gen";
 import { CalibrationChecks } from "@/areas/practices/admin/practices/CalibrationChecks";
 import { PracticeCountsTable } from "@/areas/reviews/admin/practice-reviews/PracticeCountsTable";
 import { rangeScope } from "@/areas/reviews/admin/practice-reviews/review-outcomes";
-import {
-	REVIEW_RANGES,
-	REVIEW_RANGE_OPTIONS,
-} from "@/areas/reviews/admin/practice-reviews/review-range";
+import { REVIEW_RANGE_OPTIONS } from "@/areas/reviews/admin/practice-reviews/review-range";
 import { PageBackLink } from "@/components/patterns/details/PageBack";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
@@ -19,16 +16,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { combinePanelStates, queryLoadState } from "@/lib/panel-state";
 import { useSearchState } from "@/lib/search-params";
 
+import type { practiceAnalysisSearch } from "./-practices-search";
 import { usePracticeActivity } from "./-workspace-practices-reads";
 
-export const practiceAnalysisSearch = z.object({
-	range: z.enum(REVIEW_RANGES).catch("30d").default("30d"),
-	practiceId: z
-		.string()
-		.regex(/^[1-9][0-9]{0,18}$/u)
-		.optional()
-		.catch(undefined),
-});
 export function PracticeAnalysis({
 	workspaceSlug,
 	search,

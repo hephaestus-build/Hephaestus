@@ -14,8 +14,8 @@ import {
 	listAdoptablePracticesQueryKey,
 	listPracticeGroupsQueryKey,
 	listPracticeReleasesQueryKey,
-	listPracticesOptions,
-	listPracticesQueryKey,
+	listAdminPracticePagesOptions,
+	listAdminPracticePagesQueryKey,
 	listPracticeVersionsQueryKey,
 	movePracticeMutation,
 	previewGroupAdoptionQueryKey,
@@ -68,7 +68,7 @@ export function practiceGroupResponseOptions(path: { workspaceSlug: string; grou
 export function usePracticeCatalogMutations(workspaceSlug: string) {
 	const queryClient = useQueryClient();
 	const groupsQueryKey = listPracticeGroupsQueryKey({ path: { workspaceSlug } });
-	const practicesQueryKey = listPracticesQueryKey({ path: { workspaceSlug } });
+	const practicesQueryKey = listAdminPracticePagesQueryKey({ path: { workspaceSlug } });
 	const adoptionCatalogQueryKey = listAdoptablePracticesQueryKey({ path: { workspaceSlug } });
 	const catalogKey = ["practice-catalog", workspaceSlug] as const;
 	const groupMutationKey = [...catalogKey, "groups"] as const;
@@ -364,7 +364,9 @@ export function usePracticeCatalogMutations(workspaceSlug: string) {
 	});
 
 	const { data: practices = [] } = useQuery({
-		...listPracticesOptions({ path: { workspaceSlug } }),
+		...listAdminPracticePagesOptions({ path: { workspaceSlug } }),
+		// Follow the list the admin page read. The member list uses these controls without an admin read.
+		enabled: false,
 		select: (all) => all.map(({ slug, groupSlug }) => ({ slug, groupSlug })),
 	});
 	const pendingGroupSlugs = usePendingMutationIds(groupMutationKey, (variables) =>

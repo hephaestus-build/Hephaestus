@@ -163,7 +163,9 @@ describe("the page a comment on the work links to", () => {
 		const field = screen.getByRole("textbox", { name: "Why do you disagree?" });
 		expect(field.hasAttribute("required")).toBe(false);
 		expect(field.getAttribute("aria-required")).not.toBe("true");
-		expect(screen.queryByRole("textbox", { description: /admin/iu })).toBeNull();
+		expect(
+			screen.getByRole("textbox", { description: "Your workspace admins can read this." }),
+		).toBe(field);
 		await userEvent.type(field, "The loader never ran on this path.");
 		await userEvent.click(screen.getByRole("button", { name: "Save disagreement" }));
 

@@ -97,6 +97,7 @@ describe("commandList", () => {
 			params: { workspaceSlug: "acme" },
 		});
 		expect(linkOf(commands, "create-practice")).toStrictEqual({
+			search: { write: true },
 			to: "/w/$workspaceSlug/practices/new",
 			params: { workspaceSlug: "acme" },
 		});

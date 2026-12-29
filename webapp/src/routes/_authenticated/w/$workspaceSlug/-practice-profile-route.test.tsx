@@ -174,6 +174,7 @@ beforeEach(() => {
 		http.get("*/workspaces/:workspaceSlug/practice-groups/standings", () =>
 			HttpResponse.json(Object.values(groupStandings)),
 		),
+		http.get("*/workspaces/acme/practice-pages", () => HttpResponse.json([])),
 		http.get(STANDINGS, () => HttpResponse.json(practiceStandings)),
 		http.get("*/workspaces/:workspaceSlug/practice-profile/overview", () =>
 			HttpResponse.json(OVERVIEW_FIXTURE),
@@ -313,7 +314,11 @@ describe("practice profile route", () => {
 		);
 		await screen.findByText("Unassigned", {}, ROUTE_RENDER_WAIT);
 		expect(screen.queryByText("No practices set up yet")).toBeNull();
-		fireEvent.click(screen.getByRole("button", { name: practice.name }));
+		fireEvent.click(
+			within(screen.getByRole("table", { name: "All practice groups" })).getByRole("button", {
+				name: practice.name,
+			}),
+		);
 		await waitFor(() =>
 			expect(stack(router)).toStrictEqual(["practice-groups:all", practiceEntry]),
 		);

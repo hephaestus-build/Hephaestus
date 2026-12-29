@@ -20,9 +20,8 @@ function sharedAdminPages(workspaceSlug: string) {
 			{
 				id: "practice-setup",
 				link: linkOptions({
-					to: "/w/$workspaceSlug/practices",
+					to: "/w/$workspaceSlug/practices/manage",
 					params,
-					search: { view: "workspace" },
 				}),
 				keywords: ["manage practices", "edit practices"],
 			},

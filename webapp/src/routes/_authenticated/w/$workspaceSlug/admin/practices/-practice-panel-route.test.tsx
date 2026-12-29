@@ -15,7 +15,7 @@ import { problemType } from "@/lib/problem-detail";
 import { definitionOf } from "@/mocks/fixtures/practice";
 import { workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
-import { ACROSS_WORKSPACE_TILES } from "@/stories/practices-across-the-workspace-story-data";
+
 import { expectPendingRetry, holdReadRetry } from "@/test/read-retry";
 import {
 	ROUTE_RENDER_WAIT,
@@ -64,59 +64,7 @@ function practicePageHandlers(practice: Wire<Practice>) {
 }
 
 beforeEach(() => {
-	server.use(
-		...practiceSetupHandlers(),
-		http.get(
-			"*/workspaces/:workspaceSlug/conversation",
-			() => new HttpResponse(null, { status: 404 }),
-		),
-		http.get("*/workspaces/:workspaceSlug/practices/feedback-modes", () =>
-			HttpResponse.json({
-				automatic: 1,
-				automaticWorkCopyOff: 0,
-				defaultMode: "AUTOMATIC",
-				defaultModeChosen: true,
-				defaultWorkCopyEnabled: true,
-				off: 0,
-				onRequest: 0,
-			}),
-		),
-		http.get("*/workspaces/:workspaceSlug/feedback-settings", () =>
-			HttpResponse.json({ etag: '"1"', deliveryStatus: "ACTIVE" }),
-		),
-		http.get("*/workspaces/:workspaceSlug/practices/tiles", () =>
-			HttpResponse.json(ACROSS_WORKSPACE_TILES),
-		),
-		http.get("*/workspaces/:workspaceSlug/practices/reviews/overview", ({ request }) => {
-			const range = new URL(request.url).searchParams;
-			return HttpResponse.json({
-				bucket: "DAY",
-				from: range.get("from"),
-				to: range.get("to"),
-				practices: [],
-				results: null,
-				resultsMarkedIncorrect: 0,
-				feedback: null,
-				reviews: { cancelled: 0, complete: 0, failed: 0, partial: 0, queued: 0, running: 0 },
-				buckets: [],
-			});
-		}),
-		http.get("*/workspaces/:workspaceSlug/practices/results", () =>
-			HttpResponse.json({ content: [], page: 0, size: 25, totalElements: 0, totalPages: 0 }),
-		),
-		http.get("*/workspaces/:workspaceSlug/practice-pages", () => HttpResponse.json([])),
-		http.get(
-			"*/workspaces/:workspaceSlug/practice-pages/50",
-			() => new HttpResponse(null, { status: 404 }),
-		),
-		http.get("*/workspaces/:workspaceSlug/practices/workspace-overview", () =>
-			HttpResponse.json({
-				groups: [],
-				includesEarlierReviews: false,
-				openFeedback: { yours: 0, middle: null },
-			}),
-		),
-	);
+	server.use(...practiceSetupHandlers());
 });
 
 it("keeps the editor Retry focused until the definition options are available", async () => {
@@ -236,7 +184,7 @@ describe("resetting a practice to the catalog after declining its update", () =>
 
 		await waitFor(() => expect(seenIfMatch).toHaveBeenCalledWith('"reset-basis"'));
 		await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull(), ROUTE_RENDER_WAIT);
-		await screen.findByText("Version 4 · In use", undefined, ROUTE_RENDER_WAIT);
+		await screen.findAllByText("Version 4 · In use", undefined, ROUTE_RENDER_WAIT);
 		await screen.findByText("Same as the catalog", undefined, ROUTE_RENDER_WAIT);
 		expect(screen.queryByRole("button", { name: "Reset to catalog" })).toBeNull();
 	});
@@ -274,7 +222,7 @@ describe("resetting a practice to the catalog after declining its update", () =>
 		const refused = await within(dialog).findByRole("alert", {}, ROUTE_RENDER_WAIT);
 		expect(refused.textContent).toContain("Nothing was reset.");
 		await within(dialog).findByText("Newer catalog criteria");
-		screen.getByText("Version 3 · In use");
+		screen.getAllByText("Version 3 · In use");
 	});
 });
 
@@ -342,7 +290,11 @@ describe("editing a workspace practice", () => {
 		renderRouteAt(list);
 		await userEvent.click(await screen.findByRole("link", { name: "Manage" }, ROUTE_RENDER_WAIT));
 		await userEvent.click(
-			screen.getByRole("checkbox", { name: `Choose ${currentDefinition(practice).name}` }),
+			await screen.findByRole(
+				"checkbox",
+				{ name: `Choose ${currentDefinition(practice).name}` },
+				ROUTE_RENDER_WAIT,
+			),
 		);
 		await userEvent.click(screen.getByRole("combobox", { name: "Move to group" }));
 		await userEvent.click(await screen.findByRole("option", { name: "Testing what changed" }));
@@ -363,7 +315,7 @@ describe("editing a workspace practice", () => {
 		await chooseMove();
 		await waitFor(() => expect(moves).toHaveBeenCalledWith({ groupSlug: "testing", position: 0 }));
 		const destination = within(
-			await screen.findByRole("list", { name: "Testing what changed" }, ROUTE_RENDER_WAIT),
+			await screen.findByRole("rowgroup", { name: "Testing what changed" }, ROUTE_RENDER_WAIT),
 		);
 		await destination.findByRole(
 			"link",
@@ -388,7 +340,7 @@ describe("editing a workspace practice", () => {
 		);
 		await chooseMove();
 		await screen.findByText("Couldn’t move the practice. Try again.", undefined, ROUTE_RENDER_WAIT);
-		const originalGroup = within(screen.getByRole("list", { name: "Review-ready work" }));
+		const originalGroup = within(screen.getByRole("rowgroup", { name: "Review-ready work" }));
 		originalGroup.getByRole("link", { name: currentDefinition(practice).name });
 	});
 

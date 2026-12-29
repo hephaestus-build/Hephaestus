@@ -267,6 +267,17 @@ export function YourPractices() {
 		});
 	};
 	const openObservation = (practiceSlug: string, work: WorkObservation) => {
+		if (openPracticeSlug === practiceSlug) {
+			setView({
+				practiceTab: "results",
+				observation: work.observationId,
+				observationQuery: undefined,
+				observationWork: undefined,
+				observationOutcome: undefined,
+				observationSince: undefined,
+			});
+			return;
+		}
 		void openPractice(practiceSlug, "results", work.observationId);
 	};
 

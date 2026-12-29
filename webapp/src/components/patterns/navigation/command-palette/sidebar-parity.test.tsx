@@ -123,7 +123,7 @@ const SIDEBAR_GROUPS: readonly Command["group"][] = ["Workspace", "Admin"];
 
 /** Setup and catalog updates open from Practices. The server opens on its Overview. */
 const ENTRY_OF: Partial<Record<string, string>> = {
-	"Practice setup": "Practices",
+	[PAGE_LABELS["practice-setup"]]: "Practices",
 	[PAGE_LABELS["practice-updates"]]: "Practices",
 	"Create practice": "Practices",
 	"Instance administration": "Overview",
@@ -185,6 +185,8 @@ const OPENED_ELSEWHERE = new Set([
 	// Get started, Your settings, and the conversation.
 	"/w/$workspaceSlug/example",
 	"/w/$workspaceSlug/onboarding",
+	// Old practice links redirect to the workspace list.
+	"/w/$workspaceSlug/admin/practices",
 	// It opens the settings.
 	"/w/$workspaceSlug/admin",
 ]);

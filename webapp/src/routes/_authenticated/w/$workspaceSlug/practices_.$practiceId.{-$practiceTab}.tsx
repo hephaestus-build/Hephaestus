@@ -23,6 +23,7 @@ import { WrittenByHephaestusNote } from "@/components/practice-vocabulary/Writte
 import { InlineLink } from "@/components/ui/inline-link";
 import { useWorkflowTest } from "./admin/practices/-use-workflow-test";
 import { workflowPreview } from "./admin/practices/-workflow-preview";
+import { workflowRefusal } from "./admin/practices/-workflow-refusal";
 
 import {
 	deletePractice,
@@ -61,7 +62,6 @@ import {
 import { WorkspacePracticeDefinitionPreview } from "@/areas/practices/admin/practices/WorkspacePracticeDefinitionPreview";
 import { WorkspacePracticeFiles } from "@/areas/practices/admin/practices/WorkspacePracticeFiles";
 import { WorkspacePracticeForm } from "@/areas/practices/admin/practices/WorkspacePracticeForm";
-import { WorkspacePracticeInstructions } from "@/areas/practices/admin/practices/WorkspacePracticeInstructions";
 import { WorkspacePracticeTests } from "@/areas/practices/admin/practices/WorkspacePracticeTests";
 import { WorkspaceResetToCatalogDialog } from "@/areas/practices/admin/practices/WorkspaceResetToCatalogDialog";
 import { usePracticeCatalogMutations } from "@/areas/practices/hooks/use-practice-catalog-mutations";
@@ -120,7 +120,7 @@ import { pageTitle } from "@/lib/page-title";
 import { combinePanelStates, type LoadState, panelState, queryLoadState } from "@/lib/panel-state";
 import { PRACTICE_DEFINITION_FIELDS } from "@/lib/practice-definition";
 import { FEEDBACK_MODE_LABELS } from "@/lib/practice-feedback-mode";
-import { isProblemType, problemDetailOf } from "@/lib/problem-detail";
+import { isProblemType, problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
 import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
 import { InlineAdminPasskey } from "@/routes/-InlineAdminPasskey";
@@ -1015,8 +1015,12 @@ function usePracticeChange(workspaceSlug: string) {
 	return useMutation({
 		mutationFn: async (operation: () => Promise<unknown>) => operation(),
 		onSuccess: refresh,
-		onError: (error) =>
-			toast.error("Couldn’t save the practice", { description: problemDetailOf(error) }),
+		onError: async (error) => {
+			toast.error("Couldn’t save the practice", { description: problemDetailOf(error) });
+			if (problemStatusOf(error) === 412) {
+				await refresh();
+			}
+		},
 	});
 }
 
@@ -1102,7 +1106,11 @@ function PracticeSending({
 	let actions: ReactNode = null;
 	if (admin.state === "STOPPED") {
 		actions = (
-			<Button pending={change.isPending} onClick={() => setState("ACTIVE")}>
+			<Button
+				pending={change.isPending}
+				disabled={reads.workflow.data?.current?.status?.blockedReason !== undefined}
+				onClick={() => setState("ACTIVE")}
+			>
 				Resume practice
 			</Button>
 		);
@@ -1293,6 +1301,21 @@ function PracticeAdminPanel({
 }) {
 	const path = { workspaceSlug, practiceSlug: admin.slug };
 	const workflow = reads.workflow.isError ? undefined : reads.workflow.data;
+	const download = useMutation({
+		mutationFn: async () => {
+			const { data } = await downloadPracticeFiles({
+				path,
+				...inlinePasskey,
+				parseAs: "blob",
+				throwOnError: true,
+			});
+			if (!(data instanceof Blob)) {
+				throw new Error("The download didn’t return a ZIP archive.");
+			}
+			saveBlobFile(data, `${admin.slug}.zip`);
+		},
+		onError: () => toast.error("Couldn’t download the practice. Try again."),
+	});
 	const change = usePracticeChange(workspaceSlug);
 	const { current, candidate } = practiceVersions(admin, workflow);
 	if (tab === "tests" && search.version === undefined && workflow === undefined) {
@@ -1401,56 +1424,31 @@ function PracticeAdminPanel({
 			}),
 	});
 	if (tab === "workflow") {
-		const instructions = workflow.standardInstructions;
-		const base = candidate ?? workflow.current;
+		const refusal = workflowRefusal(change.error, () => {
+			void reads.workflow.refetch().then((result) => {
+				if (result.isSuccess) {
+					change.reset();
+				}
+			});
+		});
 		const customCheck =
-			base?.definition?.script != null || base?.status?.workflow.kind === "PACKAGE";
-		const packageOptions = customCheck || setup.choices.length > 0 || setup.shared.length > 0;
-
+			(candidate ?? workflow.current)?.definition?.script != null ||
+			(candidate ?? workflow.current)?.status?.workflow.kind === "PACKAGE";
 		return (
 			<>
-				{packageOptions && (
-					<WorkspacePracticeWorkflow
-						state={{
-							...setup,
-							status: "ready",
-							pending: change.isPending,
-							candidate: null,
-							previous: undefined,
-						}}
-					/>
-				)}
-				{!packageOptions && instructions !== undefined && (
-					<WorkspacePracticeInstructions
-						key={candidate?.id ?? workflow.expectedVersionId}
-						instructions={instructions}
-						pending={change.isPending}
-						onSave={async (text) => {
-							try {
-								await change.mutateAsync(async () =>
-									savePracticeDraft({
-										path,
-										...inlinePasskey,
-										body: {
-											instructions: text,
-											baseVersionId: candidate?.id,
-											expectedVersionId: workflow.expectedVersionId,
-										},
-										throwOnError: true,
-									}),
-								);
-								await go("versions");
-								return true;
-							} catch {
-								return false;
-							}
-						}}
-					/>
-				)}
+				<WorkspacePracticeWorkflow
+					state={{
+						...setup,
+						status: "ready",
+						pending: change.isPending || reads.workflow.isFetching,
+						candidate: null,
+						refusal,
+					}}
+				/>
 				{reads.files.isSuccess ? (
 					<WorkspacePracticeFiles
 						files={reads.files.data}
-						pending={change.isPending}
+						pending={change.isPending || download.isPending}
 						onSave={
 							candidate === undefined && !customCheck
 								? async (filename, source) => {
@@ -1474,24 +1472,7 @@ function PracticeAdminPanel({
 									}
 								: undefined
 						}
-						onDownload={
-							admin.state === "DRAFT"
-								? undefined
-								: () => {
-										change.mutate(async () => {
-											const { data } = await downloadPracticeFiles({
-												path,
-												...inlinePasskey,
-												parseAs: "blob",
-												throwOnError: true,
-											});
-											if (!(data instanceof Blob)) {
-												throw new Error("The download didn’t return a ZIP archive.");
-											}
-											saveBlobFile(data, `${admin.slug}.zip`);
-										});
-									}
-						}
+						onDownload={admin.state === "DRAFT" ? undefined : () => download.mutate()}
 					/>
 				) : (
 					<PracticePartState

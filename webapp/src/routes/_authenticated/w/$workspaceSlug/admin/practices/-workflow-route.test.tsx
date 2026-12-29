@@ -2,16 +2,16 @@ import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { beforeAll, beforeEach, expect, it } from "vitest";
 import { reviewStep } from "@/areas/reviews/admin/practice-reviews/review-step-fixtures";
-import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
-import { stringifySearch } from "@/lib/router-search";
 import { definitionOf } from "@/mocks/fixtures/practice";
 import { server } from "@/mocks/server";
 import { loadRouteCode, renderRouteAt, ROUTE_RENDER_WAIT } from "@/test/router-harness";
 import { practiceSetupHandlers, practicesHandlers, wirePractice } from "./-practice-server";
 
 const slug = "explain-the-change";
-const route = "/w/acme/admin/practices";
-const at = route + stringifySearch(detailSearch({ kind: "practice", id: slug }));
+const route = "/w/acme/practices/new?write=true";
+const at = "/w/acme/practices/50/workflow";
+const versions = "/w/acme/practices/50/versions";
+const tests = "/w/acme/practices/50/tests";
 const practice = wirePractice({
 	slug,
 	definition: definitionOf({ name: "Explain the change", criteria: "Give a reason." }),
@@ -67,7 +67,7 @@ function preview(candidate?: typeof current) {
 		],
 	};
 }
-beforeAll(async () => loadRouteCode(route), ROUTE_RENDER_WAIT.timeout);
+beforeAll(async () => loadRouteCode(route, at, versions, tests), ROUTE_RENDER_WAIT.timeout);
 beforeEach(() =>
 	server.use(
 		http.get("*/workspaces/:workspaceSlug/connections/catalog", () => HttpResponse.json([])),
@@ -117,7 +117,7 @@ it("opens the saved version by ID and asks about the expectation before publishi
 	const box = await screen.findByRole("textbox", { name: "What to look for" }, ROUTE_RENDER_WAIT);
 	fireEvent.change(box, { target: { value: "Name the risk." } });
 	fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
-	const publish = await screen.findByRole("button", { name: "Publish without testing" });
+	const publish = await screen.findByRole("button", { name: "Publish version" });
 	await waitFor(() => expect(reads).toContain("502"));
 	fireEvent.click(publish);
 	expect(writes).toHaveLength(1);
@@ -129,7 +129,6 @@ it("opens the saved version by ID and asks about the expectation before publishi
 	fireEvent.click(publish);
 	const use = await screen.findByRole("button", { name: "Use this version" });
 	expect(writes).toHaveLength(2);
-	fireEvent.click(screen.getByRole("checkbox", { name: /Use without a test/u }));
 	fireEvent.click(use);
 	await waitFor(() =>
 		expect(writes).toStrictEqual([
@@ -246,6 +245,12 @@ it("creates only a draft at the folder name, without a version to replace", asyn
 		),
 		http.put("*/workspaces/acme/practice-drafts/change", async ({ request }) => {
 			writes.push(await request.json());
+			server.use(
+				...practicesHandlers([{ ...practice, slug: "change", state: "DRAFT" }]),
+				http.get("*/workspaces/acme/practices/change/workflow", () =>
+					HttpResponse.json(preview(draft)),
+				),
+			);
 			return HttpResponse.json([
 				{ slug: "change", state: "DRAFT", versionId: "650", warnings: [] },
 			]);
@@ -324,12 +329,7 @@ async function openStoppedPractice() {
 	renderRouteAt(at);
 	await screen.findByText(blockedReason, {}, ROUTE_RENDER_WAIT);
 	screen.getByText("Version 1 · Practice script");
-	expect(screen.getByRole("button", { name: "Resume practice" }).hasAttribute("disabled")).toBe(
-		true,
-	);
 	expect(screen.queryByRole("button", { name: "Test workflow" })).toBeNull();
-	fireEvent.click(screen.getByRole("button", { name: "Practice script" }));
-	await screen.findByRole("button", { name: "Copy practice script" });
 	fireEvent.click(screen.getByRole("button", { name: "Change" }));
 	await screen.findByRole("textbox", { name: "What to look for" });
 	return writes;
@@ -344,7 +344,7 @@ it("replaces a stopped script with the existing instructions", async () => {
 		]),
 	);
 	await screen.findByRole("button", { name: "Test workflow" });
-	screen.getByRole("button", { name: "Publish without testing" });
+	screen.getByRole("button", { name: "Publish version" });
 });
 
 it("replaces a stopped script with a workflow folder", async () => {
@@ -361,7 +361,7 @@ it("replaces a stopped script with a workflow folder", async () => {
 		expect(writes).toStrictEqual([{ expectedVersionId: "501", shared: [], files }]),
 	);
 	await screen.findByRole("button", { name: "Test workflow" });
-	screen.getByRole("button", { name: "Publish without testing" });
+	screen.getByRole("button", { name: "Publish version" });
 });
 
 it("sends a folder to the open practice with the version in use and retains it on refusal", async () => {
@@ -441,14 +441,15 @@ it("tests the saved draft on the supplied work and publishes the version that an
 			]);
 		}),
 	);
-	renderRouteAt(at);
+	renderRouteAt(versions);
 	fireEvent.click(await screen.findByRole("button", { name: "Test workflow" }, ROUTE_RENDER_WAIT));
 	fireEvent.change(await screen.findByRole("textbox", { name: "Work URL" }), {
 		target: { value: itemUrl },
 	});
 	fireEvent.click(screen.getByRole("button", { name: "Start test" }));
 	await screen.findByText("It gives a reason.");
-	const publish = await screen.findByRole("button", { name: "Publish" });
+	await press("Review version 2");
+	const publish = await screen.findByRole("button", { name: "Publish version" }, ROUTE_RENDER_WAIT);
 	fireEvent.click(screen.getByRole("radio", { name: "Yes" }));
 	fireEvent.change(screen.getByRole("textbox", { name: /Reason for/u }), {
 		target: { value: "The rule is unchanged." },
@@ -507,8 +508,11 @@ async function press(name: string | RegExp) {
 }
 async function openCalibration(compare = false) {
 	server.use(http.get(workflowPath, () => HttpResponse.json(preview(draft))));
-	renderRouteAt(at);
-	await press(compare ? "Compare versions" : "Test on saved work");
+	renderRouteAt(versions);
+	await press(compare ? "Compare versions" : "Test workflow");
+	if (!compare) {
+		fireEvent.click(await screen.findByRole("radio", { name: "Saved case" }, ROUTE_RENDER_WAIT));
+	}
 	await screen.findByText("Your saved work", {}, ROUTE_RENDER_WAIT);
 }
 function savingWork() {
@@ -609,11 +613,14 @@ function runningTest() {
 			keys.push(request.headers.get("Idempotency-Key"));
 			return starts.length === 1
 				? HttpResponse.json({ status: 503, detail: "Try the same start again." }, { status: 503 })
-				: HttpResponse.json({ comparisonId: "abc", reviewIds: ["review-1"] }, { status: 202 });
+				: HttpResponse.json(
+						{ comparisonId: "00000000-0000-4000-8000-000000000001", reviewIds: ["review-1"] },
+						{ status: 202 },
+					);
 		}),
-		http.get(`${comparisons}/abc`, () =>
+		http.get(`${comparisons}/00000000-0000-4000-8000-000000000001`, () =>
 			HttpResponse.json({
-				comparisonId: "abc",
+				comparisonId: "00000000-0000-4000-8000-000000000001",
 				saved,
 				startedAt: "2026-01-03T00:00:00Z",
 				tests: [
@@ -686,13 +693,16 @@ it("shows one result for each version side by side and hides the report if acces
 		http.post(`${comparisons}/plan`, () => HttpResponse.json(estimate([current.id, draft.id]))),
 		http.post(comparisons, () =>
 			HttpResponse.json(
-				{ comparisonId: "compare", reviewIds: ["review-1", "review-2"] },
+				{
+					comparisonId: "00000000-0000-4000-8000-000000000002",
+					reviewIds: ["review-1", "review-2"],
+				},
 				{ status: 202 },
 			),
 		),
-		http.get(`${comparisons}/compare`, () =>
+		http.get(`${comparisons}/00000000-0000-4000-8000-000000000002`, () =>
 			HttpResponse.json({
-				comparisonId: "compare",
+				comparisonId: "00000000-0000-4000-8000-000000000002",
 				saved,
 				startedAt: "2026-01-03T00:00:00Z",
 				tests: [answered, stillRunning],

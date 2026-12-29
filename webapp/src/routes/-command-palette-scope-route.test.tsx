@@ -135,7 +135,7 @@ describe("practices by name", () => {
 	it("offers an admin the members page searched for the typed name", async () => {
 		mockWorkspace({ role: "ADMIN" });
 		server.use(
-			http.get("*/workspaces/:workspaceSlug/practices", () => HttpResponse.json([])),
+			http.get("*/workspaces/:workspaceSlug/practice-pages/admin", () => HttpResponse.json([])),
 			http.get("*/workspaces/:workspaceSlug/repositories", () => HttpResponse.json([])),
 		);
 		const user = userEvent.setup();
@@ -182,7 +182,7 @@ function serveRepositoryLedger(kind: "GITHUB" | "GITLAB", label: string) {
 	}));
 	server.use(
 		http.get("*/workspaces/acme", () => HttpResponse.json(workspace)),
-		http.get("*/workspaces/acme/practices", () => HttpResponse.json([])),
+		http.get("*/workspaces/acme/practice-pages/admin", () => HttpResponse.json([])),
 		http.get("*/workspaces/acme/repositories", () =>
 			HttpResponse.json(resources.map(({ name }) => name)),
 		),
@@ -448,7 +448,7 @@ describe("the highlight when no page matches", () => {
 	it("is on Ask Hephaestus for an admin, last, with the members search above it", async () => {
 		mockWorkspace({ role: "ADMIN" });
 		server.use(
-			http.get("*/workspaces/:workspaceSlug/practices", () => HttpResponse.json([])),
+			http.get("*/workspaces/:workspaceSlug/practice-pages/admin", () => HttpResponse.json([])),
 			http.get("*/workspaces/:workspaceSlug/repositories", () => HttpResponse.json([])),
 			TEAMS_UNAVAILABLE,
 		);
@@ -475,7 +475,7 @@ describe("the highlight when no page matches", () => {
 	] as const)("stays on the page that matches for %s", async (_, role) => {
 		mockWorkspace({ role });
 		server.use(
-			http.get("*/workspaces/:workspaceSlug/practices", () => HttpResponse.json([])),
+			http.get("*/workspaces/:workspaceSlug/practice-pages/admin", () => HttpResponse.json([])),
 			http.get("*/workspaces/:workspaceSlug/repositories", () => HttpResponse.json([])),
 			TEAMS_UNAVAILABLE,
 		);
@@ -514,7 +514,7 @@ function recordWrites(): string[] {
 function mockRole(role: "MEMBER" | "ADMIN", onboarding: WorkspaceOnboarding = ANSWERS) {
 	const conversation = mockWorkspace({ role, onboarding });
 	server.use(
-		http.get("*/workspaces/:workspaceSlug/practices", () => HttpResponse.json([])),
+		http.get("*/workspaces/:workspaceSlug/practice-pages/admin", () => HttpResponse.json([])),
 		http.get("*/workspaces/:workspaceSlug/repositories", () => HttpResponse.json([])),
 		TEAMS_UNAVAILABLE,
 	);

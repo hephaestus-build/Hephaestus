@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, expect, it, vi } from "vitest";
@@ -35,6 +35,8 @@ beforeAll(
 
 it("takes a member from the workspace list to their guide and refuses Add practice", async () => {
 	server.use(...practices("MEMBER"), ...workspace("MEMBER"));
+	const adminList = vi.fn(() => HttpResponse.json({ status: 403 }, { status: 403 }));
+	server.use(http.get("*/workspaces/orbit/practice-pages/admin", adminList));
 	const reviewOverview = vi.fn(() => HttpResponse.json({ status: 403 }, { status: 403 }));
 	server.use(http.get("*/workspaces/orbit/practices/reviews/overview", reviewOverview));
 	const { router } = renderRouteAtWithRouter(add);
@@ -52,6 +54,7 @@ it("takes a member from the workspace list to their guide and refuses Add practi
 	expect(screen.queryByRole("link", { name: "Workflow" })).toBeNull();
 	expect(screen.queryByRole("heading", { name: "In real reviews" })).toBeNull();
 	expect(reviewOverview).not.toHaveBeenCalled();
+	expect(adminList).not.toHaveBeenCalled();
 	expect(screen.getByRole("link", { name: "Your feedback" })).not.toBeNull();
 });
 
@@ -172,10 +175,12 @@ it("routes a suspended workspace to Settings before reading any practice", async
 it("keeps the active version in use while an admin saves and publishes an edit", async () => {
 	server.use(...practices("ADMIN"), ...workspace("ADMIN"));
 	renderRouteAtWithRouter(`${guide}/workflow`);
-	const edit = await screen.findByRole("button", { name: "Edit instructions" }, ROUTE_RENDER_WAIT);
 	const user = userEvent.setup();
-	await user.click(edit);
-	const instructions = screen.getByRole("textbox", { name: "Instructions" });
+	const instructions = await screen.findByRole(
+		"textbox",
+		{ name: "What to look for" },
+		ROUTE_RENDER_WAIT,
+	);
 	await user.type(instructions, " Check the verification command.");
 	await user.click(screen.getByRole("button", { name: "Save draft" }));
 	const publish = await screen.findByRole("button", { name: "Publish version" }, ROUTE_RENDER_WAIT);
@@ -198,7 +203,7 @@ it("keeps the active version in use while an admin saves and publishes an edit",
 		screen.getByText("Select “Use this version” to apply it to future reviews."),
 	).not.toBeNull();
 	await user.click(useVersion);
-	await screen.findByText("Version 8 · In use", undefined, ROUTE_RENDER_WAIT);
+	await screen.findAllByText("Version 8 · In use", undefined, ROUTE_RENDER_WAIT);
 });
 
 it("previews a group's sending changes and undoes each practice's earlier setting", async () => {
@@ -290,11 +295,18 @@ it("keeps the window from results through calibration and opens the test for tha
 	const { router } = renderRouteAtWithRouter("/w/orbit/practices/results?range=7d");
 	const user = userEvent.setup();
 	await user.click(await screen.findByRole("link", { name: "Calibration" }, ROUTE_RENDER_WAIT));
-	const links = await screen.findAllByRole("link", { name: "Test workflow" }, ROUTE_RENDER_WAIT);
+	const row = await screen.findByRole(
+		"row",
+		{ name: /State how to verify the change/u },
+		ROUTE_RENDER_WAIT,
+	);
 	expect(router.state.location.search).toMatchObject({ range: "7d" });
-	expect(
-		links.some((link) => link.getAttribute("href")?.includes("/practices/214/tests?") === true),
-	).toBe(true);
+	await user.click(within(row).getByRole("link", { name: "Test workflow" }));
+	await waitFor(
+		() => expect(router.state.location.pathname).toBe("/w/orbit/practices/214/tests"),
+		ROUTE_RENDER_WAIT,
+	);
+	expect(router.state.location.search).toMatchObject({ startTest: true });
 });
 
 it("lets members clear their practice group filter", async () => {
@@ -313,7 +325,7 @@ it("lets members clear their practice group filter", async () => {
 it("does not substitute the newest proposal when the requested version is gone", async () => {
 	server.use(...practices("ADMIN"), ...workspace("ADMIN"));
 	renderRouteAtWithRouter("/w/orbit/practices/219/versions?version=21999");
-	await screen.findByText("Couldn’t load versions", undefined, ROUTE_RENDER_WAIT);
+	await screen.findByText("We could not find versions", undefined, ROUTE_RENDER_WAIT);
 	expect(screen.queryByRole("button", { name: "Use this version" })).toBeNull();
 	expect(screen.queryByRole("button", { name: "Dismiss version" })).toBeNull();
 });

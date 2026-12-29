@@ -76,6 +76,7 @@ beforeEach(() => {
 	workspaceHandlers = [
 		http.get("*/workspaces", () => HttpResponse.json([acme])),
 		http.get("*/workspaces/acme", () => HttpResponse.json(acme)),
+		http.get("*/workspaces/acme/practice-pages", () => HttpResponse.json([])),
 		http.get("*/workspaces/acme/practice-profile/overview", () =>
 			HttpResponse.json(OVERVIEW_FIXTURE),
 		),

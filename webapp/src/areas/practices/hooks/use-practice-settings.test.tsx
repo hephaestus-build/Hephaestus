@@ -8,6 +8,7 @@ import {
 	getPracticeSettingsQueryKey,
 	listPracticeGroupsQueryKey,
 	listPracticesQueryKey,
+	listAdminPracticePagesQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import type { PracticeSettings } from "@/api/types.gen";
 import { practiceSettings } from "@/areas/practices/admin/practices/review/fixtures";
@@ -96,6 +97,7 @@ describe("usePracticeSettingsMutation", () => {
 		for (const inherited of [
 			getFeedbackModeRollupQueryKey({ path }),
 			listPracticesQueryKey({ path }),
+			listAdminPracticePagesQueryKey({ path }),
 			listPracticeGroupsQueryKey({ path }),
 		]) {
 			expect(invalidate).toHaveBeenCalledWith({ queryKey: inherited });

@@ -14,6 +14,8 @@ import { Section } from "@/components/patterns/page/Section";
 import { Button } from "@/components/ui/button";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { problemStatusOf } from "@/lib/problem-detail";
+import { toast } from "@/lib/toast";
 
 import { useRefreshPractices } from "./admin/practices/-refresh-practices";
 
@@ -258,6 +260,13 @@ export function usePracticeListGroups(
 								headers: { "If-Match": group.etag },
 							},
 							{
+								onError: (error) => {
+									if (problemStatusOf(error) === 412) {
+										setDeleting(null);
+										toast.error("This group changed. Check it before you delete it.");
+										void refresh();
+									}
+								},
 								onSuccess: () => {
 									setDeleting(null);
 									void refresh();

@@ -28,20 +28,19 @@ import {
 
 vi.mock("@/lib/download", () => ({ saveBlobFile: vi.fn() }));
 
-beforeAll(async () => loadRouteCode("/w/acme/admin/practices"), ROUTE_RENDER_WAIT.timeout);
+const manage = "/w/acme/practices/manage";
+const individual = "/w/acme/practices/50/manage";
+const workflow = "/w/acme/practices/50/workflow";
+beforeAll(async () => loadRouteCode(manage, individual, workflow), ROUTE_RENDER_WAIT.timeout);
 
 beforeEach(() => {
 	server.use(...practiceSetupHandlers());
 });
 
-async function confirmDeletion(name: string, subject: "practice" | "group") {
-	fireEvent.click(
-		await screen.findByRole("button", { name: `More actions for ${name}` }, ROUTE_RENDER_WAIT),
-	);
-	const action = `Delete ${subject}`;
-	fireEvent.click(await screen.findByRole("menuitem", { name: action }));
-	const dialog = await screen.findByRole("alertdialog", { name: `${action} “${name}”?` });
-	fireEvent.click(within(dialog).getByRole("button", { name: action }));
+async function confirmDeletion() {
+	fireEvent.click(await screen.findByRole("button", { name: "Delete group" }, ROUTE_RENDER_WAIT));
+	const dialog = await screen.findByRole("alertdialog", { name: "Delete group “Delivery”?" });
+	fireEvent.click(within(dialog).getByRole("button", { name: "Delete group" }));
 }
 
 async function groupedPractice() {
@@ -69,10 +68,10 @@ async function groupedPractice() {
 			return new HttpResponse(null, { status: 204 });
 		}),
 	);
-	const client = renderRouteAt("/w/acme/admin/practices");
+	const client = renderRouteAt(manage);
 	const actions = await screen.findByRole(
-		"button",
-		{ name: "More actions for Small changes" },
+		"checkbox",
+		{ name: "Choose Small changes" },
 		ROUTE_RENDER_WAIT,
 	);
 	return { client, actions, delivery, practice, tags };
@@ -82,12 +81,13 @@ describe("deleting from the practice catalog", () => {
 	it("uses the new group tag after moving a practice", async () => {
 		const { client, actions, delivery, tags } = await groupedPractice();
 		fireEvent.click(actions);
-		fireEvent.click(await screen.findByRole("menuitemradio", { name: "Unassigned" }));
+		await userEvent.click(screen.getByRole("combobox", { name: "Move to group" }));
+		await userEvent.click(await screen.findByRole("option", { name: "Ungrouped" }));
 		await waitFor(() => {
 			expect(delivery.etag).toBe('"moved"');
 			expect(client.isMutating()).toBe(0);
 		});
-		await confirmDeletion("Delivery", "group");
+		await confirmDeletion();
 		await waitFor(() => expect(tags).toStrictEqual(['"moved"']));
 	});
 
@@ -104,66 +104,52 @@ describe("deleting from the practice catalog", () => {
 				body: { feedbackMode: "OFF", workCopyEnabled: null },
 			});
 		});
-		await confirmDeletion("Delivery", "group");
+		await confirmDeletion();
 		await waitFor(() => expect(tags).toStrictEqual(['"mode"']));
 	});
 
-	it.each([
-		{ subject: "practice", name: "Small changes", endpoint: "practices/small-changes" },
-		{ subject: "group", name: "Delivery", endpoint: "practice-groups/delivery" },
-	] as const)(
-		"waits for confirmation after the $subject changed",
-		async ({ subject, name, endpoint }) => {
-			const group = wireGroup("delivery", "Delivery", { etag: '"first"' });
-			const practice = {
-				...wirePractice({
-					slug: "small-changes",
-					definition: definitionOf({ name: "Small changes" }),
-				}),
-				etag: '"first"',
-			};
-			const tags: (string | null)[] = [];
-			const response = vi
-				.fn<() => Response>()
-				.mockReturnValueOnce(HttpResponse.json({ status: 412 }, { status: 412 }))
-				.mockReturnValue(new HttpResponse(null, { status: 204 }));
-			server.use(
-				...practicesHandlers([practice]),
-				http.get("*/workspaces/acme/practice-groups", () => HttpResponse.json([group])),
-				http.delete(`*/workspaces/acme/${endpoint}`, ({ request }) => {
-					tags.push(request.headers.get("If-Match"));
-					group.etag = '"second"';
-					practice.etag = '"second"';
-					return response();
-				}),
-			);
-			renderRouteAt("/w/acme/admin/practices");
-			await confirmDeletion(name, subject);
-			const dialog = await screen.findByRole("alertdialog", { name: `This ${subject} changed` });
-			fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
-			await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
-			expect(tags).toStrictEqual(['"first"']);
-			await confirmDeletion(name, subject);
-			await waitFor(() => expect(tags).toStrictEqual(['"first"', '"second"']));
-		},
-	);
+	it("requires a fresh confirmation with the new tag after a group changes", async () => {
+		const group = wireGroup("delivery", "Delivery", { etag: '"first"' });
+		const replies = [412, 204];
+		const tags: (string | null)[] = [];
+		server.use(
+			http.get("*/workspaces/acme/practice-groups", () => HttpResponse.json([group])),
+			http.delete("*/workspaces/acme/practice-groups/delivery", ({ request }) => {
+				tags.push(request.headers.get("If-Match"));
+				group.etag = '"second"';
+				return new HttpResponse(null, { status: replies.shift() });
+			}),
+		);
+		const client = renderRouteAt(manage);
+		await confirmDeletion();
+		await screen.findByText(
+			"This group changed. Check it before you delete it.",
+			{},
+			ROUTE_RENDER_WAIT,
+		);
+		await waitFor(() => expect(client.isFetching()).toBe(0));
+		expect(tags).toStrictEqual(['"first"']);
+		await confirmDeletion();
+		await waitFor(() => expect(tags).toStrictEqual(['"first"', '"second"']));
+	});
 });
 
 describe("practice catalog route", () => {
 	it("keeps the catalog available while new reviews are paused", async () => {
-		renderRouteAt("/w/acme/admin/practices");
+		renderRouteAt(manage);
 
-		await screen.findByRole("heading", { name: "Practice setup" }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("heading", { name: "Manage practices" }, ROUTE_RENDER_WAIT);
 		expect(screen.queryByRole("button", { name: "Enable practices" })).toBeNull();
 	});
 
 	it("restores the kind of work filter from the URL", async () => {
-		renderRouteAt("/w/acme/admin/practices?focus=scm.issue");
-
-		await screen.findByText("Clear the filter to reorder practices.", {}, ROUTE_RENDER_WAIT);
+		const { router } = renderRouteAtWithRouter(`${manage}?practiceKind=scm.issue`);
+		const kind = await screen.findByRole("combobox", { name: "Work type" }, ROUTE_RENDER_WAIT);
+		expect(kind.textContent).toContain("Issue");
+		expect(router.state.location.search.practiceKind).toBe("scm.issue");
 	});
 
-	it("stops a practice after the confirmation, keeps a refusal in the dialog, and resumes it", async () => {
+	it("stops a practice after the confirmation, shows a refusal, and resumes it", async () => {
 		const practice = wirePractice({
 			slug: "small-changes",
 			definition: definitionOf({ name: "Small changes" }),
@@ -187,34 +173,24 @@ describe("practice catalog route", () => {
 				return answer();
 			}),
 		);
-		renderRouteAt("/w/acme/admin/practices");
+		renderRouteAt(individual);
 		const user = userEvent.setup();
-		const openMenu = async () =>
-			user.click(
-				await screen.findByRole(
-					"button",
-					{ name: "More actions for Small changes" },
-					ROUTE_RENDER_WAIT,
-				),
+		async function stop() {
+			await user.click(
+				await screen.findByRole("button", { name: "Practice actions" }, ROUTE_RENDER_WAIT),
 			);
-
-		await openMenu();
-		await user.click(await screen.findByRole("menuitem", { name: "Stop practice" }));
-		const dialog = await screen.findByRole("alertdialog", {
-			name: "Stop practice “Small changes”?",
-		});
-		expect(sent).not.toHaveBeenCalled();
-		await user.click(within(dialog).getByRole("button", { name: "Stop practice" }));
-		await within(dialog).findByText(refusal);
-		expect(screen.queryByText("Stopped")).toBeNull();
-
-		await user.click(within(dialog).getByRole("button", { name: "Stop practice" }));
-		await screen.findByText("Stopped");
-		await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
-
-		await openMenu();
-		await user.click(await screen.findByRole("menuitem", { name: "Resume practice" }));
-		await waitFor(() => expect(screen.queryByText("Stopped")).toBeNull());
+			await user.click(await screen.findByRole("menuitem", { name: "Stop practice" }));
+			const dialog = await screen.findByRole("alertdialog", { name: "Stop Small changes?" });
+			expect(screen.queryByRole("button", { name: "Resume practice" })).toBeNull();
+			await user.click(within(dialog).getByRole("button", { name: "Stop practice" }));
+		}
+		await stop();
+		await screen.findByText(refusal, {}, ROUTE_RENDER_WAIT);
+		await stop();
+		await user.click(
+			await screen.findByRole("button", { name: "Resume practice" }, ROUTE_RENDER_WAIT),
+		);
+		await screen.findByRole("button", { name: "Practice actions" }, ROUTE_RENDER_WAIT);
 		expect(sent.mock.calls).toStrictEqual([
 			[{ state: "STOPPED" }],
 			[{ state: "STOPPED" }],
@@ -244,11 +220,18 @@ describe("practice catalog route", () => {
 			}),
 		);
 
-		renderRouteAt("/w/acme/admin/practices");
+		renderRouteAt(manage);
+		fireEvent.click(
+			await screen.findByRole("button", { name: "Order practices" }, ROUTE_RENDER_WAIT),
+		);
 		const handleName = { name: "Reorder Small changes" };
 		const handle = await screen.findByRole("button", handleName, ROUTE_RENDER_WAIT);
 		const deliveryPanel = handle.closest("[data-slot=accordion-panel]");
-		const qualityTrigger = screen.getByRole("button", { name: /^Quality/u });
+		const qualityTrigger = screen
+			.getAllByRole("button", { name: /^Quality/u })
+			.filter((button) => button.hasAttribute("aria-controls"))
+			.find((button) => button.closest("table") === null);
+		assert(qualityTrigger);
 		const qualityPanelId = qualityTrigger.getAttribute("aria-controls");
 		assert(qualityPanelId !== null);
 		const qualityPanel = document.getElementById(qualityPanelId);
@@ -292,60 +275,6 @@ describe("practice catalog route", () => {
 		expect(sent).toHaveBeenCalledOnce();
 	});
 
-	it("returns focus to a practice's actions when its menu move fails", async () => {
-		const delivery = wireGroup("delivery", "Delivery");
-		const quality = wireGroup("quality", "Quality", { position: 1 });
-		const practice = wirePractice({
-			slug: "small-changes",
-			groupSlug: "delivery",
-			definition: definitionOf({ name: "Small changes" }),
-		});
-		const reply = deferred();
-		const sent = vi.fn<(body: unknown) => void>();
-		server.use(
-			http.get("*/workspaces/:workspaceSlug/practice-groups", () =>
-				HttpResponse.json([delivery, quality]),
-			),
-			...practicesHandlers([practice]),
-			http.patch("*/workspaces/acme/practices/small-changes/group", async ({ request }) => {
-				sent(await request.json());
-				await reply.promise;
-				return HttpResponse.json({ status: 409, title: "Order changed" }, { status: 409 });
-			}),
-		);
-
-		renderRouteAt("/w/acme/admin/practices");
-		const user = userEvent.setup();
-		await user.click(
-			await screen.findByRole(
-				"button",
-				{ name: "More actions for Small changes" },
-				ROUTE_RENDER_WAIT,
-			),
-		);
-		await user.click(await screen.findByRole("menuitemradio", { name: "Quality" }));
-		await waitFor(() =>
-			expect(sent).toHaveBeenCalledExactlyOnceWith({ groupSlug: "quality", position: 0 }),
-		);
-		const movedActions = await screen.findByRole("button", {
-			name: "More actions for Small changes",
-		});
-		await waitFor(() => expect(document.activeElement).toBe(movedActions));
-		reply.resolve();
-
-		await screen.findByText("Couldn’t move the practice. Try again.", {}, ROUTE_RENDER_WAIT);
-		const deliveryPanelId = screen
-			.getByRole("button", { name: /^Delivery/u })
-			.getAttribute("aria-controls");
-		assert(deliveryPanelId !== null);
-		const deliveryPanel = document.getElementById(deliveryPanelId);
-		assert(deliveryPanel instanceof HTMLElement);
-		const restoredActions = within(deliveryPanel).getByRole("button", {
-			name: "More actions for Small changes",
-		});
-		await waitFor(() => expect(document.activeElement).toBe(restoredActions));
-	});
-
 	it("keeps a group visible on practice profiles while a change is pending and if it fails", async () => {
 		const group = wireGroup("review-ready-work", "Review-ready work", { shownToPeople: true });
 		const response = deferred();
@@ -358,23 +287,19 @@ describe("practice catalog route", () => {
 				return HttpResponse.json({ status: 500 }, { status: 500 });
 			}),
 		);
-		renderRouteAt("/w/acme/admin/practices");
-		const toggle = await screen.findByRole(
-			"switch",
-			{ name: "Show Review-ready work on Practices pages" },
-			ROUTE_RENDER_WAIT,
-		);
+		renderRouteAt(manage);
+		const toggle = await screen.findByRole("button", { name: "Hide group" }, ROUTE_RENDER_WAIT);
 		try {
 			fireEvent.click(toggle);
 			await waitFor(() =>
 				expect(save).toHaveBeenCalledWith(expect.objectContaining({ shownToPeople: false })),
 			);
-			expect(toggle.getAttribute("aria-checked")).toBe("true");
+			expect(toggle.textContent).toBe("Hide group");
 		} finally {
 			response.resolve();
 		}
 		await screen.findByText("Couldn’t update the group. Try again.");
-		expect(toggle.getAttribute("aria-checked")).toBe("true");
+		expect(toggle.textContent).toBe("Hide group");
 	});
 });
 
@@ -411,32 +336,33 @@ describe.each([
 					},
 				),
 			);
-			renderRouteAt("/w/acme/admin/practices");
+			renderRouteAt(manage);
+			await user.click(
+				await screen.findByRole("button", { name: "Edit group" }, ROUTE_RENDER_WAIT),
+			);
 			const trigger = await screen.findByRole(
 				"button",
 				{ name: "Edit the icon and color for Review-ready work" },
 				ROUTE_RENDER_WAIT,
 			);
-			const savedVisual = trigger.innerHTML;
+
 			try {
 				await user.click(trigger);
 				const choices = within(await screen.findByRole("group", { name: palette }));
 				await user.click(choices.getByRole("button", { name: option }));
+				await user.click(screen.getByRole("button", { name: "Save group" }));
 				await waitFor(() => expect(writes).toStrictEqual([expect.objectContaining(change)]));
-				await vi.advanceTimersByTimeAsync(1000);
-				expect(trigger.innerHTML).toBe(savedVisual);
-				expect(trigger.hasAttribute("disabled")).toBe(true);
-				await user.click(trigger);
+				expect(screen.getByRole("button", { name: "Saving…" })).not.toBeNull();
 			} finally {
 				response.resolve();
 			}
-			await waitFor(() => expect(trigger.hasAttribute("disabled")).toBe(false));
+			await waitFor(() => expect(screen.queryByRole("button", { name: "Saving…" })).toBeNull());
+			await waitFor(() => expect(screen.queryByRole("dialog") === null).toBe(accepted));
 			await waitFor(() =>
 				expect(screen.queryAllByText("Couldn’t update the group. Try again.")).toHaveLength(
 					Number(!accepted),
 				),
 			);
-			expect(trigger.innerHTML !== savedVisual).toBe(accepted);
 			expect(writes).toHaveLength(1);
 		},
 	);
@@ -489,15 +415,10 @@ describe("resetting a group to the catalog", () => {
 			),
 		);
 
-		renderRouteAt("/w/acme/admin/practices");
+		renderRouteAt(manage);
 		fireEvent.click(
-			await screen.findByRole(
-				"button",
-				{ name: "More actions for Review-ready work" },
-				ROUTE_RENDER_WAIT,
-			),
+			await screen.findByRole("button", { name: "Reset to catalog" }, ROUTE_RENDER_WAIT),
 		);
-		fireEvent.click(await screen.findByRole("menuitem", { name: "Reset to catalog" }));
 
 		const dialog = await screen.findByRole("alertdialog", {
 			name: "Reset “Review-ready work” to the catalog?",
@@ -553,15 +474,10 @@ describe("resetting a group to the catalog", () => {
 				),
 			);
 
-			renderRouteAt("/w/acme/admin/practices");
+			renderRouteAt(manage);
 			fireEvent.click(
-				await screen.findByRole(
-					"button",
-					{ name: "More actions for Review-ready work" },
-					ROUTE_RENDER_WAIT,
-				),
+				await screen.findByRole("button", { name: "Reset to catalog" }, ROUTE_RENDER_WAIT),
 			);
-			fireEvent.click(await screen.findByRole("menuitem", { name: "Reset to catalog" }));
 			const dialog = await screen.findByRole("alertdialog");
 			await within(dialog).findByText("Our own words.");
 			saved = changed;
@@ -594,15 +510,10 @@ describe("downloading a practice as files", () => {
 			}),
 		);
 
-		renderRouteAt("/w/acme/admin/practices");
+		renderRouteAt(workflow);
 		fireEvent.click(
-			await screen.findByRole(
-				"button",
-				{ name: "More actions for Explain the change" },
-				ROUTE_RENDER_WAIT,
-			),
+			await screen.findByRole("button", { name: "Download files" }, ROUTE_RENDER_WAIT),
 		);
-		fireEvent.click(await screen.findByRole("menuitem", { name: "Download as files" }));
 
 		await waitFor(() =>
 			expect(saveBlobFile).toHaveBeenCalledWith(expect.any(Blob), "explain-the-change.zip"),
@@ -610,7 +521,7 @@ describe("downloading a practice as files", () => {
 		expect(requested).toHaveBeenCalledWith("explain-the-change");
 	});
 
-	it("says that nothing changed when the download fails", async () => {
+	it("reports a refused download", async () => {
 		server.use(
 			...practicesHandlers([practice]),
 			http.get("*/workspaces/:workspaceSlug/practices/:practiceSlug/files", () =>
@@ -618,19 +529,18 @@ describe("downloading a practice as files", () => {
 			),
 		);
 
-		renderRouteAt("/w/acme/admin/practices");
+		renderRouteAt(workflow);
 		fireEvent.click(
-			await screen.findByRole(
-				"button",
-				{ name: "More actions for Explain the change" },
-				ROUTE_RENDER_WAIT,
-			),
+			await screen.findByRole("button", { name: "Download files" }, ROUTE_RENDER_WAIT),
 		);
-		fireEvent.click(await screen.findByRole("menuitem", { name: "Download as files" }));
 
-		await screen.findByText("We could not download the practice. Nothing was changed. Try again.");
+		await screen.findByText("Couldn’t download the practice. Try again.");
 	});
 });
+
+async function choose() {
+	return screen.findByRole("checkbox", { name: "Choose Small changes" }, ROUTE_RENDER_WAIT);
+}
 
 it("starts with fresh choices when switching between cached workspaces", async () => {
 	server.use(
@@ -643,18 +553,21 @@ it("starts with fresh choices when switching between cached workspaces", async (
 			HttpResponse.json([workspaceListItem("acme"), workspaceListItem("other")]),
 		),
 	);
-	const { router } = renderRouteAtWithRouter("/w/other/admin/practices");
+	const { router } = renderRouteAtWithRouter("/w/other/practices/manage");
 	const change = async (workspaceSlug: string) => {
 		await act(async () => {
-			await router.navigate({ to: "/w/$workspaceSlug/admin/practices", params: { workspaceSlug } });
+			await router.navigate({
+				to: "/w/$workspaceSlug/practices/manage",
+				params: { workspaceSlug },
+			});
 		});
 	};
-	await screen.findByRole("button", { name: "More actions for Small changes" }, ROUTE_RENDER_WAIT);
+	await choose();
 	await change("acme");
-	await screen.findByRole("button", { name: "More actions for Small changes" }, ROUTE_RENDER_WAIT);
-	await userEvent.click(screen.getByRole("button", { name: "More actions for Small changes" }));
-	await userEvent.click(await screen.findByRole("menuitem", { name: "Stop practice" }));
-	await screen.findByRole("alertdialog");
+	const first = await choose();
+	await userEvent.click(first);
+	expect(first.getAttribute("aria-checked")).toBe("true");
 	await change("other");
-	expect(screen.queryByRole("alertdialog")).toBeNull();
+	const second = await choose();
+	expect(second.getAttribute("aria-checked")).toBe("false");
 });
