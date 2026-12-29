@@ -370,12 +370,13 @@ export const TableCellSelected = meta.story({
 		await expect(notes).toHaveTextContent(WHOLE_TABLE_NOTE);
 	},
 });
-/** The board's feedback shows without a new request, and the observations behind it stay closed. */
+/** The board's feedback shows without a new request, and the results behind it stay closed. */
 export const Feedback = meta.story({
 	render: () => panel("feedback"),
 	play: async ({ canvas }) => {
 		const root = await frameDocument(canvas.getByTitle("FigJam panel"), "#review-list article");
 		await expect(root.querySelector("#review-list")).toHaveTextContent("18 Dec 2026, 09:12");
+		await expect(root.querySelector("details.observations > summary")).toHaveTextContent("Results");
 		await expect(root.querySelector("details.observations")).not.toHaveAttribute("open");
 	},
 });

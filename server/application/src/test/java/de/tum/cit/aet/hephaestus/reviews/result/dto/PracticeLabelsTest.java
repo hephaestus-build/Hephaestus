@@ -91,12 +91,12 @@ class PracticeLabelsTest {
     }
 
     @Test
-    void shouldSayUnverifiedObservationWhenTheRecordIsMissing() {
+    void shouldSayUnverifiedResultWhenTheRecordIsMissing() {
         var label =
                 PracticeLabels.currentness(Currentness.UNVERIFIABLE, UnverifiableReason.RECORD_MISSING, Instant.now());
 
         assertThat(label.code()).isEqualTo("practice.currentness.unverifiable");
-        assertThat(label.text()).isEqualTo("Unverified observation");
+        assertThat(label.text()).isEqualTo("Unverified result");
         assertThat(label.params()).isNull();
     }
 
@@ -104,6 +104,7 @@ class PracticeLabelsTest {
     void shouldNameAReviewStatusAsTheDeveloperSurfaceDoes() {
         assertThat(PracticeLabels.reviewStatus(ReviewStatus.QUEUED).text()).isEqualTo("Waiting");
         assertThat(PracticeLabels.reviewStatus(ReviewStatus.COMPLETE).text()).isEqualTo("Completed");
+        assertThat(PracticeLabels.reviewStatus(ReviewStatus.CANCELLED).text()).isEqualTo("Canceled");
     }
 
     @Test

@@ -204,7 +204,7 @@ export function reviewRenderer(root: Document, actions: ReviewActions) {
 		details.className = "observations";
 		details.open = open;
 		const summary = root.createElement("summary");
-		summary.textContent = "Observations";
+		summary.textContent = "Results";
 		details.append(summary);
 		let card: HTMLElement = details;
 		for (const part of drawLines(lines)) {

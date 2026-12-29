@@ -68,10 +68,10 @@ If Hephaestus asks you to review a notice, open it in your browser. After you fi
    After an edit to the selected work, choose **Refresh selection** to include the edit.
    If the preview changes before the plugin has sent it, the plugin sends nothing and says so.
 5. The panel shows one card for each review of the board, with the newest first.
-   A card holds the practices, the feedback and its time. Open the observations below it to see the problems and the elements that they cite.
+   A card holds the practices, the feedback and its time. Open **Results** below it to see the problems and the elements that they cite.
    The panel reads an open review every 5 seconds for 2 minutes, then every 30 seconds, for at most 30 minutes.
    After that, **Check again** reads it again.
-6. Choose **Show in file** under an observation to select its cited elements and zoom to them. For a table cell, the plugin selects the table.
+6. Choose **Show in file** under a result to select its cited elements and zoom to them. For a table cell, the plugin selects the table.
 
 If the work is stored but the review request fails, **Try again** repeats only the review request.
 After a lost reply, choose **Get feedback** again. The plugin keeps one request key for the same submission, so Hephaestus stores one version.
