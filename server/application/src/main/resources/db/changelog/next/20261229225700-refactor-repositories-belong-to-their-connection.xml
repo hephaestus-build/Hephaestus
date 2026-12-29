@@ -26,6 +26,13 @@ ALTER TABLE public.connection
         WHEN kind IN ('SLACK', 'FIGMA') THEN server_url IS NULL
         ELSE server_url IS NULL OR btrim(server_url) <> '' END);
 
+ALTER TABLE public.sync_job
+    DROP CONSTRAINT ck_sync_job_kind,
+    ADD CONSTRAINT ck_sync_job_kind CHECK (kind COLLATE "C" ~ '^[A-Z][A-Z0-9_]{0,15}$');
+ALTER TABLE public.provider_resource_operation
+    DROP CONSTRAINT ck_provider_resource_operation_kind,
+    ADD CONSTRAINT ck_provider_resource_operation_kind CHECK (kind COLLATE "C" ~ '^[A-Z][A-Z0-9_]{0,15}$');
+
 -- Include ended connections. A missing provider registration prevents proof, not ownership.
 CREATE TABLE public.source_candidates AS
 SELECT c.workspace_id, c.id, c.kind, c.server_url, c.state, c.gitlab_group_id, p.id AS provider_id,
