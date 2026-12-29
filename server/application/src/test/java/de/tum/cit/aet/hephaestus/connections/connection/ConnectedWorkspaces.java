@@ -6,6 +6,7 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.TestTool;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection.GroupFacts;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection.InstallationFacts;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.StoredConnection;
@@ -60,7 +61,7 @@ public final class ConnectedWorkspaces extends StoredCredentials {
     }
 
     private ConnectedWorkspaces(ConnectionRepository connections, CredentialReader credentials, Workspaces workspaces) {
-        super(connections, credentials, workspaces);
+        super(connections, TestTool.catalog(), credentials, workspaces);
         repository = connections;
         lenient()
                 .when(connections.findActive(anyLong(), any()))

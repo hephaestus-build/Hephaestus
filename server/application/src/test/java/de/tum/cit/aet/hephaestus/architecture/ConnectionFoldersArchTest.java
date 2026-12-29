@@ -240,8 +240,8 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
         var found = new TreeSet<String>();
         for (JavaClass type : classes) {
             String caller = type.getPackageName();
-            String provider = Arrays.stream(caller.split("\\."))
-                    .filter(part -> PROVIDER_NAME.matcher(part).matches())
+            String provider = Stream.of(caller.split("\\."))
+                    .filter(ProviderAdapters.TOOLS::contains)
                     .findFirst()
                     .orElse("");
             if (provider.isEmpty() && !caller.equals(contract)) continue;

@@ -38,6 +38,7 @@ import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
+import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -122,6 +123,9 @@ import reactor.core.publisher.Mono;
 
 /** Runs the first read over the one GitLab sync body and real job transactions; provider responses are controlled. */
 class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIntegrationTest {
+
+    @Autowired
+    private IntegrationManifestRegistry manifests;
 
     @Autowired
     private GitLabProjectAdmission projectAdmission;
@@ -544,7 +548,8 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 transactions,
                 new TaskExecutorAdapter(Runnable::run),
                 List.of(runner),
-                new SimpleMeterRegistry());
+                new SimpleMeterRegistry(),
+                manifests);
     }
 
     @Test
