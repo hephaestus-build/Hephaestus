@@ -1369,3 +1369,16 @@ export const CommentPosted = meta.story({
 export const CommentPending = meta.story({
 	args: { review: ready({ ...reviewDetailCompleted, feedbackAfterReview: { work: "PENDING" } }) },
 });
+
+export const FeedbackWritingFailed = meta.story({
+	args: {
+		review: ready({
+			...reviewDetailCompleted,
+			live: { ...reviewDetailCompleted.live, feedbackWriting: "FAILED" },
+		}),
+	},
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		await expect(panel.getByText("No feedback was written for this review.")).toBeVisible();
+	},
+});

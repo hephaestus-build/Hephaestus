@@ -11,7 +11,7 @@ public record WorkspaceListData(
         @Nullable Instant closingAt,
         @Nullable Instant eraseAfter,
         @Nullable Instant deletionRequestedAt,
-        String accountLogin,
+        @Nullable String accountLogin,
         Instant createdAt,
         Boolean practicesEnabled,
         Boolean publicActivityEnabled) {

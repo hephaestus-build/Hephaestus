@@ -31,6 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class MembershipService {
     private final MembershipRepository memberships;
+    private final WorkspaceJoinLinks joinLinks;
     private final WorkspaceRepository workspaces;
     private final ConnectedProvider provider;
     private final MembershipAudit audit;
@@ -49,6 +50,13 @@ public class MembershipService {
     @Transactional(noRollbackFor = HumanAccountRefusedException.class)
     public long accountIdForUser(long scmUserId) {
         return providerMemberships.humanForUser(scmUserId).requireAccountId();
+    }
+
+    /** A workspace without a source has no connection audit. Record its first owner in the role history. */
+    public void createOwnerWithoutSource(Workspace workspace, long accountId) {
+        var member = createMembership(workspace, accountId, Membership.WorkspaceRole.OWNER);
+        audit.record(ConfigAuditEntry.created(
+                ConfigAuditEntityType.WORKSPACE_ROLE, accountId, workspace.getId(), snapshot(member)));
     }
 
     public Membership createMembership(Workspace workspace, Long accountId, Membership.WorkspaceRole role) {
@@ -108,6 +116,7 @@ public class MembershipService {
                 accountId,
                 new MembershipRequest.Remove(decisions.actor(workspace), decisions.owners(workspaceId)));
         end(workspaceId, accountId, decided, CurrentAccount.idOrNull());
+        joinLinks.revokeUnderLock(workspaceId);
     }
 
     /**

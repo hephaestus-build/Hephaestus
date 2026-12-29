@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { ShieldAlertIcon } from "lucide-react";
 import { useState } from "react";
+import { LoadingRegion } from "@/components/ui/loading-region";
 import type { PanelState } from "@/lib/panel-state";
 
 import type { ProviderResourceCleanup } from "@/api/types.gen";
@@ -125,15 +126,12 @@ export function ProviderResourceCleanups({
 					/>
 				)}
 				{isLoading ? (
-					<div
-						role="status"
-						aria-busy="true"
-						aria-label="Loading provider resource cleanup"
-						className="space-y-3"
-					>
-						<Skeleton className="h-20" />
-						<Skeleton className="h-20" />
-					</div>
+					<LoadingRegion label="Loading provider resource cleanup">
+						<div className="space-y-3">
+							<Skeleton className="h-20" />
+							<Skeleton className="h-20" />
+						</div>
+					</LoadingRegion>
 				) : (
 					<>
 						{cleanups.length === 0 && state.status === "ready" && (

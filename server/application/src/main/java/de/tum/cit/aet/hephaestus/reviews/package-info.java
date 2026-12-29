@@ -22,6 +22,7 @@
             "accounts::person-data",
             "agentruns",
             "agentruns::catalog",
+            "agentruns::contract",
             "agentruns::gateway",
             "agentruns::history",
             "agentruns::proxy",
@@ -65,7 +66,6 @@
             "workspaces::authorization",
             "workspaces::context",
             "workspaces::contract",
-            "workspaces::events",
             "workspaces::spi",
         })
 @org.jspecify.annotations.NullMarked

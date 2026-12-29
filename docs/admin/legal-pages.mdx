@@ -1,104 +1,307 @@
 ---
 title: Publish the legal pages
-description: Publish the imprint and privacy notice of your instance, and add the notice text that each optional feature needs.
+description: Write and publish an imprint, a privacy notice and an accessibility statement for your Hephaestus instance.
 page_type: how-to
 ---
 
-Hephaestus serves two legal pages: `/imprint` and `/privacy`.
-Until you publish your own, it serves a placeholder that says that no legal content is configured, with a red banner.
-Publish both pages before the first user signs in.
+Publish your own pages before you collect data or give people access to your instance.
+Each page has its own Markdown file.
+If a file is absent or the request fails, the page gives other ways to get help.
 
-:::caution[CAUTION: Configure legal notices before admitting users]
-The built-in placeholder pages are not legal notices.
-On a deployment that serves the placeholder, the first-login screen links to no legal notice.
-:::
+| Page | File | What the reader needs |
+| --- | --- | --- |
+| [Imprint](#write-the-imprint) at `/imprint` | `imprint.md` | Who runs this instance and how to contact them |
+| [Privacy notice](#write-the-privacy-notice) at `/privacy` | `privacy.md` | What happens to personal data and how to exercise rights |
+| [Accessibility](#write-the-accessibility-statement) at `/accessibility` | `accessibility.md` | How to get help, known barriers and the scope of the checks |
 
 ## Before you start
 
-You are the controller of your deployment under [Art. 4(7) GDPR](https://eur-lex.europa.eu/eli/reg/2016/679/oj), not the upstream project.
-Links to the upstream notices do not describe your deployment.
+- Get access to the Helm values and the release namespace.
+- Identify the organization that decides why and how to process personal data. This is the controller under [Art. 4(7) GDPR](https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng).
+- Complete the [data protection records](./dsms), including the risk assessment and the procedure for rights requests.
+- Check the applicable duties with your legal and data protection advisers. The templates do not establish compliance.
 
-- Identify the organization responsible for your deployment and its purposes.
-- Determine a lawful basis for each purpose with your data-protection adviser. Neither self-hosting nor acceptance of the terms supplies one. Art. 6(1)(f) GDPR does not apply to public authorities in the performance of their tasks.
-- Find out which operator identification your jurisdiction requires, such as [§ 5 DDG](https://www.gesetze-im-internet.de/ddg/__5.html) for qualifying German digital services.
+Copy the three templates into separate files.
+Replace each bracketed field with facts about your instance.
+Remove sections that do not apply.
+
+The app supplies the page title. Start with a short paragraph and use `##` for sections.
+Use Markdown links with an HTTPS address, a path such as `/privacy`, `mailto:` or `tel:`.
+
+To link to a heading in the same text, use `#` and the words of the heading in lower case, with hyphens between them.
+For example, `#your-rights` leads to `## Your rights`.
+
+In each file, put `Last updated: YYYY-MM-DD` on its own line above the first section.
+
+## Write the imprint
+
+Identify the operator of this instance.
+The project team can differ from the operator.
+For German digital services, check whether [§ 5 DDG](https://www.gesetze-im-internet.de/ddg/__5.html) applies.
+Add the disclosures for your activity and legal form.
+
+```md title="imprint.md"
+[Full legal name and legal form] operates Hephaestus at [service address].
+
+Last updated: [YYYY-MM-DD]
+
+## Contact
+
+[Street and number, postal code, city, country]
+
+[Email address and direct contact method]
+
+## Representation
+
+[Authorized representative and role]
+
+## Registration
+
+[Register, court and registration number]
+[VAT or business identification number]
+
+## Supervision
+
+[Supervisory authority and regulated profession details]
+
+## Editorial responsibility
+
+[Name and address of the person responsible for content]
+```
 
 ## Write the privacy notice
 
-Use Art. 13 GDPR as the outline, and include the information that Art. 14 GDPR requires for contributors who never sign in.
-Your notice must cover at least these categories:
+1. Start with the short summary. Give a contact that people can use without an account.
+2. Check each block against your [record of processing](./dsms/record-of-processing) and [recipients](./dsms/processor-checklist).
+3. For each purpose, give the legal basis, recipients, locations and [retention period or deletion trigger](./data-retention).
+   Include any legitimate interest and stores with no automatic expiry.
+   Neither acceptance of the terms nor the AI choice supplies a legal basis.
+   Art. 6(1)(f) GDPR does not apply to public authorities when they perform their public tasks.
+4. Add the [notice texts for the features you use](#notice-texts-for-optional-features), including the cookie text.
+   If reports go to GitHub, replace the product feedback block with the applicable texts.
+5. Check the notice against [Arts. 13 and 14 GDPR](https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng).
+6. Give the notice to people whose work you collect, including people who never sign in.
+   A link on the sign-in page does not reach them.
 
-- **Identity and sign-in**: the provider, ID, login, sign-up email address, and display name of each linked GitHub or GitLab identity.
-- **Repository synchronization**: pull and merge requests, issues, reviews, review comments, commit metadata, and author profiles of each monitored repository. State the retention triggers that [Data retention](./data-retention) lists.
-- **Account settings and email**: preferences and the verified primary email address. With a mail relay, also notification subscriptions. Name the relay operator as a recipient.
-- **AI features**: messages to the configured model providers, stored conversations, and practice results.
-- **Server logs**: IP addresses and request metadata.
-- **Log collection**: if you ship container logs to a store such as Loki ([Collect logs](./monitoring.mdx#collect-logs)), name its operator and retention.
-- **Optional features** that you turn on: use the texts in [Notice texts for optional features](#notice-texts-for-optional-features).
+Put the controller and the private contact in the introduction, above the first section.
+Link from there to the section about rights.
 
-For each transfer outside the EU or EEA, document the Chapter V safeguard for the actual recipient, service, and destination.
+```md title="privacy.md"
+[Organization] runs Hephaestus at [address] to [purpose]. The controller is [controller name].
+It reads [connected sources] and can process your work even if you never sign in.
+[Who can see your work and feedback, where comments appear and which AI providers receive data.]
+[Main retention periods and choices.]
+For a copy, a correction, an objection or erasure, contact [private contact]. You do not need an account.
+
+Last updated: [YYYY-MM-DD]
+
+## Who is responsible?
+
+[Controller name]\
+[Postal address]
+
+[Privacy email address]
+
+[Representative and data protection officer with contact details]
+[Other controllers and their responsibilities]
+[Effective date and version]
+
+## Your account
+
+[Sign-in providers] send [IDs, login, name and email address].
+We keep [memberships, settings, verified email and subscriptions].
+[Required details and what happens if you do not provide them.]
+[Purpose, basis, mail provider, other recipients, locations and retention]
+
+## Work from connected tools
+
+We copy [profiles, memberships, commits, issues, pull and merge requests,
+reviews and comments] from [GitHub or GitLab repositories].
+[Which sources are public and whose work is included.]
+[Purpose, basis, readers, locations and deletion triggers]
+
+## Browser extension
+
+On sites you allow, the Chrome extension sends the address of supported work pages to this server.
+[Purpose, basis, recipients, locations, session records and retention]
+
+## Product feedback
+
+Instance admins can read your report with your name and email address.
+[Purpose, basis, recipients, locations, retention and whether reports leave this server]
+
+## Slack
+
+Hephaestus reads [monitored channels] after it announces monitoring.
+It can read earlier messages and use yours in answers to other people in the thread.
+To stop this use, turn off the workspace under **Settings → Privacy → Slack messages**.
+[What this deletes, which copies can remain and how direct messages differ]
+[Purpose, basis, readers, locations and retention for Slack]
+
+## Outline
+
+Hephaestus reads documents and author details in [selected Outline collections].
+Workspace members can receive text in answers even if they cannot open the source in Outline.
+[Purpose, basis, readers, locations and retention for Outline]
+
+## Practice reviews
+
+Hephaestus can use [code, Git history, discussions, boards, documents and earlier feedback].
+It records observations and can post feedback [destinations and audiences].
+[Who can read review details, responses and reports, including exported copies.]
+[Purpose, basis, model providers, locations, retention and training terms]
+
+## Conversations
+
+Hephaestus stores your messages, its answers and a record of the context it used.
+No admin can open your conversation in the app.
+[Who can access stored data, including goals and personal changes to Mentoring Plans]
+[Purpose, basis, model providers, locations, retention and training terms]
+You can delete a message or the whole conversation.
+[What your AI choice changes and which copies can remain]
+
+## Research
+
+[Organization] asks separately for your permission to use your data for [area of research].
+You get the same access and feedback if you say no.
+[Contact, study information, data, safeguards, team, providers, locations and retention]
+[Datasets, benchmarks and who can receive them]
+You can withdraw under **Settings → Privacy → Research**.
+The team must then stop new use and remove your data from copies that are not anonymous.
+It cannot remove anonymous data from published results.
+
+## Security and operations
+
+Security events can include your IP address and browser details.
+[Usage records, diagnostics and requests to external hosts for profile pictures]
+[Purpose, basis, access, hosts, log and monitoring services, locations and retention]
+[Temporary review copies, queued events, backups and recovery records]
+
+## International transfers
+
+[For each recipient outside the EEA, destination, transfer basis and how to obtain safeguards]
+
+## Your choices and rights
+
+[How to control public activity, work comments, email and product feedback]
+[How to challenge AI feedback and whether automated decisions affect you]
+[How to withdraw consent and what happens to earlier processing]
+[Access, correction, restriction, objection, erasure and when portability applies]
+You can export your data or delete your account under **Settings → Account → Your data**.
+For records outside the download or identities outside your account, write to [privacy contact].
+[How we verify your identity, including requests without an account]
+[Copies that can remain on connected services, in logs or in backups]
+[Response times, complaint procedure and supervisory authority]
+
+[Contact for questions]
+```
+
+## Write the accessibility statement
+
+Use the [project audit and known barriers](/user/accessibility) as background.
+The project audit does not establish conformance for your installation.
+If you have not tested a task, say so.
+Give a way to report a barrier outside the app and without a GitHub account.
+
+```md title="accessibility.md"
+This statement covers [service and address].
+[Private contact for barriers and requests for an alternative]
+
+Last updated: [YYYY-MM-DD]
+
+## Report a barrier privately
+
+Write to [private email address] or call [phone number].
+[How to request an accessible format or another way to complete a task.]
+
+Tell us which page you used, what you tried to do and what stopped you.
+[Who responds, expected response time and how to escalate a report]
+
+## Known barriers
+
+[Page or task, who is affected, what happens and an alternative]
+[Content or services outside the scope of this statement]
+
+## Accessibility status
+
+[Applicable standard, level and status supported by the evaluation]
+[Date, evaluator, method, version, tested tasks, browsers and assistive technology]
+[What the evaluation did not cover and a link to the findings]
+
+## Review
+
+[Statement date, next review and responsible contact]
+[Applicable enforcement or complaint procedure]
+```
 
 ## Publish your pages
 
 ### Deployment-specific overrides
 
-1. Write `imprint.md` and `privacy.md` in Markdown.
-2. Put both files in a ConfigMap in the release namespace:
+1. Save a copy of the files that you serve before you replace them.
+2. Create or update a dedicated ConfigMap in the release namespace.
+   This example uses the namespace `hephaestus`.
 
    ```bash
    kubectl --namespace hephaestus create configmap hephaestus-legal-overrides \
-     --from-file=imprint.md --from-file=privacy.md
+     --from-file=imprint.md --from-file=privacy.md --from-file=accessibility.md \
+     --dry-run=client -o yaml | kubectl --namespace hephaestus apply -f -
    ```
 
-3. Name the ConfigMap in your values file, then run the install command again:
+3. Set the ConfigMap name in your Helm values.
 
    ```yaml title="values.yaml"
    server:
      legalOverrides: hephaestus-legal-overrides
    ```
 
-The chart mounts the ConfigMap read-only into the server Pods.
-The server Pods wait until the ConfigMap exists.
+4. If you changed the Helm values, apply them to the [Helm release](./kubernetes#install).
 
-The server reads the files on each page load.
-Kubernetes updates a mounted ConfigMap within about a minute, so a later edit needs no redeploy.
-Each page is resolved on its own: an override of one file leaves the other page on the placeholder.
+The chart mounts the ConfigMap read-only at `/etc/hephaestus/legal` in the server Pods.
+The Pods wait for the ConfigMap if it does not exist.
+For a text change, repeat step 2 with all three files.
+Kubernetes updates the mounted files without a redeploy.
+Allow time for the change to reach each Pod.
 
 ## Check that it worked
 
-A 200 status alone proves nothing, because a catch-all route returns `200 text/html` for a missing file.
-
-1. Check the status and the content type of the override:
+1. Check all three responses from the public address of your instance.
 
    ```sh
-   curl -sI https://<your-host>/legal-overrides/privacy.md | grep -E '^(HTTP|Content-Type)'
+   for page in imprint privacy accessibility; do
+     curl -fsSi "https://example.org/legal-overrides/$page.md" | head -n 20
+   done
    ```
 
-   Expect `200` and `text/markdown`.
-2. Check that the file starts with your own heading:
+   Expect `200`, a Markdown response and your own text.
+   The server sends `Cache-Control: no-cache` so the browser checks for changes.
+   A proxy can return an HTML page with status `200` for a file that does not exist.
 
-   ```sh
-   curl -s https://<your-host>/legal-overrides/privacy.md | head -n 3
-   ```
+2. Open `/imprint`, `/privacy` and `/accessibility` without signing in.
+   Reload the app if you opened a page before the update. The app keeps the text while it is open.
+3. Check the operator name, dates, links and contact methods on each page.
+4. Check that each page shows your text, including your own accessibility statement.
 
-3. Open `/imprint` and `/privacy` in a browser. Check that no red "not configured" banner appears and that both name the correct operator.
+## Undo
 
-Overrides are served with `Cache-Control: no-cache`, so the browser revalidates them and an edit shows on the next page load.
+1. Restore the last approved files.
+2. [Update the ConfigMap](#deployment-specific-overrides) with all three files.
+3. [Check all three pages](#check-that-it-worked) again.
 
 ## The first-login screen
 
-The first-login screen carries no operator-specific text.
-It states the terms of use and links to `/privacy` and `/imprint`.
+The first-login screen shows the terms of use and links to **Privacy**, **Imprint** and **Accessibility**.
 When the person selects **Save and continue**, Hephaestus records the acceptance of **I accept the terms of use**.
 The record names the notice version shown.
-It does not record that anybody opened a link.
+The record does not show which links the person opened.
 [Your data in Hephaestus](/user/privacy#signing-in-and-choosing-research-participation) describes the screen for the person who answers it.
 
 ## The optional research question
 
 `config.researchOrganization` names the organization that runs research on your deployment ([Values](./helm-chart#values)).
-While it is empty, the default, no research question appears, and the research switch in **User settings** is hidden.
+While it is empty, the default, no research question appears, and **Research** in the settings of each person is hidden.
 With a name, the first-login screen asks the research question as a separate decision, and either answer completes setup.
-Choose a name that reads correctly in "If you say yes, the organization may use your data for research."
+Use the name of the organization in your privacy notice.
 
 Before you set it, meet the duties in [Run a research program](./research-program#what-operators-must-do).
 
@@ -129,7 +332,7 @@ A screen left open across a change cannot record a decision: Hephaestus refuses 
 
 ### Withdrawal
 
-A participant withdraws with **Allow research use of my data** in **User settings → Research participation**.
+A participant withdraws with **Allow research use of my data** in their own settings, under **Privacy → Research**.
 New research use stops at once, and you remove the participant's data from datasets that are not anonymized.
 Research done before the withdrawal stays lawful, and anonymized published data cannot be removed.
 Withdrawal does not erase other data. Account erasure is a separate request.
@@ -141,7 +344,8 @@ Withdrawal does not erase other data. Account erasure is a separate request.
 **Allow public activity pages** is off by default.
 When it is on, a workspace admin can publish the activity of the workspace's public repositories to anyone.
 The page names a person with an account only after that person chooses to show.
-It counts contributors without an account but does not name them, unless the workspace admin turns on **Show contributors without an account**.
+To include contributors without an account, the workspace admin must turn on **Show contributors without an account**.
+The page excludes people it does not name from the totals.
 Each named person can hide.
 
 Before you turn on the setting:
@@ -155,23 +359,23 @@ Before you turn on the setting:
 7. Give your privacy contact a way to hide a person who has no account.
 
 ```md
-### Public activity page
+## Public activity page
 
 If a workspace administrator publishes a public activity page, anyone can read it without sign-in.
-A person with an account is on the page only after they choose to show. Contributors without an
-account are counted but not named, unless the workspace administrator chooses to name them.
-For each person on the page, it shows the display name, login and avatar; the pull requests opened,
-merged and reviewed, the issues opened and the active weeks in a selected period; a Contributions
-total and links to the work. The data comes from the public repositories on [GitHub or GitLab]. The page never shows practices, practice results, feedback, Slack or Outline
+A person with an account is on the page only after they choose to show. A workspace admin can also include
+contributors without an account. Only people the page names count toward its totals.
+The page shows each person’s display name, login and avatar.
+It lists pull requests opened, merged and reviewed, issues opened and active weeks in the selected period.
+It includes a Contributions total and links to the work. The data comes from the public repositories on [GitHub or GitLab]. The page never shows practices, practice results, feedback, Slack or Outline
 content, or AI review content.
 
 Purpose: [purpose]. Legal basis: [legal basis]. The page is computed on each request and holds no
 copy.
 
 **Right to object.** You can object at any time to your appearance on public activity pages. Turn off
-**Show me on public activity pages** in User settings, or select **Hide me** when a workspace with a
-public activity page asks. Without an account, contact [privacy contact]. We stop at once, and you
-also leave every total on the page.
+**Public activity** in your settings, under Privacy, or select **Hide me** when a workspace with a
+public activity page asks. Without an account, contact [privacy contact]. Once hidden, your work leaves the totals
+the next time someone loads the page.
 ```
 
 ### Page experience
@@ -202,13 +406,14 @@ Before you turn it on:
 5. Set `config.pageExperienceMetrics: true` in the chart values.
 
 ```md
-### Page experience
+## Page experience
 
 Your browser measures how fast each page loads and responds, and how much the layout moves. When you
 leave the page, it sends the new timings to [example.org]. They are counted without your name,
 workspace or page address, and no copy of the report is kept. Like every request, the report reaches
-the server with your IP address and browser information, which the server logs keep for
-[retention]. Purpose: [purpose]. Legal basis: [legal basis].
+the server with your IP address and browser information.
+[State whether you log these details and for how long.]
+Purpose: [purpose]. Legal basis: [legal basis].
 ```
 
 ### Browser fault reports
@@ -237,7 +442,7 @@ Before you turn it on:
 5. Set `config.browserFaultReports: true` in the chart values.
 
 ```md
-### Error reports
+## Error reports
 
 When a page of [example.org] fails in your browser, your browser sends us a short report: the kind
 of failure, the type of page, the version of the app and where in our scripts the failure happened.
@@ -246,10 +451,10 @@ status code. The report contains no name, workspace, page address or error text,
 stored on your device for it.
 
 Like every request, the report reaches our server with your IP address and browser information.
-Our server logs keep them for [retention, for example 14 days]. We use the reports only to find
+[State whether you log these details and for how long.] We use the reports only to find
 and fix failures of the service, and we do not combine them with other data about you.
 
-Legal basis: our legitimate interest in a service that works and is secure (Art. 6(1)(f) GDPR).
+Legal basis: [basis for error reports and any legitimate interest].
 [Access to your device: name your ePrivacy basis, for example § 25(2) no. 2 TDDDG.]
 You can object to this processing at any time: [contact].
 ```
@@ -296,60 +501,57 @@ Before you name a public repository, also:
 2. Add the [public issues notice](#public-issues-notice) to your privacy notice.
 3. Check the composer in a staging instance.
 
-The box is **Post as a public GitHub issue**, and it is clear until the person selects it.
-A report sent with the box clear stays private.
-The dialog names the model provider and explains redaction limits and public copies.
+The **Post as a public GitHub issue** box starts clear on the first report.
+A report sent with the box clear stays private unless the person permits publication later.
+The dialog explains the draft, redaction limits and public copies.
 The [user guide](/user/product-feedback#choose-public-or-private) describes the choice and its withdrawal.
 
-Hephaestus records each selection and each withdrawal as an event with the notice version and time (Art. 7(1) GDPR).
+Hephaestus records the default choice with the notice version and time.
 A report sent with the box clear records no event.
-It does not decide the legal basis for you.
+The record does not decide the legal basis for you.
 Replace the placeholders in both templates with your deployment’s actual recipients, agreements, legal bases, and retention.
 
 #### Drafting and private filing notice
 
 ```md
-### Product feedback
+## Product feedback
 
-When you send product feedback about Hephaestus, we store it on [example.org] and use it to improve
-Hephaestus. An AI model from [model provider] turns your report into a short issue. Before your
-text goes to [model provider], Hephaestus removes the email addresses, secrets and names it finds.
-It can miss some, so leave out other people's personal details. Each report also carries the page
-route, which holds no name or ID, and the release.
+When you send a report, [organization] stores it on [host] to improve Hephaestus.
+Instance admins can read it with your name and email address.
+An AI model from [provider] can draft an issue from your report.
+Hephaestus removes the email addresses, secrets and names it finds before it sends the text.
+It can miss details, so leave out personal information and secrets.
+The report can include the kind of page you used and the app version.
 
-If you keep a report private, it becomes an issue in a private GitHub repository that only the
-[maintainers / team name] can read. The issue doesn't carry your name or email address. It
-carries a report number, so that our administrators can contact you if they need to.
-
-Recipients: [model provider] ([role, location, transfer basis]) and GitHub, Inc.
-([role under our agreement, transfer basis]). Purpose: handling and fixing product feedback.
-Legal basis: [legal basis]. We keep your report in Hephaestus until you delete your account
-[or: retention]. Issues stay in the repository until the maintainers delete them. When you delete
-your account, Hephaestus removes your text from those issues.
+Private reports can go to [private GitHub repository], where [team] can read them.
+The app sends a report number without your account details.
+[Model provider and GitHub roles, locations, transfer safeguards and training terms]
+[Legal basis, retention and how to ask for erasure]
+Issue history and copies outside GitHub can remain after erasure.
 ```
 
 #### Public issues notice
 
 ```md
-### Public issues from product feedback
+## Public issues from product feedback
 
-A report stays private unless you select **Post as a public GitHub issue** when you send it. The
-box is clear on your first report. If you select it, Hephaestus remembers that and starts your next
-report with it selected. Clearing it applies to that report only. You can also select **Allow
-public** on a private report in **Feedback you sent**, which sets the same default. You can change the
-default at any time in **User settings → Product feedback**.
+Anyone can read issues in [public repository].
+The **Post as a public GitHub issue** box starts clear on your first report.
+Selecting it also selects it for future reports. Clearing it applies to that report only.
+You can change the default under **Settings → Privacy → Public GitHub issues**.
 
-Public issues go to [owner/repository]. A report becomes public only when Hephaestus finds no
-security problem, no secrets, no email addresses and no names of people in it. Anything else stays
-private.
+In **Feedback you sent**, **Allow a public issue** lets Hephaestus maintainers publish a private report.
+Turning it on also selects public issues by default for new reports.
+Turning it off affects only that report.
+Publication still requires the privacy and security checks to pass.
 
-A public issue doesn't carry your name, unless you choose to have your GitHub account mentioned.
-Anyone can read a public issue. Before it's filed, you have 5 minutes to keep it private. After
-that, you can make it private from **Feedback you sent**: we then move it to our private repository.
-Copies made outside GitHub while it was public can remain, and we can't remove them.
+Hephaestus mentions your GitHub account only if you choose that option.
+For five minutes after you send a public report, you can select **Keep private**.
+After publication, select **Make private** for each issue you want to move to the private repository.
+Changing your default leaves published issues in place.
+Copies made while an issue was public can remain.
 
-Legal basis: your consent (Art. 6(1)(a) GDPR). You can withdraw it at any time in your settings.
-Withdrawing doesn't affect issues that are already public. You can make each of them private.
+[Legal basis for publication, retention, rights and how to withdraw consent where applicable]
 ```
 
 ### Cookies of the web app
@@ -359,9 +561,6 @@ The web app asks for no cookie choice, because it sets no optional cookie.
 The theme is one cookie, `hephaestus-theme`, on the instance host only (`SameSite=Lax`, and `Secure` on HTTPS).
 No other host receives it, and the documentation site keeps its own choice in the browser's local storage.
 It is a strictly necessary preference cookie that the reader sets, and it expires one year after the reader last opened the web app.
-
-Releases before this one set it for the instance host and the hosts under it.
-The web app ends that cookie the next time it loads.
 
 If a proxy or CDN serves the instance host, it is a recipient.
 Name it in the notice.

@@ -55,20 +55,6 @@ class StoredTransitionQualificationTest {
             INSERT INTO issued_jwt(jti,account_id,issued_at,expires_at)
                 VALUES('00000000-0000-4000-8000-000000997121',997121,now(),now() + interval '1 hour')""";
 
-    /** Two composer runs' served answers: two epochs of the compose run 997123, and the review run 997124. */
-    private static final String SERVED_ANSWERS = """
-            INSERT INTO workspace(id,slug,display_name,account_login,account_type,status)
-                VALUES(997123,'w997123','W997123','w997123','ORG','ACTIVE');
-            INSERT INTO agent_run(id,workspace_id,kind,band,concurrency_key,state,attempt,lease_epoch,leased_until,started_at)
-                VALUES('00000000-0000-4000-8000-000000997123',997123,'REVIEW_COMPOSE','BATCH','compose:997123','LEASED',0,2,
-                        now() + interval '1 minute',now()),
-                    ('00000000-0000-4000-8000-000000997124',997123,'REVIEW','BATCH','review:997124','LEASED',0,2,
-                        now() + interval '1 minute',now());
-            INSERT INTO composer_transcript_part(id,workspace_id,run_id,lease_epoch,kind,digest,answer)
-                VALUES(gen_random_uuid(),997123,'00000000-0000-4000-8000-000000997123',1,'SERVED','earlier epoch','{}'),
-                    (gen_random_uuid(),997123,'00000000-0000-4000-8000-000000997123',2,'SERVED','ended epoch','{}'),
-                    (gen_random_uuid(),997123,'00000000-0000-4000-8000-000000997124',2,'SERVED','other kind','{}')""";
-
     /**
      * The registered transitions. Each one arranges a row in its source state, moves it to its target state, and
      * proves that the row reached it.
@@ -122,15 +108,6 @@ class StoredTransitionQualificationTest {
                     INSERT INTO membership(workspace_id,account_id,role) VALUES(997108,997108,'MEMBER')""",
                     "UPDATE membership SET left_at = now() WHERE workspace_id = 997108 AND account_id = 997108",
                     "SELECT authority_generation = 1 FROM account WHERE id = 997108"),
-            new StoredTransition(
-                    "connection authorization_generation 1 -> 2 when its workspace is suspended (ADR 0134)",
-                    """
-                    INSERT INTO workspace(id,slug,display_name,account_login,account_type,status)
-                        VALUES(997109,'w997109','W997109','w997109','ORG','ACTIVE');
-                    INSERT INTO connection(id,workspace_id,kind,credentials_associated_data,state,origin,provider_team_id,config)
-                        VALUES(997109,997109,'SLACK','T997109','ACTIVE','https://slack.com','T997109','{"mode":"SLACK"}')""",
-                    "UPDATE workspace SET status = 'SUSPENDED' WHERE id = 997109",
-                    "SELECT authorization_generation = 2 FROM connection WHERE id = 997109"),
             new StoredTransition("agent_run LEASED -> ENDED AUTHORITY_CHANGED (ADR 0134)", """
                     INSERT INTO workspace(id,slug,display_name,account_login,account_type,status)
                         VALUES(997102,'w997102','W997102','w997102','ORG','ACTIVE');
@@ -310,11 +287,6 @@ class StoredTransitionQualificationTest {
                     """
                     SELECT browser_session_id = jti
                     FROM issued_jwt WHERE jti = '00000000-0000-4000-8000-000000997122'"""),
-            new StoredTransition(
-                    "the end of a compose claim clears the answers of its epoch only", SERVED_ANSWERS, """
-                    UPDATE agent_run SET state = 'QUEUED', leased_until = NULL WHERE workspace_id = 997123""", """
-                    SELECT string_agg(digest, ',' ORDER BY digest) FILTER (WHERE answer IS NULL) = 'ended epoch'
-                    FROM composer_transcript_part WHERE workspace_id = 997123"""),
             new StoredTransition("the entries and turns of a conversation follow its account", "SELECT 1", """
                     UPDATE conversation SET account_id = 978007 WHERE id = '00000000-0000-0000-0000-000000978051'""", """
                     SELECT (SELECT account_id FROM conversation_entry WHERE conversation_id = c.id) = 978007

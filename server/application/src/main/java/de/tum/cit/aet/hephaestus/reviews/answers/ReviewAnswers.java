@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.platform.security.CredentialForm;
 import de.tum.cit.aet.hephaestus.reviews.context.EvidenceFileReads;
+import de.tum.cit.aet.hephaestus.reviews.handler.AnswerAdmission;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService.AdmissionIdentity;
 import de.tum.cit.aet.hephaestus.reviews.handler.ReviewJobOutput;
@@ -51,6 +52,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
@@ -72,6 +74,7 @@ public class ReviewAnswers {
     private final Map<ItemKind, CitationVerifier> verifiers;
     private final ClasspathSourceCatalogRegistry catalogs;
     private final ObjectMapper mapper;
+    private final AnswerAdmission answerAdmission;
     private final ResultAdmissionService admission;
     private final ReviewJobAssignments assignments;
     private final EvidenceFileReads files;
@@ -82,6 +85,7 @@ public class ReviewAnswers {
             List<CitationVerifier> verifiers,
             ClasspathSourceCatalogRegistry catalogs,
             ObjectMapper mapper,
+            AnswerAdmission answerAdmission,
             ResultAdmissionService admission,
             ReviewJobAssignments assignments,
             EvidenceFileReads files,
@@ -95,6 +99,7 @@ public class ReviewAnswers {
         this.verifiers = Map.copyOf(byKind);
         this.catalogs = catalogs;
         this.mapper = mapper;
+        this.answerAdmission = answerAdmission;
         this.admission = admission;
         this.assignments = assignments;
         this.files = files;
@@ -103,34 +108,43 @@ public class ReviewAnswers {
     }
 
     List<Answer.CheckedEvidence> evidence(AdmissionIdentity identity, Answer.EvidenceRequest request) {
-        return admission.readAnswer(identity, job -> {
-            var captured = new Capture(
-                    new ReviewJobOutput.AttemptEvidence(job, files),
-                    assignments.load(job).getFirst());
-            return request.values().stream()
-                    .map(value -> {
-                        try {
-                            var citation = captured.locate(value);
-                            return new Answer.CheckedEvidence(
-                                    new Answer.Place(
-                                            citation.path(),
-                                            citation.startLine(),
-                                            citation.endLine(),
-                                            citation.shownQuote(),
-                                            citation.sourceKind().value(),
-                                            citation.change(),
-                                            citation.by(),
-                                            request.call(),
-                                            citation.anchor() == null
-                                                    ? captured.writerLabels.get(citation)
-                                                    : citation.anchor().labelAtCapture()),
-                                    null);
-                        } catch (JobDeliveryException refused) {
-                            return new Answer.CheckedEvidence(null, refused.getMessage());
-                        }
-                    })
-                    .toList();
-        });
+        return answerAdmission
+                .<List<Answer.CheckedEvidence>>readAnswer(identity, job -> {
+                    var assignment = assignments.load(job).getFirst();
+                    return () -> checkedEvidence(job, assignment, request);
+                })
+                .orElseGet(() -> request.values().stream()
+                        .map(_ -> new Answer.CheckedEvidence(
+                                null, "The submitted version ended before it could be read."))
+                        .toList());
+    }
+
+    private List<Answer.CheckedEvidence> checkedEvidence(
+            ReviewJob job, ReviewAssignmentSnapshot assignment, Answer.EvidenceRequest request) {
+        var captured = new Capture(new ReviewJobOutput.AttemptEvidence(job, files, true), assignment);
+        return request.values().stream()
+                .map(value -> {
+                    try {
+                        var citation = captured.locate(value);
+                        return new Answer.CheckedEvidence(
+                                new Answer.Place(
+                                        citation.path(),
+                                        citation.startLine(),
+                                        citation.endLine(),
+                                        citation.shownQuote(),
+                                        citation.sourceKind().value(),
+                                        citation.change(),
+                                        citation.by(),
+                                        request.call(),
+                                        citation.anchor() == null
+                                                ? captured.writerLabels.get(citation)
+                                                : citation.anchor().labelAtCapture()),
+                                null);
+                    } catch (JobDeliveryException refused) {
+                        return new Answer.CheckedEvidence(null, refused.getMessage());
+                    }
+                })
+                .toList();
     }
 
     public void save(AdmissionIdentity identity, String practice, Answer.End end, Runnable requireAuthority) {
@@ -139,7 +153,7 @@ public class ReviewAnswers {
 
     @SuppressWarnings("PMD.PreserveStackTrace") // The parser can quote captured work from the answer.
     void save(AdmissionIdentity identity, String practice, JsonNode body, Runnable requireAuthority) {
-        admission.saveAnswer(identity, practice, body, requireAuthority, (job, assignment) -> {
+        answerAdmission.saveAnswer(identity, practice, body, requireAuthority, (job, assignment) -> {
             try {
                 var end = mapper.treeToValue(body, Answer.End.class);
                 if (end == null
@@ -149,7 +163,7 @@ public class ReviewAnswers {
                     throw refuse("Give results with their facts or one failure.");
                 var failure = end.failure();
                 if (failure != null)
-                    return new ResultAdmissionService.PracticeEnd(
+                    return new AnswerAdmission.PracticeEnd(
                             List.of(),
                             stop(job, assignment, failure.reason()),
                             masked(failure.at() == null ? failure.message() : failure.at() + " " + failure.message()));
@@ -160,7 +174,7 @@ public class ReviewAnswers {
                                         .distinct()
                                         .count()
                                 != results.size()) throw refuse("Give one result per person.");
-                var captured = new Capture(new ReviewJobOutput.AttemptEvidence(job, files), assignment);
+                var captured = new Capture(new ReviewJobOutput.AttemptEvidence(job, files, true), assignment);
                 var input = ReviewInputFiles.fromCapture(mapper, job.getCapture());
                 var model = input == null
                         ? null
@@ -170,15 +184,19 @@ public class ReviewAnswers {
                 var candidates = results.stream()
                         .map(result -> captured.candidate(result, measured))
                         .toList();
-                return new ResultAdmissionService.PracticeEnd(candidates, null, null);
+                return new AnswerAdmission.PracticeEnd(candidates, null, null);
             } catch (JacksonException invalid) {
                 throw refuse("Give results with their facts or one failure.");
             }
         });
     }
 
-    void end(AdmissionIdentity identity, Runnable requireAuthority, Consumer<ReviewJob> complete) {
-        admission.finishAnswers(identity, requireAuthority, complete);
+    void end(
+            AdmissionIdentity identity,
+            Runnable requireAuthority,
+            Predicate<ReviewJob> handOn,
+            Consumer<ReviewJob> complete) {
+        admission.finishAnswers(identity, requireAuthority, handOn, complete);
     }
 
     private ReviewStopReason stop(ReviewJob job, ReviewAssignmentSnapshot assignment, Answer.FailureReason reason) {
@@ -300,8 +318,7 @@ public class ReviewAnswers {
                         || !contract.appliesTo(assignment.item().kind().value())
                         || !catalogs.isSourceUsePermitted(source, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW)
                         || !evidence.availableSources().contains(source)) continue;
-                for (var text : evidence.texts(source)) {
-                    if (!path.equals(text.path())) continue;
+                for (var text : evidence.textsAt(source, path)) {
                     if (text.commit() == null && contract.citation().commit() == CitationRequirement.REQUIRED) continue;
                     if (text.commit() != null && contract.citation().commit() == CitationRequirement.FORBIDDEN)
                         continue;

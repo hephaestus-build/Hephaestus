@@ -2,13 +2,11 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.time.ControlledClock;
-import de.tum.cit.aet.hephaestus.work.api.ItemEventOffered;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventRecorded;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventTiming;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.contract.WorkEvents;
-import de.tum.cit.aet.hephaestus.work.spi.ItemEventState;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import java.time.Clock;
 import java.time.Duration;

@@ -13,8 +13,8 @@ import org.springframework.validation.annotation.Validated;
  *                        web app.
  * @param securityContact The deployment's contact for {@code /.well-known/security.txt} (RFC 9116): one
  *                        {@code mailto:}, {@code https://} or {@code tel:} URI. Empty serves no file.
- * @param legalOverrides  A directory with the operator's {@code imprint.md} and {@code privacy.md}, served under
- *                        {@code /legal-overrides/}. Empty serves the built-in placeholders.
+ * @param legalOverrides  A directory with the operator's Markdown files, served under {@code /legal-overrides/}.
+ *                        See docs/admin/legal-pages.mdx for the file names and placeholders.
  */
 @Validated
 @ConfigurationProperties(prefix = "hephaestus.web-app")

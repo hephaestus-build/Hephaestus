@@ -1,4 +1,5 @@
 import { Item, ItemActions, ItemContent, ItemMedia } from "@/components/ui/item";
+import { LoadingRegion } from "@/components/ui/loading-region";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export interface ReviewResultsSkeletonProps {
@@ -14,10 +15,11 @@ export interface ReviewResultsSkeletonProps {
 /** The shape of a list of review rows, before the rows exist. */
 export function ReviewResultsSkeleton({ label, rows }: ReviewResultsSkeletonProps) {
 	return (
-		<div className="overflow-hidden rounded-xl border bg-card" aria-busy="true">
-			<span className="sr-only">{label}</span>
-			<SkeletonRows rows={rows} />
-		</div>
+		<LoadingRegion label={label}>
+			<div className="overflow-hidden rounded-xl border bg-card">
+				<SkeletonRows rows={rows} />
+			</div>
+		</LoadingRegion>
 	);
 }
 

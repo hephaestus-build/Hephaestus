@@ -16,6 +16,7 @@ import {
 	DialogHeader,
 	DialogTitle,
 	DialogTrigger,
+	useDockedDialogModal,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -204,6 +205,7 @@ export const LongContent = meta.story({
 });
 
 function DockedPanel(props: ComponentProps<typeof Dialog>) {
+	const modal = useDockedDialogModal();
 	const [note, setNote] = useState("");
 	const [expanded, setExpanded] = useState(false);
 	return (
@@ -213,7 +215,7 @@ function DockedPanel(props: ComponentProps<typeof Dialog>) {
 				<Button variant="outline" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
 					{expanded ? "Hide example" : "Show example"}
 				</Button>
-				<Dialog {...props} modal={false}>
+				<Dialog {...props} modal={modal}>
 					<DialogTrigger render={<Button />}>{note ? "Edit note" : "Add note"}</DialogTrigger>
 					<DialogContent placement="docked">
 						<DialogHeader>
@@ -281,6 +283,7 @@ export const DockedReflow = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "Add note" }));
 		const dialog = await screen.findByRole("dialog", { name: "Practice note" });
 		await expectSettledVisible(dialog);
+		await expect(dialog).toHaveAttribute("aria-modal", "true");
 		const { left, right } = dialog.getBoundingClientRect();
 		const field = within(dialog)
 			.getByRole("textbox", { name: "Your note" })

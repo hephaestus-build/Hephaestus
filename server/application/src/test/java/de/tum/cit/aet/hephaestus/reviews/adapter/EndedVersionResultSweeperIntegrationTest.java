@@ -79,6 +79,7 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
         boards.expire(expired);
         PostgreSQLTestContainer.ownerJdbc().update("DELETE FROM captured_work WHERE id = ?", removed.boardId());
         double successes = runs("success");
+        double affected = affectedRows();
 
         sweeper.sweepNow();
 
@@ -93,11 +94,14 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
             assertThat(rows("review_item", "review_id", kept.getReviewId())).isOne();
         }
         assertThat(runs("success")).isEqualTo(successes + 1);
+        assertThat(affectedRows()).isGreaterThan(affected);
+        double afterCleanup = affectedRows();
 
         sweeper.sweepNow();
 
         assertThat(rows("result", "id", ofAvailable.getId())).isOne();
         assertThat(runs("success")).isEqualTo(successes + 2);
+        assertThat(affectedRows()).isEqualTo(afterCleanup);
     }
 
     @Test
@@ -139,34 +143,6 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
                 .isOne();
         assertThat(rows("review_job", "output IS NOT NULL AND id", kept)).isOne();
         assertThat(runs("success")).isEqualTo(successes + 1);
-    }
-
-    /** A cancelled job stores no output, so the copy of the work that it kept is all that still quotes the version. */
-    @Test
-    void shouldDeleteTheCopyThatACancelledJobKeptOfAnEndedVersion() {
-        BoardWork board = boardWork(scm);
-        UUID ended = version(board);
-        UUID cancelled = cancelledJobWithCopy(pendingReview(board, ended, "WITHHELD", "VERSION_UNAVAILABLE"), "DONE");
-        UUID unsettled =
-                cancelledJobWithCopy(pendingReview(board, ended, "WITHHELD", "VERSION_UNAVAILABLE"), "PENDING");
-        UUID ofAvailable = cancelledJobWithCopy(pendingReview(board, version(board), "LISTED", null), "DONE");
-        end(ended);
-
-        sweeper.sweepNow();
-
-        assertThat(rows("review_composition_basis", "job_id", cancelled)).isZero();
-        assertThat(rows("review_composition_basis", "job_id", unsettled))
-                .as("a job that is not settled keeps its copy")
-                .isOne();
-        assertThat(rows("review_composition_basis", "job_id", ofAvailable))
-                .as("the version is still available")
-                .isOne();
-
-        keepCopy(cancelled);
-        sweeper.sweepNow();
-        assertThat(rows("review_composition_basis", "job_id", cancelled))
-                .as("a copy alone makes the review due")
-                .isZero();
     }
 
     @Test
@@ -318,28 +294,6 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
         return job;
     }
 
-    private UUID cancelledJobWithCopy(UUID review, String processing) {
-        UUID job = job(scm.workspace().getId(), review, processing);
-        jdbc.sql("UPDATE review_job SET status = 'CANCELLED', output = NULL WHERE id = :id")
-                .param("id", job)
-                .update();
-        keepCopy(job);
-        return job;
-    }
-
-    /** The job's original composition inputs, with a file of the work that its review read. */
-    private void keepCopy(UUID job) {
-        jdbc.sql("INSERT INTO review_composition_basis(job_id, workspace_id, admission_attempt, basis_version,"
-                        + " basis_digest, copy_id, expires_at, copies, tools, payload) VALUES (:job, :ws, 0, 2, :digest,"
-                        + " :copy, now() + interval '1 day', '[]'::jsonb, '[]'::jsonb,"
-                        + " '{\"files\":{\"board\":\"a quote\"}}'::jsonb)")
-                .param("job", job)
-                .param("ws", scm.workspace().getId())
-                .param("digest", "b".repeat(64))
-                .param("copy", UUID.randomUUID())
-                .update();
-    }
-
     private static long developer(Scenario s) {
         return Objects.requireNonNull(s.account().getId());
     }
@@ -353,6 +307,13 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
                 .param("id", id)
                 .query(Long.class)
                 .single();
+    }
+
+    private double affectedRows() {
+        var counter = registry.find(CoreMetrics.PRIVACY_JOB_AFFECTED)
+                .tag("job", "board_result_cleanup")
+                .counter();
+        return counter == null ? 0 : counter.count();
     }
 
     private double runs(String outcome) {

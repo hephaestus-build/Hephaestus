@@ -513,6 +513,7 @@ jobs:
               - 'webapp/src/components/brand/HephaestusMark.tsx'
               - 'webapp/src/components/patterns/status/status-def.ts'
               - 'webapp/src/components/icons/brand.tsx'
+              - 'webapp/src/components/icons/concept-icons.ts'
               - 'webapp/src/components/practice-vocabulary/**'
               - 'webapp/src/components/ui/skeleton.tsx'
               - 'webapp/src/components/ui/spinner.tsx'
@@ -629,7 +630,7 @@ jobs:
               - 'server/application/src/main/java/**/github/**'
               # ci-path-selection.test.ts names files of these packages, so a move of one runs that test.
               - 'server/application/src/main/java/**/agentruns/{sandbox,gateway}/**'
-              - 'server/application/src/main/java/**/mentor/gateway/**'
+              - 'server/application/src/main/java/**/reviews/{answers,step}/**'
               - 'server/application/src/main/java/**/aimodels/proxy/**'
               - 'server/application/src/main/java/**/operations/release/kubernetes/**'
               - 'server/application/src/main/java/**/{AgentCapacity,Agent,Application,Auth,BackupSchedule,Cors,DatabaseVolume,GitRepository,Release,Slack}Properties.java'
@@ -861,6 +862,7 @@ jobs:
               - 'webapp/src/components/brand/HephaestusMark.tsx'
               - 'webapp/src/components/patterns/status/status-def.ts'
               - 'webapp/src/components/icons/brand.tsx'
+              - 'webapp/src/components/icons/concept-icons.ts'
               - 'webapp/src/components/practice-vocabulary/**'
               - 'webapp/src/components/ui/skeleton.tsx'
               - 'webapp/src/components/ui/spinner.tsx'
@@ -950,6 +952,7 @@ jobs:
               - 'scripts/review-engine-build.ts'
               - 'server/application/src/main/resources/agent/pi-*'
               - 'server/application/src/main/resources/agent/feedback-style.md'
+              - 'server/application/src/main/resources/workflows/feedback.ts'
               - 'server/application/src/main/resources/agent/review-*'
               - 'server/application/src/main/resources/agent/draft-report.ts'
               - 'docker/agents/**'
@@ -959,6 +962,7 @@ jobs:
               - 'server/application/src/main/resources/agent/sandbox-paths.ts'
               - 'server/application/src/main/resources/agent/gateway-*.ts'
               - 'server/application/src/main/resources/agent/turn.ts'
+              - 'server/application/src/main/resources/agent/turn-loop.ts'
               - 'server/application/src/main/resources/agent/conversation-host-protocol.ts'
               - 'server/application/src/main/resources/agent/context-folder.ts'
             postgres-image:
@@ -1061,7 +1065,7 @@ jobs:
               - 'scripts/lib/built-images.ts'
               - 'server/application/src/main/java/**/agentruns/sandbox/**'
               - 'server/application/src/main/java/**/agentruns/gateway/**'
-              - 'server/application/src/main/java/**/mentor/gateway/**'
+              - 'server/application/src/main/java/**/reviews/{answers,step}/**'
               # Each turn of the drills calls the model from its sandbox through this proxy.
               - 'server/application/src/main/java/**/aimodels/proxy/**'
               # The release history drill proves which revision each restart and rollback records.
@@ -1072,6 +1076,7 @@ jobs:
               - 'server/application/src/main/java/**/mentor/runtime/**'
               - 'server/application/src/main/java/**/agentruns/run/{AgentRuns,AgentRunRepository}.java'
               - 'server/application/src/main/resources/agent/turn.ts'
+              - 'server/application/src/main/resources/agent/turn-loop.ts'
               - 'server/application/src/main/resources/agent/conversation-host-protocol.ts'
               - 'server/application/src/main/resources/application*.yml'
               - 'docker/agents/**'
@@ -1102,7 +1107,7 @@ jobs:
               - 'scripts/lib/runner-disk.ts'
               - 'server/application/src/main/java/**/agentruns/sandbox/**'
               - 'server/application/src/main/java/**/agentruns/gateway/**'
-              - 'server/application/src/main/java/**/mentor/gateway/**'
+              - 'server/application/src/main/java/**/reviews/{answers,step}/**'
               - 'server/application/src/main/resources/application*.yml'
               # The `small` profile, the external PostgreSQL or Calico's host name gives these classes another value.
               - 'server/application/src/main/java/**/{AgentCapacity,Agent,Application,Auth,BackupSchedule,Cors,DatabaseVolume,GitRepository,Release}Properties.java'
@@ -1146,8 +1151,9 @@ jobs:
               - 'docker/agents/**'
               - 'server/application/src/main/java/**/agentruns/sandbox/**'
               - 'server/application/src/main/java/**/agentruns/gateway/**'
-              - 'server/application/src/main/java/**/mentor/gateway/**'
+              - 'server/application/src/main/java/**/reviews/{answers,step}/**'
               - 'scripts/sandbox-security*.ts'
+              - 'server/application/src/test/resources/agent/sandbox-security-fixtures.ts'
               - 'server/application/src/test/resources/agent/sandbox-security-runner.ts'
             kubernetes-recovery:
               - 'deploy/chart/**'
@@ -1327,22 +1333,19 @@ jobs:
               - 'server/gradle/**'
               - 'server/gradlew*'
               - 'scripts/check-gradle-verification-metadata.ts'
-            # What the feedback eval gate checks: the prompts and the writing guide they include, the
-            # practice catalog, the composer, and the gate with its fixed case set.
-            # feedback-eval-panel.yml composes when a person starts it.
+            # The deterministic corpus checks and the feedback workflow contract.
             feedback-eval:
-              - 'server/application/src/main/resources/agent/*.md'
-              - 'server/application/src/main/resources/agent/conversation/**'
-              - 'server/application/src/main/resources/agent/review-composer*.ts'
-              - 'server/application/src/main/java/de/tum/cit/aet/hephaestus/mentor/composer/**'
-              - 'server/application/src/main/java/de/tum/cit/aet/hephaestus/reviews/composer/**'
+              - 'docker/agents/practice-scripts/**'
+              - 'server/application/src/main/resources/agent/feedback-style.md'
+              - 'server/application/src/main/resources/agent/review-feedback-*.md'
+              - 'server/application/src/main/resources/workflows/feedback.ts'
+              - 'server/application/src/test/resources/agent/review-kind.spec.ts'
               - 'server/application/src/main/resources/practices/**'
-              - 'server/application/src/test/java/de/tum/cit/aet/hephaestus/mentor/composer/CompositionEval*.java'
-              - 'server/application/src/test/java/de/tum/cit/aet/hephaestus/mentor/composer/LiveChatTransport*.java'
-              - '.github/workflows/feedback-eval-panel.yml'
               - 'docs/contributor/practice-feedback-language.mdx'
               - 'docs/contributor/composition-label-rubric.mdx'
               - 'scripts/feedback-eval-gate.ts'
+              - 'scripts/run-feedback-eval.ts'
+              - '.github/workflows/feedback-eval-panel.yml'
               - 'scripts/feedback-eval/**'
 
   Changesets:
@@ -1448,8 +1451,7 @@ jobs:
           ZIZMOR_SARIF: ${{ steps.zizmor.outputs.output-file }}
         run: jq -e '[.runs[]?.results[]?] | length == 0' "$ZIZMOR_SARIF"
 
-  # Prompt regressions: docs/contributor/feedback-quality-evals.mdx § Feedback eval gate. These are
-  # the checks that need no model; feedback-eval-panel.yml composes the model panel.
+  # Checks that need no model. See docs/contributor/feedback-quality-evals.mdx.
   feedback-eval:
     name: Feedback eval gate
     timeout-minutes: 15
@@ -1477,6 +1479,9 @@ jobs:
 
       - name: Run the feedback eval gate
         run: node scripts/feedback-eval-gate.ts --output "$RUNNER_TEMP/feedback-eval-gate"
+
+      - name: Test the feedback workflow contract
+        run: node --test docker/agents/practice-scripts/review.test.ts server/application/src/test/resources/agent/review-kind.spec.ts
 
       - name: Keep the gate result
         if: ${{ !cancelled() }}

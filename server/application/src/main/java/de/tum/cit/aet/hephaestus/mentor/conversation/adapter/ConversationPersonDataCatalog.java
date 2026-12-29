@@ -49,7 +49,6 @@ public class ConversationPersonDataCatalog implements PersonDataCatalog.MentorSt
                         "t.kind IN ('USER','ANSWER') AND t.conversation_id IN (" + OWN_CONVERSATIONS + ")",
                         "id,conversation_id,seq,kind,surface,text,vote,slack_ts,slack_post_team_id,"
                                 + "slack_post_channel_id,created_at,edited_at,redacted_at",
-                        -110,
                         actions),
                 new JdbcPersonDataStore(
                         jdbc,
@@ -60,8 +59,7 @@ public class ConversationPersonDataCatalog implements PersonDataCatalog.MentorSt
                         "id,conversation_id,surface,status,attempt,page_context,with_file,created_at,started_at,"
                                 + "finished_at",
                         "id",
-                        "",
-                        -100),
+                        ""),
                 new JdbcPersonDataStore(
                         jdbc,
                         mapper,
@@ -71,7 +69,6 @@ public class ConversationPersonDataCatalog implements PersonDataCatalog.MentorSt
                         "id,workspace_id,account_id,parent_conversation_id,parent_entry_id,slack_team_id,slack_user_id,"
                                 + "slack_channel_id,created_at,last_activity_at,last_read_at",
                         "id",
-                        "",
-                        -90));
+                        ""));
     }
 }

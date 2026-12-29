@@ -25,6 +25,7 @@
             "work::evidence",
             "workspaces::authority",
             "workspaces::authority-spi",
+            "workspaces::contract",
             "workspaces::spi",
         })
 @NullMarked

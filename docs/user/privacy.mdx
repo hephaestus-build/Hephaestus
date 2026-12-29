@@ -1,137 +1,220 @@
 ---
 title: Your data in Hephaestus
-description: What Hephaestus reads about you, who can see it, how long it stays, and how to request a copy or erasure.
+description: What Hephaestus reads and writes, who sees your data, how long it stays and how to get a copy or have it erased.
 page_type: reference
 ---
 
-Hephaestus reads the work that your project connects, to give you practice feedback and answer your questions.
-It can process your work even if you have never signed in.
-This page lists what it reads, who can see it, and how long it stays.
+Hephaestus can read your work in a connected project even if you’ve never signed in.
+You can ask the operator for a copy or erasure without an account.
 
-**Privacy** in the app footer opens your instance’s privacy notice.
-The notice names the responsible organization, the privacy contact, the legal bases, the providers, and where data is stored.
-If the notice or the contact is missing, ask the organization that runs your instance.
+- **[What it reads](./privacy#what-hephaestus-reads).** Workspace admins can connect GitHub, GitLab, Slack and Outline. Reviews can use code, comments, messages and documents.
+- **[What it writes](./privacy#what-it-records).** Hephaestus records observations and gives you feedback. It can also post comments on your work.
+- **[Who sees it](./privacy#who-can-see-what).** Except in conversation, workspace admins can read your practice feedback and your answers to it. Anyone who can read the work can read posted feedback. The operator can access stored data.
+- **[What stays](./privacy#how-long-data-stays).** The default period for feedback, observations and conversations is 400 days. A monitored repository has no age limit.
+- **[What you choose](./privacy#your-choices-and-right-to-object).** You can limit AI use, comments, Slack channel use, public activity and research participation.
+- **[What you can delete](./privacy#delete-your-account-or-request-wider-erasure).** You can [download your data](./privacy#get-a-copy-of-your-data), delete messages or delete your account. Posted copies can remain.
+
+## Where is my privacy contact?
+
+When you’re signed in, select your name at the bottom of the sidebar, then **Help** and **Privacy**.
+Before sign-in, open **Privacy** at the bottom of the sign-in page.
+
+The notice should name the responsible organization, its privacy contact, the legal bases, providers and where they store data.
+If the notice or contact is missing, ask the organization that runs your instance.
+**Imprint** gives the operator’s contact details when available.
+
+## What does Hephaestus read? [#what-hephaestus-reads]
+
+Workspace admins choose which sources to connect.
+
+### GitHub and GitLab
+
+Hephaestus reads contributor profiles, repository and team memberships, commit details, issues, pull requests, merge requests, reviews, comments and discussions.
+Practice reviews can read code changes, repository snapshots and Git history, including names and email addresses in commits.
+
+### Slack
+
+Hephaestus reads identities, privacy choices, your direct messages with Hephaestus and messages in channels your workspace admin monitors.
+Monitoring starts after Hephaestus posts an announcement in the channel.
+It can then read earlier messages within the [retention period](./privacy#how-long-data-stays).
+
+Each participant’s own messages get a separate review when Hephaestus reviews the thread.
+Hephaestus can also use your messages in reviews and answers for others who wrote in the same thread.
+Hephaestus does not post practice feedback in that thread.
+
+### Outline
+
+Hephaestus reads selected collections, documents and author details.
+Any workspace member can get content from these collections in an answer, even without access in Outline.
+
+### Boards and the Chrome extension
+
+A [board review](./practice-reviews#board-reviews) reads the board you send from the plugin, including other people’s notes.
+The [Chrome extension](./browser-extension-privacy) sends the address of each supported work page you open on a site you allow.
+
+### Earlier work
+
+A review can draw on the workspace areas and repositories it has permission to read.
+These can include Slack threads, earlier observations and feedback about the same person.
+For private feedback, Hephaestus reads up to the 30 newest pieces of earlier feedback that match.
+
+A new review cannot read a deleted record directly.
+A review already in progress can still use its copy.
+Earlier observations and feedback can still quote the record.
+
+## What does Hephaestus write? [#what-it-records]
+
+- **Practice observations and feedback.** An observation can record problems, examples and quotes from other people, even if nobody gets a comment.
+- **Activity.** Hephaestus records pull requests, reviews, issues, comments and open work, such as requests for your review.
+- **Your account.** This includes sign-in details, connected accounts, memberships, preferences, your goal, conversations and responses to feedback.
+- **[Product feedback](./product-feedback).** A report includes the app version and, when available, the kind of page you used.
+- **Security and cost records.** These include sign-ins with IP address and browser, settings changes, review diagnostics and AI usage.
+
+The app uses essential cookies and browser storage for sign-in, security, preferences and recent pages you opened from **Search**.
+The server keeps diagnostic logs.
+When your browser loads an avatar from GitHub or GitLab, that host receives your IP address.
+
+Your operator can turn on reports about page load times or browser errors.
+The reports omit your identity, the page address and error text.
+The requests still carry your IP address and browser information.
+
+Keep secrets and unnecessary personal details out of messages and project work.
 
 ## Who can see what
 
-| Your data | Other members | Workspace admins | Instance admins | Anyone |
-| --- | --- | --- | --- | --- |
-| Your Practices page and its feedback | No | Your feedback: its text, its delivery state and your name. Not your Practices page | How much feedback was delivered, in review summaries. The feedback view needs their own admin or owner role in the workspace, the same as workspace admins | No |
-| Practice observations | Only unnamed counts | The Observations and Problems tabs show operational reviews | Only with their own admin or owner role in the workspace, the same as workspace admins | No |
-| A board that you sent for a review, and its feedback and observations | Current members of the workspace who open the plugin on that board | That you asked for a review, with your name, and its status, cost and day. Not the board, its title or the observations | In a workspace that they open as an admin, the same as workspace admins | No |
-| Your answers to feedback, with your ratings and notes | No | Yes, with your name. Not the answers from before this version | Only with their own admin or owner role in the workspace, the same as workspace admins. If you allow research use, a research dataset also holds your other answers and your ratings, but never a **Disagree**. | No |
-| Your conversation with Hephaestus | No | No | No | No |
-| What you change in a Mentoring Plan for yourself | No | No | No | No |
-| Security events, such as your sign-ins, with IP address and browser | No | No | Yes, and they can export them | No |
-| Activity: your work in workspace repositories | Yes, each member in the repositories that Hephaestus can confirm they may read | The same | The same | Only if you choose to show on a public activity page |
-| Feedback posted on GitHub or GitLab | Everyone who can see that work | The same | The same | The same |
+### What stays private in the app?
 
-- **Other members** see Activity only for repositories that Hephaestus can confirm they may read.
-  A repository that is public on GitHub or GitLab counts too.
-  Only you see your open work, on the **Yours** tab of **Work**.
-- **[The Workspace tab of Practices](./practices-across-the-workspace.mdx)** shows your observations to other members only inside counts that name nobody.
-  In a small workspace, a member can sometimes tell from a count where you stand.
-- **Workspace admins** see observations and problems from operational reviews, such as repository reviews.
-  The **Observations** and **Problems** tabs and the review trace leave out personal reviews, even for workspace owners.
-  Personal reviews still show in the **All reviews** tab and in the details of a piece of work.
-  Neither shows how the observations of a personal review came out, and the **Overview** figures leave these observations out.
-  Feedback details leave out the personal observations behind a piece of feedback.
-  They show your name and the text, for feedback on the work and on your practice pages.
-  The details of a review name the person who asked for it.
-  They cannot filter by person.
-  Practice reviews leave out feedback for your conversations, including whether and when you received it.
-  Each result still shows the work it is about, and GitHub or GitLab shows who wrote that work.
-  Hephaestus posts feedback on the work only when a workspace admin has turned on work copies.
-  To improve a practice, an admin can try it on your work.
-  This includes your threads in monitored Slack channels and your documents in Outline.
-  For live trials, the review list shows workspace admins which work the trial used and its status.
-  Trials on saved cases stay out of the list.
-  If the work is in a repository, other admins with read access can see the result and cited lines.
-  For Slack threads, documents and saved cases, only the admin who started the trial can see the result.
-  A trial is not feedback for you and adds no observation about you.
-  If you choose **No AI**, an admin cannot run a trial about you.
-  An admin can still try a practice on a Slack thread with other people. Hephaestus leaves out your messages.
-  A repository trial can read files you wrote. Hephaestus does not filter files by author.
-  If an admin reads the trial in an AI client, that client sends the result to its own model provider.
-- **Your answers to feedback** are open to your workspace admins, with your name.
-  They can read whether you disagreed, marked feedback addressed or not applicable, how you rated it, and your note.
-  An answer from before this version stays closed to them, also when you change it later. If you clear it and answer again, they can read the new answer.
-  Disagreeing or marking a point not applicable keeps it out of later feedback on the same work.
-  This applies to comments on the work, your Practices page, and conversation.
-- **When Hephaestus does not send feedback**, workspace admins see on the feedback screens that it was not sent.
-  That can mean an earlier answer, one of your settings or another cause, and the screen does not say which.
-- **Your own settings.**
-  Workspace admins can read why Hephaestus skipped a review.
-  The reason can say that an AI choice stopped the review or that consent to read the work was missing.
-  It gives no name, but an admin who knows the work can often tell whose choice it was.
-  They also see whether you show or hide on the workspace’s public activity page.
-  They see too whether you opted out of the use of your Slack messages.
-- **Instance admins** cannot open your pages, your Practices page or your conversation.
-- **The security log** lists sign-ins and other security events.
-  Instance admins can read and export it, so that they can check who did what.
-  An event can show your name, email address, IP address and browser. The log keeps events for 12 months, and removes them one month at a time.
-- **Research datasets.**
-  This applies if you [allow research use](#signing-in-and-choosing-research-participation).
-  An instance admin can export your practice history for the research organization.
-  It includes your **Helpful** or **Not helpful** ratings, and whether you marked feedback addressed or not applicable.
-  It leaves out a **Disagree**.
-  It also does not say when your answer or one of your settings held a review or feedback back.
-  The file has a code instead of your name. It has no conversation and no text that you or a model wrote.
-  The code does not make you anonymous, so the file is still your personal data.
-  Hephaestus keeps a protected link to each participant, so that the research team can remove their data.
-  Closing the dataset removes that link from the live records. A recorded removal or account deletion removes yours earlier.
-  A restricted recovery record, which a restore needs, keeps a copy of the link for longer.
-- **Reports of repository reviews** quote repository files, and a quote can contain a name.
-  A workspace admin can export one. An instance admin can do the same in a workspace that they open as an admin.
-  The export works only if Hephaestus can confirm that they may read the repository on GitHub or GitLab.
-- **Instance admins who are not members** can open any workspace as a workspace admin, never as its owner. Hephaestus records that they did.
-  The staff views for results, problems, feedback and item traces require a workspace admin or owner role.
-  Settings and the review queue remain available to instance admins.
-  Instance admins also read your product feedback reports.
-- **Your instance operator**, the people who run the server, can technically reach stored data. This includes a board that you sent for a review. They use it to run the instance and to answer privacy requests.
-- **A public activity page** shows only work in public repositories, and only for people who chose to show. [Public activity page](./public-activity.mdx) explains the choice.
-- **Hephaestus in numbers** shows the current totals of the whole server to anyone, if your operator turned it on. You can be one of the developers that it counts. It names no person and no workspace. It shows figures only when Hephaestus reviewed the work of at least 5 developers. The link **Hephaestus in numbers** in the app footer opens it.
+Only you can open your personal **Practices** page and your conversation.
+Only you see your changes to a Mentoring Plan for yourself.
+Only you see your open work on the **Yours** tab of **Work**.
+These limits apply to workspace owners and instance admins too.
 
-## What Hephaestus reads
+### What can other members see?
 
-Workspace admins choose the connected sources:
+Members see activity only in repositories that Hephaestus can confirm they may read, including public repositories.
+Two members can see different activity for the same workspace.
 
-- **GitHub and GitLab:** contributor profiles, repository and team membership, and commit metadata. Also issues, pull requests, merge requests, reviews, comments, and discussions. Practice reviews can also read code changes, repository snapshots, and Git history. Git history holds the names and email addresses that its commits record.
-- **Slack:** identities, privacy choices, your direct conversations with Hephaestus, and messages in monitored channels. A workspace admin chooses the monitored channels, and monitoring starts only after Hephaestus posts a visible announcement. It then also reads earlier messages within the [message retention period](../admin/data-retention.mdx). Each person in a monitored thread gets a separate review of their own messages. Hephaestus also uses your messages in its reviews and answers for other people who wrote in the same thread.
-- **Outline:** selected collections and documents, their content, and author information. Any member can get content from these collections in an answer, even if they cannot open them in Outline.
-- **Chrome extension:** the address of each supported work page that you open on an allowed site. [Chrome extension privacy](./browser-extension-privacy.mdx) lists everything it reads and sends.
+The [Workspace tab of Practices](./practices-across-the-workspace) includes your observations in counts without names.
+It shows exact counts, even for one person.
+In a small workspace, [a count](./practices-across-the-workspace#small-counts) can tell another member where you stand.
 
-A practice review can read every workspace area and repository that it is allowed to use.
-This includes Slack threads and the earlier observations and feedback about the same person.
-For private feedback, it reads up to the 30 newest earlier pieces of feedback that match.
+Current workspace members who open the plugin on the same board can read its feedback and observations, including those from earlier reviews.
+[Board reviews](./practice-reviews#who-reads-the-feedback) explains how copies of a board affect access.
 
-Other reads have their own limits, as [How long data stays](#how-long-data-stays) describes.
-A new review does not read a record that Hephaestus deleted.
-A review that already runs can still use its copy of the record.
-Earlier observations and feedback can still quote the record.
-Some sources, such as monitored repositories, have no age limit while they stay connected.
+### What can workspace admins and owners see?
 
-From these sources, Hephaestus records:
+**Observations** and **Problems** show results from operational reviews, such as repository reviews.
+These tabs and the review trace leave out personal reviews.
+Admins can see that a personal review ran in **All reviews** and in the details of the work.
+Neither shows its observation outcomes. The **Overview** figures also leave them out.
 
-- **Practice observations and practice feedback**, also observations that never become comments. An observation can store the problems it found and an example from your work. It can also quote what other people wrote in that work.
-- **Activity:** your pull requests, reviews, issues, and comments in workspace repositories, and your open work, such as review requests.
-- **Your account:** sign-in details, connected accounts, memberships, preferences, your goal, your conversation, and your reactions to feedback.
-- **Product feedback reports**, with the Hephaestus release and, when available, the page route. [Product feedback](./product-feedback.mdx) explains who receives a report and when it becomes public.
-- **Security and cost records:** sign-in events with IP address and browser, changes to settings, review diagnostics, and AI usage.
+Feedback details omit the personal observations behind the feedback.
+Admins cannot filter by person, but a link to the work can identify you.
 
-The app uses only essential cookies and browser storage, for sign-in, security, preferences, and the last pages that you opened from **Search**.
-The server keeps diagnostic logs on your instance’s hosts.
+- **Feedback on your Practices page.** Admins see your name, the text and the delivery status. They cannot open the page itself.
+- **Feedback for the work.** Admins can see your name and the text, even if Hephaestus did not post it.
+- **Feedback in conversation.** The review screens omit it, including whether and when you received it.
+- **Review requests.** The details of a review name the person who asked for it.
+- **Board reviews.** Admins see who requested the review, its status, cost, coverage and day. Admin pages omit the board, its title and its observations.
 
-Your instance can turn on browser reports of page load times and of faults.
-They carry no identity, page address, or error message.
+If you leave the workspace, the feedback details no longer show your name as the recipient.
 
-Your browser loads each avatar from GitHub or GitLab, so that host receives your IP address.
+### Can an admin see how I responded?
 
-Do not put secrets or personal details that the work does not need into messages to Hephaestus or into source content.
+Yes. Workspace admins and owners can read your answers, ratings and notes, with your name.
+This includes **Disagree**, **Addressed** and **Not applicable**.
+Other members cannot see them.
 
-## Signing in and choosing research participation
+An answer from before this version stays closed to admins, even if you change it later.
+If you clear it and answer again, they can read the new answer.
 
-The sign-in screen links to your instance’s privacy notice and imprint.
+[Research exports](./privacy#research-exports) have separate rules.
+
+When you disagree or mark a point as not applicable, Hephaestus leaves it out of later feedback on the same work.
+This applies to comments, your **Practices** page and conversation.
+Feedback already in preparation can still reach you. You can still ask about that point.
+
+The feedback screens group several reasons for withholding feedback, including your response and your settings.
+
+### Can an admin see my settings?
+
+Workspace admins can read why Hephaestus skipped a review.
+The reason can say that an AI choice stopped the review or that consent to read the work was missing.
+It gives no name, but an admin who knows the work can often tell whose choice it was.
+They also see whether you show or hide on the workspace’s public activity page.
+They see too whether you opted out of the use of your Slack messages.
+
+### Can an admin test a practice on my work?
+
+A workspace admin can try a practice on your work to improve it.
+This includes your threads in monitored Slack channels and your documents in Outline.
+
+The admin who started the trial can read the findings, reasons and cited lines.
+If the work is in a repository, other workspace admins can read them if Hephaestus can confirm their access to the repository.
+For Slack threads, documents and saved cases, only the admin who started the trial can read them.
+
+For live trials, the review list shows workspace admins which work the trial used and its status.
+Trials on saved cases stay out of the list.
+
+If an admin uses an AI client to read the result, the client can send it to its own model provider.
+The trial gives you no feedback and adds no observation about you.
+
+If you choose **No AI**, an admin cannot run a trial about you.
+An admin can still try a practice on a Slack thread with other people. Hephaestus leaves out your messages.
+A repository trial can read files you wrote. Hephaestus does not filter files by author.
+
+### What can instance admins see and export?
+
+An instance admin can open a workspace as an admin without joining it.
+Hephaestus records that access. It does not make them an owner.
+They can open settings and the review queue and see delivery totals in review summaries.
+They can see who requested a review, including a board review.
+The results, problems, feedback and work traces require a workspace admin or owner role in that workspace.
+
+- **Security log.** Instance admins can read and export security events, including sign-ins. An event can include your name, email address, IP address and browser.
+- **Repository reviews.** Workspace admins and owners can [export reports](./repository-reviews#export-sarif) for public and private repositories. Instance admins can do this when they open the workspace as an admin.
+  Hephaestus must confirm that the admin may read the repository on GitHub or GitLab.
+  A report can quote files that contain names.
+- **Erasure requests.** Instance admins see a count for each store when they prepare an erasure. They see no record contents there.
+- **Product feedback.** Instance admins see reports with your name and email address. With GitHub filing on, even a private report can reach an AI provider and a private GitHub repository.
+
+### What does a research export include? [#research-exports]
+
+If you [allow research use](./privacy#signing-in-and-choosing-research-participation), an instance admin can export your practice history for the research organization.
+The file includes **Helpful** and **Not helpful** ratings and whether you marked feedback addressed or not applicable.
+It leaves out **Disagree**, conversations and text you or a model wrote.
+It does not identify an answer or setting as the reason a review or feedback stopped.
+
+A code replaces your name. The file is still personal data.
+Hephaestus keeps a protected link to each participant so the research team can remove their data.
+Closing the dataset removes the links from live records.
+A recorded removal or account deletion removes yours earlier.
+A restricted recovery record keeps a copy longer in case the operator restores a backup.
+
+### What can the operator see?
+
+The people who run the server can reach stored data, including conversations and boards you sent for review.
+They need access to run the instance and answer privacy requests.
+The privacy notice should explain who has access and why.
+
+### What can anyone see?
+
+When a workspace admin turns on **Post on the work**, feedback can appear on GitHub or GitLab.
+Everyone who can see that work can read those comments.
+Anyone can also read a [public GitHub issue from product feedback](./product-feedback#what-a-public-issue-contains) you allowed Hephaestus to publish.
+
+A [public activity page](./public-activity) shows work from public repositories.
+If you have an account, you appear only if you choose to show.
+A workspace admin can also include contributors without accounts.
+The page excludes people it does not name from the totals.
+
+If the operator enables **Statistics**, anyone can open it from **About**.
+It shows the current totals for the whole server, without naming people or workspaces.
+It shows figures only when Hephaestus reviewed the work of at least five developers. Your work can count toward those totals.
+
+## What do I agree to when I sign in? [#signing-in-and-choosing-research-participation]
+
+The sign-in screen links to **Privacy**, **Imprint** and **Accessibility**.
 After sign-in, one page shows up to two separate decisions.
 
 **Terms and privacy** says what Hephaestus reads, that an AI model writes feedback that can be wrong, and where to find the privacy notice.
@@ -139,6 +222,8 @@ To continue, select **I accept the terms of use**.
 The terms ask you to use only work that you are entitled to see.
 They also ask you to treat feedback as guidance, not as an assessment to share.
 Accepting the terms is not research consent.
+
+### What does research consent cover?
 
 **Allow research use of your data?** appears only if your instance names a research organization.
 Research is optional, and Hephaestus works the same with either answer.
@@ -149,204 +234,258 @@ If you allow it, the named organization may use your data to study how developer
 It also studies how AI systems can review and support that work.
 This includes benchmarks and evaluation datasets for such AI systems.
 Your data means your connected work, Hephaestus’s observations and feedback about it, your responses, and how you use Hephaestus, including your conversation.
-Research use never includes browsing data from the Chrome extension.
+The team excludes sign-in credentials, access tokens, [extension browsing data](./browser-extension-privacy#limited-use) and Slack messages you stopped Hephaestus from using.
+Your AI choice also applies to benchmark runs.
 
-The research team replaces your name with a code before analysis.
+The research team replaces your name, username and contact details with a code before analysis.
+It keeps the key separately.
 Only the team and its AI model providers work with data that could identify you.
 Others get only anonymized datasets.
+The [practice history export](./privacy#research-exports) leaves out your conversation.
 
 **Save and continue** records your decisions with the version of the text that you saw.
 Hephaestus asks again if new text allows more or different research use, or if your instance names a different research organization.
 
-### Research participation
+### What happens if I withdraw? [#research-participation]
 
-To change your answer, use [Research participation in Your settings](./user-settings.mdx#research-participation).
+To change your answer, use [Research in your settings](./user-settings#research-participation).
 When you withdraw:
 
 - New research use of your data stops.
 - The team removes your data from datasets that are not anonymized.
-- Research done before you withdrew stays lawful.
+- Withdrawal does not change the legal basis of earlier research.
 - Anonymized data in a published result cannot be traced back to you, so nobody can remove it.
 
 Withdrawal does not erase other data.
 For data in a published dataset, contact your instance’s privacy contact.
 
-## Your AI choice
+## Which AI models can use my data? [#your-ai-choice]
 
-Your AI choice decides which AI models may receive your data when you ask Hephaestus a question.
+[Your AI choice](./user-settings#your-ai-choice) limits which models can answer your questions.
+Hephaestus waits for your choice before answering.
 If you choose **Cloud** or have not chosen, practice reviews in a team workspace use the model that the workspace chose.
 
 If you choose **In-house**, only a model that your organization declares it runs reviews your work.
 If the workspace has no such model, your work gets no review there.
-A review of a teammate's work can still read what you wrote there, for example a commit or a comment, with the workspace's model.
-A provider can run that model.
+A review of a teammate’s work can still read your commits or comments with the workspace’s model.
+An outside provider can run that model.
 
-A [board review](./practice-reviews.mdx#board-reviews) that you ask for is different. It does not start before you choose, and it uses only a model that your choice allows.
+A [board review](./practice-reviews#board-reviews) that you ask for is different. It does not start before you choose, and it uses only a model that your choice allows.
 
-**No AI** stops new reviews and feedback about you.
-[Your AI choice in Your settings](./user-settings.mdx#your-ai-choice) explains the three answers and how to change them.
+**No AI** stops new questions, reviews and feedback about you.
+It does not stop source sync or erase existing data.
+
+### What reaches the provider?
 
 When an AI feature runs, Hephaestus sends the relevant code, discussion, documents, conversation history, and observation evidence to the AI provider.
 For a board review, it sends the text of the board that you sent, with the notes that other people wrote on it.
-When you ask a question in the app, it also sends [your goal](./our-work.mdx#your-goal), if you saved one for that workspace.
+When you ask a question in the app, it also sends [your goal](./our-work#your-goal), if you saved one for that workspace.
 
 A self-hosted instance can send these requests to an outside provider.
 A provider may process, keep, or review the data under its agreement with your organization.
 Your AI choice does not set a retention period or a training policy.
 Ask your workspace admin which provider your workspace uses and on what terms.
 
-Earlier feedback about another developer can quote you.
-If you choose **No AI** later, Hephaestus does not set that feedback aside only because it quotes you.
-When Hephaestus uses that feedback again, for example in a later review of that developer's work, an AI model can receive your quoted words.
-To stop this, ask your instance's privacy contact to erase your data.
+### Can my words still reach AI after I choose No AI?
 
-## Your choices and right to object
+Yes. A teammate’s review can still read repository files and Git history.
+A teammate’s question about shared work can bring your comments into an answer.
+Earlier feedback about another developer can quote you.
+**No AI** leaves that feedback in place.
+When a later review uses it, a model can receive your quoted words.
+
+To have stored copies removed, ask your instance’s privacy contact for erasure.
+
+## What can I change or object to? [#your-choices-and-right-to-object]
 
 These controls change what Hephaestus does with your data:
 
-- [Your AI choice](./user-settings.mdx#your-ai-choice) limits which models answer your questions. **In-house** also limits which models review your work. **No AI** also stops new reviews and feedback about you.
-- [Comments on your work](./user-settings.mdx#practice-feedback) stops new feedback comments on your work.
-- [Slack](./user-settings.mdx#slack) stops the use of your channel messages and deletes the ones already collected.
-- [Show me on public activity pages](./public-activity.mdx#show-or-hide-yourself) adds or removes you from public pages.
-- [Email notifications](./user-settings.mdx#email-notifications) chooses your optional emails.
+- [Your AI choice](./user-settings#your-ai-choice) limits questions and practice reviews.
+- Turn off [Comments on your work](./user-settings#practice-feedback) to stop new comments on your pull and merge requests.
+- Under [Slack messages](./user-settings#slack), turn off a workspace to stop channel use and delete messages Hephaestus already collected.
+  Earlier feedback about others and answers can still quote them.
+- [Public activity](./public-activity#show-or-hide-yourself) shows or hides you on public activity pages.
+- [Email notifications](./user-settings#email-notifications) lets you choose optional emails.
+- [Research](./user-settings#research-participation) lets you give or withdraw permission.
+- [Public GitHub issues](./product-feedback#change-your-defaults) sets your default for product feedback.
 
-To disagree with feedback, [respond to it on your Practices page](./practice-profile.mdx#respond-to-feedback).
+To disagree with feedback, [respond to it on your Practices page](./practice-profile#respond-to-feedback).
 A disagreement is not erasure.
 
 Turning off comments, leaving a workspace, or never signing in does not stop processing.
 To object to processing, or to ask for access, correction, restriction, or erasure, contact your instance’s privacy contact.
 You can do this without an account.
-Your instance’s notice also explains how to complain to a supervisory authority.
+Your instance’s notice should also explain how to complain to a supervisory authority.
 
-## Your conversation
+## How can I delete a conversation? [#your-conversation]
 
 Hephaestus keeps one conversation with you in each workspace.
-It holds your messages, its answers, the context that it read to answer you, and the page that you sent with a message.
+It keeps messages, answers, a record of what it read and any page you sent with a message.
 
 - To erase a message in the app, select **Delete message** under it.
 - To erase the whole conversation in a workspace, select **Delete this conversation** in the conversation options.
 - To erase a message that you wrote in Slack, delete it in Slack.
 
-Deleting a message erases its text in Hephaestus, also from Hephaestus’s memory of the conversation.
+Hephaestus forgets a deleted message and erases answers that used it from your conversation.
+Deleting it in the app leaves your original message in Slack.
+[Delete messages](./ask-hephaestus#rate-copy-and-delete-messages) explains which replies stay in Slack.
+
+### What if the workspace disconnects Slack?
+
 If a workspace admin disconnects Slack, Hephaestus erases the messages written in Slack in that workspace.
 If someone removes the Hephaestus app in Slack, it erases them 7 days later, unless an admin connects the same Slack workspace again before then.
 Until then, you can still read and delete your own messages in the app.
 
+### What if the source changes?
+
 An answer that you already have stays in your conversation when an admin selects **Stop monitoring** or **Remove synced work** for a repository.
-It also stays when a document is deleted in Outline.
-This applies only if Hephaestus answered from its feedback on the document, not from the document itself.
+If someone deletes an Outline document, an answer based on feedback about that document stays.
+An answer based directly on the deleted document does not.
 If an admin removes the document’s collection, Hephaestus erases the feedback on the document and each answer that used it.
 
 Hephaestus can use such an answer when it answers your later questions.
 If Hephaestus is still answering at that moment, it does not finish that answer from the removed work.
 To erase such an answer, delete your question or the whole conversation.
 
-An answer that used [your goal](./our-work.mdx#your-goal) also stays when you change or forget the goal.
+An answer that used [your goal](./our-work#your-goal) also stays when you change or forget the goal.
 Hephaestus can build on it later, until you delete it in the same way.
 
-## Get help with an answer
+### Can I show an answer to an admin? [#get-help-with-an-answer]
 
-No admin can open your conversation in Hephaestus, and you cannot share it with one.
+You cannot share a conversation with an admin through Hephaestus.
 When Hephaestus did not answer as you expected, describe the problem to your instance admin.
 Copy only the text that you want them to read.
 An answer can quote work, messages or documents that the admin cannot open on GitHub, GitLab, Slack or Outline.
 
-## Get a copy of your data
+## How do I get a copy? [#get-a-copy-of-your-data]
 
-[Export your data in Your settings](./user-settings.mdx#export-your-data) gives you your account data and your goal.
-It also gives you your conversations and the feedback delivered to you.
+[Export data in your settings](./user-settings#export-your-data) gives you your account data and your goal.
+It also gives you your conversations, the feedback delivered to you and your responses.
 It includes each board that you sent for a review, with the observations of its reviews.
 It also includes what you changed in a Mentoring Plan for yourself.
 
 The conversations include what you and Hephaestus wrote. They leave out quotes from sources linked in the answers.
 For withdrawn feedback, the export keeps the dates and leaves out the text.
 
-For the records that the export leaves out, ask the privacy contact of your instance:
+### What if I need more records?
+
+You can ask the privacy contact for records outside the account export.
 
 - Observations of other reviews, the text of withdrawn feedback, and feedback never delivered.
 - Activity records and copies of source content.
 - Product feedback reports.
 - Other kept copies.
 
-The instance admin delivers those records to your own settings, under **Records for your access request**.
-Only you can download them, and the admin does not see them.
-The download shows each record as it is when you download it.
-It is available for up to 48 hours.
+Without an account, you get a reply outside Hephaestus.
+If you have an active account, an instance admin can send records for its connected identities to your settings.
+Look under **Records for your access request**.
+Only you can download them. The admin does not receive a copy.
 
-Some records also hold another person's content, such as a commit message that someone else wrote.
+The download expires 48 hours after the admin prepares the preview.
+It ends earlier if erasure starts or your account loses one of those identities.
+It shows the records from that preview that still belong to you, as they are when you download them.
+
+Some records also hold another person’s content, such as a commit message that someone else wrote.
 For such a record, the download shows that the record exists, without that content.
-The download also leaves out tool results and summaries in your conversations, because they can hold other people's data.
+It also omits conversation summaries, technical records and tool results because they can hold other people’s data.
 The privacy contact answers a request for those outside Hephaestus.
-[Who can see what](#who-can-see-what) says what an instance admin can export.
+[Who can see what](./privacy#who-can-see-what) says what an instance admin can export.
 
-## Delete your account or request wider erasure
+## How do I delete my account or request wider erasure? [#delete-your-account-or-request-wider-erasure]
 
-[Delete account in Your settings](./user-settings.mdx#delete-your-account) erases your account and the data of the identities connected to it.
+[Delete account in your settings](./user-settings#delete-your-account) erases your account and the data of the identities connected to it.
 For anything else, such as another identity or posted feedback, send a request to your instance’s privacy contact.
 You can do this with or without an account.
 
 1. Send your workspace, the provider, and your user ID there. For Slack, add the Slack workspace ID.
-2. Add links to the affected work and to any posted feedback that you want removed. Without your user ID, add a link to your profile.
+2. Add links to the affected work and to any posted feedback that you want removed. If you do not know your user ID, add a link to your profile.
 3. Ask for the scope, the status, and any legal exceptions.
 
 Do not send passwords, tokens, or identity documents.
 The operator checks which records belong to you, because names, logins, and email addresses do not prove it.
-The operator confirms the scope before erasure and normally answers within one month.
+The operator confirms the scope before erasure.
+Where the [GDPR](https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng) applies, the operator normally has one month to respond.
 An extension of up to two more months needs notice within the first month.
 
-After deletion or erasure, Hephaestus keeps:
+### What stays after erasure?
+
+Hephaestus keeps these records where they apply.
 
 - An account record with the contact details cleared.
 - The minimal identity keys that stop it from processing those identities again.
 - Your login, if it names a workspace on your own GitHub or GitLab account. Nobody else can then take that name.
-- The Outline documents that you wrote or edited with your team. They are your team's work. Hephaestus removes you as their author, editor and collaborator. The text stays as your team wrote it.
+- The Outline documents that you wrote or edited with your team. They are your team’s work. Hephaestus removes you as their author, editor and collaborator. The text stays as your team wrote it.
+
+### What happens to copies on other services?
 
 Erasure in Hephaestus does not delete your original work on GitHub, GitLab, Slack, or Outline.
 
-The erasure deletes Hephaestus's answers in your own direct messages in Slack.
-When a Slack answer from Hephaestus showed feedback about you to another person, the erasure deletes that answer too.
-If Slack does not let Hephaestus delete an answer, or Hephaestus cannot confirm every copy of it, an operator follows it up by hand.
-An answer that nobody can find can stay in Slack. So can an answer from before version 1.0.
+Hephaestus tries to delete its answers in your Slack direct messages.
+It also tries to delete answers it can identify that showed feedback about you to someone else.
+An operator follows up by hand if Slack refuses deletion or Hephaestus cannot confirm every copy.
+Untraceable answers and replies from before the [migration to 1.0](../admin/upgrade-to-1-0) can stay in Slack.
 
 Removal of feedback that Hephaestus posted on GitHub or GitLab is a separate operator step, with no guarantee of success.
 Sometimes Hephaestus cannot check whether a comment was posted, for example after the app was removed.
 The operator can then finish the erasure, and that comment can still be on the work.
 
-## How long data stays
+## How long does Hephaestus keep my data? [#how-long-data-stays]
 
-What Hephaestus says about you stays for 400 days, unless your operator sets another period:
+Your operator sets the period for feedback, observations and conversations.
+The default is 400 days.
 
-- **Feedback** stays for 400 days after delivery. If Hephaestus never delivered it, the period starts when Hephaestus wrote it.
+- **Feedback.** The period starts at delivery. If Hephaestus never delivered it, the period starts when Hephaestus wrote it.
   If Hephaestus edits feedback, it keeps all versions until the period ends for the newest version.
   Deletion can take longer while Hephaestus finishes a change or checks what happened to a copy on GitHub or GitLab.
   After it deletes feedback, Hephaestus keeps the location of each posted comment or Slack reply for one more period. The record has no text of the feedback. A later erasure can then find that copy.
-- **Observations:** 400 days after Hephaestus recorded them. An observation stays while kept feedback cites it or a running review reads it.
-- **Your conversation:** each message and answer, 400 days after it was written, or up to two weeks earlier.
+- **Observations.** The period starts when Hephaestus records them. An observation stays while kept feedback cites it or a running review reads it.
+- **Your conversation.** The period starts when you or Hephaestus write each message. Deletion can occur up to two weeks early.
 
-An erasure can end this earlier:
+### When can records disappear earlier?
 
-- **Your erasure:** Hephaestus removes the feedback and observations about you.
-- **The erasure of a person whose work you reviewed:** Hephaestus removes the feedback about that review. Your data export then no longer has it.
-- **Erased Slack messages or data of another person:** Hephaestus erases each answer that could have used them. This follows a removed channel, a Slack disconnect or the erasure of that person. You can lose answers that did not use it, because Hephaestus cannot always tell. The questions that you asked in the app stay.
+- **Your erasure.** Hephaestus removes the feedback and observations about you.
+- **Erasure of someone whose work you reviewed.** Hephaestus removes the feedback about that review. Your data export then no longer has it.
+- **Erased Slack messages or another person’s data.** Hephaestus erases each answer that could have used them. This follows a removed channel, a Slack disconnect or the erasure of that person. You can lose answers that did not use it, because Hephaestus cannot always tell. The questions that you asked in the app stay.
 
-Other data follows its source:
+### How long do copies of project work stay?
 
-- **GitHub and GitLab work:** Hephaestus keeps a copy while a workspace monitors the repository. A change or a deletion on GitHub usually arrives within seconds. GitLab does not report a deletion, so Hephaestus notices it only at a later sync. A change or a deletion can also arrive late or not at all. To have a copy removed, [request wider erasure](#delete-your-account-or-request-wider-erasure).
-  When GitHub reports a deleted comment, Hephaestus deletes the stored comment. For GitLab, a later sync does this, once GitLab confirms that the comment is gone.
-  The event that brought the comment goes when [its own period](../admin/data-retention.mdx#provider-events) ends. Observations and feedback can still quote the comment.
-- **Slack channel threads:** a rolling period from the latest message. An active thread can hold older messages.
-- **Outline documents:** while their collection and connection stay active.
-- **Boards that you sent for a review:** 90 days, or until you select **Delete what I sent** in the plugin. After somebody [starts the board fresh](./practice-reviews.mdx#who-reads-the-feedback), the plugin no longer reaches earlier copies, and they go after 90 days. Nobody can read the observations of their reviews after that, and Hephaestus soon deletes them too. A technical record of a review run can hold text of the board. It stays on the server for up to 24 hours after the run, also when you delete the board.
-- **What you change in a Mentoring Plan for yourself:** until you take it back, or an admin deletes the plan. You can take it back only while the page shows the milestone. It also ends with the workspace, your account, or an erasure. It stays when you leave the workspace.
-- **Memberships:** until account deletion, workspace removal, or erasure.
-- **Product feedback reports:** no expiry by age. Public copies on GitHub can remain.
+Hephaestus keeps copies of GitHub and GitLab work while a workspace monitors the repository.
+GitHub can report changes and deletions within seconds.
+When GitHub reports a deleted comment, Hephaestus deletes the stored comment.
+GitLab sends no deletion event for issues, merge requests or comments.
+Hephaestus removes a deleted comment when a later sync confirms it’s gone.
+
+A change or deletion can arrive late or never reach Hephaestus.
+You can [ask for wider erasure](./privacy#delete-your-account-or-request-wider-erasure) to remove a copy.
+The event that brought the comment has [its own retention period](../admin/data-retention#provider-events).
+Observations and feedback can still quote the comment.
+
+- **Slack channel threads.** The period starts at the latest message and defaults to 30 days. An active thread can hold older messages.
+- **Outline documents.** Hephaestus keeps them while the collection and connection stay active.
+  When it detects a deletion, it removes text and authors. [Titles can stay longer](../admin/data-retention#documents-deleted-in-outline).
+- **Boards.** Hephaestus keeps each copy for 90 days unless you select **Delete what I sent** in the plugin.
+  If someone [starts the board fresh](./practice-reviews#who-reads-the-feedback), the plugin loses access to earlier copies.
+  Those copies still expire after 90 days.
+  Once a copy expires or you delete it, nobody can read its observations. Hephaestus then deletes them.
+  A review record can contain board text for up to 24 hours after the run, even after deletion.
+
+### What about my account and reports?
+
+- **Your changes to a Mentoring Plan.** They stay when you leave a workspace.
+  You can undo them while the page shows the milestone.
+  Hephaestus deletes them with the plan, workspace or account, or on erasure.
+- **Memberships.** Hephaestus keeps membership records until account deletion, workspace removal or erasure.
+- **Product feedback reports.** Reports have no time limit. [Erasure](./product-feedback#erase-your-report-data) can leave public copies outside GitHub.
+
+### What else can stay on the server?
 
 A workspace admin can save a private copy of work to test a practice.
 Only the admin who saved it can open it, and only while they can still see the work and administer the workspace.
 When the retention period ends, 30 days by default, Hephaestus closes the copy and deletes it at a later cleanup.
 The admin can delete it earlier.
 
-Security records, review diagnostics, logs, and backups have their own periods.
+The security log keeps events for 12 months and removes them one month at a time.
+Review diagnostics, logs and backups have their own periods.
 Some copies, such as backups, cannot be erased one person at a time.
-Ask your instance admin, or read [Data retention](../admin/data-retention.mdx) for each period and what an operator can change.
-Your instance’s privacy notice states the periods that your deployment applies.
+Ask your instance admin, or read [Data retention](../admin/data-retention) for each period and what an operator can change.
+Your instance’s privacy notice should give the periods that apply to you.

@@ -122,7 +122,7 @@ export const Route = createFileRoute("/_authenticated/admin/settings")({
 
 function WorkspaceSettingsPage() {
 	const { getUserId } = useAuth();
-	const passkeys = usePasskeySettings();
+	const passkeys = usePasskeySettings({ showsCodes: "instance-settings" });
 	const queryClient = useQueryClient();
 	const silentModeOptions = adminGetSilentModeOptions();
 	const silentModeQuery = useQuery(silentModeOptions);
@@ -434,7 +434,7 @@ function WorkspaceSettingsPage() {
 			// again as soon as the write settles; the read after it runs in the background.
 			queryClient.setQueryData(getPublicUsagePolicyQueryKey(), data);
 			setPublicUsagePublished(data.allowed);
-			toast.success(data.allowed ? "Hephaestus in numbers is on" : "Hephaestus in numbers is off");
+			toast.success(data.allowed ? "the Statistics page is on" : "the Statistics page is off");
 			void queryClient.invalidateQueries({ queryKey: getPublicUsageQueryKey() });
 			void queryClient.invalidateQueries({ queryKey: getPublicUsagePolicyQueryKey() });
 			// The switch and the statement are one settings row, whose version is the revision of the statement.
@@ -447,7 +447,7 @@ function WorkspaceSettingsPage() {
 				return;
 			}
 			void queryClient.invalidateQueries({ queryKey: getPublicUsagePolicyQueryKey() });
-			toast.error(problemDetailOf(error, "We could not change Hephaestus in numbers. Try again."));
+			toast.error(problemDetailOf(error, "We could not change the Statistics page. Try again."));
 		},
 	});
 	const retryUsagePolicy = readRetry(usagePolicyQuery);
@@ -531,7 +531,7 @@ function WorkspaceSettingsPage() {
 	);
 
 	return (
-		<PageLayout>
+		<PageLayout width="sections">
 			<PageHeader
 				title={PAGE_LABELS["instance-settings"]}
 				description="Manage delivery, public pages, and access for this server."
@@ -652,7 +652,7 @@ function WorkspaceSettingsPage() {
 						id: "passkeys",
 						label: "Passkeys",
 						icon: <KeyRound aria-hidden />,
-						content: <PasskeySettings {...passkeys} />,
+						content: <PasskeySettings {...passkeys} level={2} />,
 					},
 				]}
 			/>

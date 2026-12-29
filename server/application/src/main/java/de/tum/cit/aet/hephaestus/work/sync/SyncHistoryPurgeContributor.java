@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.sync;
 
 import de.tum.cit.aet.hephaestus.work.sync.activity.ConnectionActivityRepository;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeContributor;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspacePurgeContributor;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 

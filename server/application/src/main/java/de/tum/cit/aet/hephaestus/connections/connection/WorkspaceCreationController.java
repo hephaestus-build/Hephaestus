@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceQueryService;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireWorkspaceCreation;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceDTO;
-import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceProvidersDTO;
 import de.tum.cit.aet.hephaestus.workspaces.spi.NewWorkspaces;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.headers.Header;
@@ -105,7 +104,23 @@ public class WorkspaceCreationController {
     @Audited(ledger = AuditLedger.CONNECTION_AUDIT)
     public ResponseEntity<WorkspaceDTO> createWorkspace(@Valid @RequestBody CreateWorkspaceRequestDTO request) {
         workspaces.requireCreationPasskey();
-        long id = workspaceCreation.create(request);
+        return created(workspaceCreation.create(request));
+    }
+
+    @RateLimited(RateLimit.PROVIDER_CALL)
+    @PostMapping("/providers/without-source")
+    @RequireWorkspaceCreation
+    @RequiresRecentSignIn(refusal = "WORKSPACE_CREATION_WITH_TOKEN")
+    @Operation(summary = "Create a workspace without a Git source")
+    @ApiResponse(responseCode = "201", description = "Workspace created")
+    @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "WORKSPACE_ROLE")
+    public ResponseEntity<WorkspaceDTO> createWorkspaceWithoutSource(
+            @Valid @RequestBody CreateWorkspaceWithoutSourceRequestDTO request) {
+        workspaces.requireCreationPasskey();
+        return created(workspaceCreation.createWithoutSource(request));
+    }
+
+    private ResponseEntity<WorkspaceDTO> created(long id) {
         WorkspaceDTO created = workspaceQueryService.createdWorkspace(id);
         return ResponseEntity.created(publicApiUrls.uri("/workspaces/{workspaceSlug}", created.workspaceSlug()))
                 .body(created);

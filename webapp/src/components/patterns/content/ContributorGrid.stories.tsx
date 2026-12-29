@@ -17,7 +17,7 @@ const meta = preview.meta({
 	args: { contributors: [...STORY_CONTRIBUTORS.slice(0, 5), STORY_LONG_NAME_CONTRIBUTOR] },
 });
 
-/** Each link has a visible focus ring and announces that it opens in a new tab. */
+/** Small portraits for a team card. Each link has a visible focus ring and announces that it opens in a new tab. */
 export const Default = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		const link = canvas.getByRole("link", {
@@ -31,24 +31,30 @@ export const Default = meta.story({
 		const photo = await within(link).findByAltText("");
 		await expect(photo).toBeVisible();
 		await expect(photo).toHaveAttribute("src", STORY_CONTRIBUTOR.avatarUrl);
-		await expect(photo.clientWidth).toBe(64);
+		await expect(photo.clientWidth).toBe(48);
 		await expect(canvas.queryByText("AL")).not.toBeInTheDocument();
 	},
 });
 
-/** Team cards use smaller portraits. Long names and logins wrap inside each column. */
-export const Compact = meta.story({
-	args: { layout: "compact" },
+/** Long names and logins wrap inside each column. */
+export const CardPhone = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		const link = canvas.getByRole("link", { name: /Maximilian/u });
-		const photo = await within(link).findByAltText("");
-		await expect(photo.clientWidth).toBe(48);
 		await expect(link).toHaveTextContent(STORY_LONG_NAME_CONTRIBUTOR.name);
 		await expect(link).toHaveTextContent(STORY_LONG_NAME_CONTRIBUTOR.login);
 		await expect(link.scrollWidth).toBeLessThanOrEqual(link.clientWidth);
 		await expectNoPageOverflow();
 	},
+});
+
+/** The people of a page. A line ends between two words of a name. */
+export const Page = meta.story({ args: { layout: "page" } });
+
+export const PagePhone = meta.story({
+	args: { layout: "page" },
+	globals: { viewport: { value: "reflow" } },
+	play: expectNoPageOverflow,
 });
 
 /** The initials do not repeat the name in the link's accessible label. */

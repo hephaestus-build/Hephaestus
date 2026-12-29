@@ -1,5 +1,4 @@
 # debt: shrink-only
-Connections ConnectableTool
 Connections ConnectionLocks
 Connections ConnectionState
 Connections GitHubApp
@@ -14,12 +13,9 @@ Connections OutlineApiException
 Connections OutlineDeletionCheck
 Connections OutlineEventResources
 Connections OutlineEventType
-Connections ProcessedEventListener
 Connections RecordedConnection
 Connections RecordedConnections
-Connections RepositorySelection
 Connections SyncConnections
-Connections connection database-reads
 Mentor ConversationContextFence
 Mentor ConversationEntryService
 Mentor ConversationService
@@ -32,6 +28,3 @@ Mentor SlackMessageTime
 Mentor SlackParticipantConsentGate
 Mentor SlackPersonalContextGrantRepository
 Mentor SlackSendException
-Reviews ReviewCompleted
-Reviews ReviewService
-Reviews ReviewSnapshot

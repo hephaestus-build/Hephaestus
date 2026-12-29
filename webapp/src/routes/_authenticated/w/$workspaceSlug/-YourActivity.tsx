@@ -1,5 +1,6 @@
 import { type UseQueryResult, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
+import { settingsLink } from "@/lib/commands/settings-pages";
 import { entryLabel } from "@/lib/navigation-labels";
 import { readRetry } from "@/lib/panel-state";
 import { toast } from "@/lib/toast";
@@ -234,8 +235,7 @@ function accountOf(
 		status: "none",
 		settingsLink: (
 			<Link
-				to="/settings"
-				hash="connected-accounts"
+				{...settingsLink("account", "connected-accounts")}
 				className={buttonVariants({ variant: "outline" })}
 			>
 				Connect an account

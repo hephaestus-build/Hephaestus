@@ -2,13 +2,12 @@ package de.tum.cit.aet.hephaestus.work.scm;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceIdentityContributor;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceScope;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.work.spi.PersonSourceScope;
 import de.tum.cit.aet.hephaestus.work.spi.SourcePeople;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -27,7 +26,7 @@ import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Component;
 
 /**
- * Who has a role on a piece of SCM work. {@link PersonSourceIdentityContributor} and {@link SourcePeople} answer with
+ * Who has a role on a piece of SCM work. {@link SourcePeople} answers with
  * every role, for person scope selection and source suppression. {@link #subjectsForSource} and {@link #changeSubjects}
  * answer for read admission: whose refusal keeps the work, or its change, from AI (ADR 0178 § Update — 2026-12-22).
  */

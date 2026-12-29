@@ -26,7 +26,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart.SourceWait;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer.WaitReason;
 import java.time.Duration;
 import java.time.Instant;
@@ -37,7 +37,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.test.util.ReflectionTestUtils;
+import tools.jackson.databind.node.ObjectNode;
 
 /** A review waits for a tool that refuses this server for now, before its claim starts or composes anything. */
 class ReviewJobSourceHoldTest extends BaseUnitTest {
@@ -87,14 +87,12 @@ class ReviewJobSourceHoldTest extends BaseUnitTest {
         lenient().when(models.withSessionLimit(any(), anyInt())).thenReturn(job.getConfigSnapshot());
         lenient().when(pools.claim(any(), any(), any())).thenReturn(new ReviewPoolAdmission.Claim(1, 1));
         lenient().when(starts.start(job.getWorkspaceId(), job.getReviewId())).thenReturn(true);
-        lenient().when(reviewRuns.composes(job)).thenReturn(true);
     }
 
-    /** Measuring again would find no source, and composing now would withhold the feedback for good. */
-    @ParameterizedTest(name = "composing: {0}")
+    @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void shouldPutTheRunBackWithoutSpendingAnAttemptWhileTheToolRefusesTheWork(boolean composing) {
-        if (composing) admittedByAnEarlierAttempt();
+    void shouldPutTheRunBackWithoutSpendingAnAttemptWhileTheToolRefusesTheWork(boolean feedbackOnly) {
+        if (feedbackOnly) savedResults();
         else when(permission.askBeforeClaim(job.run())).thenReturn(new ReviewPermission.Later(WaitReason.PAUSED));
         when(starts.sourceWait(job.getWorkspaceId(), job.getInput().itemId())).thenReturn(SourceWait.REFUSED);
 
@@ -107,13 +105,10 @@ class ReviewJobSourceHoldTest extends BaseUnitTest {
         verify(starts, never()).start(anyLong(), any());
     }
 
-    @ParameterizedTest(name = "composing: {0}")
-    @ValueSource(booleans = {false, true})
-    void shouldStartTheReviewWhenTheToolAcceptsTheServerAgain(boolean composing) {
-        if (composing) admittedByAnEarlierAttempt();
+    @Test
+    void shouldStartTheReviewWhenTheToolAcceptsTheServerAgain() {
 
-        assertThat(claims.claimLeased(fence))
-                .hasValueSatisfying(claim -> assertThat(claim.withholdOnly()).isNull());
+        assertThat(claims.claimLeased(fence)).isPresent();
 
         assertThat(job.getStatus()).isEqualTo(ReviewJobStatus.RUNNING);
     }
@@ -143,8 +138,8 @@ class ReviewJobSourceHoldTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldWaitToComposeWhileTheChannelIsPaused() {
-        admittedByAnEarlierAttempt();
+    void shouldHoldFeedbackWithSavedResultsWhileTheChannelIsPaused() {
+        savedResults();
         when(permission.askBeforeClaim(job.run())).thenReturn(new ReviewPermission.Later(WaitReason.PAUSED));
         when(assignments.caseState(job.getWorkspaceId(), job.getReviewId()))
                 .thenReturn(SavedTrialInputs.State.LIVE_PAUSED);
@@ -157,17 +152,18 @@ class ReviewJobSourceHoldTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldComposeFromTheStoredResultsWhileTheToolIsPaused() {
-        admittedByAnEarlierAttempt();
+    void shouldHoldFeedbackWithSavedResultsWhileTheProviderIsSuspended() {
+        savedResults();
         when(starts.sourceWait(job.getWorkspaceId(), job.getInput().itemId())).thenReturn(SourceWait.PAUSED);
 
-        assertThat(claims.claimLeased(fence))
-                .hasValueSatisfying(claim -> assertThat(claim.withholdOnly()).isNull());
+        assertThat(claims.claimLeased(fence)).isEmpty();
+
+        verify(runs).requeue(fence, AgentRuns.Charge.FREE, Duration.ofHours(1), AgentRunHold.SOURCE_PAUSED);
+        verify(jobs, never()).deleteCapturedWork(anyLong(), any());
+        verify(starts, never()).start(anyLong(), any());
     }
 
-    private void admittedByAnEarlierAttempt() {
-        job.setAdmissionAttempt(0);
-        job.setAdmissionDigest("a".repeat(64));
-        ReflectionTestUtils.setField(job, "attempt", 1);
+    private void savedResults() {
+        job.setConfigSnapshot(((ObjectNode) job.getConfigSnapshot()).put(ReviewSandboxBinding.FEEDBACK, true));
     }
 }

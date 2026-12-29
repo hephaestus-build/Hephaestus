@@ -71,6 +71,9 @@ export const Default = meta.story({
 		await expect(canvas.getByText("A review of your work can start when:")).toBeVisible();
 		await expect(canvas.getByText(/ready for review$/u)).toBeVisible();
 		await expect(canvas.getByText(/also depend on repository/u)).toBeVisible();
+		await expect(
+			canvas.getByText(/problems with the same practice in at least two pieces of your work/u),
+		).toBeVisible();
 		await expect(canvas.getByText("you submit a review")).toBeVisible();
 		await expect(
 			canvas.getByRole("link", { name: "See what this workspace reviews" }),

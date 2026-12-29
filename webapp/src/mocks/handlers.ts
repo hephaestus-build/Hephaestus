@@ -215,7 +215,7 @@ export const handlers = [
 	http.get("*/public/workspaces/:slug/activity", () => notFound()),
 	http.get("*/user/public-activity/workspaces/:slug/onboarding", () => notFound()),
 	http.get("*/user/public-activity", () => HttpResponse.json({ visible: true })),
-	// Hephaestus in numbers is off unless a test or story turns it on.
+	// The Statistics page is off unless a test or story turns it on.
 	http.get("*/public/usage", () => notFound()),
 	http.get("*/admin/settings/public-usage", () => HttpResponse.json({ allowed: false })),
 	// The operator has said nothing yet, and no workspace has its own support resources.

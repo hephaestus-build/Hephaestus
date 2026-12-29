@@ -8,6 +8,7 @@ import java.time.Instant;
  * last-owner check: an ownership that moved after the recovery point is lost by design.
  */
 public interface RestoredMemberships {
+    void forgetJoinLinks();
 
     /** Who ended a membership. It decides whether provider sync may add the person again. */
     enum EndedBy {

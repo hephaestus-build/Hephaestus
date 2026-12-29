@@ -1,8 +1,10 @@
-import { type QueryClient, useQuery } from "@tanstack/react-query";
+import type { QueryClient } from "@tanstack/react-query";
 import {
 	CatchBoundary,
 	createRootRouteWithContext,
 	HeadContent,
+	type LinkOptions,
+	linkOptions,
 	Outlet,
 	useLocation,
 	useMatch,
@@ -11,21 +13,19 @@ import {
 	useRouter,
 } from "@tanstack/react-router";
 import { createInputController } from "@ui-sdk/core/input";
-import { cn } from "cn";
 import {
-	createContext,
 	lazy,
 	type ReactNode,
 	type Ref,
+	type RefObject,
 	Suspense,
-	use,
 	useEffect,
+	useEffectEvent,
 	useImperativeHandle,
 	useRef,
 	useState,
 } from "react";
 
-import { getMemberOnboardingOptions } from "@/api/@tanstack/react-query.gen";
 import { LoginDialog } from "@/areas/accounts/auth/LoginDialog";
 import { useLoginNavigation } from "@/areas/accounts/hooks/use-login-navigation";
 import { useSignInProviders } from "@/areas/accounts/hooks/use-sign-in-providers";
@@ -33,24 +33,22 @@ import { useConversationUnread } from "@/areas/mentor/hooks/use-conversation-unr
 import { prefillConversationDraft } from "@/areas/mentor/lib/composer-drafts";
 import { usePublicUsagePublished } from "@/areas/operations/hooks/use-public-usage-published";
 import { useWaitingProductFeedback } from "@/areas/operations/hooks/use-waiting-product-feedback";
-import { ProductFeedbackButton } from "@/areas/operations/product-feedback/ProductFeedbackButton";
 import type { ProductFeedbackComposerView } from "@/areas/operations/product-feedback/ProductFeedbackDialog";
 import { useWorkspaceCreation } from "@/areas/workspaces/hooks/use-workspace-creation";
-import { CommandPaletteButton } from "@/components/patterns/navigation/command-palette/CommandPaletteButton";
-import Footer from "@/components/patterns/navigation/Footer";
-import Header from "@/components/patterns/navigation/Header";
 import { RouteAnnouncer } from "@/components/patterns/navigation/RouteAnnouncer";
-import {
-	AppSidebar,
-	type SidebarContext,
-} from "@/components/patterns/navigation/sidebar/AppSidebar";
+import { AccountMenu } from "@/components/patterns/navigation/shell/AccountMenu";
+import { AppShell } from "@/components/patterns/navigation/shell/AppShell";
+import { PhoneNavigationButton } from "@/components/patterns/navigation/shell/PhoneNavigationButton";
+import { PublicFooter } from "@/components/patterns/navigation/shell/PublicFooter";
+import { PublicHeader } from "@/components/patterns/navigation/shell/PublicHeader";
+import { AppSidebar } from "@/components/patterns/navigation/sidebar/AppSidebar";
+import { EnvironmentBadge } from "@/components/patterns/navigation/sidebar/EnvironmentBadge";
+import { InstanceNavigation } from "@/components/patterns/navigation/sidebar/InstanceNavigation";
+import type { ShellSearch } from "@/components/patterns/navigation/sidebar/SidebarBrand";
 import { SkipToContent } from "@/components/patterns/navigation/SkipToContent";
-import { PageNotice, StandardPageSurface } from "@/components/patterns/page/StandardPageSurface";
+import { StandardPageSurface } from "@/components/patterns/page/StandardPageSurface";
 import { PageError } from "@/components/patterns/status/PageError";
-import { Kbd } from "@/components/ui/kbd";
-import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { ToastHost } from "@/components/ui/ToastHost";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import environment from "@/environment";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import {
@@ -62,16 +60,17 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { useWorkspaceSwitcher } from "@/hooks/use-workspace-switcher";
 import { pageOf } from "@/lib/commands/page-view";
+import { reportsWaiting } from "@/lib/commands/reports-waiting";
+import { type SettingsView, settingsIn, settingsViewOf } from "@/lib/commands/settings-pages";
 import {
 	COMMAND_PALETTE_SHORTCUT,
 	FEEDBACK_SHORTCUT,
 	isInModalDialog,
 	useShellShortcut,
-	SIDEBAR_SHORTCUT,
-	shortcutAria,
-	shortcutLabel,
 } from "@/lib/keyboard-shortcuts";
+import { pageTitle } from "@/lib/page-title";
 import { toScmProviderType } from "@/lib/provider/provider-terms";
+import { useSidebarOpen } from "@/lib/sidebar-open";
 import { toast } from "@/lib/toast";
 import { WorkProviderContext } from "@/lib/work-provider-context";
 import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
@@ -81,26 +80,22 @@ import { FeatureFlagDevTools } from "@/runtime/feature-flags/FeatureFlagDevTools
 import { useProviderColors } from "@/runtime/theme/provider-colors";
 import { isConversationPanelExcludedRoute, isConversationRoute } from "./-conversation-panel-route";
 import { showConversationUnavailable } from "./-conversation-unavailable";
+import type { GetStartedContainerProps } from "./-GetStartedContainer";
 import { PageSectionContainer } from "./-PageSectionContainer";
 
 const GlobalConversationPanel = lazy(async () => import("./-GlobalConversationPanel"));
-/** Get started loads only for a member whose list can show; a member who hid it never downloads it. */
-const GetStartedOfferContainer = lazy(async () => import("./-GetStartedOfferContainer"));
+/** The first steps load after the page, for a member. */
+const GetStartedContainer = lazy(async () => import("./-GetStartedContainer"));
+/** The settings load when someone opens them. */
+const SettingsContainer = lazy(async () => import("./-settings/SettingsContainer"));
 /** The restore notice loads after the page, only for someone who signed in. */
 const RestoreNoticeContainer = lazy(async () => import("./-RestoreNoticeContainer"));
+/** The feedback composer loads when someone opens it from Help, from Search or with its shortcut. */
+const ProductFeedbackComposer = lazy(async () => import("./-ProductFeedbackComposer"));
 /**
- * The feedback composer loads when someone points at or focuses its button, or presses the shortcut;
- * only the button loads with every page. One import serves the early load and the open, so the first
- * open does not wait, and a failed load fails the open the same way.
- */
-const importProductFeedbackComposer = async () => import("./-ProductFeedbackComposer");
-let productFeedbackComposerImport: ReturnType<typeof importProductFeedbackComposer> | undefined;
-const loadProductFeedbackComposer = async () =>
-	(productFeedbackComposerImport ??= importProductFeedbackComposer());
-const ProductFeedbackComposer = lazy(loadProductFeedbackComposer);
-/**
- * The command palette loads the same way: only its header button and its shortcut load with every
- * page, and UI SDK Command stays out of the entry chunk.
+ * The command palette loads when someone points at or focuses its button, or presses the shortcut;
+ * only the button loads with every page, and UI SDK Command stays out of the entry chunk. One import
+ * serves the early load and the open, so the first open does not wait.
  */
 const importCommandPalette = async () => import("./-CommandPaletteContainer");
 let commandPaletteImport: ReturnType<typeof importCommandPalette> | undefined;
@@ -171,7 +166,7 @@ function RootLayout() {
 	);
 }
 
-/** The app around a page: sidebar, header, footer, and Get started. Sign-in pages have none of it. */
+/** The app around a page: the sidebar, or for a reader who is not signed in a header and a footer. */
 function AppLayout({
 	surface,
 	pathname,
@@ -181,72 +176,93 @@ function AppLayout({
 	pathname: string;
 	mainRef: Ref<HTMLElement>;
 }) {
-	const getStarted = useGetStartedOffer(pathname);
 	const publicUsagePublished = usePublicUsagePublished();
-	const { isAuthenticated } = useAuth();
+	const { isAuthenticated, isAppAdmin } = useAuth();
+	const waitingReports = useWaitingProductFeedback(isAppAdmin);
+	const conversationUnread = useConversationUnread(usePageConversation());
+	const narrow = useIsMobile();
+	const [sidebarOpen, setSidebarOpen] = useSidebarOpen();
+	const actions = useRef<ShellActions>(null);
+	// On a phone the sidebar closes, so its focus returns to the button that opens it.
+	const searchButton = useRef<HTMLButtonElement>(null);
+	const menuButton = useRef<HTMLButtonElement>(null);
+	const search: ShellSearch = {
+		ref: searchButton,
+		onOpen: () => actions.current?.openSearch(),
+		onPrepare: () => {
+			// The open reports a failed load, through its boundary.
+			loadCommandPalette().catch(() => undefined);
+		},
+	};
+	let header: ReactNode;
+	if (!isAuthenticated) {
+		header = <PublicHeaderContainer />;
+	} else if (narrow) {
+		header = (
+			<PhoneNavigationButton
+				ref={menuButton}
+				waiting={
+					[conversationUnread && "New answer", waitingReports > 0 && reportsWaiting(waitingReports)]
+						.filter(Boolean)
+						.join(", ") || undefined
+				}
+			/>
+		);
+	}
 
 	return (
 		<>
 			<ProviderColors />
-			<GetStartedPageContext value={getStarted.available}>
-				<WorkProviderScope>
-					<SidebarProvider shortcut={SIDEBAR_SHORTCUT.keys[0]}>
-						<AppSidebarContainer
-							getStarted={
-								getStarted.mount?.variant === "sidebar" ? (
-									<GetStartedOffer mount={getStarted.mount} />
-								) : undefined
+			<WorkProviderScope>
+				<AppShell
+					sidebarOpen={sidebarOpen}
+					onSidebarOpenChange={setSidebarOpen}
+					fullscreen={surface === "fullscreen"}
+					mainRef={mainRef}
+					header={header}
+					sidebar={
+						isAuthenticated ? (
+							<AppSidebarContainer
+								pathname={pathname}
+								search={search}
+								accountRef={narrow ? undefined : menuButton}
+								actions={actions}
+								waitingReports={waitingReports}
+								conversationUnread={conversationUnread}
+							/>
+						) : undefined
+					}
+					footer={
+						!isAuthenticated && surface !== "fullscreen" ? (
+							<PublicFooter showPublicUsage={publicUsagePublished} />
+						) : undefined
+					}
+				>
+					{isAuthenticated && (
+						<ShellOverlays ref={actions} searchButton={searchButton} menuButton={menuButton} />
+					)}
+					{/* The settings page is the same dialog on its own. */}
+					{isAuthenticated && !isSettingsRoute(pathname) && (
+						<SettingsOverlay menuButton={menuButton} />
+					)}
+					{isAuthenticated && <RestoreNotice showBanner={!isAdminConsoleRoute(pathname)} />}
+					{surface === "standard" ? (
+						<StandardPageSurface className="flex-1">
+							<PageSectionContainer>
+								<Outlet />
+							</PageSectionContainer>
+						</StandardPageSurface>
+					) : (
+						<div
+							className={
+								surface === "fullscreen" ? "flex min-h-0 min-w-0 flex-1 flex-col" : "flex-1"
 							}
-						/>
-						<SidebarInset
-							className={cn(
-								"mr-[var(--right-sidebar-width,0)] min-w-0",
-								// A full-screen page scrolls inside itself: its own scroller follows new messages and
-								// brings a linked one into view, which it cannot do while the page grows past the window.
-								surface === "fullscreen" && "h-svh",
-							)}
 						>
-							<HeaderContainer />
-							<main
-								ref={mainRef}
-								id="main-content"
-								tabIndex={-1}
-								className="flex min-h-0 flex-1 flex-col"
-							>
-								{isAuthenticated && <RestoreNotice showBanner={!isAdminConsoleRoute(pathname)} />}
-								{getStarted.mount?.variant === "entry" && (
-									// On a narrow window the offer is a line in the page's flow, never over it.
-									<PageNotice>
-										<GetStartedOffer mount={getStarted.mount} />
-									</PageNotice>
-								)}
-								{surface === "standard" ? (
-									<StandardPageSurface className="flex-1">
-										<PageSectionContainer>
-											<Outlet />
-										</PageSectionContainer>
-									</StandardPageSurface>
-								) : (
-									<div
-										className={
-											surface === "fullscreen" ? "flex min-h-0 min-w-0 flex-1 flex-col" : "flex-1"
-										}
-									>
-										<Outlet />
-									</div>
-								)}
-							</main>
-							{surface !== "fullscreen" && (
-								<Footer
-									buildInfo={environment.buildInfo}
-									isProduction={environment.deployment.isProduction}
-									showPublicUsage={publicUsagePublished}
-								/>
-							)}
-						</SidebarInset>
-					</SidebarProvider>
-				</WorkProviderScope>
-			</GetStartedPageContext>
+							<Outlet />
+						</div>
+					)}
+				</AppShell>
+			</WorkProviderScope>
 			<PublicLoginOverlay />
 			<FeatureFlagDevTools />
 		</>
@@ -263,8 +279,70 @@ function ConversationPanelUnavailable() {
 	return null;
 }
 
-function GetStartedOfferUnavailable() {
-	return null;
+/** The person's settings over the page they are on, while the address asks for them. */
+function SettingsOverlay({ menuButton }: { menuButton: RefObject<HTMLButtonElement | null> }) {
+	const { settings: view } = Route.useSearch();
+	const navigate = useNavigate();
+	// A link on the page takes focus back. The entry of a menu is gone by then, so its button does.
+	const router = useRouter();
+	const opener = useRef<HTMLElement>(null);
+	useEffect(
+		() =>
+			router.subscribe("onBeforeNavigate", ({ fromLocation, toLocation }) => {
+				if (
+					settingsIn(fromLocation?.search) === undefined &&
+					settingsIn(toLocation.search) !== undefined
+				) {
+					const focused = document.activeElement;
+					opener.current = focused instanceof HTMLElement ? focused : null;
+				}
+			}),
+		[router],
+	);
+	// Mounted from the first open on, so that its closing can run.
+	const [loaded, setLoaded] = useState(false);
+	if (view !== undefined && !loaded) {
+		setLoaded(true);
+	}
+	return (
+		loaded && (
+			<CatchBoundary
+				getResetKey={() => view ?? "closed"}
+				onCatch={() => {
+					// The closed settings render the same failure once more.
+					if (view === undefined) {
+						return;
+					}
+					showUnavailable("the settings");
+					void navigate({
+						to: ".",
+						search: (previous) => ({ ...previous, settings: undefined }),
+						hash: true,
+						replace: true,
+						resetScroll: false,
+					});
+				}}
+				errorComponent={ChunkUnavailable}
+			>
+				<Suspense fallback={null}>
+					<SettingsContainer
+						view={view}
+						finalFocus={() => {
+							const link = opener.current;
+							return link !== null && link.isConnected && link !== document.body
+								? link
+								: menuButton.current;
+						}}
+					/>
+				</Suspense>
+			</CatchBoundary>
+		)
+	);
+}
+
+/** The settings page, whose address has a section but no `settings` parameter of its own. */
+function isSettingsRoute(pathname: string): boolean {
+	return /^\/settings(?:\/|$)/u.test(pathname);
 }
 
 /** The instance console and a workspace's console: the notice of a restore is for everyone else. */
@@ -285,67 +363,6 @@ function RestoreNotice({ showBanner }: { showBanner: boolean }) {
 			</Suspense>
 		</CatchBoundary>
 	);
-}
-
-/** Optional guidance: a chunk that does not load leaves its place empty and says nothing. */
-function GetStartedOffer({ mount }: { mount: GetStartedMount }) {
-	return (
-		<CatchBoundary
-			getResetKey={() => mount.workspaceSlug}
-			errorComponent={GetStartedOfferUnavailable}
-		>
-			<Suspense fallback={null}>
-				<GetStartedOfferContainer key={mount.workspaceSlug} {...mount} />
-			</Suspense>
-		</CatchBoundary>
-	);
-}
-
-/** Whether the account menu can link to the reader's Get started page here. */
-const GetStartedPageContext = createContext(false);
-
-interface GetStartedMount {
-	workspaceSlug: string;
-	variant: "sidebar" | "entry";
-}
-
-/**
- * Where the reader's Get started offer shows: for the signed-in member's own workspace pages where
- * Ask Hephaestus can show, never for someone who is not a member, and not on the conversation,
- * admin, settings or legal pages. A wide window has the sidebar button; a narrow one a line at the
- * top of the page. An offer the reader hid loads nothing; the Get started page shows it again.
- */
-function useGetStartedOffer(pathname: string): {
-	available: boolean;
-	mount: GetStartedMount | undefined;
-} {
-	const { isAuthenticated, isLoading } = useAuth();
-	const { workspaceSlug } = useActiveWorkspaceSlug();
-	const { role } = useWorkspaceAccess();
-	const narrow = useIsMobile();
-	const available =
-		!isLoading &&
-		isAuthenticated &&
-		workspaceSlug !== undefined &&
-		role !== undefined &&
-		pathname.startsWith(`/w/${workspaceSlug}`) &&
-		!isConversationPanelExcludedRoute(pathname);
-	// The workspace layout holds this read already.
-	const onboarding = useQuery({
-		...getMemberOnboardingOptions({ path: { workspaceSlug: workspaceSlug ?? "" } }),
-		enabled: available,
-	});
-	return {
-		available,
-		mount:
-			// Not on the pages that Get started itself leads to: its own page and the example.
-			available &&
-			onboarding.data?.getStartedHidden === false &&
-			pathname !== `/w/${workspaceSlug}/onboarding` &&
-			pathname !== `/w/${workspaceSlug}/example`
-				? { workspaceSlug, variant: narrow ? "entry" : "sidebar" }
-				: undefined,
-	};
 }
 
 /** The announcer sits above the layout, whose auth and app branches each remount what they hold. */
@@ -384,17 +401,21 @@ function showFeedbackUnavailable() {
 }
 
 function ProductFeedbackControls({
+	ready,
 	workspaceSlug,
+	returnFocus,
 	ref,
 }: {
+	/** The workspace is known. Until then a link to the form waits, because the form starts again with the workspace. */
+	ready: boolean;
 	workspaceSlug?: string;
-	/** Search runs the same action as the button and its keyboard shortcut. */
+	returnFocus: RefObject<HTMLElement | null>;
+	/** Help and Search run the same action as the keyboard shortcut. */
 	ref: Ref<() => void>;
 }) {
 	const route = useMatches({ select: (matches) => routeOf(matches.at(-1)?.fullPath) });
 	const [feedbackView, setFeedbackView] = useState<ProductFeedbackComposerView>("closed");
 	const [message] = useState(createInputController);
-	const feedbackButton = useRef<HTMLButtonElement>(null);
 	// Mounted from the first open on, so a closed composer keeps its draft.
 	const [composerLoaded, setComposerLoaded] = useState(false);
 	const openComposer =
@@ -405,48 +426,65 @@ function ProductFeedbackControls({
 					setComposerLoaded(true);
 				};
 	useImperativeHandle(ref, () => openComposer);
+	// An address with `sendFeedback=true` opens the form. The parameter goes away, so a reload does not open it again.
+	const { sendFeedback: asked } = Route.useSearch();
+	const navigate = useNavigate();
+	const answer = useEffectEvent(() => {
+		openComposer();
+		void navigate({
+			to: ".",
+			search: (previous) => ({ ...previous, sendFeedback: undefined }),
+			hash: true,
+			replace: true,
+			resetScroll: false,
+		});
+	});
+	useEffect(() => {
+		if (asked === true && ready) {
+			answer();
+		}
+	}, [asked, ready]);
 	useShellShortcut(FEEDBACK_SHORTCUT, (event) => {
 		if (!isInModalDialog(event)) {
 			openComposer();
 		}
 	});
 	return (
-		<>
-			<ProductFeedbackButton
-				ref={feedbackButton}
-				onSendFeedback={openComposer}
-				onPrepare={() => {
-					// The open reports a failed load, through the boundary below.
-					loadProductFeedbackComposer().catch(() => undefined);
+		composerLoaded && (
+			<CatchBoundary
+				getResetKey={() => 0}
+				onCatch={() => {
+					setFeedbackView("closed");
+					showFeedbackUnavailable();
 				}}
-			/>
-			{composerLoaded && (
-				<CatchBoundary
-					getResetKey={() => 0}
-					onCatch={() => {
-						setFeedbackView("closed");
-						showFeedbackUnavailable();
-					}}
-					errorComponent={FeedbackComposerUnavailable}
-				>
-					<Suspense fallback={null}>
-						<ProductFeedbackComposer
-							view={feedbackView}
-							onViewChange={setFeedbackView}
-							returnFocus={feedbackButton}
-							messageController={message}
-							route={route}
-							workspaceSlug={workspaceSlug}
-						/>
-					</Suspense>
-				</CatchBoundary>
-			)}
-		</>
+				errorComponent={FeedbackComposerUnavailable}
+			>
+				<Suspense fallback={null}>
+					<ProductFeedbackComposer
+						view={feedbackView}
+						onViewChange={setFeedbackView}
+						returnFocus={returnFocus}
+						messageController={message}
+						route={route}
+						workspaceSlug={workspaceSlug}
+					/>
+				</Suspense>
+			</CatchBoundary>
+		)
 	);
 }
 
 export const Route = createRootRouteWithContext<MyRouterContext>()({
-	validateSearch: (search): { login?: boolean; chromeWorkspace?: string } => ({
+	validateSearch: (
+		search,
+	): {
+		login?: boolean;
+		chromeWorkspace?: string;
+		settings?: SettingsView;
+		sendFeedback?: boolean;
+	} => ({
+		sendFeedback: search.sendFeedback === true || undefined,
+		settings: settingsViewOf(search.settings),
 		chromeWorkspace:
 			typeof search.chromeWorkspace === "string" && search.chromeWorkspace.trim().length > 0
 				? search.chromeWorkspace
@@ -454,7 +492,7 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
 		login: search.login === true || search.login === "true" ? true : undefined,
 	}),
 	// Fallback tab title; the deepest match that sets its own `head` wins.
-	head: () => ({ meta: [{ title: "Hephaestus" }] }),
+	head: () => ({ meta: [{ title: pageTitle() }] }),
 	component: RootRoute,
 	// An address no route matches is `routes/$.tsx`, which sets a title; this serves a thrown `notFound()`.
 	notFoundComponent: NotFound,
@@ -474,18 +512,24 @@ function showUnavailable(what: string) {
 	});
 }
 
+interface PaletteActions {
+	openSearch: () => void;
+	showKeyboardShortcuts: () => void;
+}
+
 /**
- * The search button and the Cmd+K / Ctrl+K listener load with every page. The palette loads when
- * someone points at or focuses the button, or on the first open. The shortcuts without a modifier and
- * their sheet load after the page.
+ * The Cmd+K / Ctrl+K listener loads with every page. The palette loads when someone points at or
+ * focuses its button, or on the first open. The shortcuts without a modifier and their sheet load
+ * after the page.
  */
 function CommandPaletteControls({
-	searchButton,
+	ref,
 	canAskAboutPage,
 	onSendFeedback,
 	onAskHephaestus,
 }: {
-	searchButton: Ref<HTMLButtonElement>;
+	/** The sidebar runs the same actions as the keyboard shortcuts. */
+	ref: Ref<PaletteActions>;
 	canAskAboutPage: boolean;
 	onSendFeedback: () => void;
 	/** Puts a question in the conversation's draft and opens it; absent where the palette offers no question. */
@@ -527,16 +571,9 @@ function CommandPaletteControls({
 		}
 		setSheetOpen(true);
 	};
+	useImperativeHandle(ref, () => ({ openSearch: openPalette, showKeyboardShortcuts }));
 	return (
 		<>
-			<CommandPaletteButton
-				ref={searchButton}
-				onOpen={openPalette}
-				onPrepare={() => {
-					// The open reports a failed load, through the boundary below.
-					loadCommandPalette().catch(() => undefined);
-				}}
-			/>
 			{loaded && (
 				<CatchBoundary
 					getResetKey={() => 0}
@@ -596,31 +633,30 @@ function usePageConversation() {
 		: undefined;
 }
 
-function HeaderContainer() {
-	const openLogin = useLoginNavigation();
-	const {
-		isAuthenticated,
-		isLoading,
-		session,
-		sessionRetryPending,
-		retrySession,
-		userProfile,
-		logout,
-		getUserProfilePictureUrl,
-		getUserId,
-		isAppAdmin,
-	} = useAuth();
-	const waitingReports = useWaitingProductFeedback(isAppAdmin);
-	const { chromeWorkspaceSlug, selfLogin, userName: workspaceUserName } = useWorkspaceAccess();
+/** What the controls of the shell open over the page. */
+interface ShellActions extends PaletteActions {
+	sendFeedback: () => void;
+}
+
+/** Search, feedback and Ask Hephaestus: everything that the shell opens over the page. */
+function ShellOverlays({
+	ref,
+	searchButton,
+	menuButton,
+}: {
+	ref: Ref<ShellActions>;
+	searchButton: RefObject<HTMLButtonElement | null>;
+	/** The person's row, or the menu button of a phone, whose menu held the control that opened one. */
+	menuButton: RefObject<HTMLButtonElement | null>;
+}) {
+	const { getUserId } = useAuth();
+	const { chromeWorkspaceSlug, isLoading: workspaceLoading } = useActiveWorkspaceSlug();
 	const pageWorkspaceSlug = usePageConversation();
-	const searchButton = useRef<HTMLButtonElement>(null);
 	const navigate = useNavigate();
 	const location = useLocation();
 	const { pathname } = location;
 	const page = pageOf(location);
-	const showGetStarted = use(GetStartedPageContext);
-	const effectiveName =
-		workspaceUserName ?? (userProfile && `${userProfile.firstName} ${userProfile.lastName}`);
+	const palette = useRef<PaletteActions>(null);
 	const openFeedback = useRef<() => void>(null);
 	const canAskAboutPage = pageWorkspaceSlug !== undefined;
 	const [request, setRequest] = useState<{ page: string; workspace: string; draft: boolean }>();
@@ -630,7 +666,12 @@ function HeaderContainer() {
 	) {
 		setRequest(undefined);
 	}
-	const signedIn = !isLoading && isAuthenticated;
+	const sendFeedback = () => openFeedback.current?.();
+	useImperativeHandle(ref, () => ({
+		openSearch: () => palette.current?.openSearch(),
+		showKeyboardShortcuts: () => palette.current?.showKeyboardShortcuts(),
+		sendFeedback,
+	}));
 	// Opens the conversation with a question in its draft; the developer reads it and sends it. The panel
 	// opens over this page where it shows, and the conversation page opens elsewhere.
 	const askHephaestus = (draft: string) => {
@@ -652,47 +693,20 @@ function HeaderContainer() {
 
 	return (
 		<>
-			<Header
-				publicLanding={pathname === "/" && !isAuthenticated}
-				sidebarTrigger={isAuthenticated && <SidebarToggle />}
-				version={environment.version}
-				environmentName={environment.deployment.name}
-				isProduction={environment.deployment.isProduction}
-				session={session}
-				sessionRetryPending={sessionRetryPending}
-				name={effectiveName}
-				username={selfLogin}
-				avatarUrl={getUserProfilePictureUrl()}
+			<CommandPaletteControls
+				key={getUserId() ?? ""}
+				ref={palette}
+				canAskAboutPage={canAskAboutPage}
+				onSendFeedback={sendFeedback}
+				// The full conversation page already offers a composer.
+				onAskHephaestus={isConversationRoute(pathname) ? undefined : askHephaestus}
+			/>
+			<ProductFeedbackControls
+				key={`${getUserId() ?? ""}:${chromeWorkspaceSlug ?? ""}`}
+				ready={!workspaceLoading}
 				workspaceSlug={chromeWorkspaceSlug}
-				commandPalette={
-					signedIn ? (
-						<CommandPaletteControls
-							searchButton={searchButton}
-							canAskAboutPage={canAskAboutPage}
-							key={getUserId() ?? ""}
-							onSendFeedback={() => openFeedback.current?.()}
-							// The full conversation page already offers a composer.
-							onAskHephaestus={isConversationRoute(pathname) ? undefined : askHephaestus}
-						/>
-					) : null
-				}
-				feedbackDialog={
-					signedIn ? (
-						<ProductFeedbackControls
-							key={`${getUserId() ?? ""}:${chromeWorkspaceSlug ?? ""}`}
-							workspaceSlug={chromeWorkspaceSlug}
-							ref={openFeedback}
-						/>
-					) : null
-				}
-				showGetStarted={showGetStarted}
-				isAppAdmin={isAppAdmin}
-				waitingReports={waitingReports}
-				onLogin={openLogin}
-				onRetrySession={retrySession}
-				onLogout={() => {
-					void logout();
-				}}
+				returnFocus={menuButton}
+				ref={openFeedback}
 			/>
 			{canAskAboutPage && (
 				<CatchBoundary
@@ -714,21 +728,22 @@ function HeaderContainer() {
 	);
 }
 
-/** The tooltip shows the key that the reader's keyboard has. */
-function SidebarToggle() {
+function homeOf(workspaceSlug: string | undefined): LinkOptions {
+	return workspaceSlug === undefined
+		? linkOptions({ to: "/" })
+		: linkOptions({ to: "/w/$workspaceSlug", params: { workspaceSlug } });
+}
+
+function PublicHeaderContainer() {
+	const openLogin = useLoginNavigation();
+	const { session, sessionRetryPending, retrySession } = useAuth();
 	return (
-		<Tooltip>
-			<TooltipTrigger
-				render={
-					<SidebarTrigger className="-ml-1" aria-keyshortcuts={shortcutAria(SIDEBAR_SHORTCUT)} />
-				}
-			/>
-			<TooltipContent side="bottom">
-				<span className="flex items-center gap-2">
-					Toggle sidebar <Kbd>{shortcutLabel(SIDEBAR_SHORTCUT)}</Kbd>
-				</span>
-			</TooltipContent>
-		</Tooltip>
+		<PublicHeader
+			session={session === "signed-in" ? "loading" : session}
+			sessionRetryPending={sessionRetryPending}
+			onSignIn={openLogin}
+			onRetrySession={retrySession}
+		/>
 	);
 }
 
@@ -771,55 +786,103 @@ function scmKindOf(providerType: string | undefined): ("GITHUB" | "GITLAB")[] {
 	return [];
 }
 
-function sidebarContextOf(pathname: string): SidebarContext {
-	if (pathname.startsWith("/admin")) {
-		return "admin";
-	}
-	return "main";
-}
-
-function AppSidebarContainer({ getStarted }: { getStarted: ReactNode }) {
-	const { pathname } = useLocation();
-	const { isAuthenticated, username, isAppAdmin } = useAuth();
-	const waitingReports = useWaitingProductFeedback(isAppAdmin);
+function AppSidebarContainer({
+	pathname,
+	search,
+	accountRef,
+	actions,
+	waitingReports,
+	conversationUnread,
+}: {
+	pathname: string;
+	search: ShellSearch;
+	accountRef: Ref<HTMLButtonElement> | undefined;
+	actions: RefObject<ShellActions | null>;
+	waitingReports: number;
+	conversationUnread: boolean;
+}) {
+	const { userProfile, logout, getUserProfilePictureUrl, isAppAdmin } = useAuth();
 	const navigate = useNavigate();
 	const switchWorkspace = useWorkspaceSwitcher();
 	const workspaceAccess = useWorkspaceAccess();
-	const { chromeWorkspace, workspaces, administrationWorkspace, administrationWorkspaceSlug } =
-		workspaceAccess;
-	const sidebarContext = sidebarContextOf(pathname);
+	const {
+		chromeWorkspace,
+		chromeWorkspaceSlug,
+		workspaces,
+		administrationWorkspace,
+		administrationWorkspaceSlug,
+		selfLogin,
+		userName: workspaceUserName,
+		role,
+	} = workspaceAccess;
 	const showConversation = useConversationInNavigation();
-	const conversationUnread = useConversationUnread(usePageConversation());
-
 	// Read only where the sidebar says "No workspace".
 	const workspaceCreation = useWorkspaceCreation({
-		enabled: isAuthenticated && !workspaceAccess.isLoading && workspaces.length === 0,
+		enabled: !workspaceAccess.isLoading && workspaces.length === 0,
 	});
+	const isMember = chromeWorkspaceSlug !== undefined && role !== undefined;
 
-	if (!isAuthenticated || username === undefined) {
-		return null;
+	let areaNavigation: ReactNode;
+	if (/^\/admin(?:\/|$)/u.test(pathname)) {
+		areaNavigation = (
+			<InstanceNavigation workspaceSlug={chromeWorkspaceSlug} waitingReports={waitingReports} />
+		);
 	}
-
-	const handleWorkspaceChange = (ws: typeof chromeWorkspace) => {
-		if (!ws) {
-			return;
-		}
-		void switchWorkspace(ws);
-	};
-
-	const handleAddWorkspace = () => {
-		void navigate({ to: "/workspaces/new" });
-	};
 
 	return (
 		<AppSidebar
-			getStarted={getStarted}
+			brand={{
+				home: homeOf(chromeWorkspaceSlug),
+				environment: environment.deployment.nameBesideProduction !== undefined && (
+					<EnvironmentBadge
+						name={environment.deployment.nameBesideProduction}
+						build={environment.build}
+						isAppAdmin={isAppAdmin}
+					/>
+				),
+				search,
+			}}
+			area={areaNavigation}
+			account={
+				<AccountMenu
+					ref={accountRef}
+					name={
+						workspaceUserName ??
+						(userProfile && `${userProfile.firstName} ${userProfile.lastName}`.trim())
+					}
+					username={selfLogin}
+					email={userProfile?.email}
+					avatarUrl={getUserProfilePictureUrl()}
+					workspaceSlug={chromeWorkspaceSlug}
+					isAppAdmin={isAppAdmin}
+					waitingReports={waitingReports}
+					help={{
+						isAdmin: isAppAdmin || workspaceAccess.isAdmin,
+						getStarted: isMember && (
+							<GetStarted workspaceSlug={chromeWorkspaceSlug} variant="menu" />
+						),
+						build: environment.build,
+						onShowKeyboardShortcuts: () => actions.current?.showKeyboardShortcuts(),
+					}}
+					onSendFeedback={() => actions.current?.sendFeedback()}
+					onSignOut={() => {
+						void logout();
+					}}
+				/>
+			}
+			getStarted={
+				isMember &&
+				!isAdminConsoleRoute(pathname) &&
+				// The pages that it leads to.
+				pathname !== `/w/${chromeWorkspaceSlug}/onboarding` &&
+				pathname !== `/w/${chromeWorkspaceSlug}/example` && (
+					<GetStarted workspaceSlug={chromeWorkspaceSlug} variant="card" />
+				)
+			}
 			isAdmin={workspaceAccess.isAdmin}
-			isOwner={hasMinimumWorkspaceRole(workspaceAccess.role, "OWNER")}
-			waitingReports={waitingReports}
+			isOwner={hasMinimumWorkspaceRole(role, "OWNER")}
 			showConversation={showConversation}
 			conversationUnread={conversationUnread}
-			context={sidebarContext}
 			workspaces={workspaces}
 			activeWorkspace={chromeWorkspace}
 			administrationWorkspace={administrationWorkspace}
@@ -833,11 +896,26 @@ function AppSidebarContainer({ getStarted }: { getStarted: ReactNode }) {
 						}
 					: undefined
 			}
-			onWorkspaceChange={handleWorkspaceChange}
-			onAddWorkspace={handleAddWorkspace}
+			onWorkspaceChange={(workspace) => {
+				void switchWorkspace(workspace);
+			}}
+			onAddWorkspace={() => {
+				void navigate({ to: "/workspaces/new" });
+			}}
 			workspacesLoading={workspaceAccess.isLoading}
 			workspaceCreation={workspaceCreation}
 		/>
+	);
+}
+
+/** Optional: without its code, the sidebar and Help leave Get started out. Search still finds its page. */
+function GetStarted(props: GetStartedContainerProps) {
+	return (
+		<CatchBoundary getResetKey={() => props.workspaceSlug} errorComponent={ChunkUnavailable}>
+			<Suspense fallback={null}>
+				<GetStartedContainer {...props} />
+			</Suspense>
+		</CatchBoundary>
 	);
 }
 
@@ -858,6 +936,7 @@ function PublicLoginOverlay() {
 	return (
 		<LoginDialog
 			open={Boolean(open) && !isAuthenticated}
+			host={window.location.host}
 			options={providers}
 			onSignIn={(registrationId) => login(registrationId, returnTo)}
 			onDevSignIn={async (username) => devLogin(username, returnTo)}

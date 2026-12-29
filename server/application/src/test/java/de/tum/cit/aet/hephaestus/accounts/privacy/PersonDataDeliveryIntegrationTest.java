@@ -9,7 +9,6 @@ import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataDeliveryController.PersonDataDeliveryDTO;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonActFixture;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -112,7 +111,7 @@ class PersonDataDeliveryIntegrationTest extends AbstractWorkspaceIntegrationTest
         var stores = file.path("stores");
         assertThat(stores.propertyNames())
                 .containsExactlyElementsOf(registry.stores().stream()
-                        .map(PersonDataContributor::store)
+                        .map(PersonDataRegistry.Store::store)
                         .toList());
         assertThat(stores.path("account").path(0).propertyNames())
                 .containsExactlyInAnyOrder(

@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Owner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceIdentityContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ProviderPersonLookup;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.ProviderNamespace;
@@ -38,15 +38,13 @@ public class ExactPersonIdentityResolver implements PersonIdentityResolver {
     private final List<ProviderPersonLookup> mirrors;
 
     // Source attribution can consult this resolver for current account controls.
-    private final ObjectProvider<PersonSourceIdentityContributor> sourceOwners;
+    private final ObjectProvider<PersonDataRegistry> modules;
 
     public ExactPersonIdentityResolver(
-            JdbcTemplate jdbc,
-            ObjectProvider<PersonSourceIdentityContributor> sourceOwners,
-            List<ProviderPersonLookup> mirrors) {
+            JdbcTemplate jdbc, ObjectProvider<PersonDataRegistry> modules, List<ProviderPersonLookup> mirrors) {
         this.jdbc = jdbc;
         this.mirrors = List.copyOf(mirrors);
-        this.sourceOwners = sourceOwners;
+        this.modules = modules;
     }
 
     @Override
@@ -173,7 +171,7 @@ public class ExactPersonIdentityResolver implements PersonIdentityResolver {
                 .distinct()
                 .sorted()
                 .toList();
-        return withSources(new PersonScope(resolvedAccount, ordered, userIds, names));
+        return modules.getObject().withSources(Owner.WORK, new PersonScope(resolvedAccount, ordered, userIds, names));
     }
 
     @Override
@@ -185,7 +183,7 @@ public class ExactPersonIdentityResolver implements PersonIdentityResolver {
                 .distinct()
                 .toList();
         if (others.isEmpty()) return person;
-        var sources = withSources(new PersonScope(null, others, List.of()));
+        var sources = modules.getObject().withSources(Owner.WORK, new PersonScope(null, others, List.of()));
         return new PersonScope(
                 person.accountId(),
                 union(person.identities(), others),
@@ -206,33 +204,6 @@ public class ExactPersonIdentityResolver implements PersonIdentityResolver {
     @Transactional(readOnly = true)
     public List<Long> accountsAtOtherAddresses(PersonIdentity identity) {
         return TeamPersonAddresses.accounts(jdbc, identity);
-    }
-
-    /** Adds the sources that name the identities of {@code primary}. */
-    private PersonScope withSources(PersonScope primary) {
-        Set<Long> conversations = new LinkedHashSet<>();
-        Set<Long> documents = new LinkedHashSet<>();
-        Set<Long> scmSources = new LinkedHashSet<>();
-        for (var owner : sourceOwners.orderedStream().toList()) {
-            var ids = owner.sourceIds(primary);
-            switch (owner.scope()) {
-                case CONVERSATIONS -> conversations.addAll(ids);
-                case DOCUMENTS -> documents.addAll(ids);
-                case SCM_SOURCES -> scmSources.addAll(ids);
-                // The store of captured work finds it by the account.
-                case CAPTURED_WORK -> {}
-            }
-        }
-        return new PersonScope(
-                primary.accountId(),
-                primary.identities(),
-                primary.userIds(),
-                conversations.stream().sorted().toList(),
-                documents.stream().sorted().toList(),
-                scmSources.stream().sorted().toList(),
-                List.of(),
-                primary.names(),
-                List.of());
     }
 
     /** Provider rows may retain different spellings of the same exact network origin. */

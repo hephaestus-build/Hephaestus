@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.adapter.privacy;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationRedactionSeed;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonConversationRedactionSeeds;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
@@ -49,11 +50,6 @@ final class CapturedPersonDataContributor implements PersonDataCatalog.Store, Pe
     @Override
     public boolean selectionMustStayUnchanged() {
         return store.selectionMustStayUnchanged();
-    }
-
-    @Override
-    public int getOrder() {
-        return store.getOrder();
     }
 
     @Override

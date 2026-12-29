@@ -48,11 +48,6 @@ final class InstallationAccountPersonDataStore implements PersonDataCatalog.Stor
     }
 
     @Override
-    public int getOrder() {
-        return 195;
-    }
-
-    @Override
     public PersonDataSelection select(PersonScope person) {
         return new PersonDataSelection(people.stream()
                 .flatMap(provider -> provider.logins(person.userIds()).stream())
@@ -62,6 +57,19 @@ final class InstallationAccountPersonDataStore implements PersonDataCatalog.Stor
                 // An erasure compares its rows with the preview's in this order: the text order of the other stores.
                 .sorted(Comparator.comparing(OwnConnection::id).thenComparing(OwnConnection::workspaceId))
                 .map(row -> new PersonDataSelection.RowKey(Map.of("id", row.id(), "workspace_id", row.workspaceId())))
+                .toList());
+    }
+
+    /**
+     * Not a connection that the step recorded for the purge of its live workspace, which erases it then. Not one of a
+     * workspace that is no person's either: the step leaves its namespace.
+     */
+    @Override
+    public PersonDataSelection left(PersonScope person) {
+        return new PersonDataSelection(select(person).rows().stream()
+                .filter(row -> namespaces.isLeft(
+                        Long.parseLong(Objects.requireNonNull(row.columns().get("workspace_id"))),
+                        Long.parseLong(Objects.requireNonNull(row.columns().get("id")))))
                 .toList());
     }
 

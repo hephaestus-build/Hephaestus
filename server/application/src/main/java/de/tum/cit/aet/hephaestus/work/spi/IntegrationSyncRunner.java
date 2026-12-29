@@ -39,6 +39,11 @@ public interface IntegrationSyncRunner {
         return false;
     }
 
+    /** The read that an administrator's workspace resume requests. */
+    default SyncJobType resumeType() {
+        return SyncJobType.RECONCILIATION;
+    }
+
     /** The body for a job that reads only the sources that wait. */
     default void readWaiting(WorkspaceConnectionRef ref, SyncExecutionHandle handle) {
         throw new UnsupportedOperationException("kind=" + kind() + " has no sources that wait");

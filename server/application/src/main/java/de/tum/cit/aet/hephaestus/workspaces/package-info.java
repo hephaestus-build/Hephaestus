@@ -5,9 +5,10 @@
  * <p>The aggregate roots ({@code Workspace}, {@code Membership}) and the membership service live in
  * the implicit root API. Sub-packages expose narrow {@link
  * org.springframework.modulith.NamedInterface} contracts: {@code context} (tenancy ThreadLocal +
- * scoped controllers), {@code authorization} (method-security annotations), {@code spi} (workspace-lifecycle inversion points).
+ * scoped controllers), {@code authorization} (method-security annotations), {@code contract}
+ * (lifecycle events, purge guards and cleanup).
  *
- * <p>Lifecycle events consumed cross-module live in {@code workspaces.event}, because Workspaces may not depend on a module that consumes them.
+ * <p>{@code workspaces.event} holds the events that no feature module can own without a dependency cycle.
  */
 @org.springframework.modulith.ApplicationModule(
         displayName = "Workspaces",
@@ -37,6 +38,7 @@
             "platform::logging",
             "platform::metric-names",
             "platform::persistence",
+            "platform::ratelimit",
             "platform::runtime",
             "platform::security",
             "platform::tenancy",

@@ -38,7 +38,7 @@ function Switch({
 			aria-busy={pending || undefined}
 			{...props}
 		>
-			<SwitchThumb className="pointer-events-none flex items-center justify-center rounded-full bg-background shadow-xs ring-0 duration-150 ease-out group-data-[size=default]/switch:size-4 group-data-[size=sm]/switch:size-3 motion-safe:transition-transform data-checked:translate-x-full rtl:data-checked:-translate-x-full dark:data-checked:bg-primary-foreground data-unchecked:translate-x-0 dark:data-unchecked:bg-foreground">
+			<SwitchThumb className="pointer-events-none flex items-center justify-center rounded-full bg-background shadow-xs ring-0 duration-150 ease-out group-data-[size=default]/switch:size-4 group-data-[size=sm]/switch:size-3 motion-safe:transition-transform forced-colors:border-4 data-checked:translate-x-full rtl:data-checked:-translate-x-full dark:data-checked:bg-primary-foreground data-unchecked:translate-x-0 dark:data-unchecked:bg-foreground">
 				{/* Inside the thumb, so the switch never moves under the pointer when it shows. */}
 				{showSpinner && <Spinner data-slot="spinner" className="size-3" />}
 			</SwitchThumb>

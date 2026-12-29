@@ -1,5 +1,6 @@
 import { type SubmitEvent, useId, useState } from "react";
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
+import { LoadingRegion } from "@/components/ui/loading-region";
 
 import {
 	lastDayBefore,
@@ -132,9 +133,10 @@ function PasskeyCard({ passkey }: { passkey: ResearchPasskeyState }) {
 				<CardDescription>{description}</CardDescription>
 			</CardHeader>
 			{passkey.status === "loading" && (
-				<CardContent aria-busy="true">
-					<Skeleton className="h-9 w-48" />
-					<span className="sr-only">Loading your passkey status</span>
+				<CardContent>
+					<LoadingRegion label="Loading your passkey status">
+						<Skeleton className="h-9 w-48" />
+					</LoadingRegion>
 				</CardContent>
 			)}
 			{passkey.status === "error" && (
@@ -232,11 +234,12 @@ function ReleaseCard({
 			</CardHeader>
 			<CardContent className="flex flex-col gap-6">
 				{program.status === "loading" && (
-					<div aria-busy="true" className="space-y-3">
-						<Skeleton className="h-5 w-2/3" />
-						<Skeleton className="h-40 w-full" />
-						<span className="sr-only">Loading the research question</span>
-					</div>
+					<LoadingRegion label="Loading the research question">
+						<div className="space-y-3">
+							<Skeleton className="h-5 w-2/3" />
+							<Skeleton className="h-40 w-full" />
+						</div>
+					</LoadingRegion>
 				)}
 				{program.status === "error" && (
 					<QueryErrorAlert

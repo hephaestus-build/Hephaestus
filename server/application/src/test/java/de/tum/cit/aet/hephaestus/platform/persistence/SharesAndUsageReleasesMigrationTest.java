@@ -19,7 +19,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.io.ClassPathResource;
 
-/** Support shares and the stored half-years of Hephaestus in numbers go. An unfinished erasure continues without them. */
+/** Support shares and the stored half-years of the Statistics page go. An unfinished erasure continues without them. */
 @Tag("database")
 class SharesAndUsageReleasesMigrationTest {
     private static final String CHANGELOG = "-refactor-remove-shares-and-usage-releases.xml";

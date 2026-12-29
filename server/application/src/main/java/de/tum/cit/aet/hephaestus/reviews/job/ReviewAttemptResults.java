@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.job;
 
+import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRun;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.WorkspaceBudgetExceededException;
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
@@ -45,7 +46,7 @@ import tools.jackson.databind.ObjectMapper;
 
 /**
  * What a review attempt's measurement comes to, when the attempt stops: the attempt ends with its outcome,
- * is handed on to the run that composes its admitted results, or goes back to the queue for another attempt. Each
+ * ends with its saved results, or goes back to the queue for another attempt. Each
  * write is fenced on the attempt's run, so a claim that lost its run writes nothing.
  */
 @Component
@@ -66,6 +67,7 @@ public class ReviewAttemptResults {
     private final ObjectMapper objectMapper;
     private final MeterRegistry meterRegistry;
     private final ReviewJobTelemetry jobTelemetry;
+    private final ReviewFeedbackHandoff handoff;
     private final Map<RequeueCause, Counter> infraRetryRequeued = new EnumMap<>(RequeueCause.class);
 
     public ReviewAttemptResults(
@@ -79,7 +81,8 @@ public class ReviewAttemptResults {
             TransactionTemplate transactionTemplate,
             ObjectMapper objectMapper,
             MeterRegistry meterRegistry,
-            ReviewJobTelemetry jobTelemetry) {
+            ReviewJobTelemetry jobTelemetry,
+            ReviewFeedbackHandoff handoff) {
         this.jobRepository = jobRepository;
         this.admission = admission;
         this.preparation = preparation;
@@ -91,6 +94,7 @@ public class ReviewAttemptResults {
         this.objectMapper = objectMapper;
         this.meterRegistry = meterRegistry;
         this.jobTelemetry = jobTelemetry;
+        this.handoff = handoff;
         for (RequeueCause cause : RequeueCause.values())
             infraRetryRequeued.put(cause, infraRetryCounter(meterRegistry, cause.tag()));
     }
@@ -102,6 +106,10 @@ public class ReviewAttemptResults {
                         + " provider outage, by cause")
                 .tag("cause", cause)
                 .register(meterRegistry);
+    }
+
+    boolean handOnFeedback(SandboxRun run, ReviewJob job) {
+        return handoff.handOn(run, job);
     }
 
     void recordExecution(ReviewJob job) {
@@ -187,43 +195,15 @@ public class ReviewAttemptResults {
                 != 0;
     }
 
-    /**
-     * Hands on an attempt that measured nothing, whose seal took results that an earlier attempt saved, to the run
-     * that composes their feedback, as for an admitted attempt. The caller asks only after such
-     * a seal: an attempt whose seal admitted only its own results, such as Does not apply, completes directly.
-     *
-     * @return false when the seal admitted no result, or the attempt no longer holds its job
-     */
-    boolean handOnUnmeasured(UUID jobId, AgentRunFence fence) {
-        ReviewJob sealed;
-        try {
-            sealed = preparation.owned(jobId, fence);
-        } catch (ResultAdmissionService.StaleAttemptException lost) {
-            return false;
-        }
-        return admission.admittedResults(sealed)
-                && reviewRuns.composes(sealed)
-                && Boolean.TRUE.equals(transactionTemplate.execute(status -> {
-                    reviewRuns.lock(fence.run());
-                    return reviewRuns.continueToCompose(jobId, fence).isPresent();
-                }));
-    }
-
-    /**
-     * Completes an attempt that had nothing left to measure, without its sandbox. When its seal admitted results that
-     * an earlier attempt saved, their feedback is composed first ({@link #handOnUnmeasured}).
-     *
-     * @param savedResults whether the attempt's seal admitted a result that an earlier attempt saved
-     */
-    void endUnmeasured(UUID jobId, AgentRunFence fence, boolean savedResults) {
-        if (!savedResults || !handOnUnmeasured(jobId, fence))
-            transactionTemplate.executeWithoutResult(status -> {
-                if (terminal.transition(jobId, fence, ReviewJobStatus.COMPLETED, Instant.now(), null) > 0)
-                    jobRepository.findById(jobId).ifPresent(completed -> {
-                        completed.setProcessingStatus(ProcessingStatus.PENDING);
-                        jobRepository.saveAndFlush(completed);
-                    });
+    boolean endUnmeasured(UUID jobId, AgentRunFence fence) {
+        return Boolean.TRUE.equals(transactionTemplate.execute(status -> {
+            if (terminal.transition(jobId, fence, ReviewJobStatus.COMPLETED, Instant.now(), null) == 0) return false;
+            jobRepository.findById(jobId).ifPresent(completed -> {
+                completed.setProcessingStatus(ProcessingStatus.PENDING);
+                jobRepository.saveAndFlush(completed);
             });
+            return true;
+        }));
     }
 
     /**
@@ -251,7 +231,7 @@ public class ReviewAttemptResults {
 
     private void refuse(
             ReviewJob job, AgentRunFence fence, RefusalOutcome outcome, RefusalDetails refusal, String reason) {
-        // What earlier attempts saved is sealed and composed; the open practices keep the refusal's reason.
+        // What earlier attempts saved stays; the open practices keep the refusal's reason.
         if (keptResults(job, fence, ReviewStopReason.EVIDENCE_TOO_LARGE)) return;
         JsonNode details = objectMapper.valueToTree(refusal);
         Integer refused = transactionTemplate.execute(status -> terminal.refuse(job.getId(), fence, outcome, details));
@@ -328,15 +308,7 @@ public class ReviewAttemptResults {
                     job, preparation, failed != null && failed > 0 ? ReviewJobStatus.FAILED.name() : "OWNERSHIP_LOST");
     }
 
-    /**
-     * An attempt that stops before it measures keeps what earlier attempts saved, as the end of a sandbox does: it seals
-     * them, withholds each open practice for {@code reason}, and hands the job on to the run that composes their
-     * feedback. Each save kept the inputs that this composition reads, so the seal reads nothing of this attempt. A seal
-     * that cannot run, or admits no result, leaves the job to its terminal path. A seal that ran marks the job admitted,
-     * so its review then closes partial, not failed.
-     *
-     * @return whether the job was handed on to composition
-     */
+    /** An attempt that stops before its sandbox runs keeps the results saved before the stop. */
     private boolean keptResults(ReviewJob job, AgentRunFence fence, ReviewStopReason reason) {
         if (ResultAdmissionService.isAdmitted(job) || !admission.hasSavedResults(job)) return false;
         try {
@@ -351,7 +323,8 @@ public class ReviewAttemptResults {
                     failure.getClass().getSimpleName());
             return false;
         }
-        return handOnUnmeasured(job.getId(), fence);
+        return ResultAdmissionService.isAdmitted(preparation.owned(job.getId(), fence))
+                && endUnmeasured(job.getId(), fence);
     }
 
     /**

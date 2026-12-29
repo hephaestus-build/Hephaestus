@@ -9,7 +9,7 @@ import { ModelLinkHostsContext } from "@/components/patterns/content/model-links
 import { RemovableToken } from "@/components/patterns/results/RemovableToken";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { isRecord } from "@/lib/is-record";
-import { withoutAppName } from "@/lib/page-title";
+import { pageOfTitle } from "@/lib/page-title";
 import { hasText } from "@/lib/text";
 
 import { showConversationUnavailable } from "./-conversation-unavailable";
@@ -140,7 +140,7 @@ function titleOf(meta: unknown): string | undefined {
 	const title = meta.find(
 		(tag): tag is { title: string } => isRecord(tag) && typeof tag.title === "string",
 	)?.title;
-	return title === undefined ? undefined : withoutAppName(title);
+	return title === undefined ? undefined : pageOfTitle(title);
 }
 
 /** The open page as its title names it, such as "Practice profile", for Hephaestus to know where it is asked. */

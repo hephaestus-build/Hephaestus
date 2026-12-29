@@ -53,6 +53,7 @@ public record ConversationUsedSourceDTO(
         REVIEW_ATTEMPTS,
         RESULTS_HISTORY,
         DELIVERED_FEEDBACK,
+        /** A source that a stored conversation can still name after this document stopped being prepared. */
         PREPARED_CONVERSATION_FEEDBACK,
         PRACTICE_PROFILE,
         PRACTICE_CATALOG,

@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
@@ -391,6 +392,32 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
     }
 
     @Test
+    void shouldOmitACommandAnswerWithoutMarkingTheThreadAsFeedback() {
+        var mr = mergeRequest(course, 10, true, MergeStateStatus.CLEAN, CheckState.SUCCESS, HEAD);
+        retainedItems.upsert(
+                new ItemRegistration(workspace.getId(), new ItemKind("scm.pull_request"), mr.getId(), null, null));
+        var discussion = thread(mr, PullRequestReviewThread.State.UNRESOLVED, tutor, "Why this timeout?");
+        var command = reply(discussion, student, "/hephaestus review");
+        String key = DeliveryKeys.reviewCommandKey(
+                workspace.getId(),
+                IntegrationKind.GITLAB.name(),
+                command.getNativeId().toString());
+        reply(
+                discussion,
+                tutor,
+                "Already running.\n"
+                        + DeliveryKeys.replyMarker(DeliveryKeys.key(DeliveryKeys.Kind.REPLY, workspace.getId(), key)));
+
+        var entry =
+                payload(workspace.getId(), student.getId()).path("pullRequests").get(0);
+        var open = entry.path("threads").get(0);
+        assertThat(open.path("comments").valueStream().map(c -> c.path("body").asString()))
+                .contains("Why this timeout?")
+                .noneMatch(body -> body.contains("Already running."));
+        assertThat(open.has("repliesToHephaestusNote")).isFalse();
+    }
+
+    @Test
     void shouldKeepATutorConditionQuotingHephaestusInNotesAndThreadsWhileLeavingOutWhatItPosted() {
         PullRequest mr = mergeRequest(course, 10, true, MergeStateStatus.CLEAN, CheckState.SUCCESS, HEAD);
         review(mr, tutor, PullRequestReview.State.APPROVED, "", at("10:00"));
@@ -532,6 +559,7 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
                                 throw e.getCause();
                             }
                         });
+        AtomicInteger lookups = new AtomicInteger();
         ProxyFactory transactional = new ProxyFactory(new MergeReadinessContentSource(
                 reopenBeforeSecondPage,
                 work,
@@ -539,7 +567,10 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
                 commentRepository,
                 objectMapper,
                 manifests,
-                deliveredComments));
+                (workspaceId, pullRequestId, kind) -> {
+                    lookups.incrementAndGet();
+                    return deliveredComments.findForPullRequest(workspaceId, pullRequestId, kind);
+                }));
         transactional.setProxyTargetClass(true);
         transactional.addAdvice(
                 new TransactionInterceptor(transactionManager, new AnnotationTransactionAttributeSource()));
@@ -557,6 +588,7 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
                         files);
 
         assertThat(pages.get()).isEqualTo(2);
+        assertThat(lookups.get()).isEqualTo(1);
         JsonNode entry = objectMapper
                 .readTree(files.get(MergeReadinessContentSource.OUTPUT_KEY))
                 .path("pullRequests")

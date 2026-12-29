@@ -1,3 +1,4 @@
+import { LoadingRegion } from "@/components/ui/loading-region";
 import { Skeleton } from "@/components/ui/skeleton";
 
 /**
@@ -56,9 +57,8 @@ export interface PracticeReleaseSkeletonProps {
 /** Mirrors {@link PracticeReleaseReview}: its heading, the field comparison, and the two actions. */
 export function PracticeReleaseSkeleton({ rows }: PracticeReleaseSkeletonProps) {
 	return (
-		<div aria-busy="true">
-			<span className="sr-only">Loading the update…</span>
-			<div className="space-y-5" aria-hidden>
+		<LoadingRegion label="Loading the update…">
+			<div className="space-y-5">
 				<div className="space-y-2">
 					<Skeleton className="h-6 w-full max-w-56" />
 					<Skeleton className="h-4 w-full max-w-lg" />
@@ -77,15 +77,14 @@ export function PracticeReleaseSkeleton({ rows }: PracticeReleaseSkeletonProps) 
 					<Skeleton className="h-9 w-40" />
 				</div>
 			</div>
-		</div>
+		</LoadingRegion>
 	);
 }
 
 export function ReviewSettingsSkeleton() {
 	return (
-		<div aria-busy="true">
-			<span className="sr-only">Loading review settings…</span>
-			<div className="space-y-8" aria-hidden>
+		<LoadingRegion label="Loading review settings…">
+			<div className="space-y-8">
 				{["status", "timing", "coverage"].map((section) => (
 					<div key={section} className="space-y-4">
 						<div className="space-y-2">
@@ -98,20 +97,19 @@ export function ReviewSettingsSkeleton() {
 					</div>
 				))}
 			</div>
-		</div>
+		</LoadingRegion>
 	);
 }
 
 /** Mirrors the Feedback mode tab: the workspace default and sending cards over the practice list. */
 export function FeedbackModeSkeleton() {
 	return (
-		<div aria-busy="true">
-			<span className="sr-only">Loading feedback settings…</span>
-			<div className="space-y-6" aria-hidden>
+		<LoadingRegion label="Loading feedback settings…">
+			<div className="space-y-6">
 				<Skeleton className="h-64 w-full rounded-xl" />
 				<Skeleton className="h-56 w-full rounded-xl" />
 				<PracticeTreeSkeleton groups={3} practicesPerGroup={3} />
 			</div>
-		</div>
+		</LoadingRegion>
 	);
 }

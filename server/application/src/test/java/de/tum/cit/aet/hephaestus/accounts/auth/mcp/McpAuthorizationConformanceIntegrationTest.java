@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.accounts.mcp.McpScope;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.StubClientMetadataSource;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
@@ -45,6 +46,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Conformance of the MCP authorization server, one test per rule, written from the specifications: OAuth
@@ -551,6 +554,123 @@ class McpAuthorizationConformanceIntegrationTest extends RealAuthIntegrationTest
     }
 
     @Test
+    void shouldCompareCurrentPermissionsAndKeepTheOldConnectionAfterRefusalOrApproval() {
+        var original = flow.connect(cookie, slug);
+        String read = """
+                {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_feedback_settings","arguments":{}}}
+                """;
+        var settings = flow.callTool(original.accessToken(), slug, read)
+                .expectStatus()
+                .isOk()
+                .expectBody(JsonNode.class)
+                .returnResult()
+                .getResponseBody();
+        String etag = Objects.requireNonNull(settings)
+                .path("result")
+                .path("structuredContent")
+                .path("etag")
+                .asString();
+        String change = """
+                {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"set_feedback_delivery",
+                    "arguments":{"deliveryStatus":"PAUSED","etag":%s}}}
+                """.formatted(JsonMapper.builder().build().writeValueAsString(etag));
+        flow.callTool(original.accessToken(), slug, change)
+                .expectStatus()
+                .isForbidden()
+                .expectHeader()
+                .value(
+                        HttpHeaders.WWW_AUTHENTICATE,
+                        value -> assertThat(value)
+                                .contains(
+                                        "error=\"insufficient_scope\"",
+                                        "scope=\"practices:write\"",
+                                        "resource_metadata="));
+        var denied = requestFor("practices:read practices:write", McpAuthorizationFlow.newPkce());
+        flow.refuse(cookie, denied);
+        flow.callTool(original.accessToken(), slug, LIST_TOOLS).expectStatus().isOk();
+
+        var pkce = McpAuthorizationFlow.newPkce();
+        var request = requestFor("practices:read practices:write", pkce);
+        webTestClient
+                .get()
+                .uri("/mcp/oauth/requests/{id}", request)
+                .header(HttpHeaders.COOKIE, cookieName + "=" + cookie)
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.currentScopes.length()")
+                .isEqualTo(1)
+                .jsonPath("$.currentScopes[0]")
+                .isEqualTo("practices:read")
+                .jsonPath("$.scopes")
+                .isEqualTo(List.of("practices:read", "practices:write"));
+        var callback = flow.approve(cookie, request, "practices:read", "practices:write");
+        var next = flow.tokens(flow.token(flow.codeForm(
+                McpAuthorizationFlow.code(callback), pkce, slug, McpAuthorizationFlow.LOOPBACK_REDIRECT)));
+        flow.callTool(next.accessToken(), slug, change)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.result.structuredContent.deliveryStatus")
+                .isEqualTo("PAUSED");
+        flow.callTool(original.accessToken(), slug, change).expectStatus().isForbidden();
+        var renewed = flow.tokens(flow.token(flow.refreshForm(original.refreshToken())));
+        assertThat(renewed.scope()).isEqualTo("practices:read");
+        flow.callTool(renewed.accessToken(), slug, LIST_TOOLS).expectStatus().isOk();
+        flow.callTool(renewed.accessToken(), slug, change).expectStatus().isForbidden();
+    }
+
+    @Test
+    void shouldCompareOnlyThisAccountAndWorkspaceAndExcludeDisconnectedGrants() {
+        var same = workspaceRepository.findByWorkspaceSlug(slug).orElseThrow();
+        String otherCookie =
+                flow.signIn("mcp-other-" + UUID.randomUUID().toString().substring(0, 8));
+        join(same, McpAuthorizationFlow.accountId(otherCookie), Membership.WorkspaceRole.ADMIN);
+        flow.connect(otherCookie, slug, "practices:publish");
+        String elsewhere = slug + "-other";
+        join(workspace(elsewhere), accountId, Membership.WorkspaceRole.ADMIN);
+        flow.connect(cookie, elsewhere, "practices:write");
+        var first = flow.connect(cookie, slug);
+        var pending = requestFor("practices:publish", McpAuthorizationFlow.newPkce());
+        assertThat(authorization
+                        .consentRequest(pending, accountId)
+                        .orElseThrow()
+                        .currentScopes())
+                .containsExactly("practices:read");
+        var active = authorization.activeGrants(same.getId()).stream()
+                .filter(row -> row.accountId().equals(accountId))
+                .findFirst()
+                .orElseThrow();
+        assertThat(authorization.revoke(same.getId(), active.id(), accountId)).isTrue();
+        assertThat(authorization
+                        .consentRequest(pending, accountId)
+                        .orElseThrow()
+                        .currentScopes())
+                .isEmpty();
+        flow.callTool(first.accessToken(), slug, LIST_TOOLS).expectStatus().isUnauthorized();
+    }
+
+    @Test
+    void shouldExcludePermissionsOfAnotherClientInTheSameWorkspace() {
+        flow.connect(cookie, slug);
+        String otherClient = "https://other.example/mcp-client.json";
+        StubClientMetadataSource.serve(otherClient, """
+                {"client_id": "%s", "client_name": "Other client", "token_endpoint_auth_method": "none",
+                 "redirect_uris": ["%s"], "grant_types": ["authorization_code", "refresh_token"]}
+                """.formatted(otherClient, McpAuthorizationFlow.LOOPBACK_REDIRECT));
+        var parameters = flow.parameters(slug, McpAuthorizationFlow.newPkce(), McpAuthorizationFlow.LOOPBACK_REDIRECT);
+        parameters.put("client_id", otherClient);
+        var pending = McpAuthorizationFlow.consentRequest(flow.authorize(cookie, parameters));
+
+        assertThat(authorization
+                        .consentRequest(pending, accountId)
+                        .orElseThrow()
+                        .currentScopes())
+                .isEmpty();
+    }
+
+    @Test
     void shouldRequireFreshConsentToPublishAndRevokeItOnDisconnect() {
         var old = McpAuthorizationFlow.newPkce();
         var draft = requestFor("practices:write", old);
@@ -565,6 +685,11 @@ class McpAuthorizationConformanceIntegrationTest extends RealAuthIntegrationTest
         assertThat(scopesOf(draft)).isEqualTo("practices:write");
         var pkce = McpAuthorizationFlow.newPkce();
         var publishing = requestFor("practices:write practices:publish", pkce);
+        assertThat(authorization
+                        .consentRequest(publishing, accountId)
+                        .orElseThrow()
+                        .currentScopes())
+                .containsExactlyInAnyOrder("practices:read", "practices:write");
         var approved = flow.approve(cookie, publishing, "practices:publish");
         var published = flow.tokens(flow.token(flow.codeForm(
                 McpAuthorizationFlow.code(approved), pkce, slug, McpAuthorizationFlow.LOOPBACK_REDIRECT)));
@@ -730,6 +855,15 @@ class McpAuthorizationConformanceIntegrationTest extends RealAuthIntegrationTest
         Workspace original = workspaceRepository.findByWorkspaceSlug(slug).orElseThrow();
         original.setWorkspaceSlug(slug + "-renamed");
         workspaceRepository.save(original);
+
+        var parameters = flow.parameters(
+                slug + "-renamed", McpAuthorizationFlow.newPkce(), McpAuthorizationFlow.LOOPBACK_REDIRECT);
+        var pending = McpAuthorizationFlow.consentRequest(flow.authorize(cookie, parameters));
+        assertThat(authorization
+                        .consentRequest(pending, accountId)
+                        .orElseThrow()
+                        .currentScopes())
+                .isEmpty();
 
         // No workspace answers to the old slug any more; the new slug is not the token's audience.
         flow.callTool(tokens.accessToken(), slug, LIST_TOOLS)

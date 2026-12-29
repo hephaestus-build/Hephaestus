@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GraphQlPaginationHelper.
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHLabel;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHLabelConnection;
 import de.tum.cit.aet.hephaestus.work.scm.github.label.dto.GitHubLabelDTO;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -148,7 +149,7 @@ public class GitHubLabelSyncService {
                     result.isComplete(),
                     scopeId);
             return written.synced();
-        } catch (InstallationNotFoundException | ConnectionEndedException e) {
+        } catch (InstallationNotFoundException | ConnectionEndedException | SyncRunLostException e) {
             // Re-throw to abort the entire sync operation
             throw e;
         } catch (Exception e) {

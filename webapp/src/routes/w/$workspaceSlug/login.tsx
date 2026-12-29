@@ -38,6 +38,7 @@ function WorkspaceLoginRoute() {
 	// names no workspace, so an anonymous visitor learns nothing about the tenant.
 	return (
 		<LoginPage
+			host={window.location.host}
 			options={providers}
 			title="Sign in to your workspace"
 			error={error}

@@ -1,12 +1,9 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback.text;
 
 import de.tum.cit.aet.hephaestus.platform.security.CredentialForm;
-import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
-import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.work.evidence.HiddenCharacters;
 import java.util.Collection;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -48,18 +45,8 @@ public final class FeedbackTextPolicy {
         LINK
     }
 
-    /**
-     * The rule that a text broke, the field of the piece that holds it, such as {@code notes[1]}, and what the model
-     * must rewrite. {@code kind} names the kind of a refused credential, such as "GitHub token", never its value;
-     * every other rule has none.
-     */
-    public record Refusal(Rule rule, String field, @Nullable String kind, String correction) {
-        /** For a log: without the correction. */
-        @Override
-        public String toString() {
-            return rule + (kind == null ? "" : " (" + kind + ")") + " in " + field;
-        }
-    }
+    /** The rule that a text broke and the field that holds it, such as {@code notes[1].text}. */
+    public record Refusal(Rule rule, String field) {}
 
     private static final Parser MARKDOWN = Parser.builder().build();
 
@@ -76,17 +63,6 @@ public final class FeedbackTextPolicy {
     private final Supplier<Stream<String>> quotes;
     private @Nullable Set<String> supplied;
 
-    /**
-     * The policy of a text composed from these results: their cited quotes supply its links.
-     */
-    public FeedbackTextPolicy(List<AdmittedResultSnapshot> results) {
-        this(() -> results.stream()
-                .flatMap(row -> Stream.concat(
-                        row.candidate().evidence().citations().stream(),
-                        row.problems().stream().flatMap(problem -> problem.candidate().citations().stream())))
-                .map(EvidenceCitation::quote));
-    }
-
     private FeedbackTextPolicy(Supplier<Stream<String>> quotes) {
         this.quotes = quotes;
     }
@@ -99,58 +75,15 @@ public final class FeedbackTextPolicy {
         return new FeedbackTextPolicy(copy::stream);
     }
 
-    /** The first model-written text of the piece that breaks a rule, or null when the piece may be prepared. */
-    @Nullable
-    public Refusal refusal(ComposedFeedback piece) {
-        var texts = new LinkedHashMap<String, String>();
-        if (piece.summary() != null) texts.put("summary", piece.summary());
-        for (int index = 0; index < piece.notes().size(); index++)
-            texts.put("notes[" + index + "]", piece.notes().get(index).body());
-        var page = piece.page();
-        if (page != null) {
-            texts.put("page.title", page.title());
-            texts.put("page.body", page.body());
-            texts.put("page.nextStep", page.nextStep());
-        }
-        return refusal(texts);
-    }
-
-    /** The first model-written text, by its field such as {@code notes[1]}, that breaks a rule; null when none does. */
+    /** The first rule broken in field order and the field that broke it. Returns null when every field passes. */
     @Nullable
     public Refusal refusal(Map<String, String> textsByField) {
         for (var text : textsByField.entrySet()) {
             var rule = broken(text.getValue());
             if (rule == null) continue;
-            String kind = rule == Rule.CREDENTIAL
-                    ? credential(text.getValue(), Reading.of(text.getValue()))
-                            .map(CredentialForm::label)
-                            .orElse(null)
-                    : null;
-            return new Refusal(rule, text.getKey(), kind, correction(rule, text.getKey(), kind));
+            return new Refusal(rule, text.getKey());
         }
         return null;
-    }
-
-    private static String correction(Rule rule, String field, @Nullable String kind) {
-        String broken = switch (rule) {
-            case CREDENTIAL ->
-                "repeats a key, token or password" + (kind == null ? "" : " (" + kind + ")")
-                        + ". Leave its value out. Name its kind, and write its place in backticks, such as `Config.java:12`";
-            case LINK -> "has a link that no cited quote supplies. Write no links: Hephaestus adds its own";
-            case MENTION ->
-                "has an @-mention or Slack mention. Mention no one, and put code such as `@Override` in backticks";
-            case HTML -> "has raw HTML. Put code such as `List<String>` in backticks";
-            case IMAGE -> "has an image. Write no images";
-            case HIDDEN_CHARACTER -> "has a hidden or direction-changing character. Remove it";
-        };
-        return named(field) + " " + broken + ".";
-    }
-
-    private static String named(String field) {
-        if (field.equals("summary")) return "The summary";
-        if (field.startsWith("notes[") && field.endsWith("]"))
-            return "Inline note " + (Integer.parseInt(field.substring(6, field.length() - 1)) + 1);
-        return "The card's " + (field.equals("page.nextStep") ? "next step" : field.replaceFirst("^page\\.", ""));
     }
 
     /** The first rule that the text breaks, or null when it may be prepared. */

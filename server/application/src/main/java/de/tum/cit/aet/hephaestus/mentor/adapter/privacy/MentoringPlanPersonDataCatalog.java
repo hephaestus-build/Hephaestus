@@ -47,19 +47,13 @@ public class MentoringPlanPersonDataCatalog implements PersonDataCatalog.MentorS
                         "t.account_id=:account",
                         "plan_id,milestone,workspace_id,days_later,left_out,done_at",
                         "account_id,plan_id,milestone,workspace_id",
-                        "",
-                        388));
+                        ""));
     }
 
     private record Names(NamedParameterJdbcTemplate jdbc, ObjectMapper mapper) implements PersonDataCatalog.Store {
         @Override
         public String store() {
             return "mentoring_plan_person";
-        }
-
-        @Override
-        public int getOrder() {
-            return 387;
         }
 
         /** Live: an admin can name the person until the erasure stops the writers. */

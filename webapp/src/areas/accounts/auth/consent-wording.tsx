@@ -133,13 +133,13 @@ function researchDetails(organization: string) {
 			icon: ShareIcon,
 			term: "Datasets and benchmarks",
 			detail:
-				"Anonymized means that nobody can identify you from a dataset. If the team cannot anonymize a dataset, it keeps the dataset inside the team. Running a benchmark can mean running AI models on the data. Your AI choice in User settings applies to these runs too.",
+				"Anonymized means that nobody can identify you from a dataset. If the team cannot anonymize a dataset, it keeps the dataset inside the team. Running a benchmark can mean running AI models on the data. Your AI choice applies to these runs too.",
 		},
 		{
 			icon: UndoIcon,
 			term: "If you change your mind",
 			detail:
-				"Turn research off in User settings at any time. Anonymized data cannot be traced back to you, so it cannot be removed from a published result. Research done before you withdraw stays lawful.",
+				"Turn research off in your settings, under Privacy, at any time. Anonymized data cannot be traced back to you, so it cannot be removed from a published result. Research done before you withdraw stays lawful.",
 		},
 		{
 			icon: ScaleIcon,
@@ -160,6 +160,19 @@ function researchDetails(organization: string) {
 	];
 }
 
+/** The rest of the wording: the safeguards, the datasets and the person's rights. */
+export function ResearchDetailList({ organization }: { organization: string }) {
+	return (
+		<DescriptionList variant="stacked">
+			{researchDetails(organization).map(({ icon: Icon, term, detail }) => (
+				<DescriptionListRow key={term} icon={<Icon />} label={term}>
+					{detail}
+				</DescriptionListRow>
+			))}
+		</DescriptionList>
+	);
+}
+
 /** The layer behind “What this means”: closed by default, and found by the browser’s find-in-page. */
 export function ResearchDetails({ organization }: { organization: string }) {
 	return (
@@ -177,13 +190,7 @@ export function ResearchDetails({ organization }: { organization: string }) {
 				/>
 			</CollapsibleTrigger>
 			<CollapsibleContent hiddenUntilFound className="mt-3">
-				<DescriptionList variant="stacked">
-					{researchDetails(organization).map(({ icon: Icon, term, detail }) => (
-						<DescriptionListRow key={term} icon={<Icon />} label={term}>
-							{detail}
-						</DescriptionListRow>
-					))}
-				</DescriptionList>
+				<ResearchDetailList organization={organization} />
 			</CollapsibleContent>
 		</Collapsible>
 	);

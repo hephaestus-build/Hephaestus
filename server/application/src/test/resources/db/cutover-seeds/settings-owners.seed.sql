@@ -81,7 +81,7 @@ BEGIN
 END
 $$;
 
--- Hephaestus in numbers is off.
+-- The Statistics page is off.
 DO $$
 BEGIN
     IF to_regclass('public.public_usage_policy') IS NOT NULL THEN

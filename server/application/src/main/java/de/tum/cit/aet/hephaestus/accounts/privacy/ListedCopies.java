@@ -1,9 +1,8 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService.ListedCopy;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalRemoval;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalRemovals;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
@@ -55,7 +54,7 @@ final class ListedCopies {
      * person's erasure. While the answer was there, the listing named its Slack reply. Now nothing can name the reply
      * or settle the copy, so a stop would give the administrator nothing to do and no Resume could end it.
      */
-    private static List<PersonDataContributor.ExternalDelivery> withAnswer(PersonDataCopyUnresolved refusal) {
+    private static List<ExternalDelivery> withAnswer(PersonDataCopyUnresolved refusal) {
         return refusal.copies().stream()
                 .filter(copy -> !refusal.withoutAnswer().contains(copy))
                 .toList();
@@ -98,7 +97,7 @@ final class ListedCopies {
      * store froze it: the rows also give the line of a send that ended since, and once the new selection freezes that
      * line, the reply step does not find it new.
      */
-    static List<PersonDataContributor.ExternalDelivery> confirmed(
+    static List<ExternalDelivery> confirmed(
             ObjectMapper mapper,
             PersonDataRegistry registry,
             PersonDataReplyDeletions replies,
@@ -120,10 +119,10 @@ final class ListedCopies {
      * did not list, and each line of unconfirmed answers that only the rebuilt rows of the reply store hold. The frozen
      * rows of other stores give such a line too, as it is now, so they do not say that an earlier listing had it.
      */
-    static List<PersonDataContributor.ExternalDelivery> added(
-            List<PersonDataContributor.ExternalDelivery> shown,
+    static List<ExternalDelivery> added(
+            List<ExternalDelivery> shown,
             Map<String, PersonDataSelection> frozen,
-            List<PersonDataContributor.ExternalDelivery> listed,
+            List<ExternalDelivery> listed,
             Map<String, PersonDataSelection> rebuilt) {
         var earlier = frozenLines(frozen);
         var now = frozenLines(rebuilt);
@@ -133,12 +132,12 @@ final class ListedCopies {
     }
 
     /** The lines of unconfirmed answers that the reply store froze. It selects none while Slack is off on this server. */
-    private static Set<PersonDataContributor.ExternalDelivery> frozenLines(Map<String, PersonDataSelection> selected) {
+    private static Set<ExternalDelivery> frozenLines(Map<String, PersonDataSelection> selected) {
         var replies = selected.get(SlackReplyDeletion.STORE);
         if (replies == null) return Set.of();
         return replies.rows().stream()
                 .filter(row -> SlackReplyRows.unconfirmedDm(row) != null)
-                .map(row -> new PersonDataContributor.ExternalDelivery(
+                .map(row -> new ExternalDelivery(
                         Long.parseLong(Objects.requireNonNull(row.columns().get("workspace_id"))),
                         SlackReplyRows.locator(row)))
                 .collect(Collectors.toSet());
@@ -152,14 +151,14 @@ final class ListedCopies {
      * <p>A reply that Hephaestus deletes itself is not. Neither is a copy that {@link #withAnswer} leaves out.
      *
      * <p>Once the reply step has passed, a line of unconfirmed answers is not one either, as in a pass: that step waited for
-     * every send and for the administrator, and a later step can have dropped the proof that Slack refused an answer. Only
-     * a request from before an upgrade can have passed it before this selection.
+     * every send and for the administrator, and a later step can have dropped the proof that Slack refused an answer. The
+     * step can have passed in an earlier round or before an upgrade.
      */
-    static List<PersonDataContributor.ExternalDelivery> unconfirmed(
+    static List<ExternalDelivery> unconfirmed(
             ObjectMapper mapper,
             PersonDataRegistry registry,
             PersonDataReplyDeletions replies,
-            List<PersonDataContributor.ExternalDelivery> confirmed,
+            List<ExternalDelivery> confirmed,
             Map<String, PersonDataSelection> selected,
             PersonDataRequest request,
             PersonScope scope) {
@@ -176,8 +175,7 @@ final class ListedCopies {
     }
 
     /** The recorded copies, or null when the request has no record. */
-    static @Nullable List<PersonDataContributor.ExternalDelivery> recorded(
-            ObjectMapper mapper, PersonDataRequest request) {
+    static @Nullable List<ExternalDelivery> recorded(ObjectMapper mapper, PersonDataRequest request) {
         String json = request.getListedCopiesJson();
         return json == null ? null : mapper.readValue(json, new TypeReference<>() {});
     }
@@ -189,7 +187,7 @@ final class ListedCopies {
             Map<String, PersonDataSelection> selected,
             @Nullable UUID request,
             @Nullable PersonScope scope,
-            Function<PersonDataCopyUnresolved, List<PersonDataContributor.ExternalDelivery>> unresolved) {
+            Function<PersonDataCopyUnresolved, List<ExternalDelivery>> unresolved) {
         var copies = new ArrayList<>(replies.listed(
                 deliveries(registry, selected, unresolved), selected.get(SlackReplyDeletion.STORE), request));
         // The copies that a store removes itself exist only on a request's record; a preview has none.
@@ -203,16 +201,16 @@ final class ListedCopies {
         if (scope == null) return Map.of();
         var live = new HashMap<UUID, ExternalRemoval>();
         for (var store : registry.stores())
-            if (store instanceof ExternalRemovals source && selected.containsKey(store.store()))
-                for (var removal : source.externalRemovals(Objects.requireNonNull(selected.get(store.store())), scope))
+            if (store.policy().removesOutside() && selected.containsKey(store.store()))
+                for (var removal : store.externalRemovals(Objects.requireNonNull(selected.get(store.store())), scope))
                     live.put(removal.removalId(), removal);
         return live;
     }
 
-    private static List<PersonDataContributor.ExternalDelivery> deliveries(
+    private static List<ExternalDelivery> deliveries(
             PersonDataRegistry registry,
             Map<String, PersonDataSelection> selected,
-            Function<PersonDataCopyUnresolved, List<PersonDataContributor.ExternalDelivery>> unresolved) {
+            Function<PersonDataCopyUnresolved, List<ExternalDelivery>> unresolved) {
         // A preview that an earlier release made has no selection for a store added since. It still opens, and its
         // erasure is refused because its stores differ from the inventory.
         return registry.stores().stream()
@@ -222,10 +220,10 @@ final class ListedCopies {
                 .toList();
     }
 
-    private static List<PersonDataContributor.ExternalDelivery> deliveries(
-            PersonDataContributor store,
+    private static List<ExternalDelivery> deliveries(
+            PersonDataRegistry.Store store,
             PersonDataSelection selection,
-            Function<PersonDataCopyUnresolved, List<PersonDataContributor.ExternalDelivery>> unresolved) {
+            Function<PersonDataCopyUnresolved, List<ExternalDelivery>> unresolved) {
         try {
             return store.externalDeliveries(selection);
         } catch (PersonDataCopyUnresolved refusal) {

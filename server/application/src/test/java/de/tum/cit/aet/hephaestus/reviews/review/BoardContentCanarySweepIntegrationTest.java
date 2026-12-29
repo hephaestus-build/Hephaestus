@@ -242,6 +242,9 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                     "The names, states and times of the steps of the person's own review, without contents"
                             + " (ReviewStepsReadIntegrationTest)."),
             Map.entry(
+                    W + "/my-reviews/{reviewId}/calls/{callId}",
+                    "Only the person can open their own Practice page call. A board review has no Practice page call."),
+            Map.entry(
                     "/.well-known/hephaestus-provenance-keys.json",
                     "The public provenance key set (ProvenanceKeys.publicJwkSet)."),
             Map.entry("/.well-known/jwks.json", "The public JWT signing key set."),

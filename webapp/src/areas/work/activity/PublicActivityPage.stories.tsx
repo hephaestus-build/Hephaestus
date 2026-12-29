@@ -202,14 +202,14 @@ export const SignedOut = meta.story({
 	},
 });
 
-/** A person on the page signs in, and finds the switch in User settings. */
+/** A person on the page signs in, and finds the switch in their settings. */
 export const SignedIn = meta.story({
 	args: { viewer: { status: "signed-in" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("button", { name: "Sign in" })).not.toBeInTheDocument();
-		await expect(canvas.getByRole("link", { name: "Your settings" })).toHaveAttribute(
+		await expect(canvas.getByRole("link", { name: "your settings" })).toHaveAttribute(
 			"href",
-			"/settings#public-activity",
+			"/settings/privacy#public-activity",
 		);
 	},
 });
@@ -228,7 +228,7 @@ export const Loading = meta.story({
 export const FirstLoad = meta.story({
 	render: () => <PublicActivityPageSkeleton />,
 	play: async ({ canvas }) => {
-		canvas.getByText("Loading public activity");
+		await canvas.findByText("Loading public activity");
 		await expect(canvas.queryByRole("heading", { level: 1 })).not.toBeInTheDocument();
 		await expect(canvas.queryByRole("button", { name: "Sign in" })).not.toBeInTheDocument();
 		await expect(canvas.queryByRole("table", { name: "People" })).not.toBeInTheDocument();

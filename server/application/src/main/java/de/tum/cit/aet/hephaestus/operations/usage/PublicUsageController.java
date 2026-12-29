@@ -23,7 +23,7 @@ public class PublicUsageController {
     @RateLimited(RateLimit.PUBLIC_USAGE)
     @GetMapping(value = "/public/usage", produces = MediaType.APPLICATION_JSON_VALUE)
     @SecurityRequirements
-    @Operation(operationId = "getPublicUsage", summary = "Read the totals of Hephaestus in numbers")
+    @Operation(operationId = "getPublicUsage", summary = "Read the totals of the Statistics page")
     public PublicUsageDTO getPublicUsage() {
         return usage.read();
     }

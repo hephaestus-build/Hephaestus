@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.workspaces.contract.PublicActivity;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceAddress;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceListItemDTO;
@@ -24,7 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional(readOnly = true)
 @WorkspaceAgnostic("Manages workspaces themselves - operates at admin/registry level")
-public class WorkspaceQueryService {
+public class WorkspaceQueryService implements PublicActivity {
 
     private final WorkspaceRepository workspaceRepository;
     private final MembershipRepository workspaceMembershipRepository;
@@ -127,6 +128,19 @@ public class WorkspaceQueryService {
                 })
                 .map(WorkspaceOwner::workspaceId)
                 .collect(Collectors.toSet());
+    }
+
+    @Override
+    public Optional<Published> published(String slug) {
+        var workspace = workspaceRepository.findPublicActivityWorkspace(slug);
+        if (!publicActivityPolicy.allowed()) {
+            return Optional.empty();
+        }
+        return workspace.map(selected -> new Published(
+                selected.getId(),
+                selected.getDisplayName(),
+                selected.isPublicActivityContributorsWithoutAccount(),
+                selected.isPublicActivitySearchEngines()));
     }
 
     public @Nullable IdentityProviderType scmProviderType(Workspace workspace) {

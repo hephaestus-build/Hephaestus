@@ -216,7 +216,7 @@ function SourceRow({
 		<li
 			className={cn(
 				"flex flex-wrap items-start gap-x-4 gap-y-2 p-2.5",
-				choice !== "NOT_USED" && "bg-muted/40",
+				choice !== "NOT_USED" && "bg-muted/50",
 			)}
 		>
 			<div className="min-w-0 flex-1 basis-56">

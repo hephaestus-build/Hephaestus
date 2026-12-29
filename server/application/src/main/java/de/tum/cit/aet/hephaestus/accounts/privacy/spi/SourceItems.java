@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.accounts.privacy.spi;
 import java.util.List;
 
 /**
- * Work supplies item keys for personal export and erasure. The AI stores use them to find copies until Reviews
- * takes over review jobs. This gives no access decision or item content.
+ * Work supplies item keys for personal export and erasure. Reviews uses them to find copies.
+ * This gives no access decision or item content.
  */
 public interface SourceItems {
     /**

@@ -1,4 +1,5 @@
 import { type ReactNode, useId, useState } from "react";
+import { LoadingRegion } from "@/components/ui/loading-region";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 
 import type {
@@ -69,10 +70,12 @@ export function MentoringPlanPage({ back, state }: MentoringPlanPageProps) {
 		<PageLayout width="focused">
 			<PageHeader back={back} title="Mentoring plan" />
 			{state.status === "loading" ? (
-				<div role="region" aria-label="Loading the plan" aria-busy="true" className="space-y-6">
-					<Skeleton className="h-48 w-full" />
-					<Skeleton className="h-32 w-full" />
-				</div>
+				<LoadingRegion role="region" label="Loading the plan">
+					<div className="space-y-6">
+						<Skeleton className="h-48 w-full" />
+						<Skeleton className="h-32 w-full" />
+					</div>
+				</LoadingRegion>
 			) : (
 				<QueryErrorAlert
 					title="We could not load the plan"
@@ -383,7 +386,9 @@ function PlanVersions({
 }) {
 	if (state.status === "loading") {
 		return (
-			<Skeleton role="status" aria-label="Loading published versions" className="h-10 w-full" />
+			<LoadingRegion label="Loading published versions">
+				<Skeleton className="h-10 w-full" />
+			</LoadingRegion>
 		);
 	}
 	if (state.status === "error") {

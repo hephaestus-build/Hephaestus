@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.operations.research.adapter;
 
 import de.tum.cit.aet.hephaestus.operations.research.ResearchDisclosureRepository;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeBlockedException;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeContributor;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeGuard;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspacePurgeContributor;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspacePurgeGuard;
+import java.util.Optional;
 import org.springframework.stereotype.Component;
 
 /**
@@ -23,12 +23,13 @@ public class ResearchDisclosureWorkspacePurge implements WorkspacePurgeGuard, Wo
     }
 
     @Override
-    public void verifyQuiescent(Long workspaceId) {
+    public Optional<String> reasonToWait(long workspaceId) {
         if (disclosures.hasOpen(workspaceId)) {
-            throw new WorkspacePurgeBlockedException(
+            return Optional.of(
                     "This workspace has a released research dataset that is not closed. Record that the researchers"
                             + " deleted or anonymized it, then try again.");
         }
+        return Optional.empty();
     }
 
     @Override

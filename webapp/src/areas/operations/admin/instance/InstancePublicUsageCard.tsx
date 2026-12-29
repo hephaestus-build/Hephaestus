@@ -27,7 +27,7 @@ export interface InstancePublicUsageCardProps {
 	onAllowedChange: (allowed: boolean) => void;
 }
 
-/** Whether this server publishes Hephaestus in numbers. */
+/** Whether this server publishes the Statistics page. */
 export function InstancePublicUsageCard({ state, onAllowedChange }: InstancePublicUsageCardProps) {
 	const id = useId();
 	// Turning the page on publishes the totals to anyone, so it asks first. Turning it off does not.
@@ -40,7 +40,7 @@ export function InstancePublicUsageCard({ state, onAllowedChange }: InstancePubl
 					render={
 						<h2>
 							<ChartColumn className="size-4 text-muted-foreground" aria-hidden />
-							Hephaestus in numbers
+							Statistics
 						</h2>
 					}
 				/>
@@ -57,8 +57,8 @@ export function InstancePublicUsageCard({ state, onAllowedChange }: InstancePubl
 				{state.status === "error" && (
 					<QueryErrorAlert
 						error={state.error}
-						title="We could not load the Hephaestus in numbers setting"
-						retrySubject="Hephaestus in numbers setting"
+						title="We could not load the Statistics setting"
+						retrySubject="Statistics setting"
 						pending={state.pending}
 						onRetry={state.onRetry}
 					/>
@@ -68,13 +68,13 @@ export function InstancePublicUsageCard({ state, onAllowedChange }: InstancePubl
 						{state.refreshFailure !== undefined && (
 							<QueryErrorAlert
 								title="This setting may be out of date"
-								retrySubject="Hephaestus in numbers setting"
+								retrySubject="Statistics setting"
 								{...state.refreshFailure}
 							/>
 						)}
 						<Field orientation="horizontal">
 							<FieldContent>
-								<FieldLabel>Publish Hephaestus in numbers</FieldLabel>
+								<FieldLabel>Publish statistics</FieldLabel>
 								<FieldDescription>
 									{state.allowed
 										? "Anyone can see the totals without signing in."
@@ -102,7 +102,7 @@ export function InstancePublicUsageCard({ state, onAllowedChange }: InstancePubl
 			</CardContent>
 			<AlertDialog open={confirming} onOpenChange={setConfirming}>
 				<ConfirmDialogContent
-					title="Publish Hephaestus in numbers?"
+					title="Publish statistics?"
 					description="Anyone can read the totals at /usage without signing in."
 					confirmVariant="default"
 					confirmLabel="Publish figures"

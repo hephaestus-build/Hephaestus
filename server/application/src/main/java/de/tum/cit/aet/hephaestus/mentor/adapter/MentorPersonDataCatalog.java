@@ -88,28 +88,24 @@ public class MentorPersonDataCatalog implements PersonDataCatalog.MentorStores {
                                 + "scope_binding_generation,scope_native_actor_id,basis_id,deadline,action_id,"
                                 + "delivery_generation,outcome,outcome_provider_ref,outcome_reason,settled_at,created_at,"
                                 + "retracts_effect_id,retract_reason",
-                        "id",
-                        389),
+                        "id"),
                 new MentorStore(
                         "mentor_event",
                         PERSONAL,
                         "id,owner_kind,workspace_id,kind,binding_id,native_event_id,"
                                 + "source_id,request_id,review_id,disposition,reason,occurred_at,received_at,"
                                 + "source_ref,job_id,admission_digest,work_place_id",
-                        "id",
-                        390),
+                        "id"),
                 new MentorStore(
                         "mentor_attempt_basis_edge",
                         PERSONAL,
                         "attempt_id,ordinal,owner_kind,workspace_id,kind,ref_id,ref_revision,ref_at",
-                        "attempt_id,ordinal",
-                        391),
+                        "attempt_id,ordinal"),
                 new MentorStore(
                         "mentor_attempt_basis",
                         PERSONAL,
                         "attempt_id,owner_kind,workspace_id,oldest_edge_at,recorded_at",
-                        "attempt_id",
-                        392),
+                        "attempt_id"),
                 new MentorStore(
                         "mentor_attempt",
                         PERSONAL,
@@ -119,8 +115,7 @@ public class MentorPersonDataCatalog implements PersonDataCatalog.MentorStores {
                                 + "route_connection_id,observed_epoch,observed_at,observed_reader_epoch,route_tier,"
                                 + "route_price_id,route_context_window_tokens,route_max_output_tokens,work_place_id,"
                                 + "route_model_catalog,run_id",
-                        "id",
-                        393),
+                        "id"),
                 new MentorStore(
                         "mentor_request",
                         PERSONAL,
@@ -132,15 +127,13 @@ public class MentorPersonDataCatalog implements PersonDataCatalog.MentorStores {
                                 + "scope_account_generation,scope_reader_epoch,scope_consent_epoch,"
                                 + "scope_workspace_id,scope_workspace_generation,scope_binding_id,"
                                 + "scope_binding_generation,admitted_source_ref,delivery_generation,work_place_id",
-                        "id",
-                        394),
+                        "id"),
                 new MentorStore(
                         "mentor_source",
                         PERSONAL,
                         "id,owner_kind,workspace_id,binding_id,container_id,"
                                 + "native_message_id,producer,revision,state",
-                        "id",
-                        395),
+                        "id"),
                 // Request erasure cascades to coverage. This store also exports its source and delivery
                 // references.
                 new LiveJdbcPersonDataStore(
@@ -151,16 +144,15 @@ public class MentorPersonDataCatalog implements PersonDataCatalog.MentorStores {
                         "t.account_id = :account",
                         "workspace_id,source_key,request_id,delivery_key",
                         "workspace_id,source_key",
-                        "",
-                        397),
+                        ""),
                 // A person's ordering row. A board's is mentor_board_owner, which names no person.
-                new MentorStore("mentor_owner", "t.account_id = :account", "account_id,created_at", "account_id", 396));
+                new MentorStore("mentor_owner", "t.account_id = :account", "account_id,created_at", "account_id"));
     }
 
     /** One table: the person's rows under the binding. */
     private final class MentorStore extends LiveJdbcPersonDataStore implements ExternalRemovals {
-        MentorStore(String table, String predicate, String columns, String keys, int order) {
-            super(jdbc, mapper, table, table, predicate, columns, keys, "", order);
+        MentorStore(String table, String predicate, String columns, String keys) {
+            super(jdbc, mapper, table, table, predicate, columns, keys, "");
         }
 
         /**

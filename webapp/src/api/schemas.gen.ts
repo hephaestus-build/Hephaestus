@@ -867,7 +867,6 @@ export const AdminWorkspaceViewSchema = {
 		},
 	},
 	required: [
-		"accountLogin",
 		"createdAt",
 		"displayName",
 		"hasOwner",
@@ -1347,7 +1346,7 @@ export const AvailableWorkspaceProviderSchema = {
 			type: "string",
 			description:
 				"Where the setup goes: the installation page of the instance's app, or the origin of the server that the access token is for",
-			example: "https://gitlab.lrz.de",
+			example: "https://git.example.com",
 		},
 	},
 	required: ["kind", "setupUrl"],
@@ -4322,6 +4321,28 @@ export const CreateWorkspaceRequestSchema = {
 	required: ["accessToken", "accountLogin", "displayName", "kind", "workspaceSlug"],
 } as const;
 
+export const CreateWorkspaceWithoutSourceRequestSchema = {
+	type: "object",
+	properties: {
+		displayName: {
+			type: "string",
+			description: "Human-readable name of the workspace",
+			example: "My Workspace",
+			maxLength: 120,
+			minLength: 0,
+		},
+		workspaceSlug: {
+			type: "string",
+			description: "Non-reserved lowercase ASCII DNS label. Consecutive hyphens are prohibited.",
+			example: "my-workspace",
+			maxLength: 51,
+			minLength: 3,
+			pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$",
+		},
+	},
+	required: ["displayName", "workspaceSlug"],
+} as const;
+
 export const CurrentUserViewSchema = {
 	type: "object",
 	properties: {
@@ -5113,6 +5134,34 @@ export const EvidencePlaceSchema = {
 		},
 	},
 	required: ["endLine", "path", "side", "sourceKind", "startLine"],
+} as const;
+
+export const ExpectedAnswerSchema = {
+	type: "object",
+	properties: {
+		outcome: {
+			$ref: "#/components/schemas/ResultOutcome",
+		},
+		setAt: {
+			type: "string",
+			format: "date-time",
+		},
+		setByAccountId: {
+			type: ["null", "integer"],
+			format: "int64",
+		},
+	},
+	required: ["outcome", "setAt", "setByAccountId"],
+} as const;
+
+export const ExpectedAnswerRequestSchema = {
+	type: "object",
+	properties: {
+		outcome: {
+			$ref: "#/components/schemas/ResultOutcome",
+		},
+	},
+	required: ["outcome"],
 } as const;
 
 export const ExportCreatedSchema = {
@@ -9092,6 +9141,14 @@ export const McpConsentRequestSchema = {
 			type: "string",
 			description: "The client's self-declared name, plain text",
 		},
+		currentScopes: {
+			type: "array",
+			description:
+				"Permissions of this account's active connections for the same client and workspace. Choices apply only to the new connection. Change access includes read access.",
+			items: {
+				type: "string",
+			},
+		},
 		id: {
 			type: "string",
 			format: "uuid",
@@ -9128,6 +9185,7 @@ export const McpConsentRequestSchema = {
 	required: [
 		"clientHost",
 		"clientName",
+		"currentScopes",
 		"id",
 		"loopbackRedirect",
 		"passkeyRequired",
@@ -18138,11 +18196,11 @@ export const ReviewFeedbackOutcomeSchema = {
 		"PENDING",
 		"NO_FEEDBACK",
 		"NOT_WRITTEN",
-		"NO_MODEL",
 		"REVIEW_NOT_FINISHED",
 		"NEWER_REVIEW",
 		"WORK_CHANGED",
 		"OBSERVATIONS_ONLY",
+		"MODEL_UNAVAILABLE",
 		"WORK_ONLY",
 		"PERSON_ONLY",
 		"NOTHING_TO_SAY",
@@ -18155,6 +18213,11 @@ export const ReviewFeedbackOutcomeSchema = {
 export const ReviewFeedbackSortSchema = {
 	type: "string",
 	enum: ["NEWEST", "OLDEST"],
+} as const;
+
+export const ReviewFeedbackWritingSchema = {
+	type: "string",
+	enum: ["WRITTEN", "NOTHING_TO_SAY", "FAILED"],
 } as const;
 
 export const ReviewFileCoverageSchema = {
@@ -18530,8 +18593,11 @@ export const ReviewListSortSchema = {
 export const ReviewLiveSchema = {
 	type: "object",
 	description:
-		"What a page shows of a review while it runs, for this reader only. Repeat the read to follow the review. Feedback that is written after the review ended does not change this part",
+		"What a page shows of a review while it runs, for this reader only. Repeat the read to follow the review and its feedback outcome.",
 	properties: {
+		feedbackWriting: {
+			$ref: "#/components/schemas/ReviewFeedbackWriting",
+		},
 		practices: {
 			type: "array",
 			description:
@@ -21208,6 +21274,16 @@ export const SavedCaseSchema = {
 			type: "string",
 			format: "uuid",
 		},
+		expected: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/ExpectedAnswer",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
 		expiresAt: {
 			type: "string",
 			format: "date-time",
@@ -21232,7 +21308,15 @@ export const SavedCaseSchema = {
 			format: "date-time",
 		},
 	},
-	required: ["capturedAt", "caseRef", "expiresAt", "itemId", "itemVersion", "limitations"],
+	required: [
+		"capturedAt",
+		"caseRef",
+		"expected",
+		"expiresAt",
+		"itemId",
+		"itemVersion",
+		"limitations",
+	],
 } as const;
 
 export const ScanAvailabilitySchema = {
@@ -24692,7 +24776,6 @@ export const WorkspaceSchema = {
 		},
 	},
 	required: [
-		"accountLogin",
 		"boardReviewsEnabled",
 		"createdAt",
 		"displayName",
@@ -24824,6 +24907,45 @@ export const WorkspaceGroupSplitSchema = {
 	],
 } as const;
 
+export const WorkspaceJoinLinkSchema = {
+	type: "object",
+	properties: {
+		available: {
+			type: "boolean",
+		},
+		expiresAt: {
+			type: "string",
+			format: "date-time",
+		},
+		token: {
+			type: "string",
+		},
+	},
+	required: ["available"],
+} as const;
+
+export const WorkspaceJoinPreviewSchema = {
+	type: "object",
+	properties: {
+		displayName: {
+			type: "string",
+		},
+		workspaceSlug: {
+			type: "string",
+		},
+	},
+	required: ["displayName", "workspaceSlug"],
+} as const;
+
+export const WorkspaceJoinRequestSchema = {
+	type: "object",
+	properties: {
+		token: {
+			type: "string",
+		},
+	},
+} as const;
+
 export const WorkspaceListItemSchema = {
 	type: "object",
 	description: "Summary information about a workspace for list views",
@@ -24907,7 +25029,6 @@ export const WorkspaceListItemSchema = {
 		},
 	},
 	required: [
-		"accountLogin",
 		"createdAt",
 		"displayName",
 		"id",

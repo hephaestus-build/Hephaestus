@@ -12,7 +12,7 @@
 
 /** A page of the docs site, as its path below the site root, and optionally one heading on it. */
 export interface DocTarget {
-	readonly path: `${"user" | "admin" | "contributor"}/${string}`;
+	readonly path: "" | `${"user" | "admin" | "contributor"}/${string}`;
 	// The heading's `id` in the built page. A reworded heading keeps it with an explicit ID, in the
 	// form that the docs site reads: `## New words [#old-id]`.
 	readonly anchor?: string;
@@ -20,10 +20,15 @@ export interface DocTarget {
 
 export const DOC_TARGETS = {
 	// The public pages of the site.
+	home: { path: "" },
+	accessibility: { path: "user/accessibility" },
+	adminGuide: { path: "admin/overview" },
 	contributorGuide: { path: "contributor/overview" },
 	conversationExamples: { path: "user/ask-hephaestus", anchor: "try-something-out" },
 	firstSteps: { path: "admin/first-steps" },
+	legalPages: { path: "admin/legal-pages" },
 	privacy: { path: "user/privacy" },
+	research: { path: "user/research" },
 	teamRequirements: { path: "admin/overview", anchor: "what-you-need" },
 	useInACourse: { path: "user/use-in-a-course" },
 	userGuide: { path: "user/overview" },

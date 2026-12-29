@@ -1,4 +1,5 @@
 import { type SubmitEvent, useState } from "react";
+import { LoadingRegion } from "@/components/ui/loading-region";
 
 import type { CompleteLlmModelPriceRequest, LlmModel, LlmModelPrice } from "@/api/types.gen";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
@@ -88,10 +89,12 @@ function CacheRatesBody({
 }: Pick<AdminLlmModelCacheRatesDialogProps, "prices" | "savingPriceIds" | "onSave">) {
 	if (prices.status === "loading") {
 		return (
-			<div role="group" aria-busy aria-label="Loading prices" className="space-y-3">
-				<Skeleton aria-hidden className="h-5 w-48" />
-				<Skeleton aria-hidden className="h-8 w-full" />
-			</div>
+			<LoadingRegion role="group" label="Loading prices">
+				<div className="space-y-3">
+					<Skeleton aria-hidden className="h-5 w-48" />
+					<Skeleton aria-hidden className="h-8 w-full" />
+				</div>
+			</LoadingRegion>
 		);
 	}
 	if (prices.status === "error") {

@@ -29,42 +29,6 @@ export interface ChangelogSnapshot {
 	read: (path: string) => string;
 }
 
-/**
- * The one replacement of released history: the starting schema took the place of every change set up to 1.0.0-rc.31
- * (ADR 0195). `released` is the exact content of the earlier starting schema. Thus, a base that holds the new one keeps
- * every file as it is. `inlined` is the one later file whose rollback named a replaced change set. It now holds those
- * statements itself, and its checksum does not cover a rollback.
- */
-export const REPLACED_HISTORY = {
-	startingSchema: `${CHANGELOG_DIRECTORY}/1.0.0/baseline.xml`,
-	released: "d329de9af04978559b9204ae16d812f15adf907e",
-	through: `${NEXT_CHANGELOG_DIRECTORY}/20261218161002-fix-private-answer-fails-on-revoked-team-evidence.xml`,
-	inlined: {
-		path: `${NEXT_CHANGELOG_DIRECTORY}/20261223214503-feat-deleted-copy-locations.xml`,
-		blob: "d199fb3c638e34938ead327c485f7aa7dbcabfd4",
-	},
-};
-
-/** Whether the replacement explains that a released file changed, or that it is gone. */
-function replaced(path: string, before: ChangelogSnapshot, after: ChangelogSnapshot): boolean {
-	const { startingSchema, released, through, inlined } = REPLACED_HISTORY;
-	const current = after.blobs.get(startingSchema);
-	if (
-		before.blobs.get(startingSchema) !== released ||
-		current === undefined ||
-		current === released
-	) {
-		return false;
-	}
-	if (path === inlined.path) {
-		return after.blobs.get(path) === inlined.blob;
-	}
-	return path.startsWith(`${NEXT_CHANGELOG_DIRECTORY}/`)
-		? path <= through && !after.blobs.has(path)
-		: [startingSchema, startingSchema.replace(/xml$/u, "sql")].includes(path) &&
-				after.blobs.has(path);
-}
-
 const parser = new XMLParser({
 	ignoreAttributes: false,
 	isArray: (name) => name === "include" || name === "includeAll",
@@ -107,7 +71,7 @@ const canonical = (value: unknown) =>
 		),
 	);
 
-function includes(xml: string, requireAutomatic = false): string[] {
+function includes(xml: string): string[] {
 	if (!xml) {
 		return [];
 	}
@@ -122,24 +86,22 @@ function includes(xml: string, requireAutomatic = false): string[] {
 		throw new Error("Keep change sets in timestamped files, not master.xml");
 	}
 	const automatic = asArray(changelog.includeAll ?? [], "automatic includes");
-	if (automatic.length > 0 || requireAutomatic) {
-		const expected = {
-			"@_path": "./changelog/next",
-			"@_relativeToChangelogFile": "true",
-			"@_errorIfMissingOrEmpty": "false",
-			"@_endsWithFilter": ".xml",
-			"@_maxDepth": "1",
-		};
+	const expected = {
+		"@_path": "./changelog/next",
+		"@_relativeToChangelogFile": "true",
+		"@_errorIfMissingOrEmpty": "false",
+		"@_endsWithFilter": ".xml",
+		"@_maxDepth": "1",
+	};
 
-		if (
-			automatic.length !== 1 ||
-			canonical(automatic[0]) !== canonical(expected) ||
-			!/<includeAll\b[^>]*\/>\s*<\/databaseChangeLog>\s*$/u.test(
-				xml.replaceAll(/<!--[\s\S]*?-->/gu, ""),
-			)
-		) {
-			throw new Error("End master.xml with the one flat XML includeAll for ./changelog/next");
-		}
+	if (
+		automatic.length !== 1 ||
+		canonical(automatic[0]) !== canonical(expected) ||
+		!/<includeAll\b[^>]*\/>\s*<\/databaseChangeLog>\s*$/u.test(
+			xml.replaceAll(/<!--[\s\S]*?-->/gu, ""),
+		)
+	) {
+		throw new Error("End master.xml with the one flat XML includeAll for ./changelog/next");
 	}
 	return asArray(changelog.include ?? [], "changelog includes").map((value) => {
 		const attributes = asRecord(value, "include attributes");
@@ -207,13 +169,12 @@ export function violations(
 	let newIncludes: string[];
 	try {
 		oldIncludes = includes(before.master);
-		newIncludes = includes(after.master, true);
+		newIncludes = includes(after.master);
 	} catch (error) {
 		return [`Invalid changelog: ${error instanceof Error ? error.message : String(error)}`];
 	}
 	for (const [path, blob] of before.blobs) {
-		const kept = after.blobs.get(path) === blob;
-		if (path.startsWith(directory) && !kept && !replaced(path, before, after)) {
+		if (path.startsWith(directory) && after.blobs.get(path) !== blob) {
 			errors.push(`Released migration changed: ${path}`);
 		}
 	}

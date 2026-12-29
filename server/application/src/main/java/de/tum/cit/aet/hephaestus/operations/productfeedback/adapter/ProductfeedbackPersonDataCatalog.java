@@ -46,8 +46,7 @@ public class ProductfeedbackPersonDataCatalog implements PersonDataCatalog {
                         "t.account_id = :account",
                         "id,account_id,workspace_id,kind,message,page_path,created_at,submission_minute,app_version,resolved_at,resolved_by_account_id",
                         "id",
-                        "",
-                        400),
+                        ""),
                 // Another admin can resolve the report again while the erasure runs. Then the row names that admin.
                 // The same is true for the destinations.
                 new StillMatchingJdbcPersonDataStore(
@@ -59,7 +58,6 @@ public class ProductfeedbackPersonDataCatalog implements PersonDataCatalog {
                         "id,kind,resolved_at,resolved_by_account_id",
                         "id",
                         "resolved_by_account_id=NULL",
-                        400,
                         true),
                 // The outbox has the issues of a report. Before the filings go, erasure turns these actions into
                 // removals.
@@ -71,8 +69,7 @@ public class ProductfeedbackPersonDataCatalog implements PersonDataCatalog {
                         "t.feedback_id IN (SELECT p.id FROM product_feedback p WHERE p.account_id = :account)",
                         "feedback_id,state,route,reason,allow_public,mention_login,repository,issue_title,issue_text,created_at",
                         "feedback_id",
-                        "",
-                        399) {
+                        "") {
                     @Override
                     public List<JsonNode> export(PersonDataSelection selection, PersonScope frozenScope) {
                         var filings = super.export(selection, frozenScope);
@@ -106,8 +103,7 @@ public class ProductfeedbackPersonDataCatalog implements PersonDataCatalog {
                         "t.account_id = :account",
                         "id,account_id,allow_public,mention,notice_version,created_at",
                         "id",
-                        "",
-                        400),
+                        ""),
                 new StillMatchingJdbcPersonDataStore(
                         jdbc,
                         mapper,
@@ -117,7 +113,6 @@ public class ProductfeedbackPersonDataCatalog implements PersonDataCatalog {
                         "id,updated_at,updated_by_account_id",
                         "id",
                         "updated_by_account_id=NULL",
-                        400,
                         true));
     }
 }

@@ -59,6 +59,7 @@ function LoginRoute() {
 
 	return (
 		<LoginPage
+			host={window.location.host}
 			options={options}
 			error={error}
 			notice={accountDeletionNotice}

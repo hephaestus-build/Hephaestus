@@ -40,7 +40,7 @@ const FIGURES: { key: keyof PublicUsageFigures; label: string; definition: strin
 	},
 ];
 
-/** Hephaestus in numbers: the current totals of this server. */
+/** The Statistics page: the current totals of this server. */
 export function PublicUsagePage({ back, state }: PublicUsagePageProps) {
 	const headingId = useId();
 	const retryRef = useFocusOnLeave(headingId);
@@ -49,7 +49,7 @@ export function PublicUsagePage({ back, state }: PublicUsagePageProps) {
 			<PageHeader
 				back={back}
 				headingId={headingId}
-				title="Hephaestus in numbers"
+				title="Statistics"
 				description={
 					state.status === "unavailable"
 						? "This server does not publish its figures."

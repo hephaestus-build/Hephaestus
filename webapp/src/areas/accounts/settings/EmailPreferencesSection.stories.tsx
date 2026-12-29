@@ -20,6 +20,8 @@ const ready = {
 	onChange: fn(),
 } as const;
 
+const OBLIGATORY_EMAILS = /are not optional\.$/u;
+
 const meta = preview.meta({
 	component: EmailPreferencesSection,
 	args: { state: ready, isAppAdmin: false },
@@ -50,7 +52,8 @@ const meta = preview.meta({
 
 export const Default = meta.story({
 	play: async ({ canvas }) => {
-		const alerts = canvas.getByRole("switch", { name: "Workspace connection alerts" });
+		await expect(canvas.getByText(OBLIGATORY_EMAILS)).toBeVisible();
+		const alerts = canvas.getByRole("switch", { name: "Connection alerts" });
 		await expect(alerts).toBeChecked();
 		await userEvent.click(alerts);
 		await expect(alerts).not.toBeChecked();
@@ -62,7 +65,7 @@ export const Default = meta.story({
 
 export const ReporterUpdates = meta.story({
 	play: async ({ canvas }) => {
-		const updates = canvas.getByRole("switch", { name: "Your product feedback updates" });
+		const updates = canvas.getByRole("switch", { name: "Updates to your feedback" });
 		await expect(updates).toBeChecked();
 		await userEvent.click(updates);
 		await expect(updates).not.toBeChecked();
@@ -98,8 +101,8 @@ export const FormerInstanceAdmin = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await userEvent.click(canvas.getByRole("switch", { name: "New product feedback" }));
-		await expect(canvas.queryByRole("switch", { name: "New product feedback" })).toBeNull();
+		await userEvent.click(canvas.getByRole("switch", { name: "New feedback" }));
+		await expect(canvas.queryByRole("switch", { name: "New feedback" })).toBeNull();
 	},
 });
 
@@ -124,7 +127,8 @@ export const NoVerifiedAddress = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		const product = canvas.getByRole("switch", { name: "Workspace connection alerts" });
+		await expect(canvas.queryByText(OBLIGATORY_EMAILS)).toBeNull();
+		const product = canvas.getByRole("switch", { name: "Connection alerts" });
 		await userEvent.click(product);
 		await expect(product).not.toBeChecked();
 		await expectUnavailable(product);
@@ -144,7 +148,7 @@ export const DeliveryNotConfigured = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.queryByRole("region", { name: "Email notifications" })).toBeNull();
+		await expect(canvas.getByText("This server does not send emails.")).toBeVisible();
 		await expect(canvas.queryByRole("switch")).toBeNull();
 	},
 });
@@ -152,14 +156,19 @@ export const DeliveryNotConfigured = meta.story({
 export const Saving = meta.story({
 	args: { state: { ...ready, pending: true } },
 	play: async ({ canvas }) => {
-		await expectUnavailable(canvas.getByRole("switch", { name: "Workspace connection alerts" }));
+		await expectUnavailable(canvas.getByRole("switch", { name: "Connection alerts" }));
 		await expect(
 			await canvas.findByText("Saving email choices…", {}, { timeout: 2000 }),
 		).toHaveAttribute("role", "status");
 	},
 });
 
-export const Loading = meta.story({ args: { state: { status: "loading" } } });
+export const Loading = meta.story({
+	args: { state: { status: "loading" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByText(OBLIGATORY_EMAILS)).toBeNull();
+	},
+});
 
 export const LoadError = meta.story({
 	args: {
@@ -169,6 +178,9 @@ export const LoadError = meta.story({
 			error: new Error("Email preferences unavailable"),
 			onRetry: fn(),
 		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByText(OBLIGATORY_EMAILS)).toBeNull();
 	},
 });
 

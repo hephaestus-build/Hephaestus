@@ -21,7 +21,7 @@ afterEach(() => {
 
 const usage = { figures: { workspaces: 40, reviewedPeople: 1234, reviewedWork: 18_412 } };
 
-describe("Hephaestus in numbers", () => {
+describe("Statistics", () => {
 	it("shows the current totals to a signed-out reader", async () => {
 		server.use(
 			unauthenticatedUser,
@@ -93,13 +93,11 @@ describe("Hephaestus in numbers", () => {
 			undefined,
 			ROUTE_RENDER_WAIT,
 		);
-		await waitFor(() =>
-			expect(screen.queryByRole("link", { name: "Hephaestus in numbers" })).toBeNull(),
-		);
+		await waitFor(() => expect(screen.queryByRole("link", { name: "Statistics" })).toBeNull());
 		cleanup();
 
 		server.use(http.get("*/public/usage", () => HttpResponse.json(usage)));
 		renderRouteAt("/usage");
-		await screen.findByRole("link", { name: "Hephaestus in numbers" }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("link", { name: "Statistics" }, ROUTE_RENDER_WAIT);
 	});
 });

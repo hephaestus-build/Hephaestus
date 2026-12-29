@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy.spi;
 
 import java.util.List;
-import org.springframework.core.Ordered;
 
 /**
  * Selection and erasure use stable row keys. An erasure uses the original frozen scope for redaction.
@@ -12,17 +11,31 @@ import org.springframework.core.Ordered;
  * person-data copy fence, a lock's holder can wait for that fence, and PostgreSQL sees no cycle between them. A lock
  * timeout ends the pass without a failure, and a later pass continues from the step.
  */
-public interface PersonDataContributor extends Ordered {
+public interface PersonDataContributor {
     String store();
 
     PersonDataSelection select(PersonScope person);
 
     /**
-     * Erase the selection and return the count for the store's receipt. After a Resume, a store whose step already ran
-     * gets only the rows that the Resume added ({@link PersonDataSelection#unerased()}), and its count adds to the
-     * earlier one, so it counts only what it erases for those rows.
+     * The rows that still hold something of the person after the step. An erasure asks at its end, erases these rows
+     * too, and stops for an administrator if it keeps finding some. A store whose step keeps rows that {@link #select}
+     * finds overrides this and says why such a row holds nothing more to erase.
+     */
+    default PersonDataSelection left(PersonScope person) {
+        return select(person);
+    }
+
+    /**
+     * Erase the selection and return the count for the store's receipt. A stable step that repeats its redaction
+     * gets the whole selection. When it grew, count only the rows that {@link PersonDataSelection#unerased()} names:
+     * their count adds to the earlier one. Other stable steps get only those rows when the selection grows.
      */
     long erase(PersonDataSelection selection, PersonScope frozenScope);
+
+    /** Repeat an idempotent step over its frozen scope even when it has a receipt. */
+    default boolean reapplyOnRetry() {
+        return false;
+    }
 
     /** A volatile store erases current matches of the frozen scope and does not invalidate a preview as rows arrive. */
     default boolean selectionMustStayUnchanged() {
@@ -39,11 +52,4 @@ public interface PersonDataContributor extends Ordered {
     default List<ExternalDelivery> externalDeliveries(PersonDataSelection selection) {
         return List.of();
     }
-
-    @Override
-    default int getOrder() {
-        return 0;
-    }
-
-    record ExternalDelivery(long workspaceId, String locator) {}
 }

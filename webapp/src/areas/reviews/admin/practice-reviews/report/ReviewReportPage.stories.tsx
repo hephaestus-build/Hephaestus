@@ -442,7 +442,7 @@ export const FilesTab = meta.story({
 export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Loading report")).toHaveClass("sr-only");
+		await expect(await canvas.findByText("Loading report")).toHaveClass("sr-only");
 		await expect(canvas.getByRole("heading", { name: "Review report", level: 1 })).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "Back to the review" })).toBeVisible();
 	},

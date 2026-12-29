@@ -1,5 +1,6 @@
 import { ArchiveIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { LoadingRegion } from "@/components/ui/loading-region";
 
 import type { GitLabStoppedProject } from "@/api/types.gen";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
@@ -145,18 +146,20 @@ export function WorkspaceStoppedGitLabProjects({
 	let list: ReactNode;
 	if (state.status === "loading") {
 		list = (
-			<ItemGroup aria-busy="true">
-				{Array.from({ length: 2 }, (_, index) => (
-					<Item key={index} variant="outline" size="sm" role="listitem">
-						<ItemContent>
-							<Skeleton className="h-5 w-48" />
-						</ItemContent>
-						<ItemActions>
-							<Skeleton className="h-8 w-36 rounded-lg" />
-						</ItemActions>
-					</Item>
-				))}
-			</ItemGroup>
+			<LoadingRegion label="Loading stopped projects…">
+				<ItemGroup>
+					{Array.from({ length: 2 }, (_, index) => (
+						<Item key={index} variant="outline" size="sm" role="listitem">
+							<ItemContent>
+								<Skeleton className="h-5 w-48" />
+							</ItemContent>
+							<ItemActions>
+								<Skeleton className="h-8 w-36 rounded-lg" />
+							</ItemActions>
+						</Item>
+					))}
+				</ItemGroup>
+			</LoadingRegion>
 		);
 	} else if (state.status === "error") {
 		list = (
