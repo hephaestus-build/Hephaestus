@@ -16,7 +16,7 @@ afterEach(() => {
 
 const PAGES = [
 	{ id: "activity", label: "Activity" },
-	{ id: "user-settings", label: "Your settings" },
+	{ id: "user-settings", label: "Settings" },
 ];
 
 function options(overrides: Partial<BrowserToolsOptions> = {}): BrowserToolsOptions {
@@ -121,7 +121,7 @@ describe("open_page", () => {
 			properties: {
 				page: {
 					enum: ["activity", "user-settings"],
-					description: "activity: Activity; user-settings: Your settings",
+					description: "activity: Activity; user-settings: Settings",
 				},
 			},
 			additionalProperties: false,

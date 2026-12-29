@@ -100,7 +100,7 @@ export const OPERATED_BY_DEFS: StatusDefs<OperatedBy> = {
  * `AiChoiceField`, `AiChoiceSection` and `WorkspaceOnboardingPage`. The server records it with each
  * answer. Change any of those words, and this becomes the date of the change.
  */
-export const AI_CHOICE_WORDING_VERSION = "2026-12-27";
+export const AI_CHOICE_WORDING_VERSION = "2026-12-28";
 
 export const MEMBER_AI_CHOICE_DEFS: StatusDefs<MemberAiChoice> = {
 	IN_HOUSE_ONLY: {

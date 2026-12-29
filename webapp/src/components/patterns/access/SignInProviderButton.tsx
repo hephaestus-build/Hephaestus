@@ -14,9 +14,12 @@ function ProviderIcon({ provider }: { provider: IdentityProviderView }) {
 
 export function SignInProviderButton({
 	provider,
+	takesFocus = false,
 	onSignIn,
 }: {
 	provider: IdentityProviderView;
+	/** A dialog moves the focus here when it opens, so that Enter continues. */
+	takesFocus?: boolean;
 	onSignIn: (registrationId: string) => void;
 }) {
 	const registrationId = provider.registrationId ?? "";
@@ -24,6 +27,7 @@ export function SignInProviderButton({
 	return (
 		<Button
 			variant="outline"
+			data-autofocus={takesFocus ? "" : undefined}
 			onClick={() => onSignIn(registrationId)}
 			className="h-auto min-h-10 w-full whitespace-normal"
 		>

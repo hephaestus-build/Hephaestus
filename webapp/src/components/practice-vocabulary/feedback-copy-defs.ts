@@ -1,5 +1,4 @@
 import {
-	BotMessageSquareIcon,
 	CircleAlertIcon,
 	CircleCheckIcon,
 	CircleDashedIcon,
@@ -13,6 +12,7 @@ import {
 } from "lucide-react";
 
 import type { FeedbackCopy, FeedbackCopyCounts } from "@/api/types.gen";
+import { ConversationIcon } from "@/components/icons/concept-icons";
 
 import {
 	definitionFor,
@@ -45,7 +45,7 @@ export const FEEDBACK_COPY_KIND_DEFS = {
 	},
 	CHAT_TURN: {
 		label: "Conversation answer",
-		icon: BotMessageSquareIcon,
+		icon: ConversationIcon,
 		badgeVariant: "outline",
 		description: "Raised by Hephaestus in an answer in the developer’s conversation.",
 	},

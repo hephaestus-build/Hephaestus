@@ -1,4 +1,4 @@
-import { ListChecksIcon, MessagesSquareIcon } from "lucide-react";
+import { ConversationIcon, ReviewIcon } from "@/components/icons/concept-icons";
 import {
 	type StatusDef,
 	UNKNOWN_STATUS_DEF,
@@ -36,7 +36,7 @@ export const MODEL_PURPOSE_DEFS = {
 		short: "Review",
 		noun: "review model",
 		description: "Checks connected project work and conversations against your practices.",
-		icon: ListChecksIcon,
+		icon: ReviewIcon,
 		tone: "text-foreground",
 	},
 	CONVERSATION: {
@@ -45,7 +45,7 @@ export const MODEL_PURPOSE_DEFS = {
 		noun: "conversation model",
 		description:
 			"Answers members in their conversations. Every member can ask once a conversation model is ready.",
-		icon: MessagesSquareIcon,
+		icon: ConversationIcon,
 		tone: "text-foreground",
 	},
 } satisfies Record<ModelPurpose, ModelPurposeDef>;

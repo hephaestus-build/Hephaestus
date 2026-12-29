@@ -24,7 +24,7 @@ import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/tes
 
 beforeAll(async () => {
 	await loadRouteCode(
-		"/settings",
+		"/product-feedback",
 		"/w/acme/people",
 		"/w/acme/conversation",
 		"/w/acme/admin/integrations/scm",
@@ -110,7 +110,7 @@ describe("practices by name", () => {
 	it("finds a member's practice while they type, and opens its practice page", async () => {
 		mockWorkspace({ practicesEnabled: true });
 		const user = userEvent.setup();
-		const { router } = renderRouteAtWithRouter("/settings");
+		const { router } = renderRouteAtWithRouter("/product-feedback");
 		await screen.findByRole("button", { name: /Acme/u }, ROUTE_RENDER_WAIT);
 
 		const field = await openPalette();
@@ -139,7 +139,7 @@ describe("practices by name", () => {
 			http.get("*/workspaces/:workspaceSlug/repositories", () => HttpResponse.json([])),
 		);
 		const user = userEvent.setup();
-		const { router } = renderRouteAtWithRouter("/settings");
+		const { router } = renderRouteAtWithRouter("/product-feedback");
 		await screen.findByRole("button", { name: /Acme/u }, ROUTE_RENDER_WAIT);
 
 		await user.type(await openPalette(), "ada");
@@ -230,7 +230,7 @@ describe("repositories by name", () => {
 			mockWorkspace({ role: "ADMIN", providerType: kind });
 			serveRepositoryLedger(kind, label);
 			const user = userEvent.setup();
-			const { router } = renderRouteAtWithRouter("/settings");
+			const { router } = renderRouteAtWithRouter("/product-feedback");
 			await screen.findByRole("button", { name: /Acme/u }, ROUTE_RENDER_WAIT);
 
 			for (const [repository, other] of [
@@ -287,7 +287,7 @@ describe("recent pages", () => {
 			JSON.stringify(["members"]),
 		);
 		const user = userEvent.setup();
-		const { router } = renderRouteAtWithRouter("/settings");
+		const { router } = renderRouteAtWithRouter("/product-feedback");
 		await screen.findByRole("button", { name: /Acme/u }, ROUTE_RENDER_WAIT);
 
 		await openPalette();
@@ -375,7 +375,7 @@ describe("Ask Hephaestus from the search", () => {
 	it("opens the conversation page with the draft where the panel does not show", async () => {
 		const conversation = mockWorkspace();
 		const user = userEvent.setup();
-		const { router } = renderRouteAtWithRouter("/settings");
+		const { router } = renderRouteAtWithRouter("/product-feedback");
 		await screen.findByRole("button", { name: /Acme/u }, ROUTE_RENDER_WAIT);
 
 		await user.type(await openPalette(), "what is a practice?");
@@ -409,7 +409,7 @@ describe("Ask Hephaestus from the search", () => {
 	])("is not offered under %s", async (_, onboarding) => {
 		mockWorkspace({ onboarding });
 		const user = userEvent.setup();
-		renderRouteAtWithRouter("/settings");
+		renderRouteAtWithRouter("/product-feedback");
 		await screen.findByRole("button", { name: /Acme/u }, ROUTE_RENDER_WAIT);
 
 		await user.type(await openPalette(), "quarterly bonus");

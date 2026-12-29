@@ -1,8 +1,11 @@
 import { type LinkOptions, linkOptions } from "@tanstack/react-router";
+import { docUrl } from "@/lib/docs-url";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { releaseNotesUrl } from "@/lib/source-links";
 import { instanceEntries, workspaceAdminEntries } from "./admin-pages";
 import { accountPages, memberEntries } from "./member-pages";
 import type { NavigationEntry } from "./navigation-entry";
+import { settingsLink } from "./settings-pages";
 
 import type { WorkspaceListItem } from "@/api/types.gen";
 import {
@@ -21,6 +24,7 @@ export const COMMAND_GROUPS = [
 	"Instance administration",
 	"Switch workspace",
 	"Actions",
+	"Help",
 	"Change theme",
 ] as const;
 
@@ -45,6 +49,8 @@ export type CommandAction =
 	| { type: "toggle-sidebar" }
 	| { type: "send-product-feedback" }
 	| { type: "show-keyboard-shortcuts" }
+	/** A page outside the app, which opens in a new tab. */
+	| { type: "open-address"; url: string }
 	| { type: "set-theme"; theme: "light" | "dark" | "system" }
 	| {
 			type: "switch-workspace";
@@ -88,8 +94,6 @@ export interface CommandListInputs {
 	isAppAdmin: boolean;
 	/** Whether the sidebar lists Ask Hephaestus. */
 	showConversation: boolean;
-	/** Where "Your AI choice" returns after a change: the page that the reader left. */
-	returnTo?: string;
 }
 
 /**
@@ -103,7 +107,6 @@ export function commandList({
 	isOwner,
 	isAppAdmin,
 	showConversation,
-	returnTo,
 }: CommandListInputs): Command[] {
 	const commands: Command[] = [];
 	const page = (
@@ -161,18 +164,7 @@ export function commandList({
 	for (const { id, link, keywords } of accountPages(chromeWorkspace)) {
 		page(id, "Your account", link, keywords);
 	}
-	if (chromeWorkspace !== undefined) {
-		page(
-			"ai-choice",
-			"Your account",
-			linkOptions({
-				to: "/w/$workspaceSlug/onboarding",
-				params: { workspaceSlug: chromeWorkspace },
-				search: { returnTo },
-			}),
-			["model", "onboarding"],
-		);
-	}
+	page("ai-choice", "Your account", settingsLink("ai", "ai-choice"), ["model", "No AI", "cloud"]);
 	if (isAppAdmin) {
 		entryPages("Instance administration", instanceEntries(chromeWorkspace));
 	}
@@ -201,11 +193,11 @@ export function commandList({
 	);
 	action(
 		"send-product-feedback",
-		"Send feedback about Hephaestus",
+		"Send feedback",
 		"Actions",
 		{ type: "send-product-feedback" },
 		{
-			keywords: ["bug", "idea", "report"],
+			keywords: ["bug", "idea", "question", "report", "support", "contact", "help"],
 			shortcut: FEEDBACK_SHORTCUT,
 		},
 	);
@@ -216,6 +208,39 @@ export function commandList({
 		{ type: "show-keyboard-shortcuts" },
 		{ keywords: ["keys", "help"], shortcut: SHORTCUTS_SHEET_SHORTCUT },
 	);
+	if (chromeWorkspace !== undefined) {
+		page(
+			"get-started",
+			"Help",
+			linkOptions({
+				to: "/w/$workspaceSlug/onboarding",
+				params: { workspaceSlug: chromeWorkspace },
+				hash: "get-started",
+			}),
+			["setup", "first steps"],
+		);
+	}
+	const outside = (id: string, label: string, url: string, keywords: readonly string[]) =>
+		action(id, label, "Help", { type: "open-address", url }, { keywords });
+	outside("user-guide", "User guide", docUrl("userGuide"), ["docs", "documentation", "help"]);
+	if (isAdmin || isAppAdmin) {
+		outside("admin-guide", "Admin guide", docUrl("adminGuide"), ["docs", "documentation", "help"]);
+	}
+	outside("whats-new", "What’s new", releaseNotesUrl(), ["release notes", "version", "changelog"]);
+	page("privacy", "Help", linkOptions({ to: "/privacy" }), ["data", "legal"]);
+	page("imprint", "Help", linkOptions({ to: "/imprint" }), [
+		"legal",
+		"contact",
+		"who runs this server",
+		"impressum",
+	]);
+	page("accessibility", "Help", linkOptions({ to: "/accessibility" }), ["screen reader", "legal"]);
+	page("about", "Help", linkOptions({ to: "/about" }), [
+		"version",
+		"commit",
+		"license",
+		"source code",
+	]);
 	const themeKeywords = ["theme", "appearance", "light mode", "dark mode"];
 	action(
 		"theme-light",

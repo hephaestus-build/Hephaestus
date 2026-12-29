@@ -18,7 +18,7 @@ import type * as React from "react";
 import { cn } from "cn";
 import type { AccessibleNameProps } from "@/components/ui/accessible-name";
 import { buttonVariants } from "@/components/ui/button";
-import { entryControl, highlightedItem } from "@/components/ui/part-class";
+import { entryControl } from "@/components/ui/part-class";
 
 /** Only a string: UI SDK also takes a function of the part's state, which no caller needs. */
 type Styled<P> = Omit<P, "className"> & { className?: string };
@@ -61,11 +61,21 @@ function AutocompleteControl({ className, ...props }: React.ComponentProps<"div"
 /** The text field. It takes the `name`, `disabled` and `required` of its Autocomplete. */
 function AutocompleteInput({
 	className,
+	variant = "default",
 	...props
-}: Styled<React.ComponentProps<typeof AutocompleteInputPrimitive>>) {
+}: Styled<React.ComponentProps<typeof AutocompleteInputPrimitive>> & {
+	/** `grouped` inside an InputGroup, which draws the frame and the focus ring. */
+	variant?: "default" | "grouped";
+}) {
 	return (
 		<AutocompleteInputPrimitive
-			className={cn(entryControl, "h-9 py-1 text-ellipsis", className)}
+			className={cn(
+				entryControl,
+				"h-9 py-1 text-ellipsis",
+				variant === "grouped" &&
+					"h-full flex-1 rounded-none border-0 bg-transparent shadow-none focus-visible:ring-0 dark:bg-transparent [&::-webkit-search-cancel-button]:appearance-none",
+				className,
+			)}
 			{...props}
 		/>
 	);
@@ -130,7 +140,8 @@ function AutocompleteList({
 }
 
 /**
- * A suggestion. `value` is the text that it puts in the field, and its content.
+ * A suggestion. `value` is the text that it puts in the field, and its content. The active one has a
+ * fill and no outline: focus stays in the field, which has the ring.
  * Add children, with an AutocompleteItemText among them, for an icon or a detail.
  */
 function AutocompleteItem({
@@ -144,7 +155,6 @@ function AutocompleteItem({
 		<AutocompleteItemPrimitive
 			className={cn(
 				"flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
-				highlightedItem,
 				className,
 			)}
 			{...props}

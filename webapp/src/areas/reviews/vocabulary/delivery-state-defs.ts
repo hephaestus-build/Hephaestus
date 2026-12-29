@@ -1,5 +1,4 @@
 import {
-	BotMessageSquareIcon,
 	ClipboardCheckIcon,
 	ClockIcon,
 	EyeOffIcon,
@@ -9,6 +8,7 @@ import {
 	UserRoundIcon,
 	XCircleIcon,
 } from "lucide-react";
+import { ConversationIcon } from "@/components/icons/concept-icons";
 import {
 	definitionFor,
 	type StatusDef,
@@ -96,7 +96,7 @@ const CONVERSATION_OVERRIDES = {
 	},
 	DELIVERED: {
 		label: "Delivered in conversation",
-		icon: BotMessageSquareIcon,
+		icon: ConversationIcon,
 		badgeVariant: "success",
 		description: "Hephaestus showed it in a reply in the developer’s conversation.",
 	},

@@ -122,7 +122,7 @@ public class WorkspaceScopedTables {
             "github_webhook_redelivery_position",
             // The rollouts of this instance; no tenant dimension exists
             "release_activation",
-            // Hephaestus in numbers (ADR 0153): instance totals after the disclosure rules, never a raw or
+            // The Statistics page (ADR 0153): instance totals after the disclosure rules, never a raw or
             // per-workspace count
             "usage_release",
             // Event ids and step names; each row is owned by its provider event and deleted with it.

@@ -3,7 +3,7 @@ import { useSyncExternalStore } from "react";
 import environment from "@/environment";
 
 /*
- * Whether this server publishes Hephaestus in numbers, for the footer link. The server writes it into the page's
+ * Whether this server publishes the Statistics page, for the footer link. The server writes it into the page's
  * config record when the document loads, so the footer sends no request: only `/usage` reads the figures, from the
  * public read quota. It lives as long as the document, outside the query cache, so a global refetch cannot set it
  * back to the value of the first load. A newer answer of the server replaces it.

@@ -37,7 +37,7 @@ export function anchorsOf(html: string): Set<string> {
  * `build.format: "file"` in `docs/astro.config.ts` writes the page `admin/upgrade` to `admin/upgrade.html`.
  */
 export function readBuiltPage(buildDirectory: string, page: string): string | undefined {
-	const file = path.join(buildDirectory, `${page}.html`);
+	const file = path.join(buildDirectory, `${page === "" ? "index" : page}.html`);
 	return existsSync(file) ? readFileSync(file, "utf8") : undefined;
 }
 
