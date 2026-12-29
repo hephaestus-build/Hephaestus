@@ -3,14 +3,12 @@ package de.tum.cit.aet.hephaestus.mentor.slack.interactivity;
 import static com.slack.api.model.block.Blocks.section;
 import static com.slack.api.model.block.composition.BlockCompositions.markdownText;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventArrival;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventAdmission;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.connections.contract.EventAdmission;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackConsentBlocks;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationPosts;
@@ -26,11 +24,11 @@ import de.tum.cit.aet.hephaestus.platform.events.ContentFree;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import jakarta.annotation.PreDestroy;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -47,6 +45,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Handles a click on a button of Hephaestus in Slack. What the person decided commits with the row of the click, before
@@ -57,7 +56,7 @@ import tools.jackson.databind.JsonNode;
 @Service
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
-public class SlackInteractivityHandler implements ProviderEventAdmission<JsonNode> {
+public class SlackInteractivityHandler implements EventAdmission {
 
     /** The {@code action_id} of the turn-off button on Slack notes that the retired weekly digest posted. */
     static final String RETIRED_WEEKLY_DIGEST_TURN_OFF = "weekly_digest_turn_off";
@@ -66,13 +65,12 @@ public class SlackInteractivityHandler implements ProviderEventAdmission<JsonNod
     static final String WEEKLY_DIGEST_ENDED = "The weekly digest has ended, so there is nothing to turn off."
             + " Your feedback stays on each item and on your practice page.";
 
-    private static final EventTypeKey CLICK = new EventTypeKey(IntegrationKind.SLACK, "block_actions");
-
     /** Slack does not repeat a click that failed, so a click waits longer for a lock than a message. */
     private static final Duration LOCK_WAIT = Duration.ofMillis(500);
 
     private static final Logger log = LoggerFactory.getLogger(SlackInteractivityHandler.class);
 
+    private final ObjectMapper mapper;
     private final ExecutorService followUpExecutor;
 
     private final SlackConversationIdentityResolver identityResolver;
@@ -86,6 +84,7 @@ public class SlackInteractivityHandler implements ProviderEventAdmission<JsonNod
 
     @Autowired
     public SlackInteractivityHandler(
+            ObjectMapper mapper,
             SlackConversationIdentityResolver identityResolver,
             SlackAppHomeService appHomeService,
             SlackParticipantConsentService participantConsentService,
@@ -95,6 +94,7 @@ public class SlackInteractivityHandler implements ProviderEventAdmission<JsonNod
             SlackInteractiveReplyAdapter messageService,
             SlackConversationService conversationService) {
         this(
+                mapper,
                 identityResolver,
                 appHomeService,
                 participantConsentService,
@@ -107,6 +107,7 @@ public class SlackInteractivityHandler implements ProviderEventAdmission<JsonNod
     }
 
     SlackInteractivityHandler(
+            ObjectMapper mapper,
             SlackConversationIdentityResolver identityResolver,
             SlackAppHomeService appHomeService,
             SlackParticipantConsentService participantConsentService,
@@ -116,6 +117,7 @@ public class SlackInteractivityHandler implements ProviderEventAdmission<JsonNod
             SlackInteractiveReplyAdapter messageService,
             SlackConversationService conversationService,
             ExecutorService followUpExecutor) {
+        this.mapper = mapper;
         this.identityResolver = identityResolver;
         this.appHomeService = appHomeService;
         this.participantConsentService = participantConsentService;
@@ -128,18 +130,13 @@ public class SlackInteractivityHandler implements ProviderEventAdmission<JsonNod
     }
 
     @Override
-    public IntegrationKind kind() {
-        return IntegrationKind.SLACK;
+    public String tool() {
+        return "slack";
     }
 
     @Override
-    public Optional<EventTypeKey> onlyEvent() {
-        return Optional.of(CLICK);
-    }
-
-    @Override
-    public Class<JsonNode> payloadType() {
-        return JsonNode.class;
+    public String onlyEvent() {
+        return "block_actions";
     }
 
     @Override
@@ -149,8 +146,9 @@ public class SlackInteractivityHandler implements ProviderEventAdmission<JsonNod
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public Answer receive(JsonNode payload, EventArrival event) {
-        long workspaceId = event.workspaceId();
+    public Answer receive(Event event, Receipt receipt) {
+        var payload = mapper.readValue(event.content().getBytes(StandardCharsets.UTF_8), JsonNode.class);
+        long workspaceId = Objects.requireNonNull(event.workspaceId());
         String teamId = payload.path("team").path("id").asString("");
         String slackUserId = payload.path("user").path("id").asString("");
         String channelId = payload.path("channel").path("id").asString("");
@@ -177,7 +175,7 @@ public class SlackInteractivityHandler implements ProviderEventAdmission<JsonNod
                     conversationService.handleFeedback(
                             teamId, channelId, slackUserId, action.path("value").asString(""));
                 case RETIRED_WEEKLY_DIGEST_TURN_OFF -> answerWeeklyDigestEnded(workspaceId, slackUserId, channelId);
-                default -> log.debug("slack.interactivity: unhandled action_id {}", actionId);
+                default -> log.debug("slack.interactivity: unhandled action");
             }
         }
         return new Answer.Handled(null, null, null, false);

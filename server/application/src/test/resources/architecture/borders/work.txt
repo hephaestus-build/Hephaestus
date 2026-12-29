@@ -14,7 +14,6 @@ Connections OutlineApiException
 Connections OutlineDeletionCheck
 Connections OutlineEventResources
 Connections OutlineEventType
-Connections ProcessedEventListener
 Connections RecordedConnection
 Connections RecordedConnections
 Connections RepositorySelection
