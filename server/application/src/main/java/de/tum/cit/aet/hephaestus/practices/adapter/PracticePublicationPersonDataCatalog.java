@@ -27,7 +27,7 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 @PersonDataStores({"practice_version", "practice_version_publication"})
 @ErasesColumns("practice_version_publication.published_by_account_id")
-public class PracticePublicationPersonDataCatalog implements PersonDataCatalog.PracticeStores {
+public class PracticePublicationPersonDataCatalog implements PersonDataCatalog {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
 

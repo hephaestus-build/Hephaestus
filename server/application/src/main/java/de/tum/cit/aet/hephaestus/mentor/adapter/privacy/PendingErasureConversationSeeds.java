@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ActiveErasureConversati
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Map;
 import java.util.Objects;
-import java.util.stream.Stream;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,13 +24,9 @@ class PendingErasureConversationSeeds implements ActiveErasureConversationSeeds 
     private final OwnedStores stores;
     private final Map<String, Policy> policies;
 
-    PendingErasureConversationSeeds(
-            ErasureRequestRows requests,
-            PersonDataCatalog.MentorStores[] catalogs,
-            PracticesPersonDataCatalog practices) {
+    PendingErasureConversationSeeds(ErasureRequestRows requests, PersonDataCatalog.MentorStores[] catalogs) {
         this.requests = requests;
-        stores = OwnedStores.of(
-                Stream.concat(Stream.of(catalogs), Stream.of(practices)).toArray(PersonDataCatalog[]::new));
+        stores = OwnedStores.of(catalogs);
         policies = stores.policies();
     }
 
