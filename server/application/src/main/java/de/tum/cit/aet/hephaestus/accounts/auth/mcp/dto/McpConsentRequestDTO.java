@@ -25,6 +25,12 @@ public record McpConsentRequestDTO(
         @NonNull String workspaceName,
         @NonNull List<String> scopes,
 
+        @NonNull
+        @Schema(
+                description = "Permissions of this account's active connections for the same client and workspace. "
+                        + "Each new connection gets only the permissions chosen for it.")
+        List<String> currentScopes,
+
         @Schema(description = "Why this account cannot approve the request; absent when it can") @Nullable
         McpConsentRefusal refusal,
 
@@ -35,6 +41,7 @@ public record McpConsentRequestDTO(
         boolean passkeyRequired) {
     public McpConsentRequestDTO {
         scopes = List.copyOf(scopes);
+        currentScopes = List.copyOf(currentScopes);
     }
 
     public enum McpConsentRefusal {

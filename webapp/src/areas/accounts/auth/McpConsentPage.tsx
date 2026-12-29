@@ -27,6 +27,7 @@ export interface McpConsentRequestView {
 	loopbackRedirect: boolean;
 	workspaceName: string;
 	scopes: string[];
+	currentScopes?: string[];
 	refusal?: McpConsentRefusal;
 	/** The workspace's admin passkey policy asks the account to confirm with a passkey before it allows. */
 	passkeyRequired: boolean;
@@ -178,7 +179,7 @@ function Request({
 	onApprove,
 	onRefuse,
 }: Extract<McpConsentState, { status: "ready" }>) {
-	const { refusal } = request;
+	const { refusal, currentScopes = [] } = request;
 	const keepFocusOnPage = useFocusOnLeave("main-content");
 	const canAllow =
 		refusal === undefined &&
@@ -197,9 +198,24 @@ function Request({
 				<DescriptionListRow label="Return to">
 					<bdi>{request.redirectHost}</bdi>
 				</DescriptionListRow>
+				{currentScopes.length > 0 && (
+					<DescriptionListRow label="Current permissions">
+						{currentScopes.map((scope) => SCOPE_WORDS[scope]?.label ?? scope).join(", ")}
+					</DescriptionListRow>
+				)}
 			</DescriptionList>
+			{currentScopes.length > 0 && (
+				<p className="text-sm text-muted-foreground">
+					These permissions apply across your connections to this client in this workspace. Your
+					choice here affects only the new connection.
+				</p>
+			)}
 			<FieldSet>
-				<FieldLegend>Choose permissions for this client</FieldLegend>
+				<FieldLegend>
+					{currentScopes.length > 0
+						? "Requested permissions"
+						: "Choose permissions for this client"}
+				</FieldLegend>
 				<FieldGroup className="gap-3">
 					{request.scopes.map((scope) => {
 						const words = SCOPE_WORDS[scope];
@@ -213,7 +229,10 @@ function Request({
 									onCheckedChange={(chosen) => onScopeChange(scope, chosen)}
 								/>
 								<FieldContent>
-									<FieldLabel>{words?.label ?? scope}</FieldLabel>
+									<FieldLabel>
+										{words?.label ?? scope}
+										{currentScopes.length > 0 && !currentScopes.includes(scope) && " (new)"}
+									</FieldLabel>
 									{words !== undefined && <FieldDescription>{words.description}</FieldDescription>}
 								</FieldContent>
 							</Field>

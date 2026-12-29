@@ -4769,6 +4769,10 @@ export type McpConsentRequest = {
 	 * The client's self-declared name, plain text
 	 */
 	clientName: string;
+	/**
+	 * Permissions of this account's active connections for the same client and workspace. Each new connection gets only the permissions chosen for it.
+	 */
+	currentScopes: Array<string>;
 	id: string;
 	/**
 	 * The code goes to this machine only

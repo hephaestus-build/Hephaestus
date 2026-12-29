@@ -396,6 +396,7 @@ export const accountHandlers = [
 			workspaceSlug: WORKSPACE,
 			workspaceName: "Acme",
 			scopes: ["practices:read"],
+			currentScopes: [],
 			passkeyRequired: false,
 		}),
 	),

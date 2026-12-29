@@ -147,12 +147,16 @@ The policy refuses each of its calls, and the client must be approved again.
 The client asks for its scopes. Check the permissions on the consent page before you approve.
 `practices:write` includes `practices:read`, so the page keeps **Read practices** selected while **Change practices** is.
 Publishing needs separate consent. A client that was connected before Hephaestus had this permission does not have it.
-To change a client's permissions, disconnect it and connect it again.
+To add a permission, let the client request it with the permissions it still needs.
+The consent page shows your current permissions for that client in this workspace and marks each new permission.
+These permissions can belong to different installations of the same client.
+Only the permissions that you select apply to the new connection. Approving or denying the request leaves the other connections in place.
+To remove access, disconnect the connection that holds it.
 You cannot allow a client without a permission: select at least one, or select **Deny**.
 
 A client that you allowed only to read still finds the tools that change practices.
 When it tries one, Hephaestus refuses the call and names the missing scope, so the client can ask you again.
-The consent page then opens once more, with the scopes that the client asks for.
+If the client requests access again, the consent page shows the scopes that the client asks for.
 Each change that a client makes is recorded under your account, as a change in the web app is, and its audit record keeps which client made it.
 When a tool refuses a call, the client gets the reason as text.
 A script or a client of your own can read the same refusal as a problem in the result's `_meta`, under `build.hephaestus/problem`.

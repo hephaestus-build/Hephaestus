@@ -24,6 +24,9 @@ const meta = preview.meta({
 
 export const Connected = meta.story({
 	play: async ({ canvas, args, userEvent }) => {
+		await expect(
+			canvas.getByText(/A client can ask for more permissions while it stays connected/u),
+		).toBeVisible();
 		await expect(canvas.getByText("Reads the practice configuration")).toBeVisible();
 		await expect(canvas.getByText(/Last used .*Lapses on .* if unused/u)).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Disconnect claude.ai" }));

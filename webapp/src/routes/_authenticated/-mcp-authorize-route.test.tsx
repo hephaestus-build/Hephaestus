@@ -46,7 +46,11 @@ function captureNavigation(): string[] {
 
 function serveRequest(
 	passkeyRequired = false,
-	{ scopes = ["practices:read"], refusal }: { scopes?: string[]; refusal?: string } = {},
+	{
+		scopes = ["practices:read"],
+		currentScopes,
+		refusal,
+	}: { scopes?: string[]; currentScopes?: string[]; refusal?: string } = {},
 ) {
 	server.use(
 		http.get(`*/mcp/oauth/requests/${REQUEST_ID}`, () =>
@@ -59,6 +63,7 @@ function serveRequest(
 				workspaceSlug: "acme",
 				workspaceName: "Acme",
 				scopes,
+				currentScopes,
 				passkeyRequired,
 				refusal,
 			}),
@@ -155,6 +160,30 @@ describe("the MCP consent route", () => {
 		fireEvent.click(allow);
 
 		await waitFor(() => expect(assigned).toStrictEqual([CLIENT_CALLBACK]));
+	});
+
+	it("shows existing permissions without copying them to the new connection", async () => {
+		serveRequest(false, { scopes: ["practices:publish"], currentScopes: ["practices:read"] });
+		const received: unknown[] = [];
+		server.use(
+			http.put(`*/mcp/oauth/requests/${REQUEST_ID}/approval`, async ({ request }) => {
+				received.push(await request.json());
+				return HttpResponse.json({ redirectUri: CLIENT_CALLBACK });
+			}),
+		);
+		renderRouteAt(`/mcp/authorize?request=${REQUEST_ID}`);
+		const allow = await screen.findByRole("button", { name: "Allow" }, ROUTE_RENDER_WAIT);
+		expect(screen.getByText("Current permissions")).not.toBeNull();
+		expect(screen.getByText("Read practices")).not.toBeNull();
+		expect(
+			screen
+				.getByRole("checkbox", { name: "Publish and use practice versions (new)" })
+				.getAttribute("aria-checked"),
+		).toBe("true");
+		const assigned = captureNavigation();
+		fireEvent.click(allow);
+		await waitFor(() => expect(assigned).toStrictEqual([CLIENT_CALLBACK]));
+		expect(received).toStrictEqual([{ scopes: ["practices:publish"] }]);
 	});
 
 	it("can grant draft changes without publishing", async () => {

@@ -97,10 +97,12 @@ public class McpAuthorizationService implements McpClientGrants, McpGrantUsage {
             String workspaceSlug,
             String workspaceName,
             List<String> scopes,
+            List<String> currentScopes,
             @Nullable Refusal refusal,
             boolean passkeyRequired) {
         public ConsentRequest {
             scopes = List.copyOf(scopes);
+            currentScopes = List.copyOf(currentScopes);
         }
     }
 
@@ -224,9 +226,32 @@ public class McpAuthorizationService implements McpClientGrants, McpGrantUsage {
                             McpScope.parse(grant.getScopes()).stream()
                                     .map(McpScope::value)
                                     .toList(),
+                            decision.refusal() == null ? currentScopes(grant, decision.passkeyRequired()) : List.of(),
                             decision.refusal(),
                             decision.passkeyRequired());
                 }));
+    }
+
+    /**
+     * The client ID can be shared by several installations. This comparison conveys no permission to the new
+     * session: approval always starts from the requested scopes and the account's choice.
+     */
+    private List<String> currentScopes(McpClientGrant grant, boolean passkeyRequired) {
+        var held = grants
+                .activeScopes(
+                        grant.getWorkspaceId(),
+                        grant.getAccountId(),
+                        grant.getClientId(),
+                        grant.getResource(),
+                        passkeyRequired,
+                        clock.instant())
+                .stream()
+                .flatMap(scopes -> McpScope.parse(scopes).stream())
+                .toList();
+        return McpScope.withIncluded(held).stream()
+                .sorted()
+                .map(McpScope::value)
+                .toList();
     }
 
     /**

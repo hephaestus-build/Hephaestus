@@ -86,6 +86,36 @@ function ChoosingScopes({ state, ...props }: McpConsentPageProps) {
 
 const allScopes = ["practices:read", "practices:write", "practices:publish"];
 
+/** The new connection asks for publication. The existing connections keep their permissions. */
+export const AdditionalPermission = meta.story({
+	args: {
+		state: {
+			...choice,
+			status: "ready",
+			request: {
+				...request,
+				scopes: allScopes,
+				currentScopes: ["practices:read", "practices:write"],
+			},
+			chosenScopes: allScopes,
+		},
+	},
+	render: (args) => <ChoosingScopes {...args} />,
+	play: async ({ canvas, userEvent, args }) => {
+		await expect(canvas.getByText("Read practices, Change practices")).toBeVisible();
+		const publish = canvas.getByRole("checkbox", {
+			name: "Publish and use practice versions (new)",
+		});
+		await userEvent.click(publish);
+		await expect(publish).not.toBeChecked();
+		await userEvent.click(canvas.getByRole("button", { name: "Deny" }));
+		if (args.state.status === "ready") {
+			await expect(args.state.onRefuse).toHaveBeenCalledOnce();
+			await expect(args.state.onApprove).not.toHaveBeenCalled();
+		}
+	},
+});
+
 /** Each permission has its own choice, and only the account's choice reaches the client. */
 export const SeveralPermissions = meta.story({
 	args: {

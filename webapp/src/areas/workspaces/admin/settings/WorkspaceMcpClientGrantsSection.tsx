@@ -67,7 +67,7 @@ export function WorkspaceMcpClientGrantsSection({
 		<Section
 			size="lg"
 			title="Connected MCP clients"
-			description="An admin connected these clients to the workspace. Disconnect a client to end its access immediately. To change its permissions, disconnect it and connect it again."
+			description="A client can ask for more permissions while it stays connected. Disconnect one connection to end its access immediately. Other connections stay active."
 		>
 			{state.status === "loading" && (
 				<ItemGroup variant="outline" render={<ul />} aria-busy="true" aria-hidden="true">

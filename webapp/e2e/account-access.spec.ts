@@ -375,6 +375,7 @@ test.describe("MCP client", () => {
 		workspaceSlug: "e2e",
 		workspaceName: "Practice".repeat(10),
 		scopes: ["practices:read", "practices:write"],
+		currentScopes: [],
 		passkeyRequired: false,
 	};
 
@@ -449,10 +450,15 @@ test.describe("MCP client", () => {
 		await page.waitForURL(`${CALLBACK}?code=abc`);
 	});
 
-	test("an admin denies a client", async ({ page, context, adminSession }) => {
+	test("an admin denies a request for another permission", async ({
+		page,
+		context,
+		adminSession,
+	}) => {
 		await context.addCookies(adminSession.cookies);
-		await clientWaits(context);
+		await clientWaits(context, { currentScopes: ["practices:read"] });
 		await page.goto(`/mcp/authorize?request=${REQUEST}`);
+		await expect(page.getByRole("checkbox", { name: "Change practices (new)" })).toBeVisible();
 		const deny = page.getByRole("main").getByRole("button", { name: "Deny" });
 		await expect(deny).toBeVisible();
 		await tabTo(page, deny);
