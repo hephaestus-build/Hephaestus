@@ -2,10 +2,17 @@ package de.tum.cit.aet.hephaestus.practices.practice.settings;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPlaces;
+import de.tum.cit.aet.hephaestus.practices.practice.Practice;
+import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceService;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -15,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.support.TransactionOperations;
 
 class PracticeSettingsControllerIntegrationTest extends BaseIntegrationTest {
     private static final String PRACTICES = "/practice-settings";
@@ -26,6 +34,18 @@ class PracticeSettingsControllerIntegrationTest extends BaseIntegrationTest {
     @Autowired
     WebTestClient http;
 
+    @Autowired
+    WorkspaceService workspaces;
+
+    @Autowired
+    TransactionOperations transactions;
+
+    @Autowired
+    PracticeRepository practices;
+
+    @Autowired
+    FeedbackModeQuery feedbackModes;
+
     Scenario scenario;
     String admin;
 
@@ -36,7 +56,14 @@ class PracticeSettingsControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldShowAutomaticWithoutACopyForAWorkspaceThatNeverChose() {
+    void shouldAllowACopyOnTheWorkWhenATeamWorkspaceIsCreated() {
+        var workspace = createTeamWorkspace("new-work-copy-on");
+
+        assertPlaces(workspace, installedPullRequestPractice(workspace), true);
+    }
+
+    @Test
+    void shouldKeepAutomaticWithoutACopyForAnExistingWorkspaceWithNoStoredMode() {
         get(admin)
                 .expectStatus()
                 .isOk()
@@ -47,6 +74,22 @@ class PracticeSettingsControllerIntegrationTest extends BaseIntegrationTest {
                 .isEmpty()
                 .jsonPath("$.workCopyEnabled")
                 .isEqualTo(false);
+
+        assertPlaces(scenario.workspace(), scenario.practice(), false);
+    }
+
+    @Test
+    void shouldStopCopiesOnTheWorkWhenAnAdminTurnsOffTheSwitchInANewWorkspace() {
+        var workspace = createTeamWorkspace("new-work-copy-off");
+        var practice = installedPullRequestPractice(workspace);
+        assertPlaces(workspace, practice, true);
+
+        patch(workspace, admin, PRACTICES, etag(workspace, PRACTICES), Map.of("workCopyEnabled", false))
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+
+        assertPlaces(workspace, practice, false);
     }
 
     @Test
@@ -72,7 +115,9 @@ class PracticeSettingsControllerIntegrationTest extends BaseIntegrationTest {
                 .isOk()
                 .expectBody()
                 .jsonPath("$.defaultFeedbackModeOverride")
-                .isEmpty();
+                .isEmpty()
+                .jsonPath("$.workCopyEnabled")
+                .isEqualTo(false);
     }
 
     @Test
@@ -226,7 +271,28 @@ class PracticeSettingsControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     private static String path(Scenario scenario, String settings) {
-        return "/workspaces/" + scenario.workspace().getWorkspaceSlug() + settings;
+        return path(scenario.workspace(), settings);
+    }
+
+    private static String path(Workspace workspace, String settings) {
+        return "/workspaces/" + workspace.getWorkspaceSlug() + settings;
+    }
+
+    private Workspace createTeamWorkspace(String slug) {
+        return Objects.requireNonNull(transactions.execute(status -> workspaces.createForAccount(
+                slug, "New team workspace", null, null, scenario.account().getId())));
+    }
+
+    private Practice installedPullRequestPractice(Workspace workspace) {
+        return practices.findByWorkspaceId(workspace.getId()).stream()
+                .filter(practice -> practice.getKind().value().equals("scm.pull_request"))
+                .findFirst()
+                .orElseThrow();
+    }
+
+    private void assertPlaces(Workspace workspace, Practice practice, boolean workCopyEnabled) {
+        assertThat(feedbackModes.effectivePlaces(workspace.getId(), List.of(practice.getId())))
+                .containsEntry(practice.getId(), FeedbackPlaces.of(FeedbackMode.AUTOMATIC, workCopyEnabled));
     }
 
     private WebTestClient.ResponseSpec get(String token) {
@@ -237,8 +303,12 @@ class PracticeSettingsControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     private String etag(String settings) {
+        return etag(scenario.workspace(), settings);
+    }
+
+    private String etag(Workspace workspace, String settings) {
         return Objects.requireNonNull(http.get()
-                .uri(path(scenario, settings))
+                .uri(path(workspace, settings))
                 .headers(h -> h.setBearerAuth(admin))
                 .exchange()
                 .expectStatus()
@@ -249,8 +319,13 @@ class PracticeSettingsControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     private WebTestClient.ResponseSpec patch(String token, String settings, String etag, Map<String, ?> change) {
+        return patch(scenario.workspace(), token, settings, etag, change);
+    }
+
+    private WebTestClient.ResponseSpec patch(
+            Workspace workspace, String token, String settings, String etag, Map<String, ?> change) {
         return http.patch()
-                .uri(path(scenario, settings))
+                .uri(path(workspace, settings))
                 .headers(h -> {
                     h.setBearerAuth(token);
                     h.setIfMatch(etag);

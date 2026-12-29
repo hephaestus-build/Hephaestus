@@ -146,8 +146,8 @@ Other readers need the default feedback mode while an account, a team or nothing
 Thus `WorkspaceReviewDefaultsProvider` reads it through the owner function `workspace_feedback_defaults`, and nothing else calls that function.
 
 It returns only the stored mode and the switch for the copy on the work of the workspace that its caller names. It takes no lock.
-A mode that nobody chose stays null. A deleted workspace has no answer.
-A workspace without its row is an error, because "nobody chose" can allow more than the stored mode.
+If the row has no stored mode, the function returns null for the mode. A deleted workspace has no answer.
+A workspace without its row is an error, because the missing row can hide a more restrictive mode.
 While another workspace is bound, the function refuses the call.
 
 `feedback_settings` works in the same way, for the pause of sending.

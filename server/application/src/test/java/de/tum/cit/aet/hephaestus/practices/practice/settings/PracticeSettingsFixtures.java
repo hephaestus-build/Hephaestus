@@ -12,10 +12,7 @@ public final class PracticeSettingsFixtures {
 
     private PracticeSettingsFixtures() {}
 
-    /**
-     * The empty row that a new workspace gets from its creation. A test that inserts its workspace itself calls this in
-     * the same transaction.
-     */
+    /** Inserts a row without a stored mode and with the work copy off. Use when a test skips the creation event. */
     public static void row(JdbcTemplate jdbc, long workspaceId) {
         WorkspaceTestFixtures.inWorkspace(
                 jdbc,

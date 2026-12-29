@@ -94,7 +94,9 @@ function ReviewStatusSection({
 				<FieldContent>
 					<FieldLabel>Start practice reviews</FieldLabel>
 					<FieldDescription>
-						Turn this off to stop new reviews and end reviews in progress.
+						Turn this off to stop new reviews and end reviews in progress. Turn off Post on the work
+						under Feedback mode to keep feedback out of comments anyone with access to the work can
+						read.
 					</FieldDescription>
 				</FieldContent>
 				<Switch
