@@ -120,7 +120,6 @@ public class ReviewStartService implements ReviewStart {
                     listed,
                     ReviewStopReason.STALE_ROLLOUT_REVISION,
                     ReviewWithholdings.OUTSIDE_REVIEW_SCOPE,
-                    "The review scope changed before this review started, and it no longer covers this practice's work.",
                     at);
         // Superseded: a newer review of the item measured each listed practice or can still measure it. The sources are
         // not compared here: the run captures them again, so a change since the review was queued alone does not make
@@ -129,13 +128,7 @@ public class ReviewStartService implements ReviewStart {
                 .allMatch(member ->
                         reviews.existsNewerReviewTakingOverPractice(workspaceId, reviewId, member.getPracticeId())))
             return null;
-        return end(
-                review,
-                listed,
-                ReviewStopReason.REPLACED,
-                ReviewStopReason.REPLACED.name(),
-                "A newer review of the work replaces this practice.",
-                at);
+        return end(review, listed, ReviewStopReason.REPLACED, ReviewStopReason.REPLACED.name(), at);
     }
 
     @Override
@@ -162,14 +155,13 @@ public class ReviewStartService implements ReviewStart {
                 ReviewStatus.PARTIAL,
                 ReviewStopReason.READINESS_REFUSED,
                 ReviewWithholdings.ROLE_UNAVAILABLE,
-                "The person whose work this practice reads is not reviewed in this workspace.",
                 clock.instant());
         return true;
     }
 
     private ReviewStopReason end(
-            Review review, List<ReviewItem> listed, ReviewStopReason stop, String reason, String message, Instant at) {
-        return end(review, listed, ReviewStatus.CANCELLED, stop, reason, message, at);
+            Review review, List<ReviewItem> listed, ReviewStopReason stop, String reason, Instant at) {
+        return end(review, listed, ReviewStatus.CANCELLED, stop, reason, at);
     }
 
     private ReviewStopReason end(
@@ -178,9 +170,8 @@ public class ReviewStartService implements ReviewStart {
             ReviewStatus status,
             ReviewStopReason stop,
             String reason,
-            String message,
             Instant at) {
-        closure.withholdListed(review, listed, reason, message, at);
+        closure.withholdListed(review, listed, reason, at);
         closure.close(review, status, stop, at);
         return stop;
     }

@@ -180,15 +180,14 @@ public class ReviewAssignmentStoreService
 
     @Override
     @Transactional
-    public void withhold(long workspaceId, ReviewAssignmentId assignment, CandidateRefusal reason, String message) {
-        recordWithheld(workspaceId, assignment, reason.wireValue(), message, null);
+    public void withhold(long workspaceId, ReviewAssignmentId assignment, CandidateRefusal reason) {
+        recordWithheld(workspaceId, assignment, reason.wireValue(), null);
     }
 
     @Override
     @Transactional
-    public void fail(
-            long workspaceId, ReviewAssignmentId assignment, UUID jobId, ReviewStopReason reason, String message) {
-        recordWithheld(workspaceId, assignment, reason.name(), message, jobId);
+    public void fail(long workspaceId, ReviewAssignmentId assignment, UUID jobId, ReviewStopReason reason) {
+        recordWithheld(workspaceId, assignment, reason.name(), jobId);
     }
 
     @Override
@@ -201,10 +200,7 @@ public class ReviewAssignmentStoreService
             var locked = items.lockAssignment(workspaceId, reviewId, member.getPracticeId(), member.getItemId())
                     .orElseThrow();
             if (locked.getState() == ReviewItemState.LISTED) {
-                locked.withhold(
-                        ReviewWithholdings.VERSION_UNAVAILABLE,
-                        "The submitted version that it reviewed is no longer available.",
-                        clock.instant());
+                locked.withhold(ReviewWithholdings.VERSION_UNAVAILABLE, clock.instant());
                 withheld.add(new WithheldItem(
                         locked.getPracticeId(), locked.getItemId(), ReviewWithholdings.VERSION_UNAVAILABLE));
             }
@@ -212,17 +208,13 @@ public class ReviewAssignmentStoreService
         return withheld;
     }
 
-    private void recordWithheld(
-            long workspaceId, ReviewAssignmentId id, String reason, String message, @Nullable UUID failedBy) {
+    private void recordWithheld(long workspaceId, ReviewAssignmentId id, String reason, @Nullable UUID failedBy) {
         boolean terminalFailure = failedBy != null;
         var review = reviews.lockByIdAndWorkspaceId(id.reviewId(), workspaceId).orElseThrow();
         // The resumed composition of an ended review settles again. That review already recorded its gaps.
         if (terminalFailure && review.getStatus().isTerminal()) return;
         if (review.getStatus().isTerminal() || (!terminalFailure && review.isCancelRequested()))
             throw new IllegalStateException("This review no longer accepts withholding.");
-        if (message.length() > MAX_WITHHOLDING_DETAIL)
-            throw new IllegalArgumentException(
-                    "Use a withholding detail of at most " + MAX_WITHHOLDING_DETAIL + " characters.");
         var listed = items.lockAssignment(workspaceId, id.reviewId(), id.practiceId(), id.itemId());
         // Erasure can remove an assignment, and the review still settles.
         if (terminalFailure && listed.isEmpty()) return;
@@ -234,6 +226,6 @@ public class ReviewAssignmentStoreService
                                 || runtime.unsettledJobIds(workspaceId, id.reviewId())
                                         .contains(failedBy))))
             throw new IllegalStateException("Only the bound invocation can record an execution failure.");
-        member.withhold(reason, message, clock.instant());
+        member.withhold(reason, clock.instant());
     }
 }

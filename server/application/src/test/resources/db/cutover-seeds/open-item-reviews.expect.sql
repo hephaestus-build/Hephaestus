@@ -8,7 +8,8 @@ BEGIN
           AND r.status = 'CANCELLED' AND r.stop_reason = 'CANCELLED' AND r.completed_at IS NOT NULL
           AND p.practice_id = 978512 AND p.status = 'WITHHELD' AND p.reason = 'CANCELLED'
           AND i.item_id = 978511 AND i.state = 'WITHHELD' AND i.reason = 'CANCELLED' AND i.attempted_at = r.completed_at
-          AND i.detail->>'withholdingMessage' IS NOT NULL
+          AND NOT jsonb_exists(i.detail, 'withholdingMessage')
+          AND i.detail->>'captureStatus' = 'READY'
     ) THEN
         RAISE EXCEPTION 'The upgrade must end the queued item review and withhold its practice and item.';
     END IF;

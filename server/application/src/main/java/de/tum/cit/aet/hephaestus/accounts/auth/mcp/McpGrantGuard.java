@@ -78,23 +78,31 @@ public class McpGrantGuard implements McpRequestGuard, McpWriteAccess {
 
     @Override
     public void requireCurrentAdmin(long workspaceId, String slug, long accountId) {
+        if (!currentAdmin(workspaceId, slug, accountId, true))
+            throw new AccessDeniedException("Workspace admin membership required");
+    }
+
+    @Override
+    public boolean permitsCurrentAdmin(long workspaceId, String slug, long accountId) {
+        return currentAdmin(workspaceId, slug, accountId, false);
+    }
+
+    private boolean currentAdmin(long workspaceId, String slug, long accountId, boolean required) {
         var entry = McpCallGrant.current().orElseThrow(() -> new AccessDeniedException("No MCP grant"));
         var current = activeGrant(slug)
                 .filter(grant -> entry.grantId().equals(grant.getId())
                         && entry.workspaceId() == workspaceId
                         && workspaceId == grant.getWorkspaceId()
                         && accountId == grant.getAccountId());
-        // Only the output of a trial asks again, and reading it needs this scope.
-        var refusal = challenge(slug, current, McpScope.PRACTICES_WRITE);
-        if (refusal != null) {
+        if (current.isEmpty() || !current.get().allowedScopes().contains(McpScope.PRACTICES_WRITE)) {
+            if (!required) return false;
+            var refusal = current.isEmpty() ? invalidToken(slug) : insufficientScope(slug, McpScope.PRACTICES_WRITE);
             RequestContextHolder.currentRequestAttributes()
                     .setAttribute(CHALLENGE, refusal, RequestAttributes.SCOPE_REQUEST);
             throw new AccessDeniedException("MCP grant refused");
         }
         // Method security at entry saw the role in the request's workspace context. Read the membership again.
-        if (!workspaces.hasAdminMembership(accountId, entry.workspaceId())) {
-            throw new AccessDeniedException("Workspace admin membership required");
-        }
+        return workspaces.hasAdminMembership(accountId, entry.workspaceId());
     }
 
     private Optional<McpClientGrant> activeGrant(String slug) {
@@ -113,11 +121,6 @@ public class McpGrantGuard implements McpRequestGuard, McpWriteAccess {
                         .findActiveBySlug(slug)
                         .map(workspace -> grant.getWorkspaceId().equals(workspace.id()))
                         .orElse(false));
-    }
-
-    private @Nullable ServerResponse challenge(String slug, Optional<McpClientGrant> grant, McpScope required) {
-        if (grant.isEmpty()) return invalidToken(slug);
-        return grant.get().allowedScopes().contains(required) ? null : insufficientScope(slug, required);
     }
 
     private ServerResponse invalidToken(String slug) {

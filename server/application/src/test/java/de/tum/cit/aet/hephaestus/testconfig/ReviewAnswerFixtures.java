@@ -1,13 +1,17 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
+import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.reviews.answers.Answer;
 import de.tum.cit.aet.hephaestus.reviews.answers.ReviewAnswers;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService.AdmissionIdentity;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView.FailureReason;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -20,7 +24,7 @@ public final class ReviewAnswerFixtures {
 
     public record PracticeAnswer(String practice, Answer.End end) {
         public PracticeAnswer forPractice(String name) {
-            if (end.failure() != null) return new PracticeAnswer(name, end);
+            if (end.failedStepId() != null) return new PracticeAnswer(name, end);
             return new PracticeAnswer(name, end).withResult(((ObjectNode) result()).put("practice", name));
         }
 
@@ -83,25 +87,36 @@ public final class ReviewAnswerFixtures {
         return values;
     }
 
-    public static PracticeAnswer failure(String practice, ReviewStopReason stop) {
-        return new PracticeAnswer(
-                practice,
-                new Answer.End(
-                        null,
-                        null,
-                        new Answer.Failure(
-                                switch (stop) {
-                                    case LINKED_WORK_NOT_ACCESSIBLE, READINESS_REFUSED ->
-                                        Answer.FailureReason.NO_ACCESS;
-                                    case EVIDENCE_NOT_READ, PREPARATION_FAILED -> Answer.FailureReason.NOT_CAPTURED;
-                                    case BUDGET -> Answer.FailureReason.BUDGET;
-                                    case TIMED_OUT, DEADLINE -> Answer.FailureReason.TIME;
-                                    case EVIDENCE_TOO_LARGE -> Answer.FailureReason.LIMIT;
-                                    case MODEL_UNAVAILABLE -> Answer.FailureReason.MODEL_FAILED;
-                                    default -> Answer.FailureReason.WORKFLOW_FAILED;
-                                },
-                                "The practice ended before it could return an answer.",
-                                null)));
+    public static PracticeAnswer failure(
+            AdmissionIdentity identity, String practice, ReviewStopReason stop, String... others) {
+        var reason = switch (stop) {
+            case LINKED_WORK_NOT_ACCESSIBLE -> FailureReason.NO_ACCESS;
+            case WORKFLOW_FAILED, EXECUTION_FAILED -> FailureReason.WORKFLOW_FAILED;
+            default -> throw new IllegalArgumentException(stop.name());
+        };
+        var step = UUID.randomUUID();
+        var content = JSON.createObjectNode();
+        var practices = content.putObject("asked").putArray("practices").add(practice);
+        for (String other : others) practices.add(other);
+        content.putObject("failure").put("message", "The practice ended before it could return an answer.");
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        """
+            INSERT INTO review_step(id,workspace_id,job_id,call_key,kind,evidence_copy_id,job_attempt,run_id,
+                lease_epoch,status,reason,asked_at,started_at,ended_at,content,content_bytes)
+            SELECT ?,workspace_id,id,?,'WORKFLOW',evidence_copy_id,attempt,run_id,?,
+                'FAILED',?,now(),now(),now(),CAST(? AS jsonb),?
+            FROM review_job WHERE workspace_id=? AND id=?
+            """,
+                        step,
+                        CanonicalDigest.sha256Hex(step.toString()),
+                        ReviewRunKind.epoch(identity.attempt()),
+                        reason.name(),
+                        content.toString(),
+                        content.toString().length(),
+                        identity.workspaceId(),
+                        identity.jobId());
+        return new PracticeAnswer(practice, new Answer.End(null, null, step));
     }
 
     public static List<PracticeAnswer> answers(List<PracticeAnswer> results, List<PracticeAnswer> failures) {

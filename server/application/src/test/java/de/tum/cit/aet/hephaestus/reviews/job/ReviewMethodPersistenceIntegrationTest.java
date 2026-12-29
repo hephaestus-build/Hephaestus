@@ -181,8 +181,7 @@ class ReviewMethodPersistenceIntegrationTest extends BaseIntegrationTest {
         String practiceStatus =
                 "SELECT status FROM review_practice WHERE workspace_id=? AND review_id=? AND practice_id=?";
         var before = jdbc.queryForObject(practiceStatus, String.class, workspaceId, job.getReviewId(), id.practiceId());
-        assignmentStore.withhold(
-                workspaceId, id, CandidateRefusal.QUOTE_UNVERIFIED, "The quote could not be verified.");
+        assignmentStore.withhold(workspaceId, id, CandidateRefusal.QUOTE_UNVERIFIED);
 
         assertThat(assignmentQuery.executable(workspaceId, job.getReviewId(), id.itemId()))
                 .isEmpty();

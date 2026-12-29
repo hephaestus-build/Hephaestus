@@ -28,7 +28,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidence;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultExample;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.SearchWarrant;
 import de.tum.cit.aet.hephaestus.reviews.spi.StateBasis;
 import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
@@ -39,7 +38,6 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CitableText;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
-import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import jakarta.validation.Validator;
@@ -78,7 +76,6 @@ public class ReviewAnswers {
     private final ReviewJobAssignments assignments;
     private final EvidenceFileReads files;
     private final Validator validator;
-    private final ItemDescriptorRegistry descriptors;
 
     public ReviewAnswers(
             List<CitationVerifier> verifiers,
@@ -88,8 +85,7 @@ public class ReviewAnswers {
             ResultAdmissionService admission,
             ReviewJobAssignments assignments,
             EvidenceFileReads files,
-            Validator validator,
-            ItemDescriptorRegistry descriptors) {
+            Validator validator) {
         var byKind = new HashMap<ItemKind, CitationVerifier>();
         for (var verifier : verifiers)
             for (var kind : verifier.kinds())
@@ -103,7 +99,6 @@ public class ReviewAnswers {
         this.assignments = assignments;
         this.files = files;
         this.validator = validator;
-        this.descriptors = descriptors;
     }
 
     List<Answer.CheckedEvidence> evidence(AdmissionIdentity identity, Answer.EvidenceRequest request) {
@@ -157,15 +152,10 @@ public class ReviewAnswers {
                 var end = mapper.treeToValue(body, Answer.End.class);
                 if (end == null
                         || !validator.validate(end).isEmpty()
-                        || (end.failure() == null) == (end.results() == null)
+                        || (end.failedStepId() == null) == (end.results() == null)
                         || (end.results() == null) != (end.facts() == null))
                     throw refuse("Give results with their facts or one failure.");
-                var failure = end.failure();
-                if (failure != null)
-                    return new AnswerAdmission.PracticeEnd(
-                            List.of(),
-                            stop(job, assignment, failure.reason()),
-                            masked(failure.at() == null ? failure.message() : failure.at() + " " + failure.message()));
+                if (end.failedStepId() != null) return new AnswerAdmission.PracticeEnd(List.of(), end.failedStepId());
                 var results = Objects.requireNonNull(end.results());
                 if (results.isEmpty()
                         || results.stream()
@@ -183,7 +173,7 @@ public class ReviewAnswers {
                 var candidates = results.stream()
                         .map(result -> captured.candidate(result, measured))
                         .toList();
-                return new AnswerAdmission.PracticeEnd(candidates, null, null);
+                return new AnswerAdmission.PracticeEnd(candidates, null);
             } catch (JacksonException invalid) {
                 throw refuse("Give results with their facts or one failure.");
             }
@@ -192,29 +182,6 @@ public class ReviewAnswers {
 
     void end(AdmissionIdentity identity, Runnable requireAuthority, Consumer<ReviewJob> complete) {
         admission.finishAnswers(identity, requireAuthority, complete);
-    }
-
-    private ReviewStopReason stop(ReviewJob job, ReviewAssignmentSnapshot assignment, Answer.FailureReason reason) {
-        return switch (reason) {
-            case NOT_CAPTURED -> ReviewStopReason.READINESS_REFUSED;
-            case NO_ACCESS -> {
-                var capture = job.getCapture();
-                if (capture != null
-                        && !capture.path("unreadIssues").isEmpty()
-                        && assignment.practice().reads().stream()
-                                .anyMatch(read -> descriptors
-                                        .require(assignment.item().kind())
-                                        .evidence()
-                                        .linkedIssueSources()
-                                        .contains(read.source()))) yield ReviewStopReason.LINKED_WORK_NOT_ACCESSIBLE;
-                yield ReviewStopReason.READINESS_REFUSED;
-            }
-            case MODEL_FAILED -> ReviewStopReason.MODEL_UNAVAILABLE;
-            case TIME -> ReviewStopReason.TIMED_OUT;
-            case BUDGET -> ReviewStopReason.BUDGET;
-            case LIMIT -> ReviewStopReason.EVIDENCE_TOO_LARGE;
-            case WORKFLOW_FAILED -> ReviewStopReason.WORKFLOW_FAILED;
-        };
     }
 
     private static JobDeliveryException refuse(String correction) {

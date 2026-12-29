@@ -1076,7 +1076,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     ReviewAnswerFixtures.answers(
                             List.of(),
                             List.of(ReviewAnswerFixtures.failure(
-                                    review.practiceSlug(), ReviewStopReason.EXECUTION_FAILED))));
+                                    review.identity(), review.practiceSlug(), ReviewStopReason.EXECUTION_FAILED))));
             saveAnswers(
                     identity, ReviewAnswerFixtures.answers(List.of(sent.forPractice(sibling.getSlug())), List.of()));
             var sealed = compositionAdmissions.admit(
@@ -2448,6 +2448,30 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    @Test
+    void shouldLinkTwoPracticesToOneFailedWorkflowOfTheirAttempt() {
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
+            var sibling = sibling(review, "shared-failure", DefinitionTestFixtures.definition());
+            var identity = review.identity();
+            var failed = ReviewAnswerFixtures.failure(
+                    identity, review.practiceSlug(), ReviewStopReason.WORKFLOW_FAILED, sibling.getSlug());
+            var step = failed.end().failedStepId();
+            var owner = PostgreSQLTestContainer.ownerJdbc();
+            owner.update("UPDATE review_step SET lease_epoch=lease_epoch+1 WHERE id=?", step);
+            assertThatThrownBy(() -> saveAnswers(identity, List.of(failed))).isInstanceOf(JobDeliveryException.class);
+            owner.update("UPDATE review_step SET lease_epoch=lease_epoch-1 WHERE id=?", step);
+            var copy = owner.queryForObject("SELECT evidence_copy_id FROM review_step WHERE id=?", UUID.class, step);
+            owner.update("UPDATE review_step SET evidence_copy_id=? WHERE id=?", UUID.randomUUID(), step);
+            assertThatThrownBy(() -> saveAnswers(identity, List.of(failed))).isInstanceOf(JobDeliveryException.class);
+            owner.update("UPDATE review_step SET evidence_copy_id=? WHERE id=?", copy, step);
+            saveAnswers(identity, List.of(failed, failed.forPractice(sibling.getSlug())));
+            assertThat(owner.queryForList("""
+                    SELECT failed_step_id FROM review_item WHERE workspace_id=? AND review_id=? AND reason='WORKFLOW_FAILED'
+                    """, UUID.class, review.workspaceId(), review.reviewId()))
+                    .containsExactly(step, step);
+        }
+    }
+
     /** A quote that the capture does not hold supports no outcome, so nothing of that practice can reach the work. */
     @Test
     void shouldWithholdAQuoteThatTheCaptureDoesNotHoldAndComposeOnlyTheValidSibling() {
@@ -2466,7 +2490,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     review.identity(),
                     List.of(
                             request.get(1),
-                            ReviewAnswerFixtures.failure(review.practiceSlug(), ReviewStopReason.WORKFLOW_FAILED)));
+                            ReviewAnswerFixtures.failure(
+                                    review.identity(), review.practiceSlug(), ReviewStopReason.WORKFLOW_FAILED)));
 
             assertThat(response.withheld()).singleElement().satisfies(withheld -> {
                 assertThat(withheld.practiceSlug()).isEqualTo(review.practiceSlug());
@@ -2528,7 +2553,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             var request = ReviewAnswerFixtures.answers(
                     List.of(sent.forPractice(sibling.getSlug())),
                     List.of(ReviewAnswerFixtures.failure(
-                            review.practiceSlug(), ReviewStopReason.LINKED_WORK_NOT_ACCESSIBLE)));
+                            review.identity(), review.practiceSlug(), ReviewStopReason.LINKED_WORK_NOT_ACCESSIBLE)));
 
             var response = admitStaged(review.identity(), request);
 
@@ -5222,8 +5247,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 admission,
                 assignments,
                 context.getBean(EvidenceFileReads.class),
-                context.getBean(Validator.class),
-                context.getBean(ItemDescriptorRegistry.class));
+                context.getBean(Validator.class));
     }
 
     @Autowired

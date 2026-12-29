@@ -217,6 +217,7 @@ erDiagram
         VARCHAR(64) item_kind "NOT NULL"
         TEXT item_path
         UUID evidence_copy_id
+        UUID failed_step_id FK
     }
 
     ReviewItemCopiedIdentity {
@@ -407,6 +408,7 @@ erDiagram
     ReviewSchedule ||--o{ ReviewBatch : reviewed
     Workspace ||--o{ ReviewBatch : reviewed
     Workspace ||--o{ ReviewCompositionBasi : reviewed
+    ReviewStep ||--o{ ReviewItem : reviewed
     Item ||--o{ ReviewItem : reviewed
     ReviewJob ||--o{ ReviewItem : reviewed
     ReviewPractice ||--o{ ReviewItem : reviewed

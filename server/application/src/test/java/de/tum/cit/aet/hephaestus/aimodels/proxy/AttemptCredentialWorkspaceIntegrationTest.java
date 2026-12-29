@@ -67,6 +67,8 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
+import de.tum.cit.aet.hephaestus.testconfig.ReviewAnswerFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -135,6 +137,7 @@ class AttemptCredentialWorkspaceIntegrationTest extends AbstractResultAdmissionI
             "review_practice",
             "review_item",
             "review_job",
+            "review_step",
             "review_composition_basis",
             "result",
             "agent_run",
@@ -454,6 +457,17 @@ class AttemptCredentialWorkspaceIntegrationTest extends AbstractResultAdmissionI
                 "UPDATE review_job SET capture='{}'::jsonb WHERE workspace_id=? AND id=?",
                 workspaceId,
                 pending.jobId());
+        UUID copy = UUID.randomUUID();
+        jdbc.update(
+                "UPDATE review_job SET evidence_copy_id=? WHERE workspace_id=? AND id=?",
+                copy,
+                workspaceId,
+                pending.jobId());
+        jdbc.update(
+                "UPDATE review_item SET evidence_copy_id=? WHERE workspace_id=? AND job_id=?",
+                copy,
+                workspaceId,
+                pending.jobId());
         var sandbox = sandboxes.ensure(workspaceId, subject, AgentSandboxKind.REVIEW);
         Instant work = Instant.now().plus(Duration.ofMinutes(10));
         return new Attempt(pending, runId, epoch, issuer.issueForSandbox(sandbox.id(), workspaceId, subject, work));
@@ -490,8 +504,11 @@ class AttemptCredentialWorkspaceIntegrationTest extends AbstractResultAdmissionI
     }
 
     private HttpResponse<String> save(Attempt attempt, ReviewIntegrationData.Scenario scenario) throws Exception {
-        var failure = json.createObjectNode();
-        failure.putObject("failure").put("reason", "WORKFLOW_FAILED").put("message", "The practice failed.");
+        var identity = new ResultAdmissionService.AdmissionIdentity(
+                attempt.pending().jobId(), attempt.workspaceId(), 0, attempt.runId());
+        var failure = json.valueToTree(
+                ReviewAnswerFixtures.failure(identity, scenario.practice().getSlug(), ReviewStopReason.WORKFLOW_FAILED)
+                        .end());
         return review(attempt, "PUT", "results/" + scenario.practice().getSlug(), failure);
     }
 

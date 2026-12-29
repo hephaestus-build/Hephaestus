@@ -16,11 +16,12 @@ export const CALLS_DESCRIPTION = "What the review recorded about its calls.";
 
 export interface ReviewCallsProps extends Omit<ReviewCallListProps, "calls"> {
 	state: PanelState<{ journal: Calls }>;
-	foldKey?: string;
+	/** A link from a practice can open the section. */
+	fold?: { open: boolean; onOpenChange: (open: boolean) => void };
 }
 
 /** A review’s journal section appears when the read gives it calls or an access state to show. */
-export function ReviewCalls({ state, foldKey, ...options }: ReviewCallsProps) {
+export function ReviewCalls({ state, fold, ...options }: ReviewCallsProps) {
 	if (
 		state.status === "loading" ||
 		(state.status === "ready" &&
@@ -38,7 +39,7 @@ export function ReviewCalls({ state, foldKey, ...options }: ReviewCallsProps) {
 				size="lg"
 				title="Review calls"
 				description={CALLS_DESCRIPTION}
-				foldKey={state.status === "error" ? undefined : foldKey}
+				fold={state.status === "error" ? undefined : fold}
 				className="min-w-0"
 			>
 				{state.status === "error" && (

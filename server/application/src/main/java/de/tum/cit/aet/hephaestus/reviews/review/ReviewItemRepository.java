@@ -29,6 +29,35 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
      */
     String ENDED = "(COUNT(*) FILTER(WHERE state='LISTED')=0 AND COUNT(job_id)>0)";
 
+    /** Admission holds this item and its job. A failure belongs to the workflow that checked this practice. */
+    @Query(value = """
+        WITH linked AS (
+            UPDATE review_item i SET failed_step_id=s.id
+            FROM review_step s
+            WHERE i.workspace_id=:workspaceId AND i.review_id=:reviewId AND i.practice_id=:practiceId
+              AND i.item_id=:itemId AND i.job_id=:jobId AND i.state='LISTED'
+              AND s.workspace_id=i.workspace_id AND s.job_id=i.job_id AND s.id=:stepId
+              AND s.run_id=:runId AND s.lease_epoch=:epoch AND s.job_attempt=:attempt
+              AND s.evidence_copy_id=:copyId AND s.evidence_copy_id=i.evidence_copy_id
+              AND s.kind='WORKFLOW' AND s.status='FAILED'
+              AND jsonb_exists(s.content->'asked'->'practices', :slug)
+            RETURNING s.reason
+        )
+        SELECT reason FROM linked
+        """, nativeQuery = true)
+    Optional<String> linkFailure(
+            long workspaceId,
+            UUID reviewId,
+            long practiceId,
+            long itemId,
+            UUID jobId,
+            UUID runId,
+            int epoch,
+            int attempt,
+            @Nullable UUID copyId,
+            String slug,
+            UUID stepId);
+
     /** The items of one review by state and recorded reason, which only a withheld item has. */
     @Query(value = """
         SELECT state,reason,COUNT(*) AS items FROM review_item WHERE workspace_id=:ws AND review_id=:id

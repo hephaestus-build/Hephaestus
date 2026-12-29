@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewChangeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewCoverageDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewFailuresDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewItemCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPracticeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewProgressDTO;
@@ -85,11 +86,14 @@ public class ReviewSummaryQueryService {
      */
     public Review requireForTrialReader(long ws, UUID id, long accountId) {
         var review = require(ws, id);
-        boolean readable = review.isSavedTrial()
+        if (!readableByTrialReader(review, accountId)) throw new EntityNotFoundException("Review", id.toString());
+        return review;
+    }
+
+    public boolean readableByTrialReader(Review review, long accountId) {
+        return review.isSavedTrial()
                 ? !review.isTrialOfAnother(accountId) && saved.available(review)
                 : access.permitsInHistory(review, accountId);
-        if (!readable) throw new EntityNotFoundException("Review", id.toString());
-        return review;
     }
 
     /**
@@ -156,8 +160,12 @@ public class ReviewSummaryQueryService {
     }
 
     public ReviewSummaryDTO summary(Review review) {
+        return summary(review, Map.of());
+    }
+
+    ReviewSummaryDTO summary(Review review, Map<Long, ReviewFailuresDTO> failures) {
         return Objects.requireNonNull(
-                summaries(review.getWorkspaceId(), List.of(review)).get(review.getId()));
+                summaries(review.getWorkspaceId(), List.of(review), failures).get(review.getId()));
     }
 
     /**
@@ -165,6 +173,10 @@ public class ReviewSummaryQueryService {
      * reviews and practices the page holds.
      */
     public Map<UUID, ReviewSummaryDTO> summaries(long ws, List<Review> page) {
+        return summaries(ws, page, Map.of());
+    }
+
+    private Map<UUID, ReviewSummaryDTO> summaries(long ws, List<Review> page, Map<Long, ReviewFailuresDTO> failures) {
         if (page.isEmpty()) return Map.of();
         var reads = new SummaryReads(ws, page);
         Map<UUID, ReviewSummaryDTO> summaries = new LinkedHashMap<>();
@@ -182,7 +194,8 @@ public class ReviewSummaryQueryService {
                     .orElse(null);
             var eventId = review.getEventId();
             var event = eventId == null ? null : reads.refs.events().get(eventId);
-            var practices = reads.practices.summaries(review, practiceId -> reads.resultCounts(review, practiceId));
+            var practices =
+                    reads.practices.summaries(review, failures, practiceId -> reads.resultCounts(review, practiceId));
             var state = ReviewContentStates.of(review);
             boolean shown = state == ReviewContentState.SHOWN;
             // A hidden review's times are its UTC days, and it names no batch, whose other reviews show their own

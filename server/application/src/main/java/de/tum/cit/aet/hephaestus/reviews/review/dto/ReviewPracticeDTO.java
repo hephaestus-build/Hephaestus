@@ -34,4 +34,11 @@ public record ReviewPracticeDTO(
         @Nullable
         ReviewResultCountsDTO results,
 
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) PracticeLevel level) {}
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) PracticeLevel level,
+
+        @Schema(
+                requiredMode = Schema.RequiredMode.NOT_REQUIRED,
+                description = "On the review detail, up to 20 failed steps that the reader can see, newest first")
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        @Nullable
+        ReviewFailuresDTO failures) {}

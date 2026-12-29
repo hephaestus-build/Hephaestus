@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.step;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
@@ -14,6 +15,7 @@ import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
 import de.tum.cit.aet.hephaestus.reviews.review.AbstractResultAdmissionIntegrationTest;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
@@ -39,6 +41,12 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
 
     @Autowired
     private ReviewSteps journal;
+
+    @Autowired
+    private ReviewItemRepository items;
+
+    @Autowired
+    private OwnerScope owners;
 
     @Autowired
     private ReviewJobRepository jobs;
@@ -177,6 +185,103 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
                                 "SELECT content->>'answer' FROM review_step WHERE id=?", String.class, agent.id()))
                 .as("the end of the review removes what its calls kept")
                 .isNull();
+    }
+
+    @Test
+    void shouldRefuseAStepOfAnotherJobInTheWorkspace() {
+        var scenario = pending.scenario();
+        var job = job();
+        var other = admissions.pending(
+                data.onOtherWork(scenario), Instant.now(), scenario.account().getId());
+        var step = ReviewStepFixtures.store(
+                job.getWorkspaceId(), other.jobId(), "failed", ReviewStepView.State.FAILED, """
+                {"asked":{"practices":["%s"]},"failure":{"message":"The quote is absent."}}
+                """.formatted(
+                                scenario.practice().getSlug()));
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        var fence = fence();
+        owner.update(
+                "UPDATE review_step SET run_id=?, lease_epoch=?, job_attempt=?, evidence_copy_id=? WHERE id=?",
+                fence.runId(),
+                fence.epoch(),
+                job.getAttempt(),
+                job.getEvidenceCopyId(),
+                step);
+        assertThat(owner.update(
+                        "UPDATE review_item SET evidence_copy_id=? WHERE workspace_id=? AND job_id=? AND state='LISTED'",
+                        job.getEvidenceCopyId(),
+                        job.getWorkspaceId(),
+                        job.getId()))
+                .isOne();
+        transactions.executeWithoutResult(status -> {
+            owners.ofWorkspaceJob(job.getWorkspaceId());
+            assertThat(items.linkFailure(
+                            job.getWorkspaceId(),
+                            job.getReviewId(),
+                            scenario.practice().getId(),
+                            scenario.item().getId(),
+                            job.getId(),
+                            fence.runId(),
+                            fence.epoch(),
+                            job.getAttempt(),
+                            job.getEvidenceCopyId(),
+                            scenario.practice().getSlug(),
+                            step))
+                    .isEmpty();
+        });
+    }
+
+    @Test
+    void shouldRecordOneFailedWorkflowWhenTheSaveResumes() {
+        var step = root();
+        var content = JSON.createObjectNode();
+        content.putObject("failure").put("message", "The quote is absent.");
+        var failure = new ReviewSteps.Finish(ReviewStepView.FailureReason.WORKFLOW_FAILED, content);
+        journal.start(fence(), step);
+        journal.end(fence(), step, failure);
+        RuntimeJobTestData.reclaim(jdbc, job());
+        assertThat(root()).isEqualTo(step);
+        journal.start(fence(), step);
+        journal.end(fence(), step, failure);
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .queryForList("""
+                SELECT id FROM review_step WHERE workspace_id=? AND job_id=? AND status='FAILED' AND lease_epoch=?
+                """, UUID.class, job().getWorkspaceId(), pending.jobId(), fence().epoch()))
+                .containsExactly(step);
+    }
+
+    @Test
+    void shouldKeepTheFailureThatExplainsAnItemWhenTheNextAttemptAsksAgain() {
+        var step = root();
+        journal.start(fence(), step);
+        var content = JSON.createObjectNode();
+        content.putObject("failure").put("message", "The quote is absent.");
+        journal.end(fence(), step, new ReviewSteps.Finish(ReviewStepView.FailureReason.WORKFLOW_FAILED, content));
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        assertThat(owner.update(
+                        "UPDATE review_item SET failed_step_id=?,state='WITHHELD',reason='WORKFLOW_FAILED',attempted_at=now()"
+                                + " WHERE workspace_id=? AND job_id=?",
+                        step,
+                        job().getWorkspaceId(),
+                        pending.jobId()))
+                .isOne();
+
+        RuntimeJobTestData.reclaim(jdbc, job());
+        var next = root();
+        assertThat(next).isNotEqualTo(step);
+        assertThat(root()).isEqualTo(next);
+        journal.start(fence(), next);
+        var different = JSON.createObjectNode();
+        different.putObject("failure").put("message", "The call timed out.");
+        journal.end(fence(), next, new ReviewSteps.Finish(ReviewStepView.FailureReason.TIME, different));
+        RuntimeJobTestData.reclaim(jdbc, job());
+        assertThat(root()).isEqualTo(next);
+        assertThat(owner.queryForObject("""
+                SELECT s.content->'failure'->>'message' FROM review_item i
+                JOIN review_step s ON s.workspace_id=i.workspace_id AND s.id=i.failed_step_id
+                WHERE i.workspace_id=? AND i.job_id=? AND s.id=? AND s.status='FAILED' AND s.reason='WORKFLOW_FAILED'
+                """, String.class, job().getWorkspaceId(), pending.jobId(), step))
+                .isEqualTo("The quote is absent.");
     }
 
     @Test

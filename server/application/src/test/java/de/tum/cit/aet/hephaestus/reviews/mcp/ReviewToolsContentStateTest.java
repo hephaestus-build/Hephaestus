@@ -67,7 +67,7 @@ class ReviewToolsContentStateTest {
                         .subject(Long.toString(ACCOUNT))
                         .build()));
         when(reviews.detailForRequester(WORKSPACE, hidden.id(), ACCOUNT)).thenReturn(hidden);
-        var tool = new GetReviewTool(reviews, JSON);
+        var tool = new GetReviewTool(reviews, mock(ReviewCallAccess.class), JSON);
 
         var result = (Map<?, ?>) Objects.requireNonNull(
                 tool.call(Map.of("reviewId", hidden.id().toString())).structuredContent());

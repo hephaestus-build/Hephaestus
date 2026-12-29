@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.AppliesWhenCheck;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
@@ -109,13 +108,5 @@ class ReviewJobOutputTest extends BaseUnitTest {
         output.applicability(job);
 
         assertThat(admitted).isEmpty();
-    }
-
-    @Test
-    void shortensAWithholdingMessageWithoutSplittingAUnicodeCharacter() {
-        String prefix = "x".repeat(ReviewAssignmentStore.MAX_WITHHOLDING_DETAIL - 2);
-        assertThat(ReviewJobOutput.detail(prefix + "🔎")).isEqualTo(prefix + "🔎");
-        assertThat(ReviewJobOutput.detail(prefix + "🔎 more")).isEqualTo(prefix + "…");
-        assertThat(ReviewJobOutput.detail(prefix + "more")).isEqualTo(prefix + "m…");
     }
 }

@@ -5258,6 +5258,33 @@ export const FailedEventSchema = {
 	required: ["errorClass", "failedAt", "id", "provider", "receivedAt"],
 } as const;
 
+export const FailedStepSchema = {
+	type: "object",
+	properties: {
+		at: {
+			type: "string",
+		},
+		contentState: {
+			$ref: "#/components/schemas/ReviewCallContentState",
+		},
+		id: {
+			type: "string",
+			format: "uuid",
+		},
+		itemCount: {
+			type: "integer",
+			format: "int64",
+		},
+		message: {
+			type: "string",
+		},
+		reason: {
+			$ref: "#/components/schemas/ReviewCallFailureReason",
+		},
+	},
+	required: ["contentState", "id", "itemCount", "reason"],
+} as const;
+
 export const FailureSchema = {
 	type: "object",
 	properties: {
@@ -17899,6 +17926,25 @@ export const ReviewExcludedFileSchema = {
 	required: ["path", "reason"],
 } as const;
 
+export const ReviewFailuresSchema = {
+	type: "object",
+	description:
+		"The newest failed workflow steps that explain why items have no result, and the count before the limit.",
+	properties: {
+		steps: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/FailedStep",
+			},
+		},
+		total: {
+			type: "integer",
+			format: "int64",
+		},
+	},
+	required: ["steps", "total"],
+} as const;
+
 export const ReviewFeedbackSchema = {
 	type: "object",
 	properties: {
@@ -18920,6 +18966,20 @@ export const ReviewPersonSchema = {
 export const ReviewPracticeSchema = {
 	type: "object",
 	properties: {
+		failures: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/ReviewFailures",
+					description:
+						"On the review detail, up to 20 failed steps that the reader can see, newest first",
+				},
+				{
+					type: "null",
+				},
+			],
+			description:
+				"On the review detail, up to 20 failed steps that the reader can see, newest first",
+		},
 		itemCounts: {
 			$ref: "#/components/schemas/ReviewItemCounts",
 			description:

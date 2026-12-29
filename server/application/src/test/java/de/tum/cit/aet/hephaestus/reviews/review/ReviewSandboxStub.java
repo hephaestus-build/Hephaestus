@@ -356,13 +356,7 @@ final class ReviewSandboxStub implements SandboxClaims {
                 handOn(base, token, "SERVER_UNAVAILABLE");
                 return Loss.AFTER_FIRST_START;
             }
-            if (programsFail) {
-                var failure = mapper.createObjectNode();
-                failure.putObject("failure").put("reason", "WORKFLOW_FAILED").put("message", "The practice failed.");
-                put(base + "/review/results/" + slug, token, failure);
-                continue;
-            }
-            if (workspace.containsKey(SandboxLayout.PROVIDER_CONFIG_FILENAME)) {
+            if (programsFail || workspace.containsKey(SandboxLayout.PROVIDER_CONFIG_FILENAME)) {
                 var callBase = base + "/review/calls";
                 var root = mapper.createObjectNode()
                         .put("key", callDigest("workflow:" + slug))
@@ -376,6 +370,18 @@ final class ReviewSandboxStub implements SandboxClaims {
                 String parent =
                         mapper.readTree(post(callBase, token, root)).path("id").asString();
                 put(callBase + "/" + parent + "/start", token, mapper.createObjectNode());
+                if (programsFail) {
+                    var failure = mapper.createObjectNode();
+                    failure.putObject("failure")
+                            .put("reason", "WORKFLOW_FAILED")
+                            .put("message", "The practice failed.");
+                    put(callBase + "/" + parent, token, failure);
+                    put(
+                            base + "/review/results/" + slug,
+                            token,
+                            mapper.createObjectNode().put("failedStepId", parent));
+                    continue;
+                }
                 var call = mapper.createObjectNode()
                         .put("key", callDigest("agent:" + slug))
                         .put("kind", "AGENT")

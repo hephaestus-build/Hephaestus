@@ -90,6 +90,9 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewTimingFactsQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ScanExcludedItem;
 import de.tum.cit.aet.hephaestus.reviews.spi.ScanExecutionSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ScanListedItem;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepFixtures;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepQuery;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
@@ -531,6 +534,35 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldCountDistinctFailuresBeforeLimitingTheStepsOfAScan(@Autowired ReviewStepQuery steps) {
+        var scan = data.scan(scenario, ReviewStatus.RUNNING, Instant.now());
+        long ws = scan.getWorkspaceId();
+        var job = invocation(ws, scan.getId(), ReviewJobStatus.RUNNING);
+        UUID last = null;
+        for (int i = 0; i < 22; i++) {
+            if (i < 21) last = ReviewStepFixtures.store(ws, job, "failure-" + i, ReviewStepView.State.FAILED, null);
+            var row = member(scan, file("src/Failed" + i + ".java").getId());
+            jdbc.sql("""
+                    UPDATE review_item SET state='WITHHELD',reason='MODEL_UNAVAILABLE',job_id=:job,
+                        failed_step_id=:step,attempted_at=now()
+                    WHERE workspace_id=:ws AND review_id=:review AND practice_id=:practice AND item_id=:item
+                    """)
+                    .param("job", job)
+                    .param("step", last)
+                    .param("ws", ws)
+                    .param("review", scan.getId())
+                    .param("practice", row.getPracticeId())
+                    .param("item", row.getItemId())
+                    .update();
+        }
+        var shown = steps.failures(ws, scan.getId());
+        assertThat(shown).hasSize(20);
+        assertThat(shown.getFirst().getTotal()).isEqualTo(21);
+        assertThat(shown.getFirst().getId()).isEqualTo(last);
+        assertThat(shown.getFirst().getItems()).isEqualTo(2);
+    }
+
+    @Test
     void oneResultWithTwoProblemsHasOneReviewedPairAndTwoProblems() {
         var scan = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(60));
         data.result(scenario, scan);
@@ -823,12 +855,7 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                         .query(Boolean.class)
                         .single())
                 .isTrue();
-        assignments.fail(
-                workspaceId,
-                assignment,
-                jobId,
-                ReviewStopReason.CANCELLED,
-                "The invoked execution stopped before admitting a result.");
+        assignments.fail(workspaceId, assignment, jobId, ReviewStopReason.CANCELLED);
         jdbc.sql("UPDATE review_job SET processing_status='FAILED' WHERE workspace_id=:ws AND id=:id")
                 .param("ws", workspaceId)
                 .param("id", jobId)
@@ -1315,8 +1342,7 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                         scan.getId(),
                         scenario.owner().practice().getId(),
                         scenario.file().getId()),
-                CandidateRefusal.QUOTE_UNVERIFIED,
-                "The captured text cannot verify this quote.");
+                CandidateRefusal.QUOTE_UNVERIFIED);
         data.terminal(scan, ReviewStatus.PARTIAL, ReviewStopReason.RESULT_WITHHELD);
         assertThat(query.report(scan.getWorkspaceId(), scan.getId()).counts().withheld())
                 .isOne();

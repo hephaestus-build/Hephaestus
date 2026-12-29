@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.contract.VersionFacts;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
@@ -126,16 +127,29 @@ class ReviewSteps {
             long workspace = fence.workspaceId();
             var claim = new Claim(job.getId(), fence.runId(), fence.epoch());
             steps.lockJournal(workspace, job.getReviewId());
-            var found = steps.lockByKey(workspace, job.getId(), job.getEvidenceCopyId(), call.key())
-                    .orElse(null);
-            if (found != null) {
+            String key = call.key();
+            UUID id;
+            while (true) {
+                var found = steps.lockByKey(workspace, job.getId(), job.getEvidenceCopyId(), key)
+                        .orElse(null);
+                if (found == null) {
+                    if (steps.countCalls(workspace, job.getReviewId()) >= STANDARD.calls())
+                        throw refused(FailureReason.LIMIT.name());
+                    id = UUID.randomUUID();
+                    break;
+                }
+                id = found.getId();
                 var answer = answer(content(found));
-                if (answer != null) return new Begun(found.getId(), answer);
+                if (answer != null) return new Begun(id, answer);
                 if (fence.runId().equals(found.getRunId()) && fence.epoch() == found.getLeaseEpoch())
-                    return new Begun(found.getId(), null);
+                    return new Begun(id, null);
+                if (State.FAILED.name().equals(found.getStatus()) && steps.explainsItem(workspace, id)) {
+                    // Keep the linked failure. Retries reuse its successor until an item links to that too.
+                    key = CanonicalDigest.sha256Hex(key + ":" + id);
+                    continue;
+                }
                 if (State.RUNNING.name().equals(found.getStatus())) interrupted.add(found.getKind());
-            } else if (steps.countCalls(workspace, job.getReviewId()) >= STANDARD.calls()) {
-                throw refused(FailureReason.LIMIT.name());
+                break;
             }
             var parent = call.parent();
             if (parent != null
@@ -150,14 +164,13 @@ class ReviewSteps {
                                 .stream()
                                 .map(VersionFacts::practiceSlug)
                                 .collect(Collectors.toSet());
-                if (call.asked().path("practices").valueStream().anyMatch(key -> !slugs.contains(key.asString())))
+                if (call.asked().path("practices").valueStream().anyMatch(slug -> !slugs.contains(slug.asString())))
                     throw refused("Choose practices of this review.");
             }
             var text = json.createObjectNode();
             if (call.label() != null) text.put("label", ReviewStepContent.masked(call.label()));
             text.set("asked", call.asked());
-            UUID id = found == null ? UUID.randomUUID() : found.getId();
-            steps.ask(workspace, claim, job.getEvidenceCopyId(), id, call, json.writeValueAsString(text));
+            steps.ask(workspace, claim, job.getEvidenceCopyId(), id, key, call, json.writeValueAsString(text));
             return new Begun(id, null);
         });
         interrupted.forEach(kind -> ended(kind, "interrupted", null).increment());

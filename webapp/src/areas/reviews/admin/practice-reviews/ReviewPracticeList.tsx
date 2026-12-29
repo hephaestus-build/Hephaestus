@@ -1,3 +1,4 @@
+import { flushSync } from "react-dom";
 import type {
 	ReviewDetail,
 	ReviewPractice,
@@ -6,6 +7,7 @@ import type {
 } from "@/api/types.gen";
 import { PlannedPracticeList } from "@/areas/reviews/practice-trace/PlannedPracticeList";
 import { DELIVERY_STATE_DEFS } from "@/areas/reviews/vocabulary/delivery-state-defs";
+import { callContentMessage, callFailureText } from "@/areas/reviews/vocabulary/review-call-defs";
 import {
 	WITHHELD_CONTENT,
 	withheldContentWords,
@@ -22,6 +24,7 @@ import { InlineLink } from "@/components/ui/inline-link";
 import { formatNumber } from "@/lib/numbers";
 import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
+import { callAnchor } from "./review-calls";
 
 import { feedbackLevel, practiceLevel, resultLevel } from "./review-levels";
 import {
@@ -38,10 +41,17 @@ export interface ReviewPracticeListProps {
 	review: ReviewDetail;
 	/** What each observation says and the feedback that rests on it. The list stands without it. */
 	trace?: PanelState<{ trace: ReviewTrace }>;
+	/** Only calls in the visible journal have a target. */
+	callLinks?: ReadonlyMap<string, () => void>;
 }
 
 /** Every planned practice of a review, with its observation or why there is none, and its feedback. */
-export function ReviewPracticeList({ workspaceSlug, review, trace }: ReviewPracticeListProps) {
+export function ReviewPracticeList({
+	workspaceSlug,
+	review,
+	trace,
+	callLinks,
+}: ReviewPracticeListProps) {
 	const withheld = withheldContentWords(review.contentState);
 	if (withheld !== undefined) {
 		return <p className="text-sm text-muted-foreground">{withheld}</p>;
@@ -77,6 +87,7 @@ export function ReviewPracticeList({ workspaceSlug, review, trace }: ReviewPract
 						<PracticeDetail
 							review={review}
 							practice={practice}
+							callLinks={callLinks}
 							observation={content === null ? undefined : onlyObservation(content, practice)}
 						/>
 					),
@@ -134,18 +145,72 @@ export function ReviewPracticeList({ workspaceSlug, review, trace }: ReviewPract
 function PracticeDetail({
 	review,
 	practice,
+	callLinks,
 	observation,
 }: {
 	review: ReviewDetail;
 	practice: ReviewPractice;
+	callLinks?: ReviewPracticeListProps["callLinks"];
 	observation: TracedObservation | undefined;
 }) {
 	const files = readsManyFiles(review, practice) ? itemCountsLine(practice) : "";
 	return (
 		<>
+			<FailedCalls practice={practice} callLinks={callLinks} />
 			{observation !== undefined && <Observation {...observation} />}
 			{files !== "" && <span className="block text-xs text-muted-foreground">Files: {files}</span>}
 		</>
+	);
+}
+
+/** The practice can keep a link after the journal discards the workflow's words. */
+export function FailedCalls({
+	practice,
+	callLinks,
+}: {
+	practice: ReviewPractice;
+	callLinks?: ReviewPracticeListProps["callLinks"];
+}) {
+	const { failures } = practice;
+	if (!failures) {
+		return null;
+	}
+	return (
+		<div className="space-y-1 wrap-anywhere">
+			{failures.total > failures.steps.length && (
+				<p className="text-xs text-muted-foreground">
+					Showing the {formatNumber(failures.steps.length)} most recent of{" "}
+					{formatNumber(failures.total)} failed calls.
+				</p>
+			)}
+			{failures.steps.map((step, index) => {
+				const unavailable = callContentMessage(step.contentState);
+				const showCall = callLinks?.get(step.id);
+				return (
+					<p key={step.id}>
+						{step.itemCount > 1 && <>{formatNumber(step.itemCount)} items · </>}
+						{callFailureText(step)}{" "}
+						{unavailable !== undefined && (
+							<span className="text-muted-foreground">{unavailable} </span>
+						)}
+						{showCall && (
+							<InlineLink
+								target="_self"
+								href={`#${callAnchor(step.id)}`}
+								tone="action"
+								onClick={(event) => {
+									event.preventDefault();
+									flushSync(showCall);
+									window.location.replace(`#${callAnchor(step.id)}`);
+								}}
+							>
+								Show call{failures.steps.length > 1 ? ` ${index + 1}` : ""}
+							</InlineLink>
+						)}
+					</p>
+				);
+			})}
+		</div>
 	);
 }
 

@@ -15,6 +15,8 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewUsageDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewUsageSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.trace.ReviewStepsService;
+import de.tum.cit.aet.hephaestus.workspaces.authorization.WorkspaceAccessService;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -32,18 +34,22 @@ public class ReviewDetailQueryService {
     private final ReviewRuntimeQuery runtime;
     private final ReviewReferences references;
     private final ReviewIssueNotes issues;
+    private final ReviewStepsService steps;
+    private final WorkspaceAccessService access;
 
     public ReviewDetailDTO detailForRequester(long ws, UUID id, long accountId) {
         var state = live.require(new Reader(Route.STAFF, ws, id, null, accountId));
-        return detail(ws, summaries.require(ws, id), state);
+        return detail(ws, summaries.require(ws, id), state, accountId);
     }
 
     /** The live read can precede a change in content availability. */
-    private ReviewDetailDTO detail(long ws, Review review, ReviewLiveDTO state) {
+    private ReviewDetailDTO detail(long ws, Review review, ReviewLiveDTO state, long accountId) {
         var id = review.getId();
         var snapshot = ReviewRunDetails.of(review, () -> runtime.runtime(ws, id).orElse(null));
         var notes = issues.forReview(ws, id, true);
-        var s = summaries.summary(review);
+        var s = access.isAdminWithoutElevation()
+                ? summaries.summary(review, steps.failures(review, accountId))
+                : summaries.summary(review);
         boolean shown = s.contentState() == ReviewContentState.SHOWN;
         var runtimeDTO = snapshot == null
                 ? null

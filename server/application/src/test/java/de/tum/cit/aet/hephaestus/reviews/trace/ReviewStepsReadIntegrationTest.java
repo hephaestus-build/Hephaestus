@@ -1,19 +1,22 @@
 package de.tum.cit.aet.hephaestus.reviews.trace;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardStorageData;
 import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepFixtures;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView;
@@ -29,6 +32,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import tools.jackson.databind.JsonNode;
@@ -145,6 +149,93 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldKeepTheStepLinkAfterItsContentsAreDeleted() {
+        var review = about(scenario, ReviewAudience.OPERATIONAL);
+        var step = linkFailure(review);
+        var failures = failures(review);
+        assertThat(failures.path("total").asLong()).isOne();
+        var shown = failures.path("steps").path(0);
+        assertThat(shown.path("id").asString()).isEqualTo(step.toString());
+        assertThat(shown.path("itemCount").asLong()).isOne();
+        assertThat(shown.path("message").asString()).isEqualTo(WORDS);
+        assertThat(shown.path("at").asString()).isEqualTo("workflow.ts:4:7");
+
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        owner.update("""
+                UPDATE review_step SET asked_at=now()-interval '16 days', started_at=now()-interval '15 days'
+                WHERE workspace_id=? AND id=?
+                """, workspace(scenario), step);
+        owner.queryForObject("SELECT public.expire_review_steps(now()-interval '14 days', 100)", Long.class);
+        var cleared = failures(review).path("steps").path(0);
+        assertThat(cleared.path("id").asString()).isEqualTo(step.toString());
+        assertThat(cleared.path("reason").asString()).isEqualTo("MODEL_FAILED");
+        assertThat(cleared.path("contentState").asString()).isEqualTo("DELETED");
+        assertThat(cleared.has("message")).isFalse();
+        assertThat(cleared.has("at")).isFalse();
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .update("DELETE FROM review_step WHERE workspace_id=? AND id=?", workspace(scenario), step))
+                .isOne();
+        assertThat(failures(review).isMissingNode()).isTrue();
+        assertThat(jdbc.sql(
+                                "SELECT failed_step_id IS NULL FROM review_item WHERE workspace_id=:ws AND review_id=:review")
+                        .param("ws", workspace(scenario))
+                        .param("review", review.review().getId())
+                        .query(Boolean.class)
+                        .single())
+                .isTrue();
+    }
+
+    @Test
+    void shouldRefuseALinkAcrossWorkspacesAndClearTheLinkWhenTheJobGoes() {
+        var review = about(scenario, ReviewAudience.OPERATIONAL);
+        var other = about(data.scenario(), ReviewAudience.OPERATIONAL);
+        var foreign = linkFailure(other);
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        assertThatThrownBy(() -> owner.update(
+                        "UPDATE review_item SET failed_step_id=? WHERE workspace_id=? AND review_id=?",
+                        foreign,
+                        workspace(scenario),
+                        review.review().getId()))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("sfk_review_item_failed_step");
+        linkFailure(review);
+        assertThat(owner.update(
+                        "DELETE FROM review_job WHERE workspace_id=? AND id=?", workspace(scenario), review.jobId()))
+                .isOne();
+        assertThat(owner.queryForList(
+                        "SELECT failed_step_id FROM review_item WHERE workspace_id=? AND review_id=?",
+                        UUID.class,
+                        workspace(scenario),
+                        review.review().getId()))
+                .containsExactly((UUID) null);
+    }
+
+    private UUID linkFailure(ReviewAdmissionData.Pending review) {
+        var step = store(review, "failed", ReviewStepView.State.FAILED, """
+                {"failure":{"message":"%s","at":"workflow.ts:4:7"}}
+                """.formatted(WORDS));
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .update(
+                                """
+                UPDATE review_item SET failed_step_id=?,state='WITHHELD',reason='MODEL_UNAVAILABLE',attempted_at=now()
+                WHERE workspace_id=? AND review_id=?
+                """,
+                                step,
+                                workspace(review.scenario()),
+                                review.review().getId()))
+                .isOne();
+        return step;
+    }
+
+    private JsonNode failures(ReviewAdmissionData.Pending review) {
+        return ok("/workspaces/" + scenario.workspace().getWorkspaceSlug() + "/practices/reviews/"
+                        + review.review().getId())
+                .path("practices")
+                .path(0)
+                .path("failures");
+    }
+
+    @Test
     void shouldShowNobodyTheStepsOfAPersonalReview() {
         var review = about(scenario, ReviewAudience.PERSONAL);
         var read = succeeded(review, "read");
@@ -152,6 +243,8 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest {
         assertThat(ok(steps(review)).path("contentState").asString()).isEqualTo("HIDDEN");
         assertThat(ok(steps(review)).path("calls").isEmpty()).isTrue();
         notFound(step(review, read));
+        linkFailure(review);
+        assertThat(failures(review).isMissingNode()).isTrue();
     }
 
     @Test
@@ -198,11 +291,7 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest {
     void shouldNotOpenTheContentsOnceTheWorkMayNotBeRead() {
         var review = about(scenario, ReviewAudience.OPERATIONAL);
         var read = succeeded(review, "read");
-        var failed = store(
-                review,
-                "judge",
-                ReviewStepView.State.FAILED,
-                "{\"failure\":{\"message\":\"The model said: %s\"}}".formatted(WORDS));
+        var failed = linkFailure(review);
         assertThat(ok(step(review, read)).toString()).contains(WORDS);
         assertThat(ok(step(review, failed)).toString()).contains(WORDS);
 
@@ -213,11 +302,24 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest {
         assertThat(row(ok(steps(review)).path("calls").path(0))).isEqualTo(read + " SUCCEEDED null HIDDEN");
         assertNoContents(ok(step(review, read)));
         assertNoContents(ok(step(review, failed)));
+        var hidden = failures(review).path("steps").path(0);
+        assertThat(hidden.path("contentState").asString()).isEqualTo("HIDDEN");
+        assertThat(hidden.has("message")).isFalse();
+        assertThat(hidden.has("at")).isFalse();
     }
 
     @Test
-    void shouldKeepTheContentsOfOnlyTheJobWhoseCopyNamesACoAuthorWithoutAi() {
-        var result = data.operationalResult(scenario, ResultOutcome.MET, Instant.now());
+    void shouldKeepTheContentsOfOnlyTheJobWhoseCopyNamesACoAuthorWithoutAi(@Autowired PracticeVersionService versions) {
+        var review = about(scenario, ReviewAudience.OPERATIONAL);
+        var sibling = versions.create(new PracticeVersionService.NewPractice(
+                workspace(scenario),
+                "second-practice",
+                scenario.item().getKind(),
+                DefinitionTestFixtures.definition(),
+                null,
+                0,
+                scenario.account().getId()));
+        admissions.assigned(review, sibling);
         var coAuthor = data.member(workspace(scenario));
         long provider = providers
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
@@ -228,29 +330,72 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest {
         identity.setProviderId(provider);
         identity.setProviderUserKey("co-author-" + coAuthor.getId());
         identities.saveAndFlush(identity);
-        var alone = data.job(result);
-        ReviewStepFixtures.copied(workspace(scenario), alone, "[]", "[]");
-        var together = data.job(result);
+        var alone = review.jobId();
+        var together = data.job(
+                workspace(scenario),
+                new ReviewAssignmentId(
+                        review.review().getId(),
+                        sibling.getId(),
+                        scenario.item().getId()));
         ReviewStepFixtures.copied(workspace(scenario), together, """
                 [{"providerType":"GITHUB","providerOrigin":"https://github.com","subject":"%s","madeChange":true}]
                 """.formatted(identity.getProviderUserKey()), "[]");
-        String content = "{\"answer\":\"%s\"}".formatted(WORDS);
-        var first =
-                ReviewStepFixtures.store(workspace(scenario), alone, "read", ReviewStepView.State.SUCCEEDED, content);
-        var second = ReviewStepFixtures.store(
-                workspace(scenario), together, "read", ReviewStepView.State.SUCCEEDED, content);
-        String steps = steps(result.getReviewId());
+        String content = """
+                {"failure":{"message":"%s","at":"workflow.ts:4:7"}}
+                """.formatted(WORDS);
+        var first = ReviewStepFixtures.store(workspace(scenario), alone, "read", ReviewStepView.State.FAILED, content);
+        var second =
+                ReviewStepFixtures.store(workspace(scenario), together, "read", ReviewStepView.State.FAILED, content);
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        assertThat(owner.update(
+                        """
+            UPDATE review_item SET state='WITHHELD',reason='MODEL_UNAVAILABLE',attempted_at=now(),
+              job_id=CASE WHEN practice_id=? THEN ? ELSE ? END,
+              failed_step_id=CASE WHEN practice_id=? THEN ? ELSE ? END
+            WHERE workspace_id=? AND review_id=?
+            """,
+                        sibling.getId(),
+                        together,
+                        alone,
+                        sibling.getId(),
+                        second,
+                        first,
+                        workspace(scenario),
+                        review.review().getId()))
+                .isEqualTo(2);
+        String steps = steps(review);
         assertThat(ok(steps).path("calls").valueStream().map(ReviewStepsReadIntegrationTest::row))
-                .containsExactly(first + " SUCCEEDED null KEPT", second + " SUCCEEDED null KEPT");
+                .containsExactly(first + " FAILED MODEL_FAILED KEPT", second + " FAILED MODEL_FAILED KEPT");
 
         jdbc.sql("UPDATE account SET ai_choice='NO_AI',ai_choice_at=now() WHERE id=:id")
                 .param("id", coAuthor.getId())
                 .update();
 
         assertThat(ok(steps).path("calls").valueStream().map(ReviewStepsReadIntegrationTest::row))
-                .containsExactly(first + " SUCCEEDED null KEPT", second + " SUCCEEDED null HIDDEN");
+                .containsExactly(first + " FAILED MODEL_FAILED KEPT", second + " FAILED MODEL_FAILED HIDDEN");
         assertThat(ok(steps + "/" + first).toString()).contains(WORDS);
         assertNoContents(ok(steps + "/" + second));
+        var details = ok("/workspaces/" + scenario.workspace().getWorkspaceSlug() + "/practices/reviews/"
+                + review.review().getId());
+        var failed = details.path("practices")
+                .valueStream()
+                .map(practice -> practice.at("/failures/steps/0"))
+                .toList();
+        assertThat(failed).hasSize(2);
+        assertThat(failed.getFirst().path("id").asString()).isEqualTo(first.toString());
+        assertThat(failed.getFirst().path("message").asString()).isEqualTo(WORDS);
+        assertThat(failed.getLast().path("id").asString()).isEqualTo(second.toString());
+        assertThat(failed.getLast().path("contentState").asString()).isEqualTo("HIDDEN");
+        assertThat(failed.getLast().has("message")).isFalse();
+        assertThat(failed.getLast().has("at")).isFalse();
+
+        assertThat(owner.queryForObject(
+                        "SELECT public.erase_review_steps(?, ARRAY[?])", Long.class, workspace(scenario), together))
+                .isOne();
+        var after = ok("/workspaces/" + scenario.workspace().getWorkspaceSlug() + "/practices/reviews/"
+                + review.review().getId());
+        assertThat(after.at("/practices/0/failures/steps/0/id").asString()).isEqualTo(first.toString());
+        assertThat(after.at("/practices/1/failures").isMissingNode()).isTrue();
     }
 
     @Test
@@ -295,11 +440,13 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest {
         var read = succeeded(review, "read");
         var member = data.member(workspace(scenario)).getId();
 
+        linkFailure(review);
         for (String token : List.of("mock-jwt-member-" + member, "mock-jwt-admin-" + member)) {
             admin = token;
             get(steps(review)).expectStatus().isForbidden().expectBody(Void.class);
             get(step(review, read)).expectStatus().isForbidden().expectBody(Void.class);
         }
+        assertThat(failures(review).isMissingNode()).isTrue();
     }
 
     private ReviewAdmissionData.Pending about(Scenario of, ReviewAudience audience) {

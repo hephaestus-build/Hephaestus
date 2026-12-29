@@ -38,7 +38,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.chat.item.ThreadItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.evidence.CapturedSource;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationCapabilities;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationRequirement;
@@ -60,8 +59,6 @@ import de.tum.cit.aet.hephaestus.work.evidence.capture.EvidenceDirectory;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.FolderSource;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.JobFolderIndex;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
-import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestReviewItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -126,11 +123,10 @@ class ReviewAnswersTest extends BaseUnitTest {
                 mock(ResultAdmissionService.class),
                 mock(ReviewJobAssignments.class),
                 mock(EvidenceFileReads.class),
-                mock(Validator.class),
-                mock(ItemDescriptorRegistry.class));
+                mock(Validator.class));
         var result =
                 new Answer.Result(assignment.practiceSlug(), "5", ResultOutcome.MET, "Clear", null, null, null, null);
-        var failure = new Answer.Failure(Answer.FailureReason.WORKFLOW_FAILED, "The workflow failed.", null);
+        var failure = UUID.randomUUID();
         var facts = WorkflowFacts.empty();
         for (var end : List.of(
                 new Answer.End(null, null, null),
@@ -435,7 +431,6 @@ class ReviewAnswersTest extends BaseUnitTest {
                 mock(ResultAdmissionService.class),
                 mock(ReviewJobAssignments.class),
                 mock(EvidenceFileReads.class),
-                mock(Validator.class),
-                new ItemDescriptorRegistry(List.of(new ThreadItemDescriptor(), new PullRequestReviewItemDescriptor())));
+                mock(Validator.class));
     }
 }

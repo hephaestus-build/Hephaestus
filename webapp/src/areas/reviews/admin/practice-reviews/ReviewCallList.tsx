@@ -17,12 +17,14 @@ import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/component
 import { asDate, durationBetween } from "@/lib/dates";
 import type { PanelState } from "@/lib/panel-state";
 import { countOf } from "./lineage-chain";
-import { callTree, type CallNode, type CallNames, practiceName } from "./review-calls";
+import { callAnchor, callTree, type CallNode, type CallNames, practiceName } from "./review-calls";
 import { ReviewCallDetail } from "./ReviewCallDetail";
 
 const CALLS_OPEN = 10;
 export interface ReviewCallListProps {
 	calls: readonly ReviewCall[];
+	/** Show the target even when it follows the first ten calls or has no details. */
+	reveal?: string;
 	names?: CallNames;
 	/** Omit to show only the summary of each call. */
 	detail?: {
@@ -53,7 +55,7 @@ function containsCall(node: CallNode, id: string): boolean {
 
 function CallGroup({ nodes, label, ...options }: Options & { nodes: CallNode[]; label: string }) {
 	const [all, setAll] = useState(false);
-	const selected = options.detail?.selected;
+	const selected = options.reveal ?? options.detail?.selected;
 	const tail = nodes.slice(CALLS_OPEN);
 	const current =
 		selected === undefined ? undefined : tail.find((node) => containsCall(node, selected));
@@ -68,7 +70,7 @@ function CallGroup({ nodes, label, ...options }: Options & { nodes: CallNode[]; 
 		<div className="min-w-0 space-y-3 text-sm">
 			<ol aria-label={label} className="space-y-3">
 				{visible.map(({ call, phases }) => (
-					<li className="space-y-1" key={call.id}>
+					<li className="space-y-1" key={call.id} tabIndex={-1} id={callAnchor(call.id)}>
 						<CallRow call={call} {...options} />
 						{[...phases].map(([phase, children]) => (
 							<div key={JSON.stringify(phase)} className="space-y-2 border-l pt-2 pl-4">

@@ -185,7 +185,14 @@ async function setup(
 			local.finished = true;
 		},
 	};
-	const local = { server, results, logs, ends, finished: false };
+	function failed(key: string) {
+		const saved = results.get(key);
+		assert.ok(saved && "failedStepId" in saved);
+		const end = ends.get(saved.failedStepId);
+		assert.ok(end && "failure" in end);
+		return end.failure;
+	}
+	const local = { server, results, logs, ends, failed, finished: false };
 	const calls = new Map<string, Call>();
 	const { begin } = local.server;
 	local.server.begin = async (call) => {
@@ -270,21 +277,18 @@ void test("the child denies network, files, foreign imports and nondeterminism",
 void test("an error carries the author's file, line and column", async (t) => {
 	const scenario = await setup(t, workflowCode('throw new Error("This is the failing line.");'));
 	await scenario.run(never);
-	assert.deepEqual(scenario.local.results.get("P"), {
-		failure: {
-			reason: "WORKFLOW_FAILED",
-			message: "This is the failing line.",
-			at: "workflow.ts:4:7",
-		},
+	assert.deepEqual(scenario.local.failed("P"), {
+		reason: "WORKFLOW_FAILED",
+		message: "This is the failing line.",
+		at: "workflow.ts:4:7",
 	});
 });
 
 void test("the message limit refuses oversized requests and the deadline stops a loop", async (t) => {
 	const big = await setup(t, workflowCode('await agent("a".repeat(900000));'));
 	await big.run(never);
-	const stopped = big.local.results.get("P");
-	assert.ok(stopped && "failure" in stopped);
-	assert.equal(stopped.failure.reason, "LIMIT");
+	const stopped = big.local.failed("P");
+	assert.equal(stopped.reason, "LIMIT");
 	const endless = await setup(t, workflowCode("while (true) {}"));
 	await assert.rejects(endless.run(never, Date.now() + 400), AttemptEndedError);
 	assert.equal(endless.local.results.size, 0);
@@ -564,9 +568,8 @@ for (const [what, body, reason] of [
 			multiple,
 		);
 		await s.run(never);
-		const saved = s.local.results.get("P");
-		assert.ok(saved && "failure" in saved);
-		assert.ok(saved.failure.message.includes(reason), saved.failure.message);
+		const saved = s.local.failed("P");
+		assert.ok(saved.message.includes(reason), saved.message);
 	});
 }
 void test("a failed agent leaves a null, one log line and a fact", async (t) => {
@@ -657,7 +660,7 @@ void test("a failed workflow ends only its own practice", async (t) => {
 		};
 	});
 	await s.run(never);
-	assert.match(JSON.stringify(s.local.results.get("P")), /broken/u);
+	assert.match(s.local.failed("P").message, /broken/u);
 	assert.match(JSON.stringify(s.local.results.get("Q")), /MET/u);
 });
 void test("the deadline leaves earlier saves intact", async (t) => {
@@ -784,9 +787,8 @@ void test("an agent that fails does not read its part and its reason ends only t
 	const saved = s.local.results.get("P");
 	assert.ok(saved && "results" in saved, JSON.stringify(saved));
 	assert.deepEqual(saved.facts.read, [{ source: SOURCE, read: 1, of: 2, missed: ["Second"] }]);
-	const failure = s.local.results.get("Q");
-	assert.ok(failure && "failure" in failure);
-	assert.equal(failure.failure.message, "failed part");
+	const failure = s.local.failed("Q");
+	assert.equal(failure.message, "failed part");
 });
 
 void test("workflows can ask for catalog sources only", () => {
@@ -948,9 +950,8 @@ void test("the review limits the number of calls and how many agents run togethe
 		return answer;
 	});
 	assert.equal(count, 2);
-	const saved = s.local.results.get("P");
-	assert.ok(saved && "failure" in saved);
-	assert.equal(saved.failure.reason, "LIMIT");
+	const saved = s.local.failed("P");
+	assert.equal(saved.reason, "LIMIT");
 });
 
 void test("an answer that exceeds the limit can be corrected before saving", async (t) => {
@@ -971,6 +972,24 @@ void test("an answer that exceeds the limit can be corrected before saving", asy
 	assert.equal(saved.results[0]?.reason, "yes");
 });
 
+void test("an empty answer fails the practice workflow before it closes", async (t) => {
+	const s = await setup(t, workflowCode("return [];"));
+	await s.run(never);
+	assert.equal(s.calls.size, 1);
+	assert.equal(s.local.failed("P").reason, "WORKFLOW_FAILED");
+});
+
+void test("a failure of the review itself explains both practices", async (t) => {
+	const s = await setup(t, workflowCode("return [];"), captured, (input) => {
+		multiple(input);
+		input.review = pack(workflowCode('throw new Error("Cannot start.");'));
+	});
+	await s.run(never);
+	assert.equal(s.calls.size, 1);
+	assert.equal(s.local.failed("P").message, "Cannot start.");
+	assert.deepEqual(s.local.results.get("P"), s.local.results.get("Q"));
+});
+
 void test("a result refused by the server keeps its reason and other practices save", async (t) => {
 	const s = await setup(
 		t,
@@ -988,9 +1007,13 @@ void test("a result refused by the server keeps its reason and other practices s
 		await save(key, end);
 	};
 	await s.run(never);
-	const saved = s.local.results.get("P");
-	assert.ok(saved && "failure" in saved);
-	assert.equal(saved.failure.message, "Quote no longer found.");
+	const saved = s.local.failed("P");
+	assert.equal(saved.message, "Quote no longer found.");
+	const first = s.local.results.get("P");
+	s.local.results.clear();
+	await s.run(never);
+	assert.equal(s.calls.size, 2);
+	assert.deepEqual(s.local.results.get("P"), first);
 	assert.ok("results" in (s.local.results.get("Q") ?? {}));
 });
 

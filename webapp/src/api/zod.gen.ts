@@ -5201,6 +5201,15 @@ export const zReviewCallFailureReason = z.enum([
 	"INTERRUPTED",
 ]);
 
+export const zFailedStep = z.object({
+	at: z.string().optional(),
+	contentState: zReviewCallContentState,
+	id: z.uuid(),
+	itemCount: z.int(),
+	message: z.string().optional(),
+	reason: zReviewCallFailureReason,
+});
+
 export const zFailure = z.object({
 	at: z.string().nullable(),
 	message: z.string(),
@@ -5259,6 +5268,14 @@ export const zReviewChange = z.object({
 export const zReviewExcludedFile = z.object({
 	path: z.string(),
 	reason: zItemExclusionReason,
+});
+
+/**
+ * The newest failed workflow steps that explain why items have no result, and the count before the limit.
+ */
+export const zReviewFailures = z.object({
+	steps: z.array(zFailedStep),
+	total: z.int(),
 });
 
 /**
@@ -5713,6 +5730,7 @@ export const zReviewResultCounts = z.object({
 });
 
 export const zReviewPractice = z.object({
+	failures: zReviewFailures.nullish(),
 	itemCounts: zReviewItemCounts,
 	level: zPracticeLevel,
 	number: z

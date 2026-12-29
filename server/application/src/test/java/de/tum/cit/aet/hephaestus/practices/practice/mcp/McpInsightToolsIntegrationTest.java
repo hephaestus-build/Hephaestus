@@ -585,6 +585,35 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
+    void shouldOmitOnlyTheFailedCallsWhenAccessToTheWorkEnds(@Autowired ReviewAdmissionData admissions) {
+        var work = readableWork();
+        var pending = admissions.about(work, work.account().getId(), ReviewAudience.OPERATIONAL);
+        long workspace = Objects.requireNonNull(local.workspace().getId());
+        ReviewStepFixtures.copied(workspace, pending.jobId(), "[]", "[]");
+        var step = ReviewStepFixtures.store(workspace, pending.jobId(), "review", ReviewStepView.State.FAILED, """
+                {"failure":{"message":"The call failed.","at":"workflow.ts:2:1"}}
+                """);
+        var reviewId = pending.review().getId();
+        PostgreSQLTestContainer.ownerJdbc().update("""
+            UPDATE review_item SET failed_step_id=?,state='WITHHELD',reason='MODEL_UNAVAILABLE',attempted_at=now()
+            WHERE workspace_id=? AND review_id=?
+            """, step, workspace, reviewId);
+        String query = "{\"reviewId\":\"%s\"}".formatted(reviewId);
+        var visible = result("get_review", query).at("/practices/0/failures/steps/0");
+        assertThat(visible.path("id").asString()).isEqualTo(step.toString());
+        assertThat(visible.path("message").asString()).isEqualTo("The call failed.");
+        assertThat(visible.path("at").asString()).isEqualTo("workflow.ts:2:1");
+
+        jdbc.sql(
+                        "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=NULL,public_observation_at=NULL WHERE workspace_id=:ws")
+                .param("ws", workspace)
+                .update();
+        var hidden = result("get_review", query).at("/practices/0");
+        assertThat(hidden.has("status")).isTrue();
+        assertThat(hidden.has("failures")).isFalse();
+    }
+
+    @Test
     void shouldGiveTheStepsOfAReviewAndWhatOneStepGaveBack() {
         String words = "SENTINEL_WORDS_OF_THE_WORK";
         var review = data.operationalResult(readableWork(), ResultOutcome.MET, now);

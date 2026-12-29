@@ -38,6 +38,23 @@ interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
         """)
     List<ReviewStepQuery.CitationCall> citationCalls(long workspaceId, UUID resultId);
 
+    @NativeQuery("""
+        WITH ranked AS (
+            SELECT i.practice_id, s.id, count(*) AS items,
+                   count(*) OVER (PARTITION BY i.practice_id) AS total,
+                   row_number() OVER (PARTITION BY i.practice_id ORDER BY s.ended_at DESC, s.id) AS position
+            FROM review_item i JOIN review_step s ON s.workspace_id=i.workspace_id AND s.id=i.failed_step_id
+            WHERE i.workspace_id=:workspaceId AND i.review_id=:reviewId AND s.status='FAILED'
+            GROUP BY i.practice_id, s.id
+        )
+        SELECT r.practice_id AS "practiceId", r.items, r.total, s.id, s.job_id AS "jobId", s.reason,
+               s.content IS NOT NULL AS kept, s.content->'failure'->>'message' AS message,
+               s.content->'failure'->>'at' AS place
+        FROM ranked r JOIN review_step s ON s.workspace_id=:workspaceId AND s.id=r.id
+        WHERE r.position<=20 ORDER BY r.practice_id, r.position
+        """)
+    List<ReviewStepQuery.Failure> failures(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
+
     interface OpenJob {
         UUID getId();
 
@@ -109,6 +126,11 @@ interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
             @Param("copyId") UUID copyId,
             @Param("key") String key);
 
+    @NativeQuery("""
+        SELECT EXISTS(SELECT 1 FROM review_item WHERE workspace_id=:workspaceId AND failed_step_id=:id)
+        """)
+    boolean explainsItem(@Param("workspaceId") long workspaceId, @Param("id") UUID id);
+
     @NativeQuery(WRITING_ROW + " AND id=:id AND run_id=:runId AND lease_epoch=:epoch FOR UPDATE")
     Optional<CallRow> lockById(
             @Param("workspaceId") long workspaceId,
@@ -173,7 +195,7 @@ interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
     @NativeQuery("""
         INSERT INTO review_step (id,workspace_id,job_id,call_key,kind,parent_id,phase,model,effort,
                                  evidence_copy_id,job_attempt,run_id,lease_epoch,status,asked_at,content,content_bytes)
-        VALUES (:id,:workspaceId,:#{#claim.jobId()},:#{#call.key()},:#{#call.kind().name()},:#{#call.parent()},
+        VALUES (:id,:workspaceId,:#{#claim.jobId()},:key,:#{#call.kind().name()},:#{#call.parent()},
                 :#{#call.phase()},:#{#call.model()?.name()},:#{#call.effort()?.name()},:copyId,
                 :#{#claim.attempt()},:#{#claim.runId()},:#{#claim.epoch()},'RUNNING',clock_timestamp(),
                 CAST(:content AS jsonb),octet_length(:content))
@@ -188,6 +210,7 @@ interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
             @Param("claim") Claim claim,
             @Param("copyId") UUID copyId,
             @Param("id") UUID id,
+            @Param("key") String key,
             @Param("call") ReviewSteps.Begin call,
             @Param("content") String content);
 

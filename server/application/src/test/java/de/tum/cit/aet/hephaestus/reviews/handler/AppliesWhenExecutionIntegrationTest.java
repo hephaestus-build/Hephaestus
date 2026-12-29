@@ -1064,8 +1064,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
         members.withhold(
                 workspaceId,
                 new ReviewAssignmentId(reviewId, ended.getId(), scenario.item().getId()),
-                CandidateRefusal.MALFORMED_CANDIDATE,
-                "refused");
+                CandidateRefusal.MALFORMED_CANDIDATE);
 
         assertThat(members.endedPractices(workspaceId, reviewId, pending.jobId()))
                 .containsExactly(ended.getId());

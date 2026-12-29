@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.handler;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.agentruns.context.AttemptFolderBusyException;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -13,8 +14,10 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasisRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.admission.JobDeliveryException;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmissionReceipt;
 import de.tum.cit.aet.hephaestus.reviews.spi.CapturedTextProbe;
@@ -26,6 +29,8 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.reviews.spi.WithheldItem;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView.FailureReason;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.LinkedHashMap;
@@ -49,6 +54,7 @@ import tools.jackson.databind.node.ObjectNode;
 /** Results and retained evidence; the caller supplies the locked attempt and rechecks its authority before writing. */
 @Component
 @ConditionalOnServerRole
+@OwnerScope.StoredOwnerOperation
 @RequiredArgsConstructor
 public class ReviewCompletion {
     private final ReviewJobOutput output;
@@ -63,6 +69,8 @@ public class ReviewCompletion {
     private final PracticeCatalogInjector catalog;
     private final ReviewJobRepository jobs;
     private final FeedbackProducerSelection producers;
+    private final ItemDescriptorRegistry descriptors;
+    private final OwnerScope owners;
 
     boolean alreadySaved(ReviewJob job, ReviewAssignmentSnapshot assignment, String digest) {
         var row = items.lockAssignment(
@@ -87,16 +95,26 @@ public class ReviewCompletion {
             UUID copy,
             AnswerInputs inputs) {
         String nonResult = null;
-        if (end.failure() != null) {
-            membership.fail(
-                    job.getWorkspaceId(),
-                    assignment.id(),
-                    job.getId(),
-                    ReviewWithholdings.unmeasured(end.failure()),
-                    ReviewJobOutput.detail(Objects.requireNonNull(end.message())));
+        if (end.failedStepId() != null) {
+            owners.ofWorkspaceJob(job.getWorkspaceId());
+            var failure = items.linkFailure(
+                            job.getWorkspaceId(),
+                            job.getReviewId(),
+                            assignment.id().practiceId(),
+                            assignment.id().itemId(),
+                            job.getId(),
+                            job.getRunId(),
+                            ReviewRunKind.epoch(job.getAttempt()),
+                            job.getAttempt(),
+                            job.getEvidenceCopyId(),
+                            assignment.practiceSlug(),
+                            end.failedStepId())
+                    .orElseThrow(() -> new JobDeliveryException("Choose a failed step of this practice."));
+            var reason = stop(job, assignment, FailureReason.valueOf(failure));
+            membership.fail(job.getWorkspaceId(), assignment.id(), job.getId(), ReviewWithholdings.unmeasured(reason));
             nonResult = mapper.writeValueAsString(mapper.createObjectNode()
                     .put("practiceSlug", assignment.practiceSlug())
-                    .put("reason", end.failure().name()));
+                    .put("reason", reason.name()));
         } else {
             var receipt = output.save(job, end.results(), inputs.captured());
             var review = assignments.review(job);
@@ -134,6 +152,30 @@ public class ReviewCompletion {
         return nonResult;
     }
 
+    private ReviewStopReason stop(ReviewJob job, ReviewAssignmentSnapshot assignment, FailureReason reason) {
+        return switch (reason) {
+            case NOT_CAPTURED -> ReviewStopReason.READINESS_REFUSED;
+            case NO_ACCESS -> {
+                var capture = job.getCapture();
+                if (capture != null
+                        && !capture.path("unreadIssues").isEmpty()
+                        && assignment.practice().reads().stream()
+                                .anyMatch(read -> descriptors
+                                        .require(assignment.item().kind())
+                                        .evidence()
+                                        .linkedIssueSources()
+                                        .contains(read.source()))) yield ReviewStopReason.LINKED_WORK_NOT_ACCESSIBLE;
+                yield ReviewStopReason.READINESS_REFUSED;
+            }
+            case MODEL_FAILED -> ReviewStopReason.MODEL_UNAVAILABLE;
+            case TIME -> ReviewStopReason.TIMED_OUT;
+            case BUDGET -> ReviewStopReason.BUDGET;
+            case LIMIT -> ReviewStopReason.EVIDENCE_TOO_LARGE;
+            case WORKFLOW_FAILED -> ReviewStopReason.WORKFLOW_FAILED;
+            case INTERRUPTED, PROVIDER_AWAY -> throw new JobDeliveryException("Choose a failed step of this practice.");
+        };
+    }
+
     record AnswerInputs(
             CapturedTextProbe captured, @Nullable Map<String, byte[]> original, boolean includesContext) {}
 
@@ -151,7 +193,7 @@ public class ReviewCompletion {
     }
 
     AnswerInputs answerInputs(ReviewJob job, AnswerAdmission.PracticeEnd end, AnswerFiles files) {
-        if (end.failure() != null) return new AnswerInputs(CapturedTextProbe.NONE, null, false);
+        if (end.failedStepId() != null) return new AnswerInputs(CapturedTextProbe.NONE, null, false);
         var captured = output.quoteProbe(job);
         if (files == AnswerFiles.NONE) return new AnswerInputs(captured, null, false);
         var quotes = end.results().stream()
@@ -214,12 +256,7 @@ public class ReviewCompletion {
         var capture = copyCapture(job);
         var nonResults = capture.withArray("nonResults").deepCopy();
         for (var assignment : assignments.open(job)) {
-            membership.fail(
-                    job.getWorkspaceId(),
-                    assignment.id(),
-                    job.getId(),
-                    ReviewWithholdings.unmeasured(reason),
-                    "The attempt stopped before this practice could finish.");
+            membership.fail(job.getWorkspaceId(), assignment.id(), job.getId(), ReviewWithholdings.unmeasured(reason));
             nonResults
                     .addObject()
                     .put("practiceSlug", assignment.practiceSlug())

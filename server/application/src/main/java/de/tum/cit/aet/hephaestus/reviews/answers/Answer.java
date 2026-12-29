@@ -10,6 +10,7 @@ import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import java.util.List;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 public final class Answer {
@@ -43,22 +44,7 @@ public final class Answer {
     public record End(
             @Nullable List<@NotNull @Valid Result> results,
             @Nullable @Valid WorkflowFacts facts,
-            @Nullable @Valid Failure failure) {}
-
-    public enum FailureReason {
-        NOT_CAPTURED,
-        NO_ACCESS,
-        MODEL_FAILED,
-        TIME,
-        BUDGET,
-        LIMIT,
-        WORKFLOW_FAILED
-    }
-
-    public record Failure(
-            @NotNull FailureReason reason,
-            @NotBlank String message,
-            @Nullable String at) {}
+            @Nullable UUID failedStepId) {}
 
     public record Result(
             @NotBlank String practice,

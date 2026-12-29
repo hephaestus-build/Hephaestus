@@ -50,16 +50,14 @@ class ReviewItemLifecycleTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldWithholdAMembershipWithItsReasonAndMessage() {
+    void shouldKeepOnlyTheReasonCodeWhenWithholdingAMembership() {
         var member = new ReviewItem();
-        member.withhold("EXECUTION_FAILED", "The practice script stopped.", Instant.EPOCH);
+        member.withhold("EXECUTION_FAILED", Instant.EPOCH);
 
         assertThat(member.getState()).isEqualTo(ReviewItemState.WITHHELD);
         assertThat(member.getReason()).isEqualTo("EXECUTION_FAILED");
         assertThat(member.getAttemptedAt()).isEqualTo(Instant.EPOCH);
-        var detail = member.getDetail();
-        assertThat(detail).isNotNull();
-        assertThat(detail.path("withholdingMessage").asString()).isEqualTo("The practice script stopped.");
+        assertThat(member.getDetail()).isNull();
     }
 
     @Test

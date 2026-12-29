@@ -28,6 +28,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.UUID;
@@ -136,8 +137,9 @@ class PracticeRunnerLiveLlmTest {
         for (var entry : practiceResults.properties()) {
             String slug = entry.getKey();
             var end = entry.getValue();
-            if (end.hasNonNull("failure")) {
-                String reason = end.path("failure").path("reason").asString();
+            if (end.hasNonNull("failedStepId")) {
+                String reason = Objects.requireNonNull(
+                        proxy.failures.get(end.path("failedStepId").asString()));
                 actual.put(slug, reason.equals("NO_ACCESS") ? "LINKED_WORK_NOT_ACCESSIBLE" : reason);
                 continue;
             }
@@ -256,6 +258,7 @@ class PracticeRunnerLiveLlmTest {
         private final ServedModels servedModels = new ServedModels();
 
         private static final String REVIEW = "/internal/agent/runs/live-review/review";
+        private final Map<String, String> failures = new ConcurrentHashMap<>();
         private final Map<String, JsonNode> saved = new ConcurrentHashMap<>();
         private @Nullable Path workspace;
 
@@ -287,7 +290,13 @@ class PracticeRunnerLiveLlmTest {
                         if (end.has("facts")) stored.set("facts", end.get("facts"));
                         if (end.has("did")) stored.set("did", end.get("did"));
                         respond(exchange, stored);
-                    } else empty(exchange);
+                    } else {
+                        String path = exchange.getRequestURI().getPath();
+                        failures.put(
+                                path.substring(path.lastIndexOf('/') + 1),
+                                end.path("failure").path("reason").asString());
+                        empty(exchange);
+                    }
                 } else empty(exchange);
             });
             server.createContext(

@@ -17,6 +17,8 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewUsageSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.trace.ReviewStepsService;
+import de.tum.cit.aet.hephaestus.workspaces.authorization.WorkspaceAccessService;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Tag;
@@ -48,7 +50,14 @@ class ReviewDetailQueryServiceTest {
         when(issues.forReview(1L, id, true)).thenReturn(List.of("Issue not read"));
         when(runtime.usage(anyLong(), any())).thenReturn(new ReviewUsageSnapshot(null, false, 0, 0, 0, List.of()));
 
-        var detail = new ReviewDetailQueryService(live, summaries, runtime, mock(ReviewReferences.class), issues)
+        var detail = new ReviewDetailQueryService(
+                        live,
+                        summaries,
+                        runtime,
+                        mock(ReviewReferences.class),
+                        issues,
+                        mock(ReviewStepsService.class),
+                        mock(WorkspaceAccessService.class))
                 .detailForRequester(1L, id, 2L);
 
         assertThat(detail.live()).isEqualTo(new ReviewLiveDTO(ReviewStatus.FAILED, false, null, List.of()));

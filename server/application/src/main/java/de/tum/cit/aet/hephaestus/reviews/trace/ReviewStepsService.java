@@ -10,6 +10,8 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewRunDetails;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.SavedTrialInputs;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewFailuresDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewFailuresDTO.FailedStepDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewLivePracticeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepContent;
@@ -33,8 +35,10 @@ import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallsDTO;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -62,6 +66,41 @@ public class ReviewStepsService {
     private final ResultSourceAuthorization sources;
     private final OwnItemTraceQueryService own;
     private final SavedTrialInputs inputs;
+
+    /** The caller has admitted the reader to the detail and checked workspace admin membership. */
+    public Map<Long, ReviewFailuresDTO> failures(Review review, long accountId) {
+        if (ReviewContentStates.of(review) != ReviewContentState.SHOWN
+                || !reviews.readableByTrialReader(review, accountId)) return Map.of();
+        long ws = review.getWorkspaceId();
+        var found = ReviewRunDetails.of(review, () -> steps.failures(ws, review.getId()));
+        if (found == null || found.isEmpty()) return Map.of();
+        var open = mayOpen(
+                ws,
+                review,
+                found.stream()
+                        .filter(ReviewStepQuery.Failure::getKept)
+                        .map(ReviewStepQuery.Failure::getJobId)
+                        .collect(Collectors.toSet()));
+        var byPractice = found.stream().collect(Collectors.groupingBy(ReviewStepQuery.Failure::getPracticeId));
+        var failures = new HashMap<Long, ReviewFailuresDTO>();
+        byPractice.forEach((practice, rows) -> failures.put(
+                practice,
+                new ReviewFailuresDTO(
+                        rows.getFirst().getTotal(),
+                        rows.stream().map(row -> failedStep(row, open)).toList())));
+        return failures;
+    }
+
+    private static FailedStepDTO failedStep(ReviewStepQuery.Failure row, Set<UUID> open) {
+        var state = contents(row.getKept(), row.getJobId(), open);
+        return new FailedStepDTO(
+                row.getId(),
+                ReviewStepView.FailureReason.valueOf(row.getReason()),
+                row.getItems(),
+                state,
+                state == ContentState.KEPT ? row.getMessage() : null,
+                state == ContentState.KEPT ? row.getPlace() : null);
+    }
 
     /** Every step. A trial the reader cannot read appears as an unknown review. */
     public ReviewCallsDTO ofReview(long workspaceId, UUID reviewId, long readerAccountId) {
@@ -277,14 +316,22 @@ public class ReviewStepsService {
                 .filter(step -> step.content() != null)
                 .map(ReviewStepView::jobId)
                 .collect(Collectors.toSet());
+        return mayOpen(workspaceId, review, jobs);
+    }
+
+    private Set<UUID> mayOpen(long workspaceId, Review review, Set<UUID> jobs) {
         if (jobs.isEmpty() || inputs.withholdsLiveCopy(review)) return Set.of();
         return sources.permitsJobs(
                 workspaceId, review.getId(), review.getItemId(), jobs, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW);
     }
 
     private static ContentState contents(ReviewStepView step, Set<UUID> open) {
-        if (step.content() == null) return ContentState.DELETED;
-        return open.contains(step.jobId()) ? ContentState.KEPT : ContentState.HIDDEN;
+        return contents(step.content() != null, step.jobId(), open);
+    }
+
+    private static ContentState contents(boolean kept, UUID jobId, Set<UUID> open) {
+        if (!kept) return ContentState.DELETED;
+        return open.contains(jobId) ? ContentState.KEPT : ContentState.HIDDEN;
     }
 
     private static ReviewCallDTO row(ReviewStepView step, ContentState contents) {

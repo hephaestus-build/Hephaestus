@@ -192,6 +192,7 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
         RuntimeJobTestData.reclaim(jdbc, job);
         var next = jobs.findById(job.getId()).orElseThrow();
         var kept = context.getBean(EvidenceReceipts.class).currentCopy(next).orElseThrow();
+        context.getBean(ReviewAdmissionData.class).captured(next, Objects.requireNonNull(next.getEvidenceCopyId()));
         var copy = inputs.captured(next).orElseThrow();
         try (var reused = files.reuse(next, kept, Map.of(), copy.unreadIssues(), copy.readiness(), null)
                 .orElseThrow()) {
@@ -203,7 +204,8 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
                     identity,
                     ReviewAnswerFixtures.answers(
                             List.of(),
-                            List.of(ReviewAnswerFixtures.failure(slug, ReviewStopReason.LINKED_WORK_NOT_ACCESSIBLE))));
+                            List.of(ReviewAnswerFixtures.failure(
+                                    identity, slug, ReviewStopReason.LINKED_WORK_NOT_ACCESSIBLE))));
         }
     }
 

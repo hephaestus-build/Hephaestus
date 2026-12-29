@@ -12,6 +12,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.context.EvidenceFileReads;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasisRepository;
@@ -32,12 +33,12 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWriteGuard;
 import de.tum.cit.aet.hephaestus.reviews.spi.WithheldItem;
 import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -77,7 +78,9 @@ class AnswerAdmissionTest extends BaseUnitTest {
             mapper,
             new PracticeCatalogInjector(mapper),
             jobs,
-            mock(FeedbackProducerSelection.class));
+            mock(FeedbackProducerSelection.class),
+            mock(ItemDescriptorRegistry.class),
+            mock(OwnerScope.class));
     private final AnswerAdmission answerAdmission = new AnswerAdmission(
             jobs, assignments, receipts, mapper, manager, writeGuard, completion, mock(ResultAdmissionService.class));
 
@@ -133,11 +136,25 @@ class AnswerAdmissionTest extends BaseUnitTest {
         when(receipts.holdVouchingReceipt(identity(), copy)).thenReturn(true);
         when(assignments.admissible(job)).thenReturn(List.of(assignment));
         when(receipts.vouchesForLiveAttempt(identity())).thenReturn(true);
+        UUID step = UUID.randomUUID();
+        when(items.linkFailure(
+                        1L,
+                        job.getReviewId(),
+                        assignment.id().practiceId(),
+                        assignment.id().itemId(),
+                        job.getId(),
+                        job.getRunId(),
+                        1,
+                        0,
+                        job.getEvidenceCopyId(),
+                        assignment.practiceSlug(),
+                        step))
+                .thenReturn(Optional.of("WORKFLOW_FAILED"));
         var checked = new AtomicInteger();
         var attempt = identity();
         answerAdmission.saveAnswer(attempt, assignment.practiceSlug(), body, () -> {}, (owned, pinned) -> {
             checked.incrementAndGet();
-            return new AnswerAdmission.PracticeEnd(List.of(), ReviewStopReason.WORKFLOW_FAILED, "Fix the workflow.");
+            return new AnswerAdmission.PracticeEnd(List.of(), step);
         });
         member.withhold("WORKFLOW_FAILED");
         answerAdmission.saveAnswer(attempt, assignment.practiceSlug(), body, () -> {}, (owned, pinned) -> {
@@ -188,7 +205,7 @@ class AnswerAdmissionTest extends BaseUnitTest {
                 assignment.practiceSlug(),
                 mapper.createObjectNode(),
                 () -> {},
-                (owned, pinned) -> new AnswerAdmission.PracticeEnd(List.of(), null, null));
+                (owned, pinned) -> new AnswerAdmission.PracticeEnd(List.of(), null));
 
         assertThat(member.getDetail()).isNotNull();
         if (progressed) verify(jobs, never()).recordAnswer(any(), anyLong(), any(), anyInt(), any(), any());
@@ -309,7 +326,7 @@ class AnswerAdmissionTest extends BaseUnitTest {
                 slug,
                 mapper.valueToTree(candidate),
                 () -> {},
-                (owned, pinned) -> new AnswerAdmission.PracticeEnd(List.of(candidate), null, null));
+                (owned, pinned) -> new AnswerAdmission.PracticeEnd(List.of(candidate), null));
     }
 
     private ResultAdmissionService.AdmissionIdentity identity() {

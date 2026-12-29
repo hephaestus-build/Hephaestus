@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidence;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultStore;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
 import de.tum.cit.aet.hephaestus.work.evidence.AppliesWhenCheck;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.EvidenceDirectory;
@@ -45,14 +44,6 @@ public class ReviewJobOutput {
     AdmissionReceipt save(ReviewJob job, List<ResultCandidate> candidates, CapturedTextProbe captured) {
         return results.admit(
                 job.getWorkspaceId(), job.getReviewId(), job.getId(), job.getAttempt(), candidates, captured);
-    }
-
-    static String detail(String message) {
-        int max = ReviewAssignmentStore.MAX_WITHHOLDING_DETAIL;
-        if (message.length() <= max) return message;
-        int end = max - 1;
-        if (Character.isHighSurrogate(message.charAt(end - 1))) end--;
-        return message.substring(0, end) + "…";
     }
 
     public void applicability(ReviewJob job) {

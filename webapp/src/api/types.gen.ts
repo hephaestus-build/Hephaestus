@@ -2694,6 +2694,15 @@ export type FailedEvent = {
 	replayedBy?: number;
 };
 
+export type FailedStep = {
+	at?: string;
+	contentState: ReviewCallContentState;
+	id: string;
+	itemCount: number;
+	message?: string;
+	reason: ReviewCallFailureReason;
+};
+
 export type Failure = {
 	at: string | null;
 	message: string;
@@ -8444,6 +8453,14 @@ export type ReviewExcludedFile = {
 	reason: ItemExclusionReason;
 };
 
+/**
+ * The newest failed workflow steps that explain why items have no result, and the count before the limit.
+ */
+export type ReviewFailures = {
+	steps: Array<FailedStep>;
+	total: number;
+};
+
 export type ReviewFeedback = {
 	bodyPreview: string | null;
 	bodyTruncated: boolean;
@@ -8794,6 +8811,10 @@ export type ReviewPerson = {
 };
 
 export type ReviewPractice = {
+	/**
+	 * On the review detail, up to 20 failed steps that the reader can see, newest first
+	 */
+	failures?: ReviewFailures | null;
 	/**
 	 * The practice's items by what became of them. While its result is pending, only listed is set
 	 */

@@ -1,22 +1,17 @@
 package de.tum.cit.aet.hephaestus.reviews.mcp;
 
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.McpWriteAccess;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpScope;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpToolFor;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTools;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
-import de.tum.cit.aet.hephaestus.reviews.review.WorkReadAccess;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.trace.ReviewStepsService;
 import de.tum.cit.aet.hephaestus.reviews.trace.ReviewTraceController;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireWorkspaceAdminMembership;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
 import io.modelcontextprotocol.spec.McpSchema;
 import java.util.Map;
-import java.util.Set;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -38,22 +33,13 @@ class GetReviewCallTool implements McpTool {
     private static final String OUTPUT_SCHEMA = ReviewCallSchema.OPENED;
 
     private final ReviewStepsService steps;
-    private final ReviewSummaryQueryService reviews;
-    private final McpWriteAccess access;
-    private final WorkReadAccess work;
+    private final ReviewCallAccess access;
     private final JsonMapper jsonMapper;
     private final McpSchema.Tool definition;
 
-    GetReviewCallTool(
-            ReviewStepsService steps,
-            ReviewSummaryQueryService reviews,
-            McpWriteAccess access,
-            WorkReadAccess work,
-            JsonMapper jsonMapper) {
+    GetReviewCallTool(ReviewStepsService steps, ReviewCallAccess access, JsonMapper jsonMapper) {
         this.steps = steps;
-        this.reviews = reviews;
         this.access = access;
-        this.work = work;
         this.jsonMapper = jsonMapper;
         this.definition = McpTools.readTool(
                 jsonMapper,
@@ -77,13 +63,7 @@ class GetReviewCallTool implements McpTool {
         long account = SecurityUtils.getCurrentAccountId()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
         var step = steps.one(workspace.id(), reviewId, McpTools.requiredId(arguments, "callId"), account);
-        // As get_practice_trial: a trial's output needs current access at the point of disclosure.
-        var review = reviews.require(workspace.id(), reviewId);
-        if (review.getOrigin() == ReviewOrigin.TRIAL) {
-            access.requireCurrentAdmin(workspace.id(), workspace.slug(), account);
-        } else {
-            work.requireReadable(workspace.id(), Set.of(review.getItemId()), account);
-        }
+        access.require(workspace, reviewId, account);
         return McpTools.pageResult(jsonMapper, step);
     }
 }

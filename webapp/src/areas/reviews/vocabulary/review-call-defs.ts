@@ -82,6 +82,21 @@ export const REVIEW_CALL_REASONS: Record<ReviewCallFailureReason, string> = {
 	INTERRUPTED: "The review attempt ended before the call finished.",
 };
 
+/** The journal and the practice show the same failure, with a place when the workflow gave one. */
+export function callFailureText(failure: {
+	reason: ReviewCallFailureReason;
+	message?: string;
+	at?: string | null;
+}): string {
+	return [
+		definitionFor(REVIEW_CALL_REASONS, failure.reason, undefined),
+		failure.message,
+		failure.at,
+	]
+		.filter(Boolean)
+		.join(" · ");
+}
+
 export function reviewCallReason(reason: string): string {
 	return definitionFor(REVIEW_CALL_REASONS, reason, "Unknown reason.");
 }

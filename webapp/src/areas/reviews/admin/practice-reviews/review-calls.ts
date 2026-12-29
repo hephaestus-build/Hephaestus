@@ -1,6 +1,10 @@
 import type { ReviewCall, ReviewContentState } from "@/api/types.gen";
 import { definitionFor } from "@/components/patterns/status/status-def";
 
+export function callAnchor(id: string) {
+	return `review-call-${encodeURIComponent(id)}`;
+}
+
 export interface CallNames {
 	people: Readonly<Record<string, string>>;
 	practices: Readonly<Record<string, string>>;

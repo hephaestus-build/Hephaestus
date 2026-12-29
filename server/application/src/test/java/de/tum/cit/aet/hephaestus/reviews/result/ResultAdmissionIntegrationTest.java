@@ -1388,8 +1388,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
             case KEPT_AT_ADMISSION, POLICY_AT_ADMISSION ->
                 store.admit(ws, id.reviewId(), pending.jobId(), 1, List.of(kept));
             case REFUSED_AT_ADMISSION -> store.admit(ws, id.reviewId(), pending.jobId(), 1, List.of(malformed));
-            case REFUSED_AT_VERIFICATION ->
-                assignments.withhold(ws, id, CandidateRefusal.QUOTE_UNVERIFIED, "The quote could not be verified.");
+            case REFUSED_AT_VERIFICATION -> assignments.withhold(ws, id, CandidateRefusal.QUOTE_UNVERIFIED);
             case VERSION_ENDED ->
                 new TransactionTemplate(transactions)
                         .executeWithoutResult(
@@ -1406,8 +1405,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                                 status -> endedVersions.withholdEndedVersion(ws, id.reviewId(), pending.jobId(), 1));
             }
             case LISTED_AT_CLOSURE -> {}
-            case FAILED_IN_THE_RUN ->
-                assignments.fail(ws, id, pending.jobId(), ReviewStopReason.EXECUTION_FAILED, "The run failed.");
+            case FAILED_IN_THE_RUN -> assignments.fail(ws, id, pending.jobId(), ReviewStopReason.EXECUTION_FAILED);
             case CAPTURE_FAILED ->
                 assignments.capture(
                         ws,
@@ -1633,18 +1631,9 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
 
         var assignment = new ReviewAssignmentId(
                 reviewId, scenario.practice().getId(), scenario.item().getId());
-        assertThatThrownBy(() -> assignments.withhold(
-                        workspaceId,
-                        assignment,
-                        CandidateRefusal.QUOTE_UNVERIFIED,
-                        "A cancelled invocation cannot admit new refusal output."))
+        assertThatThrownBy(() -> assignments.withhold(workspaceId, assignment, CandidateRefusal.QUOTE_UNVERIFIED))
                 .isInstanceOf(IllegalStateException.class);
-        assignments.fail(
-                workspaceId,
-                assignment,
-                pending.jobId(),
-                ReviewStopReason.CANCELLED,
-                "The invoked execution stopped before admitting a result.");
+        assignments.fail(workspaceId, assignment, pending.jobId(), ReviewStopReason.CANCELLED);
         assertThat(jdbc.sql("SELECT state FROM review_item WHERE workspace_id=:ws AND review_id=:review")
                         .param("ws", workspaceId)
                         .param("review", reviewId)
@@ -1704,11 +1693,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                         pending.review().getId(),
                         scenario.item().getId()))
                 .containsExactly(assignment);
-        assignments.withhold(
-                scenario.workspace().getId(),
-                assignment,
-                CandidateRefusal.QUOTE_UNVERIFIED,
-                "The captured text cannot verify this quote.");
+        assignments.withhold(scenario.workspace().getId(), assignment, CandidateRefusal.QUOTE_UNVERIFIED);
         assertThat(executable.executable(
                         scenario.workspace().getId(),
                         pending.review().getId(),

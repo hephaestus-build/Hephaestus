@@ -150,12 +150,7 @@ public class ReviewJobCompletionService {
         var kind = assignments.kindAndOrigin(job).kind();
         if (failOnly) {
             for (var assignment : job.getInput().assignments())
-                members.fail(
-                        workspaceId,
-                        assignment,
-                        jobId,
-                        ReviewStopReason.EXECUTION_FAILED,
-                        "The server could not finish processing the review job.");
+                members.fail(workspaceId, assignment, jobId, ReviewStopReason.EXECUTION_FAILED);
             job.setProcessingStatus(ProcessingStatus.FAILED);
             jobs.saveAndFlush(job);
             if (kind == ReviewKind.ITEM)
@@ -238,12 +233,7 @@ public class ReviewJobCompletionService {
                         || reason == ReviewStopReason.BOARD_REVIEWS_OFF
                         || assignments.hasSavedResults(job)))
             for (var assignment : job.getInput().assignments())
-                members.fail(
-                        job.getWorkspaceId(),
-                        assignment,
-                        job.getId(),
-                        ReviewWithholdings.unmeasured(openReason),
-                        "The execution ended without an admitted result (" + openReason.name() + ").");
+                members.fail(job.getWorkspaceId(), assignment, job.getId(), ReviewWithholdings.unmeasured(openReason));
         var capture = job.getCapture();
         ReviewStopReason runtimeStop = null;
         if (admitted && capture != null && !capture.path("nonResults").isEmpty()) {
@@ -258,11 +248,7 @@ public class ReviewJobCompletionService {
                 reasons.add(runtimeReason.name());
                 stopped.add(nonResult.path("practiceSlug").asString());
                 members.fail(
-                        job.getWorkspaceId(),
-                        assignment,
-                        job.getId(),
-                        ReviewWithholdings.unmeasured(runtimeReason),
-                        "Runtime execution ended without a result for this practice (" + runtimeReason.name() + ").");
+                        job.getWorkspaceId(), assignment, job.getId(), ReviewWithholdings.unmeasured(runtimeReason));
             }
             // The seal also lists practices without a result as withheld, there with the reason that the practice
             // keeps.

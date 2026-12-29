@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
-import { Fragment, type ReactNode, Suspense } from "react";
+import { Fragment, type ReactNode, Suspense, useState } from "react";
 import { feedbackSentence } from "@/areas/reviews/vocabulary/withholding-defs";
 
 import type {
@@ -76,6 +76,7 @@ import { hasText } from "@/lib/text";
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 
 import { ReviewDayTime } from "@/areas/reviews/vocabulary/ReviewDayTime";
+import { useSectionOpen } from "@/components/patterns/page/section-folds";
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 import { firstStartedAt } from "./job-utils";
 import { levelFoldKey } from "./level-folds";
@@ -106,7 +107,7 @@ import { ReviewCalls, type ReviewCallsProps } from "./ReviewCalls";
 import { ReviewItemLink } from "./ReviewItem";
 import { ReviewLevelHeader } from "./ReviewLevelHeader";
 import { ReviewListLink } from "./ReviewListLink";
-import { ReviewPracticeList } from "./ReviewPracticeList";
+import { FailedCalls, ReviewPracticeList } from "./ReviewPracticeList";
 
 export interface ReviewLevelProps {
 	workspaceSlug: string;
@@ -205,6 +206,21 @@ export function ReviewLevel({
 	coverage,
 }: ReviewLevelProps) {
 	const review = state.status === "ready" ? state.review : undefined;
+	const [callsOpen, setCallsOpen] = useSectionOpen(levelFoldKey("review", "calls"));
+	const [reveal, setReveal] = useState<ReviewCallsProps["reveal"]>();
+	const callLinks =
+		calls?.status === "ready"
+			? new Map(
+					calls.journal.calls.map(({ id }) => [
+						id,
+						() => {
+							setCallsOpen(true);
+							setReveal(id);
+							callDetail?.onSelect(id);
+						},
+					]),
+				)
+			: undefined;
 	const header = (
 		<ReviewLevelHeader
 			nested={nested}
@@ -274,6 +290,13 @@ export function ReviewLevel({
 						{review.origin === "TRIAL" ? (
 							<div className="space-y-2 text-sm wrap-anywhere" data-agent-hidden="">
 								<p>This was a test of a practice.</p>
+								{review.practices.map((practice) => (
+									<FailedCalls
+										key={practice.practiceSlug}
+										practice={practice}
+										callLinks={callLinks}
+									/>
+								))}
 								{trial?.outcome &&
 									!trial.outcomeRemoved &&
 									trial.withheldReason === undefined &&
@@ -285,7 +308,12 @@ export function ReviewLevel({
 									)}
 							</div>
 						) : (
-							<ReviewPracticeList workspaceSlug={workspaceSlug} review={review} trace={trace} />
+							<ReviewPracticeList
+								workspaceSlug={workspaceSlug}
+								review={review}
+								trace={trace}
+								callLinks={callLinks}
+							/>
 						)}
 					</SheetSection>
 					{review.audience === "PERSONAL" ? (
@@ -294,8 +322,17 @@ export function ReviewLevel({
 						calls !== undefined && (
 							<ReviewCalls
 								state={calls}
-								foldKey={levelFoldKey("review", "calls")}
-								detail={callDetail}
+								fold={{ open: callsOpen, onOpenChange: setCallsOpen }}
+								reveal={reveal}
+								detail={
+									callDetail && {
+										...callDetail,
+										onSelect: (id) => {
+											setReveal(undefined);
+											callDetail.onSelect(id);
+										},
+									}
+								}
 								names={{
 									people: {},
 									practices: Object.fromEntries(

@@ -44,8 +44,8 @@ class ReviewClosure {
     private final ReviewEnded ended;
     private final ResultRepository results;
 
-    void withholdListed(Review review, List<ReviewItem> listed, String reason, String message, Instant at) {
-        for (var member : listed) member.withhold(reason, message, at);
+    void withholdListed(Review review, List<ReviewItem> listed, String reason, Instant at) {
+        for (var member : listed) member.withhold(reason, at);
         var withheld = listed.stream().map(ReviewItem::getPracticeId).collect(Collectors.toSet());
         for (var assignment : assignments.lockAssignments(review.getWorkspaceId(), review.getId()))
             if (withheld.contains(assignment.getPracticeId()) && assignment.getStatus() == ReviewPracticeStatus.QUEUED)
@@ -127,10 +127,7 @@ class ReviewClosure {
                     listed.stream().map(member -> member.getPracticeId()).collect(Collectors.toSet()));
             for (var member : listed)
                 if (waiting.contains(member.getPracticeId()))
-                    member.withhold(
-                            ReviewStopReason.SOURCES_MOVED.name(),
-                            "A source that this practice reads changed before it started.",
-                            at);
+                    member.withhold(ReviewStopReason.SOURCES_MOVED.name(), at);
             for (var assignment : assignments.lockAssignments(workspace, review.getId()))
                 if (assignment.getStatus() == ReviewPracticeStatus.QUEUED
                         && waiting.contains(assignment.getPracticeId()))
@@ -158,12 +155,7 @@ class ReviewClosure {
                 : List.<ReviewItem>of();
         for (var member : members) {
             if (member.getState() != ReviewItemState.LISTED) continue;
-            member.withhold(
-                    reason,
-                    review.getStopReason() == ReviewStopReason.REPLACED
-                            ? "A newer update of the work replaced this review before it started."
-                            : "The review ended before this practice was measured.",
-                    at);
+            member.withhold(reason, at);
         }
         var byPractice = members.stream().collect(Collectors.groupingBy(ReviewItem::getPracticeId));
         for (var assignment : assignments.lockAssignments(workspaceId, review.getId())) {

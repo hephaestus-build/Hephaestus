@@ -52,7 +52,7 @@ import {
 import { forgetLevelFolds } from "./level-folds";
 import { SHEET_SECTIONS } from "./RecordSheet";
 import { REQUEST_BLOCKED } from "./RequestReviewAction";
-import { callJournal } from "./review-call-fixtures";
+import { callJournal, reviewCall } from "./review-call-fixtures";
 import { reviewLevel } from "./review-levels";
 import { CALLS_DESCRIPTION } from "./ReviewCalls";
 import { ReviewLevel, type ReviewLevelProps, JOBS_EXPIRED } from "./ReviewLevel";
@@ -1092,6 +1092,88 @@ export const FoldedFeedbackChecksFail = meta.story({
 		await expect(restored).toHaveAttribute("aria-expanded", "false");
 		await userEvent.click(restored);
 		await expect(restored).toHaveAttribute("aria-expanded", "true");
+	},
+});
+
+const failedWorkflow = reviewCall("Check the repository", {
+	id: "failed-workflow",
+	kind: "WORKFLOW",
+	state: "FAILED",
+	failureReason: "WORKFLOW_FAILED",
+	practiceSlugs: [firstPractice.practiceSlug],
+});
+
+const failedPractice = (contentState: "KEPT" | "DELETED") =>
+	ready({
+		...reviewDetailCompleted,
+		status: "PARTIAL",
+		practices: [
+			{
+				...firstPractice,
+				status: "WITHHELD",
+				reason: "WORKFLOW_FAILED",
+				results: { met: 0, notMet: 0, doesNotApply: 0, couldNotDetermine: 0 },
+				itemCounts: { listed: 1, reviewed: 0, withheld: 1, notReviewed: 0 },
+				failures: {
+					total: 1,
+					steps: [
+						{
+							id: failedWorkflow.id,
+							reason: "WORKFLOW_FAILED",
+							itemCount: 1,
+							contentState,
+							...(contentState === "KEPT" && {
+								message: "The workflow gave no result for this practice",
+								at: "workflow.ts:4:7",
+							}),
+						},
+					],
+				},
+			},
+			secondPractice,
+		],
+	});
+
+export const WithFailureMessage = meta.story({
+	args: {
+		review: failedPractice("KEPT"),
+		calls: { status: "ready", journal: callJournal(reviewDetailCompleted.id, [failedWorkflow]) },
+		callDetail: { state: { status: "loading" }, onSelect: fn() },
+	},
+	play: async ({ userEvent, args }) => {
+		const panel = within(await settledDrawerPanel());
+		const row = practiceRow(panel, firstPractice.practiceName);
+		await expect(row).toHaveTextContent(
+			"The workflow gave no result for this practice · workflow.ts:4:7",
+		);
+		await userEvent.click(await panel.findByRole("button", { name: "Review calls" }));
+		await userEvent.click(within(row).getByRole("link", { name: "Show call" }));
+		await expect(args.callDetail?.onSelect).toHaveBeenCalledWith(failedWorkflow.id);
+		await waitFor(async () =>
+			expect(panel.getByText("Check the repository").closest("li")).toHaveFocus(),
+		);
+	},
+});
+
+export const MessageNoLongerStored = meta.story({
+	args: {
+		review: failedPractice("DELETED"),
+		calls: {
+			status: "ready",
+			journal: callJournal(reviewDetailCompleted.id, [
+				{ ...failedWorkflow, contentState: "DELETED" },
+			]),
+		},
+	},
+	play: async ({ userEvent }) => {
+		const panel = within(await settledDrawerPanel());
+		const row = practiceRow(panel, firstPractice.practiceName);
+		await expect(row).toHaveTextContent("The details of this call are no longer available.");
+		await expect(row).not.toHaveTextContent("workflow.ts");
+		await userEvent.click(within(row).getByRole("link", { name: "Show call" }));
+		await waitFor(async () =>
+			expect(panel.getByText("Check the repository").closest("li")).toHaveFocus(),
+		);
 	},
 });
 

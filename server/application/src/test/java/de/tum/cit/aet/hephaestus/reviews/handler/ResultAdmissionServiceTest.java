@@ -24,6 +24,7 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.agentruns.context.AttemptFolderBusyException;
 import de.tum.cit.aet.hephaestus.agentruns.context.HistoryCopies;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
@@ -97,6 +98,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.Boards;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityBoundary;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityRefusal;
@@ -211,7 +213,9 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                 mapper,
                 new PracticeCatalogInjector(mapper),
                 jobs,
-                producers));
+                producers,
+                mock(ItemDescriptorRegistry.class),
+                mock(OwnerScope.class)));
         service = new ResultAdmissionService(
                 jobs, proof, assignments, receipts, mapper, manager, writeGuard, completion, runs);
         answerAdmission =
@@ -360,7 +364,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                 slug,
                 mapper.valueToTree(candidate),
                 () -> {},
-                (owned, pinned) -> new AnswerAdmission.PracticeEnd(List.of(candidate), null, null));
+                (owned, pinned) -> new AnswerAdmission.PracticeEnd(List.of(candidate), null));
     }
 
     @Test
@@ -467,7 +471,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                     return null;
                 })
                 .when(members)
-                .fail(eq(1L), eq(open.id()), eq(job.getId()), any(), any());
+                .fail(eq(1L), eq(open.id()), eq(job.getId()), any());
         when(items.findByWorkspaceIdAndReviewIdAndJobIdOrderByPracticeIdAscItemIdAsc(1, job.getReviewId(), job.getId()))
                 .thenReturn(List.of(judged, owed));
         var resultId = UUID.randomUUID();
@@ -1131,7 +1135,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                         job.getWorkspaceId(),
                         FeedbackProducer.OBSERVATIONS,
                         FeedbackProducerReason.NO_CURRENT_BOARD));
-        verify(members, never()).fail(anyLong(), any(), any(), any(), any());
+        verify(members, never()).fail(anyLong(), any(), any(), any());
     }
 
     @Test
@@ -1323,7 +1327,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
 
         assertThat(service.sealIfComplete(identity())).isFalse();
 
-        verify(members, never()).fail(anyLong(), any(), any(), any(), any());
+        verify(members, never()).fail(anyLong(), any(), any(), any());
         verify(completion, never()).receipt(any());
         assertThat(ResultAdmissionService.isAdmitted(job)).isFalse();
         assertThat(Objects.requireNonNull(job.getCapture()).path("nonResults").isMissingNode())

@@ -52,8 +52,10 @@ BEGIN
     INSERT INTO review_practice (review_id, workspace_id, practice_id, practice_version_id, level, status, reason)
     VALUES (queued, 978510, 978512, 978513, 'ITEM', CASE WHEN converted THEN 'WITHHELD' ELSE 'QUEUED' END,
             CASE WHEN converted THEN 'CANCELLED' END);
-    detail := CASE WHEN converted THEN '{"developerId":42,"withholdingMessage":"The review ended before this practice was measured."}'::jsonb
-                   ELSE '{"developerId":42}'::jsonb END;
+    detail := '{"developerId":42,"captureStatus":"READY"}'::jsonb;
+    IF converted AND NOT EXISTS (SELECT FROM databasechangelog WHERE id = '1798537202448-1') THEN
+        detail := detail || '{"withholdingMessage":"The review ended before this practice was measured."}'::jsonb;
+    END IF;
     IF records_item_kind THEN
         INSERT INTO review_item (review_id, workspace_id, practice_id, item_id, item_kind, item_version, state, reason, attempted_at, detail)
         VALUES (queued, 978510, 978512, 978511, 'scm.pull_request', 'v1', CASE WHEN converted THEN 'WITHHELD' ELSE 'LISTED' END,

@@ -25,8 +25,6 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.node.JsonNodeFactory;
-import tools.jackson.databind.node.ObjectNode;
 
 @Entity
 @RawObservationAccess
@@ -81,6 +79,9 @@ public class ReviewItem {
     @Column(name = "job_id")
     private @Nullable UUID jobId;
 
+    @Column(name = "failed_step_id", insertable = false, updatable = false)
+    private @Nullable UUID failedStepId;
+
     @Column(name = "attempted_at")
     private @Nullable Instant attemptedAt;
 
@@ -128,12 +129,8 @@ public class ReviewItem {
         this.reason = reason;
     }
 
-    /** Ends this membership without a result, for a recorded reason that the message explains. */
-    public void withhold(String reason, String message, Instant at) {
+    public void withhold(String reason, Instant at) {
         withhold(reason);
-        var kept = detail instanceof ObjectNode node ? node.deepCopy() : JsonNodeFactory.instance.objectNode();
-        kept.put("withholdingMessage", message);
-        detail = kept;
         attemptedAt = at;
     }
 

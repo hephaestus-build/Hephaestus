@@ -246,7 +246,8 @@ class ReviewsContractTest {
                 ReviewStopReason.BOARD_REVIEWS_OFF.name(),
                 counts(1, 0, 1, 0),
                 new ReviewResultCountsDTO(0, 0, 0, 0),
-                PracticeLevel.ITEM));
+                PracticeLevel.ITEM,
+                null));
         var summary = new ReviewSummaryDTO(
                 s.id(),
                 s.contentState(),
@@ -474,7 +475,7 @@ class ReviewsContractTest {
 
     private static ReviewPracticeDTO practice(
             String slug, PracticeLevel level, ReviewItemCountsDTO counts, @Nullable ReviewResultCountsDTO results) {
-        return new ReviewPracticeDTO(slug, slug, "1", 1, ReviewPracticeStage.DONE, null, counts, results, level);
+        return new ReviewPracticeDTO(slug, slug, "1", 1, ReviewPracticeStage.DONE, null, counts, results, level, null);
     }
 
     /** The outcomes of a review, the sum of its practices' outcomes; null where a personal review leaves them out. */

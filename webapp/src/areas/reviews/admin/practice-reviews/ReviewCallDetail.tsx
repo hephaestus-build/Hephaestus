@@ -1,9 +1,6 @@
 import { z } from "zod";
 import type { ReviewCallDetail as CallDetail, Place } from "@/api/types.gen";
-import {
-	callContentMessage,
-	REVIEW_CALL_REASONS,
-} from "@/areas/reviews/vocabulary/review-call-defs";
+import { callContentMessage, callFailureText } from "@/areas/reviews/vocabulary/review-call-defs";
 import { ReviewDayTime } from "@/areas/reviews/vocabulary/ReviewDayTime";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { definitionFor } from "@/components/patterns/status/status-def";
@@ -182,8 +179,6 @@ export function ReviewCallDetail({
 	if (message !== undefined) {
 		return <p role="status">{message}</p>;
 	}
-	const failureLabel =
-		call.failure && definitionFor(REVIEW_CALL_REASONS, call.failure.reason, undefined);
 	const { asked, answer, refused, did, log, failure } = call;
 	return (
 		<dl className="min-w-0 space-y-3 border-l pl-4 text-sm wrap-anywhere [&_dt]:font-medium">
@@ -302,11 +297,7 @@ export function ReviewCallDetail({
 			{failure && (
 				<div>
 					<dt>Failure</dt>
-					<dd>
-						{failureLabel !== undefined && <>{failureLabel} · </>}
-						{failure.message}
-						{failure.at !== null && <> · {failure.at}</>}
-					</dd>
+					<dd>{callFailureText(failure)}</dd>
 				</div>
 			)}
 			{log.length > 0 && (

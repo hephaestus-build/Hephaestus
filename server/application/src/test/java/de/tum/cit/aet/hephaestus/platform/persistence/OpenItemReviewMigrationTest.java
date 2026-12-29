@@ -115,6 +115,11 @@ class OpenItemReviewMigrationTest {
                 """, trial);
 
         PracticeMigrationFixture.upgradeBefore(database, "prod", "-refactor-mentor-team-review-runner.xml");
+        assertThat(jdbc.queryForObject("""
+                SELECT detail->>'withholdingMessage' FROM review_item
+                WHERE workspace_id = 978510 AND review_id = ? AND practice_id = 978512
+                """, String.class, queued))
+                .isEqualTo("The review ended before this practice was measured.");
         // The later upgrade refuses a pending event, so the release before it answers the event first.
         jdbc.update("""
                 UPDATE mentor_event SET disposition = 'RECORDED', reason = 'NO_REQUEST'

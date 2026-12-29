@@ -153,8 +153,7 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
                         eq(1L),
                         eq(job.getInput().assignments().getFirst()),
                         eq(job.getId()),
-                        eq(ReviewStopReason.EXECUTION_FAILED),
-                        any());
+                        eq(ReviewStopReason.EXECUTION_FAILED));
         verifyNoInteractions(reviews);
     }
 
@@ -249,13 +248,7 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
         var service = service(job, ReviewKind.SCAN);
         var assignment = RuntimeReviewTestData.assignment(null, null);
         service.tick();
-        verify(members)
-                .fail(
-                        1,
-                        assignment.id(),
-                        job.getId(),
-                        ReviewStopReason.EXECUTION_FAILED,
-                        "The execution ended without an admitted result (EXECUTION_FAILED).");
+        verify(members).fail(1, assignment.id(), job.getId(), ReviewStopReason.EXECUTION_FAILED);
         assertThat(job.getProcessingStatus()).isEqualTo(ProcessingStatus.FAILED);
         verifyNoInteractions(reviews);
     }
@@ -271,13 +264,7 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
 
         service(job, ReviewKind.ITEM).tick();
 
-        verify(members)
-                .fail(
-                        1,
-                        assignment.id(),
-                        job.getId(),
-                        ReviewStopReason.NOT_RUN,
-                        "The execution ended without an admitted result (TIMED_OUT).");
+        verify(members).fail(1, assignment.id(), job.getId(), ReviewStopReason.NOT_RUN);
     }
 
     @Test
@@ -344,13 +331,7 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
 
         service(job, ReviewKind.ITEM).tick();
 
-        verify(members)
-                .fail(
-                        1,
-                        RuntimeReviewTestData.assignment(null, null).id(),
-                        job.getId(),
-                        expected,
-                        "The execution ended without an admitted result (" + expected.name() + ").");
+        verify(members).fail(1, RuntimeReviewTestData.assignment(null, null).id(), job.getId(), expected);
         verify(reviews)
                 .complete(
                         anyLong(),
@@ -376,8 +357,7 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
                         1,
                         RuntimeReviewTestData.assignment(null, null).id(),
                         job.getId(),
-                        ReviewStopReason.PREPARATION_FAILED,
-                        "The execution ended without an admitted result (PREPARATION_FAILED).");
+                        ReviewStopReason.PREPARATION_FAILED);
         verify(reviews)
                 .complete(
                         anyLong(),
@@ -400,8 +380,7 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
                         1,
                         RuntimeReviewTestData.assignment(null, null).id(),
                         job.getId(),
-                        ReviewStopReason.PROVIDER_UNAVAILABLE,
-                        "The execution ended without an admitted result (PROVIDER_UNAVAILABLE).");
+                        ReviewStopReason.PROVIDER_UNAVAILABLE);
         verify(reviews)
                 .complete(
                         anyLong(),
@@ -440,13 +419,7 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
 
         service(job, ReviewKind.ITEM).tick();
 
-        verify(members)
-                .fail(
-                        1,
-                        RuntimeReviewTestData.assignment(null, null).id(),
-                        job.getId(),
-                        practice,
-                        "The execution ended without an admitted result (" + refused + ").");
+        verify(members).fail(1, RuntimeReviewTestData.assignment(null, null).id(), job.getId(), practice);
         verify(reviews)
                 .complete(
                         anyLong(),
@@ -507,13 +480,7 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
         var assignment = RuntimeReviewTestData.assignment(null, null);
         when(assignments.bySlug(job)).thenReturn(Map.of("clear-names", assignment.id()));
         service.tick();
-        verify(members)
-                .fail(
-                        1,
-                        assignment.id(),
-                        job.getId(),
-                        practice,
-                        "Runtime execution ended without a result for this practice (" + reason.name() + ").");
+        verify(members).fail(1, assignment.id(), job.getId(), practice);
         var completion = ArgumentCaptor.forClass(ReviewCompletion.class);
         verify(reviews).complete(ArgumentMatchers.eq(1L), ArgumentMatchers.eq(job.getReviewId()), completion.capture());
         assertThat(completion.getValue().status()).isEqualTo(ReviewStatus.PARTIAL);
@@ -532,13 +499,7 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.COMPLETED);
         job.dropReport(outcome);
         service(job, ReviewKind.ITEM).tick();
-        verify(members)
-                .fail(
-                        1,
-                        RuntimeReviewTestData.assignment(null, null).id(),
-                        job.getId(),
-                        reason,
-                        "The execution ended without an admitted result (" + reason.name() + ").");
+        verify(members).fail(1, RuntimeReviewTestData.assignment(null, null).id(), job.getId(), reason);
         assertThat(ReviewWithholdings.CARRIED).contains(reason.name());
         var completion = ArgumentCaptor.forClass(ReviewCompletion.class);
         verify(reviews).complete(ArgumentMatchers.eq(1L), ArgumentMatchers.eq(job.getReviewId()), completion.capture());
@@ -563,8 +524,7 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
                         1,
                         RuntimeReviewTestData.assignment(null, null).id(),
                         job.getId(),
-                        ReviewStopReason.BOARD_REVIEWS_OFF,
-                        "The execution ended without an admitted result (BOARD_REVIEWS_OFF).");
+                        ReviewStopReason.BOARD_REVIEWS_OFF);
         verify(reviews)
                 .complete(
                         anyLong(),
@@ -644,8 +604,7 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
                         1,
                         RuntimeReviewTestData.assignment(null, null).id(),
                         job.getId(),
-                        ReviewStopReason.BOARD_REVIEWS_OFF,
-                        "The execution ended without an admitted result (BOARD_REVIEWS_OFF).");
+                        ReviewStopReason.BOARD_REVIEWS_OFF);
         verify(reviews)
                 .complete(
                         anyLong(),

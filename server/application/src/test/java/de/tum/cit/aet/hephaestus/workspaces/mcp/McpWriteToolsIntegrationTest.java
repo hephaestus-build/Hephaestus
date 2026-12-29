@@ -456,6 +456,37 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
+    void shouldOmitTheFailureOfATrialWhenTheGrantOnlyReadsPractices() {
+        UUID trial = insertTrial(draftVersion(), false, accountId, monitoredPullRequest());
+        var step = storeCall(trial);
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        owner.update("""
+            UPDATE review_step SET status='FAILED', reason='WORKFLOW_FAILED',
+              content=jsonb_build_object('failure',jsonb_build_object('message',CAST(? AS text)))
+            WHERE workspace_id=? AND id=?
+            """, QUOTE, workspace.getId(), step);
+        owner.update("""
+            INSERT INTO review_item(workspace_id,review_id,practice_id,item_id,item_kind,item_path,item_version,
+                state,reason,attempted_at,job_id,failed_step_id)
+            SELECT r.workspace_id,r.id,p.practice_id,r.item_id,i.kind,i.path,r.item_version,
+                'WITHHELD','WORKFLOW_FAILED',now(),s.job_id,s.id
+            FROM review r JOIN review_practice p ON p.workspace_id=r.workspace_id AND p.review_id=r.id
+            JOIN item i ON i.workspace_id=r.workspace_id AND i.id=r.item_id
+            JOIN review_step s ON s.workspace_id=r.workspace_id AND s.id=?
+            WHERE r.workspace_id=? AND r.id=?
+            """, step, workspace.getId(), trial);
+        var query = Map.<String, Object>of("reviewId", trial.toString());
+        var shown = structured(call(writeToken, "get_review", query));
+        assertThat(shown.at("/practices/0/failures/steps/0/message").asString()).isEqualTo(QUOTE);
+        String readToken = flow.connect(cookie, workspace.getWorkspaceSlug(), "practices:read")
+                .accessToken();
+        var hidden = structured(call(readToken, "get_review", query));
+        assertThat(hidden.at("/practices/0/status").isString()).isTrue();
+        assertThat(hidden.at("/practices/0/failures").isMissingNode()).isTrue();
+        assertThat(hidden.toString()).doesNotContain(QUOTE);
+    }
+
+    @Test
     void shouldAskForTheScopeAndTheRoleOfATrialBeforeACallOfOneIsRead() {
         UUID trial = insertTrial(draftVersion(), false, accountId, monitoredPullRequest());
         UUID step = storeCall(trial);

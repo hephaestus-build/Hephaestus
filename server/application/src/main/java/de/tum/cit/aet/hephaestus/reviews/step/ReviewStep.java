@@ -24,6 +24,9 @@ import tools.jackson.databind.JsonNode;
         name = "review_step",
         uniqueConstraints = {
             @UniqueConstraint(
+                    name = "uk_review_step_workspace",
+                    columnNames = {"id", "workspace_id"}),
+            @UniqueConstraint(
                     name = "uk_review_step_key",
                     columnNames = {"job_id", "workspace_id", "evidence_copy_id", "call_key"}),
             @UniqueConstraint(

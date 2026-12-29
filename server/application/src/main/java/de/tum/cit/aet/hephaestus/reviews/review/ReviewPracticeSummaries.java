@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVersionFacts;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewFailuresDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewItemCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPracticeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPracticeStage;
@@ -84,7 +85,10 @@ class ReviewPracticeSummaries {
                     .toList();
         }
 
-        List<ReviewPracticeDTO> summaries(Review review, Function<Long, @Nullable ReviewResultCountsDTO> results) {
+        List<ReviewPracticeDTO> summaries(
+                Review review,
+                Map<Long, ReviewFailuresDTO> failures,
+                Function<Long, @Nullable ReviewResultCountsDTO> results) {
             var stored = counts.getOrDefault(review.getId(), Map.of());
             var refusals = candidateRefusals.getOrDefault(review.getId(), Map.of());
             return visible(review).stream()
@@ -106,7 +110,8 @@ class ReviewPracticeSummaries {
                                         review.getAudience(), a.shownReason(refusals.get(a.getPracticeId()))),
                                 itemCounts(review, count),
                                 results.apply(a.getPracticeId()),
-                                a.getLevel());
+                                a.getLevel(),
+                                failures.get(a.getPracticeId()));
                     })
                     .toList();
         }

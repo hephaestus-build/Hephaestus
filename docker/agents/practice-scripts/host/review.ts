@@ -298,7 +298,12 @@ export const runReview: RunReview = async (input, outside) => {
 	}
 
 	const open = new Set(input.practices.map((p) => p.key));
-	const failures = new Map<string, Failure>();
+	// A failed practice workflow has a step. Failures of the review itself still need one.
+	const failures = new Map<string, Failure | string>();
+	const missing: Failure = {
+		reason: "WORKFLOW_FAILED",
+		message: "The workflow gave no result for this practice",
+	};
 	const reports = new Map<string, Facts>();
 	let capture: Capture;
 	function frameFor(
@@ -381,12 +386,13 @@ export const runReview: RunReview = async (input, outside) => {
 		const root = !parent.row;
 		const row = await server.begin(call);
 		const frame = frameFor(practices, selected, { id: row.id, call });
-		const remember = (report: Facts) => {
+		const remember = (report: Facts, failedStepId?: string) => {
 			if (root) {
 				for (const p of practices) {
 					reports.set(p.key, report);
-					if (frame.failed) {
-						failures.set(p.key, frame.failed);
+					const failure = failedStepId ?? frame.failed;
+					if (failure !== undefined) {
+						failures.set(p.key, failure);
 					}
 				}
 			} else {
@@ -426,7 +432,11 @@ export const runReview: RunReview = async (input, outside) => {
 				}
 				const value = await program(source, file, frame, args, message.signal);
 				if (schema === undefined) {
-					answer = json.parse(resultsOf(value, practices));
+					const results = resultsOf(value, practices);
+					if (root && results.length === 0) {
+						throw errorWith(frame.failed ?? missing);
+					}
+					answer = json.parse(results);
 				} else {
 					const check = await message.check(value);
 					if (check.malformed !== undefined) {
@@ -439,10 +449,9 @@ export const runReview: RunReview = async (input, outside) => {
 					throw error;
 				}
 				const failure = workflowFailure(error, message.at);
-				frame.failed = failure;
 				const report = await facts(frame);
-				remember(report);
 				await close({ failure, facts: report });
+				remember(report, row.id);
 				throw errorWith(failure);
 			}
 			const report = await facts(frame);
@@ -566,15 +575,33 @@ export const runReview: RunReview = async (input, outside) => {
 			}
 			reviewFrame.failed = workflowFailure(error);
 		}
-		for (const key of open) {
+		const pending = Map.groupBy(
+			open,
+			(key) => failures.get(key) ?? (reports.has(key) ? undefined : reviewFrame.failed) ?? missing,
+		);
+		for (const [failure, practices] of pending) {
 			signal.throwIfAborted();
-			await server.save(key, {
-				failure: failures.get(key) ??
-					(reports.has(key) ? undefined : reviewFrame.failed) ?? {
-						reason: "WORKFLOW_FAILED",
-						message: "The workflow gave no result for this practice",
-					},
-			});
+			let failedStepId;
+			if (typeof failure === "string") {
+				failedStepId = failure;
+			} else {
+				// The review owns the save. A practice workflow can already have a stored answer.
+				const asked = { workflow: "review", practices, people: [] };
+				const call: Call = {
+					kind: "WORKFLOW",
+					key: identify(undefined, ["review failure", asked]),
+					label: "Review",
+					asked,
+				};
+				const row = await server.begin(call);
+				await server.start(row.id);
+				await end(call, row.id, { failure });
+				failedStepId = row.id;
+			}
+			for (const key of practices) {
+				signal.throwIfAborted();
+				await server.save(key, { failedStepId });
+			}
 		}
 		signal.throwIfAborted();
 		await server.finish();

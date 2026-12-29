@@ -38,18 +38,20 @@ class GetReviewTool implements McpTool {
             """;
 
     private final ReviewDetailQueryService reviews;
+    private final ReviewCallAccess access;
     private final JsonMapper jsonMapper;
     private final McpSchema.Tool definition;
 
-    GetReviewTool(ReviewDetailQueryService reviews, JsonMapper jsonMapper) {
+    GetReviewTool(ReviewDetailQueryService reviews, ReviewCallAccess access, JsonMapper jsonMapper) {
         this.reviews = reviews;
+        this.access = access;
         this.jsonMapper = jsonMapper;
         this.definition = McpTools.readTool(
                 jsonMapper,
                 "get_review",
                 "Get a review",
                 "Returns one practice review with everything that its page shows: the work, who requested it, its"
-                        + " status and stop reason, each practice with its reason and outcome counts, its feedback"
+                        + " status and stop reason, each practice with its reason, outcome counts and visible failed steps, its feedback"
                         + " counts, model and cost."
                         + McpTools.OUTSIDE_TEXT,
                 INPUT_SCHEMA,
@@ -66,11 +68,23 @@ class GetReviewTool implements McpTool {
     public McpSchema.CallToolResult call(Map<String, Object> arguments) {
         UUID reviewId = McpTools.requiredId(arguments, "reviewId");
         // A trial reads as an unknown review to an admin who may not read the repository of its work.
-        ReviewDetailDTO review = reviews.detailForRequester(
-                WorkspaceContextHolder.getContext().id(),
-                reviewId,
-                SecurityUtils.getCurrentAccountId()
-                        .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED)));
-        return McpTools.pageResult(jsonMapper, review);
+        var workspace = WorkspaceContextHolder.getContext();
+        long account = SecurityUtils.getCurrentAccountId()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+        ReviewDetailDTO review = reviews.detailForRequester(workspace.id(), reviewId, account);
+        if (review.practices().stream().noneMatch(practice -> practice.failures() != null)
+                || access.permits(workspace, reviewId, account)) return McpTools.pageResult(jsonMapper, review);
+
+        var fields = McpTools.fields(jsonMapper, review);
+        fields.put(
+                "practices",
+                review.practices().stream()
+                        .map(practice -> {
+                            var row = McpTools.fields(jsonMapper, practice);
+                            row.remove("failures");
+                            return row;
+                        })
+                        .toList());
+        return McpTools.result(fields);
     }
 }
