@@ -89,7 +89,7 @@ reviews	Reviews
 reviews.adapter.ConversationFeedbackErasureAdapter	Mentor
 reviews.events	Mentor
 reviews.feedback	Mentor
-reviews.handler.BoardReviewSeal	Mentor
+reviews.handler.BoardReviewSeal	Reviews
 reviews.result.FeedbackViews	Mentor
 reviews.result.FeedbackViewsService	Mentor
 reviews.result.ResultCommunicationRepository	Mentor
@@ -111,8 +111,8 @@ reviews.spi.FeedbackResolution	Mentor
 reviews.spi.FeedbackState	Mentor
 reviews.spi.FeedbackUsefulness	Mentor
 reviews.spi.ReviewFeedbackSort	Mentor
-reviews.spi.SealedBoardReviewHandoff	Mentor
-reviews.spi.BoardFeedbackPort	Mentor
+reviews.spi.SealedBoardReviewHandoff	Reviews
+reviews.spi.BoardFeedbackPort	Reviews
 work	Work
 workspaces	Workspaces
 workspaces.ProviderSync	Workspaces
