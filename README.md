@@ -6,7 +6,7 @@
   <!-- Description from docs/contributor/practice-feedback-language.mdx. -->
   <p>AI should expand what people are capable of, not just what they can get done.</p>
   <p><strong>Hephaestus is an open-source AI mentor built to make mentoring available to more people.</strong></p>
-  <p>You can talk with Hephaestus about the skills you want to develop. It can use examples from your work to explain what you’re doing well and where you can improve.</p>
+  <p>You can talk with Hephaestus about the skills you want to develop. It can use examples from your work to explain what you are doing well and where you can improve.</p>
   <p>Technical University of Munich · <a href="./FOUNDATIONS.md">Foundations</a></p>
 
   <p>
@@ -33,7 +33,7 @@ Hephaestus reviews your work against the practices your team has agreed on.
 For example, it can check whether you included a test with a bug fix.
 
 Your team can give you a [mentoring plan](https://docs.hephaestus.build/next/user/your-mentoring-plans).
-You decide which milestones to keep and when you’ve reached them.
+You decide which milestones to keep and when you have reached them.
 
 Hephaestus supports your growth. It does not score, grade, or rank you.
 AI can make mistakes. Check the feedback against your work.
