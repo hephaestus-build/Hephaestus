@@ -10,7 +10,11 @@ public interface ReviewQueries {
     Page<Review> search(long workspaceId, ReviewFilterParams filter, Pageable page);
 
     List<ReviewSignals.Attempt> attempts(
-            long workspaceId, ReviewFilterParams filter, ReviewSignals.Signal signal, @Nullable Long version);
+            long workspaceId,
+            ReviewFilterParams filter,
+            ReviewSignals.Signal signal,
+            @Nullable Long version,
+            Pageable page);
 
     long countMatching(long workspaceId, ReviewFilterParams filter);
 }

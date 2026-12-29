@@ -141,4 +141,4 @@ Their reasons can come from the load on a review pool that other workspaces shar
 | `get_review_feedback` | `FeedbackReviewController.detail` | `feedbackId` and an optional `offset`. The basis links to results and problems. |
 | `get_review_result` | `PracticeReviewOutputController.result` | `resultId` and an optional `offset`. Each link in `citationCalls` identifies a retained call that a quote cites on the same captured work. The reader must have access to that call. |
 | `list_review_calls` | `ReviewTraceController.listCalls` | `reviewId` and `page`, with 12 calls on each page. |
-| `get_review_call` | `ReviewTraceController.getCall` | `reviewId` and `callId`. For a trial, Hephaestus checks the `practices:write` grant and the admin role again before it returns the call. |
+| `get_review_call` | `ReviewTraceController.getCall` | `reviewId` and `callId`. For repository work outside a trial, the admin needs current repository access. For a trial, Hephaestus checks the `practices:write` grant and the admin role again before it returns the call. |

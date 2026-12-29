@@ -100,18 +100,28 @@ public class ReviewSignals {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = PageReadSnapshot.TIMEOUT_SECONDS)
     public Page find(long ws, long account, Filter filter, boolean daily, PageRequest page) {
         var signal = filter.signal();
-        var candidates = reviews.attempts(ws, filter.reviews(), signal, filter.practiceVersionId());
-        checkSize(candidates.size());
-        var readable =
-                access.readable(ws, candidates.stream().map(Attempt::itemId).collect(Collectors.toSet()), account);
-        var visible =
-                candidates.stream().filter(a -> readable.contains(a.itemId())).toList();
-        var links = signal.answer() ? answers(ws, visible, signal) : Map.<UUID, List<UUID>>of();
-        var matches = signal.answer()
-                ? visible.stream()
-                        .filter(a -> a.resultId() != null && links.containsKey(a.resultId()))
-                        .toList()
-                : visible;
+        var matches = new ArrayList<Attempt>();
+        var links = new LinkedHashMap<UUID, List<UUID>>();
+        int rowsMatched = 0;
+        // Bound each read separately. The public limit counts only rows this admin can see.
+        for (var batch = PageRequest.of(0, 512); ; batch = batch.next()) {
+            var candidates = reviews.attempts(ws, filter.reviews(), signal, filter.practiceVersionId(), batch);
+            if (candidates.isEmpty()) break;
+            var readable =
+                    access.readable(ws, candidates.stream().map(Attempt::itemId).collect(Collectors.toSet()), account);
+            var visible = candidates.stream()
+                    .filter(a -> readable.contains(a.itemId()))
+                    .toList();
+            if (signal.answer()) links.putAll(answers(ws, account, visible, signal));
+            for (var attempt : visible) {
+                var feedback = links.get(attempt.resultId());
+                if (signal.answer() && feedback == null) continue;
+                matches.add(attempt);
+                rowsMatched += feedback == null ? 1 : feedback.size();
+                checkSize(rowsMatched);
+            }
+            if (candidates.size() < batch.getPageSize()) break;
+        }
         if (daily) {
             var days = matches.stream()
                     .collect(Collectors.groupingBy(
@@ -154,14 +164,13 @@ public class ReviewSignals {
                 rows.size() > page.getOffset() + page.getPageSize());
     }
 
-    private Map<UUID, List<UUID>> answers(long ws, List<Attempt> attempts, Signal signal) {
+    private Map<UUID, List<UUID>> answers(long ws, long account, List<Attempt> attempts, Signal signal) {
         var ids = attempts.stream()
                 .map(Attempt::resultId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
         if (ids.isEmpty()) return Map.of();
-        var links = answers.matching(ws, ids, signal.name(), MAX_ROWS + 1);
-        checkSize(links.size());
+        var links = answers.matching(ws, account, ids, signal.name(), MAX_ROWS + 1);
         return links.stream()
                 .collect(Collectors.groupingBy(
                         ReviewAnswers.Link::getResultId,

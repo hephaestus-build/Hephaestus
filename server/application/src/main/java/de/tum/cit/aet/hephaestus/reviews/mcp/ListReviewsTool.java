@@ -58,7 +58,7 @@ class ListReviewsTool implements McpTool {
                           "description":"Match assigned practices on operational reviews. NO_RESULT means a stopped attempt without a result. INCORRECT means an active mark. Answer filters match only current answers open to admins."},
                "practiceVersionId":{"type":"string","pattern":"^[1-9][0-9]*$","description":"The version assigned to the attempt. Implies signal ATTEMPT."},
                "daily":{"type":"boolean","description":"Count the same matches by UTC day of review creation. Implies ATTEMPT without a signal. Only days with matches appear."},
-               "reviewId":{"type":"string","format":"uuid","description":"One review. Use with signal ATTEMPT for its result IDs."},
+               "reviewId":{"type":"string","format":"uuid","description":"One review. Implies signal ATTEMPT for its result IDs."},
                "page": {"type": "integer", "minimum": 0, "description": "Zero-based page of 10 reviews"},
                "status": {"type": "array", "items": {"type": "string", "enum": ["QUEUED", "RUNNING", "COMPLETE", "PARTIAL", "FAILED", "CANCELLED"]},
                           "description": "Only reviews in one of these statuses"},
@@ -133,7 +133,10 @@ class ListReviewsTool implements McpTool {
                 input.to(),
                 input.sort(),
                 input.queueState());
-        if (input.signal() != null || input.practiceVersionId() != null || Boolean.TRUE.equals(input.daily())) {
+        if (input.reviewId() != null
+                || input.signal() != null
+                || input.practiceVersionId() != null
+                || Boolean.TRUE.equals(input.daily())) {
             return McpTools.result(signals.find(
                     WorkspaceContextHolder.getContext().id(),
                     SecurityUtils.getCurrentAccountId()

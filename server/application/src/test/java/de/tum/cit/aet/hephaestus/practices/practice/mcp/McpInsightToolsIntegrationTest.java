@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepFixtures;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
@@ -224,18 +225,23 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
                 .param("ws", finding.getWorkspaceId())
                 .param("result", finding.getId())
                 .update();
+        bind(finding, id, 0);
+        answer(finding.getWorkspaceId(), id, open, words, now);
+        return id;
+    }
+
+    private void bind(Result finding, UUID id, int position) {
         jdbc.sql("""
             INSERT INTO text_source(id,workspace_id,feedback_id,result_id,problem_id,person_account_id,ordinal)
-            SELECT gen_random_uuid(),workspace_id,:feedback,result_id,id,:person,0 FROM problem
+            SELECT gen_random_uuid(),workspace_id,:feedback,result_id,id,:person,:position FROM problem
             WHERE workspace_id=:ws AND result_id=:result
             """)
                 .param("ws", finding.getWorkspaceId())
                 .param("feedback", id)
+                .param("position", position)
                 .param("person", finding.getDeveloperId())
                 .param("result", finding.getId())
                 .update();
-        answer(finding.getWorkspaceId(), id, open, words, now);
-        return id;
     }
 
     private void answer(long ws, UUID feedback, boolean open, String words, Instant at) {
@@ -277,14 +283,10 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
                 .param("practice", finding.getPracticeId())
                 .param("item", finding.getItemId())
                 .update();
-        jdbc.sql("""
-            UPDATE result SET evidence_copy_id=(SELECT evidence_copy_id FROM review_step WHERE workspace_id=:ws AND id=:origin)
-            WHERE workspace_id=:ws AND id=:result
-            """)
-                .param("ws", ws)
-                .param("origin", origin)
-                .param("result", finding.getId())
-                .update();
+        PostgreSQLTestContainer.ownerJdbc().update("""
+            UPDATE result r SET evidence_copy_id=s.evidence_copy_id FROM review_step s
+            WHERE r.workspace_id=? AND r.id=? AND s.workspace_id=r.workspace_id AND s.id=?
+            """, ws, finding.getId(), origin);
         jdbc.sql("""
             UPDATE problem SET citations=jsonb_set(citations,'{0,call}',to_jsonb(CAST(:origin AS text)))
             WHERE workspace_id=:ws AND result_id=:result
@@ -346,8 +348,46 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
         assertRefused(FEEDBACK, piece);
         assertRefused(RESULT, details);
         assertRefused(CALL, step);
+        assertThat(result(LIST, "{\"reviewId\":\"%s\"}".formatted(finding.getReviewId()))
+                        .path("reviews")
+                        .isEmpty())
+                .isTrue();
         assertThat(result(LIST, "{" + filter + "}").path("reviews").isEmpty()).isTrue();
         assertThat(result(LIST, "{" + filter + ",\"daily\":true}").path("days").isEmpty())
+                .isTrue();
+    }
+
+    @Test
+    void shouldCheckWorkOutsideTheFilterBeforeCountingAnAnswer() {
+        var finding = data.operationalResult(readableWork(), ResultOutcome.NOT_MET, now);
+        var shared = feedback(finding, "ON_WORK", true, "This guard is already present.");
+        var filter = "\"signal\":\"DISAGREE\",\"reviewId\":\"%s\"".formatted(finding.getReviewId());
+        assertThat(result(LIST, "{" + filter + "}").path("reviews").size()).isOne();
+        // Another pull request in this workspace has no repository that can confirm access.
+        bind(data.operationalResult(local, ResultOutcome.NOT_MET, now), shared, 1);
+        assertRefused(FEEDBACK, "{\"feedbackId\":\"%s\"}".formatted(shared));
+        assertThat(result(LIST, "{" + filter + "}").path("reviews").isEmpty()).isTrue();
+        assertThat(result(LIST, "{" + filter + ",\"daily\":true}").path("days").isEmpty())
+                .isTrue();
+    }
+
+    @Test
+    void shouldWithholdTheAnswerFromTheSearchWhenItsEvidenceIsNoLongerReadable() {
+        var finding = data.operationalResult(readableWork(), ResultOutcome.NOT_MET, now);
+        var shared = feedback(finding, "ON_WORK", true, "This guard is already present.");
+        var request = "{\"feedbackId\":\"%s\"}".formatted(shared);
+        assertThat(result(FEEDBACK, request).path("response").isObject()).isTrue();
+        assertThat(result(LIST, "{\"signal\":\"DISAGREE\"}").path("reviews").size())
+                .isOne();
+        jdbc.sql("UPDATE account SET ai_choice='NO_AI',ai_choice_at=now() WHERE id=:person")
+                .param("person", finding.getDeveloperId())
+                .update();
+        assertThat(result(FEEDBACK, request).path("response").isNull()).isTrue();
+        assertThat(result(LIST, "{\"signal\":\"DISAGREE\"}").path("reviews").isEmpty())
+                .isTrue();
+        assertThat(result(LIST, "{\"daily\":true,\"signal\":\"ANSWERED\"}")
+                        .path("days")
+                        .isEmpty())
                 .isTrue();
     }
 
@@ -426,6 +466,25 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
                         .path("citationCalls")
                         .isEmpty())
                 .isTrue();
+    }
+
+    @Test
+    void shouldNotReportAnEarlierResultAsMissing() {
+        var work = readableWork();
+        var finding = data.operationalResult(work, ResultOutcome.MET, now);
+        data.withheldAtCreation(work, finding);
+        assertThat(jdbc.sql("""
+            UPDATE review_item SET reason='EARLIER_RESULT'
+            WHERE workspace_id=:ws AND review_id=:review AND state='WITHHELD'
+            """)
+                        .param("ws", finding.getWorkspaceId())
+                        .param("review", finding.getReviewId())
+                        .update())
+                .isOne();
+        assertThat(result(LIST, "{\"signal\":\"NO_RESULT\"}").path("reviews").isEmpty())
+                .isTrue();
+        assertThat(result(LIST, "{\"signal\":\"ATTEMPT\"}").path("reviews").size())
+                .isEqualTo(2);
     }
 
     @Test

@@ -69,7 +69,7 @@ public class ReviewQueriesImpl implements ReviewQueries {
 
     @Override
     public List<ReviewSignals.Attempt> attempts(
-            long ws, ReviewFilterParams filter, ReviewSignals.Signal signal, @Nullable Long version) {
+            long ws, ReviewFilterParams filter, ReviewSignals.Signal signal, @Nullable Long version, Pageable page) {
         var selection = selection(ws, filter, true);
         var where = new StringBuilder(selection.where());
         var params = selection.params();
@@ -77,8 +77,9 @@ public class ReviewQueriesImpl implements ReviewQueries {
         switch (signal) {
             case ATTEMPT -> {}
             case NO_RESULT ->
-                where.append(" AND r.id IS NULL AND (m.state='WITHHELD' OR p.status IN ('FAILED','WITHHELD')"
-                        + " OR q.status IN ('COMPLETE','PARTIAL','FAILED','CANCELLED'))");
+                where.append(
+                        " AND r.id IS NULL AND m.reason IS DISTINCT FROM 'EARLIER_RESULT' AND (m.state='WITHHELD' OR p.status IN ('FAILED','WITHHELD')"
+                                + " OR q.status IN ('COMPLETE','PARTIAL','FAILED','CANCELLED'))");
             case INCORRECT ->
                 where.append(" AND EXISTS (SELECT 1 FROM result_mark mark WHERE mark.workspace_id=r.workspace_id"
                         + " AND mark.result_id=r.id AND mark.kind='INCORRECT' AND mark.removed_at IS NULL)");
@@ -98,8 +99,12 @@ public class ReviewQueriesImpl implements ReviewQueries {
                 + where + " AND q.audience='OPERATIONAL' AND q." + ReviewRepository.REVIEWED_WORK
                 + " ORDER BY q.created_at"
                 + (filter.sort() == ReviewListSort.OLDEST ? " ASC,q.id ASC" : " DESC,q.id DESC")
-                + ",p.practice_id,m.item_id,r.id LIMIT " + (ReviewSignals.MAX_ROWS + 1);
-        return selection.query(session(), sql, ReviewSignals.Attempt.class).getResultList();
+                + ",p.practice_id,m.item_id,r.id";
+        return selection
+                .query(session(), sql, ReviewSignals.Attempt.class)
+                .setFirstResult(Math.toIntExact(page.getOffset()))
+                .setMaxResults(page.getPageSize())
+                .getResultList();
     }
 
     private Session session() {

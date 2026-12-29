@@ -168,7 +168,7 @@ Its `type` tells practice conflicts apart, such as a changed version or a slug t
 | `get_review_result` | One result, its practice version, problems, quotes, marks and the calls that its quotes cite when available. |
 | `get_review` | One review with the fields of its page: the work, the person who requested it, the status, each practice with its reason and outcome counts, the feedback counts, the model and the cost. |
 | `list_review_calls` | Lists the calls of a review with their state, times and reason. The first page includes workflow phases. |
-| `get_review_call` | Opens one call. It can show the request, answer, refused answers and tool calls when the caller can read them. For a trial, the client needs `practices:write` and [access to the trial](#read-a-trial). |
+| `get_review_call` | Opens one call. For a review of repository work outside a trial, the admin must still have access to the repository. It can show the request, answer, refused answers and tool calls when the caller can read them. For a trial, the client needs `practices:write` and [access to the trial](#read-a-trial). |
 
 An empty health report means Hephaestus found no known problem. Individual reviews can still fail.
 
@@ -184,7 +184,8 @@ An empty health report means Hephaestus found no known problem. Individual revie
    A quote can come from an earlier call. If no link is available, do not infer one from call order.
 
 Use `UNHELPFUL` to find negative ratings, `INCORRECT` for current marks, or `NO_RESULT` to find attempts that ended without a result.
-Use `ATTEMPT` to include each practice that a review requested. Each item and practice count as one attempt in a review, even when the workflow gives a result for each of several people.
+A reference to a result from an earlier review does not count as a missing result.
+Use `ATTEMPT` to include each practice that a review requested. With `reviewId` or `practiceVersionId`, the default signal is `ATTEMPT`. Each item and practice count as one attempt in a review, even when the workflow gives a result for each of several people.
 Signal searches exclude trials, personal reviews and board reviews. They include repository work only while the client’s admin can read it.
 For counts, repeat the search with `daily` set to `true`. Each row in `days` counts the matching attempts, distinct reviews and new results by the UTC day the review started.
 For an answer filter, it also counts each matching piece of feedback once that day.

@@ -899,9 +899,11 @@ A review program now makes calls to workflows and agents ([ADR 0203](0203-a-revi
 
 ## Update — 2026-12-29 — Investigate a disputed review
 
-This update replaces **What stays out** in the preceding update.
+This update replaces the earlier rule about which results and feedback stay out.
 The permission `practices:read` covers the results, shared feedback and answers that a workspace admin can read.
-Each read requires an admin or owner membership. For repository work, the reader must still have access to the repository.
+Signal searches, feedback details and result details require an admin or owner membership.
+For repository work these reads and `get_review_call` outside a trial also require current access to the repository.
+The rules for review summaries and the list of calls stay the same.
 The words of a conversation with the Mentor and answers closed to admins stay private.
 
 - With a signal, `list_reviews` matches the practices that a review requested. A practice can have no result.
