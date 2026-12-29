@@ -3,9 +3,8 @@ package de.tum.cit.aet.hephaestus.work.workspace;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.connections.connection.RepositorySelection;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceBoundPurge;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Instant;
 import java.util.Collection;
 import lombok.RequiredArgsConstructor;
@@ -27,7 +26,7 @@ class StoredWorkspaceSyncStates implements WorkspaceSyncStates, WorkspaceBoundPu
     private static final Logger log = LoggerFactory.getLogger(StoredWorkspaceSyncStates.class);
 
     private final WorkspaceSyncStateRepository states;
-    private final WorkspaceSummaryQuery workspaces;
+    private final WorkspaceLocks workspaces;
     private final OwnerScope owners;
 
     @Override
@@ -57,9 +56,9 @@ class StoredWorkspaceSyncStates implements WorkspaceSyncStates, WorkspaceBoundPu
     @Transactional
     public void recordSynced(long workspaceId, Part part, Instant syncedAt) {
         // The purge keeps the row of the workspace, so without this lock a late sync could store a state after it.
-        var workspace = workspaces.findStateForUpdate(workspaceId).orElse(null);
-        if (workspace == null || WorkspaceStatus.PURGED.name().equals(workspace.status())) {
-            log.warn("Skipped sync time: reason=workspaceGone, workspaceId={}, part={}", workspaceId, part);
+        // Two jobs can already share the row. Neither may upgrade that lock while the other still holds it.
+        if (!workspaces.holdActive(workspaceId)) {
+            log.warn("Skipped sync time: reason=workspaceInactive, workspaceId={}, part={}", workspaceId, part);
             return;
         }
         owners.ofWorkspaceJob(workspaceId);

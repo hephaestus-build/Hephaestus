@@ -8,19 +8,18 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.connection.WebhookDeliveryAuthority.Proof;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabAdmissionTestFixtures;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabEventInterceptor;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabEventPreparation;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteWrites;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
@@ -39,8 +38,8 @@ class GitLabWebhookContextResolverTest {
     private static final long WORKSPACE_ID = 3L;
     private static final long PROVIDER_ID = 2L;
     private static final String PATH = "course/project";
-    private static final GitLabEventInterceptor.AdmittedRoute ROUTE = new GitLabEventInterceptor.AdmittedRoute(
-            1L, WORKSPACE_ID, PROVIDER_ID, 42L, "course", new Proof(UUID.randomUUID(), 0));
+    private static final GitLabEventPreparation.AdmittedRoute ROUTE = new GitLabEventPreparation.AdmittedRoute(
+            1L, WORKSPACE_ID, PROVIDER_ID, 42L, "course", new Event.Connection() {});
 
     private final GitLabProjectAdmission projectAdmission = mock(GitLabProjectAdmission.class);
     private final RepositoryRepository repositories = mock(RepositoryRepository.class);

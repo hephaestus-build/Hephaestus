@@ -65,7 +65,6 @@ public class FileItemDescriptor implements ItemDescriptor {
                 List.of(),
                 Set.of(),
                 Set.of(),
-                Set.of(ScmItemEvents.FILE),
-                false);
+                Set.of(ScmItemEvents.FILE));
     }
 }

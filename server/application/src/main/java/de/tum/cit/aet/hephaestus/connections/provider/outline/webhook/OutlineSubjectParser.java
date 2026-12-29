@@ -11,8 +11,8 @@ import org.springframework.stereotype.Component;
  * Consumer-side parser for Outline event subjects.
  *
  * <p>Input shape: {@code outline.<subscriptionId>.<event>} produced by
- * {@link OutlineSubjectKeyDeriver}. The subscription id is passthrough (handlers resolve the
- * workspace from the body). One handler routes document and collection events off the body's event name, so the
+ * {@link OutlineSubjectKeyDeriver}. Connections checks the subscription and route
+ * against the workspace of the stored event. One handler routes document and collection events off the body's event name, so the
  * parser collapses those events onto the single logical key {@link OutlineEventType#KEY} — analogous
  * to GitHub's parser folding domain tiers — after asserting the subject is well-formed. The specific
  * event still rides the subject/dedup key for observability.

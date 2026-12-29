@@ -69,7 +69,7 @@ class ConversationFeedbackErasureIntegrationTest extends BaseIntegrationTest {
         var r = data.result(scenario, ResultOutcome.MET, Instant.now());
         assertThat(underTheFence(
                         r.getWorkspaceId(),
-                        () -> erasure.eraseConversationFeedbackAboutUser(r.getWorkspaceId(), scenarioAccountId)))
+                        () -> erasure.eraseConversationFeedbackAboutUser(r.getWorkspaceId(), scenarioAccountId, null)))
                 .isZero();
         assertThat(results.findById(r.getId())).isPresent();
     }
@@ -79,7 +79,8 @@ class ConversationFeedbackErasureIntegrationTest extends BaseIntegrationTest {
     void shouldRefuseAWithdrawalWhoseCallerHoldsNoContextFence() {
         var r = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
 
-        assertThatThrownBy(() -> erasure.eraseConversationFeedbackAboutUser(r.getWorkspaceId(), scenarioAccountId))
+        assertThatThrownBy(
+                        () -> erasure.eraseConversationFeedbackAboutUser(r.getWorkspaceId(), scenarioAccountId, null))
                 .isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(() -> transactions.executeWithoutResult(status -> {
                     // A shared hold, as a turn's handoff takes it, is not enough.
@@ -88,7 +89,7 @@ class ConversationFeedbackErasureIntegrationTest extends BaseIntegrationTest {
                                     Boolean.class,
                                     "conversation-context:" + r.getWorkspaceId()))
                             .isTrue();
-                    erasure.eraseConversationFeedbackAboutUser(r.getWorkspaceId(), scenarioAccountId);
+                    erasure.eraseConversationFeedbackAboutUser(r.getWorkspaceId(), scenarioAccountId, null);
                 }))
                 .isInstanceOf(IllegalStateException.class);
         assertThat(results.findById(r.getId())).isPresent();

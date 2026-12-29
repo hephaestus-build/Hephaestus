@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.slf4j.MDC;
 
 @Tag("unit")
-class IntegrationDispatchScopeTest {
+class DispatchWorkspaceLogTest {
 
     private @Nullable Map<String, String> previousMdc;
 
@@ -32,7 +32,7 @@ class IntegrationDispatchScopeTest {
     void shouldSetTheWorkspaceDuringDispatchAndRemoveItAfterwards() {
         MDC.put("traceId", "receiver-trace");
 
-        String result = new IntegrationDispatchScope(42L).call(() -> {
+        String result = new DispatchWorkspaceLog(42L).call(() -> {
             assertThat(MDC.get("workspace.id")).isEqualTo("42");
             assertThat(MDC.get("traceId")).isEqualTo("receiver-trace");
             return "handled";
@@ -41,33 +41,31 @@ class IntegrationDispatchScopeTest {
         assertThat(result).isEqualTo("handled");
         assertThat(MDC.get("workspace.id")).isNull();
         assertThat(MDC.get("traceId")).isEqualTo("receiver-trace");
-        assertThat(IntegrationDispatchScope.current()).isEmpty();
     }
 
     @Test
     void shouldRestoreTheOuterWorkspaceWhenANestedDispatchEnds() {
         MDC.put("workspace.id", "caller-workspace");
-        var outer = new IntegrationDispatchScope(42L);
+        var outer = new DispatchWorkspaceLog(42L);
 
         outer.call(() -> {
-            new IntegrationDispatchScope(73L).call(() -> {
+            new DispatchWorkspaceLog(73L).call(() -> {
                 assertThat(MDC.get("workspace.id")).isEqualTo("73");
                 return null;
             });
             assertThat(MDC.get("workspace.id")).isEqualTo("42");
-            assertThat(IntegrationDispatchScope.current()).contains(outer);
+
             return null;
         });
 
         assertThat(MDC.get("workspace.id")).isEqualTo("caller-workspace");
-        assertThat(IntegrationDispatchScope.current()).isEmpty();
     }
 
     @Test
     void shouldClearTheWorkspaceDuringInstallationDispatchAndRestoreItAfterwards() {
         MDC.put("workspace.id", "caller-workspace");
 
-        new IntegrationDispatchScope(null).call(() -> {
+        new DispatchWorkspaceLog(null).call(() -> {
             assertThat(MDC.get("workspace.id")).isNull();
             return null;
         });
@@ -79,13 +77,12 @@ class IntegrationDispatchScopeTest {
     void shouldRestoreTheWorkspaceWhenDispatchThrows() {
         MDC.put("workspace.id", "caller-workspace");
 
-        assertThatThrownBy(() -> new IntegrationDispatchScope(42L).call(() -> {
+        assertThatThrownBy(() -> new DispatchWorkspaceLog(42L).call(() -> {
                     assertThat(MDC.get("workspace.id")).isEqualTo("42");
                     throw new IllegalStateException("handler failed");
                 }))
                 .isInstanceOf(IllegalStateException.class);
 
         assertThat(MDC.get("workspace.id")).isEqualTo("caller-workspace");
-        assertThat(IntegrationDispatchScope.current()).isEmpty();
     }
 }
