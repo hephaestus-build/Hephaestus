@@ -2054,7 +2054,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         roster.upsertMembership(course.getId(), student.getId(), OrganizationMemberRole.MEMBER);
         long id = workspace.getId();
         var original = currentGrant();
-        var queued = OrganizationSyncedEvent.complete(currentGrant(), original, course.getId(), COURSE);
+        var queued = OrganizationSyncedEvent.complete(original, course.getId(), COURSE);
         jdbc.update(
                 "UPDATE connection SET credentials_generation=credentials_generation+1 WHERE workspace_id=? AND id=?",
                 id,
@@ -2069,7 +2069,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                 "https://other.example.test");
         var foreign = sources.findActive(other.getId()).orElseThrow().fencingToken();
         organizationMembershipListener.onOrganizationMembershipsSynced(
-                OrganizationSyncedEvent.complete(currentGrant(), foreign, course.getId(), COURSE));
+                OrganizationSyncedEvent.complete(foreign, course.getId(), COURSE));
         assertThat(workspaceRoleOf(student)).isEmpty();
 
         var current = currentGrant();
@@ -2083,7 +2083,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         assertThat(workspaceRoleOf(student)).isEmpty();
         jdbc.update("UPDATE workspace SET membership_connection_id=? WHERE id=?", current.connectionId(), id);
         organizationMembershipListener.onOrganizationMembershipsSynced(
-                OrganizationSyncedEvent.complete(currentGrant(), current, course.getId(), COURSE));
+                OrganizationSyncedEvent.complete(current, course.getId(), COURSE));
         assertThat(workspaceRoleOf(student)).contains(WorkspaceRole.MEMBER);
         assertThat(workspaceRoleOf(owner)).contains(WorkspaceRole.OWNER);
     }

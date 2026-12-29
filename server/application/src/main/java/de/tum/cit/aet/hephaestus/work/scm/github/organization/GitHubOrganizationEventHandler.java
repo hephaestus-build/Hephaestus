@@ -140,7 +140,7 @@ public class GitHubOrganizationEventHandler extends WorkEventHandling<GitHubOrga
                         || event.actionType() == GitHubEventAction.Organization.MEMBER_REMOVED);
     }
 
-    /** The person's membership as GitHub reports it now: their role and the connection that read it, or neither. */
+    /** A removal can have a reading grant even if the request for the current role failed. */
     private record CurrentMembership(
             @Nullable String role, @Nullable SourceGrant grant) {
         static final CurrentMembership NONE = new CurrentMembership(null, null);
@@ -175,7 +175,7 @@ public class GitHubOrganizationEventHandler extends WorkEventHandling<GitHubOrga
                 log.info(
                         "Organization member event without an answer for its organization: reason=idNotConfirmed, action={}",
                         event.action());
-                return removed ? Optional.of(CurrentMembership.NONE) : Optional.empty();
+                return removed ? Optional.of(new CurrentMembership(null, grant)) : Optional.empty();
             }
             return Optional.of(new CurrentMembership(current.orElse(null), grant));
         } catch (RuntimeException readFailed) {
@@ -183,7 +183,7 @@ public class GitHubOrganizationEventHandler extends WorkEventHandling<GitHubOrga
             log.warn(
                     "Applied organization member removal without reading GitHub: error={}",
                     readFailed.getClass().getSimpleName());
-            return Optional.of(CurrentMembership.NONE);
+            return Optional.of(new CurrentMembership(null, grant));
         }
     }
 

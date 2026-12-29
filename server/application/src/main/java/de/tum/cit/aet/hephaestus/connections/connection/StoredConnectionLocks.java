@@ -48,7 +48,8 @@ class StoredConnectionLocks implements ConnectionLocks {
 
     @Override
     public int applyRoster(ProviderSync sync, ConnectionFencingToken grant, ProviderMembers.Update update) {
-        if (!share(sync.workspaceId(), grant)) return 0;
+        // ProviderSync already holds the workspace. A pause still permits reductions of access.
+        if (!shareGrant(sync.workspaceId(), grant)) return 0;
         return members.apply(sync, grant.connectionId(), update);
     }
 
@@ -67,15 +68,18 @@ class StoredConnectionLocks implements ConnectionLocks {
 
     @Override
     public boolean share(long workspaceId, ConnectionFencingToken fencingToken) {
-        return workspaces.holdActive(workspaceId)
-                && connections
-                        .shareGrant(
-                                workspaceId,
-                                fencingToken.connectionId(),
-                                fencingToken.kind().name(),
-                                fencingToken.lifecycleGeneration(),
-                                fencingToken.credentialGeneration())
-                        .isPresent();
+        return workspaces.holdActive(workspaceId) && shareGrant(workspaceId, fencingToken);
+    }
+
+    private boolean shareGrant(long workspaceId, ConnectionFencingToken fencingToken) {
+        return connections
+                .shareGrant(
+                        workspaceId,
+                        fencingToken.connectionId(),
+                        fencingToken.kind().name(),
+                        fencingToken.lifecycleGeneration(),
+                        fencingToken.credentialGeneration())
+                .isPresent();
     }
 
     @Override
