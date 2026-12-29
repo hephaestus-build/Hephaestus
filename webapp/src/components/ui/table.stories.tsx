@@ -1,9 +1,13 @@
 import type { ComponentProps } from "react";
-import { expect, waitFor, within } from "storybook/test";
+import { expect, fn, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { Button } from "@/components/ui/button";
-import { expectNoPageOverflow, expectTablesScrollInPlace } from "@/stories/reflow";
+import {
+	expectNoPageOverflow,
+	expectTableFitsItsScroller,
+	expectTablesScrollInPlace,
+} from "@/stories/reflow";
 import { RepositoryTable } from "@/stories/RepositoryTable";
 
 import {
@@ -157,6 +161,68 @@ export const Compact = meta.story({
 				</TableBody>
 			</>
 		),
+	},
+});
+
+const onSort = fn();
+
+/** On a phone each person is one block. The sort buttons stay above the rows, and the other headings become labels. */
+export const Stacked = meta.story({
+	args: {
+		"aria-label": "People",
+		bordered: true,
+		stacked: true,
+		children: (
+			<>
+				<TableHeader>
+					<TableRow variant="static">
+						<TableHead scope="col" sort={{ direction: "asc", onToggle: onSort }}>
+							Name
+						</TableHead>
+						<TableHead scope="col">Email</TableHead>
+						<TableHead scope="col">Role</TableHead>
+						<TableHead scope="col">
+							<span className="sr-only">Actions</span>
+						</TableHead>
+					</TableRow>
+				</TableHeader>
+				<TableBody>
+					{["Ada Lovelace", "Wilhelmine Donaudampfschifffahrt"].map((name) => (
+						<TableRow key={name}>
+							<TableHead scope="row" variant="body" className="align-middle">
+								{name}
+							</TableHead>
+							<TableCell label="Email">
+								{name.toLowerCase().replace(" ", ".")}@engineering.example.com
+							</TableCell>
+							<TableCell label="Role">Member</TableCell>
+							<TableCell actions>
+								<Button size="sm" variant="outline" aria-label={`Edit ${name}`}>
+									Edit
+								</Button>
+							</TableCell>
+						</TableRow>
+					))}
+				</TableBody>
+			</>
+		),
+	},
+	globals: { viewport: { value: "reflow" } },
+	play: async ({ canvas, userEvent }) => {
+		const table = canvas.getByRole("table", { name: "People" });
+		await expectTableFitsItsScroller(table);
+		const heading = canvas.getByRole("rowheader", { name: "Ada Lovelace" });
+		const edit = canvas.getByRole("button", { name: "Edit Ada Lovelace" });
+		await expect(edit.getBoundingClientRect().top).toBeLessThan(
+			heading.getBoundingClientRect().bottom,
+		);
+		const role = canvas.getAllByRole("cell", { name: "Member" })[0];
+		await expect(role?.getBoundingClientRect().top).toBeGreaterThan(
+			heading.getBoundingClientRect().bottom,
+		);
+		await expect(canvas.getAllByRole("columnheader")).toHaveLength(4);
+		await userEvent.click(canvas.getByRole("button", { name: "Name" }));
+		await expect(onSort).toHaveBeenCalledOnce();
 	},
 });
 

@@ -17,9 +17,10 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
-import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.accounts.privacy.TestDataOwner;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -321,7 +322,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     private TransactionTemplate transactions;
 
     @Autowired
-    private PersonDataRegistry personDataRegistry;
+    private List<PersonDataCatalog> personDataCatalogs;
 
     @Nested
     class PublicActivity {
@@ -1242,11 +1243,11 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             member.setGetStartedHidden(true);
             workspaceMembershipRepository.saveAndFlush(member);
             var scope = new PersonScope(saved.getId(), List.of(), List.of());
-            var accountStore = personDataRegistry.stores().stream()
+            var accountStore = TestDataOwner.contributors(personDataCatalogs).stream()
                     .filter(store -> store.store().equals("account"))
                     .findFirst()
                     .orElseThrow();
-            var membershipStore = personDataRegistry.stores().stream()
+            var membershipStore = TestDataOwner.contributors(personDataCatalogs).stream()
                     .filter(store -> store.store().equals("membership"))
                     .findFirst()
                     .orElseThrow();
@@ -3265,7 +3266,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
         private List<String> exported(User person) {
             var scope = new PersonScope(null, List.of(), List.of(person.getId()));
-            var store = personDataRegistry.stores().stream()
+            var store = TestDataOwner.contributors(personDataCatalogs).stream()
                     .filter(candidate -> candidate.store().equals("activity_event"))
                     .findFirst()
                     .orElseThrow();

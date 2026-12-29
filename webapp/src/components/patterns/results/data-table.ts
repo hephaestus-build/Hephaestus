@@ -20,6 +20,12 @@ export interface DataTableColumnMeta {
 	 * header's sort icon goes before the label, so the label ends where the figures do.
 	 */
 	numeric?: boolean;
+	/** The column that names its row, such as a person. */
+	rowHeading?: boolean;
+	/** The name that a stacked row shows before the value. */
+	label?: string;
+	/** The column with the row's buttons. */
+	actions?: boolean;
 	/** Classes for the column's head and cells, such as `w-px` or `hidden lg:table-cell`. */
 	className?: string;
 }

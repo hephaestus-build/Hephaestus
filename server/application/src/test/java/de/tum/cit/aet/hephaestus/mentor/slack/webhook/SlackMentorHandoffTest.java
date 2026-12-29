@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIden
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelConsentGate;
+import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackParticipantConsentGate;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorIngress;
 import de.tum.cit.aet.hephaestus.mentor.spi.Producer;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -48,6 +49,9 @@ class SlackMentorHandoffTest extends BaseUnitTest {
 
     @Mock
     private SlackMonitoredChannelRepository channels;
+
+    @Mock
+    private SlackParticipantConsentGate participants;
 
     @Mock
     private MentorIngress mentor;
@@ -135,12 +139,16 @@ class SlackMentorHandoffTest extends BaseUnitTest {
 
     @Test
     void shouldDiscardANewMessageInAPausedChannel() {
+        when(participants.admitIngestionWrite(42L, "T1", "U1", "1790000000.000100"))
+                .thenReturn(true);
         when(channels.holdForWrite(42L, "C1")).thenReturn(Optional.of(7L));
         when(channels.findConsentState(42L, "T1", "C1")).thenReturn(Optional.of(ConsentState.PAUSED));
         var event = MAPPER.createObjectNode()
                 .put("type", "message")
                 .put("channel", "C1")
-                .put("channel_type", "channel");
+                .put("channel_type", "channel")
+                .put("user", "U1")
+                .put("ts", "1790000000.000100");
 
         assertThat(receive(event)).isEqualTo(new Answer.StoreNothing());
         verifyNoInteractions(deletions, mentor);
@@ -155,6 +163,7 @@ class SlackMentorHandoffTest extends BaseUnitTest {
                 mentor,
                 channels,
                 new SlackChannelConsentGate(slack, channels),
+                participants,
                 true);
         var envelope = MAPPER.createObjectNode()
                 .put("type", "event_callback")

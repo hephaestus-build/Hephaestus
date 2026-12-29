@@ -123,7 +123,7 @@ export function SettingsDialog({
 						>
 							<div className="p-4 pb-10 md:px-8 md:pt-6">
 								{/* On a phone, the dialog itself has this title. */}
-								<h3 className="pb-6 text-xl leading-snug font-semibold max-md:sr-only">
+								<h3 className="pb-6 text-xl font-semibold max-md:sr-only">
 									{SETTINGS_LABELS[section]}
 								</h3>
 								<div className="space-y-8">{children}</div>
@@ -141,7 +141,7 @@ interface SettingsLinksProps extends Pick<SettingsDialogProps, "linkTo"> {
 }
 
 const LINK_CLASS = cn(
-	"flex h-11 items-center gap-2.5 rounded-md px-2 text-sm text-sidebar-foreground hover:bg-sidebar-accent data-current:bg-sidebar-accent data-current:font-medium md:h-8",
+	"flex h-11 items-center gap-2.5 rounded-md px-2 text-sm text-sidebar-foreground hover:bg-sidebar-accent data-current:bg-sidebar-accent data-current:font-medium md:h-8 pointer-coarse:min-h-11",
 	FOCUS_RING,
 );
 

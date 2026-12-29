@@ -50,14 +50,14 @@
 			color: "CanvasText",
 		});
 		const heading = document.createElement("h1");
-		heading.textContent = "We could not load this page";
+		heading.textContent = "Couldn’t load this page";
 		Object.assign(heading.style, { fontSize: "1.25rem", margin: "0 0 0.5rem" });
 		const text = document.createElement("p");
 		text.textContent = "Check your connection, then reload the page.";
 		Object.assign(text.style, { margin: "0 0 1rem" });
 		const reload = document.createElement("button");
 		reload.type = "button";
-		reload.textContent = "Reload";
+		reload.textContent = "Reload page";
 		Object.assign(reload.style, { font: "inherit", padding: "0.375rem 0.75rem" });
 		reload.addEventListener("click", () => {
 			window.location.reload();

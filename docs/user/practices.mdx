@@ -210,7 +210,14 @@ If only the guide changed, you need no new test.
 Save a case to run both versions on the same copy of the work.
 If a read fails or stops early, or the case exceeds 16 MiB, Hephaestus refuses the case.
 
-You can write down what you expect as a note, and change it later. Only you see this note. The workflow never receives it.
+You can add a private note and change it later.
+Through the API, you can also set an **expected answer** for this practice on the saved work.
+Choose **Met**, **Not met**, **Does not apply**, or **Could not determine**.
+You can change or clear your answer.
+The API returns the expected answer with the saved work and with its comparison.
+
+The workflow receives neither your answer nor your note.
+
 Check the source limits, models, scope and estimated cost before you start. A missing estimate does not mean the test is free.
 
 Each version runs once. You see both results side by side with their calls, so you can check what each version read.

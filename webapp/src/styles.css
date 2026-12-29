@@ -298,6 +298,12 @@ code {
 	   dark variant matches only descendants of .dark, so the root states its own scheme. */
 	:root {
 		@apply scheme-light;
+		/* The page fills the whole screen of a phone. What stands at an edge keeps clear of the camera and
+		   of the home bar with these. */
+		--safe-top: env(safe-area-inset-top, 0px);
+		--safe-right: env(safe-area-inset-right, 0px);
+		--safe-bottom: env(safe-area-inset-bottom, 0px);
+		--safe-left: env(safe-area-inset-left, 0px);
 	}
 	:root.dark {
 		@apply scheme-dark;
@@ -317,6 +323,19 @@ code {
 	}
 	body {
 		@apply bg-background text-foreground;
+	}
+	/* Forced colors remove shadows and fills, which draw our focus ring, the edge of a popup and the
+	   highlighted row. */
+	@media (forced-colors: active) {
+		[popover]:not([data-slot="toast-region"]),
+		[role="dialog"],
+		[role="alertdialog"] {
+			outline: 1px solid CanvasText !important;
+		}
+		:focus-visible,
+		[data-highlighted] {
+			outline: 2px solid Highlight !important;
+		}
 	}
 	code.textCode {
 		@apply rounded bg-provider-muted px-1 py-0.5 tracking-tight;

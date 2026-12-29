@@ -25,7 +25,7 @@ export function OperatorStatementSection({ state }: OperatorStatementSectionProp
 		<SettingsGroup
 			id="operator"
 			title={SETTINGS.operator.label}
-			busy={state.status === "loading"}
+			aria-busy={state.status === "loading"}
 			notice={
 				state.status === "error" && (
 					<QueryErrorAlert title="We could not load who runs this server" {...state} />

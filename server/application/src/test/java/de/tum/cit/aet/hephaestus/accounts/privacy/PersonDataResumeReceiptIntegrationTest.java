@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
@@ -100,7 +99,7 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
     private WorkspaceRepository workspaces;
 
     @Autowired
-    private PersonDataRegistry registry;
+    private List<PersonDataCatalog> catalogs;
 
     private final AtomicBoolean failFirst = new AtomicBoolean();
     private final AtomicBoolean failLast = new AtomicBoolean();
@@ -134,13 +133,12 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
                 .getId());
         // A plain store that deletes by its keys. Its predicate matches rows that appear after the admission.
         var grown = new JdbcPersonDataStore(
-                namedJdbc, mapper, "grown_step", "user", "t.name LIKE 'Grown %'", "id,name", "id", "", 1);
-        var slackThread = registry.stores().stream()
+                namedJdbc, mapper, "grown_step", "user", "t.name LIKE 'Grown %'", "id,name", "id", "");
+        var slackThread = TestDataOwner.contributors(catalogs).stream()
                 .filter(store -> store.store().equals("slack_thread"))
                 .findFirst()
                 .orElseThrow();
-        erasure = service(new ReceiptCatalog(List.of(
-                failing("first_step", -100, failFirst), grown, slackThread, failing("last_step", 100, failLast))));
+        erasure = service(failing("first_step", failFirst), grown, slackThread, failing("last_step", failLast));
     }
 
     /**
@@ -267,6 +265,37 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
         assertItemText("issue_comment", 2L, other, "Text 2", false);
     }
 
+    @Test
+    void shouldCountOnlyNewCommentsWhenAResumeAlsoRedactsARestoredComment() {
+        long person =
+                Objects.requireNonNull(users.findByNativeIdAndProviderId(42L, Objects.requireNonNull(provider.getId()))
+                        .orElseThrow()
+                        .getId());
+        seedItemText("issue_comment", 1L, person);
+        var items = itemTextErasure();
+        UUID id = Objects.requireNonNull(tx.execute(status -> items.preview(adminId, personId, List.of())))
+                .request()
+                .getId();
+        resume(items, id);
+        failLast.set(true);
+        items.run(id);
+        assertFailed(id);
+        assertThat(receipt(id, "issue_comment")).isOne();
+
+        restoreItemText("issue_comment", 1L, person);
+        seedItemText("issue_comment", 2L, person);
+        // The trigger already redacts a new comment of a restricted author, also under the replica role.
+        restoreItemText("issue_comment", 2L, person);
+        resume(items, id);
+        failLast.set(false);
+        items.run(id);
+
+        assertThat(requests.findById(id).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+        assertItemText("issue_comment", 1L, null, null, true);
+        assertItemText("issue_comment", 2L, null, null, true);
+        assertThat(receipt(id, "issue_comment")).isEqualTo(2);
+    }
+
     /**
      * The first pass of an item text step erases only the frozen rows that still name the person (#6208). A row that a
      * sync gave another author after the selection keeps that author's text, and the receipt counts what the step
@@ -385,12 +414,13 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
         tx.executeWithoutResult(status -> service.requestErasure(id, adminId, true, false));
     }
 
-    /** The last step runs after the item text stores, whose orders are 200 and 250. */
+    /** The last step runs after the item text stores. */
     private PersonDataService itemTextErasure() {
-        return service(new ItemTextCatalog(Stream.concat(
-                        registry.stores().stream().filter(store -> ITEM_TEXT.containsKey(store.store())),
-                        Stream.of(failing("last_step", 300, failLast)))
-                .toList()));
+        return service(Stream.concat(
+                        TestDataOwner.contributors(catalogs).stream()
+                                .filter(store -> ITEM_TEXT.containsKey(store.store())),
+                        Stream.of(failing("last_step", failLast)))
+                .toArray(PersonDataContributor[]::new));
     }
 
     private void assertFailed(UUID id) {
@@ -428,7 +458,7 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
     }
 
     /** A live step that fails while its switch is on, so a pass stops before or after the stores under test. */
-    private static PersonDataContributor failing(String name, int order, AtomicBoolean fail) {
+    private static PersonDataContributor failing(String name, AtomicBoolean fail) {
         return new PersonDataCatalog.Store() {
             @Override
             public String store() {
@@ -455,18 +485,13 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
             public boolean selectionMustStayUnchanged() {
                 return false;
             }
-
-            @Override
-            public int getOrder() {
-                return order;
-            }
         };
     }
 
-    private PersonDataService service(PersonDataCatalog catalog) {
+    private PersonDataService service(PersonDataContributor... stores) {
         return new PersonDataService(
-                new PersonDataScopeResolver(resolver, List.of(), new OwnerScope(jdbc)),
-                new PersonDataRegistry(List.of(catalog)),
+                new PersonDataScopeResolver(resolver, TestDataOwner.registry(), new OwnerScope(jdbc)),
+                TestDataOwner.registry(stores),
                 requests,
                 new PersonDataErasureHold(
                         suppression,
@@ -482,17 +507,4 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
                 mock(PrivacyJournalShipping.class),
                 replyDeletions);
     }
-
-    @PersonDataStores({"first_step", "grown_step", "slack_thread", "last_step"})
-    private record ReceiptCatalog(List<PersonDataContributor> contributors) implements PersonDataCatalog {}
-
-    @PersonDataStores({
-        "issue",
-        "milestone",
-        "issue_comment",
-        "pull_request_review",
-        "pull_request_review_comment",
-        "last_step"
-    })
-    private record ItemTextCatalog(List<PersonDataContributor> contributors) implements PersonDataCatalog {}
 }

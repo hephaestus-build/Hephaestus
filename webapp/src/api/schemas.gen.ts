@@ -5136,6 +5136,34 @@ export const EvidencePlaceSchema = {
 	required: ["endLine", "path", "side", "sourceKind", "startLine"],
 } as const;
 
+export const ExpectedAnswerSchema = {
+	type: "object",
+	properties: {
+		outcome: {
+			$ref: "#/components/schemas/ResultOutcome",
+		},
+		setAt: {
+			type: "string",
+			format: "date-time",
+		},
+		setByAccountId: {
+			type: ["null", "integer"],
+			format: "int64",
+		},
+	},
+	required: ["outcome", "setAt", "setByAccountId"],
+} as const;
+
+export const ExpectedAnswerRequestSchema = {
+	type: "object",
+	properties: {
+		outcome: {
+			$ref: "#/components/schemas/ResultOutcome",
+		},
+	},
+	required: ["outcome"],
+} as const;
+
 export const ExportCreatedSchema = {
 	type: "object",
 	description: "Acknowledgement returned when a data export is requested.",
@@ -9104,6 +9132,14 @@ export const McpConsentRequestSchema = {
 			type: "string",
 			description: "The client's self-declared name, plain text",
 		},
+		currentScopes: {
+			type: "array",
+			description:
+				"Permissions of this account's active connections for the same client and workspace. Choices apply only to the new connection. Change access includes read access.",
+			items: {
+				type: "string",
+			},
+		},
 		id: {
 			type: "string",
 			format: "uuid",
@@ -9140,6 +9176,7 @@ export const McpConsentRequestSchema = {
 	required: [
 		"clientHost",
 		"clientName",
+		"currentScopes",
 		"id",
 		"loopbackRedirect",
 		"passkeyRequired",
@@ -21313,6 +21350,16 @@ export const SavedCaseSchema = {
 			type: "string",
 			format: "uuid",
 		},
+		expected: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/ExpectedAnswer",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
 		expiresAt: {
 			type: "string",
 			format: "date-time",
@@ -21337,7 +21384,15 @@ export const SavedCaseSchema = {
 			format: "date-time",
 		},
 	},
-	required: ["capturedAt", "caseRef", "expiresAt", "itemId", "itemVersion", "limitations"],
+	required: [
+		"capturedAt",
+		"caseRef",
+		"expected",
+		"expiresAt",
+		"itemId",
+		"itemVersion",
+		"limitations",
+	],
 } as const;
 
 export const ScanAvailabilitySchema = {

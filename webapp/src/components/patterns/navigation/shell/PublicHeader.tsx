@@ -51,7 +51,7 @@ export function PublicHeader({
 					{/* Mounted before its text, so that screen readers announce the change. */}
 					<p
 						aria-live="polite"
-						className="text-xs leading-tight text-muted-foreground empty:sr-only max-sm:max-w-16 sm:text-sm"
+						className="text-xs text-muted-foreground empty:sr-only max-sm:max-w-16 sm:text-sm"
 					>
 						{session === "unavailable" ? (
 							<>

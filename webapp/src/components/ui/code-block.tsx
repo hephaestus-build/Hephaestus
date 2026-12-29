@@ -112,7 +112,7 @@ function CodeBlockContent({
 			// oxlint-disable-next-line shadcn/no-inline-styles -- The counter starts at the caller's `startLine`, a runtime number.
 			style={{ counterReset: `line ${startLine - 1}`, ...style }}
 			className={cn(
-				"min-h-0 min-w-0 scroll-fade-x scrollbar-thin overflow-auto p-(--code-inset) text-start font-mono leading-relaxed outline-hidden data-wrap:scroll-fade-y data-wrap:wrap-anywhere data-wrap:whitespace-pre-wrap",
+				"min-h-0 min-w-0 scroll-fade-x scrollbar-thin overflow-auto p-(--code-inset) text-start font-mono leading-5 outline-hidden data-wrap:scroll-fade-y data-wrap:wrap-anywhere data-wrap:whitespace-pre-wrap",
 				className,
 			)}
 			{...props}

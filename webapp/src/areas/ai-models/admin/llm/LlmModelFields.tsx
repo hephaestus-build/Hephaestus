@@ -503,7 +503,7 @@ export function LlmModelFields({
 					)}
 				</Field>
 
-				<div className="space-y-3 rounded-lg border bg-muted/30 p-3">
+				<div className="space-y-3 rounded-lg border bg-muted/50 p-3">
 					<div className="flex flex-wrap items-center gap-2 text-sm">
 						<span className="font-medium">Developers will see:</span>
 						<DataHandlingBadge tier={previewTier} />

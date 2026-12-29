@@ -8,11 +8,10 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.AdministratorWorkspaceHold;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonEvidenceErasure;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
@@ -59,8 +58,9 @@ class PersonDataServiceTest extends BaseUnitTest {
     @Mock
     private IdentityRestrictionService suppression;
 
+    /** Whom the modules find for a person. It is apart from the registry of the stores, so a test sees who reads which. */
     @Mock
-    private PersonEvidenceErasure evidence;
+    private PersonDataRegistry modules;
 
     // Match application.yml when a frozen selection omits a zero erasedBefore count.
     private final JsonMapper mapper = JsonMapper.builder()
@@ -72,8 +72,11 @@ class PersonDataServiceTest extends BaseUnitTest {
     @BeforeEach
     void createService() {
         Mockito.lenient().when(resolver.atEveryAddress(ArgumentMatchers.any())).thenAnswer(call -> call.getArgument(0));
+        Mockito.lenient()
+                .when(modules.withSources(eq(DataOwner.Owner.REVIEWS), ArgumentMatchers.any()))
+                .thenAnswer(call -> call.getArgument(1));
         service = new PersonDataService(
-                new PersonDataScopeResolver(resolver, List.of(evidence), mock(OwnerScope.class)),
+                new PersonDataScopeResolver(resolver, modules, mock(OwnerScope.class)),
                 registry,
                 requests,
                 new PersonDataErasureHold(
@@ -133,10 +136,17 @@ class PersonDataServiceTest extends BaseUnitTest {
         Mockito.verifyNoInteractions(registry);
 
         var identity = new PersonIdentity(7L, "42", null);
-        var approved = withoutAdministrator(new PersonScope(null, List.of(identity), List.of()));
-        var store = mock(PersonDataContributor.class);
-        when(store.store()).thenReturn("profile");
-        when(registry.stores()).thenReturn(List.of(store));
+        var person = new PersonScope(null, List.of(identity), List.of());
+        var approved = withoutAdministrator(person);
+        when(resolver.resolve(null, person.identities())).thenReturn(person);
+        var module = mock(DataOwner.class);
+        when(module.erase(ArgumentMatchers.any())).thenReturn(new DataOwner.Done(0));
+        when(module.find(ArgumentMatchers.any()))
+                .thenReturn(new DataOwner.Selected(new PersonDataSelection(List.of())));
+        when(registry.names()).thenReturn(Set.of("profile"));
+        when(registry.stores())
+                .thenReturn(List.of(new PersonDataRegistry.Store(
+                        "profile", module, new DataOwner.Policy(true, false, false, false))));
         when(jdbc.queryForObject(anyString(), eq(Timestamp.class))).thenReturn(Timestamp.from(Instant.EPOCH));
 
         var unexpected = LoggedEvents.during(
@@ -166,7 +176,7 @@ class PersonDataServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldPreserveRetainedProofJobsWhenEvidenceReceiptsExpandExactIdentityScope() {
+    void shouldFreezeTheJobsAndResultsWhoseEvidenceContainsThePerson() {
         var identity = new PersonIdentity(7L, "42", null);
         UUID retainedJob = new UUID(0, 1);
         UUID copiedJob = new UUID(0, 2);
@@ -184,8 +194,7 @@ class PersonDataServiceTest extends BaseUnitTest {
                 List.of(),
                 List.of(result));
         when(resolver.resolve(null, List.of(identity))).thenReturn(resolved);
-        when(evidence.jobsContaining(resolved)).thenReturn(Set.of(retainedJob, copiedJob));
-        when(evidence.resultsWithoutMakers(resolved)).thenReturn(Set.of(result));
+        when(modules.withSources(DataOwner.Owner.REVIEWS, resolved)).thenReturn(frozen);
         when(registry.select(frozen)).thenReturn(Map.of());
         when(registry.counts(Map.of())).thenReturn(Map.of());
 

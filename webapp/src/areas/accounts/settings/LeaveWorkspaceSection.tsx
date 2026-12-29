@@ -51,7 +51,7 @@ export function LeaveWorkspaceSection({
 			<SettingsGroup
 				id="workspaces"
 				title={SETTINGS.workspaces.label}
-				busy={state.status === "loading"}
+				aria-busy={state.status === "loading"}
 				list={state.status === "ready" && state.workspaces.length > 0}
 				notice={
 					state.status === "error" && (

@@ -21,7 +21,7 @@ test("a page whose startup scripts do not load reloads once, then says so and re
 
 	await page.goto("/login");
 
-	await expect(page.getByRole("heading", { name: "We could not load this page" })).toBeVisible();
+	await expect(page.getByRole("heading", { name: "Couldn’t load this page" })).toBeVisible();
 	await expect(page.getByText("Check your connection, then reload the page.")).toBeVisible();
 	const navigatedFrames = requests
 		.filter((request) => request.isNavigationRequest())
@@ -32,5 +32,5 @@ test("a page whose startup scripts do not load reloads once, then says so and re
 	await page.getByRole("button", { name: "Reload" }).click();
 
 	await expect(page.getByPlaceholder("username")).toBeVisible();
-	await expect(page.getByRole("heading", { name: "We could not load this page" })).toBeHidden();
+	await expect(page.getByRole("heading", { name: "Couldn’t load this page" })).toBeHidden();
 });
