@@ -18,18 +18,13 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
 import tools.jackson.databind.JsonNode;
 
-/**
- * The trials that Reviews stores for Calibration. Calibration checks the origin and the reader before it reads a trial's
- * practices or items.
- */
+/** The trials that Reviews stores for Calibration. */
 @NamedInterface(name = "review", propagate = false)
 public interface TrialReviews {
     Optional<UUID> replay(long workspaceId, UUID key, String digest);
 
-    Optional<Trial> find(long workspaceId, UUID reviewId);
-
-    /** The admin who started the trial, and every admin who may read the repository of the work that it read. */
-    boolean mayRead(long workspaceId, Trial trial, long accountId);
+    /** The trial, if this account may read it. */
+    Optional<Trial> find(long workspaceId, UUID reviewId, long accountId);
 
     /** In practice id order. */
     List<TrialPractice> practices(long workspaceId, UUID reviewId);
