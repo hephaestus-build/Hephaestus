@@ -37,7 +37,9 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventType;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineApiClient;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientModels;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineCollectionModel;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineDocumentModel;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlinePermission;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConnectionResolver;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -58,6 +60,7 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
+import de.tum.cit.aet.hephaestus.workspaces.resource.VisibilityClass;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -231,6 +234,10 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         lenient()
                 .when(collectionRepository.findByWorkspaceIdOrderByCreatedAtAsc(WORKSPACE))
                 .thenReturn(List.of(collection));
+        lenient()
+                .when(collectionRepository.findLockedByWorkspaceIdAndConnectionIdAndCollectionId(
+                        WORKSPACE, CONNECTION, COLLECTION_ID))
+                .thenReturn(Optional.of(collection));
         // The bookkeeping write re-reads the registry row inside its own transaction.
         lenient()
                 .when(collectionRepository.findByWorkspaceIdAndConnectionIdAndCollectionId(
@@ -390,6 +397,46 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         verify(outlineApiClient, never()).listCollectionDocuments(anyString(), anyString(), anyString());
         verify(outlineApiClient, never()).exportDocument(anyString(), anyString(), anyString());
         verify(documentRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void shouldNotRestoreAccessWhenAPrivateAnswerArrivedDuringTheCatalogRead() {
+        var visible = OutlineClientModels.collection(COLLECTION_ID, "Design", "col1", null, null, null)
+                .permission(OutlinePermission.READ);
+        when(outlineApiClient.listCollections(SERVER_URL, "token", LimitWaits.DELIVERY))
+                .thenAnswer(call -> {
+                    collection.getReaders().confirmedNotPublic();
+                    return List.of(visible);
+                });
+        service(10).refreshCollectionCatalog(REF, EventSteps.untracked());
+        assertThat(collection.getReaders().getProofGeneration()).isOne();
+        assertThat(collection.getReaders().getVisibilityClass()).isEqualTo(VisibilityClass.UNPROVEN);
+    }
+
+    @Test
+    void shouldRevokeAccessOnAnUnknownArchivedDeletedDuplicateOrMissingCollection() {
+        var visible = OutlineClientModels.collection(COLLECTION_ID, "Design", "col1", null, null, null)
+                .permission(OutlinePermission.READ);
+        var unknown = OutlineClientModels.collection(COLLECTION_ID, "Design", "col1", null, null, null)
+                .permission(OutlinePermission.UNKNOWN_DEFAULT_OPEN_API);
+        var archived = new OutlineCollectionModel(COLLECTION_ID, "/design", "col1", T1, T1, null, T1)
+                .permission(OutlinePermission.READ);
+        var deleted = new OutlineCollectionModel(COLLECTION_ID, "/design", "col1", T1, T1, T1, null)
+                .permission(OutlinePermission.READ);
+        var sync = service(10);
+        for (var answer : List.of(
+                List.of(unknown),
+                List.of(archived),
+                List.of(deleted),
+                List.of(visible, visible),
+                List.<OutlineCollectionModel>of())) {
+            var readers = collection.getReaders();
+            readers.confirmedPublic(readers.getProofGeneration(), T1);
+            when(outlineApiClient.listCollections(SERVER_URL, "token", LimitWaits.DELIVERY))
+                    .thenReturn(answer);
+            sync.refreshCollectionCatalog(REF, EventSteps.untracked());
+            assertThat(readers.getVisibilityClass()).isEqualTo(VisibilityClass.UNPROVEN);
+        }
     }
 
     @Test
@@ -1610,7 +1657,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
                 .thenReturn(List.of(collection, collectionB));
         when(collectionRepository.findByWorkspaceIdOrderByCreatedAtAsc(WORKSPACE))
                 .thenReturn(List.of(collection, collectionB));
-        when(collectionRepository.findByWorkspaceIdAndConnectionIdAndCollectionId(
+        when(collectionRepository.findLockedByWorkspaceIdAndConnectionIdAndCollectionId(
                         WORKSPACE, CONNECTION, COLLECTION_ID_B))
                 .thenReturn(Optional.of(collectionB));
         when(outlineApiClient.listCollections(SERVER_URL, "token", LimitWaits.JOB))

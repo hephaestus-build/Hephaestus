@@ -170,6 +170,10 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
         lenient()
                 .when(collectionRepository.findByWorkspaceIdOrderByCreatedAtAsc(WORKSPACE))
                 .thenReturn(List.of(collection));
+        lenient()
+                .when(collectionRepository.findLockedByWorkspaceIdAndConnectionIdAndCollectionId(
+                        WORKSPACE, CONNECTION, COLLECTION_ID))
+                .thenReturn(Optional.of(collection));
         // The bookkeeping write re-reads the registry row inside its own transaction.
         lenient()
                 .when(collectionRepository.findByWorkspaceIdAndConnectionIdAndCollectionId(

@@ -52,6 +52,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventType;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientModels;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineDocumentModel;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineNavigationNode;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlinePermission;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineUser;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConnectionResolver;
@@ -91,6 +92,8 @@ import de.tum.cit.aet.hephaestus.work.sync.activity.ConnectionActivityRepository
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.resource.VisibilityClass;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ProofState;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -815,6 +818,28 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
             return pending;
         });
         assertThat(Objects.requireNonNull(recorded).get(30, TimeUnit.SECONDS)).isPresent();
+    }
+
+    @Test
+    void shouldPersistReaderProofOnlyWhileOutlineSharesTheRegisteredCollection() {
+        var visible = OutlineClientModels.collection(COLLECTION_ID, "Design", "col1", null, null, null)
+                .permission(OutlinePermission.READ);
+        var hidden = OutlineClientModels.collection(COLLECTION_ID, "Design", "col1", null, null, null);
+        when(outlineApiClient.listCollections(any(), any(LimitWaits.class)))
+                .thenReturn(List.of(visible))
+                .thenReturn(List.of(hidden));
+        var active = grant();
+        var before = collectionRepository.databaseNow();
+        syncService.refreshCollectionCatalog(active, EventSteps.untracked());
+        var proof = onlyCollection().getReaders();
+        assertThat(proof.getProofState()).isEqualTo(ProofState.PROVEN);
+        assertThat(proof.getReadersSyncedAt()).isAfterOrEqualTo(before);
+        assertThat(proof.trustedClass(collectionRepository.databaseNow(), Duration.ofHours(1)))
+                .isEqualTo(VisibilityClass.WORKSPACE);
+        syncService.refreshCollectionCatalog(active, EventSteps.untracked());
+        var revoked = onlyCollection().getReaders();
+        assertThat(revoked.getVisibilityClass()).isEqualTo(VisibilityClass.UNPROVEN);
+        assertThat(revoked.getProofGeneration()).isGreaterThan(proof.getProofGeneration());
     }
 
     @Test

@@ -9,6 +9,7 @@ import com.slack.api.methods.request.chat.ChatUpdateRequest;
 import com.slack.api.methods.response.chat.ChatPostMessageResponse;
 import com.slack.api.methods.response.conversations.ConversationsInfoResponse;
 import com.slack.api.methods.response.conversations.ConversationsListResponse;
+import com.slack.api.methods.response.conversations.ConversationsMembersResponse;
 import com.slack.api.model.Conversation;
 import com.slack.api.model.ConversationType;
 import com.slack.api.model.Message;
@@ -63,6 +64,7 @@ import org.springframework.web.client.RestClientResponseException;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.BooleanNode;
 
 /**
  * What Mentor reads and writes in Slack, through the workspace's connection ({@link SlackCalls}). Failures throw
@@ -737,14 +739,60 @@ public class SlackMessageService implements CapabilityImplementation {
 
     private JsonNode readMembership(MessageGrant connection, String subject) throws IOException, SlackApiException {
         // The SDK's User type maps missing flags to false. Admission needs explicit values for the required flags.
+        return readFlags(connection, "users.info", "user", subject);
+    }
+
+    private JsonNode readFlags(MessageGrant connection, String method, String key, String value)
+            throws IOException, SlackApiException {
         return calls.read(connection, methods -> {
-            try (var response = methods.runPostForm(new FormBody.Builder().add("user", subject), "users.info")) {
+            try (var response = methods.runPostForm(new FormBody.Builder().add(key, value), method)) {
                 if (!response.isSuccessful()) throw new SlackApiException(response, "");
                 var body = response.body();
-                if (body == null) throw new IOException("Slack membership response has no body");
+                if (body == null) throw new IOException("Slack response has no body");
                 return MEMBERSHIP_JSON.readTree(body.byteStream());
             }
         });
+    }
+
+    enum ChannelAccess {
+        PUBLIC,
+        PRIVATE,
+        UNAVAILABLE
+    }
+
+    /** The SDK maps an absent is_private to false. Only explicit channel flags can grant access. */
+    ChannelAccess channelAccess(MessageGrant grant, String channel, String subject) {
+        try {
+            if (currentFullMember(grant.workspaceId(), grant.teamId(), subject, () -> Optional.of(grant), false)
+                    .isEmpty()) {
+                return ChannelAccess.UNAVAILABLE;
+            }
+            var response = readFlags(grant, "conversations.info", "channel", channel);
+            var info = response.path("channel");
+            if (!BooleanNode.TRUE.equals(response.path("ok"))
+                    || !channel.equals(info.path("id").asString(""))
+                    || (info.has("context_team_id")
+                            && !grant.teamId()
+                                    .equals(info.path("context_team_id").asString("")))
+                    || !BooleanNode.TRUE.equals(info.path("is_member"))
+                    || !BooleanNode.FALSE.equals(info.path("is_archived"))
+                    || !BooleanNode.TRUE.equals(info.path("is_channel"))
+                    || !BooleanNode.FALSE.equals(info.path("is_im"))
+                    || !BooleanNode.FALSE.equals(info.path("is_mpim"))
+                    || !info.path("is_private").isBoolean()) {
+                return ChannelAccess.UNAVAILABLE;
+            }
+            return BooleanNode.TRUE.equals(info.path("is_private")) ? ChannelAccess.PRIVATE : ChannelAccess.PUBLIC;
+        } catch (SlackMembershipUnavailableException
+                | ThrottleException
+                | SlackApiException
+                | IOException
+                | JacksonException
+                | ConnectionEndedException
+                | CredentialUnreadableException
+                | MissingCredentialKeyException unavailable) {
+            return ChannelAccess.UNAVAILABLE;
+        }
     }
 
     /** Read the name and full membership from the same Slack response before adding a channel author to the roster. */
@@ -979,15 +1027,23 @@ public class SlackMessageService implements CapabilityImplementation {
      * guessing.
      */
     public MemberPage fetchMemberPage(MessageGrant connection, String channelId, @Nullable String cursor, int limit) {
+        return memberPage(connection, channelId, cursor, limit, SlackBackoff.history(time));
+    }
+
+    MemberPage memberPage(
+            MessageGrant connection,
+            String channelId,
+            @Nullable String cursor,
+            int limit,
+            @Nullable SlackBackoff budget) {
         long workspaceId = connection.workspaceId();
         try {
-            var response = read(
-                    SlackBackoff.history(time),
-                    connection,
-                    channelId,
+            Call<ConversationsMembersResponse> call =
                     methods -> methods.conversationsMembers(req -> req.channel(channelId)
                             .cursor(cursor == null || cursor.isBlank() ? null : cursor)
-                            .limit(limit)));
+                            .limit(limit));
+            var response =
+                    budget == null ? readOnce(connection, channelId, call) : read(budget, connection, channelId, call);
             if (!response.isOk()) {
                 throw new SlackSendException(
                         workspaceId, channelId, response.getError() == null ? "unknown" : response.getError());

@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentErasure;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRuns;
+import java.time.Instant;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -149,10 +150,13 @@ public class OutlineCollectionAdminService {
             return new RegistrationOutcome(false, toDto(grant, existing.get()));
         }
 
-        OutlineCollectionModel live = outlineApiClient.listCollections(grant, Supplier::get).stream()
+        Instant requestedAt = collectionRepository.databaseNow();
+        var matches = outlineApiClient.listCollections(grant, Supplier::get).stream()
                 .filter(c -> collectionId.equals(c.getId()))
-                .findFirst()
-                .orElseThrow(() -> new UnknownOutlineCollectionException(collectionId));
+                .limit(2)
+                .toList();
+        if (matches.size() != 1) throw new UnknownOutlineCollectionException(collectionId);
+        OutlineCollectionModel live = matches.getFirst();
 
         OutlineCollection row = new OutlineCollection();
         row.setWorkspaceId(workspaceId);
@@ -169,6 +173,7 @@ public class OutlineCollectionAdminService {
         OutlineCollection saved = Objects.requireNonNull(transactions.execute(status -> {
             if (!locks.share(grant.workspaceId(), grant.connection()))
                 throw new ConnectionEndedException(grant.workspaceId());
+            OutlineCollectionAccess.apply(row, row.getReaders().getProofGeneration(), requestedAt, live);
             return collectionRepository.save(row);
         }));
 
@@ -194,11 +199,14 @@ public class OutlineCollectionAdminService {
     private record StateChange(OutlineCollectionDTO collection, boolean resumed) {}
 
     private StateChange changeState(DocumentGrant grant, String collectionId, MirrorState targetState) {
+        if (!locks.share(grant.workspaceId(), grant.connection()))
+            throw new ConnectionEndedException(grant.workspaceId());
         OutlineCollection row = requireRegistered(grant, collectionId);
         if (row.getState() == MirrorState.DELETED) throw new UnknownOutlineCollectionException(collectionId);
         boolean changes = row.getState() != targetState;
         boolean resumes = changes && targetState == MirrorState.ENABLED;
         if (changes) {
+            row.getReaders().identityChanged();
             row.setState(targetState);
             if (resumes) {
                 row.setSyncStatus(SyncStatus.PENDING);
@@ -263,7 +271,7 @@ public class OutlineCollectionAdminService {
 
     private OutlineCollection requireRegistered(DocumentGrant grant, String collectionId) {
         return collectionRepository
-                .findByWorkspaceIdAndConnectionIdAndCollectionId(
+                .findLockedByWorkspaceIdAndConnectionIdAndCollectionId(
                         grant.workspaceId(), grant.connectionId(), collectionId)
                 .orElseThrow(() -> new EntityNotFoundException("Outline collection", collectionId));
     }

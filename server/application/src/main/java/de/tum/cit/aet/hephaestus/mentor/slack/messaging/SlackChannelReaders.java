@@ -1,0 +1,133 @@
+package de.tum.cit.aet.hephaestus.mentor.slack.messaging;
+
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery.IdentityView;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageGrant;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageRequests;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
+import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
+import de.tum.cit.aet.hephaestus.mentor.provider.slack.ChannelReaders;
+import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
+import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackParticipantConsentGate;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
+import java.time.Duration;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Optional;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionOperations;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
+@Component
+@ConditionalOnServerRole
+@ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
+@RequiredArgsConstructor
+class SlackChannelReaders implements ChannelReaders {
+    private static final int MAX_PAGES = 5;
+    private static final int PAGE_SIZE = 200;
+
+    private final MessageTeams teams;
+    private final MessageRequests requests;
+    private final SlackThreadRepository threads;
+    private final GitProviderRegistry providers;
+    private final AccountIdentityQuery identities;
+    private final SlackParticipantConsentGate consent;
+    private final SlackMessageService slack;
+    private final TransactionOperations transactions;
+
+    // A cached yes would outlive a departure. Remember only refusals, never a page of members.
+    private final Cache<Reader, Boolean> refusals = Caffeine.newBuilder()
+            .maximumSize(4096)
+            .expireAfterWrite(Duration.ofMinutes(2))
+            .build();
+
+    private record Reader(MessageTeam team, String channel, IdentityView identity) {}
+
+    @Override
+    public Optional<Proof> check(long workspaceId, long reader, long threadId) {
+        if (TransactionSynchronizationManager.isActualTransactionActive()) return Optional.empty();
+        Reader candidate = transactions.execute(status -> candidate(workspaceId, reader, threadId));
+        if (candidate == null || refusals.getIfPresent(candidate) != null) return Optional.empty();
+        var grant = requests.find(workspaceId).orElse(null);
+        var team = candidate.team();
+        if (grant == null
+                || grant.workspaceId() != workspaceId
+                || !grant.teamId().equals(team.teamId())
+                || grant.connectionId() != team.connection().connectionId()
+                || grant.lifecycleGeneration() != team.connection().lifecycleGeneration()) return Optional.empty();
+        String channel = candidate.channel();
+        boolean allowed =
+                switch (slack.channelAccess(grant, channel, candidate.identity().providerUserKey())) {
+                    case UNAVAILABLE -> false;
+                    case PUBLIC -> true;
+                    case PRIVATE -> isMember(grant, candidate);
+                };
+        if (!allowed) return Optional.empty();
+        return Optional.of((account, current, place) -> reader == account
+                && team.equals(current)
+                && channel.equals(place)
+                && candidate.identity().equals(link(account, current)));
+    }
+
+    private @Nullable Reader candidate(long workspaceId, long account, long threadId) {
+        var team = teams.findUse(workspaceId).allowed().orElse(null);
+        if (team == null || team.workspaceId() != workspaceId || team.teamId().isBlank()) return null;
+        var thread = threads.findConsentedCandidateRow(workspaceId, threadId).orElse(null);
+        if (thread == null
+                || thread.getWorkspaceId() != workspaceId
+                || thread.getThreadId() != threadId
+                || !team.teamId().equals(thread.getSlackTeamId())
+                || thread.getSlackChannelId().isBlank()
+                || Arrays.stream(thread.getParticipantAccountIds()).noneMatch(id -> id == account)) return null;
+        var identity = link(account, team);
+        return identity == null ? null : new Reader(team, thread.getSlackChannelId(), identity);
+    }
+
+    private @Nullable IdentityView link(long account, MessageTeam team) {
+        var provider = providers.findProviderId("SLACK", SlackConversationIdentityResolver.SLACK_SERVER_URL);
+        if (provider.isEmpty()) return null;
+        var links = identities.activeLinksForAccount(account).stream()
+                .filter(row ->
+                        provider.get().equals(row.providerId()) && team.teamId().equals(row.providerTeamId()))
+                .toList();
+        if (links.size() != 1) return null;
+        var identity = links.getFirst();
+        String subject = identity.providerUserKey();
+        if (subject.isBlank()
+                || identities
+                        .resolveActiveAccountId(identity.providerId(), subject, team.teamId())
+                        .filter(id -> id == account)
+                        .isEmpty()
+                || !consent.ingestionAllowed(team.workspaceId(), team.teamId(), subject)) return null;
+        return identity;
+    }
+
+    private boolean isMember(MessageGrant grant, Reader candidate) {
+        var cursors = new HashSet<String>();
+        String cursor = null;
+        try {
+            for (int page = 0; page < MAX_PAGES; page++) {
+                var response = slack.memberPage(grant, candidate.channel(), cursor, PAGE_SIZE, null);
+                if (response.members().contains(candidate.identity().providerUserKey())) return true;
+                cursor = response.nextCursor();
+                if (cursor == null) {
+                    refusals.put(candidate, true);
+                    return false;
+                }
+                if (!cursors.add(cursor)) return false;
+            }
+        } catch (SlackSendException | CredentialUnreadableException | MissingCredentialKeyException unavailable) {
+            return false;
+        }
+        return false;
+    }
+}
