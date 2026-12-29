@@ -110,7 +110,7 @@ class SlackMentorHandoff implements EventAdmission {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public Answer receive(Event delivery, Receipt receipt) {
-        var envelope = mapper.readValue(delivery.content().getBytes(StandardCharsets.UTF_8), JsonNode.class);
+        var envelope = mapper.readValue(delivery.content(), JsonNode.class);
         long workspaceId = Objects.requireNonNull(delivery.workspaceId());
         var connected = slack.findActive(workspaceId).orElse(null);
         String team = connected == null ? null : connected.teamId();

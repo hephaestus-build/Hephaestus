@@ -8,14 +8,14 @@ import org.jspecify.annotations.Nullable;
 public interface EventAdmission {
     String tool();
 
-    /** The one event this admission handles directly, or null for the other events of the tool. */
+    /** The one event handled directly, or null for events of the tool that have a queue handler. */
     @Nullable
     String onlyEvent();
 
     /** How long each statement can wait for a lock. */
     Duration lockWait();
 
-    /** Runs with the connection held and the empty inbox row stored. */
+    /** Runs with the connection held and the empty inbox row stored. An exception rolls back the receipt and its writes. */
     Answer receive(Event event, Receipt receipt);
 
     /** Data for the admission of a workspace delivery. */

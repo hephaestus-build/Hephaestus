@@ -24,7 +24,6 @@ import de.tum.cit.aet.hephaestus.platform.events.ContentFree;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import jakarta.annotation.PreDestroy;
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -147,7 +146,7 @@ public class SlackInteractivityHandler implements EventAdmission {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public Answer receive(Event event, Receipt receipt) {
-        var payload = mapper.readValue(event.content().getBytes(StandardCharsets.UTF_8), JsonNode.class);
+        var payload = mapper.readValue(event.content(), JsonNode.class);
         long workspaceId = Objects.requireNonNull(event.workspaceId());
         String teamId = payload.path("team").path("id").asString("");
         String slackUserId = payload.path("user").path("id").asString("");
