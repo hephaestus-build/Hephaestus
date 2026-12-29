@@ -46,7 +46,7 @@ class ThreadRestoreCheckTest {
         var payload =
                 mapper.createObjectNode().put("resolutionId", id.toString()).put("generation", 1);
         when(messages.pending(1L, new ThreadMessages.Payload(id, 1))).thenReturn(true);
-        when(owner.place(1L, id, 1, true, true)).thenReturn(place);
+        when(owner.place(1L, id, 1, true)).thenReturn(place);
         when(writer.kind()).thenReturn(kind);
         when(sources.findActive(1L, kind)).thenReturn(Optional.of(connection));
         when(connection.connectionId()).thenReturn(4L);

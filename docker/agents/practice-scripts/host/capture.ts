@@ -7,7 +7,7 @@ import { z } from "zod";
 
 import { parseDiff } from "../kits/scm/diff-parser.ts";
 import { spawnedLines } from "../kits/scm/grep.ts";
-import { DIFF_SOURCE, TREE_SOURCE } from "../kits/scm/sources.ts";
+import { DIFF_SOURCE, FIRST_SOURCES, TREE_SOURCE } from "../kits/scm/sources.ts";
 
 import {
 	changePaths as listChangePaths,
@@ -91,15 +91,6 @@ const contextName = (name: string) => {
 	return prefix === undefined ? name : name.slice(prefix.length);
 };
 const sourceKind = z.enum(SOURCES);
-const FIRST_SOURCES: readonly Source[] = [
-	DIFF_SOURCE,
-	"scm.pull-request.core",
-	"scm.linked-work-items",
-	"scm.review-threads",
-	"scm.pull-request.comments",
-	"scm.general-review-comments",
-	"scm.pull-request.checks",
-];
 const sourceOrder = new Map(
 	[...new Set([...FIRST_SOURCES, ...SOURCES])].map((source, order) => [source, order]),
 );
@@ -266,9 +257,14 @@ export async function openCapture(folder: string) {
 				item.source === DIFF_SOURCE &&
 				(contextName(item.path) === "change.json#/diff" || contextName(item.path) === "diff.patch"),
 		);
-		const recordName = primaryRecord(kind);
+		const descriptor = primaryRecord(kind);
 		const primary = allowed.find(
-			(entry) => entry.derived !== true && contextName(entry.path) === recordName,
+			(entry) =>
+				entry.derived !== true &&
+				entry.side === "NEW" &&
+				entry.source === descriptor?.source &&
+				!entry.stagedPath.startsWith("repos/reviewed/") &&
+				contextName(entry.path) === descriptor.file,
 		);
 		const witness =
 			assigned === undefined
@@ -276,7 +272,13 @@ export async function openCapture(folder: string) {
 						(entry) => entry.derived !== true && contextName(entry.path).startsWith("snapshot/"),
 					)
 				: allowed.find((entry) => entry.source === TREE_SOURCE && entry.path === assigned);
-		const trees = allowed.filter((entry) => entry.source === TREE_SOURCE && entry.derived !== true);
+		// The tree source also carries item.json and its fields. Only the checkout contains repository files.
+		const trees = allowed.filter(
+			(entry) =>
+				entry.source === TREE_SOURCE &&
+				entry.derived !== true &&
+				entry.stagedPath.startsWith("repos/reviewed/"),
+		);
 		const newTexts = allowed.filter(
 			(entry) =>
 				entry.source === DIFF_SOURCE &&

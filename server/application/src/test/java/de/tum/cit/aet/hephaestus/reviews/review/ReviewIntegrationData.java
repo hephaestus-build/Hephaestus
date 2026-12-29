@@ -250,11 +250,16 @@ public class ReviewIntegrationData {
     /** A staff-visible control that can still name a person, as an operational review can. */
     @Transactional
     public Result operationalResult(Scenario s, ResultOutcome outcome, Instant at) {
+        return operationalResult(s, outcome, at, at);
+    }
+
+    @Transactional
+    public Result operationalResult(Scenario s, ResultOutcome outcome, Instant orderedAt, Instant recordedAt) {
         return result(
                 s,
                 outcome,
-                at,
-                at,
+                orderedAt,
+                recordedAt,
                 "version-" + UUID.randomUUID(),
                 WorkflowFacts.empty(),
                 ReviewStatus.COMPLETE,

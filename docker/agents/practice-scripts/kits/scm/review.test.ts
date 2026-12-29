@@ -23,7 +23,13 @@ const readers = [
 		name: "linked_work_items.json",
 		read: readLinkedWorkItemCapture,
 		empty: { workItems: [], unresolvedReferences: [] },
-		result: { items: [], unresolved: [], otherRepositories: [], otherRepositoriesOmitted: 0 },
+		result: {
+			references: [],
+			items: [],
+			unresolved: [],
+			otherRepositories: [],
+			otherRepositoriesOmitted: 0,
+		},
 		invalid: [
 			[],
 			{},
@@ -33,6 +39,12 @@ const readers = [
 			{ workItems: [{ number: 1, title: "Issue" }] },
 			{ workItems: [{ number: 1, title: "Issue", body: "", subIssuesSource: "everything" }] },
 			{ workItems: [], unresolvedReferences: ["1"] },
+			...[{ field: "message" }, { end: 0 }, { start: 3 }, { number: -1 }, { local: 1 }].map(
+				(invalid) => ({
+					workItems: [{ number: 1, title: "Issue", body: "" }],
+					references: [{ field: "body", start: 0, end: 2, local: true, number: 1, ...invalid }],
+				}),
+			),
 			{ workItems: [], otherRepositories: [{ reference: "#1", closing: false }] },
 			{
 				workItems: [],

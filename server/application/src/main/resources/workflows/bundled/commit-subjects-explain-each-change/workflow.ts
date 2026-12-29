@@ -24,20 +24,15 @@ const verdict = z.discriminatedUnion("says", [
 async function check(practice: Practice, person: Person | null): Promise<Result> {
 	const pr = work.as("scm.pull_request");
 	const change = pr.record;
-	const commits = await pr.commits();
+	const commits = await pr.commits({ excludeMerges: true });
 	if (commits === null) {
 		throw new Error("The commit record is unavailable.");
 	}
-	const authored = commits
-		.filter(
-			({ parents, message }) =>
-				parents.length < 2 && !/^Merge (?:branch|pull request)\b/u.test(message),
-		)
-		.map(({ sha, message, evidence }) => ({
-			sha,
-			subject: message.split(/\r?\n/u)[0] ?? "",
-			evidence,
-		}));
+	const authored = commits.map(({ sha, message, evidence }) => ({
+		sha,
+		subject: message.split(/\r?\n/u)[0] ?? "",
+		evidence,
+	}));
 	if (authored.length === 0) {
 		return {
 			outcome: "DOES_NOT_APPLY",

@@ -1,23 +1,19 @@
 ---
 title: Write a practice workflow
-description: Use TypeScript to check captured work and return results for practices and people.
+description: Choose when to use code, read captured work and return a result for each person.
 page_type: how-to
 ---
 
-Put a literal `meta` and an async default function in `workflow.ts`.
-The function receives `practices`, `people` and optional `args`.
-It returns one result or an array of results.
-Declare the sources in each practice's definition.
-
-[Practice files](/user/practice-files#the-folder) gives the folder layout.
-[Result admission](./practice-review-pipeline.mdx#admit-results) gives the checks that a result must pass.
+Start with the practice.
+For **Define a checkable outcome**, the default workflow can read the issue and discussion and judge the outcome.
+Use code when a record can settle a question or check a specific claim.
+For example, **Ask questions a teammate can answer** checks who wrote the first quote.
 
 ## Return a result for each person
 
-This workflow checks practices about the authors of a Slack thread.
-Each practice declares `slack.conversation.thread`.
-The server supplies the people eligible for review.
-Each practice's `people` contains the people who hold its role in the thread.
+Declare the sources in the [practice file](/user/practice-files#the-folder).
+Put a literal `meta` and an async default function in `workflow.ts`.
+This example uses `slack.conversation.thread` for a short thread.
 
 ```ts
 import { agent, judge, perPerson, result, work, type Workflow } from "@hephaestus/workflow";
@@ -25,103 +21,120 @@ import { agent, judge, perPerson, result, work, type Workflow } from "@hephaestu
 export const meta = { name: "Check a thread", phases: [{ title: "Judge" }] };
 
 export default (async ({ practices }) => {
-  const thread = await work.parts();
+  const thread = work.as("chat.thread").record;
+  if (thread.truncated) throw new Error("The thread is incomplete.");
+  const turns = thread.messages
+    .filter((turn) => !turn.leftOut && turn.text?.trim())
+    .map(({ by, evidence }) => ({ by, evidence }));
   return perPerson(practices, async (practice, person) =>
-    agent(judge(practice, person), { work: thread, schema: result }),
+    agent(judge(practice, person), { data: turns, schema: result }),
   );
 }) satisfies Workflow;
 ```
 
-With two practices and three authors, this workflow can return six results.
-`perPerson` labels each result with its practice and person.
-It calls the check once with `null` for a practice about the work as a whole.
+The server supplies eligible `people`.
+Each practice has its own `people` for its role.
+Keep the turns in order and use `by` to identify a writer.
+An unknown writer can supply context.
+Never assign that turn to the person under review.
 
-Use `person: null` for a result about the work or the team.
-You can omit `practice` if there is one practice in the call.
-You can omit `person` if the practice has one person or its list is empty.
-If the practice has several people, name the subject of each personal result.
+`perPerson` labels each result with the practice key and person ID.
+It calls the check once with `null` for a practice about the work.
+If you return results directly, name the practice and person when there is a choice.
+See [result admission](./practice-review-pipeline.mdx#admit-results).
 
 ## Use captured work
 
-Use `work.parts({ sources, files })` to get parts that fit in a prompt.
-You can select sources or filter file paths.
-By default, the parts come from the practice declarations and omit the repository tree.
-Use `work.as(kind)` to read typed records, such as a document body or the files in a change.
-Where a typed record identifies a writer in the review, `by` gives that person's ID.
+Use each example inside a workflow for that kind of work.
+The kind determines the record.
+For example, GitHub pull requests and GitLab merge requests both use `scm.pull_request`.
+Keep the original `evidence` with each quote.
+A missing record cannot prove that the author left something out.
 
 | `work.as(…)` | What it reads |
 | --- | --- |
 | `scm.pull_request`, `scm.pull_request_review` | `record`, `change`, `file`, `grep`, `commits`, `linkedIssues`, `reviews`, `comments`, `checks` |
 | `scm.issue` | `record` |
-| `scm.file` | `record`, `file`, `grep` |
+| `scm.file`, `scm.repository` | `record`, `file`, `grep` |
 | `docs.document` | `record`, `body` |
 | `chat.thread` | `record` with its messages |
 | `design.board` | `record`, `elements`, `tree`, `tables`, `connections`, `limitations`, `linkedTo`, `sameSection` |
 
-The kind of work decides these records, not the provider.
-A pull request from GitHub and a merge request from GitLab give the same record.
-Items such as a changed line, a comment or a message carry their `evidence`, which you can put in a result as it is.
+**Change.** Find an added declaration in a changed file.
+For a large diff, use `work.parts({ sources: ["scm.pull-request.diff"], files })` with a path filter.
 
-A workflow can decide from records in ordinary TypeScript.
-Set `models: []` in `meta` when it uses code alone.
-The runtime checks whether it has captured the required sources before it starts a practice.
+```ts
+const change = work.as("scm.pull_request").change;
+const files = change.files((path) => path === "Sources/Balance.swift");
+const additions = files?.flatMap((file) => [...file.addedLines.values()]);
+const declaration = additions?.find((line) => line.text.includes("struct Balance: View"))?.evidence;
+```
+
+**Issue.** Cite the body that states the goal.
+For **Record the outcome of a closed issue**, the closed state alone cannot show what the team finished.
+
+```ts
+const issue = work.as("scm.issue");
+const goal = issue.record.body.includes("Export invoices as CSV") ? issue.evidence("body") : null;
+```
+
+**Document.** Quote the decision under its heading.
+For **Say what else you considered**, read the whole body.
+Another section can explain why an option lost.
+
+```ts
+const lines = await work.as("docs.document").body();
+const heading = lines?.find((line) => line.text === "## Decision");
+const choice = heading && lines?.find((line) => line.number === heading.number + 1);
+const decision = choice?.text === "Use PostgreSQL." ? choice.evidence : null;
+```
+
+**Board.** Follow a connector and cite each end separately.
+A free end or an end outside the board has no element to cite.
+
+```ts
+const links = await work.as("design.board").connections();
+const pairs = links?.flatMap(({ from, to }) =>
+  from.end === "element" && to.end === "element"
+    ? [[from.element.evidence, to.element.evidence]]
+    : [],
+);
+```
 
 ## Ask an agent
 
-`judge(practice, person)` supplies the criteria and the instructions for the four outcomes.
-Pass captured parts in `work` and values such as previous answers in `data`.
-The engine sends `data` as JSON.
-Keep those values out of the task text.
-The host also supplies the names, IDs and roles of the people as data.
-With more than one phase, give each call a phase title from `meta`.
+Use `judge(practice, person)` for the criteria and outcomes.
+Pass parts in `work` and JSON values in `data`.
+Keep captured text out of the instructions.
+Use `schema: result` for a judgment or a Zod schema for other answers.
+In `check(answer)`, return a correction for the same agent or `undefined` to accept the answer.
 
-Use `schema: result` for a result, or give your own Zod schema for other structured answers.
-Without a schema, the agent returns its last text.
-With a schema, you can supply `check: (value) => …` to check a condition specific to the practice.
-Return a correction message for the agent, or return `undefined` to accept the answer.
-
-An agent can use `read`, `grep`, `find`, `ls` and `bash` over the captured work.
+Set `models: []` in `meta` for code alone.
+For several phases, give each call a phase title from `meta`.
+An agent can use `read`, `grep`, `find`, `ls` and `bash` on the captured work.
 Set `tools: false` when the prompt contains everything the agent needs.
-Use `model: "quick"` for a smaller task.
-If the review has no quick model, the strong model handles the request.
 
-## Use several calls
+Use `work.parts()` for large work.
+Read independent parts with `parallel` and keep quotes for and against the practice.
+An agent failure throws.
+A failed branch of `parallel` or `pipeline` gives `null`.
+If the judgment needs every part, stop on a failed read.
+Use `COULD_NOT_DETERMINE` for a question the captured facts leave open.
 
-| Function | Use |
-| --- | --- |
-| `perPerson` | Judge each person of each practice and name them in the results. |
-| `parallel` | Run functions independently and get the results in input order. |
-| `pipeline` | Run each item through up to three functions while other items proceed. |
-| `decideEach` | Ask for a schema-checked decision for each numbered item. It can split the items across agents. |
-| `batches` | Group JSON values that fit beside a prompt, its schema and its work. |
-| `log` | Record a message in the workflow call. |
-
-An `agent` call throws if it fails.
-In `parallel` and `pipeline`, a failed branch returns `null` and the host logs the reason.
-A failed check in `perPerson` records the practice and person in the log.
-Use the remaining answers when they suffice for a result.
-Use `COULD_NOT_DETERMINE` when the answers leave a question open.
+Share discovery across people, then judge each person separately.
+Use `decideEach` for independent items or `batches` to group data that fits beside a prompt.
+For example, skip a thread that clearly started after the merge.
+Keep ties, conflicting dates and the discussion that can lift a hold.
 
 Use `workflow(name, { practices, people, args })` to call another workflow in the package.
-If you omit `practices` or `people`, the call gets the corresponding list from its caller.
-The call returns an array of results unless you supply a schema in its options.
-A failed workflow call throws.
-
-## Write for replay
-
-An interrupted review can start an open workflow again from the beginning.
-Use stable inputs and keep the order of independent items stable.
-Avoid clocks and random values.
-The host returns stored answers to calls that already finished on the same captured copy.
-
-Use `budget.total`, `budget.spent()` and `budget.remaining()` for the whole review.
-`budget.total` is null if there is no token limit.
-The spent count includes reused answers.
-The root `review.ts` can call `save(results)` from `@hephaestus/workflow/review` to finish a practice before the review ends.
+Only the root `review.ts` can call `save(results)` to finish a practice early.
+Use `budget.spent()` and `budget.remaining()` for the whole review.
 
 ## Test workflow decisions
 
-Add a `*.workflow.test.ts` file with cases for the decisions that the workflow code makes.
-Use captured records and scripted answers to check those decisions.
+Keep input order stable for replay.
+Avoid clocks and random values.
+Add a `*.workflow.test.ts` file with captured records and scripted answers.
+Test a failed read and two people with different results.
 Run `vp run test:agents` from the repository root.
-When a call stops or an agent corrects its answer, inspect the reason in the [call journal](./practice-script-runner.mdx).
+Inspect calls in the [call journal](./practice-script-runner.mdx).

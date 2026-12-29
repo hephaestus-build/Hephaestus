@@ -30,14 +30,11 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -81,9 +78,6 @@ public class LinkedWorkItemContentSource {
     private static final String BODY_PROVENANCE =
             "The body below is the issue's text as mirrored when this was captured; these dates are the issue's, not"
                     + " when any line of it was written.";
-
-    private static final Pattern NUMBER_REF = Pattern.compile("(?<![\\w/.-])#(\\d+)(?![\\w]|\\.[0-9])");
-    private static final Pattern BRANCH_REF = Pattern.compile("(?:^|/)(\\d{1,7})-");
 
     private final ObjectMapper objectMapper;
     private final PullRequestRepository pullRequestRepository;
@@ -159,33 +153,31 @@ public class LinkedWorkItemContentSource {
                                     .map(ItemVersion::value)
                                     .orElse(null)))
                 return CaptureContribution.unavailable(selectedKinds, SourceAbsenceReason.REVIEW_VERSION_UNAVAILABLE);
-            Set<Integer> numbers = new LinkedHashSet<>();
             var references = new IssueReferences(capture);
-            collect(NUMBER_REF, title, numbers);
-            String visibleBody = body == null
-                    ? null
-                    : IssueReferences.HTML_COMMENT.matcher(body).replaceAll("");
-            collect(NUMBER_REF, visibleBody, numbers);
-            references.collect(title, numbers);
-            references.collect(body, numbers);
-            collect(
-                    BRANCH_REF,
-                    firstNonBlank(m.sourceBranch(), pullRequest == null ? null : pullRequest.getHeadRefName()),
-                    numbers);
+            boolean authorLeftOut = (pullRequest != null && capture.leftOut(pullRequest.getAuthor()))
+                    || (occasion != null && occasion.authorLeftOut());
+            if (!authorLeftOut) {
+                references.collect("title", title);
+                references.collect("body", body);
+            }
+            references.branch(
+                    firstNonBlank(m.sourceBranch(), pullRequest == null ? null : pullRequest.getHeadRefName()));
             // A review on an older commit attests none of the commits up to the occasion's head.
             if (prepared != null && (occasion == null || occasion.pairAttested())) {
+                // Resolve candidates here, but keep the occurrences only with the permitted commit record.
                 gitRepositoryManager.forEachCommitSignature(
-                        prepared.key(), prepared.base(), prepared.head(), commit -> {
-                            collect(NUMBER_REF, commit.message(), numbers);
-                            references.collect(commit.message(), numbers);
-                        });
+                        prepared.key(),
+                        prepared.base(),
+                        prepared.head(),
+                        commit -> references.collect(
+                                null, PullRequestContentSource.withoutTrailerAddresses(commit.message())));
             }
 
             ArrayNode items = objectMapper.createArrayNode();
             List<Integer> unresolved = new ArrayList<>();
             Map<String, byte[]> files = new LinkedHashMap<>();
             Map<IssueKey, Issue> linked = new LinkedHashMap<>(closing);
-            for (int number : numbers) {
+            for (int number : references.numbers()) {
                 var key = new IssueKey(repositoryId, number);
                 if (linked.containsKey(key)) continue;
                 var resolved = issueRepository.findByRepositoryIdAndNumber(repositoryId, number);
@@ -214,6 +206,7 @@ public class LinkedWorkItemContentSource {
                 String path = path(entry.getKey(), repositoryId);
                 var item = toItem(issue, closing.containsKey(entry.getKey()) ? "closesOnMerge" : "mentions", leftOut);
                 item.put("path", path);
+                item.put("local", entry.getKey().repositoryId() == repositoryId);
                 items.add(item);
                 files.put(path, leftOut ? LeftOutWords.MARKER.getBytes(StandardCharsets.UTF_8) : asText(issue));
             }
@@ -223,6 +216,7 @@ public class LinkedWorkItemContentSource {
             ArrayNode unresolvedRefs = root.putArray("unresolvedReferences");
             unresolved.forEach(unresolvedRefs::add);
             root.put("truncated", false);
+            references.recordOccurrences(root);
             var unread = references.record(root, monitors, capture.workspaceId());
 
             files.put(OUTPUT_FILE, objectMapper.writerWithDefaultPrettyPrinter().writeValueAsBytes(root));
@@ -380,24 +374,6 @@ public class LinkedWorkItemContentSource {
             node.put("subIssuesSource", progress.source());
         }
         return node;
-    }
-
-    private static void collect(Pattern pattern, @Nullable String text, Set<Integer> numbers) {
-        if (text == null || text.isBlank()) return;
-        Matcher matcher = pattern.matcher(text);
-        while (matcher.find()) {
-            int number;
-            try {
-                long value = Long.parseLong(matcher.group(1));
-                if (value <= 0 || value > Integer.MAX_VALUE) continue;
-                number = (int) value;
-            } catch (NumberFormatException ignored) {
-                // Longer than any issue number: not a reference.
-                continue;
-            }
-            if (numbers.contains(number)) continue;
-            numbers.add(number);
-        }
     }
 
     private static @Nullable String firstNonBlank(@Nullable String a, @Nullable String b) {

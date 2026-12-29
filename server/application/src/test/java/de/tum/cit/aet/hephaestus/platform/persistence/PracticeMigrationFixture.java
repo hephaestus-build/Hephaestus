@@ -79,8 +79,9 @@ public final class PracticeMigrationFixture {
         }
     }
 
-    /** Applies every pending change set that comes before the first one of {@code changelog}. */
+    /** Loads the schema before {@code changelog}, then applies the chart roles as an upgrade does. */
     public static void upgradeBefore(TestDatabase database, String context, String changelog) throws Exception {
+        String databaseName;
         try (var connection = dataSource(database).getConnection();
                 var liquibase = new Liquibase(
                         "db/master.xml",
@@ -95,7 +96,9 @@ public final class PracticeMigrationFixture {
                     .findFirst()
                     .orElseThrow(() -> new IllegalStateException(changelog + " has no pending changeset"));
             liquibase.update(before, contexts, labels);
+            databaseName = Objects.requireNonNull(connection.getCatalog());
         }
+        PostgreSQLTestContainer.applyDatabaseRoles(databaseName);
     }
 
     /** Applies only the named changelog after {@link #upgradeBefore}, leaving every later migration pending. */

@@ -122,8 +122,8 @@ True means resolved and false means open.
 When the Mentor withdraws a resolve before it starts, both values are null.
 A decision with a `stop_reason` is stopped. Otherwise the change is pending if `wanted IS DISTINCT FROM seen` and done if they match.
 
-Before the write, Delivery records the provider account (`actor`), the provider and whether it can reopen the thread.
-`resolve_written` records that a resolve could have reached the provider since the last confirmed reopen.
+Before the write, Delivery records the provider account (`actor`), and the provider.
+`resolve_written` records that a resolve could have reached the provider.
 Deleting the copy deletes the decision and its message.
 
 Historical evidence uses `evidence_version=0` and retains unknown fields.

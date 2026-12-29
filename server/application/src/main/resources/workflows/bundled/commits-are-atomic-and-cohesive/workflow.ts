@@ -30,23 +30,19 @@ const verdict = z.discriminatedUnion("says", [
 async function check(practice: Practice, person: Person | null): Promise<Result> {
 	const pr = work.as("scm.pull_request");
 	const change = pr.record;
-	const commits = await pr.commits();
+	const commits = await pr.commits({ excludeMerges: true });
 	if (commits === null) {
 		throw new Error("The commit record is unavailable.");
 	}
-	const authored = commits.filter(
-		({ parents, message }) => parents.length < 2 && !/^Merge\b/u.test(message),
-	);
-	if (authored.length === 0) {
+	if (commits.length === 0) {
 		return {
 			outcome: "DOES_NOT_APPLY",
 			reason: "The captured series contains no authored commits to assess.",
 			evidence: [change.evidence],
 		};
 	}
-	const parts = await work.parts({ sources: ["scm.pull-request.diff"] });
-	const paths = parts.flatMap((part) => part.paths);
-	const facts = authored.map(({ sha, message, files, evidence: place }) => ({
+	const paths = await pr.change.fileNames();
+	const facts = commits.map(({ sha, message, files, evidence: place }) => ({
 		sha,
 		message,
 		evidence: place,

@@ -41,12 +41,11 @@ class FeedbackThreadPermission {
                 || basis.isIncorrect(workspaceId, copy.getFeedbackId())) return FeedbackThreadStopReason.WITHDRAWN;
         var standing = evidence.standing(
                 workspaceId, evidence.cited(workspaceId, owner.getReviewId(), owner.getId(), copy.getPosition()));
-        if (requireGone && standing.verdict() != FeedbackThreadEvidence.Verdict.GONE)
-            return FeedbackThreadStopReason.WITHDRAWN;
+        if (requireGone && !standing.allGone()) return FeedbackThreadStopReason.WITHDRAWN;
         return permitted(workspaceId, owner, standing) ? null : FeedbackThreadStopReason.NOT_PERMITTED;
     }
 
-    /** The note's basis and the results that decided whether the problems are gone or back. */
+    /** The note's basis and the results that decided whether all cited problems are gone. */
     private boolean permitted(long workspaceId, Feedback owner, FeedbackThreadEvidence.Standing standing) {
         var support = new HashMap<UUID, ResultFacts>();
         results.basis(workspaceId, owner.getId()).forEach(result -> support.put(result.id(), result));
