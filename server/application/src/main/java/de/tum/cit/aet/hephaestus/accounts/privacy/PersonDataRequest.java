@@ -105,7 +105,7 @@ public class PersonDataRequest {
     private @Nullable Instant completedAt;
 
     /**
-     * When an instance admin delivered this preview to the person's own data exports (ADR 0164). The request stores no
+     * When an instance admin delivered this preview to the person's own data exports. The request stores no
      * copy: each download renders the frozen rows then. The delivery ends when the preview ends.
      */
     @Column(name = "delivered_at")

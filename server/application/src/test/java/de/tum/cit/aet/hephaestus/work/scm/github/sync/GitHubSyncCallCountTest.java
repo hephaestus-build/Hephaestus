@@ -231,7 +231,7 @@ class GitHubSyncCallCountTest extends BaseUnitTest {
                 mock(GitHubIssueCommentSyncService.class),
                 SourceWritesFixture.over(new TransactionTemplate(manager), () -> connection),
                 new GitHubSyncProperties(timeout, timeout, timeout, Duration.ZERO, Duration.ofMinutes(5), 10),
-                new SyncSchedulerProperties(true, 7, "0 0 3 * * *", 15, null, null),
+                new SyncSchedulerProperties(7, "0 0 3 * * *", 15, null, null),
                 classifier,
                 new GitHubGraphQlSyncCoordinator(clients, classifier));
 

@@ -205,15 +205,14 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
         var answer = call("get_review", Map.of("reviewId", id.toString()));
         assertThat(json.readTree(answer.toString())).isEqualTo(detail);
         assertThat(page.path("status").asString()).isEqualTo("PARTIAL");
-        var shown = refusedPractice(page, "reason", "RESULT_WITHHELD");
-        assertThat(refusedPractice(detail, "reason", "RESULT_WITHHELD").path("practiceSlug"))
+        var shown = refusedPractice(page, "reason", refusal.wireValue());
+        assertThat(refusedPractice(detail, "reason", refusal.wireValue()).path("practiceSlug"))
                 .isEqualTo(shown.path("slug"));
-        assertThat(refusedPractice(listed, "reason", "RESULT_WITHHELD").path("practiceSlug"))
+        assertThat(refusedPractice(listed, "reason", refusal.wireValue()).path("practiceSlug"))
                 .isEqualTo(shown.path("slug"));
         assertThat(shown.path("status").asString()).isEqualTo("DONE");
         assertThat(shown.has("listed")).isFalse();
         assertThat(shown.has("finished")).isFalse();
-        assertThat(List.of(detail, listed, answer).toString()).doesNotContain(refusal.wireValue(), refusal.name());
     }
 
     private static JsonNode refusedPractice(JsonNode review, String field, String expected) {

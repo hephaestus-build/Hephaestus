@@ -114,16 +114,6 @@ class McpTrialCodesTest extends BaseUnitTest {
         assertThat(reached).isEqualTo(EnumSet.complementOf(EnumSet.of(McpTrialCodes.Step.OTHER)));
     }
 
-    /** What a person set for themselves stays private (ADR 0125 decision 1), also in the next step. */
-    @Test
-    void shouldGiveAConsentThatIsNotInPlaceTheStepOfARoleThatNoEligiblePersonHolds() {
-        String shown = ReviewWithholdings.shownToStaff(ReviewWithholdings.CONSENT_WITHHELD);
-
-        assertThat(McpTrialCodes.withheldReason(shown)).isEqualTo(ReviewWithholdings.ROLE_UNAVAILABLE);
-        assertThat(McpTrialCodes.step(ReviewWithholdings.CONSENT_WITHHELD))
-                .isEqualTo(McpTrialCodes.step(ReviewWithholdings.ROLE_UNAVAILABLE));
-    }
-
     @Test
     void shouldTakeTheNextStepFromTheWithheldReasonBeforeTheStopReasonAndGiveNoneWithAnOutcome() {
         assertThat(McpTrialCodes.nextStep(false, ReviewWithholdings.CHECKS_PENDING, ReviewStopReason.TIMED_OUT))

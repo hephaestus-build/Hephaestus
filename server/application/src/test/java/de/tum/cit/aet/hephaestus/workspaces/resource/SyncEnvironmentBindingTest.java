@@ -21,7 +21,6 @@ class SyncEnvironmentBindingTest {
     @Test
     void shouldBindTheSyncEnvironmentNames() throws IOException {
         var properties = bind(Map.of(
-                "SYNC_RUN_ON_STARTUP", "false",
                 "SYNC_TIMEFRAME_DAYS", "14",
                 "SYNC_CRON", "0 0 9 * * *",
                 "SYNC_COOLDOWN_MINUTES", "15",
@@ -31,7 +30,6 @@ class SyncEnvironmentBindingTest {
                 "SYNC_BACKFILL_INTERVAL_SECONDS", "300"));
         assertThat(properties)
                 .isEqualTo(new SyncSchedulerProperties(
-                        false,
                         14,
                         "0 0 9 * * *",
                         15,
@@ -52,12 +50,7 @@ class SyncEnvironmentBindingTest {
                 "MONITORING_BACKFILL_INTERVAL_SECONDS", "300"));
         assertThat(properties)
                 .isEqualTo(new SyncSchedulerProperties(
-                        true,
-                        7,
-                        "0 0 * * * *",
-                        60,
-                        new SyncSchedulerProperties.BackfillProperties(true, 50, 500, 60),
-                        null));
+                        7, "0 0 * * * *", 60, new SyncSchedulerProperties.BackfillProperties(true, 50, 500, 60), null));
     }
 
     private static SyncSchedulerProperties bind(Map<String, Object> environment) throws IOException {

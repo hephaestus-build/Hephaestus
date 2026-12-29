@@ -7,10 +7,12 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabGroupSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabSyncResult;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.GitLabScopeSync;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.GitLabSyncReports;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
@@ -26,22 +28,11 @@ import org.springframework.stereotype.Service;
 /**
  * Initializes a GitLab PAT workspace by discovering all repositories in its group.
  *
- * <p>Encapsulates the GitLab-specific initialization sequence that runs both at
- * workspace creation time and during startup activation.
- * The sequence:
- * <ol>
- *   <li>Group project sync via GraphQL (discovers all projects in group + subgroups)</li>
- *   <li>Organization linking (workspace → synced Organization entity)</li>
- *   <li>Repository monitor creation (RepositoryToMonitor entries for each project)</li>
- * </ol>
+ * <p>The first read of a connection discovers projects, links the organization and creates monitors.
+ * A server that continues the job after a project page uses the existing monitors.
  *
  * <p>The token and the webhooks are not part of it: Connection looks after both from the start of the connection.
  *
- * <p>This service is intentionally in the {@code workspace} package because it bridges
- * workspace lifecycle (creation/activation) with work.scm sync services. The dependency
- * direction is always {@code workspace → work.scm}, never the reverse.
- *
- * @see WorkspaceActivationService
  * @see de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabGroupSyncService
  */
 @Service
@@ -56,7 +47,7 @@ public class GitLabInitializationService {
     private final @Nullable GitLabGroupSyncService groupSyncService;
 
     // Lazy-loaded: optional GitLab beans gated by @ConditionalOnProperty
-    private final ObjectProvider<GitLabDataSyncTrigger> dataSyncTriggerProvider;
+    private final ObjectProvider<GitLabScopeSync> scopeSync;
 
     private final ActiveConnections sources;
     private final GitLabRepositoryMonitors repositoryMonitors;
@@ -65,19 +56,19 @@ public class GitLabInitializationService {
     public GitLabInitializationService(
             WorkspaceLookup workspaceLookup,
             @Nullable GitLabGroupSyncService groupSyncService,
-            ObjectProvider<GitLabDataSyncTrigger> dataSyncTriggerProvider,
+            ObjectProvider<GitLabScopeSync> scopeSync,
             ActiveConnections sources,
             GitLabOrganizationLinkService organizationLinkService,
             GitLabRepositoryMonitors repositoryMonitors) {
         this.workspaceLookup = workspaceLookup;
         this.groupSyncService = groupSyncService;
-        this.dataSyncTriggerProvider = dataSyncTriggerProvider;
+        this.scopeSync = scopeSync;
         this.sources = sources;
         this.organizationLinkService = organizationLinkService;
         this.repositoryMonitors = repositoryMonitors;
     }
 
-    /** Keep the context for both discovery and the first sync. The listener already owns the job. */
+    /** Keep the context for both discovery and the first sync. The runner already owns the job. */
     public void syncNewConnection(long workspaceId, SyncExecutionHandle handle) {
         Workspace workspace = workspaceLookup.find(workspaceId).orElse(null);
         if (workspace == null) {
@@ -86,7 +77,12 @@ public class GitLabInitializationService {
         }
         WorkspaceContextHolder.setContext(WorkspaceContext.fromWorkspace(workspace, Set.of(), null));
         try {
-            dataSyncTriggerProvider.getObject().syncInitial(workspaceId, handle);
+            var sync = scopeSync.getObject();
+            if (!sync.reachedProjects(workspaceId, handle)) initialize(workspace, handle);
+            if (!sync.afterDiscovery(workspaceId, handle)) {
+                reportIncomplete(
+                        handle, SyncResult.abortedError(0), SyncPhase.CONNECTION, "Sync eligibility check", null);
+            }
         } finally {
             WorkspaceContextHolder.clearContext();
         }
@@ -96,8 +92,7 @@ public class GitLabInitializationService {
      * Runs the core GitLab initialization sequence for a workspace: project discovery,
      * organization linking and monitor creation.
      *
-     * <p>The lifecycle data sync trigger calls this before the full data sync, including activation
-     * through {@link #syncNewConnection}.
+     * <p>The first read calls this before it reads the projects.
      *
      * <p>Each phase is isolated: a failed or partial discovery still monitors the repositories it found. The next
      * full sync discovers the others and links an organization that is not linked yet.
@@ -210,6 +205,8 @@ public class GitLabInitializationService {
                     result.projectsSkipped(),
                     result.pagesCompleted());
             return result;
+        } catch (SyncRunLostException lost) {
+            throw lost;
         } catch (Exception e) {
             log.error("Failed GitLab project discovery: workspaceId={}", workspace.getId(), e);
             return null;

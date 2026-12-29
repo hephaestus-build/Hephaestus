@@ -267,7 +267,7 @@ An item event that waits has one of these reasons:
 
 - `QUIET_WINDOW`: the event waits in its item's quiet window.
 - `REVIEW_IN_PROGRESS`: an earlier review of the item still measures a practice that the window selects. An earlier event review that has not started also holds the window. If its sources moved, the window replaces it instead. The window closes again one window later, until that review starts, ends, or its claim replaces it.
-- `CONSENT_WITHHELD`: the source does not have active consent to let Hephaestus read the work. A review at a newer occasion in the window coalesces this event. The event keeps this reason if it expires. Staff read it as `NO_ACTIVE_PRACTICE`, as they read `ITEM_NOT_VISIBLE` of an event.
+- `CONSENT_WITHHELD`: the source does not have active consent to let Hephaestus read the work. A review at a newer occasion in the window coalesces this event. The event keeps this reason if it expires.
 - `COMMIT_AUTHOR_UNKNOWN`: a commit of the pinned range names a person who is no known user of the provider. It says nothing about any person's AI choice. The event keeps this reason if it expires.
 - `COMMITS_UNREADABLE`: the server could not read the commits of the pinned range. The event keeps this reason if it expires.
 
@@ -408,8 +408,6 @@ Give it one conclusion and a fixed `work.reason.*` label in both `copy/mentoring
 `WorkReasonCatalogTest` checks the codes and both catalogs.
 A wait that has a retry time has no conclusion.
 
-Select the code that the reader may see before you look up its label.
-For example, staff see `NOT_SENT_AGAIN` for several reasons that could otherwise disclose a person's response or settings.
 The catalog grants no access to the underlying decision.
 
 | Term                           | Meaning                                                                                                   | Identifier                     |

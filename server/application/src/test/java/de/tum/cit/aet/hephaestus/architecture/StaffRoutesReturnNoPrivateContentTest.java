@@ -2,10 +2,8 @@ package de.tum.cit.aet.hephaestus.architecture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.tngtech.archunit.core.domain.JavaClass;
 import de.tum.cit.aet.hephaestus.accounts.access.RequireInstanceAdmin;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryDTO;
-import de.tum.cit.aet.hephaestus.reviews.result.dto.ResultListDTO;
 import java.lang.reflect.AnnotatedElement;
 import java.lang.reflect.Method;
 import java.util.Arrays;
@@ -15,7 +13,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
-import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.ResolvableType;
@@ -25,34 +22,17 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * ADR 0125 and ADR 0164: no staff route returns a person's private content. Staff are instance admins, workspace admins
- * and workspace owners.
+ * No staff route returns the words of a person's conversation or what the person writes for themselves there (ADR 0202
+ * rule 2). Staff are instance admins, workspace admins and workspace owners.
  *
- * <p>Private content is found from the routes that serve it, not listed by hand. Each type that a route of the person's
- * own conversation, Mentoring Plans, Practice profile or personal goal returns is private. Then the response of every staff handler is
- * walked, field by field, and must reach none of them. A new type on a person's route is private from its first route.
+ * <p>Private content is found from the routes that serve it, not listed by hand. Then the response of every staff handler
+ * is walked, field by field, and must reach none of it.
  */
 class StaffRoutesReturnNoPrivateContentTest extends HephaestusArchitectureTest {
 
     /** The routes that only their person reads, as their controllers map them. */
-    private static final List<String> PRIVATE_PATHS = List.of(
-            "/conversation",
-            "/mentoring-plans",
-            "/practice-profile",
-            "/practices/standings",
-            "/practice-groups/standings",
-            "/practices/results",
-            "/practices/feedback/practice-page",
-            "/user/personal-goal");
-
-    /**
-     * Shapes that a person's route returns and that carry nothing of the person: the route makes them private by
-     * reading only the person's own rows. Each says why a staff route may return the same shape.
-     */
-    private static final Map<Class<?>, String> SHARED_SHAPES = Map.of(
-            ResultListDTO.class,
-            "one result on one item, with no person; a scan report lists the results of its items (ADR 0125 decision 3,"
-                    + " #4988)");
+    private static final List<String> PRIVATE_PATHS =
+            List.of("/conversation", "/mentoring-plans", "/user/personal-goal");
 
     @Test
     void shouldReturnNoPrivateContentFromAStaffRoute() {
@@ -70,17 +50,6 @@ class StaffRoutesReturnNoPrivateContentTest extends HephaestusArchitectureTest {
 
         assertThat(found)
                 .as("staff routes that return a person's private content, with the private type each reaches")
-                .isEmpty();
-    }
-
-    /** The removed staff views of a person (ADR 0125 decision 2): none may come back under its old name. */
-    private static final Pattern REMOVED_VIEW = Pattern.compile(
-            ".*(ViewAsUser|UserViewRead|UserViewContext|UserViewSession|ViewedAccount|PerPersonResults|Impersonat).*");
-
-    @Test
-    void shouldHaveNoClassOfARemovedStaffView() {
-        assertThat(classes.stream().map(JavaClass::getSimpleName).filter(REMOVED_VIEW.asMatchPredicate()))
-                .as("classes named for View as user, Per-person results for admins or impersonation")
                 .isEmpty();
     }
 
@@ -111,10 +80,6 @@ class StaffRoutesReturnNoPrivateContentTest extends HephaestusArchitectureTest {
                 .filter(StaffRoutesReturnNoPrivateContentTest::isPrivateRoute)
                 .filter(handler -> !StaffResponses.isStaff(handler))
                 .forEach(handler -> contentTypes(ResolvableType.forMethodReturnType(handler), types));
-        assertThat(types)
-                .as("shared shapes that no person's route returns any more: remove them from SHARED_SHAPES")
-                .containsAll(SHARED_SHAPES.keySet());
-        types.removeAll(SHARED_SHAPES.keySet());
         return types;
     }
 
@@ -135,7 +100,7 @@ class StaffRoutesReturnNoPrivateContentTest extends HephaestusArchitectureTest {
 
     /** The first private type that a response reaches through its fields, containers and subtypes. */
     private static Optional<Class<?>> reached(ResolvableType type, Set<Class<?>> privateTypes) {
-        return StaffResponses.reach(type).types().stream()
+        return StaffResponses.reach(type).stream()
                 .filter(privateTypes::contains)
                 .findFirst();
     }

@@ -35,8 +35,7 @@ class SlackSeamDefaultsConfigurationTest extends BaseUnitTest {
         runner.withPropertyValues("hephaestus.integration.slack.enabled=true")
                 .withBean(ConversationTurnContextStore.PersonalContextGrant.class, () -> adapter)
                 .withBean(
-                        OperatorStatementQuery.class,
-                        () -> () -> new OperatorStatementDTO(null, null, false, "Instance help"))
+                        OperatorStatementQuery.class, () -> () -> new OperatorStatementDTO(null, null, "Instance help"))
                 .run(context -> {
                     assertThat(context)
                             .hasSingleBean(ConversationTurnContextStore.PersonalContextGrant.class)

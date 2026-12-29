@@ -66,7 +66,7 @@ import tools.jackson.databind.ObjectMapper;
 
 /**
  * What an admin reads of the same work for each AI choice of the person who wrote it: the facts, the trace with its
- * event, and the answer to a request for a review. Each comparison is of the whole answer, the status and the body.
+ * event, and the answer to a request for a review. A comparison is of the whole answer, the status and the body.
  * {@code DocumentItemSourceIntegrationTest} compares the answers of a document's source, because this application has
  * no Outline.
  */
@@ -194,13 +194,11 @@ class StaffReadOfRefusedWorkIntegrationTest extends BaseIntegrationTest {
         assertThat(facts(paused)).as("a paused channel").startsWith("404");
     }
 
-    /** An event of work whose writer refuses reads as the event of work whose connection is gone, in every field. */
+    /** An admin tells work whose writer refuses from work whose connection is gone (ADR 0202 rule 1). */
     @Test
-    void shouldShowTheEventOfRefusedWorkLikeOneOfDisconnectedWork() {
-        var expected = traceAfterAnEvent(Given.DISCONNECTED);
-
-        assertThat(expected).contains("NO_ACTIVE_PRACTICE", "WITHHELD");
-        assertThat(traceAfterAnEvent(Given.NO_AI)).isEqualTo(expected);
+    void shouldGiveTheReasonWhyAnEventStartedNoReview() {
+        assertThat(traceAfterAnEvent(Given.DISCONNECTED)).contains("\"reason\":\"ITEM_NOT_VISIBLE\"");
+        assertThat(traceAfterAnEvent(Given.NO_AI)).contains("\"reason\":\"CONSENT_WITHHELD\"");
     }
 
     @Test

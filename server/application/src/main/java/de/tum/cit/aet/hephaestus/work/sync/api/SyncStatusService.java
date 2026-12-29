@@ -232,6 +232,9 @@ public class SyncStatusService {
             SyncJob job = start(connection, runner, type, SyncJobTrigger.MANUAL, triggeredByAccountId);
             return new TriggerOutcome(SyncJobDTO.from(job), true);
         } catch (SyncJobConflictException e) {
+            if (e.activeJob().getTrigger() == SyncJobTrigger.SYSTEM) {
+                throw new SyncStateConflictException("Try again when the sync for new sources finishes.", e);
+            }
             // Absorb only a same-type duplicate (idempotent double-click). A different type in flight is a
             // genuine conflict — silently returning the running job would drop the caller's request.
             if (e.activeJob().getType() != type) {

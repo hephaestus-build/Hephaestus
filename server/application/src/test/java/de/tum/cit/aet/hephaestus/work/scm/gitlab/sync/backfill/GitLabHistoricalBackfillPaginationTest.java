@@ -442,7 +442,6 @@ class GitLabHistoricalBackfillPaginationTest extends BaseUnitTest {
                     kind == Kind.ISSUE ? issueReader(provider, handler, properties, admission) : null,
                     kind == Kind.MERGE_REQUEST ? mergeRequestReader(provider, handler, properties, admission) : null,
                     new SyncSchedulerProperties(
-                            true,
                             7,
                             "0 0 3 * * *",
                             15,
@@ -479,7 +478,7 @@ class GitLabHistoricalBackfillPaginationTest extends BaseUnitTest {
                 return new GitLabItemWrite.Stored<>(new Issue());
             });
             return new GitLabIssueSyncService(
-                    provider, handler, processor, mock(GitLabNoteSyncService.class), properties, admission);
+                    provider, handler, processor, mock(GitLabNoteSyncService.class), properties, admission, mock());
         }
 
         private GitLabMergeRequestSyncService mergeRequestReader(
@@ -504,7 +503,8 @@ class GitLabHistoricalBackfillPaginationTest extends BaseUnitTest {
                     mock(GitLabClosingIssueClient.class),
                     properties,
                     mock(GitLabApprovalClient.class),
-                    admission);
+                    admission,
+                    mock());
         }
 
         private int runPass() {

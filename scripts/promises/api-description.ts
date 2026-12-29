@@ -109,7 +109,6 @@ const CORRECTIONS: Readonly<Record<string, Schema>> = {
 	"PATCH /workspaces/{workspaceSlug}/conversation/turns/{turnId}/status": { status: "STOPPED" },
 	"POST /admin/restore-barrier/hold": { heldSince: now },
 	"POST /admin/restore-barrier/stop-checks": { heldSince: now },
-	"POST /admin/settings/public-usage/withdrawals": { wholePeriod: true },
 	...Object.fromEntries(
 		["feedback", "problem", "result", "review"].map((kind) => [
 			`GET /workspaces/{workspaceSlug}/practices/reviews/lineage query ${kind}Id`,

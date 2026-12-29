@@ -706,6 +706,18 @@ class SyncStatusServiceTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldRefuseManualReconciliationWhenNewSourcesAreSyncing() {
+        SyncJob active = pendingJob();
+        active.setTrigger(SyncJobTrigger.SYSTEM);
+        when(syncJobService.beginJob(any())).thenThrow(new SyncJobConflictException(active));
+
+        assertThatThrownBy(() -> service.triggerSync(WORKSPACE_ID, CONNECTION_ID, SyncJobType.RECONCILIATION, null))
+                .isInstanceOf(SyncStateConflictException.class)
+                .hasMessage("Try again when the sync for new sources finishes.");
+        verify(taskExecutor, never()).execute(any());
+    }
+
+    @Test
     void triggerSync_differentTypeAlreadyRunning_throwsStateConflictNotAbsorb() {
         // A RECONCILIATION is already in flight; the caller asks for a BACKFILL. Absorbing (silently
         // returning the reconciliation) would drop the caller's request — it must be a 409, not a 200.

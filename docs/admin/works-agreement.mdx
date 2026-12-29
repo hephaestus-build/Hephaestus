@@ -72,7 +72,10 @@ Backups and logs have their own periods.
 - [Delete their account, or ask for a wider erasure](/user/privacy#delete-your-account-or-request-wider-erasure).
 - [Change what Hephaestus does with their data](/user/privacy#your-choices-and-right-to-object). An objection to the processing goes to the privacy contact of the instance.
 
-Admins do not see a person's AI choice.
+Workspace admins see some of these choices.
+The history of the work can show that an AI choice stopped a review or that consent to read the work was missing.
+The reason gives no name, but an admin who knows the work can often tell whose choice it was.
+They also see who opted out of Slack message use, and who chose to hide from the workspace's public activity page.
 [Answer an access or erasure request](./person-data-requests) gives the steps for a request that comes to the operator.
 
 ## Ways to check the agreement
@@ -86,7 +89,7 @@ A staff representation can check each point without access to a person's content
 | Which retention period and research organization are set? | The environment or Helm values of the server. The employer must show them, because no audit records a change to them. |
 | Which sources are connected? | The connections of each workspace. The authentication event **GitHub installation adopted** shows when an instance admin adopted a GitHub App installation. No audit page shows when another source was added. |
 | Did an instance admin open a workspace that they are not a member of? | The same page, authentication events of the type **Workspace reached as instance admin** |
-| Who runs the server, and is it the employer? | **Privacy → This server** in the settings of each signed-in person |
+| Who runs the server? | **Privacy → This server** in the settings of each signed-in person |
 | Which release runs, and what changed in it? | **Instance administration → Overview**, and the [release notes](https://github.com/hephaestus-build/Hephaestus/blob/main/CHANGELOG.md) |
 | Does the software do what this page says? | The source is public. Its tests check that no admin route returns private content in its response. They do not look inside the research dataset file ([ADR 0197](https://github.com/hephaestus-build/Hephaestus/blob/5a87a060a797a95c9249df1fd1a906b575acff8a/docs/decisions/0197-no-staff-route-returns-private-content-and-a-conversation-cannot-be-shared-with-an-admin.md)). |
 

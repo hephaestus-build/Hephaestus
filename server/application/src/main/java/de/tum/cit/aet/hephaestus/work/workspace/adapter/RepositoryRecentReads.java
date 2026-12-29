@@ -46,7 +46,8 @@ class RepositoryRecentReads implements RecentRepositoryReads {
         Instant completion = monitor.getRepositorySyncedAt();
         String error = monitor.getRecentSyncError();
         if (jobStartedAt != null && completion != null && !completion.isBefore(jobStartedAt)) {
-            return error != null;
+            // The adapter can still need to finish a later step or report a saved warning.
+            return true;
         }
         if (error != null || monitor.getUnavailableSince() != null) return false;
         Instant issues = monitor.getIssuesSyncedAt();

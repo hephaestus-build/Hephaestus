@@ -282,7 +282,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
                 clients,
                 context.getBean(SourceWrites.class),
                 context.getBean(GitHubSyncProperties.class),
-                new SyncSchedulerProperties(true, 7, "0 0 3 * * *", 15, null, null),
+                new SyncSchedulerProperties(7, "0 0 3 * * *", 15, null, null),
                 context.getBean(StartedReviews.class));
     }
 

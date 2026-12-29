@@ -16,6 +16,7 @@ import {
 	listOutlineCollectionsQueryKey,
 	listQueryKey,
 	listSlackChannelCandidatesQueryKey,
+	listSlackOptOutsQueryKey,
 	listSlackChannelsQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import { invalidateWorkspaceReads } from "@/runtime/tanstack-query/invalidate-workspace-reads";
@@ -37,6 +38,7 @@ function readsOfSyncResult(workspaceSlug: string): ReadonlySet<string> {
 			getSlackScopesQueryKey({ path }),
 			listSlackChannelsQueryKey({ path }),
 			listSlackChannelCandidatesQueryKey({ path }),
+			listSlackOptOutsQueryKey({ path }),
 			getRepositoriesToMonitorQueryKey({ path }),
 			getStoppedGitLabProjectsQueryKey({ path }),
 			listConnectionSyncJobsQueryKey({ path: connectionPath }),

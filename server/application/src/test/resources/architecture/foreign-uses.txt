@@ -1,8 +1,5 @@
 # debt: shrink-only
 # A module still uses a hidden type, entity or repository of another module.
-mentor -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics
-mentor -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics$Job
-mentor -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics$Outcome
 mentor -> de.tum.cit.aet.hephaestus.delivery.scm.github.feedback.GitHubCommentReplySink
 mentor -> de.tum.cit.aet.hephaestus.delivery.scm.gitlab.workspace.GitLabCommentReplySink
 mentor -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob

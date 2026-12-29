@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewRequestOutcomeDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewEnded;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewEnded.NotStarted;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
@@ -57,7 +56,12 @@ public class ReviewCommandListener {
     private @Nullable NotStarted request(
             BotCommandReceivedEvent command, UUID key, ReviewRequest.CommentAnswer answer) {
         try {
-            var outcome = ask(command, key, answer);
+            var outcome = requests.requestByComment(
+                    command.workspaceId(),
+                    command.itemId(),
+                    new PersonIdentity(command.providerId(), Long.toString(command.authorNativeId()), null),
+                    key,
+                    answer);
             log.info(
                     "Review command: status={}, reason={}, reviewId={}, workspaceId={}, itemId={}",
                     outcome.status(),
@@ -76,34 +80,13 @@ public class ReviewCommandListener {
             refused(command, invalid);
             return NotStarted.OTHER;
         } catch (ReviewRequestRejected rejected) {
-            refused(command, rejected);
-            return notStarted(rejected);
-        }
-    }
-
-    /**
-     * The reply is public on the work, and a log line names the work. A person's AI choice is private, the choice of the
-     * person who asked too. So here each choice becomes a missing model.
-     */
-    private ReviewRequestOutcomeDTO ask(BotCommandReceivedEvent command, UUID key, ReviewRequest.CommentAnswer answer) {
-        try {
-            var outcome = requests.requestByComment(
+            log.warn(
+                    "Review command refused: workspaceId={}, itemId={}, reason={}",
                     command.workspaceId(),
                     command.itemId(),
-                    new PersonIdentity(command.providerId(), Long.toString(command.authorNativeId()), null),
-                    key,
-                    answer);
-            return outcome.reason() == ReviewRequestReason.MEMBER_AI_DECLINED ? modelUnavailable() : outcome;
-        } catch (ReviewRequestRejected rejected) {
-            return switch (rejected.reason()) {
-                case MEMBER_AI_DECLINED, MODEL_UNAVAILABLE -> modelUnavailable();
-                default -> throw rejected;
-            };
+                    rejected.reason());
+            return notStarted(rejected);
         }
-    }
-
-    private static ReviewRequestOutcomeDTO modelUnavailable() {
-        return new ReviewRequestOutcomeDTO(ReviewRequestStatus.REFUSED, null, ReviewRequestReason.MODEL_UNAVAILABLE);
     }
 
     private static void refused(BotCommandReceivedEvent command, RuntimeException reason) {
@@ -120,7 +103,7 @@ public class ReviewCommandListener {
             case REQUEST_COOLDOWN_ACTIVE -> NotStarted.REQUESTED_RECENTLY;
             case REQUESTER_QUOTA_EXHAUSTED -> NotStarted.REQUESTER_LIMIT;
             case CONCURRENT_DUPLICATE -> NotStarted.ALREADY_RUNNING;
-            // A person's AI choice is private, the choice of the person who asked too.
+            // The reply is public on the work, so it does not say what a person chose.
             case MODEL_UNAVAILABLE, MEMBER_AI_DECLINED -> NotStarted.AI_UNAVAILABLE;
             case WORKSPACE_INACTIVE -> NotStarted.WORKSPACE_INACTIVE;
             case BOT_AUTHOR, BOT_REVIEWER -> NotStarted.BOT_WORK;

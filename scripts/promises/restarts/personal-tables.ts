@@ -87,7 +87,6 @@ export const WITHOUT_A_ROW: Reasons = {
 		"research_disclosure_subject",
 		"result_mark",
 		"silent_mode",
-		"support_share",
 		"workspace_onboarding_settings",
 	],
 	"Only an earlier release wrote it: FeedbackDecisionErasureIntegrationTest.": [

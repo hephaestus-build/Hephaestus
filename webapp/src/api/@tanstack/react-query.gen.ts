@@ -644,10 +644,6 @@ export {
 } from "./react-query/getPublicActivityPolicy.gen.js";
 export { getPublicUsageOptions, getPublicUsageQueryKey } from "./react-query/getPublicUsage.gen.js";
 export {
-	getPublicUsagePeriodOptions,
-	getPublicUsagePeriodQueryKey,
-} from "./react-query/getPublicUsagePeriod.gen.js";
-export {
 	getPublicUsagePolicyOptions,
 	getPublicUsagePolicyQueryKey,
 } from "./react-query/getPublicUsagePolicy.gen.js";
@@ -1027,6 +1023,10 @@ export {
 	listSlackChannelsQueryKey,
 } from "./react-query/listSlackChannels.gen.js";
 export {
+	listSlackOptOutsOptions,
+	listSlackOptOutsQueryKey,
+} from "./react-query/listSlackOptOuts.gen.js";
+export {
 	listWorkspaceConfigAuditEventsInfiniteOptions,
 	listWorkspaceConfigAuditEventsInfiniteQueryKey,
 	listWorkspaceConfigAuditEventsOptions,
@@ -1192,7 +1192,6 @@ export { updateWorkspaceSupportResourcesMutation } from "./react-query/updateWor
 export { validateGitLabTokenMutation } from "./react-query/validateGitLabToken.gen.js";
 export { verifyPasskeyMutation } from "./react-query/verifyPasskey.gen.js";
 export { withdrawPersonalAiScopeMutation } from "./react-query/withdrawPersonalAiScope.gen.js";
-export { withdrawPublicUsageMutation } from "./react-query/withdrawPublicUsage.gen.js";
 export { workspaceCreateLlmConnectionMutation } from "./react-query/workspaceCreateLlmConnection.gen.js";
 export { workspaceCreateLlmModelMutation } from "./react-query/workspaceCreateLlmModel.gen.js";
 export { workspaceDeleteLlmConnectionMutation } from "./react-query/workspaceDeleteLlmConnection.gen.js";

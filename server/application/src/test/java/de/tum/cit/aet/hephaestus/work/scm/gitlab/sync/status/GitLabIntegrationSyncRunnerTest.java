@@ -18,8 +18,12 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.GitLabScopeSync;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.backfill.GitLabHistoricalBackfillService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabInitializationService;
+import de.tum.cit.aet.hephaestus.work.spi.RecentRepositoryReads;
+import de.tum.cit.aet.hephaestus.work.spi.SyncTargetTestBuilder;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobHandle;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
+import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
+import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -39,16 +43,35 @@ class GitLabIntegrationSyncRunnerTest extends BaseUnitTest {
     private GitLabScopeSync scopeSync;
 
     @Mock
+    private RecentRepositoryReads recentReads;
+
+    @Mock
     private GitLabHistoricalBackfillService backfillService;
 
     @Mock
     private SyncJobHandle handle;
 
+    @Mock
+    private SyncSchedulerProperties schedule;
+
     private GitLabIntegrationSyncRunner runner;
 
     @BeforeEach
     void setUp() {
-        runner = new GitLabIntegrationSyncRunner(firstRead, scopeSync, backfillService);
+        runner = new GitLabIntegrationSyncRunner(firstRead, scopeSync, recentReads, backfillService, schedule);
+    }
+
+    @Test
+    void shouldScheduleTheConnectionAndReadWaitingProjectsSeparately() {
+        when(schedule.cron()).thenReturn("0 0 3 * * *");
+        assertThat(runner.schedule()).contains("0 0 3 * * *");
+        var ref = new WorkspaceConnectionRef(IntegrationKind.GITLAB, WORKSPACE_ID, "gitlab.com:1", 1L);
+        when(recentReads.waitingRepositories(WORKSPACE_ID, 1L, IntegrationKind.GITLAB, null))
+                .thenReturn(List.of(SyncTargetTestBuilder.syncTarget().id(77L).build()));
+        assertThat(runner.sourcesWait(WORKSPACE_ID, 1L)).isTrue();
+        runner.readWaiting(ref, handle);
+        verify(scopeSync).readWaiting(WORKSPACE_ID, Set.of(77L), handle);
+        verifyNoInteractions(firstRead);
     }
 
     @Test

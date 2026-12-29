@@ -120,6 +120,11 @@ public class GitLabGraphQlResponseHandler {
         return nodes instanceof List<?> && hasNextPage instanceof Boolean;
     }
 
+    boolean isProject(ClientGraphQlResponse response, long nativeId) {
+        return ("gid://gitlab/Project/" + nativeId)
+                .equals(response.field("project.id").getValue());
+    }
+
     /**
      * Whether one page is whole, as {@link #isWholePage} says, GitLab answered for the project {@code nativeId}, and the
      * page names each of its entries. The queries name a project by its path, which can belong to another project now.
@@ -130,8 +135,7 @@ public class GitLabGraphQlResponseHandler {
      */
     public boolean isWholePageOf(ClientGraphQlResponse response, long nativeId, String connectionPath) {
         if (!response.getErrors().isEmpty()
-                || !("gid://gitlab/Project/" + nativeId)
-                        .equals(response.field("project.id").getValue())
+                || !isProject(response, nativeId)
                 || !isWholePage(response, connectionPath)) {
             return false;
         }

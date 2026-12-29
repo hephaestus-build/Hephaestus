@@ -1,32 +1,14 @@
 package de.tum.cit.aet.hephaestus.mentor.contract;
 
 import java.time.Instant;
-import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
-/** What the Mentor tells about its feedback without its text: counts over all workspaces, and rows for research. */
+/** What the Mentor tells about its feedback without its text, for research. */
 public interface MentorFigures {
-    /**
-     * How much feedback was delivered in each half-year from the one that starts at {@code from} through the one that
-     * starts at {@code through}, over all workspaces, from event time in UTC. Feedback of a trial, a board review or a
-     * board review does not count. A half-year without delivered feedback has no entry. The counts are not fit to
-     * publish: the caller hides small numbers.
-     */
-    List<Delivered> delivered(LocalDate from, LocalDate through);
-
-    /**
-     * The delivered feedback of one half-year. No workspace, person or record is named.
-     *
-     * @param period the first month of the half-year, such as {@code 2026-04}
-     * @param workspaces how many workspaces add to the total
-     * @param largest the largest part that one workspace adds
-     */
-    record Delivered(String period, long workspaces, long total, long largest) {}
-
     /**
      * The feedback for these accounts in one workspace, created in {@code [from, to)}, with its basis, decisions and
      * responses. The caller names only people whose research consent it has checked. No feedback of a board review or a
