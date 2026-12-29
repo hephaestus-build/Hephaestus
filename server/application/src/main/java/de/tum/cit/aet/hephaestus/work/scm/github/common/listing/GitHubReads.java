@@ -171,7 +171,9 @@ public class GitHubReads {
         ClassificationResult missingField = null;
         long workspace = grant.connection().workspaceId();
         Instant observedAt = Instant.now();
-        for (int page = 1; page < MAX_PAGINATION_PAGES; page++) {
+        // Keep each reader's original page limit, including retries at the same cursor.
+        int maxRequests = field.equals("repository.labels") ? MAX_PAGINATION_PAGES : MAX_PAGINATION_PAGES - 1;
+        for (int requestNumber = 1; requestNumber <= maxRequests; requestNumber++) {
             if (Thread.currentThread().isInterrupted()) break;
             var request = new Arguments(Map.copyOf(variables), args.numbers(), args.first(), args.timeout());
             var answer = content.read(grant, document, request, waiter);

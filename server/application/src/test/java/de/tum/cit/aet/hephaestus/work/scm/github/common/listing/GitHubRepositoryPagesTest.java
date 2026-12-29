@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.common.listing;
 
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.MAX_PAGINATION_PAGES;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -32,8 +31,10 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -211,22 +212,49 @@ class GitHubRepositoryPagesTest extends BaseUnitTest {
         assertThat(result.nodes()).hasSize(coverage == Coverage.KEEP_PARTIAL ? 1 : 0);
     }
 
-    @Test
-    void shouldStopBeforeThePageLimitWithoutReportingACompleteList() {
+    @ParameterizedTest
+    @CsvSource({
+        "labels,1000,end",
+        "labels,1000,more",
+        "labels,1000,retry",
+        "milestones,999,end",
+        "milestones,999,more",
+        "milestones,999,retry"
+    })
+    void shouldAllowRemovalOnlyWhenTheLastPermittedRequestEndsTheList(String field, int limit, String last) {
         var requests = new AtomicInteger();
-        var reads = GitHubRepositoryPagesFixture.reads((source, document, args, waiter) ->
-                page(1234L, "{\"hasNextPage\":true,\"endCursor\":\"page-" + requests.incrementAndGet() + "\"}"));
-        var result = reads.collect(
-                grant,
-                "Read",
-                new GitHubContent.Arguments(Map.of(), Map.of(), null),
-                GitHubContent.Waiter.SYNC,
-                "repository.labels",
-                GHLabel.class,
-                Coverage.REQUIRE_COMPLETE,
-                1234L);
-        assertThat(result.complete()).isFalse();
-        assertThat(requests.get()).isEqualTo(MAX_PAGINATION_PAGES - 1);
+        var coordinator = mock(GitHubGraphQlSyncCoordinator.class);
+        if (last.equals("retry"))
+            when(coordinator.handleGraphQlClassification(any())).thenReturn(true);
+        var reads = GitHubRepositoryPagesFixture.reads(
+                (source, document, args, waiter) -> {
+                    int page = requests.incrementAndGet();
+                    if (page == limit && last.equals("retry"))
+                        return new GitHubContent.Failed(GitHubContent.Failure.RETRYABLE);
+                    boolean more = page < limit || last.equals("more");
+                    return new GitHubContent.Data("""
+                    {"repository":{"databaseId":1234,"%s":{"nodes":[{"name":"item-%d"}],
+                    "pageInfo":{"hasNextPage":%b,"endCursor":"page-%d"}}}}
+                    """.formatted(field, page, more, page), List.of());
+                },
+                coordinator);
+        var repo = new Repository();
+        repo.setNameWithOwner("org/repo");
+        repo.setNativeId(1234L);
+
+        var listing = reads.completeRepositoryList(
+                42L, repo, "Read", field, new GitHubContent.Page(100, false), GHLabel.class);
+
+        assertThat(requests.get()).isEqualTo(limit);
+        if (last.equals("end")) {
+            assertThat(listing.orElseThrow().nodes())
+                    .extracting(GHLabel::getName)
+                    .containsExactlyElementsOf(IntStream.rangeClosed(1, limit)
+                            .mapToObj(i -> "item-" + i)
+                            .toList());
+        } else {
+            assertThat(listing).isEmpty();
+        }
     }
 
     @Test
