@@ -26,7 +26,7 @@ class ReviewedItemListenerMigrationTest {
         PracticeMigrationFixture.execute(database, seed);
         assertThatThrownBy(() -> PracticeMigrationFixture.execute(database, expect))
                 .hasStackTraceContaining("The waiting review must reach the new listener with its retry state intact.");
-        PostgreSQLTestContainer.migrateDatabase(database, "prod");
+        PostgreSQLTestContainer.migrateDatabase(PostgreSQLTestContainer.asOwner(database), "prod");
         PracticeMigrationFixture.execute(database, expect);
     }
 }
