@@ -216,7 +216,7 @@ A module cannot add a write to another module's table. It cannot add a read if t
 It cannot add a foreign key to a table of a higher module.
 A second use of the same kind needs no new line.
 
-If the owner of the table is lower, call its contract. If it is higher, declare an interface as above. Instead of a foreign key, store the plain ID. The comment of `TableUses` names the SQL that the test does not see.
+If the owner of the table is lower, call its contract. In SQL, that is a function which `TableUses.CONTRACTS` lists with its module. If the owner is higher, declare an interface as above. Instead of a foreign key, store the plain ID. The comment of `TableUses` names the SQL that the test does not see.
 
 If a changed line of the map gives code to a module, the gate does not compare the uses by and of this module.
 To give code back to the module of the package around it, write that module in the line. If you only delete the line, the gate refuses the uses that appear.
