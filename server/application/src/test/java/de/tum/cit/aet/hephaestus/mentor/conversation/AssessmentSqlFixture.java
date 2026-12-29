@@ -114,7 +114,7 @@ public interface AssessmentSqlFixture extends Repository<Conversation, UUID> {
     @NativeQuery("SELECT CASE WHEN j.id = :jobId THEN j ELSE NULL END FROM review_job j")
     List<Object> conditionalJob(long jobId);
 
-    @NativeQuery("SELECT b.payload FROM review_composition_basis b WHERE b.workspace_id = :workspaceId")
+    @NativeQuery("SELECT s.content FROM review_step s WHERE s.workspace_id = :workspaceId")
     List<String> stagedHistory(long workspaceId);
 
     @NativeQuery("SELECT public.review_job.output FROM public.review_job WHERE workspace_id = :workspaceId")

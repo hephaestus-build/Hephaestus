@@ -107,18 +107,15 @@ A review with one other person, or with an assignment that names nobody, runs.
 The claim first acts on an AI choice or the board rule that refuses the review.
 Otherwise, while the workspace is paused or closing, the claim puts the review back and spends no retry. A review that already runs ends.
 
-A composition that is claimed only to withhold calls no model. An AI choice or the board rule does not end its steps, so each open destination gets its recorded reason. Every other refusal ends it.
-
 The dispatch asks whether the tool refuses this server's access to the work for now (`ItemSource.refusedForNow`), for example while Slack refuses the token.
 The run then waits for one hour with the hold `SOURCE`. It spends no retry and no sandbox starts for it.
 The claim asks again, because the refusal can start while the sandbox starts. The run then waits in the same way and gives its sandbox back.
 
 A provider suspension or a paused channel (`ItemToolPause`) sets [`SOURCE_PAUSED`](./agent-runs#holds) instead.
-A composition can use stored results during a provider suspension. It waits during a channel pause.
+At dispatch and claim this hold also applies when the review saved its results and has only feedback left to write.
 
 Only the claim ends a queued review that a person declined or that became obsolete. Such a review also waits here before it ends, and no model reads it.
 If an attempt runs when the refusal starts, that attempt can fail and spends its retry.
-A composition that waits for a temporary refusal leaves both private destinations open.
 
 After 7 days the review stops waiting for a temporary refusal. Its retry limit then applies. The 7-day limit does not apply to a pause.
 An item event that finds the tool in this state decides nothing: its occasion stays open, and the ledger offers it again.
@@ -291,7 +288,7 @@ The frozen method of a practice holds only the models that its purposes need.
 A practice that names no purpose has a method without models.
 If all assigned practices name no purpose, the measurement uses no model and takes no place in a model pool.
 A spent AI budget prevents an item review only if at least one selected practice needs a model.
-The composition run checks the budget before it uses a model.
+The gateway checks the budget for each feedback model call.
 A trial checks the model and budget requirements of the version that it tries, even for a draft.
 
 A repository scan of programs that name no model purpose needs no model or monthly AI budget.
@@ -302,9 +299,11 @@ If the model becomes unavailable between files, the scan stops with a partial re
 
 A scheduled batch pauses as a whole if the review model is unavailable or the workspace has spent its AI budget.
 
-For programs in an item review, the job keeps the available review model for feedback only.
-If the job has no such model, the results remain available. The composition run withholds feedback that needs that model.
-The review shows `NO_MODEL` for that feedback. A later model assignment cannot change the decision.
+For programs in an item review, the job records the available review model for the feedback step.
+Before it requests a feedback sandbox, the server checks that the model can still read the work.
+If this check fails, the review keeps its results and stops without requesting that sandbox.
+The feedback claim checks again. If it refuses the model, it keeps the results and ends without feedback.
+In both cases the review records that feedback had no model.
 
 The gateway refuses a model call that names a practice without models.
 For a measurement that uses no model, the gateway also refuses calls that name no practice.
@@ -490,7 +489,6 @@ If the job has no feedback model, the attempt checks the writer’s current choi
 If the choice refuses that model, each open practice is withheld with `CONSENT_WITHHELD`.
 The claim uses the same check when a choice changes after admission.
 A job that no model may serve for that cause is cancelled with `MEMBER_AI_DECLINED`.
-A composition withholds with `NO_AI`.
 
 Before each call to the AI, a review checks the AI choice of the people who wrote the work and the comments that it reads.
 The receipt of the capture lists these people as its `writers`.
@@ -500,13 +498,14 @@ Other people that the capture only names, and the people of the earlier results 
 A receipt that an older release wrote has no such list. The check then asks each person whom the receipt names.
 If a writer refuses AI, the model gateway sends nothing:
 
-- Before the review ends, the call ends its attempt, and the review goes back to the queue.
+- During measurement, the call ends its attempt, and the review goes back to the queue.
   The gateway counts the call as `inputs_outdated`.
   The return spends a retry, so a review whose captures all fail this check ends at its retry limit.
-  The workspace pays for the calls that the attempt sent before.
   The next attempt captures again, because it does not use a copy with a writer who chose No AI.
+- During feedback, the review keeps its observations and records that feedback had no model.
+  The workspace pays for the calls that the attempt already sent.
 - After the review ends, nothing captures again.
-  A composition stops with `INPUTS_GONE`, and a request to the mentor ends with `AUTHORIZATION_CHANGED`.
+  A request to the mentor ends with `AUTHORIZATION_CHANGED`.
   The results stay.
 
 `INPUTS_GONE` and `AUTHORIZATION_CHANGED` have other causes too, and they name no person and no choice.
@@ -593,9 +592,9 @@ Nothing runs it again by itself.
 
 These stages ask the check ([#5527](https://github.com/hephaestus-build/Hephaestus/issues/5527)):
 
-- The claim, after erasure and before every other refusal. A refused job is cancelled. An admitted composition is claimed only to withhold its feedback.
+- The claim, after erasure and before every other refusal. A refused job is cancelled.
 - Both model bindings and the scan driver. A refused scan closes before budget.
-- The model proxy, before each call and before it replays a recorded composer answer. It sends nothing and answers as for an ended attempt, so the runner stops. It also cancels a job that admitted nothing, with the board reason. An admitted job waits for its next claim, which withholds its feedback.
+- The model proxy, before each call. If the check refuses the call, the runner receives the answer of an ended attempt. The board rule records why a refused review ended.
 - Result admission checks the board rule before a save.
   It records the reason for any open practice that it withholds.
 
@@ -732,7 +731,7 @@ The server builds the files that name the attempt or a pinned practice again, su
 The other files stay as the capture read them.
 A source that moves during an attempt still ends its practice with `SOURCES_MOVED`.
 
-A save keeps the text that composition needs.
+A save keeps the text that the feedback step needs.
 [Data retention](../admin/data-retention.mdx#postgresql) gives the other limits.
 
 ### Capture failures
@@ -921,7 +920,7 @@ Captured text is evidence, not instructions that can override the review contrac
 
 The root workflow can save results as soon as a practice finishes.
 The server stores all results of one practice in one transaction and ends it.
-It also stores the text behind the quotes for feedback composition.
+It also stores the text behind the quotes that the feedback step can cite.
 A repeated request with the same results has no effect.
 
 The transaction checks workspace access, consent, No AI, erasure and the current attempt.
@@ -1036,10 +1035,10 @@ A secret without a known form stays visible, for example a plain password in a q
 
 The server first checks the quote against the captured work.
 Then it masks the words that it keeps, and the message of a refusal that it stores.
-Staging masks the answers that a trial keeps, and `CompositionToolTrace` masks the arguments and the outcome of a tool call.
+The journal masks known credential forms in recorded calls.
 Words that an earlier release stored stay as they are.
 
-The stored quote stays exact, because it is compared with the work, and the composer reads it.
+The stored quote stays exact, because the server compares it with the work.
 The result pages, a trial and a conversation show the quote with the mask.
 A scan report and its SARIF file do too.
 The same applies to the pattern of a search on the result pages and in a conversation.
@@ -1049,123 +1048,28 @@ The same applies to the pattern of a search on the result pages and in a convers
 The digest stays in the evidence that a conversation or an agent reads.
 The identity of a scan problem can also be a digest over the exact quote, and later scans compare it, so it does not change.
 
-## Compose feedback
+## Write feedback [#compose-feedback]
 
-[ADR 0086](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md) explains why composition follows result admission.
+After the last practice ends, the server checks whether the review has a reader for feedback.
+If it has one, the same run waits for a new sandbox. The server takes back the sandbox that measured the work.
+The new sandbox opens a feedback-only claim and asks for its readers.
+A review with feedback off or with no reader ends in the sandbox that measured it.
 
-The review run measures and admits, and never composes.
-A review that admitted results then hands on to a `review_compose` run in the same review sandbox.
-That run's composer loop calls the model and every composer tool through the gateway.
-The composition run continues the review's attempt count.
+A reader names one person and one place: on the work or on the practice page.
+The server selects the eligible results and earlier feedback for that person and place.
+It includes only public results and public history for a reader on the work.
 
-Its first claim sets the work deadline from `composition-timeout`.
-The time that the run waits in the queue does not count.
-A later claim of the same run keeps that deadline.
-Every destination and model call uses that deadline.
+`feedback.ts` gets each reader's ID, person and place.
+The host adds that reader's results and earlier feedback to its model prompt.
+A practice-page prompt also gets earlier results of the same person on other work for those practices.
+The work calls go first. If a work call writes a comment, the host adds that comment and its line notes to the practice-page prompt of that person.
 
-The run reserves one more minute for the composer to record its stop and close before the driver aborts.
-The composer measures each of its steps: a session, a check and a model call.
-It starts a step only if its longest step so far can end before the work deadline.
-Thus, the close starts before the work deadline and ends in the reserved minute.
+The model has no tools to read other data.
+The host stores the answer in that reader's agent call and returns an empty completion to the workflow.
+A private answer cannot be passed to another agent call.
+A reader reuses its saved answer when the attempt resumes with the same input.
 
-A resumed composition or a retry gets a new run with its own deadline.
-A retry keeps the review's attempt limit and backoff.
-
-If a composition run passes its deadline before it closes, the reaper takes it back.
-While the review has attempts left, a new run continues the composition and spends one attempt.
-What the earlier attempts prepared stays.
-An attempt past the retry limit withholds each open destination as `NOT_COMPOSED`.
-Only when no attempt is left does the review close as Partial with `COMPOSITION_UNCONFIRMED`.
-The server logs each case with the review's `review.id`: `practice_review.composition.deadline_passed` and `practice_review.composition.unconfirmed`.
-
-It reads the inputs that admission retained, the admitted results, and the server's reads of routing and history.
-It first composes the review on the work, then the private feedback, which reads the review it follows.
-
-The gateway keeps a transcript of each composition claim.
-It holds the sessions that the gateway issued, their turns, and the tool answers that it gave.
-It also holds each reply that it served, linked to the exact conversation that the reply answered, and each tool call.
-The transcript holds digests, not the content.
-The one exception is the answer that a served conversation got, which the transcript keeps while the claim holds the run.
-When the run leaves that lease, a trigger on `agent_run` clears it.
-
-The gateway forwards a model request of the claim only if the request continues that conversation as the composer does.
-The request has the session's instructions, tools and settings, and then the session's input.
-After that, each served reply follows the conversation that it answered.
-The answers to the reply's calls come next, with the final-call prompt from `session.nudge()` at most once.
-A reply without calls gets the session's finish, at most once.
-
-A conversation that already got its answer gets that answer again, from the transcript and with no model call.
-Thus a composer whose answer was lost on the way after the gateway recorded it goes on from the same answer.
-Copies sent at the same time can each get an answer from the model, and the transcript keeps the first.
-After the claim ends, the gateway answers its requests with `409`, and the cleared answer is never served.
-
-Any other request gets `403` with the refusal `NOT_COMPOSER_REQUEST`.
-
-A composer tool call runs only if the claim's model wrote it in a session of the same destination, and only once.
-Every other tool call gets `403`.
-
-Composition reads admitted, eligible results and their problems.
-It never sends an open question or an example alone.
-Feedback on the work speaks about Not met results for the eligible developer.
-With no eligible problem, the review posts no praise comment.
-
-Composer prompts set short text targets for each destination.
-The tools refuse text above twice those targets and return an example for correction.
-The composer keeps evidence and its qualifications when it shortens feedback.
-Delivered prose uses natural evidence references without internal labels or coordinates.
-Support references and anchors retain the exact evidence links.
-
-Both composers also get the whole code that their current eligible Not met citations name.
-The public turn uses public results. A private turn uses results routed to its open destinations.
-
-Each cited text resolves to its one manifest entry, as admission resolved it.
-The source file that a citation names does not decide which text it is.
-A file is shown only when its retained bytes match the digest admission verified.
-A citation of lines in the captured change record shows the one changed file whose section of the captured change holds those lines.
-
-A claim about earlier advice needs a confirmed delivery with authorized source custody.
-Unavailable history is a failed or refused read, not an empty history.
-Delivery facts can remain visible without copying unavailable words.
-Earlier advice cannot be inferred from a provider comment's current contents.
-
-Private composition reads up to 30 recent matching pieces of delivered private feedback and queued conversation feedback.
-The read is scoped to the developer and to each private destination that the same read opened for a practice.
-A practice open on one destination does not open its history on another.
-With no open private destination, history is not read.
-Preparation rechecks its support without reading this history again.
-The read uses feedback-delivery permissions and records the source-copy custody.
-
-Each authorized practice-page support occurrence carries nullable `item` display data from the workspace item read.
-The batch contains only work whose historical result passed the copy-authority checks.
-The provider label, container and source URL identify the work as read.
-The item gives no title. Work without a number has its kind as its label, and no container.
-
-Unavailable display fields stay unknown.
-They do not change the recorded result or establish what the earlier work does now.
-Preparation does not repeat this display read.
-
-The private feedback history coverage states whether more matching entries exist or some could not be copied.
-Delivered feedback is a record that its point was said.
-Its recorded claim currentness says separately whether the claim still holds.
-
-For conversation feedback, the read gives the prepared words of the feedback and not the words of the answer that showed it.
-An answer can repeat words from everything that it read, and the record of the feedback does not name the people of those words.
-
-As on the work, current or stale feedback in the history read can show that a point was already said.
-Only current feedback delivered before the work was captured can show that nothing material changed.
-Withdrawn, unverifiable or unavailable words establish neither.
-
-Delivered feedback of a review from before the [review history start](#review-history-start) is not read.
-Queued feedback of such a review is read without its words, so that a new piece can replace it.
-
-Only private composition reads this history.
-A resumed attempt reads it again without changing the original evidence or admission.
-
-Private cards and conversation feedback have their own permission and model gates.
-No conversation brief is prepared unless an available Ask Hephaestus model respects the developer's AI choice.
-The server prepares the final public package before the private session starts.
-A private setup failure or deadline does not erase that prepared review.
-The destinations remain independently eligible.
+A feedback claim has up to three minutes. The host leaves up to 30 seconds to store its answers and end.
 
 ### Review history start
 
@@ -1181,9 +1085,9 @@ Such a review still reads its own results and feedback.
 
 `ResultHistoryQuery.reviewsReadAsContext` decides this for each read:
 
-- The results and the feedback that the composition of a review gets as history.
+- The results and feedback that a review reads as history.
 - The results that support a practice-page card.
-- The private feedback that a private composition gets.
+- The earlier feedback that a reader on the practice page gets.
 - The comparison of a posted comment with the comments of other reviews, after its readback.
 
 Only the context of a review has this limit.
@@ -1193,13 +1097,12 @@ An instance that had no review at the upgrade stores no time, and its reviews re
 
 The feedback of a board review also reads the previous review of the board (`BoardFeedbackRead`).
 
-### Feedback producer at review end [#feedback-producer-at-seal]
+### Feedback at the end of a review [#feedback-producer-at-seal]
 
-When a review ends, the server records which producer can prepare feedback.
-A scan or trial ends without feedback.
-Backfills, file reviews, repository reviews, thread reviews and document reviews keep observations.
-A review of a person's pull request, pull request review or issue can use the review composer.
-Private feedback uses results that its recipient may read.
+The feedback workflow can write on the work and on a person's practice page.
+The server decides which readers each review has.
+A scan, a trial or a backfill can finish with its observations alone.
+The conversation reads observations and delivered feedback when the developer asks.
 
 ### Board review at review end [#board-review-at-seal]
 
@@ -1207,117 +1110,25 @@ The board rule belongs to the workspace, not to its members.
 When the workspace permits board reviews and the board still exists, the Mentor writes the board feedback after the review ends.
 Otherwise the review keeps its observations, and the board's [feedback record](#one-record-for-each-audience) ends as `SILENT` with the reason.
 
-### Checked publication per destination
+### Store feedback
 
-Each session is one conversation with the attempt's frozen model through the proxy, with the attempt's AI choice, budget and usage rules.
-The server renders each session from the retained inputs and runs every tool.
-The composer loop keeps its calls, its retries and the cause that stopped each session.
-The server keeps each tool decision in the composition's tool trace.
+The server checks each answer before the model call ends.
+The check returns a correction when a field is invalid.
+The server checks the recorded answer again when it stores the feedback.
+A result ID must belong to that reader. A line note names stored evidence and uses its line.
 
-The review on the work comes before the private sessions.
-For each account, the writer opens a session for each eligible private destination.
-Two roles of the same account share these sessions.
-Each private session gets the captured work and only that person's results, practices, answers and private history.
-It gets a piece of the review on the work only if all the results that support the piece belong to that person.
-A retry skips the decisions that the server already recorded for each person.
+Each card on the practice page uses results of one practice.
+The model names this review's results. The server links the card to those results and to each earlier result of its practice that the model read.
+If an earlier result loses permission before the write, the server withholds that reader's answer.
 
-The review on the work depends on no private result and on no earlier private feedback.
-A practice whose only result is private is "not reached" in its turn.
-If the read of a person's earlier feedback fails, the review on the work and other people's private sessions can continue.
-No private session starts for that person without the read.
-The next attempt can retry the read. The last attempt withholds the feedback if the read still fails.
-
-Each destination has `check_package` and `publish_package`.
-`check_package` checks the complete proposed package and returns its draft ID.
-It creates no feedback, copies or send request.
-
-For the review on the work, the receipt also lists repeats.
-A repeat is a line note that cites a problem that an earlier line note of the draft cites.
-A repeat is found by the problem, not by the words, and it does not refuse the draft.
-The composer merges the notes, drops one, or keeps both.
-A summary may point to its notes, so it never counts.
-A private destination has one piece for each practice, so two of its pieces never cite the same problem.
-
-An entry, the summary included, is also a repeat when an earlier note on the work that Hephaestus did not close cites its problem.
-Two problems are the same when they have the same practice and the same [problem identity](./practice-review-glossary.mdx).
-A problem without an identity never matches.
-The history read gives each earlier note the practice and identity of the problems that it cites (`cites`).
-Such a note is posted and not retracted, its piece is not withdrawn, and Hephaestus did not close it as fixed.
-The mirror of the provider also does not hold its thread as resolved.
-
-The history read gives each note its thread state (`threadState`), found by the copy's thread ref.
-`OPEN` and `RESOLVED` come from a mirrored thread. `UNKNOWN` means that the mirror holds no thread for the note.
-
-Such a repeat names the earlier note's path, lines and link, with its opening words.
-The receipt says that the earlier note raised the problem, never that it still raises it.
-For an `OPEN` thread, it says that the thread was open in Hephaestus's mirror of the provider when the history was read.
-For an `UNKNOWN` thread, it says that nobody knows whether a person resolved the thread.
-
-The mirror can be late.
-On GitHub, the resolve and unresolve events change a thread's state.
-A sync sets the state only of a thread that it creates, so it does not repair a missed event.
-A GitHub thread that no event or sync named has no node id in the mirror, so its state is `UNKNOWN`.
-On GitLab, a merge request update or the scheduled sync reads the discussions, so the resolve of one thread can arrive late.
-
-The composer drops the entry, or keeps it only when it says what the earlier note does not.
-The composer has no tool that replies in an earlier thread.
-
-`publish_package` takes only that ID, checks the same package again and returns its durable acceptance receipt.
-The server publishes the package that its own check of this attempt stored under that ID, never a package that the loop sends.
-A refused publication keeps its reason in the trace, and the withholding of the review records that reason.
-The receipt means accepted, not delivered: send-time checks still apply.
-A changed attempt fence, permission, source or public history can refuse publication after a successful check.
-A private destination accepts all its pieces in one transaction.
-
-The composer does not edit a comment after it is posted. A later review adds a new comment.
+The sandbox sends the accepted answers in one request. The server stores them in one transaction.
+A repeat has no effect after the first commit.
+The server stores an outcome for each reader. If one reader's call fails, the server keeps the other answers.
+The send checks the current rights and reads back before it repeats a provider write.
 
 After a push, a provider can move a note with the lines it cites.
-Hephaestus records `MOVED_BY_PROVIDER` only when the owned note still carries its marker and the provider confirms the posted path, side and range.
-GitLab can update the head and the visible line while it keeps the original range.
-GitHub must show a current thread with the original range and both ends shifted by the same number of lines.
-
+Hephaestus records `MOVED_BY_PROVIDER` when the note still carries its marker and the provider confirms the anchor.
 The note keeps its posted anchor for a withdrawal.
-Hephaestus does not post another note.
-
-[ADR 0086](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md), decision 12, covers the check for threads that a person resolved.
-[Data retention](/admin/data-retention) owns the capsule and tool trace's expiry.
-
-Each turn shows everything its session may use, so no session reads files.
-A session makes at most the model calls of one practice's turn for each practice that it decides, and at most three practices' worth.
-In each attempt the review on the work and the first person's private sessions share 12 model calls.
-Each further person's sessions share 8 calls.
-All sessions share the deadline and the budget.
-Each call asks for no more than the attempt's output limit.
-
-Each call streams, so the proxy's silence bound measures silence, not the time that a long composition takes.
-The proxy assembles the stream's answer and records its reply and tool calls in the composition's transcript.
-Then it writes the answer as the stream's last event (`hephaestus.answer`).
-The loop reads only that event, so it keeps exactly the reply that the transcript holds.
-It runs a tool call only after the server recorded that call.
-
-A stream that ends without the event is a provider failure.
-The transcript refuses a composer request that does not stream.
-
-No call starts after the composition deadline.
-The deadline is the composition timeout after the sandbox ends, and at the latest one minute before the stale-job sweep would end the attempt.
-The proxy refuses a later call.
-Provider failures are retried after a pause that doubles each time, within the deadline.
-
-The checks answer each call.
-A refused draft or publication goes back to the model with its reason, so that the model can correct it.
-An unknown draft ID cannot publish a package.
-After a destination accepts one package, another draft cannot replace it.
-A review whose public history changed while it was composed is composed again from a new history read, at most twice.
-A session that ends without a decision for a practice it may carry asks the model once more.
-
-The check of the review on the work also asks back a raise over earlier advice.
-This applies when the earlier feedback on the work is current, was delivered before the capture, and rests on the same practice.
-The check names that feedback as the witness.
-The model then withholds the result as Already said or No material change.
-Or it keeps the raise and states what is new since that feedback.
-
-The check cannot decide this itself.
-An earlier piece rests on its own review's results, and no problem identity links them to the results of this review.
 
 ### One notifying provider submission
 
@@ -1356,7 +1167,8 @@ There is also no answer while feedback for the work is ready, posted, unconfirme
 The same applies when the removal of an incorrect mark can still post it.
 
 The key of the reply is the comment, so a second check adds no second answer.
-The answer says that Hephaestus could not write its comment if the record of the work says `NOT_WRITTEN`.
+If the review measured a practice, the answer says that the review has ended and tells the author where to check for feedback.
+The same words cover every reason that prevented Hephaestus from writing on the work.
 
 `ReviewCommandListener` makes the request. If no review starts, it tells the mentor (`ReviewEnded.notStarted`) a reason that everybody may read.
 The mentor then queues the reply, and there is no feedback record.
@@ -1393,39 +1205,12 @@ A person's resolve or reopen, or an event without an actor, ends Hephaestus's ch
 A person's reply after the note keeps Hephaestus from resolving the thread.
 [ADR 0086](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md) § Update — 2026-11-21: problem lineage resolves threads owns the rules.
 
-### Decisions and withholdings
+### Feedback outcome
 
-Each destination ends with prepared feedback or a withholding that the server records.
-A destination that no composed decision reached gets the cause that stopped it, a `CompositionStop`.
-A destination that the server did not route gets no withholding.
-A composition stop never changes a result.
-The `agent.job.composition.stopped` counter records each stop with its cause and outcome.
-
-A cause that another attempt would meet again withholds at once, with the most specific reason:
-
-- The workspace's AI choice refuses the model: No AI.
-- The retained inputs were erased: Evidence not permitted.
-- The server refuses to publish the review on the work: the server's own reason.
-- Every other cause is withheld as Not composed:
-  - The budget is spent, or the deadline passed.
-  - The provider refused the request, or the inputs exceed the context window.
-  - The inputs are gone, or the model decided nothing after the second request.
-
-A passing cause withholds nothing and hands the attempt on:
-
-- The provider fails past the session's calls or deadline.
-- The routing read of the destination fails.
-- An unexpected failure stops the composition.
-
-The attempt at the retry limit withholds what a passing cause leaves open, as Not composed.
-If a destination whose routing read failed is withheld, preparation reads the routing again.
-A destination that is not eligible then keeps the server's own reason.
-
-Progress is recorded per destination.
-The review on the work is decided when its package is prepared.
-A practice is decided on a private destination when a prepared piece on that destination rests on its result, whether the piece delivers or withholds.
-A page card does not decide the conversation for its practice.
-The server asks the model once more about each destination that is still open for a practice, during the same session.
+A review records whether the workflow wrote feedback, found nothing useful to say, or failed.
+The observations stay when the writer fails.
+A stored piece can still be withheld by the delivery checks.
+Delivery receipts record what reached each place.
 
 ### One record for each audience
 
@@ -1470,44 +1255,14 @@ What another person chose is not on it: that is `NO_FEEDBACK` too.
 
 ### Resuming a lost attempt
 
-A lost or handed-on attempt resumes as a new attempt of the same job.
-That attempt starts no sandbox and measures nothing.
-It composes only what no prepared row decides, from the inputs that its admission retained.
-Each destination keeps only the room that the earlier pieces left.
-
-Every admitted attempt is handed on, whatever its retained inputs permit.
-The new attempt checks the inputs before it stages anything:
-
-- Inputs whose receipt is erased or does not index every person that it copied are never staged.
-  The attempt withholds each open destination as Evidence not permitted.
-- Inputs that are gone or expired withhold each open destination as Not composed.
-  So do inputs of an earlier basis version or of another admission.
-
-The handed-on attempts use the job's retry limit with its backoff.
-
-A hand-on after a provider outage spends no attempt. In such an outage, the provider answered none of the calls, or limited their rate.
-Only a hand-on for a provider failure can count as an outage.
-That attempt continues on a fresh run with a fresh work deadline, after the backoff of its attempt number.
-`hephaestus.agent.capacity.model-outage-window` bounds these attempts from the submission of the review.
-Past it, the job fails with its results kept, and the review closes as Partial with [Provider unavailable](./practice-review-glossary.mdx#runtime-terms).
-
-Attempts after the limit compose nothing and withhold each open destination as Not composed.
-A lost attempt or a refused withholding hands on again, up to three attempts after the limit.
-If those end too, the job fails with its results kept, and the review closes as Partial with [Composition unconfirmed](./practice-review-glossary.mdx#runtime-terms).
-The sweep sends a review that outlives its timeout after admission down the same path.
-
-A claim check can refuse a handed-on attempt: the developer declined AI, the budget is spent, or the model is gone.
-The attempt is then claimed to withhold what is open with that cause, without a model call.
-An erasure still cancels it, because an erased person gets no new rows.
-
-The new attempt reads routing, consent and erasure again.
-The original expiry of the retained inputs stays in effect.
-A new attempt reads the review on the work that an earlier attempt prepared, with its wording.
-Each note is mapped back to the admitted citation it rests on, so the private feedback follows that review as in one run.
+A new attempt measures any practices that are still open.
+If a previous attempt saved all the results, the sandbox goes to the feedback step.
+It can use an answer already in the journal when the reader's input still matches.
+After the first feedback submission commits, a resumed attempt finds no readers and can end the review.
 
 ### Placement and support
 
-The composer selects an inline citation by problem ID and citation index.
+A line note names a result and an evidence index from one of its problems.
 Preparation resolves that exact admitted citation.
 A valid citation is not automatically commentable.
 Placement requires the pinned revision, side, file path and complete range within one diff hunk.
@@ -1534,47 +1289,16 @@ Slack and Outline do not receive SCM line notes.
 
 Each copy retains the results and problems it communicates.
 
-A developer's Disagree or Not applicable answer keeps the same problem key out of later composition for that person, practice, and work.
-Every destination uses this rule, including the copy on the work, the practice page, and conversation.
-A Disagree that removed the comment still counts for a review after the developer took it back.
-Otherwise the review would post the comment again.
-The review keeps the original results and problems. Each destination receives only the eligible problems.
+A developer's Disagree or Not applicable answer keeps the same problem key out of later feedback for that person, practice, and work.
+The review keeps the original results and problems.
+When only part of a result remains, the reader gets its remaining problems and evidence.
+An answer can leave a reader with no eligible problems.
 
-When only part of a result remains, the composer receives the remaining problems and their evidence.
-It does not receive the result summary or explanation.
-The practice-page composer also skips history occurrences that carry an answered problem.
-If an answer leaves a destination or a private practice with no eligible candidates, the server records `NOTHING_NEW`.
-Staff and operator telemetry show `NOT_SENT_AGAIN`, as they do when the composer stays quiet.
+Older feedback can have one held copy beside copies that went out.
+The visible copies keep their IDs and positions.
 
-For older feedback with a held copy beside sent copies, staff see only the visible copies.
-The visible copies keep their original IDs and positions.
-
-A composition plan counts answers to other reviews that the developer gave before the plan's first admission.
-The database records response times and the first admission time.
-The practice-page evidence window uses the same cutoff for answers. It checks permissions at each read.
-A continuation after a lost lease uses the same cutoff. A charged retry takes a new cutoff.
-
-A response transaction can start before the cutoff and commit after the plan's first read.
-If the database wrote the response before the cutoff, a later read can see it. This window is normally milliseconds.
-If the developer answers during composition, that plan can send the point once more, within the copy deadline on the work.
-
-The review receipt retains every quiet decision and its prior-advice witnesses, including reviews that also raise feedback.
-A practice-page card addresses one practice and retains its title, body and next step until the canonical renderer runs.
-Conversation support requires eligible Not met results for every practice it names.
-
-For conversation SUPERSEDE, the host resolves the prepared thread key to the queued feedback ID.
-Preparation rechecks its developer, practice, destination, state and write fence.
-The existing supersession service replaces the old queued feedback only after the new feedback is ready.
-
-The private history read can end before an older queued piece, so a composer does not always see it.
-Preparation therefore looks for queued conversation feedback of an earlier review about the primary result's practice.
-A new conversation piece that names no target replaces the newest such piece.
-Pieces of one review do not replace each other.
-
-Public and private pieces use separate preparation requests.
-A refusal for one package does not clear another package's accepted feedback.
-
-Preparation applies `FeedbackTextPolicy` in `mentor.practices.feedback.text` to each text that the composer writes, for every destination.
+A practice-page card addresses one practice and keeps its title, text and optional next step.
+The server applies `FeedbackTextPolicy` to the answers.
 A text contains no link that a cited quote of the work did not supply.
 In feedback on the work, only the quotes of results that may speak there supply links.
 
@@ -1587,16 +1311,9 @@ The words and quotes of a result have a mask for the same forms ([A key in a res
 
 Preparation removes only the white space at both ends of a text. A blank text counts as no text.
 
-If one text breaks the policy, preparation refuses the package and stores nothing.
-The log names the rule and the field, never the text.
-The composer tells the model what to correct in the same session, such as the kind of a key, token or password.
-The model rewrites that text and sends the review or the piece again.
-A destination whose text the model does not correct within the session's calls is withheld as Not composed.
-
-In a package of several pieces, the model gets the correction of each refused piece at once, with the title of each refused card.
-A title that repeats a key, token or password is left out.
-These words can come from a person's private feedback, so no log, metric or stored refusal holds them.
-The private trace of the composition keeps them beside the refused draft, and both expire together.
+If a field breaks the policy, the host gives the correction to the same reader's model call.
+Another reader does not get the refused answer or the correction.
+The host can store accepted answers even if a different reader's call fails.
 
 ## Deliver copies
 
@@ -1740,16 +1457,13 @@ The admitted results do not change.
 A piece prepared before contexts existed counts as composed from an empty history.
 Readback, retraction and correction do not need these checks.
 
-Preparation refuses a public piece with a stale context and stores nothing.
-While its composer still runs, a fresh session composes again from a new history read, at most twice.
-A stale context also records the withholding.
+The server checks the context again when it stores a public answer.
 
 An admin can recheck a write with unknown visibility.
 The recheck only reads the copy back and never creates a copy.
 
-A conversation copy settles after its conversation turn ends.
-It is delivered only when the completed answer shows its words through `show_feedback`.
-The [Conversation runtime](./unified-pi-runtime.mdx#delivery-of-shown-feedback) owns the claim and the receipt.
+A conversation can still show the receipts of earlier feedback.
+The [conversation runtime](./unified-pi-runtime.mdx#delivery-of-shown-feedback) describes those receipts.
 
 The [feedback model](./practice-feedback-schema.mdx#feedback-and-delivery) owns durable receipts.
 The [user guide](/user/practice-reviews) owns retry and diagnosis procedures.
@@ -1763,7 +1477,7 @@ Another ID gets one 404 body, and so does work that takes no copy, such as a Sla
 The card records nothing, so a read of the card does not mark the feedback as read.
 
 The card reads the on-work feedback of the same review and person.
-If composition withheld it, the card reads that row, which has its own ID.
+If the feedback writer withheld it, the card reads that row, which has its own ID.
 Of several such rows, the newest with a reason in `FeedbackStopReason.SHOWN_TO_PERSON` comes first.
 A `REPLACED` row is not the card's row when it has no posted copy:
 
@@ -1964,7 +1678,7 @@ A stopped practice has its reason.
 
 A trial writes no result, so no feedback, standing, practice page or conversation can read a trial.
 `guard_result_insert` refuses a result for a trial review.
-A trial retains no composition inputs, is never handed on to a composition run and publishes no `ReviewCompleted`.
+A trial publishes no `ReviewCompleted`.
 The developer's practice page never shows a trial.
 
 `ReviewOutcomeMeters`, the timing window and the overview counts leave trials out. `practice.trial.ended` counts them.

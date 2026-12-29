@@ -104,6 +104,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "DELETE /workspaces/{workspaceSlug}/members/join-link",
+		"access": "internal"
+	},
+	{
 		"operation": "DELETE /workspaces/{workspaceSlug}/members/me",
 		"access": "internal"
 	},
@@ -777,6 +781,10 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/members",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/members/join-link",
 		"access": "internal"
 	},
 	{
@@ -1658,6 +1666,14 @@
 		]
 	},
 	{
+		"operation": "POST /workspace-joins/{workspaceSlug}",
+		"access": "internal"
+	},
+	{
+		"operation": "POST /workspace-joins/{workspaceSlug}/preview",
+		"access": "internal"
+	},
+	{
 		"operation": "POST /workspaces",
 		"access": "internal"
 	},
@@ -1671,6 +1687,10 @@
 	},
 	{
 		"operation": "POST /workspaces/gitlab/projects",
+		"access": "internal"
+	},
+	{
+		"operation": "POST /workspaces/providers/without-source",
 		"access": "internal"
 	},
 	{
@@ -1720,6 +1740,10 @@
 	},
 	{
 		"operation": "POST /workspaces/{workspaceSlug}/members/assign",
+		"access": "internal"
+	},
+	{
+		"operation": "POST /workspaces/{workspaceSlug}/members/join-link",
 		"access": "internal"
 	},
 	{
@@ -2103,6 +2127,10 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/my-reviews/{reviewId}/calls",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/my-reviews/{reviewId}/calls/{callId}",
 		"access": "internal"
 	},
 	{

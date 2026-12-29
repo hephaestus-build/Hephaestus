@@ -115,15 +115,10 @@ public class OutlineMirrorWriter {
      *
      * @throws ObjectOptimisticLockingFailureException if the write lost the race twice
      */
-    public void clearDocument(
-            WorkspaceConnectionRef source,
-            String documentId,
-            @Nullable Instant deletedAt,
-            @Nullable String collectionId,
-            EventSteps attempt) {
+    public void clearDocument(WorkspaceConnectionRef source, String documentId, Instant deletedAt, EventSteps attempt) {
         retryOnce(
                 () -> {
-                    transactions.clearDocument(source, documentId, deletedAt, collectionId, attempt);
+                    transactions.clearDocument(source, documentId, deletedAt, attempt);
                     return null;
                 },
                 documentId);

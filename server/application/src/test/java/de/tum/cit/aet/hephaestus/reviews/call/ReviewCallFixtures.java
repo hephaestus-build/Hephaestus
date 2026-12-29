@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobLifecycleService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewSavedObservations;
 import de.tum.cit.aet.hephaestus.reviews.scan.ScanBudget;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepCalls;
@@ -43,6 +44,7 @@ public final class ReviewCallFixtures {
                 mock(ReviewJobLifecycleService.class),
                 mock(AttemptCopyReceipts.class),
                 mock(ReviewRunKind.class),
+                mock(ReviewSavedObservations.class),
                 mock(ReviewStepCalls.class),
                 transactions());
     }
@@ -57,6 +59,7 @@ public final class ReviewCallFixtures {
                 mock(ReviewJobLifecycleService.class),
                 mock(AttemptCopyReceipts.class),
                 mock(ReviewRunKind.class),
+                mock(ReviewSavedObservations.class),
                 mock(ReviewStepCalls.class),
                 transactions());
     }
@@ -100,6 +103,7 @@ public final class ReviewCallFixtures {
                 lifecycle,
                 receipts,
                 reviewRuns,
+                mock(ReviewSavedObservations.class),
                 mock(ReviewStepCalls.class),
                 transactions);
     }

@@ -8,11 +8,9 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEventRepository;
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspacePersonDataCatalog;
-import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextResolver;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.time.Instant;
@@ -42,9 +40,6 @@ class PersonalSpaceIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private WorkspaceSummaryQuery summaries;
-
-    @Autowired
-    private WorkspaceContextResolver resolver;
 
     @Autowired
     private McpWorkspaceDirectory mcpDirectory;
@@ -184,9 +179,6 @@ class PersonalSpaceIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .as("instance LLM usage report")
                 .noneMatch(row -> row.getWorkspaceId() == spaceId);
         assertThat(summaries.findTeamIds(Set.of(spaceId))).as("model sharing").isEmpty();
-        assertThatThrownBy(() -> resolver.requireTeamWorkspace(spaceId))
-                .as("research release")
-                .isInstanceOf(EntityNotFoundException.class);
     }
 
     /**

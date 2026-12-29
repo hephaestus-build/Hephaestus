@@ -79,6 +79,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
@@ -317,17 +318,18 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
     }
 
     @ParameterizedTest
-    @EnumSource(
-            value = IntegrationKind.class,
-            names = {"GITHUB", "GITLAB"})
-    void shouldAnswerThatTheCommentCouldNotBeWritten(IntegrationKind kind) {
+    @CsvSource({
+        "GITHUB, NOTHING_TO_SAY", "GITHUB, NOT_ENABLED", "GITHUB, NOT_WRITTEN",
+        "GITLAB, NOTHING_TO_SAY", "GITLAB, NOT_ENABLED", "GITLAB, NOT_WRITTEN"
+    })
+    void shouldGiveTheSameAnswerForSilenceSettingsAndWritingFailure(IntegrationKind kind, SilenceReason reason) {
         var target = command(kind);
         var result = commandedReview(target, ResultOutcome.NOT_MET);
-        silent(result, SilenceReason.NOT_WRITTEN);
+        silent(result, reason);
         end(result);
         ActionTestSupport.drain(executor, jdbc);
 
-        assertAnswer(target, "Hephaestus reviewed this " + work(target) + " but could not write its comment.");
+        assertNothingToPost(target);
     }
 
     @ParameterizedTest
@@ -550,7 +552,10 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
     }
 
     private void assertNothingToPost(ReplyTarget target) {
-        assertAnswer(target, "Hephaestus reviewed this " + work(target) + " and has no comment to post here.");
+        assertAnswer(
+                target,
+                "The review of this " + work(target)
+                        + " has ended. If you’re the author, you can check for feedback in Hephaestus.");
     }
 
     private void assertAnswer(ReplyTarget target, String text) {

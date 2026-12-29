@@ -287,7 +287,7 @@ void test("a file that decides the isolation of a sandbox runs the lowest minor 
 		`${java}/agentruns/gateway/SandboxGatewayPeerValve.java`,
 		`${java}/agentruns/gateway/SandboxGatewayProperties.java`,
 		`${java}/agentruns/sandbox/SandboxProperties.java`,
-		`${java}/mentor/gateway/CompositionController.java`,
+		`${java}/reviews/answers/ReviewFeedbackController.java`,
 		"server/application/src/main/resources/application.yml",
 		// The `small` profile, the external PostgreSQL or Calico's host name gives these classes another value.
 		`${java}/accounts/auth/AuthProperties.java`,

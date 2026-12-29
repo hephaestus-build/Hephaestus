@@ -1018,6 +1018,25 @@ class PullRequestContentSourceTest extends BaseUnitTest {
         }
 
         @Test
+        void shouldKeepAReplyToACommandAnswerWithoutClaimingFeedback() throws Exception {
+            var command = comment(1L, 81L, "/hephaestus review", "reviewer");
+            var answer = comment(2L, 82L, "Already running.", "hephaestus-app");
+            answer.setInReplyTo(command);
+            var note = reply(3L, 83L, answer);
+            deliveredComments =
+                    new DeliveredPullRequestCommentLookup.CommentIds(Set.of(), Set.of(82L), Set.of(), Set.of());
+            mirroredComments = List.of(command, answer, note);
+
+            var comments = capturedComments();
+
+            assertThat(comments).hasSize(1);
+            var kept = comments.get(0);
+            assertThat(kept.path("body").asString()).isEqualTo(note.getBody());
+            assertThat(kept.path("in_reply_to").asLong()).isEqualTo(2L);
+            assertThat(kept.path("in_reply_to_omitted_reason").asString()).isEqualTo("FEEDBACK_MARKER");
+        }
+
+        @Test
         void shouldNameDeliveredFeedbackAsTheReasonAReplysParentIsLeftOut() throws Exception {
             PullRequestReviewComment delivered = comment(1L, 81L, "Throw instead of returning zero.", "hephaestus-app");
             PullRequestReviewComment answer = reply(2L, 82L, delivered);

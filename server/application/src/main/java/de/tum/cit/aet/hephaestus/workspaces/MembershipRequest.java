@@ -73,6 +73,9 @@ record MembershipRequest(long accountId, @Nullable Place place, Wish wish) {
      */
     record AppointOwner(Owners owners, boolean active) implements Wish {}
 
+    /** The person joins by their own act, through a workspace invitation. */
+    record JoinByLink() implements Wish {}
+
     /** Hephaestus makes the membership itself, such as the first owner's. */
     record Create(WorkspaceRole role) implements Wish {}
 
@@ -147,7 +150,8 @@ record MembershipRequest(long accountId, @Nullable Place place, Wish wish) {
             case Remove asked -> member == null ? new Refused(Refusal.NO_MEMBERSHIP) : remove(member, asked);
             case Leave asked -> member == null ? new Refused(Refusal.NO_MEMBERSHIP) : leave(member, asked);
             case AppointOwner asked -> appoint(member, asked);
-            case Create(var role) -> create(member, role);
+            case JoinByLink _ -> join(member, WorkspaceRole.MEMBER, RoleSource.PERSON, new Stays());
+            case Create(var role) -> join(member, role, RoleSource.PROVIDER, new Refused(Refusal.ALREADY_A_MEMBER));
             case AdmitFromRoster(var account) -> admit(member, account);
             case NamedByProvider(var listed) -> named(member, listed);
             case ListedByProvider(var role) -> listed(member, role);
@@ -196,9 +200,9 @@ record MembershipRequest(long accountId, @Nullable Place place, Wish wish) {
         return new Change(Place.current(WorkspaceRole.OWNER, RoleSource.PERSON), false);
     }
 
-    private static Answer create(@Nullable Place member, WorkspaceRole role) {
-        if (member != null && member.is(Standing.CURRENT)) return new Refused(Refusal.ALREADY_A_MEMBER);
-        return new Change(Place.current(role, RoleSource.PROVIDER), false);
+    private static Answer join(@Nullable Place member, WorkspaceRole role, RoleSource source, Answer ifCurrent) {
+        if (member != null && member.is(Standing.CURRENT)) return ifCurrent;
+        return new Change(Place.current(role, source), false);
     }
 
     /** A person who left stays out, and so does one whose account is blocked or being erased. */

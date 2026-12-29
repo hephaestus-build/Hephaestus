@@ -336,7 +336,6 @@ class TurnContextOutlineSourceIntegrationTest extends AbstractWorkspaceIntegrati
                                 ConversationLedgerFixtures.toolResult(
                                         ConversationLedgerFixtures.piId(), "call-1", "read", "Tag it.", false),
                                 ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "Tag it.")),
-                        null,
                         null));
         TurnSandboxRunKind kind = kind(ConversationTurnFixtures.contexts(beans));
         ask("And then?");

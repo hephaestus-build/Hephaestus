@@ -60,6 +60,8 @@ public sealed interface ServingAnswer {
         BOARD_REVIEWS_OFF,
         /** The person's account is being removed, or is removed. */
         PERSON_GONE,
+        /** The owner cannot identify whose words a source holds. */
+        UNATTRIBUTED,
         /** The person's account is blocked, or nobody has signed in to it and the work needs somebody who did. */
         NOT_ACTIVE,
         NOT_A_MEMBER,

@@ -15,7 +15,10 @@ class ContextDocumentCoverageTest {
     void shouldNameEveryContextDocumentOfTheFolder() {
         assertThat(ContextFolderIndex.DOCUMENTS.keySet())
                 .containsExactlyInAnyOrderElementsOf(Arrays.stream(ContextDocument.values())
+                        .filter(document -> document != ContextDocument.PREPARED_CONVERSATION_FEEDBACK)
                         .map(ContextDocument::file)
                         .toList());
+        assertThat(ContextDocument.ofFile("prepared_conversation_feedback.json"))
+                .contains(ContextDocument.PREPARED_CONVERSATION_FEEDBACK);
     }
 }

@@ -24,7 +24,7 @@ public interface SyncedWorkspaces {
             long id,
             String slug,
             String displayName,
-            String accountLogin,
+            @Nullable String accountLogin,
             @Nullable Long organizationId,
             boolean active,
             boolean personal) {}

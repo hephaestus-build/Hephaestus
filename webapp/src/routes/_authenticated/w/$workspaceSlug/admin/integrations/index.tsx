@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { type ReactNode, useId } from "react";
+import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { toast } from "@/lib/toast";
 
@@ -35,6 +36,9 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/int
 
 function IntegrationsOverview() {
 	const { workspaceSlug: slug } = Route.useParams();
+	const { administrationWorkspace, chromeWorkspace } = useWorkspaceAccess();
+	const current = administrationWorkspace ?? chromeWorkspace;
+	const withoutGit = current !== undefined && current.accountLogin === undefined;
 
 	const catalogOptions = getIntegrationCatalogOptions({ path: { workspaceSlug: slug } });
 	const catalogQuery = useQuery(catalogOptions);
@@ -66,13 +70,21 @@ function IntegrationsOverview() {
 	} else {
 		catalog = (
 			<div className="grid items-stretch gap-4 sm:grid-cols-2">
-				{(catalogQuery.data ?? []).map((entry) => (
-					<IntegrationOverviewCardContainer
-						key={`${entry.kind}/${entry.connectionId ?? "new"}`}
-						workspaceSlug={slug}
-						entry={entry}
-					/>
-				))}
+				{withoutGit && (
+					<p className="col-span-full text-sm text-muted-foreground">
+						This workspace started without code. To use GitHub or GitLab, create a workspace with
+						that provider.
+					</p>
+				)}
+				{(catalogQuery.data ?? [])
+					.filter((entry) => !withoutGit || (entry.kind !== "GITHUB" && entry.kind !== "GITLAB"))
+					.map((entry) => (
+						<IntegrationOverviewCardContainer
+							key={`${entry.kind}/${entry.connectionId ?? "new"}`}
+							workspaceSlug={slug}
+							entry={entry}
+						/>
+					))}
 			</div>
 		);
 	}
