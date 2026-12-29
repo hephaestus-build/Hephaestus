@@ -222,6 +222,7 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest {
             assertThat(response.feedbackId()).isEqualTo(delivered);
             assertThat(response.resolution()).isEqualTo("DISAGREE");
             assertThat(response.comment()).isEqualTo("The tests already say it.");
+            assertThat(response.adminsMayRead()).isTrue();
         });
         assertThat(mapper.writeValueAsString(file))
                 .doesNotContain(
@@ -318,7 +319,9 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest {
         for (var feedback : file.path("feedbackReceived")) {
             fields(feedback.path("pieces"), "kind path? startLine? endLine? body? postedAt");
         }
-        fields(file.path("feedbackResponses"), "workspace feedbackId resolution? usefulness? comment? createdAt");
+        fields(
+                file.path("feedbackResponses"),
+                "workspace feedbackId resolution? usefulness? comment? adminsMayRead createdAt");
         fields(file.path("slackPersonalContext"), "workspace? slackTeamId termsVersion grantedAt revokedAt?");
         fields(file.path("capturedWork"), "workspace versionId kind title? extent capturedAt expiresAt content");
         fields(
@@ -516,8 +519,8 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest {
 
     private void response(UUID feedback, long workspace, String resolution, String comment) {
         jdbc.sql("""
-            INSERT INTO feedback_response(id,workspace_id,feedback_id,resolution,comment,created_at)
-            VALUES(:id,:ws,:feedback,:resolution,:comment,:at)
+            INSERT INTO feedback_response(id,workspace_id,feedback_id,resolution,comment,admins_may_read,created_at)
+            VALUES(:id,:ws,:feedback,:resolution,:comment,true,:at)
             """)
                 .param("id", UUID.randomUUID())
                 .param("ws", workspace)

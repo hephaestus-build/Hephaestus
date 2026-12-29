@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798476518038-1" author="hephaestus">
+        <comment>Whether the workspace admins may read a response: the answer, the rating and the note. The form that says so sets it. Each earlier response stays closed, because its form said that only the person sees it. The previous release does not name the column, so its responses stay closed too.</comment>
+        <addColumn tableName="feedback_response">
+            <column name="admins_may_read" type="BOOLEAN" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+    </changeSet>
+    <changeSet id="1798476518038-2" author="hephaestus">
+        <preConditions onFail="HALT" onError="HALT">
+            <columnExists tableName="mcp_client_grant" columnName="scopes"/>
+            <columnExists tableName="mcp_client_grant" columnName="status"/>
+            <columnExists tableName="mcp_client_grant" columnName="ended_at"/>
+        </preConditions>
+        <comment>Wrong rows: an open MCP client grant that can read practices. Its admin approved it on a page that said the client cannot read source code, and the review tools now return the output of a step, which can quote code. Each such grant ends once, so the client asks for access again and the admin reads the new page. The scope practices:write includes the read scope. A grant without either keeps its access. A client session without an active grant reaches no tool and cannot renew. The rollback opens no grant again: the admin connects the client again.</comment>
+        <sql>UPDATE public.mcp_client_grant SET status = 'REVOKED', ended_at = now()
+WHERE status IN ('PENDING', 'APPROVED', 'ACTIVE') AND scopes ~ 'practices:(read|write)'</sql>
+        <rollback><sql>SELECT 1</sql></rollback>
+    </changeSet>
+</databaseChangeLog>

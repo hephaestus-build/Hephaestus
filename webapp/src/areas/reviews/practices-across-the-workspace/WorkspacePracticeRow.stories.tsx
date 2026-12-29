@@ -3,7 +3,7 @@ import preview from "#.storybook/preview";
 
 import { InlineLink } from "@/components/ui/inline-link";
 import { ItemGroup } from "@/components/ui/item";
-import { totalOnly } from "@/stories/practices-across-the-workspace-story-data";
+import { split } from "@/stories/practices-across-the-workspace-story-data";
 
 import { WorkspacePracticeRow } from "./WorkspacePracticeRow";
 
@@ -22,7 +22,7 @@ const meta = preview.meta({
 		name,
 		link: <InlineLink href="/w/orbit/practices/214">{name}</InlineLink>,
 		description: "Give reviewers the steps they need to check your change.",
-		split: totalOnly(7),
+		split: split(2, 1, 3, 1),
 	},
 });
 
@@ -38,11 +38,10 @@ export const Member = meta.story({
 });
 
 export const SmallGroup = meta.story({
-	args: { split: totalOnly(null) },
+	args: { split: split(1, 0, 1, 0) },
 	globals: { viewport: { value: "phone390" } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Fewer than 5 people")).toBeVisible();
-		await expect(canvas.queryByRole("img")).toBeNull();
+		await expect(canvas.getByRole("img")).toHaveAccessibleName(/^2 developers/u);
 	},
 });
 

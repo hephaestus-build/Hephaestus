@@ -13,6 +13,7 @@ import {
 	expectSectionLines,
 	expectSectionsFold,
 } from "@/stories/section-lines";
+import { hoursBefore } from "@/stories/story-clock";
 import { expectGenuinelyDisabled } from "@/test/controls";
 import { levelsOpenedBy } from "@/test/detail-stack";
 import { precedes } from "@/test/dom";
@@ -34,7 +35,7 @@ import {
 	longFeedbackDetail,
 	partialPackageFeedbackDetail,
 	POSTED_SUMMARY_COMMENT_WITH_FOOTER_MARKER,
-	PRIVATE_FEEDBACK_TEXT,
+	PRACTICE_PAGE_TEXT,
 	rejectedFeedbackDetail,
 	replacedFeedbackDetail,
 	restoredFeedbackDetail,
@@ -147,24 +148,16 @@ export const Withheld = meta.story({
 	},
 });
 
-/**
- * Feedback on a practice page: the server names nobody to staff (ADR 0125), so the sheet says where
- * the feedback goes and not for whom.
- */
-export const WithoutTheDeveloper = meta.story({
+/** Feedback on a practice page: who it is for, and its text. */
+export const OnThePracticePage = meta.story({
 	args: { feedback: ready(practicePageCard) },
 	play: async () => {
-		const panelElement = await settledDrawerPanel();
-		const panel = within(panelElement);
-		// The text is private to the developer, and is not reported as never composed.
-		panel.getByText(/written for the developer’s own practice pages and is withheld from admins/u);
-		await expect(panelElement.textContent).not.toContain(PRIVATE_FEEDBACK_TEXT);
+		const panel = within(await settledDrawerPanel());
+		await expect(await panel.findByText(PRACTICE_PAGE_TEXT)).toBeVisible();
 		panel.getByText("Card on their practice pages");
 		await expect(panel.getByRole("heading", { level: 2 })).toHaveTextContent(
-			`Feedback · ${FEEDBACK_LOCATION_DEFS[practicePageCard.location].label}`,
+			titleOf(practicePageCard),
 		);
-		await expect(panel.getByText("Not shown")).toBeVisible();
-		await expect(panel.queryByText(/^For /u)).toBeNull();
 	},
 });
 
@@ -395,6 +388,28 @@ export const Rejected = meta.story({
 		await expect(
 			within(panelElement).queryByRole("button", { name: "Approve after all" }),
 		).toBeNull();
+	},
+});
+
+/** The developer answered: their answer, their rating and their note, in their words. */
+export const Answered = meta.story({
+	args: {
+		feedback: ready({
+			...deliveredFeedbackDetail,
+			response: {
+				resolution: "DISAGREE",
+				usefulness: "UNHELPFUL",
+				comment: "The rename was its own pull request.",
+				createdAt: hoursBefore(1),
+			},
+		}),
+	},
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		const answer = within(panel.getByRole("region", { name: "Answer" }));
+		await expect(answer.getByText("Disagree")).toBeVisible();
+		await expect(answer.getByText("Not helpful")).toBeVisible();
+		await expect(answer.getByText("The rename was its own pull request.")).toBeVisible();
 	},
 });
 
