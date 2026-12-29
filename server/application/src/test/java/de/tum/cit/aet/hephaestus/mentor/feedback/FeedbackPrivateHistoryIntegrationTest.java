@@ -66,7 +66,6 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
-import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 class FeedbackPrivateHistoryIntegrationTest extends BaseIntegrationTest {
@@ -353,14 +352,6 @@ class FeedbackPrivateHistoryIntegrationTest extends BaseIntegrationTest {
                                 "Retained evidence for the history-custody test.".getBytes(StandardCharsets.UTF_8)),
                         null),
                 null);
-    }
-
-    private JsonNode receipt(ReviewJob job) {
-        return mapper.readTree(Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT payload::text FROM person_evidence_copy WHERE workspace_id=? AND job_id=?",
-                String.class,
-                job.getWorkspaceId(),
-                job.getId())));
     }
 
     private static Path temporaryDirectory() {

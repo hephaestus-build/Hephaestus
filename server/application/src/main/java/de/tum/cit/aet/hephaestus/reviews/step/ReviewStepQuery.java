@@ -70,19 +70,19 @@ public class ReviewStepQuery {
     }
 
     public List<ReviewStepView> ofReview(long workspaceId, UUID reviewId) {
-        return read(workspaceId, reviewId, null, null, null, false);
+        return read(workspaceId, reviewId, null, null, null);
     }
 
     public List<ReviewStepView> ofPractices(long workspaceId, UUID reviewId, Set<String> practiceSlugs) {
-        return practiceSlugs.isEmpty() ? List.of() : read(workspaceId, reviewId, null, practiceSlugs, null, false);
+        return practiceSlugs.isEmpty() ? List.of() : read(workspaceId, reviewId, null, practiceSlugs, null);
     }
 
     public Optional<ReviewStepView> one(long workspaceId, UUID reviewId, UUID id) {
-        return read(workspaceId, reviewId, id, null, null, false).stream().findFirst();
+        return read(workspaceId, reviewId, id, null, null).stream().findFirst();
     }
 
     public List<ReviewStepView> feedback(long workspaceId, UUID reviewId, @Nullable UUID id, long reader) {
-        return read(workspaceId, reviewId, id, null, reader, true);
+        return read(workspaceId, reviewId, id, null, reader);
     }
 
     /** A place can point to another retained call of this job and copy. */
@@ -159,11 +159,10 @@ public class ReviewStepQuery {
             UUID reviewId,
             @Nullable UUID id,
             @Nullable Set<String> practiceSlugs,
-            @Nullable Long reader,
-            boolean feedbackOnly) {
+            @Nullable Long reader) {
         owners.ofWorkspaceJob(workspaceId);
         var workReader = reader == null ? null : AfterReview.readerId(reviewId, reader, AfterReview.Place.WORK);
-        var all = steps.findSteps(workspaceId, reviewId, id, reader, practiceSlugs != null, feedbackOnly, workReader);
+        var all = steps.findSteps(workspaceId, reviewId, id, reader, practiceSlugs != null, workReader);
         if (practiceSlugs == null)
             return all.stream()
                     .map(row -> view(row, slugs(row), row.getParentId()))

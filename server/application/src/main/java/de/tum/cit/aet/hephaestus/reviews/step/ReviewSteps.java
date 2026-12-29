@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.May;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
 import de.tum.cit.aet.hephaestus.reviews.spi.AfterReview;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepRepository.Asked;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepRepository.CallRow;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepRepository.Claim;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepRepository.OpenJob;
@@ -211,11 +212,7 @@ class ReviewSteps {
                     workspace,
                     claim,
                     job.getEvidenceCopyId(),
-                    id,
-                    journalCall,
-                    privateReader,
-                    reader,
-                    json.writeValueAsString(text));
+                    new Asked(id, journalCall, privateReader, reader, json.writeValueAsString(text)));
             return new Begun(id, null);
         });
         interrupted.forEach(kind -> ended(kind, "interrupted", null).increment());

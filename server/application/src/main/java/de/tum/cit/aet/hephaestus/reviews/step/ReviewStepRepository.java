@@ -184,14 +184,22 @@ interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
     boolean hasKeptAnswer(
             @Param("workspaceId") long workspaceId, @Param("jobId") UUID jobId, @Param("copyId") UUID copyId);
 
+    record Asked(
+            UUID id,
+            ReviewSteps.Begin call,
+            @Nullable Long readerId,
+            @Nullable UUID readerKey,
+            String content) {}
+
     @Modifying
     @NativeQuery("""
         INSERT INTO review_step (id,workspace_id,job_id,call_key,kind,parent_id,phase,model,effort,
                                  evidence_copy_id,job_attempt,run_id,lease_epoch,status,asked_at,reader_id,reader_key,content,content_bytes)
-        VALUES (:id,:workspaceId,:#{#claim.jobId()},:#{#call.key()},:#{#call.kind().name()},:#{#call.parent()},
-                :#{#call.phase()},:#{#call.model()?.name()},:#{#call.effort()?.name()},:copyId,
-                :#{#claim.attempt()},:#{#claim.runId()},:#{#claim.epoch()},'RUNNING',clock_timestamp(),:readerId,:readerKey,
-                CAST(:content AS jsonb),octet_length(:content))
+        VALUES (:#{#asked.id()},:workspaceId,:#{#claim.jobId()},:#{#asked.call().key()},:#{#asked.call().kind().name()},
+                :#{#asked.call().parent()},:#{#asked.call().phase()},:#{#asked.call().model()?.name()},
+                :#{#asked.call().effort()?.name()},:copyId,:#{#claim.attempt()},:#{#claim.runId()},:#{#claim.epoch()},
+                'RUNNING',clock_timestamp(),:#{#asked.readerId()},:#{#asked.readerKey()},
+                CAST(:#{#asked.content()} AS jsonb),octet_length(:#{#asked.content()}))
         ON CONFLICT (job_id,workspace_id,evidence_copy_id,call_key) DO UPDATE SET
           job_attempt=excluded.job_attempt, run_id=excluded.run_id, lease_epoch=excluded.lease_epoch,
           parent_id=excluded.parent_id, phase=excluded.phase, model=excluded.model, effort=excluded.effort, kind=excluded.kind,
@@ -202,11 +210,7 @@ interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
             @Param("workspaceId") long workspaceId,
             @Param("claim") Claim claim,
             @Param("copyId") UUID copyId,
-            @Param("id") UUID id,
-            @Param("call") ReviewSteps.Begin call,
-            @Param("readerId") @Nullable Long readerId,
-            @Param("readerKey") @Nullable UUID readerKey,
-            @Param("content") String content);
+            @Param("asked") Asked asked);
 
     @NativeQuery("""
         SELECT CAST(content->'feedbackReader'->>'person' AS bigint) FROM review_step WHERE
@@ -363,7 +367,7 @@ interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
         WHERE s.workspace_id=:workspaceId AND j.review_id=:reviewId
           AND (CAST(:id AS uuid) IS NULL OR s.id=:id)
           AND (NOT :excludeFeedback OR s.reader_key IS NULL)
-          AND (NOT :feedbackOnly OR s.reader_id=CAST(:reader AS bigint)
+          AND (CAST(:reader AS bigint) IS NULL OR s.reader_id=CAST(:reader AS bigint)
                OR (s.reader_id IS NULL AND s.reader_key=CAST(:workReader AS uuid)))
         ORDER BY s.asked_at,s.id
         """)
@@ -373,7 +377,6 @@ interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
             @Param("id") @Nullable UUID id,
             @Param("reader") @Nullable Long reader,
             @Param("excludeFeedback") boolean excludeFeedback,
-            @Param("feedbackOnly") boolean feedbackOnly,
             @Param("workReader") @Nullable UUID workReader);
 
     @NativeQuery("""
