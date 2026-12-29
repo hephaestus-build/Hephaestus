@@ -27,7 +27,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.mentor.handler.CompositionRecords;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeState;
@@ -67,7 +66,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemBaselineState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
-import de.tum.cit.aet.hephaestus.reviews.spi.PublicReviewTimes;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
@@ -246,12 +244,6 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
 
     @Autowired
     ReviewPracticeRepository pinnedPractices;
-
-    @Autowired
-    CompositionRecords compositionRecords;
-
-    @Autowired
-    PublicReviewTimes publicReviewTimes;
 
     @Autowired
     ReviewAssignmentQuery executable;
@@ -1733,30 +1725,6 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 .isEmpty();
         assertThat(reviews.findById(pending.review().getId()).orElseThrow().getAdmittedAt())
                 .isNull();
-    }
-
-    @Test
-    void shouldKeepTheFirstPublicAcceptanceOnTheProductReview() {
-        var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
-        admit(pending, ResultOutcome.MET);
-        var workspaceId = scenario.workspace().getId();
-        var reviewId = pending.review().getId();
-        var acceptedAt = Instant.now();
-        new TransactionTemplate(transactions)
-                .executeWithoutResult(ignored -> compositionRecords.publicReviewAccepted(
-                        workspaceId, reviewId, pending.jobId(), 1, acceptedAt, "a".repeat(64)));
-        var recorded =
-                publicReviewTimes.acceptedAt(workspaceId, List.of(reviewId)).get(reviewId);
-        assertThat(recorded).isNotNull();
-        new TransactionTemplate(transactions)
-                .executeWithoutResult(ignored -> compositionRecords.publicReviewAccepted(
-                        workspaceId, reviewId, pending.jobId(), 1, acceptedAt.plusSeconds(60), "b".repeat(64)));
-        assertThat(publicReviewTimes.acceptedAt(workspaceId, List.of(reviewId))).containsEntry(reviewId, recorded);
-        admissions.removeRuntime(pending);
-        assertThat(publicReviewTimes.acceptedAt(workspaceId, List.of(reviewId))).containsEntry(reviewId, recorded);
-        assertThat(publicReviewTimes.acceptedAt(workspaceId + 1, List.of(reviewId)))
-                .isEmpty();
-        assertThat(reviews.findById(reviewId).orElseThrow().getCompletedAt()).isNull();
     }
 
     @Test

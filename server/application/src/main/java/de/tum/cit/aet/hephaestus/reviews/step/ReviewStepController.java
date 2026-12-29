@@ -90,20 +90,18 @@ public class ReviewStepController {
             default -> throw refused("Set reasoning effort to low, medium, or high.");
         };
         if (model == null && effort != null) throw refused("Only an agent has reasoning effort.");
-        if (request.hasNonNull("reader")) {
-            throw refused("Choose a reader of this review.");
-        }
-        var begun = steps.begin(
-                run.fence(),
-                new ReviewSteps.Begin(
-                        key,
-                        uuid(string(request, "parent", 36)),
-                        kind,
-                        string(request, "phase", 128),
-                        string(request, "label", 512),
-                        model,
-                        effort,
-                        asked(kind, request.path("asked"))));
+        UUID reader = reader(request);
+        if (reader != null && kind != ReviewStepKind.AGENT) throw refused("Only an agent call can name a reader.");
+        var call = new ReviewSteps.Begin(
+                key,
+                uuid(string(request, "parent", 36)),
+                kind,
+                string(request, "phase", 128),
+                string(request, "label", 512),
+                model,
+                effort,
+                asked(kind, request.path("asked")));
+        var begun = reader == null ? steps.begin(run.fence(), call) : steps.begin(run.fence(), call, reader);
         return new BegunCall(begun.id(), begun.answer());
     }
 
@@ -313,6 +311,18 @@ public class ReviewStepController {
         var node = value.path(field);
         if (!node.isString() || node.asString().length() > max) throw refused("Invalid " + field + ".");
         return node.asString();
+    }
+
+    private static @Nullable UUID reader(JsonNode request) {
+        var value = string(request, "reader", 36);
+        if (value == null) return null;
+        try {
+            var id = UUID.fromString(value);
+            if (id.toString().equals(value)) return id;
+        } catch (IllegalArgumentException invalid) {
+            throw refused("Give reader as an entry id.");
+        }
+        throw refused("Give reader as an entry id.");
     }
 
     private static @Nullable UUID uuid(@Nullable String value) {

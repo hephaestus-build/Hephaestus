@@ -50,10 +50,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.PreparedReviewQuery;
 import de.tum.cit.aet.hephaestus.mentor.spi.PrivateFeedbackProgress;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
-import de.tum.cit.aet.hephaestus.reviews.context.EvidenceFileReads;
 import de.tum.cit.aet.hephaestus.reviews.job.FeedbackProducerReason;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasis;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasisRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
@@ -97,7 +94,6 @@ import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityRefusal;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityRefusedException;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SharedWorkAiPermission;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -115,7 +111,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.ArgumentCaptor;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -138,8 +133,6 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
     private final ReviewJobAssignments assignments = mock(ReviewJobAssignments.class);
     private final PublicReviewEligibility publicEligibility = mock(PublicReviewEligibility.class);
     private final AttemptCopyReceipts receipts = mock(AttemptCopyReceipts.class);
-    private final EvidenceFileReads reads = mock(EvidenceFileReads.class);
-    private final ReviewCompositionBasisRepository bases = mock(ReviewCompositionBasisRepository.class);
     private final FeedbackStore feedback = mock(FeedbackStore.class);
     private final ReviewAssignmentStore members = mock(ReviewAssignmentStore.class);
     private final ReviewWriteGuard writeGuard = mock(ReviewWriteGuard.class);
@@ -173,19 +166,8 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         lenient()
                 .when(feedback.privateProgress(anyLong(), any(), anyLong(), any()))
                 .thenReturn(PrivateFeedbackProgress.NONE);
-        completion = spy(new ReviewCompletion(
-                output,
-                items,
-                results,
-                members,
-                assignments,
-                reads,
-                receipts,
-                bases,
-                mapper,
-                new PracticeCatalogInjector(mapper),
-                jobs,
-                producers));
+        completion = spy(
+                new ReviewCompletion(output, items, results, members, assignments, receipts, mapper, jobs, producers));
         service = new ResultAdmissionService(
                 jobs, proof, assignments, receipts, mapper, manager, writeGuard, completion, runs);
         answers = new CompositionAdmissions(
@@ -590,81 +572,6 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         job.setAdmissionDigest("another-payload");
         assertThatThrownBy(() -> answers.admit(identity(), request, () -> {}))
                 .isInstanceOf(AdmissionConflictException.class);
-    }
-
-    @Test
-    void shouldBoundRetainedWriterInputsByTheirOriginalOccasionDeadline() {
-        var deadline = Instant.now().plusSeconds(3600);
-        var request = admissionWithRetainedInputs(deadline);
-        var copyId = UUID.randomUUID();
-        when(receipts.completeReceipt(identity())).thenReturn(Optional.of(copyId));
-        when(receipts.holdVouchingReceipt(identity(), copyId)).thenReturn(true);
-        when(reads.originalCompositionInputs(identity()))
-                .thenReturn(
-                        Optional.of(Map.of("context/original.txt", "Original work".getBytes(StandardCharsets.UTF_8))));
-
-        answers.admit(identity(), request, () -> {});
-
-        var saved = ArgumentCaptor.forClass(ReviewCompositionBasis.class);
-        verify(bases).save(saved.capture());
-        assertThat(saved.getValue().getExpiresAt()).isEqualTo(deadline);
-        assertThat(saved.getValue().getCopyId()).isEqualTo(copyId);
-        assertThat(saved.getValue().getPayload().path("files").has("context/original.txt"))
-                .isTrue();
-    }
-
-    @Test
-    void shouldKeepNoNewWriterInputCopyAfterTheOccasionDeadline() {
-        var request = admissionWithRetainedInputs(Instant.now().minusSeconds(1));
-
-        answers.admit(identity(), request, () -> {});
-
-        verify(bases, never()).save(any());
-    }
-
-    @Test
-    void shouldKeepTheExistingWriterRetentionForWorkWithoutARetainedOccasion() {
-        var request = admissionWithRetainedInputs(null);
-        var copyId = UUID.randomUUID();
-        when(receipts.completeReceipt(identity())).thenReturn(Optional.of(copyId));
-        when(receipts.holdVouchingReceipt(identity(), copyId)).thenReturn(true);
-        when(reads.originalCompositionInputs(identity()))
-                .thenReturn(
-                        Optional.of(Map.of("context/current.txt", "Current work".getBytes(StandardCharsets.UTF_8))));
-        var before = Instant.now();
-
-        answers.admit(identity(), request, () -> {});
-
-        var after = Instant.now();
-        var saved = ArgumentCaptor.forClass(ReviewCompositionBasis.class);
-        verify(bases).save(saved.capture());
-        assertThat(saved.getValue().getExpiresAt())
-                .isBetween(before.plus(ReviewCompositionBasis.RETENTION), after.plus(ReviewCompositionBasis.RETENTION));
-    }
-
-    private SealResultsRequestDTO admissionWithRetainedInputs(@Nullable Instant deadline) {
-        var assignment = RuntimeReviewTestData.assignment(5L, null);
-        var original = RuntimeReviewTestData.review(ReviewKind.ITEM, assignment);
-        var review = deadline == null
-                ? original
-                : new ReviewSnapshot(
-                        original.id(),
-                        original.workspaceId(),
-                        original.item(),
-                        original.kind(),
-                        original.version(),
-                        ReviewOrigin.EVENT,
-                        original.rolloutRevision(),
-                        original.practices(),
-                        UUID.randomUUID(),
-                        deadline);
-        when(assignments.review(job)).thenReturn(review);
-        when(assignments.load(job)).thenReturn(List.of(assignment));
-        when(proof.forAttempt(1, job.getReviewId(), job.getId(), 0)).thenReturn(List.of());
-        when(publicEligibility.publicResultIds(job, List.of())).thenReturn(Set.of());
-        var request = new SealResultsRequestDTO(3, job.getReviewId(), job.getId(), 0);
-        when(completion.receipt(job)).thenReturn(new AdmissionReceipt(List.of(), List.of()));
-        return request;
     }
 
     @Test

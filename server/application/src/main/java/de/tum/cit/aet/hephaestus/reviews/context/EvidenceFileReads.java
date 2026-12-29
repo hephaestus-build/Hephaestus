@@ -38,6 +38,7 @@ import java.util.TreeMap;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -47,6 +48,7 @@ import tools.jackson.databind.json.JsonMapper;
  * retains. Each read requires the folder of the job's running attempt that {@link JobEvidenceFiles} keeps.
  */
 @Component
+@NamedInterface(name = "evidence", propagate = false)
 public class EvidenceFileReads {
     private static final Logger log = LoggerFactory.getLogger(EvidenceFileReads.class);
 
@@ -177,12 +179,17 @@ public class EvidenceFileReads {
         return compositionInputs(identity, true);
     }
 
-    /**
-     * {@link #originalCompositionInputs} without the staged history of earlier results, which this read never opens:
-     * for a seal whose producer composes nothing from that history (ADR 0160).
-     */
-    public Optional<Map<String, byte[]>> publicCompositionInputs(ResultAdmissionService.AdmissionIdentity identity) {
-        return compositionInputs(identity, false);
+    /** The captured diff and its revisions, checked against the attempt's manifest. */
+    public Optional<String> pinnedChange(ReviewJob job) {
+        var path = "context/change.json";
+        var capture = job.getCapture();
+        if (capture == null || !capture.path("manifest").isObject()) return Optional.empty();
+        var manifest = new JsonMapper().treeToValue(capture.path("manifest"), JobFolderIndex.class);
+        return manifest.files().stream()
+                .map(entry -> entry.file())
+                .filter(file -> file.path().equals(path))
+                .findFirst()
+                .flatMap(file -> readText(job, path, file.sha256()));
     }
 
     private Optional<Map<String, byte[]>> compositionInputs(

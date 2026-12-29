@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewLivePracticeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepContent;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepQuery;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView;
@@ -32,6 +33,7 @@ import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallsDTO;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -60,6 +62,7 @@ public class ReviewStepsService {
     private final ReviewItemRepository people;
     private final ResultSourceAuthorization sources;
     private final OwnItemTraceQueryService own;
+    private final CurrentDeveloperLookup developer;
 
     /** Every step. A trial that {@code readerAccountId} did not start reads as an unknown review. */
     public ReviewCallsDTO ofReview(long workspaceId, UUID reviewId, long readerAccountId) {
@@ -77,17 +80,23 @@ public class ReviewStepsService {
                 workflows);
     }
 
-    /**
-     * The steps of the current person's review, of the practices that their page of it shows. A review that this page
-     * does not open is unknown. The person cannot open the contents of a step.
-     */
+    /** The calls of the person's visible practices and the calls that wrote feedback. */
     public ReviewCallsDTO ofOwnReview(long workspaceId, long itemId, UUID reviewId) {
         var shown = practicesWithSteps(own.followed(workspaceId, itemId, reviewId));
-        // A call can be about each person of the review, and a person reads only what is about them.
-        if (people.multiplePeople(workspaceId, reviewId))
+        long account = developer.currentDeveloperIdElseThrow();
+        var feedback = steps.feedback(workspaceId, reviewId, null, account);
+        boolean shared = people.multiplePeople(workspaceId, reviewId);
+        if (shared && feedback.isEmpty())
             return new ReviewCallsDTO(reviewId, ReviewContentState.HIDDEN, List.of(), List.of());
-        var found = steps.ofPractices(workspaceId, reviewId, shown);
-        var workflows = steps.workflows(workspaceId, reviewId, shown);
+        var found = new ArrayList<>(feedback);
+        if (!shared) {
+            var feedbackIds = feedback.stream().map(ReviewStepView::id).collect(Collectors.toSet());
+            steps.ofPractices(workspaceId, reviewId, shown).stream()
+                    .filter(step -> !feedbackIds.contains(step.id()))
+                    .forEach(found::add);
+            found.sort(Comparator.comparing(ReviewStepView::askedAt));
+        }
+        var workflows = shared ? List.<ReviewCallsDTO.WorkflowDTO>of() : steps.workflows(workspaceId, reviewId, shown);
         boolean stillShown =
                 practicesWithSteps(own.followed(workspaceId, itemId, reviewId)).containsAll(shown);
         return new ReviewCallsDTO(
@@ -95,10 +104,26 @@ public class ReviewStepsService {
                 ReviewContentState.SHOWN,
                 stillShown
                         ? found.stream()
-                                .map(step -> row(step, contents(step, Set.of())))
+                                .map(step -> row(step, ownContents(step)))
                                 .toList()
                         : List.of(),
                 stillShown ? workflows : List.of());
+    }
+
+    public ReviewCallDetailDTO oneOwn(long workspaceId, long itemId, UUID reviewId, UUID stepId) {
+        own.followed(workspaceId, itemId, reviewId);
+        long account = developer.currentDeveloperIdElseThrow();
+        var step = steps.feedback(workspaceId, reviewId, stepId, account).stream()
+                .findFirst()
+                .orElseThrow(() -> unknown(stepId));
+        if (ownContents(step) != ContentState.KEPT) throw unknown(stepId);
+        own.followed(workspaceId, itemId, reviewId);
+        return detail(workspaceId, step, ContentState.KEPT);
+    }
+
+    private static ContentState ownContents(ReviewStepView step) {
+        if (!step.hasContent()) return ContentState.DELETED;
+        return step.privateCall() && step.content() != null ? ContentState.KEPT : ContentState.HIDDEN;
     }
 
     /**
@@ -125,7 +150,10 @@ public class ReviewStepsService {
         var step = ReviewRunDetails.of(
                 review, () -> steps.one(workspaceId, reviewId, stepId).orElse(null));
         if (step == null) throw unknown(stepId);
-        var contents = contents(step, mayOpen(workspaceId, review, List.of(step)));
+        return detail(workspaceId, step, contents(step, mayOpen(workspaceId, review, List.of(step))));
+    }
+
+    private ReviewCallDetailDTO detail(long workspaceId, ReviewStepView step, ContentState contents) {
         var content = contents == ContentState.KEPT
                 ? visiblePlaces(workspaceId, step)
                 : JsonNodeFactory.instance.missingNode();
@@ -267,12 +295,14 @@ public class ReviewStepsService {
     }
 
     private static ContentState contents(ReviewStepView step, Set<UUID> open) {
-        if (step.content() == null) return ContentState.DELETED;
+        if (!step.hasContent()) return ContentState.DELETED;
+        if (step.privateCall()) return ContentState.HIDDEN;
         return open.contains(step.jobId()) ? ContentState.KEPT : ContentState.HIDDEN;
     }
 
     private static ReviewCallDTO row(ReviewStepView step, ContentState contents) {
         boolean open = contents == ContentState.KEPT;
+        boolean metrics = open || step.privateCall();
         return new ReviewCallDTO(
                 step.id(),
                 open ? step.key() : null,
@@ -284,16 +314,16 @@ public class ReviewStepsService {
                 open ? data(step).path("label").asString(null) : null,
                 step.state(),
                 step.model(),
-                open ? step.modelName() : null,
+                metrics ? step.modelName() : null,
                 step.effort(),
                 step.askedAt(),
                 step.startedAt(),
                 step.endedAt(),
-                open ? step.modelCalls() : null,
-                open ? step.inputTokens() : null,
-                open ? step.cachedTokens() : null,
-                open ? step.outputTokens() : null,
-                open ? step.cost() : null,
+                metrics ? step.modelCalls() : null,
+                metrics ? step.inputTokens() : null,
+                metrics ? step.cachedTokens() : null,
+                metrics ? step.outputTokens() : null,
+                metrics ? step.cost() : null,
                 open ? step.refusedAnswers() : null,
                 step.failureReason(),
                 contents);

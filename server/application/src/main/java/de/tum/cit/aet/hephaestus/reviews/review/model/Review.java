@@ -136,6 +136,9 @@ public class Review {
     @Column(name = "feedback_writing", length = 16)
     private @Nullable FeedbackWriting feedbackWriting;
 
+    @Column(name = "work_feedback_at")
+    private @Nullable Instant workFeedbackAt;
+
     @Column(name = "budget_usd", precision = 18, scale = 6)
     private @Nullable BigDecimal budgetUsd;
 

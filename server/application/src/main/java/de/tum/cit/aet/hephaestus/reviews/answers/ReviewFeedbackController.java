@@ -6,12 +6,13 @@ import de.tum.cit.aet.hephaestus.agentruns.run.ReadsContext;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.JobDeliveryException;
 import de.tum.cit.aet.hephaestus.reviews.spi.AfterReview;
-import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepQuery;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -22,7 +23,9 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 @SandboxRoute
 @RestController
@@ -34,6 +37,8 @@ import tools.jackson.databind.JsonNode;
 public class ReviewFeedbackController {
     private final ReviewAnswerGate gate;
     private final AfterReview feedback;
+    private final ReviewStepQuery journal;
+    private final JsonMapper json;
 
     @GetMapping("/readers")
     @ReadsContext
@@ -56,19 +61,32 @@ public class ReviewFeedbackController {
     @PutMapping
     @ReadsContext
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void store(SandboxRun run, @RequestBody JsonNode request) {
+    public void store(SandboxRun run, @RequestBody(required = false) byte @Nullable [] request) {
         gate.checked(run, null, identity -> {
-            feedback.store(identity, () -> submission(request), () -> gate.requireAuthority(run));
+            feedback.store(
+                    identity,
+                    () -> submission(request),
+                    (reader, answer) -> journal.acceptedFeedbackAnswer(identity, reader, answer),
+                    () -> gate.requireAuthority(run));
             return null;
         });
     }
 
-    private static AfterReview.Submission submission(JsonNode request) {
-        if (!request.isObject() || request.has("pieces") == request.has("failure"))
+    private AfterReview.Submission submission(byte @Nullable [] bytes) {
+        if (bytes == null || bytes.length > 1024 * 1024)
+            throw new JobDeliveryException("Give a feedback submission of up to 1 MiB.");
+        JsonNode request;
+        try {
+            request = json.readTree(bytes);
+        } catch (JacksonException invalid) {
+            throw new JobDeliveryException("Give feedback as a JSON object.");
+        }
+        if (!request.isObject() || request.size() != 1 || request.has("pieces") == request.has("failure"))
             throw new JobDeliveryException("Give either pieces or failure.");
         if (request.has("failure")) return failure(request.path("failure"));
         var values = request.path("pieces");
-        if (!values.isArray()) throw new JobDeliveryException("Give pieces as a list.");
+        if (!values.isArray() || values.size() > 100)
+            throw new JobDeliveryException("Give pieces as a list of up to 100 answers.");
         var pieces = new ArrayList<AfterReview.Piece>();
         for (var value : values) pieces.add(piece(value));
         return new AfterReview.Pieces(List.copyOf(pieces));
@@ -78,14 +96,11 @@ public class ReviewFeedbackController {
         var reason = value.path("reason").asString("");
         var message = value.path("message");
         var at = value.path("at");
-        ReviewStepView.FailureReason known;
         try {
-            known = ReviewStepView.FailureReason.valueOf(reason);
+            Answer.FailureReason.valueOf(reason);
         } catch (IllegalArgumentException invalid) {
             throw new JobDeliveryException("Give failure.reason as a workflow failure reason.");
         }
-        if (known == ReviewStepView.FailureReason.PROVIDER_AWAY || known == ReviewStepView.FailureReason.INTERRUPTED)
-            throw new JobDeliveryException("Give failure.reason as a workflow failure reason.");
         if (!message.isString()
                 || message.asString().isBlank()
                 || message.asString().length() > 4096)
@@ -101,6 +116,7 @@ public class ReviewFeedbackController {
         UUID id;
         try {
             id = UUID.fromString(reader.asString());
+            if (!id.toString().equals(reader.asString())) throw new IllegalArgumentException();
         } catch (IllegalArgumentException invalid) {
             throw new JobDeliveryException("Give reader as an entry id.");
         }

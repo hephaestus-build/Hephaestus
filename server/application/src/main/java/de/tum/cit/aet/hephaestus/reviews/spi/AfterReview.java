@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService.Admissio
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.BiPredicate;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
@@ -14,7 +15,11 @@ public interface AfterReview {
 
     void check(AdmissionIdentity attempt, UUID reader, JsonNode answer, Runnable requireAuthority);
 
-    void store(AdmissionIdentity attempt, Supplier<Submission> submission, Runnable requireAuthority);
+    void store(
+            AdmissionIdentity attempt,
+            Supplier<Submission> submission,
+            BiPredicate<UUID, JsonNode> answered,
+            Runnable requireAuthority);
 
     enum Place {
         WORK,

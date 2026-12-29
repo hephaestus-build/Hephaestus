@@ -247,25 +247,39 @@ public class EvidenceFolderPersonDataCatalog implements PersonEvidenceErasure, W
                                 .map(key -> key.columns().get("job_id"))
                                 .distinct()
                                 .toArray();
-                        return new PersonDataSelection(jdbc.query(
+                        var rows = new ArrayList<>(jdbc.query(
                                 "SELECT job_id,workspace_id FROM public.review_steps_of_jobs(CAST(? AS uuid[]))"
                                         + " ORDER BY job_id",
                                 (rs, row) -> new PersonDataSelection.RowKey(
                                         Map.of("job_id", rs.getString(1), "workspace_id", rs.getString(2))),
                                 new SqlArrayValue("text", jobs)));
+                        rows.addAll(jdbc.query(
+                                "SELECT id,workspace_id FROM public.person_review_feedback_calls() ORDER BY id",
+                                (rs, row) -> new PersonDataSelection.RowKey(
+                                        Map.of("id", rs.getString(1), "workspace_id", rs.getString(2)))));
+                        return new PersonDataSelection(rows);
                     }
 
                     @Override
                     public List<JsonNode> export(PersonDataSelection selection, PersonScope frozenScope) {
-                        return selection.rows().stream()
-                                .map(key -> {
+                        var calls = selection.rows().stream()
+                                .map(key -> key.columns().get("id"))
+                                .filter(Objects::nonNull)
+                                .collect(Collectors.toSet());
+                        var exported = new ArrayList<JsonNode>();
+                        for (var call : ownFeedbackCalls()) {
+                            if (calls.contains(call.path("id").asString())) exported.add(call);
+                        }
+                        selection.rows().stream()
+                                .filter(key -> key.columns().containsKey("job_id"))
+                                .forEach(key -> {
                                     ObjectNode row = mapper.createObjectNode();
                                     row.put("jobId", key.columns().get("job_id"));
                                     row.put("workspaceId", key.columns().get("workspace_id"));
                                     row.put("kind", "review-steps");
-                                    return (JsonNode) row;
-                                })
-                                .toList();
+                                    exported.add(row);
+                                });
+                        return List.copyOf(exported);
                     }
 
                     // As for the recorded inputs: the copies' erasure deletes these rows first.
@@ -274,14 +288,25 @@ public class EvidenceFolderPersonDataCatalog implements PersonEvidenceErasure, W
 
                     @Override
                     public long erase(PersonDataSelection selection, PersonScope frozenScope) {
-                        long count = 0;
-                        for (var key : selection.rows())
+                        long count = Objects.requireNonNull(
+                                jdbc.queryForObject("SELECT public.erase_person_review_feedback_calls()", Long.class));
+                        for (var key : selection.rows()) {
+                            if (!key.columns().containsKey("job_id")) continue;
                             count += eraseSteps(
                                     UUID.fromString(key.columns().get("job_id")),
                                     Long.parseLong(key.columns().get("workspace_id")));
+                        }
                         return count;
                     }
                 });
+    }
+
+    List<JsonNode> ownFeedbackCalls() {
+        return jdbc.query("""
+                SELECT jsonb_build_object('id',id,'workspaceId',workspace_id,'jobId',job_id,
+                                         'askedAt',asked_at,'content',content)::text
+                FROM public.person_review_feedback_calls() ORDER BY asked_at,id
+                """, (rs, row) -> mapper.readTree(Objects.requireNonNull(rs.getString(1))));
     }
 
     void eraseOwnedCases(long account) {

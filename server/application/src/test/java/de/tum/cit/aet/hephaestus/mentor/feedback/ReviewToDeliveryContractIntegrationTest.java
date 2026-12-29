@@ -150,7 +150,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
-import de.tum.cit.aet.hephaestus.reviews.spi.PublicReviewTimes;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
@@ -217,7 +216,6 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
@@ -321,9 +319,6 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private CompositionRecords compositionRecords;
-
-    @Autowired
-    private PublicReviewTimes publicReviewTimes;
 
     @Autowired
     private ReviewCompositionContinuation continuation;
@@ -2748,8 +2743,6 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 assertThat(send.getState()).isEqualTo(FeedbackSendState.PENDING);
             });
             assertThat(publicDigest(review.identity().jobId())).isEqualTo(prepared.packageDigest());
-            assertThat(publicReviewTimes.acceptedAt(review.workspaceId(), List.of(review.reviewId())))
-                    .containsEntry(review.reviewId(), prepared.preparedAt().truncatedTo(ChronoUnit.MICROS));
 
             ActionTestSupport.drain(executor, jdbc);
 

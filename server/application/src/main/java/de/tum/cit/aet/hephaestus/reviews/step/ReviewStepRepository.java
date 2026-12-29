@@ -24,11 +24,15 @@ interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
 
         @Nullable
         String getMeta();
+
+        @Nullable
+        String getFeedbackReaders();
     }
 
     @NativeQuery("""
         SELECT j.id AS "id", j.review_id AS "reviewId", j.evidence_copy_id AS "evidenceCopyId",
-               CAST(j.capture->'workflowMeta' AS text) AS "meta"
+               CAST(j.capture->'workflowMeta' AS text) AS "meta",
+               CAST(j.capture->'feedbackReaders' AS text) AS "feedbackReaders"
         FROM review_job j
         JOIN person_evidence_copy c ON c.id=j.evidence_copy_id AND c.workspace_id=j.workspace_id AND c.job_id=j.id
         WHERE j.workspace_id=:workspaceId AND j.run_id=:runId AND j.attempt=:attempt AND j.status='RUNNING'
@@ -149,16 +153,16 @@ interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
     @Modifying
     @NativeQuery("""
         INSERT INTO review_step (id,workspace_id,job_id,call_key,kind,parent_id,phase,model,effort,
-                                 evidence_copy_id,job_attempt,run_id,lease_epoch,status,asked_at,content,content_bytes)
+                                 evidence_copy_id,job_attempt,run_id,lease_epoch,status,asked_at,reader_id,reader_key,content,content_bytes)
         VALUES (:id,:workspaceId,:#{#claim.jobId()},:#{#call.key()},:#{#call.kind().name()},:#{#call.parent()},
                 :#{#call.phase()},:#{#call.model()?.name()},:#{#call.effort()?.name()},:copyId,
-                :#{#claim.attempt()},:#{#claim.runId()},:#{#claim.epoch()},'RUNNING',clock_timestamp(),
+                :#{#claim.attempt()},:#{#claim.runId()},:#{#claim.epoch()},'RUNNING',clock_timestamp(),:readerId,:readerKey,
                 CAST(:content AS jsonb),octet_length(:content))
         ON CONFLICT (job_id,workspace_id,evidence_copy_id,call_key) DO UPDATE SET
           job_attempt=excluded.job_attempt, run_id=excluded.run_id, lease_epoch=excluded.lease_epoch,
           parent_id=excluded.parent_id, phase=excluded.phase, model=excluded.model, effort=excluded.effort, kind=excluded.kind,
           status=excluded.status, reason=NULL, asked_at=excluded.asked_at, started_at=NULL, ended_at=NULL,
-          content=excluded.content, content_bytes=excluded.content_bytes
+          reader_id=excluded.reader_id, reader_key=excluded.reader_key, content=excluded.content, content_bytes=excluded.content_bytes
         """)
     int ask(
             @Param("workspaceId") long workspaceId,
@@ -166,6 +170,8 @@ interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
             @Param("copyId") UUID copyId,
             @Param("id") UUID id,
             @Param("call") ReviewSteps.Begin call,
+            @Param("readerId") @Nullable Long readerId,
+            @Param("readerKey") @Nullable UUID readerKey,
             @Param("content") String content);
 
     @Modifying
@@ -176,7 +182,7 @@ interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
     int started(@Param("workspaceId") long workspaceId, @Param("claim") Claim claim, @Param("id") UUID id);
 
     @NativeQuery("""
-        SELECT (content - ARRAY['asked','label','log','places']) = (CAST(:content AS jsonb) - 'places')
+        SELECT (content - ARRAY['asked','label','log','places','feedbackReaderId','feedbackReader']) = (CAST(:content AS jsonb) - 'places')
         FROM review_step WHERE workspace_id=:workspaceId AND id=:id
         """)
     boolean sameEnd(@Param("workspaceId") long workspaceId, @Param("id") UUID id, @Param("content") String content);
@@ -246,6 +252,10 @@ interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
         @Nullable
         String getContent();
 
+        boolean getPrivateCall();
+
+        boolean getHasContent();
+
         int getRefusedAnswers();
 
         long getModelCalls();
@@ -271,10 +281,14 @@ interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
                          ELSE parent.content->'asked'->'practices' END AS text) AS "practices",
                usage.model_name AS "modelName", s.effort, s.reason, s.asked_at AS "askedAt",
                s.started_at AS "startedAt", s.ended_at AS "endedAt", s.status,
-               CASE WHEN CAST(:id AS uuid) IS NOT NULL THEN CAST(s.content AS text)
-                    WHEN s.content IS NOT NULL THEN CAST(jsonb_build_object('label',s.content->'label') AS text)
-                    END AS "content",
-               coalesce(CAST(s.content->>'refusedAnswers' AS integer),0) AS "refusedAnswers",
+               s.reader_id IS NOT NULL AS "privateCall", s.content IS NOT NULL AS "hasContent",
+               CASE WHEN s.reader_id IS NULL OR s.reader_id=CAST(:reader AS bigint) THEN
+                    CASE WHEN CAST(:id AS uuid) IS NOT NULL THEN CAST(s.content AS text)
+                         WHEN s.content IS NOT NULL THEN CAST(jsonb_build_object('label',s.content->'label') AS text)
+                    END END AS "content",
+               CASE WHEN s.reader_id IS NULL OR s.reader_id=CAST(:reader AS bigint)
+                    THEN coalesce(CAST(s.content->>'refusedAnswers' AS integer),0)
+                    ELSE 0 END AS "refusedAnswers",
                coalesce(usage.model_calls,0) AS "modelCalls", coalesce(usage.input_tokens,0) AS "inputTokens",
                coalesce(usage.cached_tokens,0) AS "cachedTokens", coalesce(usage.output_tokens,0) AS "outputTokens",
                usage.cost_usd AS "costUsd", coalesce(usage.priced,false) AS "priced",
@@ -292,7 +306,7 @@ interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
                    bool_and(e.cost_bound_usd IS NOT NULL OR e.pricing_state<>'UNPRICED') AS priced,
                    bool_or(e.cost_bound_usd IS NOT NULL AND (e.call_state='OPEN' OR e.pricing_state='UNPRICED')) AS has_bound
             FROM llm_usage_event e WHERE e.workspace_id=s.workspace_id AND e.source_id=s.job_id
-              AND e.source_type='REVIEW_JOB' AND s.content IS NOT NULL
+              AND e.source_type='REVIEW_JOB' AND (s.content IS NOT NULL OR s.reader_key IS NOT NULL)
               AND e.review_step_id IN (
                   SELECT s.id WHERE s.kind='AGENT'
                   UNION ALL
@@ -303,10 +317,15 @@ interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
         ) usage ON true
         WHERE s.workspace_id=:workspaceId AND j.review_id=:reviewId
           AND (CAST(:id AS uuid) IS NULL OR s.id=:id)
+          AND (NOT :feedbackOnly OR s.reader_key IS NOT NULL)
         ORDER BY s.asked_at,s.id
         """)
     List<Row> findSteps(
-            @Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId, @Param("id") @Nullable UUID id);
+            @Param("workspaceId") long workspaceId,
+            @Param("reviewId") UUID reviewId,
+            @Param("id") @Nullable UUID id,
+            @Param("reader") @Nullable Long reader,
+            @Param("feedbackOnly") boolean feedbackOnly);
 
     @NativeQuery("""
         SELECT s.id FROM review_step s
@@ -314,9 +333,22 @@ interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
           AND current_call.job_id=s.job_id AND current_call.evidence_copy_id=s.evidence_copy_id
         WHERE s.workspace_id=:workspaceId AND current_call.id=:id AND s.id IN (:origins)
           AND s.content IS NOT NULL
+          AND (s.reader_id IS NULL OR s.reader_id=current_call.reader_id)
         """)
     Set<UUID> visibleOrigins(
             @Param("workspaceId") long workspaceId, @Param("id") UUID id, @Param("origins") Set<UUID> origins);
+
+    @NativeQuery("""
+        SELECT EXISTS (
+            SELECT FROM review_step s
+            JOIN review_job j ON j.workspace_id=s.workspace_id AND j.id=s.job_id
+            WHERE s.workspace_id=:workspaceId AND s.job_id=:jobId AND s.evidence_copy_id=j.evidence_copy_id
+              AND s.status='SUCCEEDED' AND s.kind='AGENT'
+              AND s.reader_key=:reader
+              AND s.content->'feedbackReader'=jsonb_extract_path(j.capture, 'feedbackReaders', CAST(:reader AS text))
+              AND s.content->'answer'=CAST(:answer AS jsonb))
+        """)
+    boolean acceptedFeedbackAnswer(long workspaceId, UUID jobId, UUID reader, String answer);
 
     interface WorkflowMetadata {
         String getMetadata();

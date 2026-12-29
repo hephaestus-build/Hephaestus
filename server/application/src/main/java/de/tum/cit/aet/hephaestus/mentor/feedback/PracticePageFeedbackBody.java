@@ -13,13 +13,8 @@ public final class PracticePageFeedbackBody {
     private PracticePageFeedbackBody() {}
 
     public static String render(String headline, String message, String nextStep) {
-        return (HEADLINE_PREFIX
-                + oneLine(headline)
-                + "\n\n"
-                + message.strip()
-                + "\n\n"
-                + NEXT_STEP_PREFIX
-                + oneLine(nextStep));
+        var body = HEADLINE_PREFIX + oneLine(headline) + "\n\n" + message.strip();
+        return nextStep.isBlank() ? body : body + "\n\n" + NEXT_STEP_PREFIX + oneLine(nextStep);
     }
 
     public static @Nullable String headlineOf(@Nullable String body) {

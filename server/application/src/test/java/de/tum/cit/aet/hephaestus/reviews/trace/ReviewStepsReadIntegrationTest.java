@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardStorageData;
 import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
@@ -31,6 +32,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -68,6 +70,12 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private JsonMapper json;
 
+    @Autowired
+    private OwnerScope owners;
+
+    @Autowired
+    private TransactionTemplate transactions;
+
     private Scenario scenario;
     private String admin;
 
@@ -90,6 +98,55 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest {
         listed.properties()
                 .forEach(field -> assertThat(opened.path(field.getKey())).isEqualTo(field.getValue()));
         assertThat(opened.path("answer").path("quote").asString()).isEqualTo(WORDS);
+    }
+
+    @Test
+    void shouldGivePrivateCallWordsToTheReaderOnlyAndEraseThemWithTheirAccountData() {
+        var review = about(scenario, ReviewAudience.OPERATIONAL);
+        long reader = Objects.requireNonNull(scenario.account().getId());
+        var peer = data.member(workspace(scenario));
+        var privateCall = privateCall(review, reader, "write-page");
+        var otherCall = privateCall(review, Objects.requireNonNull(peer.getId()), "other-page");
+        PostgreSQLTestContainer.ownerJdbc()
+                .update("""
+                INSERT INTO review_person(workspace_id,review_id,account_id,role) VALUES (?,?,?,'AUTHOR')
+                ON CONFLICT DO NOTHING
+                """, workspace(scenario), review.review().getId(), peer.getId());
+        var hidden = ok(step(review, privateCall));
+        assertThat(hidden.path("contentState").asString()).isEqualTo("HIDDEN");
+        assertThat(hidden.path("model").asString()).isEqualTo("STRONG");
+        assertNoContents(hidden);
+
+        admin = "mock-jwt-member-" + peer.getId();
+        notFound(ownStep(review, privateCall));
+        admin = "mock-jwt-member-" + reader;
+        assertThat(ok(ownStep(review, privateCall)).toString()).contains(WORDS);
+        notFound(ownStep(review, otherCall));
+
+        transactions.executeWithoutResult(status -> {
+            owners.ofJob(reader);
+            assertThat(jdbc.sql("SELECT id FROM public.person_review_feedback_calls()")
+                            .query(UUID.class)
+                            .list())
+                    .contains(privateCall)
+                    .doesNotContain(otherCall);
+            assertThat(jdbc.sql("SELECT public.erase_person_review_feedback_calls()")
+                            .query(Long.class)
+                            .single())
+                    .isPositive();
+        });
+        notFound(ownStep(review, privateCall));
+        admin = "mock-jwt-member-" + peer.getId();
+        assertThat(ok(ownStep(review, otherCall)).toString()).contains(WORDS);
+    }
+
+    private static UUID privateCall(ReviewAdmissionData.Pending review, long reader, String key) {
+        var call = succeeded(review, key);
+        PostgreSQLTestContainer.ownerJdbc().update("""
+                UPDATE review_step SET kind='AGENT', model='STRONG', reader_id=?, reader_key=gen_random_uuid()
+                WHERE workspace_id=? AND id=?
+                """, reader, workspace(review.scenario()), call);
+        return call;
     }
 
     @Test
@@ -348,6 +405,10 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest {
         return "/workspaces/" + scenario.workspace().getWorkspaceSlug() + "/my-reviews/"
                 + review.review().getId() + "/calls?itemId="
                 + review.scenario().item().getId();
+    }
+
+    private String ownStep(ReviewAdmissionData.Pending review, UUID call) {
+        return ownSteps(review).replace("/calls?", "/calls/" + call + "?");
     }
 
     private String steps(UUID review) {

@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewLivePracticeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPracticeStage;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewRefDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepKind;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepQuery;
@@ -51,10 +52,15 @@ class ReviewStepsServiceTest extends BaseUnitTest {
         when(own.followed(1L, 3L, id)).thenReturn(page);
         var steps = mock(ReviewStepQuery.class);
         var service = new ReviewStepsService(
-                mock(ReviewSummaryQueryService.class), steps, people, mock(ResultSourceAuthorization.class), own);
+                mock(ReviewSummaryQueryService.class),
+                steps,
+                people,
+                mock(ResultSourceAuthorization.class),
+                own,
+                developer());
         var hidden = new ReviewCallsDTO(id, ReviewContentState.HIDDEN, List.of(), List.of());
         assertThat(service.ofOwnReview(1L, 3L, id)).isEqualTo(hidden);
-        verifyNoInteractions(steps);
+        verify(steps).feedback(1L, id, null, 2L);
     }
 
     @Test
@@ -70,7 +76,8 @@ class ReviewStepsServiceTest extends BaseUnitTest {
                 steps,
                 mock(ReviewItemRepository.class),
                 mock(ResultSourceAuthorization.class),
-                mock(OwnItemTraceQueryService.class));
+                mock(OwnItemTraceQueryService.class),
+                developer());
 
         assertThat(service.ofReview(1L, id, 2L))
                 .isEqualTo(new ReviewCallsDTO(id, ReviewContentState.HIDDEN, List.of(), List.of()));
@@ -116,7 +123,9 @@ class ReviewStepsServiceTest extends BaseUnitTest {
                 null,
                 0,
                 null,
-                content);
+                content,
+                false,
+                true);
         when(steps.ofReview(1L, id)).thenReturn(List.of(kept));
         when(steps.one(1L, id, call)).thenReturn(Optional.of(kept));
         var service = new ReviewStepsService(
@@ -124,7 +133,8 @@ class ReviewStepsServiceTest extends BaseUnitTest {
                 steps,
                 mock(ReviewItemRepository.class),
                 mock(ResultSourceAuthorization.class),
-                mock(OwnItemTraceQueryService.class));
+                mock(OwnItemTraceQueryService.class),
+                developer());
 
         var opened = service.one(1L, id, call, 2L);
         assertThat(opened.call().contentState()).isEqualTo(ContentState.HIDDEN);
@@ -206,7 +216,15 @@ class ReviewStepsServiceTest extends BaseUnitTest {
                 null,
                 0,
                 null,
-                null);
+                null,
+                false,
+                false);
+    }
+
+    private static CurrentDeveloperLookup developer() {
+        var developer = mock(CurrentDeveloperLookup.class);
+        when(developer.currentDeveloperIdElseThrow()).thenReturn(2L);
+        return developer;
     }
 
     private static ReviewStepsService own(ReviewStepQuery steps, OwnItemTraceQueryService own) {
@@ -215,7 +233,8 @@ class ReviewStepsServiceTest extends BaseUnitTest {
                 steps,
                 mock(ReviewItemRepository.class),
                 mock(ResultSourceAuthorization.class),
-                own);
+                own,
+                developer());
     }
 
     private static FollowedItemTraceDTO page(
@@ -235,6 +254,6 @@ class ReviewStepsServiceTest extends BaseUnitTest {
                 mock(ReviewRefDTO.class),
                 List.of(),
                 results,
-                new ReviewLiveDTO(status, false, null, rows));
+                new ReviewLiveDTO(status, false, null, rows, null));
     }
 }
