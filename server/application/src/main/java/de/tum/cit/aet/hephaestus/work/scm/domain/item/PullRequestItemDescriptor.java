@@ -121,7 +121,6 @@ public class PullRequestItemDescriptor implements ItemDescriptor {
                         "scm.review-decision-bodies",
                         "scm.inline-review-comments",
                         "scm.general-review-comments"),
-                Set.of(ScmItemEvents.FILE),
-                true);
+                Set.of(ScmItemEvents.FILE));
     }
 }

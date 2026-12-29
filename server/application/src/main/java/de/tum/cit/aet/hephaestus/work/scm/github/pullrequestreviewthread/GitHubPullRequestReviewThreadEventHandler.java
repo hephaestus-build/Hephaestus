@@ -66,11 +66,11 @@ public class GitHubPullRequestReviewThreadEventHandler
     @Override
     protected void handlePayload(Event delivery, GitHubPullRequestReviewThreadEventDTO event, EventSteps attempt) {
         transactionTemplate.executeWithoutResult(status -> {
-            if (attempt.claim("github.review_thread.event")) handle(event, delivery.receivedAt());
+            if (attempt.claim("github.review_thread.event")) handle(delivery, event);
         });
     }
 
-    private void handle(GitHubPullRequestReviewThreadEventDTO event, Instant arrivedAt) {
+    private void handle(Event delivery, GitHubPullRequestReviewThreadEventDTO event) {
         var threadDto = event.thread();
         var prDto = event.pullRequest();
 
@@ -87,8 +87,8 @@ public class GitHubPullRequestReviewThreadEventHandler
                 event.repository() != null ? sanitizeForLog(event.repository().fullName()) : "unknown");
 
         ProcessingContext context = contextFactory
-                .forWebhookEvent(event)
-                .map(resolved -> resolved.withObservedAt(arrivedAt))
+                .forWebhookEvent(delivery, event)
+                .map(resolved -> resolved.withObservedAt(delivery.receivedAt()))
                 .orElse(null);
         if (context == null) {
             return;

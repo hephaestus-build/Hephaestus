@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CitableText;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.JobFolderIndex;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -22,6 +23,9 @@ public final class CapturedEvidence {
     private final JobFolderIndex manifest;
     private final Set<SourceKind> available;
     private final Map<String, FileProof> files;
+    private @Nullable Map<TextPath, List<CitableText>> paths;
+
+    private record TextPath(String source, String path) {}
 
     private CapturedEvidence(JobFolderIndex manifest) {
         this.manifest = manifest;
@@ -85,6 +89,19 @@ public final class CapturedEvidence {
         return manifest.citableTexts().stream()
                 .filter(text -> text.source().equals(kind.value()))
                 .toList();
+    }
+
+    public List<CitableText> textsAt(SourceKind kind, String path) {
+        var index = paths;
+        if (index == null) {
+            index = new HashMap<>();
+            for (var text : manifest.citableTexts())
+                index.computeIfAbsent(new TextPath(text.source(), text.path()), key -> new ArrayList<>())
+                        .add(text);
+            index.replaceAll((key, texts) -> List.copyOf(texts));
+            paths = index;
+        }
+        return index.getOrDefault(new TextPath(kind.value(), path), List.of());
     }
 
     public Map<String, FileProof> files() {

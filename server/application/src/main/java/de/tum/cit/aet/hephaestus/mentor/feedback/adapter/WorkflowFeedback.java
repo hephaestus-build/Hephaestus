@@ -88,7 +88,9 @@ public class WorkflowFeedback implements AfterReview {
         var review = review(job);
         if (!ReviewFeedbackWriting.isOpen(review)) return List.of();
         var entries = readers.read(job, true);
-        var capture = job.getCapture() instanceof ObjectNode stored ? stored.deepCopy() : json.createObjectNode();
+        var capture = job.getCapture() instanceof ObjectNode stored
+                ? json.createObjectNode().setAll(stored)
+                : json.createObjectNode();
         var planned = capture.putObject("feedbackReaders");
         for (var entry : entries) {
             var reader = entry.reader();
@@ -174,7 +176,9 @@ public class WorkflowFeedback implements AfterReview {
         var review = review(job);
         if (!ReviewFeedbackWriting.isOpen(review)) return;
         var submitted = submission.get();
-        var capture = job.getCapture() instanceof ObjectNode kept ? kept.deepCopy() : json.createObjectNode();
+        var capture = job.getCapture() instanceof ObjectNode kept
+                ? json.createObjectNode().setAll(kept)
+                : json.createObjectNode();
         var planned = capture.path("feedbackReaders");
         var outcomes = capture.putObject("feedbackOutcomes");
         var stopped = submitted instanceof Failure failed ? ReviewFeedbackWriting.Failure.of(failed.reason()) : null;

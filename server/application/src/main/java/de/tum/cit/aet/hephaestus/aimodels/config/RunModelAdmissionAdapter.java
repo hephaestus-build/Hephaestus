@@ -14,7 +14,7 @@ import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.ResolvedLlmModel;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmAdmissionService;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmPriceJson;
-import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import java.math.BigDecimal;
 import java.util.Objects;
 import java.util.Optional;

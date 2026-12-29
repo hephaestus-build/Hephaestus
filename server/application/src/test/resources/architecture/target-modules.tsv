@@ -76,6 +76,7 @@ mentor	Mentor
 mentor.slack.capture	Work
 mentor.slack.channel	Work
 mentor.slack.domain	Work
+mentor.slack.domain.EarlierConnection	Mentor
 mentor.slack.domain.SlackPersonalContextGrant	Mentor
 mentor.slack.domain.SlackPersonalContextGrantRepository	Mentor
 mentor.slack.item	Work

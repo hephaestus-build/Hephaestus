@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.BoardFeedbackPort;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewProducerPin;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSealed;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedBoardReviewHandoff;
 import de.tum.cit.aet.hephaestus.work.spi.Boards;
@@ -18,7 +17,6 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Instant;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -46,7 +44,6 @@ public class BoardReviewSeal {
 
     private final ReviewProducerPin pins;
     private final OwnerScope owners;
-    private final ApplicationEventPublisher events;
     private final ReviewSnapshotQuery reviews;
     private final WorkspaceLocks workspaceLocks;
     private final Boards boards;
@@ -106,11 +103,5 @@ public class BoardReviewSeal {
 
     private boolean resolved(long workspace, UUID review) {
         return pins.hasPin(workspace, review) || boardFeedback.wasWithheld(workspace, review);
-    }
-
-    /** Publishes the event once the board's job and its admission are saved. */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void handOff(ReviewJob job) {
-        events.publishEvent(new ReviewSealed(job.getReviewId(), job.getWorkspaceId(), job.getId()));
     }
 }

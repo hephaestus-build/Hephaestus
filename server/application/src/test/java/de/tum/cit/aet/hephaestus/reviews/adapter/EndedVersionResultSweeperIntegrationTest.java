@@ -79,6 +79,7 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
         boards.expire(expired);
         PostgreSQLTestContainer.ownerJdbc().update("DELETE FROM captured_work WHERE id = ?", removed.boardId());
         double successes = runs("success");
+        double affected = affectedRows();
 
         sweeper.sweepNow();
 
@@ -93,11 +94,14 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
             assertThat(rows("review_item", "review_id", kept.getReviewId())).isOne();
         }
         assertThat(runs("success")).isEqualTo(successes + 1);
+        assertThat(affectedRows()).isGreaterThan(affected);
+        double afterCleanup = affectedRows();
 
         sweeper.sweepNow();
 
         assertThat(rows("result", "id", ofAvailable.getId())).isOne();
         assertThat(runs("success")).isEqualTo(successes + 2);
+        assertThat(affectedRows()).isEqualTo(afterCleanup);
     }
 
     @Test
@@ -303,6 +307,13 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
                 .param("id", id)
                 .query(Long.class)
                 .single();
+    }
+
+    private double affectedRows() {
+        var counter = registry.find(CoreMetrics.PRIVACY_JOB_AFFECTED)
+                .tag("job", "board_result_cleanup")
+                .counter();
+        return counter == null ? 0 : counter.count();
     }
 
     private double runs(String outcome) {

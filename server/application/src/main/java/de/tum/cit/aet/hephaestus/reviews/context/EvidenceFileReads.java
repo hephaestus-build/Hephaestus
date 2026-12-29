@@ -32,6 +32,7 @@ import tools.jackson.databind.json.JsonMapper;
 public class EvidenceFileReads {
     /** Invalid UTF-8 cannot match a quote: this lone surrogate is rejected by quoteDigest. */
     private static final String UNDECODABLE = "\uDC00";
+    private static final long TEXT_READ_LIMIT = 32 * 1024 * 1024L;
 
     private final JobEvidenceFiles folders;
     private final FabricLayout layout;
@@ -44,14 +45,23 @@ public class EvidenceFileReads {
     }
 
     public EvidenceDirectory verificationDirectory(ReviewJob job) {
-        folders.requireAttemptFolder(job);
+        return verificationDirectory(job, false);
+    }
+
+    public EvidenceDirectory verificationDirectory(ReviewJob job, boolean localOnly) {
+        requireFolder(job, localOnly);
         return new EvidenceDirectory("inputs/", directory(layout.jobsRoot(), job));
     }
 
     public Optional<String> readText(ReviewJob job, String path, String sha) {
+        return readText(job, path, sha, false);
+    }
+
+    public Optional<String> readText(ReviewJob job, String path, String sha, boolean localOnly) {
         try {
+            requireFolder(job, localOnly);
             Path file = sourceFile(job, path);
-            if (Files.size(file) > 32 * 1024 * 1024L)
+            if (Files.size(file) > TEXT_READ_LIMIT)
                 throw new IllegalArgumentException("Captured text exceeds its read bound");
             byte[] bytes = Files.readAllBytes(file);
             requireDigest(sha, ProvenanceDigest.sha256Hex(bytes));
@@ -79,9 +89,11 @@ public class EvidenceFileReads {
         var manifest = json.treeToValue(capture.path("manifest"), JobFolderIndex.class);
         return manifest.files().stream()
                 .map(entry -> entry.file())
-                .filter(file -> file.path().equals(path))
+                .filter(file -> file.path().equals(path) && file.bytes() <= TEXT_READ_LIMIT)
                 .findFirst()
                 .flatMap(file -> folders.retainedFile(job, path).map(bytes -> {
+                    if (bytes.length > TEXT_READ_LIMIT)
+                        throw new IllegalArgumentException("Captured text exceeds its read bound");
                     requireDigest(file.sha256(), ProvenanceDigest.sha256Hex(bytes));
                     try {
                         return decoder().decode(ByteBuffer.wrap(bytes)).toString();
@@ -91,8 +103,12 @@ public class EvidenceFileReads {
                 }));
     }
 
+    private void requireFolder(ReviewJob job, boolean localOnly) {
+        if (localOnly) folders.requireLocalAttemptFolder(job);
+        else folders.requireAttemptFolder(job);
+    }
+
     private Path sourceFile(ReviewJob job, String filePath) throws IOException {
-        folders.requireAttemptFolder(job);
         Path root = directory(layout.jobsRoot(), job);
         Path sourceFile = safePath(root, filePath);
         if (!sourceFile.toRealPath().startsWith(root.toRealPath())

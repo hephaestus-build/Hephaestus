@@ -216,7 +216,7 @@ public class SyncJobService implements SmartLifecycle {
             @Nullable String summary = null;
             try {
                 if (running.get()) {
-                    SyncRunFence.run(jobId, Objects.requireNonNull(handle.hold()), () -> body.accept(handle));
+                    SyncRunFence.run(started.job(), Objects.requireNonNull(handle.hold()), () -> body.accept(handle));
                 } else {
                     // Shutdown began before the body ran. Nothing was attempted, so this runner can
                     // honestly report CANCELLED itself — no interrupt, no outcome written by a canceller.

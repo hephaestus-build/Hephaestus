@@ -93,7 +93,7 @@ public class ReviewServiceImpl implements ReviewService {
                                 }
                                 case ReviewRequestAdmission.Admission.Admitted locked -> {
                                     requirePinnedVersion(request, pinned);
-                                    requireSource(request, locked.item());
+                                    requireSource(request, locked.item(), pinned);
                                     var reviewId = recorder.record(
                                             request,
                                             workspace,
@@ -223,17 +223,18 @@ public class ReviewServiceImpl implements ReviewService {
 
     /**
      * The first pin ran without the fence, so an erasure may have removed the source since. The item of a thread or a
-     * document stays then, so the pin reads the source again. It reads only stored rows. A scan pins a repository, which
-     * fetches its mirror. Its plan, also under the lock, asks for the active connection of the repository instead
-     * ({@link PracticeReviewCoverageService#admitsRepositoryItem}).
+     * document stays then, so the pin reads the source again. It reads only what is stored: a trial of a repository asks for the
+     * commit that the first pin fetched. A scan does not ask this: its plan, also under the lock, asks for the active
+     * connection of the repository instead ({@link PracticeReviewCoverageService#admitsRepositoryItem}).
      *
      * <p>A delivery stores a newer version without the workspace lock, so it can still arrive after
      * {@link #requirePinnedVersion}. The listener settles that for an event review.
      */
-    private void requireSource(ReviewRequest request, ItemRef item) {
+    private void requireSource(ReviewRequest request, ItemRef item, ItemSnapshot pinned) {
         if (!request.kind().checksOneItem()) return;
         try {
-            pin(request, item);
+            if (items.isScanScope(item.kind())) items.pin(item, pinned.version());
+            else pin(request, item);
         } catch (ItemCaptureException unavailable) {
             if (occasion(request) == null && unavailable.code() == ItemCaptureCode.VERSION_UNAVAILABLE)
                 throw versionChanged(unavailable);

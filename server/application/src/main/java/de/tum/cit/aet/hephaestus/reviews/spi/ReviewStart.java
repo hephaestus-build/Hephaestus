@@ -74,7 +74,7 @@ public interface ReviewStart {
     enum SourceWait {
         /** The tool refuses this server's access to the item, and can accept it again. */
         REFUSED,
-        /** The provider paused the access to the tool. The stored work stays readable. */
+        /** Access to the source is paused. The review checks whether it may still use stored work. */
         PAUSED
     }
 }

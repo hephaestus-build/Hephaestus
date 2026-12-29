@@ -109,12 +109,14 @@ Otherwise, while the workspace is paused or closing, the claim puts the review b
 
 The dispatch asks whether the tool refuses this server's access to the work for now (`ItemSource.refusedForNow`), for example while Slack refuses the token.
 The run then waits for one hour with the hold `SOURCE`. It spends no retry and no sandbox starts for it.
-While the provider suspends the tool (`ItemToolPause`), the hold is `SOURCE_PAUSED` instead.
 The claim asks again, because the refusal can start while the sandbox starts. The run then waits in the same way and gives its sandbox back.
+
+A provider suspension or a paused channel (`ItemToolPause`) sets [`SOURCE_PAUSED`](./agent-runs#holds) instead.
+A review also waits when it saved its results and has only feedback left to write.
 
 Only the claim ends a queued review that a person declined or that became obsolete. Such a review also waits here before it ends, and no model reads it.
 If an attempt runs when the refusal starts, that attempt can fail and spends its retry.
-After 7 days the review no longer waits, and its attempts bound it.
+After 7 days the review stops waiting for a temporary refusal. Its retry limit then applies. The 7-day limit does not apply to a pause.
 An item event that finds the tool in this state decides nothing: its occasion stays open, and the ledger offers it again.
 
 A job ends with the job reason of the stop that its review recorded.
@@ -715,6 +717,7 @@ A new attempt uses the current copy again only when each of these is true (`Kept
 - The sources of every practice that the capture decided on are current. The check syncs them first.
   This includes a practice that already ended, because the copy holds its sources too.
   A scan compares no source: it checks its item as the capture read it.
+  A trial of a repository also compares none, because the commit that it reads never changes.
   A trial on a saved case compares no source, because the case can be older than the work. Each attempt first checks that the trial may still read the case (`SavedTrialInputs`).
 
 If one is false, all open practices start again on a new copy.
@@ -1650,6 +1653,8 @@ Activation starts a draft in feedback mode Off. Deleting a draft deletes its tri
 ### Trial runs
 
 A trial checks one practice on one item.
+The item can have any kind except captured work, such as a board, and a file.
+`ReviewGate.trial` refuses a practice with a `scan`, because it reviews listed files and never the repository as one item.
 `PracticeTrialService` requests it for a workspace admin.
 The database requires the [trial kind and origin](./practice-review-glossary.mdx#origins) together.
 A review keeps its kind after insertion.
@@ -1664,9 +1669,7 @@ While access to its saved case is paused, a queued trial waits. It ends when acc
 
 A trial keeps one run subject for each review, because the subject also keys the sandbox: two trials never share a sandbox.
 A trial holds nothing of the work's own reviews. An event or a request on the same work runs beside it, and the next event review ignores the trial's memberships.
-A workflow program sees a trial as origin `REQUEST`, so it runs as it would in production.
-
-Capture, the runner and admission run unchanged.
+The host checks the types in each workflow package before it runs a trial.
 Admission keeps the accepted result in the review's `report` (`TrialReport`) and ends the membership `TRIED`.
 
 The trial report includes results that the requester may read.

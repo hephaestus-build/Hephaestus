@@ -21,11 +21,13 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelBudgets;
 import de.tum.cit.aet.hephaestus.agentruns.usage.LlmBudgetBlockReason;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
+import de.tum.cit.aet.hephaestus.reviews.review.SavedTrialInputs;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart.SourceWait;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer.WaitReason;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.EnumSet;
@@ -33,6 +35,9 @@ import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import tools.jackson.databind.node.ObjectNode;
 
 /** A review waits for a tool that refuses this server for now, before its claim starts or composes anything. */
 class ReviewJobSourceHoldTest extends BaseUnitTest {
@@ -84,8 +89,11 @@ class ReviewJobSourceHoldTest extends BaseUnitTest {
         lenient().when(starts.start(job.getWorkspaceId(), job.getReviewId())).thenReturn(true);
     }
 
-    @Test
-    void shouldPutTheRunBackWithoutSpendingAnAttemptWhileTheToolRefusesTheWork() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldPutTheRunBackWithoutSpendingAnAttemptWhileTheToolRefusesTheWork(boolean feedbackOnly) {
+        if (feedbackOnly) savedResults();
+        else when(permission.askBeforeClaim(job.run())).thenReturn(new ReviewPermission.Later(WaitReason.PAUSED));
         when(starts.sourceWait(job.getWorkspaceId(), job.getInput().itemId())).thenReturn(SourceWait.REFUSED);
 
         assertThat(claims.claimLeased(fence)).isEmpty();
@@ -127,5 +135,35 @@ class ReviewJobSourceHoldTest extends BaseUnitTest {
         verify(jobs, never()).deleteCapturedWork(anyLong(), any());
         verify(jobs, never()).clearStepsWithoutResult(anyLong(), any());
         verify(starts, never()).start(anyLong(), any());
+    }
+
+    @Test
+    void shouldHoldFeedbackWithSavedResultsWhileTheChannelIsPaused() {
+        savedResults();
+        when(permission.askBeforeClaim(job.run())).thenReturn(new ReviewPermission.Later(WaitReason.PAUSED));
+        when(assignments.caseState(job.getWorkspaceId(), job.getReviewId()))
+                .thenReturn(SavedTrialInputs.State.LIVE_PAUSED);
+        when(starts.sourceWait(job.getWorkspaceId(), job.getInput().itemId())).thenReturn(SourceWait.PAUSED);
+
+        assertThat(claims.claimLeased(fence)).isEmpty();
+
+        verify(runs).requeue(fence, AgentRuns.Charge.FREE, Duration.ofHours(1), AgentRunHold.SOURCE_PAUSED);
+        verify(jobs, never()).deleteCapturedWork(anyLong(), any());
+    }
+
+    @Test
+    void shouldHoldFeedbackWithSavedResultsWhileTheProviderIsSuspended() {
+        savedResults();
+        when(starts.sourceWait(job.getWorkspaceId(), job.getInput().itemId())).thenReturn(SourceWait.PAUSED);
+
+        assertThat(claims.claimLeased(fence)).isEmpty();
+
+        verify(runs).requeue(fence, AgentRuns.Charge.FREE, Duration.ofHours(1), AgentRunHold.SOURCE_PAUSED);
+        verify(jobs, never()).deleteCapturedWork(anyLong(), any());
+        verify(starts, never()).start(anyLong(), any());
+    }
+
+    private void savedResults() {
+        job.setConfigSnapshot(((ObjectNode) job.getConfigSnapshot()).put(ReviewSandboxBinding.FEEDBACK, true));
     }
 }

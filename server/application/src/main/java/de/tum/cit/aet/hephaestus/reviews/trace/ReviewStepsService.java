@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewContentStates;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRunDetails;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
+import de.tum.cit.aet.hephaestus.reviews.review.SavedTrialInputs;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewLivePracticeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
@@ -65,6 +66,7 @@ public class ReviewStepsService {
     private final OwnItemTraceQueryService own;
     private final CurrentDeveloperLookup developer;
     private final PrivateFeedbackCalls privateCalls;
+    private final SavedTrialInputs inputs;
 
     /** Every step. A trial the reader cannot read appears as an unknown review. */
     public ReviewCallsDTO ofReview(long workspaceId, UUID reviewId, long readerAccountId) {
@@ -294,6 +296,7 @@ public class ReviewStepsService {
                 .filter(step -> step.content() != null)
                 .map(ReviewStepView::jobId)
                 .collect(Collectors.toSet());
+        if (jobs.isEmpty() || inputs.withholdsLiveCopy(review)) return Set.of();
         return sources.permitsJobs(
                 workspaceId, review.getId(), review.getItemId(), jobs, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW);
     }

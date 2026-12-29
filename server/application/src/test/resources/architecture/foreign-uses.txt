@@ -46,9 +46,6 @@ mentor -> de.tum.cit.aet.hephaestus.work.sync.SyncJobRequest
 mentor -> de.tum.cit.aet.hephaestus.work.sync.SyncJobService
 mentor -> de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger
 mentor -> de.tum.cit.aet.hephaestus.work.sync.SyncJobType
-reviews -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics
-reviews -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics$Job
-reviews -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics$Outcome
 reviews -> de.tum.cit.aet.hephaestus.work.context.EvidenceCollectionException
 reviews -> de.tum.cit.aet.hephaestus.work.fabric.EvidenceSpool
 reviews -> de.tum.cit.aet.hephaestus.work.fabric.EvidenceSpool$Capture

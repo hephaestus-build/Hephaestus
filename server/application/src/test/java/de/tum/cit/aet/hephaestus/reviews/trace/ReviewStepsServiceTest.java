@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultSourceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.ResultListDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
+import de.tum.cit.aet.hephaestus.reviews.review.SavedTrialInputs;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewLiveDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewLivePracticeDTO;
@@ -59,7 +60,8 @@ class ReviewStepsServiceTest extends BaseUnitTest {
                 mock(ResultSourceAuthorization.class),
                 own,
                 developer(),
-                mock(PrivateFeedbackCalls.class));
+                mock(PrivateFeedbackCalls.class),
+                mock(SavedTrialInputs.class));
         var hidden = new ReviewCallsDTO(id, ReviewContentState.HIDDEN, List.of(), List.of());
         assertThat(service.ofOwnReview(1L, 3L, id)).isEqualTo(hidden);
         verify(steps).feedback(1L, id, null, 2L);
@@ -80,7 +82,8 @@ class ReviewStepsServiceTest extends BaseUnitTest {
                 mock(ResultSourceAuthorization.class),
                 mock(OwnItemTraceQueryService.class),
                 mock(CurrentDeveloperLookup.class),
-                mock(PrivateFeedbackCalls.class));
+                mock(PrivateFeedbackCalls.class),
+                mock(SavedTrialInputs.class));
 
         assertThat(service.ofReview(1L, id, 2L))
                 .isEqualTo(new ReviewCallsDTO(id, ReviewContentState.HIDDEN, List.of(), List.of()));
@@ -138,7 +141,8 @@ class ReviewStepsServiceTest extends BaseUnitTest {
                 mock(ResultSourceAuthorization.class),
                 mock(OwnItemTraceQueryService.class),
                 mock(CurrentDeveloperLookup.class),
-                mock(PrivateFeedbackCalls.class));
+                mock(PrivateFeedbackCalls.class),
+                mock(SavedTrialInputs.class));
 
         var opened = service.one(1L, id, call, 2L);
         assertThat(opened.call().contentState()).isEqualTo(ContentState.HIDDEN);
@@ -242,7 +246,8 @@ class ReviewStepsServiceTest extends BaseUnitTest {
                 mock(ResultSourceAuthorization.class),
                 own,
                 developer(),
-                privateCalls);
+                privateCalls,
+                mock(SavedTrialInputs.class));
 
         assertThat(service.ofOwnReview(1L, 3L, reviewId).calls())
                 .singleElement()
@@ -296,7 +301,8 @@ class ReviewStepsServiceTest extends BaseUnitTest {
                 mock(ResultSourceAuthorization.class),
                 own,
                 developer(),
-                mock(PrivateFeedbackCalls.class));
+                mock(PrivateFeedbackCalls.class),
+                mock(SavedTrialInputs.class));
     }
 
     private static FollowedItemTraceDTO page(

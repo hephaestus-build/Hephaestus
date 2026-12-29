@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.agentruns.run.model;
 
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
-import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 
 /**
  * The workspace's model assignment that serves a run, as the run sees it. AI Models finds the assignment again by its

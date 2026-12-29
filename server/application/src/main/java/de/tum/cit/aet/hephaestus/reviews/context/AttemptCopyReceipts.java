@@ -120,6 +120,11 @@ public class AttemptCopyReceipts {
         return receipts.completeReceipt(identity.jobId(), identity.workspaceId(), identity.attempt());
     }
 
+    /** Keeps erasure from retiring the bytes during a read that holds no review or job rows. */
+    public <T> T readLiveCopy(ReviewJob job, Supplier<T> read) {
+        return receipts.withLiveAttempt(job, read);
+    }
+
     /** See {@link EvidenceReceipts#holdCopyAdmission}. */
     public void holdCopyAdmission() {
         receipts.holdCopyAdmission();
