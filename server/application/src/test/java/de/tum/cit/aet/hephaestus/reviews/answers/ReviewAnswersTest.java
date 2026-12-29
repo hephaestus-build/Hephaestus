@@ -58,6 +58,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.capture.CitableText;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.EvidenceDirectory;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.FolderSource;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.JobFolderIndex;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestReviewItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
@@ -158,6 +159,20 @@ class ReviewAnswersTest extends BaseUnitTest {
         assertThatThrownBy(() -> captured.locate(new Answer.Evidence("doc.txt", 2, "never written", null)))
                 .isInstanceOf(JobDeliveryException.class)
                 .hasMessageContaining("That works");
+    }
+
+    @Test
+    void refusesToQuoteTheMarkerThatReplacedAWritersWords() throws IOException {
+        var item = new ItemRef(1, 2, new ItemKind("chat.thread"), 9L, null, null);
+        var assignment = assignment(item, new ItemVersion("thread:1", null), 7L, THREAD);
+        register(THREAD, "thread.txt", "thread.txt", "Visible words.\n" + LeftOutWords.MARKER);
+        var captured = captured(item.kind(), List.of(LeftOutWords.LIMITATION)).new Capture(files, assignment);
+
+        assertThat(captured.locate(new Answer.Evidence("thread.txt", 1, "Visible words.", null))
+                        .quote())
+                .isEqualTo("Visible words.");
+        assertThatThrownBy(() -> captured.locate(new Answer.Evidence("thread.txt", 2, "may not read", null)))
+                .isInstanceOf(JobDeliveryException.class);
     }
 
     @Test

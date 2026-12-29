@@ -58,9 +58,9 @@ public class ReviewJobOutput {
     }
 
     public void applicability(ReviewJob job) {
-        var capture = job.getCapture();
-        if (capture == null || capture.path("readiness").path("applicability").isEmpty()) return;
-        var applicability = capture.path("readiness").path("applicability");
+        var applicability =
+                Objects.requireNonNull(job.getCapture()).path("readiness").path("applicability");
+        if (applicability.isEmpty()) return;
         var admitted = new ArrayList<ResultCandidate>();
         for (var assignment : assignments.load(job)) {
             var recorded = applicability.path(assignment.practiceSlug());

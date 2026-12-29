@@ -35,6 +35,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -248,17 +249,17 @@ public class ReviewCompletion {
             job.setFeedbackProducer(FeedbackProducer.OBSERVATIONS);
             job.setFeedbackProducerReason(FeedbackProducerReason.SCAN);
         }
-        if (handsOff) retainSealBasis(identity, job, digest);
+        if (handsOff) retainSealBasis(identity, job, digest, review.evidenceExpiresAt());
         jobs.saveAndFlush(job);
         if (handsOff) producers.handOff(job);
     }
 
-    /** The copy whose kept files the seal's basis holds; null when the seal keeps no basis. */
-    private void retainSealBasis(AdmissionIdentity identity, ReviewJob job, String digest) {
+    private void retainSealBasis(
+            AdmissionIdentity identity, ReviewJob job, String digest, @Nullable Instant occasionExpiry) {
         var basis = bases.findByWorkspaceIdAndJobId(job.getWorkspaceId(), job.getId())
                 .orElse(null);
         if (basis == null) {
-            retainCompositionInputs(identity, job);
+            retainCompositionInputs(identity, job, occasionExpiry);
             basis = bases.findByWorkspaceIdAndJobId(job.getWorkspaceId(), job.getId())
                     .orElse(null);
         }
@@ -283,13 +284,9 @@ public class ReviewCompletion {
         bases.save(basis);
     }
 
-    private void retainCompositionInputs(AdmissionIdentity identity, ReviewJob job) {
-        var review = assignments.review(job);
-        // A trial never composes, so it keeps no work text for composition.
-        if (review.kind() != ReviewKind.ITEM) return;
+    private void retainCompositionInputs(AdmissionIdentity identity, ReviewJob job, @Nullable Instant occasionExpiry) {
         Instant now = Instant.now();
         Instant expiresAt = now.plus(ReviewCompositionBasis.RETENTION);
-        var occasionExpiry = review.evidenceExpiresAt();
         if (occasionExpiry != null) {
             if (!occasionExpiry.isAfter(now)) return;
             if (occasionExpiry.isBefore(expiresAt)) expiresAt = occasionExpiry;
