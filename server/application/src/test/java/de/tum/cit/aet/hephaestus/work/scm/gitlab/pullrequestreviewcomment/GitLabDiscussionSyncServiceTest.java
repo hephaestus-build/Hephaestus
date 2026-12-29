@@ -335,15 +335,22 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldWithholdEarlierCommandsWhenTheLastPageNamesAnotherHead() {
+    void shouldRecoverOnlyTheCommandReadAtTheStoredHead() {
         var pages = pageDrivenService();
-        var general = note("601", null);
-        general.put("body", "/hephaestus review");
-        scriptedResponses.add(discussionPage(List.of(discussion("a1", general)), true));
-        scriptedResponses.add(discussionPage(List.of(), false, "c".repeat(40)));
+        var first = note("601", null);
+        var second = note("602", null);
+        first.put("body", "/hephaestus review");
+        second.put("body", "/hephaestus review");
+        pr.setHeadRefOid("b".repeat(40));
+        scriptedResponses.add(discussionPage(List.of(discussion("a1", first)), true));
+        scriptedResponses.add(discussionPage(List.of(discussion("a2", second)), false, "c".repeat(40)));
         pages.syncDiscussionsForMergeRequest(SCOPE_ID, repository(), 3, pr);
-        verify(issueCommentProcessor)
-                .processFromSync(any(), any(), any(), any(), any(), eq(new CommentRead(null, true)));
+        var reads = ArgumentCaptor.forClass(CommentRead.class);
+        verify(issueCommentProcessor, times(2)).processFromSync(any(), any(), any(), any(), any(), reads.capture());
+        var at = Instant.now();
+        assertThat(reads.getAllValues())
+                .extracting(read -> read.canRecover(601L, "/hephaestus review", at, at, pr.getHeadRefOid()))
+                .containsExactly(true, false);
     }
 
     @Test

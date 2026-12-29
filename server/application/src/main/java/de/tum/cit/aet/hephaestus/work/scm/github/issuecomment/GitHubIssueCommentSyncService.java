@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubRepositoryNamePars
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubRepositoryNameParser.RepositoryOwnerAndName;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GraphQlConnectionOverflowDetector;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueComment;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueCommentConnection;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.dto.GitHubIssueCommentEventDTO.GitHubCommentDTO;
@@ -37,7 +38,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.graphql.client.ClientGraphQlResponse;
@@ -148,16 +148,6 @@ public class GitHubIssueCommentSyncService {
      * @return number of additional comments synced
      */
     public SyncResult syncRemainingComments(Long scopeId, Issue issue, String startCursor) {
-        return syncRemainingComments(scopeId, issue, startCursor, null, List.of());
-    }
-
-    /** A null cursor stores the embedded commands without recovery when a rate limit stopped pagination. */
-    public SyncResult syncRemainingComments(
-            Long scopeId,
-            Issue issue,
-            @Nullable String startCursor,
-            @Nullable String firstHead,
-            List<GitHubCommentDTO> commands) {
         if (issue == null || issue.getRepository() == null) {
             log.warn(
                     "Skipped remaining comment sync: reason=issueOrRepositoryNull, issueId={}",
@@ -190,8 +180,7 @@ public class GitHubIssueCommentSyncService {
 
         HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId, syncProperties.graphqlTimeout());
 
-        List<GitHubCommentDTO> fetched = new ArrayList<>(commands);
-        String head = firstHead;
+        List<FetchedComment> fetched = new ArrayList<>();
         boolean deletedFromGitHub = false;
         int commentsReceived = 0;
         String cursor = startCursor;
@@ -207,8 +196,8 @@ public class GitHubIssueCommentSyncService {
                 isPullRequest,
                 startCursor != null ? startCursor.substring(0, Math.min(20, startCursor.length())) + "..." : "null");
 
-        boolean rateLimited = startCursor == null;
-        while (hasMore && !rateLimited) {
+        boolean rateLimited = false;
+        while (hasMore) {
             pageCount++;
             if (pageCount >= MAX_PAGINATION_PAGES) {
                 log.warn(
@@ -275,16 +264,7 @@ public class GitHubIssueCommentSyncService {
                 if (connection == null || connection.getNodes() == null) {
                     break;
                 }
-                if (head != null) {
-                    var current = response.field(parentPath + ".headRefOid");
-                    if (!current.getErrors().isEmpty()
-                            || !head.equals(current.getValue())
-                            || !(response.field(commentsPath + ".pageInfo.hasNextPage")
-                                            .getValue()
-                                    instanceof Boolean)) head = null;
-                }
                 if (connection.getNodes().isEmpty()) {
-                    head = null;
                     hasMore = false;
                     break;
                 }
@@ -294,10 +274,13 @@ public class GitHubIssueCommentSyncService {
                 }
                 commentsReceived += connection.getNodes().size();
 
-                for (var node : connection.getNodes()) {
-                    var dto = GitHubCommentDTO.fromIssueComment(node);
-                    if (dto != null) fetched.add(dto);
-                }
+                var head = isPullRequest ? response.field(parentPath + ".headRefOid") : null;
+                var read = new CommentRead(
+                        head != null && head.getErrors().isEmpty() && head.getValue() instanceof String sha
+                                ? sha
+                                : null,
+                        true);
+                for (var node : connection.getNodes()) fetched.add(new FetchedComment(node, read));
 
                 GHPageInfo pageInfo = connection.getPageInfo();
                 hasMore = pageInfo != null && Boolean.TRUE.equals(pageInfo.getHasNextPage());
@@ -343,11 +326,9 @@ public class GitHubIssueCommentSyncService {
                     "issueComments", commentsReceived, reportedTotalCount, hasMore, "issueNumber=" + issue.getNumber());
         }
 
-        var read = new CommentRead(hasMore ? null : head, true);
         int totalSynced = fetched.isEmpty()
                 ? 0
-                : sourceWrites.write(
-                        grant, () -> storeComments(fetched, repositoryId, issue.getNumber(), scopeId, read));
+                : sourceWrites.write(grant, () -> storeComments(fetched, repositoryId, issue.getNumber(), scopeId));
         log.debug(
                 "Completed remaining comment sync: repoName={}, issueNumber={}, additionalComments={}",
                 safeNameWithOwner,
@@ -359,16 +340,18 @@ public class GitHubIssueCommentSyncService {
         return SyncResult.ofListRead(hasMore, rateLimited, totalSynced);
     }
 
+    private record FetchedComment(GHIssueComment node, CommentRead read) {}
+
     /** Stores the comments GitHub returned for one issue or pull request; the caller runs it in one transaction. */
-    private int storeComments(
-            List<GitHubCommentDTO> comments, Long repositoryId, int issueNumber, Long scopeId, CommentRead read) {
+    private int storeComments(List<FetchedComment> comments, Long repositoryId, int issueNumber, Long scopeId) {
         Repository repository = repositoryRepository
                 .findByIdWithOrganization(repositoryId)
                 .orElseThrow(() -> new IllegalStateException("Repository no longer exists during comment sync"));
         ProcessingContext context = ProcessingContext.forSync(scopeId, repository, IdentityProviderType.GITHUB);
         int stored = 0;
-        for (var dto : comments) {
-            if (commentProcessor.process(dto, issueNumber, context, read) != null) {
+        for (var comment : comments) {
+            GitHubCommentDTO dto = GitHubCommentDTO.fromIssueComment(comment.node());
+            if (dto != null && commentProcessor.process(dto, issueNumber, context, comment.read()) != null) {
                 stored++;
             }
         }

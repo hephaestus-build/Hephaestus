@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -31,6 +32,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.dto.GitHubIssueCommentEventDTO.GitHubCommentDTO;
 import java.math.BigInteger;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -38,8 +40,6 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.springframework.graphql.client.ClientGraphQlResponse;
@@ -137,27 +137,34 @@ class GitHubIssueCommentSyncServiceTest extends BaseUnitTest {
     }
 
     /**
-     * Stubs one terminal page of comments returned at {@code fieldPath}.
+     * Stubs one page of comments returned at {@code fieldPath}.
      */
-    private ClientGraphQlResponse stubSingleCommentPage(
-            String documentName, String fieldPath, List<GHIssueComment> comments) {
+    private void stubCommentPage(String documentName, String fieldPath, List<GHIssueComment> comments) {
+        var page = commentPage(fieldPath, comments, false);
+        when(graphQlClient.documentName(documentName)).thenReturn(requestSpec);
+        when(requestSpec.variable(anyString(), any())).thenReturn(requestSpec);
+        when(requestSpec.execute()).thenReturn(Mono.just(page));
+    }
+
+    private ClientGraphQlResponse commentPage(String fieldPath, List<GHIssueComment> comments, boolean more) {
         GHIssueCommentConnection connection = new GHIssueCommentConnection();
         connection.setNodes(comments);
         connection.setTotalCount(comments.size());
         GHPageInfo pageInfo = new GHPageInfo();
-        pageInfo.setHasNextPage(false);
+        pageInfo.setHasNextPage(more);
+        if (more) pageInfo.setEndCursor("next");
 
         connection.setPageInfo(pageInfo);
-
-        when(graphQlClient.documentName(documentName)).thenReturn(requestSpec);
-        when(requestSpec.variable(anyString(), any())).thenReturn(requestSpec);
 
         ClientGraphQlResponse response = mock(ClientGraphQlResponse.class);
         when(response.isValid()).thenReturn(true);
         ClientResponseField field = mock(ClientResponseField.class);
         when(response.field(fieldPath)).thenReturn(field);
         when(field.toEntity(GHIssueCommentConnection.class)).thenReturn(connection);
-        when(requestSpec.execute()).thenReturn(Mono.just(response));
+        if (fieldPath.equals("repository.pullRequest.comments")) {
+            var head = mock(ClientResponseField.class);
+            when(response.field("repository.pullRequest.headRefOid")).thenReturn(head);
+        }
         return response;
     }
 
@@ -177,35 +184,32 @@ class GitHubIssueCommentSyncServiceTest extends BaseUnitTest {
     @Nested
     class SyncRemainingComments {
 
-        @ParameterizedTest
-        @ValueSource(booleans = {true, false})
-        void shouldRequireTheSameHeadForEmbeddedAndRemainingCommands(boolean same) {
+        @Test
+        void shouldRecoverOnlyTheCommandReadAtTheStoredHead() {
             var pr = new PullRequest();
             pr.setId(500L);
             pr.setNumber(NUMBER);
             pr.setRepository(createRepository());
-            var response = stubSingleCommentPage(
-                    "GetPullRequestComments",
-                    "repository.pullRequest.comments",
-                    List.of(createGHComment(1002L, "/hephaestus review")));
-            var field = mock(ClientResponseField.class);
-            when(response.field("repository.pullRequest.headRefOid")).thenReturn(field);
-            var more = mock(ClientResponseField.class);
-            lenient()
-                    .when(response.field("repository.pullRequest.comments.pageInfo.hasNextPage"))
-                    .thenReturn(more);
-            lenient().when(more.getValue()).thenReturn(false);
-            String first = "b".repeat(40);
-            when(field.getValue()).thenReturn(same ? first : "c".repeat(40));
-            var embedded = new GitHubCommentDTO(1001L, "first", null, "/hephaestus review", null, null, null, null);
-            var expected = new CommentRead(same ? first : null, true);
-            when(commentProcessor.process(any(), eq(NUMBER), any(), eq(expected)))
-                    .thenReturn(new IssueComment());
+            pr.setHeadRefOid("b".repeat(40));
+            String path = "repository.pullRequest.comments";
+            when(graphQlClient.documentName("GetPullRequestComments")).thenReturn(requestSpec);
+            when(requestSpec.variable(anyString(), any())).thenReturn(requestSpec);
+            var first = commentPage(path, List.of(createGHComment(1001L, "/hephaestus review")), true);
+            var second = commentPage(path, List.of(createGHComment(1002L, "/hephaestus review")), false);
+            when(first.field("repository.pullRequest.headRefOid").getValue()).thenReturn(pr.getHeadRefOid());
+            when(second.field("repository.pullRequest.headRefOid").getValue()).thenReturn("c".repeat(40));
+            when(requestSpec.execute()).thenReturn(Mono.just(first)).thenReturn(Mono.just(second));
+            when(commentProcessor.process(any(), eq(NUMBER), any(), any())).thenReturn(new IssueComment());
 
-            assertThat(service.syncRemainingComments(SCOPE_ID, pr, "cursor-page-1", first, List.of(embedded))
+            assertThat(service.syncRemainingComments(SCOPE_ID, pr, "cursor-page-1")
                             .count())
                     .isEqualTo(2);
-            verify(commentProcessor).process(eq(embedded), eq(NUMBER), any(), eq(expected));
+            var reads = ArgumentCaptor.forClass(CommentRead.class);
+            verify(commentProcessor, times(2)).process(any(), eq(NUMBER), any(), reads.capture());
+            var at = Instant.now();
+            assertThat(reads.getAllValues())
+                    .extracting(read -> read.canRecover(1001L, "/hephaestus review", at, at, pr.getHeadRefOid()))
+                    .containsExactly(true, false);
         }
 
         @Test
@@ -215,7 +219,7 @@ class GitHubIssueCommentSyncServiceTest extends BaseUnitTest {
             pr.setNumber(NUMBER);
             pr.setRepository(createRepository());
             when(commentProcessor.process(any(), eq(NUMBER), any(), any())).thenReturn(new IssueComment());
-            stubSingleCommentPage(
+            stubCommentPage(
                     "GetPullRequestComments",
                     "repository.pullRequest.comments",
                     List.of(createGHComment(1001L, "tail comment")));
@@ -241,7 +245,7 @@ class GitHubIssueCommentSyncServiceTest extends BaseUnitTest {
             issue.setNumber(NUMBER);
             issue.setRepository(createRepository());
             when(commentProcessor.process(any(), eq(NUMBER), any(), any())).thenReturn(new IssueComment());
-            stubSingleCommentPage(
+            stubCommentPage(
                     "GetIssueComments",
                     "repository.issue.comments",
                     List.of(createGHComment(2001L, "issue tail comment")));

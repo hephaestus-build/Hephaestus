@@ -45,7 +45,6 @@ import de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreview.GitHubPullReq
 import de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreview.dto.GitHubPullRequestReviewEventDTO.GitHubReviewDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentSyncService;
 import de.tum.cit.aet.hephaestus.work.spi.RecentSyncResult;
-import de.tum.cit.aet.hephaestus.work.spi.ReviewCommand;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import java.time.Instant;
@@ -130,11 +129,7 @@ public class GitHubPullRequestSyncService {
      * PRs needing additional conversation comment pagination. Stores PR ID rather than an entity
      * reference to survive transaction rollbacks.
      */
-    private record PullRequestWithCommentCursor(
-            Long pullRequestId,
-            String commentCursor,
-            @Nullable String head,
-            List<GitHubCommentDTO> commands) {}
+    private record PullRequestWithCommentCursor(Long pullRequestId, String commentCursor) {}
 
     public GitHubPullRequestSyncService(
             RepositoryRepository repositoryRepository,
@@ -583,7 +578,7 @@ public class GitHubPullRequestSyncService {
                     safeNameWithOwner,
                     prsNeedingCommentPagination.size());
             for (PullRequestWithCommentCursor prWithCursor : prsNeedingCommentPagination) {
-                if (discussionReads.rateLimited() && prWithCursor.commands().isEmpty()) continue;
+                if (discussionReads.rateLimited()) break;
                 // Pagination runs in a new transaction, so reload the repository eagerly.
                 PullRequest pr = pullRequestRepository
                         .findByIdWithRepository(prWithCursor.pullRequestId())
@@ -594,12 +589,8 @@ public class GitHubPullRequestSyncService {
                             prWithCursor.pullRequestId());
                     continue;
                 }
-                SyncResult read = issueCommentSyncService.syncRemainingComments(
-                        scopeId,
-                        pr,
-                        discussionReads.rateLimited() ? null : prWithCursor.commentCursor(),
-                        prWithCursor.head(),
-                        prWithCursor.commands());
+                SyncResult read =
+                        issueCommentSyncService.syncRemainingComments(scopeId, pr, prWithCursor.commentCursor());
                 totalCommentsSynced += read.count();
                 discussionReads.record(prWithCursor.pullRequestId(), read);
             }
@@ -772,13 +763,7 @@ public class GitHubPullRequestSyncService {
             EmbeddedCommentsDTO embeddedComments = prWithReviews.embeddedComments();
             var branch = prWithReviews.pullRequest().head();
             var commentRead = new CommentRead(branch == null ? null : branch.sha(), true);
-            List<GitHubCommentDTO> commands = new ArrayList<>();
             for (GitHubCommentDTO commentDTO : embeddedComments.comments()) {
-                // A later page can invalidate the head of the embedded page.
-                if (embeddedComments.needsPagination() && ReviewCommand.matches(commentDTO.body())) {
-                    commands.add(commentDTO);
-                    continue;
-                }
                 if (issueCommentProcessor.process(commentDTO, entity.getNumber(), context, commentRead) != null) {
                     commentsSynced++;
                 }
@@ -786,10 +771,7 @@ public class GitHubPullRequestSyncService {
 
             if (embeddedComments.needsPagination()) {
                 prsNeedingCommentPagination.add(new PullRequestWithCommentCursor(
-                        entity.getId(),
-                        Objects.requireNonNull(embeddedComments.endCursor()),
-                        commentRead.head(),
-                        commands));
+                        entity.getId(), Objects.requireNonNull(embeddedComments.endCursor())));
             }
 
             // context enables activity event creation for inline reviews

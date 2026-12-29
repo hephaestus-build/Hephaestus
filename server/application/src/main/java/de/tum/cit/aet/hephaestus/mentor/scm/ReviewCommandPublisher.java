@@ -25,7 +25,6 @@ public class ReviewCommandPublisher {
     private final Removals removals;
     private final PullRequestItems items;
     private final ApplicationEventPublisher events;
-
     private final ConnectedRepositories repositories;
 
     public boolean canRecover(SyncedReviewCommand command) {

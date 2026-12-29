@@ -139,7 +139,7 @@ The scheduled sync reads the current work from GitHub, not the lost event.
 | Checks that finished | They are back only for an open pull request whose stored checks had not finished and last changed in the past 24 hours. |
 | A review thread that a person resolved or unresolved | Not back, if Hephaestus already had the thread. |
 | A deleted comment or review comment | Not back. Hephaestus keeps its copy. |
-| A `/hephaestus review` comment | The sync recovers a request only from a new, unedited public comment at most 6 hours old. The workspace that runs the sync must be the only one that follows the repository. There must be no push between the read of the pull request and the last page of comments. Otherwise, the person must repeat the command. |
+| A `/hephaestus review` comment | The sync recovers a request only from a new, unedited public comment at most 6 hours old. The workspace that runs the sync must be the only one that follows the repository. There must be no push between the read of the pull request and the read of its comment. Otherwise, the person must repeat the command. |
 | A new or removed member of the organization | Not back. The scheduled sync does not read the members of the organization. |
 | An uninstall of the App | Not back by the sync. [A daily check](./github-integration#undo) finds it. |
 

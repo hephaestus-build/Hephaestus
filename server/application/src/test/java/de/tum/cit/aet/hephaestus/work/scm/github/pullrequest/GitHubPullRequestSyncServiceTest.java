@@ -16,6 +16,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueComment;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
@@ -351,7 +352,7 @@ class GitHubPullRequestSyncServiceTest extends BaseUnitTest {
         }
 
         @Test
-        void shouldCheckLaterPagesBeforeStoringAnEmbeddedCommand() {
+        void shouldStoreAnEmbeddedCommandWithItsOwnHead() {
             PullRequest entity = createPullRequest();
             when(pullRequestProcessor.process(any(), any())).thenReturn(entity);
             when(pullRequestRepository.findByIdWithRepository(PR_ID)).thenReturn(Optional.of(entity));
@@ -360,16 +361,13 @@ class GitHubPullRequestSyncServiceTest extends BaseUnitTest {
             String head = "b".repeat(40);
             pr.setHeadRefOid(head);
             stubSinglePrPage(pr);
-            when(issueCommentSyncService.syncRemainingComments(eq(SCOPE_ID), eq(entity), eq("next"), eq(head), any()))
-                    .thenReturn(SyncResult.completed(2));
+            when(issueCommentSyncService.syncRemainingComments(SCOPE_ID, entity, "next"))
+                    .thenReturn(SyncResult.completed(1));
 
             service.syncForRepository(SCOPE_ID, REPO_ID, null, null);
 
-            verify(issueCommentProcessor, never()).process(any(), anyInt(), any(), any());
-            ArgumentCaptor<List<GitHubCommentDTO>> commands = ArgumentCaptor.captor();
-            verify(issueCommentSyncService)
-                    .syncRemainingComments(eq(SCOPE_ID), eq(entity), eq("next"), eq(head), commands.capture());
-            assertThat(commands.getValue()).extracting(GitHubCommentDTO::id).containsExactly(1001L);
+            verify(issueCommentProcessor).process(any(), eq(PR_NUMBER), any(), eq(new CommentRead(head, true)));
+            verify(issueCommentSyncService).syncRemainingComments(SCOPE_ID, entity, "next");
         }
 
         @Test
@@ -386,8 +384,7 @@ class GitHubPullRequestSyncServiceTest extends BaseUnitTest {
                     true,
                     "cursor-page-1");
             stubSinglePrPage(createGHPullRequest(comments));
-            when(issueCommentSyncService.syncRemainingComments(
-                            eq(SCOPE_ID), eq(entity), eq("cursor-page-1"), any(), eq(List.of())))
+            when(issueCommentSyncService.syncRemainingComments(SCOPE_ID, entity, "cursor-page-1"))
                     .thenReturn(SyncResult.completed(24));
 
             SyncResult result =
@@ -398,8 +395,7 @@ class GitHubPullRequestSyncServiceTest extends BaseUnitTest {
 
             // The tail is drained from the embedded page's cursor, reusing the issue-comment sync service
             // rather than a parallel PR-only implementation.
-            verify(issueCommentSyncService)
-                    .syncRemainingComments(eq(SCOPE_ID), eq(entity), eq("cursor-page-1"), any(), eq(List.of()));
+            verify(issueCommentSyncService).syncRemainingComments(SCOPE_ID, entity, "cursor-page-1");
         }
 
         @Test
@@ -411,8 +407,7 @@ class GitHubPullRequestSyncServiceTest extends BaseUnitTest {
             when(pullRequestRepository.findByIdWithRepository(PR_ID)).thenReturn(Optional.of(entity));
             stubSinglePrPage(createGHPullRequest(
                     createCommentConnection(List.of(createGHComment(1001L, "embedded")), 25, true, "cursor-page-1")));
-            when(issueCommentSyncService.syncRemainingComments(
-                            eq(SCOPE_ID), eq(entity), eq("cursor-page-1"), any(), eq(List.of())))
+            when(issueCommentSyncService.syncRemainingComments(SCOPE_ID, entity, "cursor-page-1"))
                     .thenReturn(SyncResult.abortedRateLimit(3));
 
             SyncResult result =
@@ -432,8 +427,7 @@ class GitHubPullRequestSyncServiceTest extends BaseUnitTest {
             when(pullRequestRepository.findByIdWithRepository(PR_ID)).thenReturn(Optional.of(entity));
             stubSinglePrPage(createGHPullRequest(
                     createCommentConnection(List.of(createGHComment(1001L, "embedded")), 25, true, "cursor-page-1")));
-            when(issueCommentSyncService.syncRemainingComments(
-                            eq(SCOPE_ID), eq(entity), eq("cursor-page-1"), any(), eq(List.of())))
+            when(issueCommentSyncService.syncRemainingComments(SCOPE_ID, entity, "cursor-page-1"))
                     .thenReturn(SyncResult.completedWithWarnings(3));
 
             SyncResult result =
@@ -456,7 +450,7 @@ class GitHubPullRequestSyncServiceTest extends BaseUnitTest {
 
             service.syncForRepository(SCOPE_ID, REPO_ID, null, null);
 
-            verify(issueCommentSyncService, never()).syncRemainingComments(any(), any(), any(), any(), any());
+            verify(issueCommentSyncService, never()).syncRemainingComments(any(), any(), any());
         }
 
         @Test
@@ -469,7 +463,7 @@ class GitHubPullRequestSyncServiceTest extends BaseUnitTest {
             service.syncForRepository(SCOPE_ID, REPO_ID, null, null);
 
             verify(issueCommentProcessor, never()).process(any(), anyInt(), any(), any());
-            verify(issueCommentSyncService, never()).syncRemainingComments(any(), any(), any(), any(), any());
+            verify(issueCommentSyncService, never()).syncRemainingComments(any(), any(), any());
         }
     }
 }

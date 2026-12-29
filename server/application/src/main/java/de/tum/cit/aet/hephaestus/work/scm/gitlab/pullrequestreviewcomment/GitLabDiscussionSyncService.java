@@ -30,7 +30,6 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreview.RefusedReview
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreviewthread.GitLabPullRequestReviewThreadProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
-import de.tum.cit.aet.hephaestus.work.spi.ReviewCommand;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
@@ -150,45 +149,39 @@ public class GitLabDiscussionSyncService {
         int[] totals = new int[3];
         Instant requestedAt = readStart();
         var notes = new NoteCoverage();
-        BiConsumer<Map<String, Object>, @Nullable String> store = (discussionNode, head) -> {
-            try {
-                var stored = RefusedReviewRetry.run(() -> admission.write(
-                        read, () -> processDiscussion(discussionNode, pr, repository, providerId, scopeId, head)));
-                if (stored.isEmpty()) {
-                    notes.read = ScmDiscussionRead.of(Outcome.NOT_ADMITTED);
-                    return;
+        var nativeId = pr.getNativeId();
+        ScmDiscussionRead pages = readDiscussions(scopeId, projectPath, mrIid, nativeId, safeContext, (nodes, head) -> {
+            for (Map<String, Object> discussionNode : nodes) {
+                notes.observe(discussionNode);
+                ThreadResolution resolution = threadResolution(discussionNode);
+                if (resolution != null) {
+                    resolutions.add(resolution);
                 }
-                int[] result = stored.get();
-                totals[0] += result[0];
-                totals[1] += result[1];
-                totals[2] += result[2];
-                if (result[2] > 0) notes.refused = true;
-            } catch (ConcurrencyFailureException conflict) {
-                throw conflict;
-            } catch (Exception e) {
-                log.warn(
-                        "Error processing discussion: context={}, error={}",
-                        safeContext,
-                        e.getClass().getSimpleName());
-                totals[2]++;
-                notes.refused = true;
-                if (e instanceof RefusedReviewRetry.Failed failed) notes.retryFailed = failed;
-            }
-        };
-        // Keep a diff thread together. A push on a later page rules out recovery on earlier pages too.
-        List<Map<String, Object>> commands = new ArrayList<>();
-        ScmDiscussionRead pages =
-                readDiscussions(scopeId, projectPath, mrIid, pr.getNativeId(), safeContext, (nodes, head) -> {
-                    notes.observeHead(head);
-                    for (Map<String, Object> discussionNode : nodes) {
-                        notes.observe(discussionNode);
-                        ThreadResolution resolution = threadResolution(discussionNode);
-                        if (resolution != null) resolutions.add(resolution);
-                        if (containsCommand(discussionNode)) commands.add(discussionNode);
-                        else store.accept(discussionNode, null);
+                try {
+                    var stored = RefusedReviewRetry.run(() -> admission.write(
+                            read, () -> processDiscussion(discussionNode, pr, repository, providerId, scopeId, head)));
+                    if (stored.isEmpty()) {
+                        notes.read = ScmDiscussionRead.of(Outcome.NOT_ADMITTED);
+                        continue;
                     }
-                });
-        for (var discussion : commands) store.accept(discussion, pages.outcome() == Outcome.WHOLE ? notes.head : null);
+                    int[] result = stored.get();
+                    totals[0] += result[0];
+                    totals[1] += result[1];
+                    totals[2] += result[2];
+                    if (result[2] > 0) notes.refused = true;
+                } catch (ConcurrencyFailureException conflict) {
+                    throw conflict;
+                } catch (Exception e) {
+                    log.warn(
+                            "Error processing discussion: context={}, error={}",
+                            safeContext,
+                            e.getClass().getSimpleName());
+                    totals[2]++;
+                    notes.refused = true;
+                    if (e instanceof RefusedReviewRetry.Failed failed) notes.retryFailed = failed;
+                }
+            }
+        });
         ScmDiscussionRead ended = pages.outcome() == Outcome.WHOLE ? notes.read : pages;
         boolean whole = ended.outcome() == Outcome.WHOLE;
         var unstored = UnstoredNotes.observed(notes.internal, notes.refused);
@@ -209,10 +202,7 @@ public class GitLabDiscussionSyncService {
                 admission.runWrite(
                         read,
                         () -> applyThreadResolutions(
-                                repository,
-                                mrIid,
-                                new DiscussionRead(pr.getNativeId(), requestedAt, resolutions),
-                                scopeId));
+                                repository, mrIid, new DiscussionRead(nativeId, requestedAt, resolutions), scopeId));
             } catch (ConcurrencyFailureException conflict) {
                 throw conflict;
             } catch (Exception e) {
@@ -389,15 +379,6 @@ public class GitLabDiscussionSyncService {
                 workspaceId, Objects.requireNonNull(repository.getId()), since);
     }
 
-    private static boolean containsCommand(Map<String, Object> discussion) {
-        if (!(discussion.get("notes") instanceof Map<?, ?> notes) || !(notes.get("nodes") instanceof List<?> nodes))
-            return false;
-        return nodes.stream()
-                .anyMatch(node -> node instanceof Map<?, ?> note
-                        && note.get("body") instanceof String body
-                        && ReviewCommand.matches(body));
-    }
-
     private static CommentRead commentRead(Map<String, Object> note, @Nullable String head) {
         return new CommentRead(
                 head, Boolean.FALSE.equals(note.get("internal")) && Boolean.FALSE.equals(note.get("system")));
@@ -407,15 +388,6 @@ public class GitLabDiscussionSyncService {
     private static final class NoteCoverage {
         private ScmDiscussionRead read = ScmDiscussionRead.of(Outcome.WHOLE);
         private boolean internal;
-        private boolean first = true;
-        private @Nullable String head;
-
-        void observeHead(@Nullable String value) {
-            if (first) head = value;
-            else if (!Objects.equals(head, value)) head = null;
-            first = false;
-        }
-
         private boolean refused;
         private RefusedReviewRetry.@Nullable Failed retryFailed;
 
