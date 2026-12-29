@@ -114,8 +114,8 @@ function practiceKinds(text: string) {
 	const rows = text.trim().split("\n");
 	return new Map(
 		rows.map((line) => {
-			const [slug, , , , kind] = line.split(" ");
-			return [slug, kind] as const;
+			const fields = line.split(" ");
+			return [fields[0] ?? "", fields[4]] as const;
 		}),
 	);
 }
