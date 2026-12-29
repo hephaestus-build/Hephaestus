@@ -24,6 +24,20 @@ import org.springframework.transaction.annotation.Transactional;
 @RawObservationAccess
 @NamedInterface(name = "result", propagate = false)
 public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQueries {
+    @Query(
+            value =
+                    "SELECT * FROM result WHERE workspace_id=:workspaceId AND review_id=:review AND practice_id=:practice AND item_id=:item ORDER BY id",
+            nativeQuery = true)
+    List<Result> ofAssignment(long workspaceId, UUID review, long practice, long item);
+
+    @Query(value = """
+        SELECT r.* FROM result r JOIN review_item m ON (m.workspace_id,m.review_id,m.practice_id,m.item_id)
+          =(r.workspace_id,r.review_id,r.practice_id,r.item_id)
+        WHERE r.workspace_id=:workspaceId AND r.review_id=:review AND m.job_id=:job AND m.state='JUDGED'
+          AND (m.detail->>'admissionAttempt')::integer <= :attempt ORDER BY r.practice_id,r.item_id,r.id
+        """, nativeQuery = true)
+    List<Result> ofJob(long workspaceId, UUID review, UUID job, int attempt);
+
     /**
      * Candidates for the exact item's own trace. A request can have no results, and a result about the reader
      * can come from a review somebody else requested. The trace checks the selected review again.
@@ -49,15 +63,13 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
         """, nativeQuery = true)
     List<Result> workHistoryCandidates(long workspaceId, Long[] items);
 
-    /** A reused answer keeps its original review id. A null account selects results about the work for the author check. */
+    /** A null account selects results about the work for the author check. */
     @Query(value = """
         SELECT r.* FROM result r
         WHERE r.workspace_id=:workspaceId AND r.item_id=:itemId
         AND r.person_account_id IS NOT DISTINCT FROM CAST(:account AS bigint)
         AND r.practice_id=ANY(CAST(:enabled AS bigint[]))
-        AND (r.review_id=:reviewId OR EXISTS (
-          SELECT 1 FROM review_item m WHERE m.workspace_id=r.workspace_id AND m.review_id=:reviewId
-          AND m.item_id=r.item_id AND m.state='REUSED' AND m.result_id=r.id))
+        AND r.review_id=:reviewId
         AND\s""" + BoardAudience.RESULT + """
         ORDER BY r.recorded_at,r.id
         """, nativeQuery = true)
@@ -98,7 +110,7 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
     @Query(value = """
         SELECT r.id FROM result r WHERE r.workspace_id=:workspaceId AND r.recorded_at<=:cutoff
         AND NOT EXISTS(SELECT 1 FROM text_source b WHERE b.workspace_id=r.workspace_id AND b.result_id=r.id)
-        AND NOT EXISTS(SELECT 1 FROM review_item i JOIN review v ON v.id=i.review_id AND v.workspace_id=i.workspace_id WHERE i.workspace_id=r.workspace_id AND i.result_id=r.id AND v.completed_at IS NULL)
+        AND NOT EXISTS(SELECT 1 FROM review_item i JOIN review v ON v.id=i.review_id AND v.workspace_id=i.workspace_id WHERE i.workspace_id=r.workspace_id AND i.review_id=r.review_id AND i.practice_id=r.practice_id AND i.item_id=r.item_id AND v.completed_at IS NULL)
         AND NOT EXISTS(SELECT 1 FROM review_item member JOIN review scan ON scan.id=member.review_id AND scan.workspace_id=member.workspace_id CROSS JOIN LATERAL jsonb_array_elements(COALESCE(member.detail->'problemComparison','[]'::jsonb)) comparison JOIN problem prior ON (prior.id=(comparison->>'problemId')::uuid OR prior.id=(comparison->>'previousProblemId')::uuid) AND prior.workspace_id=member.workspace_id WHERE prior.result_id=r.id AND prior.workspace_id=r.workspace_id AND scan.kind='SCAN' AND scan.completed_at IS NULL)
         ORDER BY r.id::text LIMIT :limit
         """, nativeQuery = true)
@@ -307,7 +319,7 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
     String EMPTIED = "r.evidence_version = " + EvidenceVersion.MIGRATED
             + " AND coalesce(r.summary, '" + EvidenceVersion.CLEARED_SUMMARY + "') = '"
             + EvidenceVersion.CLEARED_SUMMARY + "'"
-            + " AND r.explanation IS NULL AND r.example IS NULL AND r.coverage IS NULL"
+            + " AND r.explanation IS NULL AND r.example IS NULL AND r.facts IS NULL"
             + " AND r.evidence IS NOT DISTINCT FROM (CASE WHEN r.source_kinds IS NULL THEN "
             + EvidenceVersion.CLEARED_EVIDENCE + " END)";
 
@@ -451,35 +463,5 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
             @Param("resultId") UUID resultId,
             @Param("alikeVersionIds") Collection<Long> alikeVersionIds);
 
-    @Query(value = """
-        SELECT r.* FROM result r
-        JOIN review_practice prior_method ON prior_method.review_id = r.review_id
-          AND prior_method.practice_id = r.practice_id AND prior_method.workspace_id = r.workspace_id
-        JOIN review_practice requested_method ON requested_method.review_id = :reviewId
-          AND requested_method.practice_id = r.practice_id AND requested_method.workspace_id = r.workspace_id
-        JOIN review prior_review ON prior_review.id=r.review_id AND prior_review.workspace_id=r.workspace_id
-        JOIN review requested_review ON requested_review.id=:reviewId AND requested_review.workspace_id=r.workspace_id
-        WHERE r.workspace_id = :workspaceId AND r.practice_id = :practiceId AND r.item_id = :itemId
-          AND r.practice_version_id IN (:alikeVersionIds)
-          AND ((prior_review.kind='ITEM' AND requested_review.kind='ITEM'
-              AND prior_review.version_kind IS DISTINCT FROM 'SUBMITTED_VERSION'
-              AND requested_review.version_kind IS DISTINCT FROM 'SUBMITTED_VERSION')
-            OR r.item_version=:itemVersion)
-          AND r.person_account_id IS NOT DISTINCT FROM :developerId
-          AND r.ended_at IS NULL AND\s""" + Result.CAPTURED_PROOF_SQL + """
-          AND prior_method.method IS NOT NULL
-          AND prior_method.method->>'modelDigest' = requested_method.method->>'modelDigest'
-          AND prior_method.method->>'engineBuild' = requested_method.method->>'engineBuild'
-          AND prior_method.method->>'epoch' = requested_method.method->>'epoch'
-          AND NOT EXISTS (SELECT 1 FROM result_mark m WHERE m.result_id = r.id
-            AND m.workspace_id = r.workspace_id AND m.kind = 'INCORRECT' AND m.removed_at IS NULL)
-        """, nativeQuery = true)
-    Optional<Result> findReuseCandidate(
-            @Param("workspaceId") long workspaceId,
-            @Param("reviewId") UUID reviewId,
-            @Param("practiceId") long practiceId,
-            @Param("alikeVersionIds") Collection<Long> alikeVersionIds,
-            @Param("itemId") long itemId,
-            @Param("itemVersion") String itemVersion,
-            @Param("developerId") @Nullable Long developerId);
+    List<Result> findByWorkspaceIdAndReviewIdAndItemIdIn(long workspaceId, UUID reviewId, Collection<Long> itemIds);
 }

@@ -14,7 +14,7 @@ const COVERAGE: ReviewFileCoverage = {
 			practiceName: "Tests cover the change",
 			level: "MEMBER",
 			item: null,
-			counts: { listed: 0, notReviewed: 0, reused: 0, reviewed: 1, withheld: 0 },
+			counts: { listed: 0, notReviewed: 0, reviewed: 1, withheld: 0 },
 		},
 	],
 	files: [

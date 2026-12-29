@@ -5,23 +5,20 @@ import type { GroupRef, ItemRef, ProfileReviewDetail, ResultList } from "@/api/t
 import { ReviewOrdinalTag, ReviewOriginTag } from "@/areas/reviews/practice-trace/review-tags";
 import {
 	type ReviewPracticeFilters,
-	earlierReviewOf,
 	ReviewPracticeTable,
 	ReviewPracticeTableSkeleton,
 } from "@/areas/reviews/practice-trace/ReviewPracticeTable";
 import { reviewedWorkIcon } from "@/components/icons/reviewed-work-icon";
 import { DetailDrawerHeader } from "@/components/patterns/details/drawer/DetailDrawerHeader";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
-import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import { reviewLevel } from "@/components/practice-vocabulary/practice-profile-address";
 import {
 	isActiveReview,
 	shownReviewStatusDef,
 	OWN_REVIEW_STATUS_DEFS,
 } from "@/components/practice-vocabulary/review-status-defs";
 import { ReviewStatusBadge } from "@/components/practice-vocabulary/ReviewStatusBadge";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+
 import { DrawerBody, DrawerTitle } from "@/components/ui/drawer";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Separator } from "@/components/ui/separator";
@@ -30,8 +27,6 @@ import { formatDayTime } from "@/lib/dates";
 import { itemKindLabel, itemKindNoun } from "@/lib/item-kinds";
 import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
-
-import { REVIEW_SELECTION_CLEARED } from "./practice-profile-search";
 
 export type ProfileReviewDetailState = PanelState<{ detail: ProfileReviewDetail }>;
 
@@ -52,27 +47,6 @@ export interface ProfileReviewLevelProps {
 }
 
 const SKELETON_ROWS = 4;
-
-/**
- * Swapped in for this review rather than opened over it: the review level is read off the stack by
- * kind, so a second review over the first would never be the one shown.
- */
-function earlierReviewLink(reviewId: string) {
-	return (
-		<InlineLink
-			render={
-				<DetailStackLink
-					entry={reviewLevel(reviewId)}
-					swap
-					levelSearch={REVIEW_SELECTION_CLEARED}
-				/>
-			}
-			size="sm"
-		>
-			Open the earlier review
-		</InlineLink>
-	);
-}
 
 export function ProfileReviewLevel({
 	nested,
@@ -107,38 +81,21 @@ export function ProfileReviewLevel({
 		// The feedback the review gave sits with its observation in the practice, where it can be
 		// read and answered; a list of it here could not be narrowed, so the review leaves it out.
 		const { review, results } = state.detail;
-		const unchanged =
-			!isActiveReview(review.status) &&
-			results.length > 0 &&
-			results.every((result) => earlierReviewOf(result, review.id) !== undefined);
 		body = (
-			<>
-				{unchanged && (
-					<Alert role="note">
-						<AlertTitle>Kept from the last review</AlertTitle>
-						<AlertDescription>
-							Hephaestus kept these results because the sources these practices use have not
-							changed.
-						</AlertDescription>
-					</Alert>
-				)}
-				<ReviewPracticeTable
-					results={results}
-					reviewId={review.id}
-					groupOf={groupOf}
-					filters={filters}
-					onFiltersChange={onFiltersChange}
-					onOpenPractice={onOpenPractice}
-					earlierReviewLink={earlierReviewLink}
-					observationLink={observationLink}
-					openedObservationId={openedObservationId}
-					emptyMessage={
-						isActiveReview(review.status)
-							? "Results appear here as the review reaches each practice."
-							: "This review recorded no results about your work."
-					}
-				/>
-			</>
+			<ReviewPracticeTable
+				results={results}
+				groupOf={groupOf}
+				filters={filters}
+				onFiltersChange={onFiltersChange}
+				onOpenPractice={onOpenPractice}
+				observationLink={observationLink}
+				openedObservationId={openedObservationId}
+				emptyMessage={
+					isActiveReview(review.status)
+						? "Results appear here as the review reaches each practice."
+						: "This review recorded no results about your work."
+				}
+			/>
 		);
 	}
 

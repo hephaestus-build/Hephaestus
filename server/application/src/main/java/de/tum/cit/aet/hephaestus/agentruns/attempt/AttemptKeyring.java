@@ -34,7 +34,7 @@ public class AttemptKeyring {
 
     /** The longest token life and a margin of 10 minutes; {@link #publish()} extends it while its server lives. */
     static final Duration KEPT_FOR = Duration.ofSeconds(ModelAssignmentLimits.MAX_TIMEOUT_SECONDS)
-            .plus(SandboxLayout.RESULT_UPLOAD_GRACE)
+            .plus(SandboxLayout.GATEWAY_GRACE)
             .plus(Duration.ofMinutes(10));
 
     /** The least time between two loads of the keys for an unknown {@code kid}. */

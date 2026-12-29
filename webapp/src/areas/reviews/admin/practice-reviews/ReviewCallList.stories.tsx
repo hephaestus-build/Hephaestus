@@ -5,9 +5,9 @@ import {
 	nestedCalls,
 	agentCall,
 	failedCall,
-	reviewCalls,
+	phasedCalls,
 	longCalls,
-	threadCalls,
+	threadCall,
 	runningCall,
 } from "./review-call-fixtures";
 import { ReviewCallList } from "./ReviewCallList";
@@ -15,45 +15,41 @@ import { ReviewCallList } from "./ReviewCallList";
 const meta = preview.meta({
 	component: ReviewCallList,
 	tags: ["autodocs"],
-	args: { calls: reviewCalls },
+	args: { calls: phasedCalls },
 });
 export const Empty = meta.story({ args: { calls: [] } });
 export const Thread = meta.story({
-	args: { calls: threadCalls, names: callNames },
-	play: async ({ canvas }) => {
-		await expect(
-			canvas.getByText("State the decision, Name the next step · Snow Owl, Blue Bee, Sky Jay"),
-		).toBeVisible();
-	},
-});
-export const Waiting = meta.story({ args: { calls: [{ ...runningCall, startedAt: undefined }] } });
-export const ShortCall = meta.story({
 	args: {
-		calls: [
-			{
-				...agentCall,
-				askedAt: "2026-02-01T10:00:00Z",
-				startedAt: "2026-02-01T10:00:00.105Z",
-				endedAt: "2026-02-01T10:00:00.989Z",
-			},
-		],
+		calls: [threadCall],
+		detail: {
+			selected: threadCall.id,
+			onSelect: fn(),
+			state: { status: "ready", call: threadCall },
+		},
+		names: callNames,
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Waited 105 ms")).toBeVisible();
-		await expect(canvas.getByText("Ran for 884 ms")).toBeVisible();
+		await expect(canvas.getByText("Snow Owl, Blue Bee, Sky Jay")).toBeVisible();
 	},
 });
-export const Stopped = meta.story({ args: { calls: [{ ...runningCall, status: "STOPPED" }] } });
+export const Waiting = meta.story({ args: { calls: [{ ...runningCall, startedAt: null }] } });
+export const Stopped = meta.story({ args: { calls: [{ ...runningCall, state: "STOPPED" }] } });
 export const SummaryOnly = meta.story({});
 export const SelectCall = meta.story({
-	args: { detail: { onSelect: fn() } },
+	args: { detail: { onSelect: fn(), state: { status: "loading" } } },
 	play: async ({ canvas, userEvent, args }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Call details for Retry delay" }));
 		await expect(args.detail?.onSelect).toHaveBeenCalledWith(agentCall.id);
 	},
 });
 export const FailedBranch = meta.story({
-	args: { detail: { selected: failedCall.id, onSelect: fn() } },
+	args: {
+		detail: {
+			selected: failedCall.id,
+			state: { status: "ready", call: failedCall },
+			onSelect: fn(),
+		},
+	},
 	play: async ({ canvas, userEvent, args }) => {
 		await expect(canvas.getByText(/workflow\.ts:18:4/u)).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Call details for Queue" }));
@@ -74,7 +70,7 @@ export const Nested = meta.story({
 	args: {
 		calls: nestedCalls,
 		names: callNames,
-		detail: { selected: agentCall.id, onSelect: fn() },
+		detail: { selected: agentCall.id, state: { status: "ready", call: agentCall }, onSelect: fn() },
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("list", { name: "Inspect" })).toContainElement(

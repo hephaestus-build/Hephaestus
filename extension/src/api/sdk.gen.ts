@@ -704,6 +704,9 @@ import type {
 	GetRestoreNoticeData,
 	GetRestoreNoticeErrors,
 	GetRestoreNoticeResponses,
+	GetReviewCallData,
+	GetReviewCallErrors,
+	GetReviewCallResponses,
 	GetReviewData,
 	GetReviewErrors,
 	GetReviewFeedbackData,
@@ -737,9 +740,6 @@ import type {
 	GetReviewSettingsData,
 	GetReviewSettingsErrors,
 	GetReviewSettingsResponses,
-	GetReviewStepData,
-	GetReviewStepErrors,
-	GetReviewStepResponses,
 	GetReviewTabCountsData,
 	GetReviewTabCountsErrors,
 	GetReviewTabCountsResponses,
@@ -883,12 +883,12 @@ import type {
 	ListMyProductFeedbackData,
 	ListMyProductFeedbackErrors,
 	ListMyProductFeedbackResponses,
+	ListMyReviewCallsData,
+	ListMyReviewCallsErrors,
+	ListMyReviewCallsResponses,
 	ListMyReviewsData,
 	ListMyReviewsErrors,
 	ListMyReviewsResponses,
-	ListMyReviewStepsData,
-	ListMyReviewStepsErrors,
-	ListMyReviewStepsResponses,
 	ListOutlineCollectionCandidatesData,
 	ListOutlineCollectionCandidatesErrors,
 	ListOutlineCollectionCandidatesResponses,
@@ -944,6 +944,9 @@ import type {
 	ListReviewBatchesData,
 	ListReviewBatchesErrors,
 	ListReviewBatchesResponses,
+	ListReviewCallsData,
+	ListReviewCallsErrors,
+	ListReviewCallsResponses,
 	ListReviewedPracticesData,
 	ListReviewedPracticesErrors,
 	ListReviewedPracticesResponses,
@@ -974,9 +977,6 @@ import type {
 	ListReviewsData,
 	ListReviewsErrors,
 	ListReviewsResponses,
-	ListReviewStepsData,
-	ListReviewStepsErrors,
-	ListReviewStepsResponses,
 	ListSessionsData,
 	ListSessionsErrors,
 	ListSessionsResponses,
@@ -8703,14 +8703,14 @@ export const getMyReview = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * List the steps of a review of your work
+ * List the calls of a review
  *
- * Each try of each step with its state and reason, and no contents. The list has the steps of the practices that your page of this review shows. A step is what the program says about itself. It does not prove that a source was read.
+ * Lists calls with their state and the workflow phases the reader may see.
  */
-export const listMyReviewSteps = <ThrowOnError extends boolean = false>(
-	options: Options<ListMyReviewStepsData, ThrowOnError>,
-): RequestResult<ListMyReviewStepsResponses, ListMyReviewStepsErrors, ThrowOnError> =>
-	(options.client ?? client).get<ListMyReviewStepsResponses, ListMyReviewStepsErrors, ThrowOnError>(
+export const listMyReviewCalls = <ThrowOnError extends boolean = false>(
+	options: Options<ListMyReviewCallsData, ThrowOnError>,
+): RequestResult<ListMyReviewCallsResponses, ListMyReviewCallsErrors, ThrowOnError> =>
+	(options.client ?? client).get<ListMyReviewCallsResponses, ListMyReviewCallsErrors, ThrowOnError>(
 		{
 			security: [
 				{
@@ -8719,7 +8719,7 @@ export const listMyReviewSteps = <ThrowOnError extends boolean = false>(
 					type: "http",
 				},
 			],
-			url: "/workspaces/{workspaceSlug}/my-reviews/{reviewId}/steps",
+			url: "/workspaces/{workspaceSlug}/my-reviews/{reviewId}/calls",
 			...options,
 		},
 	);
@@ -11205,6 +11205,46 @@ export const getReview = <ThrowOnError extends boolean = false>(
 	});
 
 /**
+ * List the calls of a review
+ *
+ * Lists calls with their state and the workflow phases the reader may see.
+ */
+export const listReviewCalls = <ThrowOnError extends boolean = false>(
+	options: Options<ListReviewCallsData, ThrowOnError>,
+): RequestResult<ListReviewCallsResponses, ListReviewCallsErrors, ThrowOnError> =>
+	(options.client ?? client).get<ListReviewCallsResponses, ListReviewCallsErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practices/reviews/{reviewId}/calls",
+		...options,
+	});
+
+/**
+ * Open a review call
+ *
+ * Shows the answer, refusals, failure and log when the reader can open the captured work.
+ */
+export const getReviewCall = <ThrowOnError extends boolean = false>(
+	options: Options<GetReviewCallData, ThrowOnError>,
+): RequestResult<GetReviewCallResponses, GetReviewCallErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetReviewCallResponses, GetReviewCallErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practices/reviews/{reviewId}/calls/{callId}",
+		...options,
+	});
+
+/**
  * Cancel a practice review
  */
 export const cancelReview = <ThrowOnError extends boolean = false>(
@@ -11346,46 +11386,6 @@ export const exportReviewSarif = <ThrowOnError extends boolean = false>(
 			...options,
 		},
 	);
-
-/**
- * List the steps of a review's program
- *
- * Each step with its state and reason, and no contents. A step is what the program says about itself. It does not prove that a source was read. The steps of a personal review stay private: the list is empty and its content state is HIDDEN.
- */
-export const listReviewSteps = <ThrowOnError extends boolean = false>(
-	options: Options<ListReviewStepsData, ThrowOnError>,
-): RequestResult<ListReviewStepsResponses, ListReviewStepsErrors, ThrowOnError> =>
-	(options.client ?? client).get<ListReviewStepsResponses, ListReviewStepsErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/reviews/{reviewId}/steps",
-		...options,
-	});
-
-/**
- * Get one step with its contents
- *
- * The contents can quote the reviewed work. They are absent after they were deleted, and while the work may not be read. A personal review has no step to get: the answer is 404.
- */
-export const getReviewStep = <ThrowOnError extends boolean = false>(
-	options: Options<GetReviewStepData, ThrowOnError>,
-): RequestResult<GetReviewStepResponses, GetReviewStepErrors, ThrowOnError> =>
-	(options.client ?? client).get<GetReviewStepResponses, GetReviewStepErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/reviews/{reviewId}/steps/{stepId}",
-		...options,
-	});
 
 /**
  * Follow a review from its event to the comments on the work

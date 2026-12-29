@@ -3,14 +3,9 @@
 aimodels -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics
 aimodels -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics$Job
 aimodels -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics$Outcome
-delivery -> de.tum.cit.aet.hephaestus.workspaces.addresses.WorkspaceAddresses
 mentor -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics
 mentor -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics$Job
 mentor -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics$Outcome
-mentor -> de.tum.cit.aet.hephaestus.delivery.review.dto.DeliveredFeedbackPracticeDTO
-mentor -> de.tum.cit.aet.hephaestus.delivery.review.dto.DeliveredWorkFeedbackCopyDTO
-mentor -> de.tum.cit.aet.hephaestus.delivery.review.dto.DeliveredWorkFeedbackDTO
-mentor -> de.tum.cit.aet.hephaestus.delivery.review.dto.DeliveredWorkFeedbackItemDTO
 mentor -> de.tum.cit.aet.hephaestus.delivery.scm.github.feedback.GitHubCommentReplySink
 mentor -> de.tum.cit.aet.hephaestus.delivery.scm.gitlab.workspace.GitLabCommentReplySink
 mentor -> de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasis
@@ -31,7 +26,6 @@ mentor -> de.tum.cit.aet.hephaestus.work.fabric.FabricLayout
 mentor -> de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository
 mentor -> de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext
 mentor -> de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueComment
-mentor -> de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmPullRequestItems
 mentor -> de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest
 mentor -> de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository
 mentor -> de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewComment
@@ -59,7 +53,6 @@ mentor -> de.tum.cit.aet.hephaestus.work.sync.SyncJobRequest
 mentor -> de.tum.cit.aet.hephaestus.work.sync.SyncJobService
 mentor -> de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger
 mentor -> de.tum.cit.aet.hephaestus.work.sync.SyncJobType
-mentor -> de.tum.cit.aet.hephaestus.workspaces.addresses.WorkspaceAddresses
 reviews -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics
 reviews -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics$Job
 reviews -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics$Outcome
@@ -68,7 +61,6 @@ reviews -> de.tum.cit.aet.hephaestus.work.fabric.EvidenceSpool
 reviews -> de.tum.cit.aet.hephaestus.work.fabric.EvidenceSpool$Capture
 reviews -> de.tum.cit.aet.hephaestus.work.fabric.FabricLayout
 reviews -> de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource
-reviews -> de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource
 reviews -> de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmFileVersions
 reviews -> de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmGitTree
 reviews -> de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmGitTree$Inventory
@@ -76,5 +68,4 @@ reviews -> de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemAccess
 reviews -> de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents
 reviews -> de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemTransactions
 reviews -> de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmRepositoryAccess
-reviews -> de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion
 work -> de.tum.cit.aet.hephaestus.workspaces.Workspace

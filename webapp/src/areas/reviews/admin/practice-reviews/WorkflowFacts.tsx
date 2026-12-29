@@ -1,7 +1,7 @@
+import type { Facts } from "@/api/types.gen";
 import { evidenceSourceDef } from "@/components/practice-vocabulary/evidence-source-defs";
 import { Collapsible, CollapsibleSummary, CollapsibleContent } from "@/components/ui/collapsible";
 import { formatNumber } from "@/lib/numbers";
-import type { Facts } from "./review-call-types";
 
 function unitFor(source: string) {
 	if (evidenceSourceDef(source).locator === "code") {
@@ -30,9 +30,18 @@ function unitFor(source: string) {
 }
 
 export function WorkflowFacts({ facts }: { facts: Facts }) {
-	const { agents, notCaptured } = facts;
-	const readings = facts.read.filter((entry) => entry.of > 0);
-	if (readings.length === 0 && !agents.failed && notCaptured.length === 0) {
+	const { agents, notCaptured = [] } = facts;
+	const { asked, failed } = agents ?? {};
+	const readings = (facts.read ?? []).flatMap(({ source, of, read, missed }) =>
+		source !== undefined && of !== undefined && of > 0 && read !== undefined
+			? [{ source, of, read, missed }]
+			: [],
+	);
+	if (
+		readings.length === 0 &&
+		(failed === undefined || failed === 0 || asked === undefined) &&
+		notCaptured.length === 0
+	) {
 		return null;
 	}
 	return (
@@ -59,10 +68,9 @@ export function WorkflowFacts({ facts }: { facts: Facts }) {
 					</li>
 				);
 			})}
-			{agents.failed > 0 && (
+			{asked !== undefined && failed !== undefined && failed > 0 && (
 				<li>
-					{formatNumber(agents.failed)} of {formatNumber(agents.asked)}{" "}
-					{agents.asked === 1 ? "agent" : "agents"} failed
+					{formatNumber(failed)} of {formatNumber(asked)} {asked === 1 ? "agent" : "agents"} failed
 				</li>
 			)}
 			{notCaptured.map((item, index) => (

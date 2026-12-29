@@ -12,7 +12,8 @@ import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentProgress;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewHoldReason;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ActiveWorkspaceIds;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceFacts;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Tag;
 import java.time.Duration;
@@ -58,7 +59,7 @@ public class ReviewPoolAdmission implements RunAdmission {
     private final ReviewAssignmentProgress progress;
     private final ReviewJobAssignments assignments;
     private final AgentRuns runs;
-    private final ActiveWorkspaceIds workspaces;
+    private final Workspaces workspaces;
     private final ReviewSourceHold sourceHold;
     private final MeterRegistry meters;
     private final Map<Held, AtomicLong> held = new ConcurrentHashMap<>();
@@ -77,7 +78,7 @@ public class ReviewPoolAdmission implements RunAdmission {
             ReviewAssignmentProgress progress,
             ReviewJobAssignments assignments,
             AgentRuns runs,
-            ActiveWorkspaceIds workspaces,
+            Workspaces workspaces,
             ReviewSourceHold sourceHold,
             MeterRegistry meters) {
         this.jobs = jobs;
@@ -266,7 +267,8 @@ public class ReviewPoolAdmission implements RunAdmission {
     private WorkspaceHolds holds(long workspaceId) {
         Map<ReviewHoldReason, Long> held = new EnumMap<>(ReviewHoldReason.class);
         // The dispatch serves active workspaces only; the workspace module owns that state.
-        if (!workspaces.activeWorkspaceIds().contains(workspaceId)) return new WorkspaceHolds(held, null);
+        if (workspaces.find(workspaceId).filter(WorkspaceFacts::active).isEmpty())
+            return new WorkspaceHolds(held, null);
         var due = measuring(jobs.findDueModels(workspaceId));
         if (due.isEmpty()) return new WorkspaceHolds(held, null);
         Map<ModelTarget, Long> poolOfModel = new HashMap<>();
@@ -329,7 +331,7 @@ public class ReviewPoolAdmission implements RunAdmission {
     }
 
     private boolean hasEarlierFirstMeasurement(long poolId, AgentRunFence fence) {
-        var active = workspaces.activeWorkspaceIds();
+        var active = workspaces.active().stream().map(WorkspaceFacts::id).toList();
         return !active.isEmpty()
                 && jobs.hasEarlierFirstMeasurement(
                         fence.runId(),

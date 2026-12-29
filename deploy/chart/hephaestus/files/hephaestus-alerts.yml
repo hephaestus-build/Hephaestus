@@ -769,7 +769,7 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: The server answered a review's results with its own error, so the review ended without them
+          summary: The server failed to save a practice or end a review
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # A busy answer now and then is normal. The floor of 20 answers keeps one busy call of a quiet server out.
       - alert: HephaestusReviewAnswersBusy
@@ -847,13 +847,6 @@ groups:
           severity: warning
         annotations:
           summary: Review attempts kept failing before their sandbox started, so they run again
-          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      - alert: HephaestusReviewZeroEvaluated
-        expr: (max(max_over_time(agent_review_last_zero_evaluated_timestamp_seconds{job="hephaestus"}[1h])) > 0) > time() - 3600
-        labels:
-          severity: warning
-        annotations:
-          summary: A review attempt had eligible practices and evaluated none in the last hour
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # A stage that never ends has no sample: the attempt's deadline ends it, and HephaestusAgentJobsFailing reports that.
       - alert: HephaestusReviewStageSlow
@@ -1001,27 +994,27 @@ groups:
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusReviewStepsFailing
         expr: >-
-          sum(increase(practice_review_steps_ended_total{job="hephaestus",status="failed",reason=~"program_failed|model_failed|source_unavailable|invalid_output"}[1h])) > 10
+          sum(increase(practice_review_steps_ended_total{job="hephaestus",status="failed",reason=~"model_failed|workflow_failed"}[1h])) > 10
           and
-          sum(increase(practice_review_steps_ended_total{job="hephaestus",status="failed",reason=~"program_failed|model_failed|source_unavailable|invalid_output"}[1h]))
+          sum(increase(practice_review_steps_ended_total{job="hephaestus",status="failed",reason=~"model_failed|workflow_failed"}[1h]))
           / sum(increase(practice_review_steps_ended_total{job="hephaestus"}[1h])) > 0.25
         for: 10m
         labels:
           severity: warning
         annotations:
-          summary: More than a quarter of the steps of reviews ended because of a fault
+          summary: More than a quarter of review calls ended because of a fault
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusReviewStepsRepeated
         expr: >-
-          sum(increase(practice_review_steps_ended_total{job="hephaestus",status=~"interrupted|failed",reason=~"none|call_unknown"}[1h])) > 10
+          sum(increase(practice_review_steps_ended_total{job="hephaestus",status="interrupted"}[1h])) > 10
           and
-          sum(increase(practice_review_steps_ended_total{job="hephaestus",status=~"interrupted|failed",reason=~"none|call_unknown"}[1h]))
+          sum(increase(practice_review_steps_ended_total{job="hephaestus",status="interrupted"}[1h]))
           / sum(increase(practice_review_steps_ended_total{job="hephaestus"}[1h])) > 0.25
         for: 10m
         labels:
           severity: warning
         annotations:
-          summary: More than a quarter of the steps of reviews were cut off and had to begin again
+          summary: More than a quarter of review calls began again after an interruption
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusAgentQueueStalled
         expr: max by (kind, band) (agent_run_oldest_due_age_seconds{job="hephaestus"}) > 3600

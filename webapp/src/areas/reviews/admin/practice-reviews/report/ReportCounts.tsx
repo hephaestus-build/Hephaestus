@@ -72,12 +72,8 @@ export function ReportCounts({
 				<Figure label="Files" value={counts.files ?? unknown} />
 				<Figure label="Practice and file pairs" value={counts.practiceItemPairs ?? unknown} />
 			</dl>
-			<dl className="grid grid-cols-2 gap-4 border-t pt-4 sm:grid-cols-4">
-				<Figure
-					label={SCAN_ENTRY_DEFS.JUDGED.label}
-					value={figure(counts.reviewed - counts.reused)}
-				/>
-				<Figure label={SCAN_ENTRY_DEFS.REUSED.label} value={figure(counts.reused)} />
+			<dl className="grid grid-cols-2 gap-4 border-t pt-4 sm:grid-cols-3">
+				<Figure label={SCAN_ENTRY_DEFS.JUDGED.label} value={figure(counts.reviewed)} />
 				<Figure
 					label={SCAN_ENTRY_DEFS.WITHHELD.label}
 					value={exception(counts.withheld, withheldReasonsId, "withheld")}
@@ -104,7 +100,7 @@ export function ReportCounts({
 			<p className="text-sm text-muted-foreground">
 				{countedNothing
 					? "The review stopped before checking any files. No counts are available."
-					: `Each file can be reviewed against more than one practice. Reviewed, reused, withheld and not reviewed count practice and file pairs. Reviewed counts only new results from this review.${recorded ? " As recorded when the review ended." : ""}`}
+					: `Each file can be reviewed against more than one practice. Reviewed, withheld and not reviewed count practice and file pairs.${recorded ? " As recorded when the review ended." : ""}`}
 			</p>
 		</section>
 	);

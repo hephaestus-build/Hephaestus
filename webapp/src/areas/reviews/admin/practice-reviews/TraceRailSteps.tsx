@@ -255,7 +255,7 @@ function RailStep(props: RailStepProps) {
 		}
 		case "review": {
 			return (
-				<ReviewStep
+				<ReviewStage
 					// A filter that hides the root's results does not hide the review they came from.
 					lineage={props.full}
 					at={item.at}
@@ -359,7 +359,7 @@ function StartStep({
 	);
 }
 
-function ReviewStep({
+function ReviewStage({
 	lineage,
 	at,
 	previous,

@@ -1,8 +1,7 @@
 // File status describes one practice-file pair in the scan report.
-export type ScanEntryStatus = "JUDGED" | "REUSED" | "WITHHELD" | "LISTED" | "NOT_REVIEWED";
+export type ScanEntryStatus = "JUDGED" | "WITHHELD" | "LISTED" | "NOT_REVIEWED";
 export const SCAN_ENTRY_STATUSES = [
 	"JUDGED",
-	"REUSED",
 	"WITHHELD",
 	"LISTED",
 	"NOT_REVIEWED",

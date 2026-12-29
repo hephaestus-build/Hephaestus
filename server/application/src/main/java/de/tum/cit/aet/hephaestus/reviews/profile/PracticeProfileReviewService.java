@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultViewQuery;
 import de.tum.cit.aet.hephaestus.reviews.result.SourceFreshness;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.ResultListDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardAudience;
-import de.tum.cit.aet.hephaestus.reviews.review.ReusedResultQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewLiveQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.OutcomeVectorDTO;
@@ -50,7 +49,6 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class PracticeProfileReviewService {
-    private final ReusedResultQuery reusedResults;
     private final CurrentDeveloperLookup developer;
     private final ResultRepository results;
     private final ResultViewQuery views;
@@ -180,10 +178,7 @@ public class PracticeProfileReviewService {
         long account = developer.currentDeveloperIdElseThrow();
         var review = reviews.require(ws.id(), id);
         if (!BoardAudience.shown(review)) throw new EntityNotFoundException("Review", id.toString());
-        // A reused result keeps the id of the review that recorded it, so this review's list adds what it reused.
-        var personal = Stream.concat(
-                        results.findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(ws.id(), id).stream(),
-                        reusedResults.of(ws.id(), id).stream())
+        var personal = results.findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(ws.id(), id).stream()
                 .filter(r -> Objects.equals(r.getDeveloperId(), account));
         var rows = Stream.concat(personal, live.workResults(ws.id(), review, review.getItemId(), account).stream())
                 .toList();

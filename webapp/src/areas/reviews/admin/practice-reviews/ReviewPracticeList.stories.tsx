@@ -14,7 +14,7 @@ import {
 	reviewTraceOf,
 	withheldReview,
 } from "./fixtures";
-import { NO_RECORD_OF_ITS_RUN, REUSED_OBSERVATION } from "./review-practices";
+import { NO_RECORD_OF_ITS_RUN } from "./review-practices";
 import { ReviewPracticeList, type ReviewPracticeListProps } from "./ReviewPracticeList";
 
 const { createdAt } = reviewDetailCompleted;
@@ -229,31 +229,6 @@ export const MoreObservationsThanTheTraceHolds = meta.story({
 	},
 });
 
-/** The trace has no reused observation, so the list must not send the reader to look for it. */
-export const ReusedInAScan = meta.story({
-	args: {
-		trace: traced({ results: { shown: [], total: 0 } }),
-		review: {
-			...withPractices({
-				practiceName: "Nothing changed",
-				status: "WITHHELD",
-				reason: "NOT_RUN",
-				level: "ITEM",
-				results: resultCounts(["MET"]),
-				itemCounts: { listed: 1, reviewed: 1, reused: 1, withheld: 0, notReviewed: 0 },
-			}),
-			kind: "SCAN",
-			runtime: null,
-		},
-	},
-	play: async ({ canvas }) => {
-		await expect(canvas.getByText(REUSED_OBSERVATION)).toBeVisible();
-		await expect(
-			canvas.queryByText(/isn’t described here|Details are unavailable|no record|did not get to/u),
-		).toBeNull();
-	},
-});
-
 /** The end of a scan marks an open practice as done, which must not read as a run without an observation. */
 export const LostInAScan = meta.story({
 	args: {
@@ -264,7 +239,7 @@ export const LostInAScan = meta.story({
 				status: "DONE",
 				level: "ITEM",
 				results: resultCounts([]),
-				itemCounts: { listed: 1, reviewed: 0, reused: 0, withheld: 0, notReviewed: 1 },
+				itemCounts: { listed: 1, reviewed: 0, withheld: 0, notReviewed: 1 },
 			}),
 			kind: "SCAN",
 			status: "FAILED",
@@ -273,23 +248,6 @@ export const LostInAScan = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(NO_RECORD_OF_ITS_RUN)).toBeVisible();
 		await expect(canvas.queryByText("No result")).toBeNull();
-	},
-});
-
-/** A requested review keeps what an earlier one observed where nothing changed. */
-export const ReusedObservation = meta.story({
-	args: {
-		trace: undefined,
-		review: withPractices({
-			practiceName: "Nothing changed",
-			status: "DONE",
-			results: resultCounts([]),
-			itemCounts: { listed: 1, reviewed: 1, reused: 1, withheld: 0, notReviewed: 0 },
-		}),
-	},
-	play: async ({ canvas }) => {
-		await expect(canvas.getByText(REUSED_OBSERVATION)).toBeVisible();
-		await expect(canvas.queryByText(NO_RECORD_OF_ITS_RUN)).toBeNull();
 	},
 });
 

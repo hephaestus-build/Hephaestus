@@ -347,7 +347,14 @@ export const AsksForARecentSignIn = meta.story({
 			onOpenChange: fn(),
 			state: {
 				status: "ready" as const,
-				providers: [{ registrationId: "github", providerType: "GITHUB", displayName: "GitHub" }],
+				providers: [
+					{
+						registrationId: "github",
+						providerType: "GITHUB",
+						use: "SIGN_IN",
+						displayName: "GitHub",
+					},
+				],
 			},
 			maxAgeSeconds: 300,
 			onSignIn: fn(),

@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewLiveDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewLivePracticeDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPracticeStage;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
@@ -199,7 +198,7 @@ public class ReviewLiveQueryService {
 
     public record OwnState(ReviewLiveDTO live, Set<Long> practices, List<Result> work) {}
 
-    /** Use the same grant for progress and for observations, including those reused from an earlier review. */
+    /** Use the same grant for progress and for observations, scoped to this review. */
     public OwnState requireOwn(long workspaceId, long itemId, UUID reviewId, long account) {
         var reader = new Reader(Route.OWN, workspaceId, reviewId, itemId, account);
         return find(reader)
@@ -249,9 +248,7 @@ public class ReviewLiveQueryService {
                     boolean counted = grant.scope() == Scope.PRACTICES_AND_COUNTS;
                     long listed = count == null ? 0 : count.getListed();
                     var stage = ReviewPracticeSummaries.stage(review, row, count);
-                    // Every item of an ended practice is finished, whether a result waits for it or not.
-                    long pending =
-                            count == null || stage == ReviewPracticeStage.RESULT_PENDING ? 0 : count.getPending();
+                    long pending = count == null ? 0 : count.getPending();
                     return new ReviewLivePracticeDTO(
                             Objects.requireNonNull(slugs.get(row.getPracticeId()))
                                     .slug(),

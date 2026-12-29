@@ -11,9 +11,10 @@ The [runtime decision](https://github.com/hephaestus-build/Hephaestus/blob/main/
 ## Repeatable review fixture
 
 `scripts/sandbox-footprint.ts` runs the staged review through the real runner with a controlled model.
-The staged repository retains Git history and the bundled practice scripts.
+The test keeps the Git history and uses the bundled practice criteria.
+The review workflow runs a test workflow that calls one agent for each practice.
 The model fixture exercises reads, searches, Git commands, and result submission.
-A successful verdict requires samples and a result upload for every review.
+Each review must have samples and save a result for each practice before it ends.
 
 Each review runs in one container, as the review `SandboxTemplate` defines it in `sandbox-templates.yaml`.
 The root filesystem is read-only. `/workspace` and `/tmp` are writable disk volumes, and `HOME` is `/tmp/home`.

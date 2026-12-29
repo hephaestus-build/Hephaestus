@@ -1,7 +1,8 @@
 import { z } from "zod";
 
-import type { EvidencePlace, ResultList, ReviewPractice, ReviewTraceResult } from "@/api/types.gen";
-import type { Call } from "@/areas/reviews/admin/practice-reviews/review-call-types";
+import type { ResultList, ReviewPractice, ReviewTraceResult } from "@/api/types.gen";
+import type { CitationPlace } from "@/areas/reviews/admin/practice-reviews/ResultEvidence";
+import { developerLabel } from "@/areas/reviews/admin/practice-reviews/review-format";
 import { evidenceSourceDef } from "@/components/practice-vocabulary/evidence-source-defs";
 
 const placeSchema = z.object({
@@ -26,98 +27,10 @@ const resultContext = z.object({
 	evidence: z.array(placeSchema).optional(),
 });
 
-const facts = z.object({
-	read: z.array(
-		z.object({
-			source: z.string(),
-			read: z.number().int().nonnegative(),
-			of: z.number().int().nonnegative(),
-			missed: z.array(z.string()).optional(),
-		}),
-	),
-	agents: z.object({
-		asked: z.number().int().nonnegative(),
-		failed: z.number().int().nonnegative(),
-	}),
-	notCaptured: z.array(z.string()),
-});
-
 const recordedContext = z.object({
 	results: z.record(z.guid(), resultContext).optional(),
 	people: z.record(z.string(), z.string()).optional(),
-	practiceFacts: z.record(z.string(), facts).optional(),
 });
-
-const recordedCalls = z.array(
-	z.object({
-		id: z.string().min(1).max(128),
-		parent: z.string().optional(),
-		kind: z.enum(["AGENT", "WORKFLOW"]),
-		phase: z.string().optional(),
-		label: z.string().optional(),
-		model: z.enum(["quick", "strong"]).optional(),
-		effort: z.string().optional(),
-		status: z.enum(["RUNNING", "SUCCEEDED", "FAILED", "STOPPED"]),
-		askedAt: z.iso.datetime(),
-		startedAt: z.iso.datetime().optional(),
-		endedAt: z.iso.datetime().optional(),
-		asked: z.union([
-			z.object({
-				prompt: z.string(),
-				data: z.unknown().optional(),
-				parts: z.array(z.object({ title: z.string(), paths: z.array(z.string()) })),
-			}),
-			z.object({
-				workflow: z.string(),
-				practices: z.array(z.string()),
-				people: z.array(z.string()),
-				args: z.unknown().optional(),
-			}),
-		]),
-		answer: z.unknown().optional(),
-		failure: z
-			.object({ reason: z.string(), message: z.string(), at: z.string().optional() })
-			.optional(),
-		did: z
-			.array(
-				z.object({
-					at: z.number(),
-					tool: z.string(),
-					on: z.string(),
-					failed: z.literal(true).optional(),
-				}),
-			)
-			.optional(),
-		refused: z
-			.array(z.object({ at: z.number(), answer: z.unknown(), reason: z.string() }))
-			.optional(),
-		facts: facts.optional(),
-		log: z.array(z.object({ at: z.number(), text: z.string() })).optional(),
-		tokens: z.number().int().nonnegative().optional(),
-		practiceSlugs: z.array(z.string()).optional(),
-		attempt: z.number().int().nonnegative().optional(),
-		inputTokens: z.number().int().nonnegative().optional(),
-		outputTokens: z.number().int().nonnegative().optional(),
-		cachedTokens: z.number().int().nonnegative().optional(),
-		cost: z
-			.object({
-				priced: z.boolean(),
-				includesUpperBound: z.boolean(),
-				costUsd: z
-					.string()
-					.regex(/^\d+(?:\.\d+)?$/u)
-					.nullable(),
-			})
-			.optional(),
-	}),
-);
-
-export function caseCalls(trace: object | null | undefined): Call[] | undefined {
-	if (trace == null) {
-		return;
-	}
-	return recordedCalls.safeParse(Reflect.get(trace, "calls")).data;
-}
 
 export type ReviewCaseContext = z.infer<typeof recordedContext>;
 export type ReviewCasePlace = z.infer<typeof placeSchema>;
@@ -146,7 +59,7 @@ export function caseContext(read: object | null | undefined): ReviewCaseContext 
 	return recordedContext.safeParse(Reflect.get(read, "caseContext")).data;
 }
 
-export function evidencePlaceKey({ sourceKind, path, startLine, endLine, side }: EvidencePlace) {
+export function evidencePlaceKey({ sourceKind, path, startLine, endLine, side }: CitationPlace) {
 	return JSON.stringify([sourceKind, path, startLine, endLine, side]);
 }
 
@@ -162,8 +75,23 @@ export function caseResults(
 	return results.map((result) => ({
 		...result,
 		practiceName: names.get(result.practiceSlug) ?? result.practiceSlug,
-		context: result.evidenceHidden ? undefined : resultContextFor(result.id, context),
+		context: result.evidenceHidden
+			? undefined
+			: {
+					...resultContextFor(result.id, context),
+					subject: traceSubject(result.subject),
+				},
 	}));
+}
+
+function traceSubject(subject: ReviewTraceResult["subject"]): ReviewCaseSubject | undefined {
+	if (!subject) {
+		return;
+	}
+	const { person } = subject;
+	return person === null
+		? caseSubject(null, undefined)
+		: { kind: "person", id: person.accountId, name: developerLabel(person) };
 }
 
 export function ownCaseResults(
@@ -223,7 +151,7 @@ export function groupCaseResults<T extends CaseResultSummary>(
 	return [...groups].sort(([, a], [, b]) => (by === "person" ? a.label.localeCompare(b.label) : 0));
 }
 
-export function asEvidencePlace(place: ReviewCasePlace): EvidencePlace {
+export function asEvidencePlace(place: ReviewCasePlace): CitationPlace {
 	const code = evidenceSourceDef(place.source).locator === "code";
 	const side = place.change === "removed" ? "OLD" : "NEW";
 	return {
@@ -235,7 +163,7 @@ export function asEvidencePlace(place: ReviewCasePlace): EvidencePlace {
 	};
 }
 
-export function quoteFacts(places: ReviewCasePlace[] | undefined, location: EvidencePlace) {
+export function quoteFacts(places: ReviewCasePlace[] | undefined, location: CitationPlace) {
 	return places?.find(
 		(detail) => evidencePlaceKey(asEvidencePlace(detail)) === evidencePlaceKey(location),
 	);

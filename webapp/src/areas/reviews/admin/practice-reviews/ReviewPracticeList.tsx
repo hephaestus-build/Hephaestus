@@ -56,15 +56,13 @@ export function ReviewPracticeList({ workspaceSlug, review, trace }: ReviewPract
 		);
 	}
 	const content = trace?.status === "ready" ? trace.trace.content : null;
-	// The trace holds the first 200 results that a review recorded, and never one that it reused.
+	// The trace holds the first 200 results that a review recorded,
 	const undescribed =
 		content === null
 			? 0
 			: review.practices.filter(
 					(practice) =>
-						practice.itemCounts.reused === 0 &&
-						hasOneObservation(practice) &&
-						onlyObservation(content, practice) === undefined,
+						hasOneObservation(practice) && onlyObservation(content, practice) === undefined,
 				).length;
 	const scopeOf = (practiceSlug: string) => ({
 		reviewId: review.id,
@@ -194,10 +192,9 @@ function deliveryLabel({ state, deliveredAt }: ReviewTraceFeedbackOnWork): strin
 }
 
 function itemCountsLine({ itemCounts }: ReviewPractice): string {
-	const { reviewed, reused, withheld, notReviewed, listed } = itemCounts;
+	const { reviewed, withheld, notReviewed, listed } = itemCounts;
 	const counts: { count: number; label: string }[] = [
-		{ count: reviewed - reused, label: "reviewed" },
-		{ count: reused, label: "reused" },
+		{ count: reviewed, label: "reviewed" },
 		{ count: withheld, label: "withheld" },
 		{ count: notReviewed, label: "not reviewed" },
 		{ count: listed, label: "listed" },

@@ -53,7 +53,7 @@ const FIGURES: { key: FigureKey; label: string; definition: string }[] = [
 		key: "reviewedWork",
 		label: "Reviewed work",
 		definition:
-			"Pull requests and merge requests with at least one result in a review created in this half-year. Each counts once for each workspace in the half-year. A result reused from an earlier review counts too.",
+			"Pull requests and merge requests with at least one result in a review created in this half-year. Each counts once for each workspace in the half-year.",
 	},
 	{
 		key: "practiceReviews",

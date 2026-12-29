@@ -1,9 +1,6 @@
 package de.tum.cit.aet.hephaestus.workspaces.spi;
 
-/**
- * Why Hephaestus answers one member nothing in a workspace. Each surface words the reason for the member.
- * {@link ReviewAiRefusal} has the reasons of a practice review.
- */
+/** Why Hephaestus cannot answer a member in a conversation in this workspace. */
 public enum AiRefusalReason {
     /** The member's personal data was erased, so Hephaestus does not process it. */
     PERSON_ERASED,

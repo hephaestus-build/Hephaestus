@@ -1,6 +1,14 @@
 import { orbitCourse } from "#screenshot-story";
-import type { EvidenceCitation } from "@/api/types.gen";
-import type { Call, Facts, Result } from "@/areas/reviews/admin/practice-reviews/review-call-types";
+import type {
+	EvidenceCitation,
+	ReviewCallDetail,
+	WorkflowFacts as Facts,
+	Asked,
+} from "@/api/types.gen";
+import {
+	reviewCall,
+	callDetails,
+} from "@/areas/reviews/admin/practice-reviews/review-call-fixtures";
 import {
 	asEvidencePlace,
 	type ReviewCaseContext,
@@ -18,7 +26,7 @@ const priya = { kind: "person", id: "priya", name: "Priya Nair" } satisfies Revi
 const sam = { kind: "person", id: "sam", name: "Sam Lindqvist" } satisfies ReviewCaseSubject;
 const work = { kind: "work", id: "work", name: "Work as a whole" } satisfies ReviewCaseSubject;
 
-export const exampleCalls = [
+const exampleCalls = [
 	{
 		id: "71000000-0000-4000-8000-000000000001",
 		phase: "Read the work",
@@ -93,13 +101,26 @@ const caseFacts: Facts = {
 	notCaptured: ["1 diagram"],
 };
 
-export function caseWorkflowCalls(review: CourseReview, records: CourseResult[]): Call[] {
+export const emptyQuestion: Asked = {
+	prompt: null,
+	workflow: null,
+	args: null,
+	data: null,
+	parts: [],
+	people: [],
+	practices: [],
+	truncated: false,
+};
+export function caseWorkflowCalls(
+	review: CourseReview,
+	records: CourseResult[],
+): ReviewCallDetail[] {
 	const root = "review-workflow";
 	const start = new Date(review.createdAt).getTime();
 	const end = Date.parse(review.completedAt ?? review.createdAt);
 	const scale = (end - start) / 18;
-	const at = (tick: number) => new Date(start + tick * scale).toISOString();
-	const results: Result[] = records.map((result) => {
+	const at = (tick: number) => new Date(start + tick * scale);
+	const results = records.map((result) => {
 		const subject = subjectOf(result);
 		return {
 			practice: result.practiceSlug,
@@ -111,13 +132,18 @@ export function caseWorkflowCalls(review: CourseReview, records: CourseResult[])
 	});
 	return [
 		{
-			id: root,
-			kind: "WORKFLOW",
-			status: "SUCCEEDED",
+			...callDetails(
+				reviewCall("Review the retry change", {
+					id: root,
+					kind: "WORKFLOW",
+					practiceSlugs: [...new Set(results.map(({ practice }) => practice))],
+				}),
+			),
 			askedAt: at(0),
 			startedAt: at(1),
 			endedAt: at(18),
 			asked: {
+				...emptyQuestion,
 				workflow: "Review the retry change",
 				practices: [...new Set(results.map(({ practice }) => practice))],
 				people: [...new Set(results.flatMap(({ person }) => (person === null ? [] : [person])))],
@@ -125,35 +151,36 @@ export function caseWorkflowCalls(review: CourseReview, records: CourseResult[])
 			answer: results,
 			facts: caseFacts,
 		},
-		...exampleCalls.map((call, index): Call => {
+		...exampleCalls.map((call, index): ReviewCallDetail => {
 			const { prompt, output, paths, tokens } = call;
 			const ended = index + 2 + call.seconds;
 			const failed = call.status === "failed";
 			const byCall = [[DESCRIBE, VERIFY], [TESTS, FAILURE_PATH], [COMMENTS], [REVIEWABLE]];
 			return {
+				...callDetails(reviewCall(call.phase)),
 				id: call.id,
-				parent: root,
+				parentId: root,
 				kind: "AGENT",
 				phase: call.phase,
 				label: call.label,
-				model: index === 1 ? "strong" : "quick",
-				status: failed ? "FAILED" : "SUCCEEDED",
+				model: index === 1 ? "STRONG" : "QUICK",
+				state: failed ? "FAILED" : "SUCCEEDED",
 				askedAt: at(index + 1),
 				startedAt: at(index + 2),
 				endedAt: at(ended),
-				asked: { prompt, parts: [{ title: "Work to read", paths: [...paths] }] },
-				answer: output ?? undefined,
+				asked: { ...emptyQuestion, prompt, parts: [{ title: "Work to read", paths: [...paths] }] },
+				answer: output ?? null,
+				failureReason: failed ? "TIME" : null,
 				failure: failed
-					? { reason: "TIME", message: "The call reached its time limit." }
-					: undefined,
-				tokens,
-				practiceSlugs: byCall[index],
+					? { reason: "TIME", at: null, message: "The call reached its time limit." }
+					: null,
+				practiceSlugs: byCall[index] ?? [],
 				attempt: 0,
 				inputTokens: tokens - 120,
 				outputTokens: 120,
 				cachedTokens: 80,
 				did: paths.map((on) => ({
-					at: Date.parse(at(index + 2)),
+					at: at(index + 2).getTime(),
 					tool: "Read",
 					on,
 					failed: failed ? true : undefined,
@@ -257,7 +284,7 @@ const descriptionFacts: Facts = {
 	agents: { asked: 1, failed: 0 },
 	notCaptured: [],
 };
-const factsByPractice: Partial<Record<string, Facts>> = {
+export const factsByPractice: Partial<Record<string, Facts>> = {
 	[DESCRIBE]: descriptionFacts,
 	[VERIFY]: descriptionFacts,
 	[TESTS]: {
@@ -346,6 +373,15 @@ function subjectOf(result: CourseResult) {
 	return [DESCRIBE, VERIFY, COMMENTS].includes(result.practiceSlug) ? alex : work;
 }
 
+export function traceSubject(result: CourseResult) {
+	const subject = subjectOf(result);
+	if (subject.kind === "work") {
+		return { person: null };
+	}
+	const accountId = String([alex, priya, sam].indexOf(subject) + 1);
+	return { person: { accountId, displayName: subject.name, providerLogin: null, avatarUrl: null } };
+}
+
 function resultPlaces(result: CourseResult) {
 	switch (result.practiceSlug) {
 		case DESCRIBE:
@@ -365,6 +401,13 @@ function resultPlaces(result: CourseResult) {
 			return [];
 		}
 	}
+}
+
+export function caseEvidencePlaces(result: CourseResult) {
+	return resultPlaces(result).map((place) => ({
+		...asEvidencePlace(place),
+		callId: place.call ?? null,
+	}));
 }
 
 export function completeCaseContext(
@@ -387,12 +430,6 @@ export function completeCaseContext(
 						),
 					},
 				];
-			}),
-		),
-		practiceFacts: Object.fromEntries(
-			records.flatMap(({ practiceSlug }) => {
-				const facts = factsByPractice[practiceSlug];
-				return facts === undefined ? [] : [[practiceSlug, facts] as const];
 			}),
 		),
 	};

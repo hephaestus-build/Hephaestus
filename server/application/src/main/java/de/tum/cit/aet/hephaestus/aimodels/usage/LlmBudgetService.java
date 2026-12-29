@@ -6,15 +6,19 @@ import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.agentruns.usage.LlmBudgetBlockReason;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.sql.Connection;
 import java.time.Instant;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
+import java.util.Objects;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import tools.jackson.databind.JsonNode;
 
 /**
  * Monthly LLM budget cap evaluation over calendar months in UTC.
@@ -57,6 +61,30 @@ public class LlmBudgetService implements RunModelBudgets {
         if (route != null && !pair.forSource(route.funding()).chosen() && !modelCharges.free(route))
             return LlmBudgetBlockReason.NOT_CHOSEN;
         return headroom(pair).decide().forFunding(route == null ? null : route.funding());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public @Nullable Long planningTokens(long workspaceId, JsonNode model) {
+        var price = LlmPriceJson.read(model.path("model").get("priceSnapshot")).orElse(null);
+        if (price == null) return null;
+        var rate = Stream.of(
+                        price.per1mInputUsd(),
+                        price.per1mOutputUsd(),
+                        price.per1mCacheReadUsd(),
+                        price.per1mCacheWriteUsd())
+                .filter(Objects::nonNull)
+                .reduce(BigDecimal.ZERO, BigDecimal::max);
+        if (rate.signum() == 0) return null;
+        var balance = budgets.read(workspaceId).forSource(price.fundingSource());
+        var cap = balance.monthlyUsd();
+        if (cap == null) return null;
+        var available = cap.subtract(balance.spent()).max(BigDecimal.ZERO);
+        return available
+                .movePointRight(6)
+                .divide(rate, 0, RoundingMode.DOWN)
+                .min(BigDecimal.valueOf(9_007_199_254_740_991L))
+                .longValueExact();
     }
 
     /** The same month-window reads as {@link #decide}, handed back as numbers. */

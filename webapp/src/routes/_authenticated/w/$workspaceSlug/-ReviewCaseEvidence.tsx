@@ -2,8 +2,11 @@ import { ChevronLeftIcon, ChevronRightIcon, CircleDashedIcon } from "lucide-reac
 import { useState, type ReactNode } from "react";
 import { useSearchPatch } from "@/lib/search-params";
 
-import type { EvidencePlace, FollowedItemTrace, ReviewPractice } from "@/api/types.gen";
-import { citationLocation } from "@/areas/reviews/admin/practice-reviews/ResultEvidence";
+import type { FollowedItemTrace, ReviewPractice } from "@/api/types.gen";
+import {
+	citationLocation,
+	type CitationPlace,
+} from "@/areas/reviews/admin/practice-reviews/ResultEvidence";
 import { ResultMarkActions } from "@/areas/reviews/admin/practice-reviews/ResultLevel";
 import {
 	practiceLevel,
@@ -58,7 +61,7 @@ interface ReviewCaseEvidenceProps {
 	renderFeedback: (result: CaseResult) => ReactNode;
 }
 
-function placeLabel(place: EvidencePlace) {
+export function placeLabel(place: CitationPlace) {
 	return citationLocation(place) ?? place.path ?? evidenceSourceDef(place.sourceKind).label;
 }
 
@@ -94,7 +97,11 @@ export function ReviewCaseEvidence({
 			place === undefined
 				? result.context?.places?.[0]
 				: result.context?.places?.find((row) => evidencePlaceKey(asEvidencePlace(row)) === place);
-		patch({ result: result.id, quote: fact?.id ?? place, step: fact?.call });
+		const origin =
+			place === undefined
+				? result.places[0]
+				: result.places.find((location) => evidencePlaceKey(location) === place);
+		patch({ result: result.id, quote: fact?.id ?? place, step: origin?.callId ?? undefined });
 	}
 	const practice = practices.find(({ practiceSlug: slug }) => slug === practiceSlug);
 	const answers = displayed.filter(({ practiceSlug: slug }) => slug === practiceSlug);
@@ -344,7 +351,6 @@ export function OwnCaseEvidence({
 					workspaceSlug={workspaceSlug}
 					resultId={current.id}
 					itemId={item.item.id}
-					context={context}
 					resultContext={current.context}
 				/>
 			)}
@@ -440,6 +446,15 @@ function ResultPanels({
 				chosenPlace !== undefined &&
 				(key === chosenPlace || quoteFacts(entry.context?.places, location)?.id === chosenPlace),
 		) ?? places.find(({ entry }) => entry.id === current.id);
+	const origins = new Set(
+		place === undefined
+			? []
+			: current.places.flatMap((location) =>
+					evidencePlaceKey(location) === place.key && location.callId != null
+						? [location.callId]
+						: [],
+				),
+	);
 	const linked =
 		place === undefined
 			? [current]
@@ -546,6 +561,7 @@ function ResultPanels({
 				{place !== undefined && (
 					<PlaceFacts
 						people={context?.people}
+						origins={origins}
 						place={quoteFacts(current.context?.places, place.location)}
 						renderCall={renderCall}
 					/>
@@ -577,11 +593,7 @@ function ResultPanels({
 				<h2 id="review-evidence-results" className="text-base font-semibold">
 					Results at this place
 				</h2>
-				<ReviewCaseFacts
-					facts={context?.practiceFacts?.[current.practiceSlug]}
-					reads={record?.coverage?.reads}
-					failedReads={record?.coverage?.failedReads}
-				/>
+				{record && !record.evidenceHidden && <ReviewCaseFacts facts={record.facts} />}
 				<ul className="divide-y rounded-md border">
 					{linked.map((entry) => (
 						<li className="min-w-0 space-y-2 p-3" key={entry.id} id={`result-${entry.id}`}>
@@ -635,7 +647,7 @@ function ResultPanels({
 								)}
 							<div className="flex flex-wrap gap-x-3 gap-y-1 empty:hidden">
 								{place?.entry.id === entry.id &&
-									quoteFacts(entry.context?.places, place.location)?.call === undefined &&
+									origins.size === 0 &&
 									renderWorkflow(entry.practiceSlug)}
 								{renderFeedback(entry)}
 							</div>
@@ -659,23 +671,24 @@ function ResultPanels({
 }
 
 function PlaceFacts({
+	origins,
 	place,
 	people,
 	renderCall,
 }: {
+	origins: Set<string>;
 	place: ReviewCasePlace | undefined;
 	people: ReviewCaseContext["people"];
 	renderCall: (id: string) => ReactNode;
 }) {
-	if (place === undefined) {
-		return null;
-	}
-	const writer = place.by === undefined ? undefined : people?.[place.by];
+	const writer = place?.by === undefined ? undefined : people?.[place.by];
 	return (
-		<div className="flex flex-wrap gap-x-3 gap-y-1 text-muted-foreground">
+		<div className="flex flex-wrap gap-x-3 gap-y-1 text-muted-foreground empty:hidden">
 			{writer !== undefined && <span>Written by {writer}</span>}
-			{place.change !== undefined && <span className="capitalize">{place.change}</span>}
-			{place.call !== undefined && renderCall(place.call)}
+			{place?.change !== undefined && <span className="capitalize">{place.change}</span>}
+			{[...origins].map((id) => (
+				<span key={id}>{renderCall(id)}</span>
+			))}
 		</div>
 	);
 }

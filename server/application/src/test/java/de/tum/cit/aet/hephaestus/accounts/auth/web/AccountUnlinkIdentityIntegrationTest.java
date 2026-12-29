@@ -316,6 +316,7 @@ class AccountUnlinkIdentityIntegrationTest extends RealAuthIntegrationTest {
                         .filteredOn(view -> view.providerType().equals("FIGMA"))
                         .singleElement()
                         .satisfies(view -> {
+                            assertThat(view.use()).isEqualTo(IdentityProviderUse.SIGN_IN);
                             assertThat(view.linkedAt()).isNotNull();
                             assertThat(view.linkConfirmation()).isNull();
                             assertThat(view.displayName()).isNull();

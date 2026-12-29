@@ -47,13 +47,12 @@ const meta = preview.meta({
 export const Default = meta.story({
 	play: async ({ canvas, userEvent, args }) => {
 		const rows = canvas.getAllByRole("row").slice(1);
-		const [judged, reused, withheld, notReviewed, removed] = rows;
-		if (!judged || !reused || !withheld || !notReviewed || !removed) {
+		const [judged, met, withheld, notReviewed, removed] = rows;
+		if (!judged || !met || !withheld || !notReviewed || !removed) {
 			return;
 		}
 		await expect(within(judged).getByText("Not met")).toBeVisible();
 		await expect(within(judged).getByText("2 problems")).toBeVisible();
-		await expect(within(reused).getByText(/Reused from a review on/u)).toBeVisible();
 		await expect(
 			within(withheld).getByText(
 				"This practice could not run because no review model was available.",
@@ -74,7 +73,7 @@ export const Default = meta.story({
 				name: "Open result server/src/ScanService.java, Errors are handled where they occur",
 			}),
 		).toHaveAttribute("href", "/w/aet/admin/practices/reviews/results?detail=result:r-1");
-		await expect(within(reused).getByRole("link", { name: /^Open result /u })).toHaveAttribute(
+		await expect(within(met).getByRole("link", { name: /^Open result /u })).toHaveAttribute(
 			"href",
 			"/w/aet/admin/practices/reviews/results?detail=result:r-2",
 		);

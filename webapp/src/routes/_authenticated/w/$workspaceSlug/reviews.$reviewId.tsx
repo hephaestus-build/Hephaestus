@@ -17,29 +17,24 @@ import {
 	reviewLevel,
 } from "@/areas/reviews/admin/practice-reviews/review-levels";
 import { ReviewActions } from "@/areas/reviews/admin/practice-reviews/ReviewActions";
-import { ReviewCalls } from "@/areas/reviews/admin/practice-reviews/ReviewCalls";
+import { ReviewCallList } from "@/areas/reviews/admin/practice-reviews/ReviewCallList";
 import {
 	ReviewHistory,
 	ReviewTechnicalDetails,
 } from "@/areas/reviews/admin/practice-reviews/ReviewLevel";
-import { ReviewSteps } from "@/areas/reviews/admin/practice-reviews/ReviewSteps";
 import { useRequestPracticeReview } from "@/areas/reviews/hooks/use-request-practice-review";
+import { useSelectedReviewCall } from "@/areas/reviews/hooks/use-review-call-detail";
 import { ReviewRequestedNotice } from "@/areas/reviews/practice-trace/ReviewRequestedNotice";
 import {
-	caseCalls,
 	caseContext,
 	caseResults,
+	evidencePlaceKey,
 	ownCaseResults,
 	type ReviewCaseContext,
 } from "@/areas/reviews/review-page/review-case-model";
 import { ReviewComparison } from "@/areas/reviews/review-page/ReviewComparison";
 import { ReviewPage, type ReviewPageProps } from "@/areas/reviews/review-page/ReviewPage";
 import { withheldContentWords } from "@/areas/reviews/vocabulary/review-content-state";
-import {
-	REVIEW_STEP_REASON_SENTENCES,
-	REVIEW_STEP_STATE_DEFS,
-	UNKNOWN_STEP_REASON,
-} from "@/areas/reviews/vocabulary/review-step-defs";
 import { feedbackSentence } from "@/areas/reviews/vocabulary/withholding-defs";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { PageBack } from "@/components/patterns/details/PageBack";
@@ -62,7 +57,6 @@ import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/component
 import { InlineLink } from "@/components/ui/inline-link";
 import { ItemGroup } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useIsMobile } from "@/hooks/use-mobile";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { accountName } from "@/lib/account-name";
 import { durationBetween, durationText, formatCalendarDate } from "@/lib/dates";
@@ -77,12 +71,11 @@ import {
 	OwnReviewFeedback,
 	ReviewQuoteComparison,
 	usePreviousReviewTrace,
-	TraceEntryRead,
 	useReviewChanges,
-	useOwnReviewSteps,
+	useOwnReviewCalls,
 	useReviewPageReads,
 } from "./-review-page-reads";
-import { OwnCaseEvidence, ReviewCaseEvidence } from "./-ReviewCaseEvidence";
+import { OwnCaseEvidence, ReviewCaseEvidence, placeLabel } from "./-ReviewCaseEvidence";
 import { ReviewLineageRead } from "./-ReviewLineageRead";
 import { StaffReviewFeedback } from "./-StaffReviewFeedback";
 import { PracticeReviewDrawer } from "./admin/practices/reviews/-PracticeReviewDrawer";
@@ -116,37 +109,36 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/reviews/$
 	component: ReviewRoute,
 });
 
-function visibleSteps(steps: ReturnType<typeof useReviewPageReads>["steps"]) {
-	return steps?.status === "ready" && steps.data.contentState === "SHOWN"
-		? steps.data.steps
+function visibleCalls(journal: ReturnType<typeof useReviewPageReads>["calls"]) {
+	return journal?.status === "ready" && journal.data.contentState === "SHOWN"
+		? journal.data.calls
 		: undefined;
 }
 function reviewOverview(
 	own: FollowedItemTrace | undefined,
 	review: ReviewDetail | undefined,
 	trace: ReviewTraceContent | null | undefined,
-	steps: ReturnType<typeof visibleSteps>,
+	calls: ReturnType<typeof visibleCalls>,
 	step: string | undefined,
 	result: string | undefined,
+	workflowTab: "path" | "step" | undefined,
 ) {
-	const calls = caseCalls(trace);
 	const failed = review?.status === "FAILED";
-	const firstFailure = firstReviewFailure(calls, steps);
-	const running = [...(calls ?? [])].reverse().find((call) => call.status === "RUNNING");
-	const current = [...(steps ?? [])].reverse().find((entry) => entry.state === "RUNNING");
+	const firstFailure = firstReviewFailure(calls ?? []);
+	const running = [...(calls ?? [])].reverse().find((call) => call.state === "RUNNING");
 	const agents = calls?.filter((call) => call.kind === "AGENT").length ?? 0;
 	let workflow: string | undefined;
-	if (running || current) {
+	if (running) {
 		workflow =
-			running?.label ??
-			current?.label ??
-			current?.practice?.name ??
-			current?.name ??
-			"Agent running";
+			running.startedAt === null
+				? "Waiting to start"
+				: (running.label ??
+					running.phase ??
+					(running.kind === "AGENT" ? "Agent running" : "Workflow running"));
 	} else if (agents > 0) {
 		workflow = agents === 1 ? "1 agent call" : `${agents} agent calls`;
-	} else if (steps && steps.length > 0) {
-		workflow = steps.length === 1 ? "1 step" : `${steps.length} steps`;
+	} else if (calls && calls.length > 0) {
+		workflow = calls.length === 1 ? "1 step" : `${calls.length} steps`;
 	}
 	let results: ReviewPageProps["results"];
 	if (own) {
@@ -161,13 +153,9 @@ function reviewOverview(
 		calls,
 		workflow,
 		defaultView,
-		focus: step ?? (failed ? firstFailure : undefined),
+		focus: step ?? (failed && workflowTab !== "path" ? firstFailure : undefined),
 		failure: review?.stopReason == null ? undefined : reviewStopReasonSentence(review.stopReason),
 	};
-}
-
-function hasTimeline(calls: ReturnType<typeof caseCalls>, steps: ReturnType<typeof visibleSteps>) {
-	return (calls?.length ?? 0) > 0 || (steps?.length ?? 0) > 0;
 }
 
 function ReviewRoute() {
@@ -208,14 +196,14 @@ function ReviewRoute() {
 		own !== undefined,
 		technicalReview !== undefined && technicalReview.kind !== "SCAN",
 	);
-	const steps = visibleSteps(reads.steps);
 	const { results, calls, focus, defaultView, workflow, failure } = reviewOverview(
 		own,
 		technicalReview,
 		trace,
-		steps,
+		visibleCalls(reads.calls),
 		step,
 		result,
+		search.workflowTab,
 	);
 	const actions = reviewActions(
 		item,
@@ -287,7 +275,8 @@ function ReviewRoute() {
 			}}
 			timeline={
 				technicalReview &&
-				hasTimeline(calls, steps) && (
+				calls !== undefined &&
+				calls.length > 0 && (
 					<ReviewTimeline
 						createdAt={technicalReview.createdAt}
 						practiceNames={Object.fromEntries(
@@ -297,13 +286,12 @@ function ReviewRoute() {
 							]),
 						)}
 						calls={calls}
-						steps={steps}
 						selected={focus}
 						onSelect={(id) => {
 							void setSearch((previous) => ({
 								...previous,
 								view: "workflow",
-								workflowTab: "step",
+								workflowTab: id === undefined ? "path" : "step",
 								step: id,
 							}));
 						}}
@@ -323,7 +311,7 @@ function ReviewRoute() {
 					traceState={reads.trace}
 					author={reads.author?.name}
 					reviewId={path.reviewId}
-					steps={reads.steps}
+					journal={reads.calls}
 				/>
 			)}
 			workflow={
@@ -475,19 +463,12 @@ function AdminTrace({
 	stepId: string | undefined;
 	context: ReviewCaseContext | undefined;
 }) {
-	const { steps, trace } = reads;
+	const { calls: journal, trace } = reads;
 	const content = trace?.status === "ready" ? trace.data.content : undefined;
-	const calls = caseCalls(content);
+	const calls = visibleCalls(journal);
+	const { state: callState } = useSelectedReviewCall(path, calls, stepId);
 	const patchSearch = useSearchPatch<{ step: string | undefined; workflowTab: "path" | "step" }>();
-	const mobile = useIsMobile();
 	const selectedCall = calls?.find((call) => call.id === stepId);
-	const focused =
-		calls === undefined && steps?.status === "ready" && steps.data.contentState === "SHOWN"
-			? steps.data.steps.find(({ id }) => id === stepId)
-			: undefined;
-	const related = (call: string) => (
-		<CallEvidenceLinks call={call} review={review} content={content} context={context} />
-	);
 	return (
 		<>
 			<Section
@@ -502,12 +483,27 @@ function AdminTrace({
 					</Button>
 				}
 			>
+				{journal?.status === "loading" && (
+					<Skeleton className="h-16 w-full" aria-label="Loading workflow log" aria-busy="true" />
+				)}
+				{journal?.status === "error" && (
+					<QueryErrorAlert {...journal} title="We could not load the workflow log" />
+				)}
+				{journal?.status === "ready" && journal.data.contentState !== "SHOWN" && (
+					<p>{withheldContentWords(journal.data.contentState)}</p>
+				)}
+				{selectedCall && (
+					<Button
+						variant="link"
+						size="inline"
+						onClick={() => patchSearch({ step: undefined, workflowTab: "path" })}
+					>
+						All calls
+					</Button>
+				)}
 				{calls !== undefined && (
-					<ReviewCalls
-						state={{
-							status: "ready",
-							calls: mobile && selectedCall ? [selectedCall] : calls,
-						}}
+					<ReviewCallList
+						calls={selectedCall ? [selectedCall] : calls}
 						names={{
 							people: context?.people ?? {},
 							practices: Object.fromEntries(
@@ -519,59 +515,22 @@ function AdminTrace({
 						}}
 						detail={{
 							selected: stepId,
+							state: callState,
 							onSelect: (step) =>
 								patchSearch({ step, workflowTab: step === undefined ? "path" : "step" }),
-							renderRelated: related,
 						}}
 					/>
 				)}
-				{focused !== undefined && (
-					<Section level={3} title={focused.label ?? focused.practice?.name ?? focused.name}>
-						<div className="flex flex-wrap items-center gap-2 text-sm">
-							<StatusBadge def={definitionFor(REVIEW_STEP_STATE_DEFS, focused.state)} />
-							{focused.reason !== null && (
-								<span>
-									{definitionFor(REVIEW_STEP_REASON_SENTENCES, focused.reason, UNKNOWN_STEP_REASON)}
-								</span>
-							)}
-						</div>
-						{focused.contents === "STORED" ? (
-							<TraceEntryRead path={{ ...path, stepId: focused.id }} />
-						) : (
-							<p>The trace entry is unavailable.</p>
-						)}
-						{related(focused.id)}
-					</Section>
-				)}
-				{calls === undefined && (
-					<Collapsible>
-						<CollapsibleSummary>Workflow log</CollapsibleSummary>
-						<CollapsibleContent className="space-y-4">
-							{steps?.status === "loading" && (
-								<Skeleton
-									aria-busy="true"
-									aria-label="Loading workflow log"
-									className="h-28 w-full"
-								/>
-							)}
-							{steps?.status === "ready" && steps.data.contentState === "SHOWN" && (
-								<ReviewSteps
-									state={{ status: "ready", steps: steps.data.steps }}
-									onInspect={(step) => patchSearch({ step: step.id, workflowTab: "step" })}
-								/>
-							)}
-							{steps?.status === "ready" &&
-								steps.data.contentState === "SHOWN" &&
-								steps.data.steps.length === 0 && <p>No steps were recorded.</p>}
-							{steps?.status === "ready" && steps.data.contentState !== "SHOWN" && (
-								<p>{withheldContentWords(steps.data.contentState)}</p>
-							)}
-							{steps?.status === "error" && problemStatusOf(steps.error) !== 404 && (
-								<QueryErrorAlert {...steps} title="We could not load the workflow log" />
-							)}
-						</CollapsibleContent>
-					</Collapsible>
-				)}
+				{selectedCall?.contentState === "KEPT" &&
+					callState.status === "ready" &&
+					callState.call.contentState === "KEPT" && (
+						<CallEvidenceLinks
+							call={selectedCall.id}
+							review={review}
+							content={content}
+							context={context}
+						/>
+					)}
 				{trace?.status === "error" && problemStatusOf(trace.error) !== 404 && (
 					<QueryErrorAlert {...trace} title="We could not load the results" />
 				)}
@@ -608,12 +567,22 @@ function CallEvidenceLinks({
 	context: ReviewCaseContext | undefined;
 }) {
 	const links = caseResults(review.practices, content?.results.shown ?? [], context).flatMap(
-		(result) =>
-			(result.context?.places ?? []).flatMap(({ id, path, label, call: from }) =>
-				from === call && id !== undefined
-					? [{ resultId: result.id, id, label: `${label ?? path} · ${result.practiceName}` }]
+		(result) => {
+			if (result.evidenceHidden) {
+				return [];
+			}
+			return result.places.flatMap((place) =>
+				place.callId === call
+					? [
+							{
+								resultId: result.id,
+								id: evidencePlaceKey(place),
+								label: `${place.path ?? placeLabel(place)} · ${result.practiceName}`,
+							},
+						]
 					: [],
-			),
+			);
+		},
 	);
 	if (links.length === 0) {
 		return null;
@@ -653,7 +622,7 @@ interface CasePracticesProps {
 	outcome: OutcomeFilter | undefined;
 	author: string | undefined;
 	reviewId: string;
-	steps: ReturnType<typeof useReviewPageReads>["steps"];
+	journal: ReturnType<typeof useReviewPageReads>["calls"];
 }
 
 function CasePractices({
@@ -668,7 +637,7 @@ function CasePractices({
 	outcome,
 	author,
 	reviewId,
-	steps,
+	journal,
 }: CasePracticesProps) {
 	if (own !== undefined) {
 		return (
@@ -713,31 +682,36 @@ function CasePractices({
 			outcome={outcome}
 			selected={selected}
 			workspaceSlug={workspaceSlug}
-			renderCall={(id) => (
-				<InlineLink
-					render={
-						<Link
-							to="."
-							resetScroll
-							search={(previous) => ({
-								...previous,
-								view: "workflow",
-								workflowTab: "step",
-								step: id,
-							})}
-						/>
-					}
-				>
-					Agent call
-				</InlineLink>
-			)}
+			renderCall={(id) => {
+				const origin = visibleCalls(journal)?.find(
+					(call) => call.id === id && call.contentState === "KEPT",
+				);
+				if (!origin) {
+					return null;
+				}
+				return (
+					<InlineLink
+						render={
+							<Link
+								to="."
+								resetScroll
+								search={(previous) => ({
+									...previous,
+									view: "workflow",
+									workflowTab: "step",
+									step: id,
+								})}
+							/>
+						}
+					>
+						{origin.kind === "AGENT" ? "Agent call" : "Workflow call"}
+					</InlineLink>
+				);
+			}}
 			renderWorkflow={(practiceSlug) => {
-				const step =
-					steps?.status === "ready" && steps.data.contentState === "SHOWN"
-						? steps.data.steps.find(
-								(entry) => entry.practice?.slug === practiceSlug && entry.contents === "STORED",
-							)
-						: undefined;
+				const step = visibleCalls(journal)?.find(
+					(entry) => entry.practiceSlugs.includes(practiceSlug) && entry.contentState === "KEPT",
+				);
 				return step === undefined ? null : (
 					<InlineLink
 						render={
@@ -1203,20 +1177,20 @@ function OwnWorkflow({
 	itemId: string;
 	active: boolean;
 }) {
-	const steps = useOwnReviewSteps(path, itemId, active);
-	if (steps.status === "loading") {
+	const journal = useOwnReviewCalls(path, itemId, active);
+	if (journal.status === "loading") {
 		return <Skeleton className="h-16 w-full" aria-label="Loading workflow log" aria-busy="true" />;
 	}
-	if (steps.status === "error") {
-		return <QueryErrorAlert {...steps} title="We could not load the workflow log" />;
+	if (journal.status === "error") {
+		return <QueryErrorAlert {...journal} title="We could not load the workflow log" />;
 	}
-	if (steps.data.contentState !== "SHOWN") {
-		return <p>{withheldContentWords(steps.data.contentState)}</p>;
+	if (journal.data.contentState !== "SHOWN") {
+		return <p>{withheldContentWords(journal.data.contentState)}</p>;
 	}
-	if (steps.data.steps.length === 0) {
+	if (journal.data.calls.length === 0) {
 		return <p>No steps were recorded for the practices shown to you.</p>;
 	}
-	return <ReviewSteps state={{ status: "ready", steps: steps.data.steps }} />;
+	return <ReviewCallList calls={journal.data.calls} />;
 }
 
 function fileSummary(count: number | null) {

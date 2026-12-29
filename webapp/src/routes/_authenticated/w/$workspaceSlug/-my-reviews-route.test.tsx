@@ -11,8 +11,11 @@ import {
 	reviewDetailCompleted,
 	reviewTraceOf,
 } from "@/areas/reviews/admin/practice-reviews/fixtures";
-import type { Call } from "@/areas/reviews/admin/practice-reviews/review-call-types";
-import { reviewStep } from "@/areas/reviews/admin/practice-reviews/review-step-fixtures";
+import {
+	callDetails,
+	callJournal,
+	reviewCall,
+} from "@/areas/reviews/admin/practice-reviews/review-call-fixtures";
 import { metOwnResult, ownItemTrace } from "@/areas/reviews/practice-trace/fixtures";
 import { problemType } from "@/lib/problem-detail";
 import { currentUser } from "@/mocks/fixtures/auth";
@@ -150,16 +153,18 @@ it("shows the owner their recorded steps without opening private contents throug
 	servesOwnReview();
 	let staffReads = 0;
 	server.use(
-		http.get(`${api}/my-reviews/${review.id}/steps`, ({ request }) => {
+		http.get(`${api}/my-reviews/${review.id}/calls`, ({ request }) => {
 			expect(new URL(request.url).searchParams.get("itemId")).toBe(item.id);
 			return HttpResponse.json({
 				reviewId: review.id,
 				contentState: "SHOWN",
-				steps: [
-					reviewStep("workflow[0].agent", {
+				workflows: [],
+				calls: [
+					reviewCall("workflow[0].agent", {
 						id: "d7c78c21-f96e-4e48-96a8-07a67b530df1",
-						label: "Check the change",
-						contents: "UNAVAILABLE",
+						label: null,
+						phase: "Check the change",
+						contentState: "HIDDEN",
 					}),
 				],
 			});
@@ -174,7 +179,7 @@ it("shows the owner their recorded steps without opening private contents throug
 		await screen.findByRole("button", { name: /^Workflow\b/u }, ROUTE_RENDER_WAIT),
 	);
 	await screen.findByText("Check the change", undefined, ROUTE_RENDER_WAIT);
-	expect(screen.queryByRole("button", { name: "Inspect Check the change" })).toBeNull();
+	expect(screen.queryByRole("button", { name: "Call details for Check the change" })).toBeNull();
 	expect(staffReads).toBe(0);
 });
 
@@ -268,14 +273,19 @@ it("keeps an instance admin outside the workspace off own and technical reads", 
 });
 
 it("reads an operational agent's answer when an admin opens its trace entry", async () => {
-	const operational = { ...reviewDetailCompleted, id: review.id, item };
-	const step = reviewStep("workflow[0].agent", {
+	const step = reviewCall("workflow[0].agent", {
 		id: "d7c78c21-f96e-4e48-96a8-07a67b530df1",
 		kind: "AGENT",
 		label: "Find the test command",
-		contents: "STORED",
+		contentState: "KEPT",
 	});
-	let answerReads = 0;
+	const operational = { ...reviewDetailCompleted, id: review.id, item, createdAt: step.askedAt };
+	const deleted = reviewCall("Read the test log", {
+		id: "b9254856-4b24-46b0-a789-8402e0272d4d",
+		state: "FAILED",
+		contentState: "DELETED",
+	});
+	const answerReads: string[] = [];
 	server.use(
 		http.get(`${api}/members/me`, () => HttpResponse.json(ownMembership("ADMIN"))),
 		http.get(`${api}/practices/reviews/${review.id}`, () => HttpResponse.json(operational)),
@@ -288,16 +298,20 @@ it("reads an operational agent's answer when an admin opens its trace entry", as
 		http.get(`${api}/practices/reviews/${review.id}/trace`, () =>
 			HttpResponse.json(reviewTraceOf(operational)),
 		),
-		http.get(`${api}/practices/reviews/${review.id}/steps`, () =>
-			HttpResponse.json({ reviewId: review.id, contentState: "SHOWN", steps: [step] }),
+		http.get(`${api}/practices/reviews/${review.id}/calls`, () =>
+			HttpResponse.json({
+				reviewId: review.id,
+				contentState: "SHOWN",
+				workflows: [],
+				calls: [step, deleted],
+			}),
 		),
-		http.get(`${api}/practices/reviews/${review.id}/steps/${step.id}`, () => {
-			answerReads += 1;
+		http.get(`${api}/practices/reviews/${review.id}/calls/:callId`, ({ params }) => {
+			answerReads.push(String(params.callId));
 			return HttpResponse.json({
-				step,
-				error: null,
-				loopKey: "README.md",
-				output: "The README names the command.",
+				...callDetails(step),
+				key: "README.md",
+				answer: "The README names the command.",
 			});
 		}),
 	);
@@ -305,23 +319,31 @@ it("reads an operational agent's answer when an admin opens its trace entry", as
 	await userEvent.click(
 		await screen.findByRole("button", { name: /^Workflow\b/u }, ROUTE_RENDER_WAIT),
 	);
-	await userEvent.click(
-		await screen.findByRole("button", { name: "Workflow log" }, ROUTE_RENDER_WAIT),
-	);
 	const open = await screen.findByRole(
 		"button",
-		{ name: "Inspect Find the test command" },
+		{ name: "Call details for Find the test command" },
 		ROUTE_RENDER_WAIT,
 	);
-	expect(answerReads).toBe(0);
+	expect(answerReads).toStrictEqual([]);
 	await userEvent.click(open);
 	await screen.findByText(/The README names the command/u, undefined, ROUTE_RENDER_WAIT);
-	expect(answerReads).toBe(1);
+	expect(answerReads).toStrictEqual([step.id]);
 	expect(router.state.location.search).toMatchObject({
 		view: "workflow",
 		step: step.id,
 		workflowTab: "step",
 	});
+	await userEvent.click(screen.getByRole("button", { name: "First failure" }));
+	await waitFor(() => expect(router.state.location.search).toMatchObject({ step: deleted.id }));
+	expect(screen.queryByText(/The README names the command/u)).toBeNull();
+	expect(screen.queryByRole("button", { name: "Call details for Read the test log" })).toBeNull();
+	await userEvent.click(screen.getByRole("button", { name: "All calls" }));
+	await screen.findByRole(
+		"button",
+		{ name: "Call details for Find the test command" },
+		ROUTE_RENDER_WAIT,
+	);
+	expect(answerReads).toStrictEqual([step.id]);
 });
 
 it("checks later feedback pages before calling a result undelivered", async () => {
@@ -361,8 +383,8 @@ it("checks later feedback pages before calling a result undelivered", async () =
 		http.get(`${api}/practices/reviews/${review.id}/coverage`, () =>
 			HttpResponse.json({ contentState: "UNAVAILABLE", fileCount: null }),
 		),
-		http.get(`${api}/practices/reviews/${review.id}/steps`, () =>
-			HttpResponse.json({ reviewId: review.id, contentState: "SHOWN", steps: [] }),
+		http.get(`${api}/practices/reviews/${review.id}/calls`, () =>
+			HttpResponse.json({ reviewId: review.id, contentState: "SHOWN", workflows: [], calls: [] }),
 		),
 		http.get(`${api}/practices/reviews/feedback`, ({ request }) => {
 			const page = Number(new URL(request.url).searchParams.get("page"));
@@ -409,13 +431,26 @@ it("moves Evidence with Places and compares the previous review", async () => {
 		sourcePath: null,
 		verification: null,
 	}));
+	const call = reviewCall("Read the work", {
+		id: "54f57887-73d2-485f-973a-a247062f3c1f",
+		label: "Check how the queue stops",
+	});
 	const answer = resultDetail();
+	const [queue, worker] = citations;
+	assert(queue);
+	assert(worker);
 	const entry: ReviewTraceResult = {
 		id: answer.id,
 		evidenceHidden: false,
+		subject: {
+			person: { accountId: "1", displayName: "Alex Rivera", providerLogin: null, avatarUrl: null },
+		},
 		item,
 		outcome: "NOT_MET",
-		places: citations,
+		places: [
+			{ ...queue, callId: call.id },
+			{ ...worker, callId: null },
+		],
 		practiceSlug: practice.practiceSlug,
 		problems: [],
 		recordedAt: operational.createdAt,
@@ -423,50 +458,20 @@ it("moves Evidence with Places and compares the previous review", async () => {
 		summary: "The queue stops too early.",
 	};
 	const trace = reviewTraceOf(operational);
-	const before = { ...entry, id: "234f22a9-b5a3-4f4b-8bde-3ef6446027aa", outcome: "MET" as const };
+	const before = {
+		...entry,
+		places: citations.map((cite) => ({ ...cite, callId: null })),
+		id: "234f22a9-b5a3-4f4b-8bde-3ef6446027aa",
+		outcome: "MET" as const,
+	};
 	const peer = {
 		...entry,
+		subject: {
+			person: { accountId: "2", displayName: "Priya Nair", providerLogin: null, avatarUrl: null },
+		},
 		id: "234f22a9-b5a3-4f4b-8bde-3ef6446027ab",
 		outcome: "MET" as const,
 		places: [],
-	};
-	const call = {
-		id: "queue-timeout",
-		kind: "AGENT",
-		status: "SUCCEEDED",
-		label: "Check how the queue stops",
-		askedAt: "2026-01-03T10:00:00Z",
-		asked: { prompt: "Check what the queue does on timeout.", parts: [] },
-		answer: "A timeout stops the queue.",
-	} satisfies Call;
-	const quote = {
-		id: "queue-line",
-		path: "src/queue.ts",
-		line: 14,
-		endLine: 14,
-		change: "added",
-		source: "scm.pull-request.diff",
-		quote: "return queued;",
-		call: call.id,
-	};
-	const caseContext = {
-		results: {
-			[entry.id]: { person: "alex", evidence: [quote] },
-			[peer.id]: { person: "priya" },
-			[before.id]: { person: "alex" },
-			"234f22a9-b5a3-4f4b-8bde-3ef6446027ac": {
-				person: "alex",
-				evidence: [{ ...quote, path: "src/hidden.ts" }],
-			},
-		},
-		people: { alex: "Alex Rivera", priya: "Priya Nair" },
-		practiceFacts: {
-			[practice.practiceSlug]: {
-				read: [{ source: "scm.pull-request.diff", read: 1, of: 2 }],
-				agents: { asked: 2, failed: 1 },
-				notCaptured: ["1 diagram"],
-			},
-		},
 	};
 	let historyReads = 0;
 	let ownReads = 0;
@@ -480,8 +485,11 @@ it("moves Evidence with Places and compares the previous review", async () => {
 		http.get(`${api}/practices/reviews/${review.id}/coverage`, () =>
 			HttpResponse.json({ contentState: "UNAVAILABLE", fileCount: null }),
 		),
-		http.get(`${api}/practices/reviews/${review.id}/steps`, () =>
-			HttpResponse.json({ reviewId: review.id, contentState: "SHOWN", steps: [] }),
+		http.get(`${api}/practices/reviews/${review.id}/calls`, () =>
+			HttpResponse.json(callJournal(review.id, [call])),
+		),
+		http.get(`${api}/practices/reviews/${review.id}/calls/${call.id}`, () =>
+			HttpResponse.json({ ...callDetails(call), answer: "A timeout stops the queue." }),
 		),
 		http.get(`${api}/practices/reviews/lineage`, () => {
 			historyReads += 1;
@@ -492,8 +500,6 @@ it("moves Evidence with Places and compares the previous review", async () => {
 				...trace,
 				content: {
 					...trace.content,
-					caseContext,
-					calls: [call],
 					results: { total: 2, shown: [entry, peer] },
 				},
 			}),
@@ -501,7 +507,7 @@ it("moves Evidence with Places and compares the previous review", async () => {
 		http.get(`${api}/practices/reviews/${earlier.id}/trace`, () =>
 			HttpResponse.json({
 				...trace,
-				content: { ...trace.content, caseContext, results: { total: 1, shown: [before] } },
+				content: { ...trace.content, results: { total: 1, shown: [before] } },
 			}),
 		),
 		http.get(`${api}/practices/reviews/results/${before.id}`, () =>
@@ -515,6 +521,11 @@ it("moves Evidence with Places and compares the previous review", async () => {
 			HttpResponse.json({
 				...answer,
 				...entry,
+				facts: {
+					read: [{ source: "scm.pull-request.diff", read: 1, of: 2 }],
+					agents: { asked: 2, failed: 1 },
+					notCaptured: ["1 diagram"],
+				},
 				problems: [],
 				evidence: { citations, openQuestions: [], search: null, inapplicability: null },
 			}),
@@ -551,7 +562,7 @@ it("moves Evidence with Places and compares the previous review", async () => {
 	expect(missing?.textContent).toContain("ran past the time");
 	await userEvent.click(screen.getByRole("link", { name: "Agent call" }));
 	await screen.findByText("A timeout stops the queue.", undefined, ROUTE_RENDER_WAIT);
-	expect(screen.queryByRole("link", { name: /src\/hidden.ts/u })).toBeNull();
+	expect(screen.queryByRole("link", { name: /src\/worker.ts · /u })).toBeNull();
 	expect(historyReads).toBe(0);
 	await userEvent.click(screen.getByRole("button", { name: "Review history and delivery" }));
 	await screen.findByText("Review history is unavailable.", undefined, ROUTE_RENDER_WAIT);
@@ -579,8 +590,8 @@ it("keeps a different person’s result out of every tab of an own review", asyn
 	const otherResult = "97000000-0000-4000-8000-000000000001";
 	let otherReads = 0;
 	server.use(
-		http.get(`${api}/my-reviews/${review.id}/steps`, () =>
-			HttpResponse.json({ reviewId: review.id, contentState: "SHOWN", steps: [] }),
+		http.get(`${api}/my-reviews/${review.id}/calls`, () =>
+			HttpResponse.json({ reviewId: review.id, contentState: "SHOWN", workflows: [], calls: [] }),
 		),
 		http.get(`${api}/practices/results/${otherResult}`, () => {
 			otherReads += 1;

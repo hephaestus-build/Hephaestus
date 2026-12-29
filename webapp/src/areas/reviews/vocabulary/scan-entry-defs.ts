@@ -1,11 +1,4 @@
-import {
-	CircleSlashIcon,
-	ClockIcon,
-	EyeOffIcon,
-	FileCheck2Icon,
-	FileXIcon,
-	RecycleIcon,
-} from "lucide-react";
+import { CircleSlashIcon, ClockIcon, EyeOffIcon, FileCheck2Icon, FileXIcon } from "lucide-react";
 
 import type { ScanEntryStatus } from "./scan-report-states";
 
@@ -14,20 +7,13 @@ import type { StatusDef, StatusDefs } from "@/components/patterns/status/status-
 
 export { SCAN_ENTRY_STATUSES, type ScanEntryStatus } from "./scan-report-states";
 
-// Only reviewed and reused pairs carry this review's result; withheld and not reviewed imply no verdict.
+// Only reviewed pairs carry this review's result; withheld and not reviewed imply no verdict.
 export const SCAN_ENTRY_DEFS: StatusDefs<ScanEntryStatus> = {
 	JUDGED: {
 		label: "Reviewed",
 		icon: FileCheck2Icon,
 		badgeVariant: "secondary",
 		description: "Reviewed in this review. The outcome beside it comes from this review’s result.",
-	},
-	REUSED: {
-		label: "Reused",
-		icon: RecycleIcon,
-		badgeVariant: "secondary",
-		description:
-			"The file and the practice are unchanged since an earlier review, so this review reused its result.",
 	},
 	WITHHELD: {
 		label: "Withheld",

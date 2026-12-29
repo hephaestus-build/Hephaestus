@@ -118,6 +118,7 @@ import type {
 	GetPublicUsagePeriodResponse,
 	GetPublicUsageResponse,
 	GetRestoreNoticeResponse,
+	GetReviewCallResponse,
 	GetReviewFeedbackResponse,
 	GetReviewLineageResponse,
 	GetReviewOverviewResponse,
@@ -126,7 +127,6 @@ import type {
 	GetReviewReportResponse,
 	GetReviewResponse,
 	GetReviewResultResponse,
-	GetReviewStepResponse,
 	GetReviewTimingResponse,
 	GetReviewTraceResponse,
 	GetSlackUserPreferencesResponse,
@@ -153,8 +153,8 @@ import type {
 	ListMentoringPlansResponse,
 	ListMentoringPlanVersionsResponse,
 	ListMyProductFeedbackResponse,
+	ListMyReviewCallsResponse,
 	ListMyReviewsResponse,
-	ListMyReviewStepsResponse,
 	ListOutlineCollectionsResponse,
 	ListOwnGroupReviewsResponse,
 	ListOwnItemReviewsResponse,
@@ -171,6 +171,7 @@ import type {
 	ListResponse,
 	ListResultMarksResponse,
 	ListReviewBatchesResponse,
+	ListReviewCallsResponse,
 	ListReviewFeedbackChecksResponse,
 	ListReviewFeedbackResponse,
 	ListReviewItemsResponse,
@@ -180,7 +181,6 @@ import type {
 	ListReviewResultsResponse,
 	ListReviewSchedulesResponse,
 	ListReviewsResponse,
-	ListReviewStepsResponse,
 	ListSessionsResponse,
 	ListSlackChannelConsentEventsResponse,
 	ListSlackChannelsResponse,
@@ -217,7 +217,6 @@ import type {
 	ResolveReviewContextResponse,
 	ResolveWorkAcrossWorkspacesResponse,
 	RetryFeedbackResponse,
-	ReusedScanReportItem,
 	SaveMentoringPlanDraftResponse,
 	SavePracticeCaseResponse,
 	ScheduleErasureResponse,
@@ -2392,23 +2391,26 @@ export const getMyReviewResponseTransformer = async (data: any): Promise<GetMyRe
 	return data;
 };
 
-const reviewStepSchemaResponseTransformer = (data: any) => {
+const reviewCallSchemaResponseTransformer = (data: any) => {
+	data.askedAt = new Date(data.askedAt);
 	if (data.endedAt) {
 		data.endedAt = new Date(data.endedAt);
 	}
-	data.startedAt = new Date(data.startedAt);
+	if (data.startedAt) {
+		data.startedAt = new Date(data.startedAt);
+	}
 	return data;
 };
 
-const reviewStepsSchemaResponseTransformer = (data: any) => {
-	data.steps = data.steps.map((item: any) => reviewStepSchemaResponseTransformer(item));
+const reviewCallsSchemaResponseTransformer = (data: any) => {
+	data.calls = data.calls.map((item: any) => reviewCallSchemaResponseTransformer(item));
 	return data;
 };
 
-export const listMyReviewStepsResponseTransformer = async (
+export const listMyReviewCallsResponseTransformer = async (
 	data: any,
-): Promise<ListMyReviewStepsResponse> => {
-	data = reviewStepsSchemaResponseTransformer(data);
+): Promise<ListMyReviewCallsResponse> => {
+	data = reviewCallsSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -3974,6 +3976,31 @@ export const getReviewResponseTransformer = async (data: any): Promise<GetReview
 	return data;
 };
 
+export const listReviewCallsResponseTransformer = async (
+	data: any,
+): Promise<ListReviewCallsResponse> => {
+	data = reviewCallsSchemaResponseTransformer(data);
+	return data;
+};
+
+const reviewCallDetailSchemaResponseTransformer = (data: any) => {
+	data.askedAt = new Date(data.askedAt);
+	if (data.endedAt) {
+		data.endedAt = new Date(data.endedAt);
+	}
+	if (data.startedAt) {
+		data.startedAt = new Date(data.startedAt);
+	}
+	return data;
+};
+
+export const getReviewCallResponseTransformer = async (
+	data: any,
+): Promise<GetReviewCallResponse> => {
+	data = reviewCallDetailSchemaResponseTransformer(data);
+	return data;
+};
+
 const reviewSchemaResponseTransformer = (data: any) => {
 	if (data.completedAt) {
 		data.completedAt = new Date(data.completedAt);
@@ -4024,26 +4051,11 @@ const scanReportItemSchemaResponseTransformer = (data: any) => {
 	data = ((
 		value:
 			| JudgedScanReportItem
-			| ReusedScanReportItem
 			| WithheldScanReportItem
 			| ListedScanReportItem
 			| NotReviewedScanReportItem,
 	) => {
 		if (value.status === "JUDGED") {
-			if (value) {
-				if (value.item) {
-					if (value.item.removedAt) {
-						value.item.removedAt = new Date(value.item.removedAt);
-					}
-				}
-			}
-			if (value) {
-				if (value.recordedAt) {
-					value.recordedAt = new Date(value.recordedAt);
-				}
-			}
-		}
-		if (value.status === "REUSED") {
 			if (value) {
 				if (value.item) {
 					if (value.item.removedAt) {
@@ -4189,25 +4201,6 @@ export const listReviewReportProblemsResponseTransformer = async (
 	data: any,
 ): Promise<ListReviewReportProblemsResponse> => {
 	data = cursorPageDtoScanReportProblemSchemaResponseTransformer(data);
-	return data;
-};
-
-export const listReviewStepsResponseTransformer = async (
-	data: any,
-): Promise<ListReviewStepsResponse> => {
-	data = reviewStepsSchemaResponseTransformer(data);
-	return data;
-};
-
-const reviewStepDetailSchemaResponseTransformer = (data: any) => {
-	data.step = reviewStepSchemaResponseTransformer(data.step);
-	return data;
-};
-
-export const getReviewStepResponseTransformer = async (
-	data: any,
-): Promise<GetReviewStepResponse> => {
-	data = reviewStepDetailSchemaResponseTransformer(data);
 	return data;
 };
 

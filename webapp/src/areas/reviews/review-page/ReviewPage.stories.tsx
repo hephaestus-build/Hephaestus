@@ -1,7 +1,7 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 import { story } from "#screenshot-story";
-import { reviewSteps } from "@/areas/reviews/admin/practice-reviews/review-step-fixtures";
+import { reviewCalls } from "@/areas/reviews/admin/practice-reviews/review-call-fixtures";
 import { PageBackLink } from "@/components/patterns/details/PageBack";
 import { countReviewOutcomes } from "@/components/practice-vocabulary/review-outcome-counts";
 import { ReviewPracticeRow } from "@/components/practice-vocabulary/ReviewPracticeRow";
@@ -136,8 +136,7 @@ function wholeReview(count: number, status: "COMPLETE" | "RUNNING" | "FAILED"): 
 	const results = exampleResults(count);
 	const failed = status === "FAILED";
 	const running = status === "RUNNING";
-	const limits = { FAILED: 2, RUNNING: 3, COMPLETE: 4 };
-	const steps = reviewSteps.slice(0, limits[status]);
+	const steps = reviewCalls.slice(0, failed ? 2 : undefined);
 	const previous = count === 40 ? "19 not met before, 16 now" : "3 not met before, 2 now";
 	const last = steps.at(-1);
 	const root = steps[0];
@@ -146,7 +145,7 @@ function wholeReview(count: number, status: "COMPLETE" | "RUNNING" | "FAILED"): 
 			...root,
 			label: "Check the change",
 			state: failed ? "FAILED" : "RUNNING",
-			reason: failed ? "SOURCE_UNAVAILABLE" : null,
+			failureReason: failed ? "NOT_CAPTURED" : null,
 			endedAt: running ? null : last.endedAt,
 		};
 	}
@@ -154,10 +153,9 @@ function wholeReview(count: number, status: "COMPLETE" | "RUNNING" | "FAILED"): 
 		steps[steps.length - 1] = {
 			...last,
 			label: "Read the changed files",
-			kind: "READ",
-			practice: null,
+			kind: "AGENT",
 			state: failed ? "FAILED" : "RUNNING",
-			reason: failed ? "SOURCE_UNAVAILABLE" : null,
+			failureReason: failed ? "NOT_CAPTURED" : null,
 			endedAt: running ? null : last.endedAt,
 		};
 	}
@@ -171,7 +169,7 @@ function wholeReview(count: number, status: "COMPLETE" | "RUNNING" | "FAILED"): 
 			createdAt: minutesBefore(30),
 			startedBy: "Started by a new commit",
 			reviewedVersion: "8c664fd",
-			elapsed: { RUNNING: "30 min", COMPLETE: "1 min", FAILED: "2 s" }[status],
+			elapsed: { RUNNING: "30 min", COMPLETE: "1 min", FAILED: "44 s" }[status],
 			files: "3 files",
 			cost: failed ? undefined : "$0.08",
 			outcomes: count ? countReviewOutcomes(results) : undefined,
@@ -210,7 +208,7 @@ function wholeReview(count: number, status: "COMPLETE" | "RUNNING" | "FAILED"): 
 		timeline: (
 			<ReviewTimeline
 				createdAt={minutesBefore(30)}
-				steps={steps}
+				calls={steps}
 				selected={failed ? last?.id : undefined}
 				onSelect={fn()}
 			/>
@@ -243,7 +241,9 @@ export const Failed = meta.story({
 	args: wholeReview(0, "FAILED"),
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("columnheader", { name: "Step" })).toBeVisible();
-		await expect(canvas.getByText("1.5 s")).toBeVisible();
+		await expect(
+			canvas.getByRole("row", { name: /Read the changed files · Failed/u }),
+		).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "First failure" })).toBeNull();
 	},
 });

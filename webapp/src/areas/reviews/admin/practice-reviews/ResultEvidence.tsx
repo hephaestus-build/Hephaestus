@@ -99,7 +99,7 @@ function EvidenceSourceSection({
 	);
 }
 
-type CitationPlace = Pick<
+export type CitationPlace = Pick<
 	EvidenceCitation,
 	"sourceKind" | "path" | "startLine" | "endLine" | "side"
 >;

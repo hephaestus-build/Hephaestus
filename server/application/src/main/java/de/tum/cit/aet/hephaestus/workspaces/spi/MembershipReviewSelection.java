@@ -21,9 +21,6 @@ public interface MembershipReviewSelection {
 
     Set<Long> selectableAccountIds(long workspaceId, Collection<Long> accountIds);
 
-    /** The accounts of {@code accountIds} that the workspace's people scope admits. */
-    Set<Long> peopleScopeAdmits(long workspaceId, Set<Long> accountIds);
-
     List<Long> selectedAccountIds(long workspaceId);
 
     void replaceSelection(long workspaceId, Collection<Long> accountIds);

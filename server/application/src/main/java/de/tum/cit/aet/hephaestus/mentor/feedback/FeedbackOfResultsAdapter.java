@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackOfResults;
@@ -31,14 +30,6 @@ class FeedbackOfResultsAdapter implements FeedbackOfResults {
     private final FeedbackBasisRead basis;
     private final FeedbackCopyRepository copies;
     private final ReviewFeedbackRead decisions;
-
-    @Override
-    public String stopReasonForStaff(String stored) {
-        return StaffStopReasons.NOT_SENT_AGAIN.stream()
-                        .anyMatch(reason -> reason.name().equals(stored))
-                ? FeedbackStopReason.NOT_SENT_AGAIN.name()
-                : stored;
-    }
 
     @Override
     public Map<UUID, FeedbackAfterReviewDTO> afterReviews(long workspaceId, Collection<UUID> reviewIds, boolean own) {

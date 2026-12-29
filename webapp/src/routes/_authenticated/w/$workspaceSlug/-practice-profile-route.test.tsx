@@ -90,8 +90,8 @@ if (!earlier) {
 	throw new Error("The fixtures carry a second review");
 }
 
-const [reused, ...unreused] = openProfileReviewDetail.results;
-if (!reused) {
+const [selected] = openProfileReviewDetail.results;
+if (!selected) {
 	throw new Error("The open review carries a result");
 }
 
@@ -559,23 +559,23 @@ describe("practice profile route", () => {
 		expect(asked).toHaveLength(2);
 	});
 
-	it("opens the exact result of a review, returns to that review, and goes on to the earlier one", async () => {
+	it("opens the exact result of a review, and returns to that review", async () => {
 		const results: string[] = [];
 		server.use(
 			http.get(REVIEW.replace(":reviewId", openProfileReview.review.id), () =>
 				HttpResponse.json({
 					...openProfileReviewDetail,
-					results: [{ ...reused, reviewId: earlier.review.id }, ...unreused],
+					results: openProfileReviewDetail.results,
 				}),
 			),
 			http.get(RESULT, ({ params }) => {
 				results.push(String(params.resultId));
 				return HttpResponse.json({
 					...observation,
-					id: reused.id,
-					item: reused.item,
-					practiceSlug: reused.practiceSlug,
-					practiceName: reused.practiceName,
+					id: selected.id,
+					item: selected.item,
+					practiceSlug: selected.practiceSlug,
+					practiceName: selected.practiceName,
 				});
 			}),
 		);
@@ -585,39 +585,26 @@ describe("practice profile route", () => {
 		);
 		const link = await screen.findByRole(
 			"link",
-			{ name: `Open result for ${reused.practiceName}` },
+			{ name: `Open result for ${selected.practiceName}` },
 			ROUTE_RENDER_WAIT,
 		);
 		expect(results).toStrictEqual([]);
 		fireEvent.click(link);
 
 		await screen.findByText(explanation, undefined, ROUTE_RENDER_WAIT);
-		expect(stack(router)).toStrictEqual([...openReview, `practice:${reused.practiceSlug}`]);
+		expect(stack(router)).toStrictEqual([...openReview, `practice:${selected.practiceSlug}`]);
 		// By the id of its work too, so "#15" never also keeps "#150".
 		expect(router.state.location.search).toMatchObject({
-			observation: reused.id,
-			observationQuery: reused.item.label,
-			observationWork: reused.item.id,
+			observation: selected.id,
+			observationQuery: selected.item.label,
+			observationWork: selected.item.id,
 		});
-		expect(results).toStrictEqual([reused.id]);
+		expect(results).toStrictEqual([selected.id]);
 
 		router.history.back();
 		await reviewTable();
 		expect(stack(router)).toStrictEqual(openReview);
 		expect(router.state.location.search.observation).toBeUndefined();
-
-		fireEvent.click(await screen.findByRole("link", { name: "Open the earlier review" }));
-		await waitFor(() =>
-			expect(stack(router)).toStrictEqual(["reviews:all", `review:${earlier.review.id}`]),
-		);
-		// The filter belonged to the review it replaced; the page's own tab is the reader's still.
-		expect(router.state.location.search.reviewPractice).toBeUndefined();
-		expect(router.state.location.search.feedback).toBe("resolved");
-		await within(await reviewTable()).findByRole(
-			"button",
-			{ name: "Explain each change" },
-			SETTLE_WAIT,
-		);
 	});
 
 	it("keeps a linked result through the Guide and a timeframe, and lets go of it on a search and on close", async () => {

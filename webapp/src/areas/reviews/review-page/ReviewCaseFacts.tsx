@@ -1,26 +1,16 @@
-import type { Facts } from "@/areas/reviews/admin/practice-reviews/review-call-types";
+import type { WorkflowFacts as Facts } from "@/api/types.gen";
 import { WorkflowFacts } from "@/areas/reviews/admin/practice-reviews/WorkflowFacts";
 
-export function ReviewCaseFacts({
-	facts,
-	reads,
-	failedReads,
-}: {
-	facts: Facts | undefined;
-	reads?: number;
-	failedReads?: number;
-}) {
-	if (facts !== undefined) {
-		return <WorkflowFacts facts={facts} />;
-	}
-	const failures = failedReads ?? 0;
-	if (reads === undefined && failures === 0) {
+export function ReviewCaseFacts({ facts }: { facts: Facts | null | undefined }) {
+	if (!facts) {
 		return null;
 	}
 	return (
-		<ul className="space-y-1 text-sm text-muted-foreground">
-			{reads !== undefined && <li>{reads} source reads recorded</li>}
-			{failures > 0 && <li>{failures} source reads failed</li>}
-		</ul>
+		<>
+			<WorkflowFacts facts={facts} />
+			{facts.model !== undefined && facts.model.length > 0 && (
+				<p className="text-sm text-muted-foreground">Model: {facts.model}</p>
+			)}
+		</>
 	);
 }

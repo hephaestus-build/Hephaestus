@@ -21,8 +21,8 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabCo
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSummaryFixtures;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceFacts;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -46,7 +46,7 @@ class SourceConnectionReaderTest extends BaseUnitTest {
 
     private final ConnectionRepository connections = mock(ConnectionRepository.class);
     private final CredentialReader credentials = mock(CredentialReader.class);
-    private final WorkspaceSummaryQuery workspaces = WorkspaceSummaryFixtures.active(42L);
+    private final Workspaces workspaces = WorkspaceSummaryFixtures.active(42L);
     private final SourceConnectionReader sources =
             new SourceConnectionReader(connections, credentials, workspaces, mock(ConnectionWebhooks.class));
 
@@ -83,7 +83,9 @@ class SourceConnectionReaderTest extends BaseUnitTest {
                 .isEqualTo(sources.findActive(42L))
                 .isPresent();
 
-        when(workspaces.findState(42L)).thenReturn(Optional.of(new WorkspaceState(42L, "acme", "SUSPENDED", false)));
+        when(workspaces.find(42L))
+                .thenReturn(
+                        Optional.of(new WorkspaceFacts(42L, "acme", "Team", false, WorkspaceFacts.State.SUSPENDED)));
 
         assertThat(sources.findForRequests(42L)).isEmpty();
         assertThat(sources.findActive(42L)).isPresent();

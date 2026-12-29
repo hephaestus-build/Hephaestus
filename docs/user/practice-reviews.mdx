@@ -10,7 +10,8 @@ Workspace admins and owners use **Reviews**, under **Admin** in the sidebar. Its
 
 ## Reviews, results, and feedback
 
-A review records one result for each practice that applies: **Met**, **Not met**, **Does not apply**, or **Could not determine**.
+A result tells you whether the work met a practice. The outcome is **Met**, **Not met**, **Does not apply**, or **Could not determine**.
+A practice can have several results in one review, for example when it checks replies from different people.
 Hephaestus writes feedback from the results.
 Feedback can appear on the work, on the developer's Practices page, and in their conversation with Hephaestus.
 [Practice feedback](./ai-code-review.mdx#where-feedback-appears) describes each place as the developer sees it.
@@ -55,7 +56,6 @@ Select **View problems** to open its problems, and **Open the comment** to read 
 If the practice recorded several results, it shows how many had each outcome.
 
 A practice without a result says why it has none.
-If nothing that the practice reads had changed, it says that this review kept what an earlier review observed.
 If a review ended early and nobody knows how the practice ran, the practice says that the review has no record of its run.
 If something known ended the review, such as a cancellation, the practice gives that reason instead.
 
@@ -63,6 +63,15 @@ These two words look alike but mean different things:
 
 - A **Withheld** practice was not reviewed, for example because Hephaestus could not read a source that it needs.
 - **Feedback on the work: withheld** means that Hephaestus wrote feedback and did not send it.
+
+A practice about people can give each eligible person their own result.
+For example, a practice about writing clear replies can give three authors three results in the same Slack thread.
+Select **By person** to see which results belong to each person when the review names several people.
+Hephaestus can get a result wrong. If you see **Agent call** beside a quote, select it to read the question and answer.
+
+Open **Workflow** to see when each call started and how long it waited.
+Select **First failure** to go to the first call that failed.
+A workflow can check several practices together. Those practices share a row in the table so that the cost counts once.
 
 The list also shows how many model calls each practice needed, how long it took, and when it ran within the review.
 Practices run side by side, so their times overlap.
@@ -413,8 +422,8 @@ If no practice is left, the plugin says so. An admin can add one in **Practice s
 
 ### Who reads the feedback
 
-The review records one result for each practice.
-Then Hephaestus writes one piece of feedback for everybody on the board.
+Each result is about the board as a whole.
+Hephaestus writes one piece of feedback for everybody on the board.
 The plugin puts a random key on the board page.
 
 Every current member of the workspace who opens the plugin on that board can read the feedback.

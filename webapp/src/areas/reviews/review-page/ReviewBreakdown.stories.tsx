@@ -5,7 +5,6 @@ import {
 	failedCall,
 	workflowCall,
 } from "@/areas/reviews/admin/practice-reviews/review-call-fixtures";
-import { reviewSteps } from "@/areas/reviews/admin/practice-reviews/review-step-fixtures";
 import { minutesBefore } from "@/stories/story-clock";
 import { ReviewBreakdown } from "./ReviewBreakdown";
 
@@ -49,15 +48,56 @@ export const SmallCost = meta.story({
 		await expect(canvas.getByText("<$0.01")).toBeVisible();
 	},
 });
-export const RecordedSteps = meta.story({
-	args: { calls: undefined, steps: reviewSteps },
+export const UnknownUsage = meta.story({
+	args: {
+		calls: [
+			{
+				...agentCall,
+				...usage,
+				attempt: null,
+				inputTokens: null,
+				outputTokens: null,
+				cachedTokens: null,
+				cost: null,
+			},
+		],
+	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Name the linked issue")).toBeVisible();
 		await expect(canvas.queryByText("Input tokens")).toBeNull();
+		await expect(canvas.queryByText("Cost")).toBeNull();
+		await expect(canvas.getByText("—")).toBeVisible();
+	},
+});
+export const SharedWorkflowCost = meta.story({
+	args: {
+		calls: [
+			{
+				...workflowCall,
+				practiceSlugs: ["retry", "verify"],
+				modelCalls: 2,
+				cost: { priced: true, costUsd: "0.15", includesUpperBound: true },
+			},
+			agentCall,
+			failedCall,
+		],
+	},
+	play: async ({ canvas }) => {
+		const row = within(
+			canvas.getByRole("row", { name: /^Test the retry, Describe the checks 2/u }),
+		);
+		await expect(row.getByText("Up to $0.15")).toBeVisible();
+		await expect(row.getByText("16,400")).toBeVisible();
 	},
 });
 export const WorkflowPractices = meta.story({
-	args: { calls: [agentCall, workflowCall], practiceNames: { "explain-fix": "Explain the fix" } },
+	args: {
+		calls: [
+			{ ...agentCall, parentId: "nested" },
+			{ ...workflowCall, id: "nested", parentId: workflowCall.id, practiceSlugs: [] },
+			workflowCall,
+		],
+		practiceNames: { "explain-fix": "Explain the fix" },
+	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Explain the fix" })).toBeVisible();
 	},

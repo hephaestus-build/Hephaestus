@@ -19,7 +19,6 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultView;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultViewQuery;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.ResultListDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.ReusedResultQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewLiveQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewTestData;
@@ -59,7 +58,6 @@ class ProfileReviewPaginationTest extends BaseUnitTest {
     final ReviewSummaryQueryService reviews = mock(ReviewSummaryQueryService.class);
     final EvidenceAuthorization authorization = mock(EvidenceAuthorization.class);
     final PracticeProfileReviewService service = new PracticeProfileReviewService(
-            mock(ReusedResultQuery.class),
             developer,
             results,
             views,

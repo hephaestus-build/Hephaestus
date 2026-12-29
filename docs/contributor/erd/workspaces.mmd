@@ -44,12 +44,6 @@ erDiagram
         BIGINT version "NOT NULL"
     }
 
-    ReviewScopeRepository {
-        BIGINT workspace_id PK,FK
-        BIGINT repository_monitor_id PK,FK
-        JSONB base_branches "NOT NULL"
-    }
-
     Workspace {
         BIGINT id PK
         VARCHAR(120) account_login "NOT NULL"
@@ -103,7 +97,6 @@ erDiagram
 
     Account["Account · Accounts"]
     Organization["Organization · Work"]
-    RepositoryToMonitor["RepositoryToMonitor · Work"]
 
     %% Relationships
     %% One-to-One relationships
@@ -117,10 +110,6 @@ erDiagram
     Workspace ||--o{ Membership : belongs_to
     Workspace ||--o{ WorkspaceSlugHistory : has
 
-    %% Many-to-Many relationships
-    RepositoryToMonitor }o--o{ ReviewScopeRepository : reviewed
-    Workspace }o--o{ ReviewScopeRepository : reviewed
-
     %% Styling
     classDef primaryEntity stroke-width:2px
     classDef associationEntity stroke-width:1px
@@ -129,5 +118,4 @@ erDiagram
 
     class Account referenceEntity
     class Organization referenceEntity
-    class RepositoryToMonitor referenceEntity
     class Workspace primaryEntity

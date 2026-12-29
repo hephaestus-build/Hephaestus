@@ -43,3 +43,16 @@ VALUES ('00000000-0000-4000-8000-000000975605', 975601, 'REVIEW', 'INTERACTIVE',
 INSERT INTO review_job (id, workspace_id, review_id, run_id, submitted_at, trace_id, input, config_snapshot)
 VALUES (gen_random_uuid(), 975601, '00000000-0000-4000-8000-000000975601',
         '00000000-0000-4000-8000-000000975605', now(), '00000000000000000000000000975601', '{}', '{}');
+
+-- On a release with the new engine, the switch has already stopped the first trial and its job.
+DO $$
+BEGIN
+    IF to_regclass('public.review_person') IS NOT NULL THEN
+        UPDATE agent_run SET state='ENDED', ended_at=now(), stop_reason='CANCELLED'
+        WHERE id='00000000-0000-4000-8000-000000975605';
+        UPDATE review_job SET status='CANCELLED', completed_at=now(), processing_status='DONE',
+            cancellation_reason='CONTRACT_CHANGED' WHERE workspace_id=975601;
+        UPDATE review SET status='CANCELLED', completed_at=now(), stop_reason='ENGINE_CHANGED'
+        WHERE id='00000000-0000-4000-8000-000000975601';
+    END IF;
+END $$;

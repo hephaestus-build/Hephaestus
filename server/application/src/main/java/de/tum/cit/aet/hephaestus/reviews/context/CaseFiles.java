@@ -44,8 +44,8 @@ public class CaseFiles {
     public record Frozen(String digest, List<Entry> files, List<String> limitations) {}
 
     /** A known boundary of what the source offers. Retryable failures and truncation cannot be saved. */
-    private static final Set<String> LIMITATIONS =
-            Set.of("LINKED_WORK_NOT_PROVEN_COMPLETE", SourceCaptureState.Available.WORDS_LEFT_OUT);
+    private static final Set<String> LIMITATIONS = Set.of(
+            SourceCaptureState.Available.LINKED_WORK_NOT_PROVEN_COMPLETE, SourceCaptureState.Available.WORDS_LEFT_OUT);
 
     @SuppressWarnings("ArrayRecordComponent") // The store writes these bytes once. Entries are never compared.
     public record Entry(AttemptInputs.RecordedFile file, byte[] bytes) {}

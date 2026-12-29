@@ -74,18 +74,7 @@ class ResultRetentionPurgeLockOrderIntegrationTest extends BaseIntegrationTest {
         }
         // Named by the id order of their reviews, the order in which both paths lock reviews.
         created.sort(Comparator.comparing(r -> r.getReviewId().toString()));
-        Result citing = created.get(0);
-        Result first = created.get(1);
         Result last = created.get(2);
-        // The lowest review cites the result of the next one, as a review that reused it does. Its own result goes, so
-        // retention locks this review only because it cites a result, never because it recorded one.
-        jdbc.update(
-                "UPDATE review_item SET state='REUSED',result_id=? WHERE review_id=? AND workspace_id=?",
-                first.getId(),
-                citing.getReviewId(),
-                ws);
-        jdbc.update("DELETE FROM result WHERE id=? AND workspace_id=?", citing.getId(), ws);
-
         var holder = new AtomicInteger();
         var held = new CountDownLatch(1);
         var release = new CountDownLatch(1);

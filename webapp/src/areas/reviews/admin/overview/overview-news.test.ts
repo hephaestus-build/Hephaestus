@@ -37,6 +37,49 @@ describe("overviewNews", () => {
 		expect(items.map(({ key }) => key)).not.toContain("failed-feedback");
 	});
 
+	it("links the practice with most Not met results before a small rise in unclear results", () => {
+		const items = news("normal");
+		expect(items[1]).toMatchObject({
+			key: "not-met-practice",
+			text: "“Errors carry their context” accounts for 19 of 35 results marked “Not met”.",
+			records: { list: "results", search: { outcome: ["NOT_MET"] } },
+		});
+	});
+
+	it("compares unclear results with a known zero, but never with a hidden number", () => {
+		const current = overviewPeriod("normal", "30d");
+		const previous = overviewPeriod("normal", "30d", true);
+		current.overview.practices = current.overview.practices.filter(
+			(row) => row.results?.couldNotDetermine === 6,
+		);
+		const read = () =>
+			overviewNews({
+				current,
+				previous,
+				previousName: "the previous 30 days",
+				scope: scopeOf(current),
+			});
+		const headline = () => read().find(({ key }) => key === "undecided-practice");
+		expect(headline()?.text).toBe(
+			"Hephaestus recorded 6 “Could not determine” results for “The change explains itself”, up from 0 in the previous 30 days.",
+		);
+		previous.overview.practices = previous.overview.practices.map((row) => ({
+			...row,
+			results: null,
+		}));
+		expect(headline()).toBeUndefined();
+	});
+
+	it("leaves a small rise in unclear results out of a long period", () => {
+		const items = news("normal", ({ overview }) => {
+			overview.practices = overview.practices.filter((row) => row.results?.couldNotDetermine === 6);
+			overview.buckets = [
+				{ start: overview.from, results: 901, reviews: 54, feedback: 40, breakdown: null },
+			];
+		});
+		expect(items.map(({ key }) => key)).not.toContain("undecided-practice");
+	});
+
 	it("does not call a fall what only the unfinished day explains", () => {
 		const current = overviewPeriod("busy", "7d");
 		const previous = structuredClone(current);

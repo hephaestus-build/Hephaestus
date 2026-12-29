@@ -1,6 +1,5 @@
-import type { ReviewCost, ReviewStep } from "@/api/types.gen";
-import type { Call } from "@/areas/reviews/admin/practice-reviews/review-call-types";
-import { reviewDuration } from "@/areas/reviews/admin/practice-reviews/review-steps";
+import type { ReviewCall } from "@/api/types.gen";
+import { reviewDuration } from "@/areas/reviews/admin/practice-reviews/review-calls";
 import { InlineLink } from "@/components/ui/inline-link";
 import {
 	Table,
@@ -13,71 +12,63 @@ import {
 import { formatCostUsd } from "@/lib/money";
 import { formatNumber } from "@/lib/numbers";
 
-interface Reading {
-	id: string;
-	practices: string[];
-	start: number;
-	end?: number;
-	wait?: number;
-	attempt?: number;
-	failed: boolean;
-	inputTokens?: number;
-	cachedTokens?: number;
-	outputTokens?: number;
-	cost?: ReviewCost;
-}
-
-function measuredCall(call: Call, now: number, workflows: Map<string, string[]>): Reading {
-	const asked = Date.parse(call.askedAt);
-	const start = call.startedAt === undefined ? undefined : Date.parse(call.startedAt);
-	const stop = call.endedAt === undefined ? undefined : Date.parse(call.endedAt);
-	const end = call.status === "RUNNING" ? now : stop;
-	const waitEnd = start ?? end;
+function measuredCall(call: ReviewCall, now: number, byId: ReadonlyMap<string, ReviewCall>) {
+	const asked = call.askedAt.getTime();
+	const end = call.endedAt?.getTime() ?? (call.state === "RUNNING" ? now : undefined);
+	const waitEnd = call.startedAt?.getTime() ?? end;
+	let current: ReviewCall | undefined = call;
+	const visited = new Set<string>();
+	while (
+		current &&
+		current.practiceSlugs.length === 0 &&
+		current.parentId !== null &&
+		!visited.has(current.id)
+	) {
+		visited.add(current.id);
+		current = byId.get(current.parentId);
+	}
+	const parent = call.parentId === null ? undefined : byId.get(call.parentId);
+	const charge = call.cost === null && parent?.kind === "WORKFLOW" ? parent : call;
 	return {
 		...call,
-		practices:
-			call.practiceSlugs !== undefined && call.practiceSlugs.length > 0
-				? call.practiceSlugs
-				: (workflows.get(call.parent ?? "") ?? []),
+		charge,
+		practices: current?.practiceSlugs ?? [],
 		start: asked,
 		end,
 		wait: waitEnd === undefined ? undefined : Math.max(0, waitEnd - asked),
-		failed: call.status === "FAILED",
+		failed: call.state === "FAILED",
 	};
 }
-
-function measuredStep(step: ReviewStep, now: number): Reading {
-	return {
-		id: step.id,
-		practices: step.practice === null ? [] : [step.practice.name],
-		start: step.startedAt.getTime(),
-		end: step.state === "RUNNING" ? now : step.endedAt?.getTime(),
-		attempt: step.attempt,
-		failed: step.state === "FAILED",
-	};
-}
+type Reading = ReturnType<typeof measuredCall>;
 
 function total(rows: Reading[], key: "inputTokens" | "cachedTokens" | "outputTokens" | "wait") {
 	let value = 0;
 	for (const row of rows) {
 		const count = row[key];
-		if (count === undefined) {
+		if (count == null) {
 			return "—";
 		}
 		value += count;
 	}
 	return key === "wait" ? reviewDuration(value) : formatNumber(value);
 }
-function highestCallCost(rows: Reading[]) {
+// The journal bills a workflow for its direct agents. Standalone agents carry their own price.
+function groupCost(rows: Reading[]) {
+	const charges = new Map(rows.map(({ charge }) => [charge.id, charge]));
 	let amount = 0;
-	for (const { cost } of rows) {
+	let bound = false;
+	for (const { cost, modelCalls } of charges.values()) {
+		if (cost === null && modelCalls === 0) {
+			continue;
+		}
 		if (cost?.priced !== true || cost.costUsd === null) {
 			return "—";
 		}
-		amount = Math.max(amount, Number(cost.costUsd));
+		amount += Number(cost.costUsd);
+		bound ||= cost.includesUpperBound;
 	}
 	const price = formatCostUsd(amount);
-	return rows.some((row) => row.cost?.includesUpperBound === true) ? `Up to ${price}` : price;
+	return bound ? `Up to ${price}` : price;
 }
 function elapsed(rows: Reading[]) {
 	const ends = rows.flatMap((row) => (row.end === undefined ? [] : [row.end]));
@@ -91,30 +82,19 @@ function elapsed(rows: Reading[]) {
 // practice would count the same model use more than once.
 export function ReviewBreakdown({
 	calls,
-	steps,
 	practiceNames,
 	now,
 	onSelect,
 }: {
-	calls?: readonly Call[];
-	steps?: readonly ReviewStep[];
+	calls: readonly ReviewCall[];
 	practiceNames?: Readonly<Record<string, string>>;
 	now: number;
 	onSelect: (id: string) => void;
 }) {
-	const agents = calls?.filter((call) => call.kind === "AGENT") ?? [];
-	const workflows = new Map<string, string[]>();
-	for (const call of calls ?? []) {
-		if ("workflow" in call.asked) {
-			workflows.set(call.id, call.asked.practices);
-		}
-	}
-	const rows =
-		agents.length > 0
-			? agents.map((call) => measuredCall(call, now, workflows))
-			: (steps ?? [])
-					.filter((step) => step.kind === "AGENT")
-					.map((step) => measuredStep(step, now));
+	const byId = new Map(calls.map((call) => [call.id, call]));
+	const rows = calls
+		.filter((call) => call.kind === "AGENT")
+		.map((call) => measuredCall(call, now, byId));
 	if (!rows.some((row) => row.practices.length > 0)) {
 		return null;
 	}
@@ -125,9 +105,9 @@ export function ReviewBreakdown({
 		group.push(row);
 		groups.set(key, group);
 	}
-	const prices = rows.some((row) => row.cost != null);
+	const prices = rows.some((row) => row.charge.cost !== null);
 	const tokens = rows.some(
-		(row) => row.inputTokens !== undefined || row.outputTokens !== undefined,
+		(row) => row.inputTokens !== null || row.outputTokens !== null || row.cachedTokens !== null,
 	);
 	return (
 		<Table aria-label="Agent calls by practice">
@@ -146,11 +126,10 @@ export function ReviewBreakdown({
 					<TableHead scope="col" numeric>
 						Elapsed
 					</TableHead>
-					{agents.length > 0 && (
-						<TableHead scope="col" numeric>
-							Total wait
-						</TableHead>
-					)}
+
+					<TableHead scope="col" numeric>
+						Total wait
+					</TableHead>
 					{tokens && (
 						<>
 							<TableHead scope="col" numeric>
@@ -166,7 +145,7 @@ export function ReviewBreakdown({
 					)}
 					{prices && (
 						<TableHead scope="col" numeric>
-							Highest call cost
+							Cost
 						</TableHead>
 					)}
 				</TableRow>
@@ -190,10 +169,10 @@ export function ReviewBreakdown({
 							<TableCell numeric>{formatNumber(group.length)}</TableCell>
 							<TableCell numeric>{formatNumber(failed.length)}</TableCell>
 							<TableCell numeric>
-								{attempts.has(undefined) ? "—" : formatNumber(attempts.size)}
+								{attempts.has(null) ? "—" : formatNumber(attempts.size)}
 							</TableCell>
 							<TableCell numeric>{elapsed(group)}</TableCell>
-							{agents.length > 0 && <TableCell numeric>{total(group, "wait")}</TableCell>}
+							<TableCell numeric>{total(group, "wait")}</TableCell>
 							{tokens && (
 								<>
 									<TableCell numeric>{total(group, "inputTokens")}</TableCell>
@@ -201,7 +180,7 @@ export function ReviewBreakdown({
 									<TableCell numeric>{total(group, "outputTokens")}</TableCell>
 								</>
 							)}
-							{prices && <TableCell numeric>{highestCallCost(group)}</TableCell>}
+							{prices && <TableCell numeric>{groupCost(group)}</TableCell>}
 						</TableRow>
 					);
 				})}

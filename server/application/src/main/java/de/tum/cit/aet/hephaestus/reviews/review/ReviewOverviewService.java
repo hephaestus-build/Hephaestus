@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewOverviewFeedbackCounts
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewOverviewResultCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPracticeCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewStatusCountsDTO;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import java.time.Clock;
@@ -49,7 +48,7 @@ public class ReviewOverviewService {
 
     private final ReviewOverviewRepository counts;
     private final ReviewPracticeQueries practices;
-    private final FeedbackOfResults feedbackOfResults;
+    private final ReviewFeedbackCounts feedbackCounts;
     private final Clock clock;
 
     public TimeRange allTime(long ws, boolean liveOnly, @Nullable Instant to) {
@@ -68,7 +67,14 @@ public class ReviewOverviewService {
         // Run totals count the rows that All reviews shows, including a hidden review on its UTC day.
         // Results are counted at recording time. Feedback is counted at creation time.
         var outcomes = counts.outcomes(ws, range.from(), range.to());
-        var feedback = counts.feedback(ws, range.from(), range.to());
+        var starts = buckets.epochSeconds();
+        var figures = feedbackCounts.overview(ws, range.from(), range.to(), starts);
+        var feedback = figures.states();
+        var feedbackBuckets = figures.buckets().stream()
+                .collect(Collectors.groupingBy(
+                        ReviewFeedbackCounts.BucketState::bucket,
+                        Collectors.toMap(
+                                ReviewFeedbackCounts.BucketState::state, ReviewFeedbackCounts.BucketState::pieces)));
         var incorrect = counts.incorrect(ws, range.from(), range.to());
         var cells = counts.cellReviews(ws, range.from(), range.to());
         var status = counts.statuses(ws, liveOnly, range.from(), range.to()).stream()
@@ -77,15 +83,25 @@ public class ReviewOverviewService {
                         ReviewOverviewRepository.StatusCount::getCount));
         var inUse = practices.inUse(ws);
         var slugs = inUse.stream().collect(Collectors.toMap(PracticeFacts::id, PracticeFacts::slug));
-        var groupedBuckets = counts.buckets(ws, liveOnly, range.from(), range.to(), buckets.epochSeconds()).stream()
+        var groupedBuckets = counts.buckets(ws, liveOnly, range.from(), range.to(), starts).stream()
                 .collect(Collectors.groupingBy(ReviewOverviewRepository.BucketCount::getBucket));
         var timeline = IntStream.range(0, buckets.starts().size())
-                .mapToObj(i -> bucket(buckets.starts().get(i), groupedBuckets.getOrDefault(i + 1, List.of()), slugs))
+                .mapToObj(i -> bucket(
+                        buckets.starts().get(i),
+                        groupedBuckets.getOrDefault(i + 1, List.of()),
+                        slugs,
+                        feedbackBuckets.getOrDefault(i + 1, Map.of())))
                 .toList();
-        var reviewsByPractice = reviewsByPractice(cells, "PRACTICE");
-        var feedbackByPractice = reviewsByPractice(cells, "PRACTICE_FEEDBACK");
+        var reviewsByPractice = cells.stream()
+                .collect(Collectors.toMap(
+                        ReviewOverviewRepository.CellReviews::getPracticeId,
+                        ReviewOverviewRepository.CellReviews::getReviews));
+        var feedbackPractices = feedback.stream()
+                .map(ReviewFeedbackCounts.StateCount::practiceId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
         var byPractice = inUse.stream()
-                .filter(p -> reviewsByPractice.containsKey(p.id()) || feedbackByPractice.containsKey(p.id()))
+                .filter(p -> reviewsByPractice.containsKey(p.id()) || feedbackPractices.contains(p.id()))
                 .map(p -> {
                     var g = p.group();
                     int rowReviews = reviewsByPractice.getOrDefault(p.id(), 0);
@@ -102,14 +118,8 @@ public class ReviewOverviewService {
                 .map(RankedRow::row)
                 .toList();
         var stops = counts.stops(ws, liveOnly, range.from(), range.to()).stream()
-                .collect(Collectors.groupingBy(
-                        ReviewOverviewRepository.StopCount::getStage,
-                        Collectors.toMap(
-                                row -> "REVIEWS".equals(row.getStage())
-                                        ? row.getReason()
-                                        : feedbackOfResults.stopReasonForStaff(row.getReason()),
-                                ReviewOverviewRepository.StopCount::getAmount,
-                                Integer::sum)));
+                .collect(Collectors.toMap(
+                        ReviewOverviewRepository.StopCount::getReason, ReviewOverviewRepository.StopCount::getAmount));
         return new ReviewOverviewDTO(
                 range.from(),
                 range.to(),
@@ -124,20 +134,12 @@ public class ReviewOverviewService {
                         .collect(Collectors.toMap(
                                 ReviewOverviewRepository.WorkKindCount::getKind,
                                 ReviewOverviewRepository.WorkKindCount::getCount)),
-                stops.getOrDefault("REVIEWS", Map.of()),
-                stops.getOrDefault("WITHHELD", Map.of()),
-                stops.getOrDefault("DELIVERY", Map.of()));
+                stops,
+                figures.withheld(),
+                figures.deliveryFailures());
     }
 
     private record RankedRow(ReviewPracticeCountsDTO row, int reviews) {}
-
-    private static Map<Long, Integer> reviewsByPractice(List<ReviewOverviewRepository.CellReviews> cells, String cell) {
-        return cells.stream()
-                .filter(row -> row.getCell().equals(cell))
-                .collect(Collectors.toMap(
-                        row -> Objects.requireNonNull(row.getPracticeId()),
-                        ReviewOverviewRepository.CellReviews::getReviews));
-    }
 
     private static ReviewStatusCountsDTO statuses(Map<ReviewStatus, Integer> counted) {
         return new ReviewStatusCountsDTO(
@@ -150,13 +152,15 @@ public class ReviewOverviewService {
     }
 
     private static ReviewBucketDTO bucket(
-            Instant start, List<ReviewOverviewRepository.BucketCount> rows, Map<Long, String> slugs) {
-        if (rows.isEmpty()) return new ReviewBucketDTO(start, 0, 0, 0, null);
+            Instant start,
+            List<ReviewOverviewRepository.BucketCount> rows,
+            Map<Long, String> slugs,
+            Map<String, Integer> feedback) {
+        if (rows.isEmpty() && feedback.isEmpty()) return new ReviewBucketDTO(start, 0, 0, 0, null);
         var reviews = new HashMap<String, Integer>();
         var kinds = new HashMap<String, Integer>();
         var results = new HashMap<String, Integer>();
         var resultsByPractice = new HashMap<String, Map<String, Integer>>();
-        var feedback = new HashMap<String, Integer>();
         for (var row : rows) {
             switch (row.getKind()) {
                 case "REVIEW" -> {
@@ -172,7 +176,6 @@ public class ReviewOverviewService {
                                 .put(row.getState(), row.getAmount());
                     }
                 }
-                case "FEEDBACK" -> feedback.put(row.getState(), row.getAmount());
                 default -> throw new IllegalStateException("Unknown activity kind");
             }
         }
@@ -204,21 +207,20 @@ public class ReviewOverviewService {
     }
 
     private static ReviewOverviewFeedbackCountsDTO feedback(
-            List<ReviewOverviewRepository.FeedbackCount> rows, @Nullable Long practice) {
+            List<ReviewFeedbackCounts.StateCount> rows, @Nullable Long practice) {
         var counts = rows.stream()
-                .filter(row -> Objects.equals(row.getPracticeId(), practice))
+                .filter(row -> Objects.equals(row.practiceId(), practice))
                 .collect(Collectors.toMap(
-                        ReviewOverviewRepository.FeedbackCount::getState,
-                        ReviewOverviewRepository.FeedbackCount::getCount));
-        Function<FeedbackState, Integer> shown = state -> counts.getOrDefault(state, 0);
+                        ReviewFeedbackCounts.StateCount::state, ReviewFeedbackCounts.StateCount::pieces));
+        Function<String, Integer> shown = state -> counts.getOrDefault(state, 0);
         return new ReviewOverviewFeedbackCountsDTO(
-                shown.apply(FeedbackState.READY),
-                shown.apply(FeedbackState.DELIVERED),
-                shown.apply(FeedbackState.UNCONFIRMED),
-                shown.apply(FeedbackState.WITHHELD),
-                shown.apply(FeedbackState.REJECTED),
-                shown.apply(FeedbackState.REPLACED),
-                shown.apply(FeedbackState.FAILED));
+                shown.apply("READY"),
+                shown.apply("DELIVERED"),
+                shown.apply("UNCONFIRMED"),
+                shown.apply("WITHHELD"),
+                shown.apply("REJECTED"),
+                shown.apply("REPLACED"),
+                shown.apply("FAILED"));
     }
 
     private static int marked(List<ReviewOverviewRepository.MarkedCount> rows, @Nullable Long practice) {

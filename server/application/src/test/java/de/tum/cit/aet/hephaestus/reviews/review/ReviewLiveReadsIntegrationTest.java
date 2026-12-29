@@ -1,8 +1,11 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import static de.tum.cit.aet.hephaestus.accounts.auth.oauth.VerifiedAccountClaimFixture.verifiedClaim;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.adapter.RowSweepAdmission;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTool;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.reviews.adapter.ResultAccountAbsorptionContributor;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
@@ -11,6 +14,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
+import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -32,7 +36,6 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
-import tools.jackson.databind.node.ObjectNode;
 
 /** A page reads a running review again and again. Each read shows each reader only their own part. */
 class ReviewLiveReadsIntegrationTest extends BaseIntegrationTest {
@@ -60,6 +63,9 @@ class ReviewLiveReadsIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private ResultAccountAbsorptionContributor absorption;
 
+    @Autowired
+    private RowSweepAdmission admission;
+
     private Scenario scenario;
     private long ws;
     private long admin;
@@ -77,19 +83,14 @@ class ReviewLiveReadsIntegrationTest extends BaseIntegrationTest {
         admin = Objects.requireNonNull(scenario.account().getId());
         first = Objects.requireNonNull(data.member(ws).getId());
         second = Objects.requireNonNull(data.member(ws).getId());
-        review = data.continuingReview(scenario, first, 0, 2);
+        review = data.continuingReview(scenario, first, 0, 2, AboutRole.ASSIGNEE);
         practiceOfFirst = scenario.practice().getId();
         practiceOfSecond = Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT practice_id FROM review_practice WHERE review_id=? AND practice_id<>?",
                 Long.class,
                 review.getId(),
                 practiceOfFirst));
-        jdbc.update(
-                "UPDATE review_item SET detail=jsonb_build_object('developerId',?::bigint)"
-                        + " WHERE review_id=? AND practice_id=?",
-                second,
-                review.getId(),
-                practiceOfSecond);
+        data.freeze(ws, review.getId(), second, AboutRole.ASSIGNEE);
     }
 
     @Test
@@ -146,10 +147,7 @@ class ReviewLiveReadsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldRemoveOnlyThePracticeThatWasTurnedOffAndTheReviewAfterTheLastOne() {
-        jdbc.update(
-                "UPDATE review_item SET detail=jsonb_build_object('developerId',?::bigint) WHERE review_id=?",
-                first,
-                review.getId());
+        data.freeze(ws, review.getId(), first, AboutRole.ASSIGNEE);
         jdbc.update("UPDATE practice SET feedback_mode='OFF' WHERE id=?", practiceOfSecond);
         assertThat(slugs(readLive(ownPath(), first)))
                 .containsExactly(scenario.practice().getSlug());
@@ -199,32 +197,25 @@ class ReviewLiveReadsIntegrationTest extends BaseIntegrationTest {
         refused(path, Objects.requireNonNull(data.member(ws).getId()), HttpStatus.NOT_FOUND);
     }
 
-    /**
-     * The head of a review and its practices follow one rule. A result that the review did not accept yet, and an end
-     * without a result, read alike on every way to the review.
-     */
+    /** The head of a review, its practices, its live state, its coverage and the MCP tools follow one rule. */
     @Test
-    void shouldSayOnlyThatTheResultOfAFinishedPracticeFollows() {
+    void shouldShowAPracticeAsEndedWhileTheReviewStillRuns() {
         change(practiceOfFirst, "RUNNING");
         change(practiceOfSecond, "RUNNING");
-        end(practiceOfFirst, "STAGED", null);
+        end(practiceOfFirst, "JUDGED", null);
 
         var personal = read(staffPath(), admin);
-        assertThat(statuses(personal.path("practices"))).containsExactlyInAnyOrder("RESULT_PENDING", "RUNNING");
-        assertThat(statuses(personal.path("live").path("practices")))
-                .containsExactlyInAnyOrder("RESULT_PENDING", "RUNNING");
+        assertThat(statuses(personal.path("practices"))).containsExactlyInAnyOrder("DONE", "RUNNING");
+        assertThat(statuses(personal.path("live").path("practices"))).containsExactlyInAnyOrder("DONE", "RUNNING");
         assertThat(personal.path("progress").path("practicesEnded").asInt()).isOne();
         assertThat(personal.path("progress").path("practicesTotal").asInt()).isEqualTo(2);
 
         end(practiceOfSecond, "WITHHELD", "SOURCES_MOVED");
-        saysOnlyThatTheResultFollows(read(staffPath(), admin));
+        saysBothEnded(read(staffPath(), admin));
 
-        var coverage = read(staffPath() + "/coverage", admin).path("practices");
-        alike(coverage);
-        assertThat(coverage).allSatisfy(practice -> {
-            assertThat(practice.path("item").path("status").asString()).isEqualTo("LISTED");
-            assertThat(practice.path("item").path("reason").isNull()).isTrue();
-        });
+        assertThat(read(staffPath() + "/coverage", admin).path("practices"))
+                .extracting(practice -> practice.path("item").path("status").asString())
+                .containsExactlyInAnyOrder("JUDGED", "WITHHELD");
 
         WorkspaceContextHolder.setContext(
                 WorkspaceContext.fromWorkspace(scenario.workspace(), Set.of(Membership.WorkspaceRole.ADMIN), null));
@@ -235,38 +226,20 @@ class ReviewLiveReadsIntegrationTest extends BaseIntegrationTest {
                         .build()));
         try {
             var got = call("get_review", Map.of("reviewId", review.getId().toString()));
-            assertThat(statuses(got.path("practices"))).containsExactly("RESULT_PENDING", "RESULT_PENDING");
-            alike(got.path("practices"));
-            assertThat(call("list_reviews", Map.of())
-                            .path("reviews")
-                            .get(0)
-                            .path("practiceCounts")
-                            .toString())
-                    .isEqualTo("{\"RESULT_PENDING\":2}");
+            assertThat(statuses(got.path("practices"))).containsExactlyInAnyOrder("DONE", "WITHHELD");
+            var counts = call("list_reviews", Map.of()).path("reviews").get(0).path("practiceCounts");
+            assertThat(counts.path("DONE").asInt()).isOne();
+            assertThat(counts.path("WITHHELD").asInt()).isOne();
         } finally {
             WorkspaceContextHolder.clearContext();
             SecurityContextHolder.clearContext();
         }
     }
 
-    private void saysOnlyThatTheResultFollows(JsonNode detail) {
+    private void saysBothEnded(JsonNode detail) {
         assertThat(detail.path("progress").path("practicesEnded").asInt()).isEqualTo(2);
-        for (var practices :
-                List.of(detail.path("practices"), detail.path("live").path("practices"))) {
-            assertThat(statuses(practices)).containsExactly("RESULT_PENDING", "RESULT_PENDING");
-            alike(practices);
-        }
-    }
-
-    /** The two practices differ in nothing but in which practice they are. */
-    private static void alike(JsonNode practices) {
-        var said = StreamSupport.stream(practices.spliterator(), false)
-                .map(practice -> ((ObjectNode) practice.deepCopy())
-                        .without(List.of(
-                                "slug", "name", "practiceSlug", "practiceName", "practiceVersionId", "number", "item")))
-                .toList();
-        assertThat(said).hasSize(2);
-        assertThat(said.get(0)).isEqualTo(said.get(1));
+        assertThat(statuses(detail.path("practices"))).containsExactlyInAnyOrder("DONE", "WITHHELD");
+        assertThat(statuses(detail.path("live").path("practices"))).containsExactlyInAnyOrder("DONE", "WITHHELD");
     }
 
     private static List<String> statuses(JsonNode practices) {
@@ -349,7 +322,10 @@ class ReviewLiveReadsIntegrationTest extends BaseIntegrationTest {
     /** Two accounts of one person become one. */
     @Test
     void shouldFollowTheNewAssignmentOfBothAccounts() {
-        absorption.absorb(first, second);
+        transactions.executeWithoutResult(tx -> {
+            admission.admitAccountAbsorption(verifiedClaim(first, second, new PersonIdentity(1, "second", null)));
+            absorption.absorb(first, second);
+        });
         assertThat(slugs(readLive(ownPath(), first))).hasSize(2);
         refused(ownPath(), second, HttpStatus.NOT_FOUND);
     }

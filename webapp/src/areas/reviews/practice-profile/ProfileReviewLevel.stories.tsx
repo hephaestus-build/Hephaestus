@@ -159,41 +159,6 @@ export const NothingRecorded = meta.story({
 	},
 });
 
-/** A requested review that kept what it lists: the observations are the earlier review's, and it says so. */
-export const ObservationsKept = meta.story({
-	args: {
-		state: readyWith({
-			results: detail.results.map((result) => ({ ...result, reviewId: "earlier-review" })),
-		}),
-	},
-	play: async () => {
-		const panel = within(await settledReviewPanel());
-		await expect(panel.getByText("Kept from the last review")).toBeVisible();
-		await expect(
-			panel.getByText(
-				/kept these results because the sources these practices use have not changed/u,
-			),
-		).toBeVisible();
-	},
-});
-
-/** A reused observation beside a new one: the review did look at the work, so it claims no such thing. */
-export const SomeObservationsKept = meta.story({
-	args: {
-		state: readyWith({
-			results: detail.results.map((result, index) =>
-				index === 0 ? { ...result, reviewId: "earlier-review" } : result,
-			),
-		}),
-	},
-	play: async () => {
-		const panel = within(await settledReviewPanel());
-		// The review's own observation is listed, so the review did look at the work.
-		await expect(practiceTable()).toBeVisible();
-		await expect(panel.queryByText("Kept from the last review")).toBeNull();
-	},
-});
-
 export const RunningWithNothingRecorded = meta.story({
 	args: {
 		state: readyWith({
@@ -210,7 +175,7 @@ export const RunningWithNothingRecorded = meta.story({
 		await expect(
 			screen.getByText("Results appear here as the review reaches each practice."),
 		).toBeVisible();
-		await expect(screen.queryByText(/recorded no observation/u)).toBeNull();
+		await expect(screen.queryByText(/recorded no result/u)).toBeNull();
 	},
 });
 

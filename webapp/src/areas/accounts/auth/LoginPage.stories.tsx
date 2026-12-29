@@ -14,8 +14,8 @@ const meta = preview.meta({
 		options: {
 			status: "ready",
 			providers: [
-				{ registrationId: "github", displayName: "GitHub", providerType: "GITHUB" },
-				{ registrationId: "gitlab", displayName: "GitLab", providerType: "GITLAB" },
+				{ registrationId: "github", displayName: "GitHub", providerType: "GITHUB", use: "SIGN_IN" },
+				{ registrationId: "gitlab", displayName: "GitLab", providerType: "GITLAB", use: "SIGN_IN" },
 			],
 		},
 	},
@@ -67,7 +67,14 @@ export const DevelopmentSignIn = meta.story({
 	args: {
 		options: {
 			status: "ready",
-			providers: [{ registrationId: "dev", displayName: "Development", providerType: "DEV" }],
+			providers: [
+				{
+					registrationId: "dev",
+					displayName: "Development",
+					providerType: "DEV",
+					use: "DEV_SIGN_IN",
+				},
+			],
 		},
 	},
 });
@@ -86,6 +93,7 @@ export const Narrow = meta.story({
 					registrationId: "university-gitlab",
 					displayName: "Technical University of Munich — Research GitLab",
 					providerType: "GITLAB",
+					use: "SIGN_IN",
 				},
 			],
 		},

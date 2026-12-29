@@ -93,26 +93,57 @@ function failedReviews({ current: { overview }, scope }: NewsInput): NewsItem | 
 	};
 }
 
-/** One practice that stopped getting answers: at least three open results, and twice as many as before. */
+/** A single practice accounts for more than half of all Not met results. */
+function notMetPractice({ current: { overview }, scope }: NewsInput): NewsItem | undefined {
+	const total = overview.results?.notMet;
+	if (total == null) {
+		return undefined;
+	}
+	const practice = overview.practices.find(({ results }) => (results?.notMet ?? 0) > total / 2);
+	const count = practice?.results?.notMet;
+	if (!practice || count == null || count < 3 || count > total) {
+		return undefined;
+	}
+	return {
+		key: "not-met-practice",
+		problem: false,
+		text: `“${practice.practiceName}” accounts for ${formatNumber(count)} of ${formatNumber(total)} results marked “Not met”.`,
+		records: {
+			list: "results",
+			search: {
+				...scopeSearch(scope),
+				practiceSlug: [practice.practiceSlug],
+				outcome: ["NOT_MET"],
+			},
+		},
+	};
+}
+
+/** At least three more unclear results, twice as many as before and at least 5% of all results. */
 function undecidedPractice({
 	current,
 	previous,
 	previousName,
 	scope,
 }: NewsInput): NewsItem | undefined {
-	if (!previous) {
+	const total = stageTotal(current.overview.buckets, "results");
+	if (!previous || total === null || total === 0) {
 		return undefined;
 	}
+	const prior = new Map(previous.overview.practices.map((row) => [row.practiceSlug, row]));
 	const open = current.overview.practices
-		.map((practice) => ({
-			practice,
-			now: practice.results?.couldNotDetermine ?? 0,
-			before:
-				previous.overview.practices.find(
-					({ practiceSlug }) => practiceSlug === practice.practiceSlug,
-				)?.results?.couldNotDetermine ?? 0,
-		}))
-		.filter(({ now, before }) => now >= 3 && now >= 2 * before && now - before >= 3)
+		.flatMap((practice) => {
+			const now = practice.results?.couldNotDetermine;
+			const earlier = prior.get(practice.practiceSlug);
+			const before = earlier ? earlier.results?.couldNotDetermine : 0;
+			return now != null &&
+				before != null &&
+				now >= 0.05 * total &&
+				now >= 2 * before &&
+				now - before >= 3
+				? [{ practice, now, before }]
+				: [];
+		})
 		.sort((a, b) => b.now - b.before - (a.now - a.before));
 	const [worst] = open;
 	if (!worst) {
@@ -121,7 +152,7 @@ function undecidedPractice({
 	return {
 		key: "undecided-practice",
 		problem: false,
-		text: `Could not determine whether the work met “${worst.practice.practiceName}” ${formatNumber(worst.now)} times, compared with ${formatNumber(worst.before)} in ${previousName}.`,
+		text: `Hephaestus recorded ${formatNumber(worst.now)} “Could not determine” results for “${worst.practice.practiceName}”, up from ${formatNumber(worst.before)} in ${previousName}.`,
 		records: {
 			list: "results",
 			search: {
@@ -205,7 +236,15 @@ function silence({ current: { overview } }: NewsInput): NewsItem | undefined {
 }
 
 /** In order of what an admin can do about it. */
-const RULES = [failedFeedback, failedReviews, undecidedPractice, volume, costlyDay, silence];
+const RULES = [
+	failedFeedback,
+	failedReviews,
+	notMetPractice,
+	undecidedPractice,
+	volume,
+	costlyDay,
+	silence,
+];
 
 /**
  * What is worth knowing about a period, in at most two sentences. Each comes from a fixed rule over

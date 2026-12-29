@@ -16,8 +16,6 @@ import {
 import { hasText } from "@/lib/text";
 
 export const NO_RECORD_OF_ITS_RUN = "This review has no record of its run.";
-export const REUSED_OBSERVATION =
-	"The sources for this practice haven’t changed, so the review reused an earlier result.";
 
 /** In a scan, such a practice runs once for each file. The review keeps one of those runs. */
 export function readsManyFiles(
@@ -42,9 +40,6 @@ export function plannedPractice(
 }
 
 function practiceReason(practice: ReviewPractice, active: boolean): string | null {
-	if (reusedEverything(practice)) {
-		return REUSED_OBSERVATION;
-	}
 	if (hasText(practice.reason)) {
 		return reviewReasonSentence(practice.reason) ?? practice.reason;
 	}
@@ -58,14 +53,6 @@ function practiceReason(practice: ReviewPractice, active: boolean): string | nul
 	return active
 		? definitionFor(REVIEW_PRACTICE_STATUS_DEFS, status).description
 		: NO_RECORD_OF_ITS_RUN;
-}
-
-/**
- * Earlier scans could mark a practice as withheld even when every item reused a result.
- * The counts also identify those reviews.
- */
-function reusedEverything({ itemCounts, results }: ReviewPractice): boolean {
-	return results !== null && itemCounts.reused > 0 && itemCounts.reused === itemCounts.listed;
 }
 
 /** The end of a scan marks an open practice as done, which must not read as a run without an observation. */

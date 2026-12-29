@@ -11,19 +11,18 @@ import {
 	getReviewOptions,
 	getReviewResultOptions,
 	getReviewFileCoverageOptions,
-	getReviewStepOptions,
 	getReviewTraceOptions,
 	getWorkPageOptions,
 	getWorkPageInfiniteOptions,
-	listReviewStepsOptions,
-	listMyReviewStepsOptions,
+	listReviewCallsOptions,
+	listMyReviewCallsOptions,
 } from "@/api/@tanstack/react-query.gen";
 import type { FollowedItemTrace, ResultDetail, ReviewDetail } from "@/api/types.gen";
 import { PRACTICE_REVIEW_READS } from "@/areas/reviews/admin/practice-reviews/review-search";
 import { reviewRefetchInterval } from "@/areas/reviews/hooks/review-refetch-interval";
 import { useResultController } from "@/areas/reviews/hooks/use-result-controller";
 import { ReviewResultDetails } from "@/areas/reviews/profile/ReviewResultRow";
-import type { CaseResult, ReviewCaseContext } from "@/areas/reviews/review-page/review-case-model";
+import type { CaseResult } from "@/areas/reviews/review-page/review-case-model";
 import { ReviewCaseFacts } from "@/areas/reviews/review-page/ReviewCaseFacts";
 import { QuotedChanges } from "@/areas/reviews/review-page/ReviewComparison";
 import { ReviewEvidenceSlot } from "@/areas/reviews/review-page/ReviewEvidenceSlot";
@@ -109,15 +108,15 @@ export function useReviewPageReads(
 	const trigger = eventOptions.data?.itemTypes
 		.flatMap((type) => type.events)
 		.find((event) => event.name === startedBy?.name);
-	const stepOptions = listReviewStepsOptions({ path, ...inlinePasskey });
-	const steps = useQuery({
-		...stepOptions,
+	const callOptions = listReviewCallsOptions({ path, ...inlinePasskey });
+	const calls = useQuery({
+		...callOptions,
 		...PRIVATE_READ,
 		enabled: staffDetail,
 		refetchInterval: polling ? 4000 : false,
 	});
 	useQueryReadRefusal(traceOptions.queryKey, trace.isError, trace.error);
-	useQueryReadRefusal(stepOptions.queryKey, steps.isError, steps.error);
+	useQueryReadRefusal(callOptions.queryKey, calls.isError, calls.error);
 	const client = useQueryClient();
 	const cancel = useMutation({
 		...cancelReviewMutation(inlinePasskey),
@@ -140,8 +139,8 @@ export function useReviewPageReads(
 		trace: staffDetail
 			? panelState(trace, (data) => ({ status: "ready" as const, data }))
 			: undefined,
-		steps: staffDetail
-			? panelState(steps, (data) => ({ status: "ready" as const, data }))
+		calls: staffDetail
+			? panelState(calls, (data) => ({ status: "ready" as const, data }))
 			: undefined,
 		cancel: { pending: cancel.isPending, onCancel: () => cancel.mutate({ path }) },
 	};
@@ -151,13 +150,11 @@ export function OwnResultRead({
 	workspaceSlug,
 	resultId,
 	itemId,
-	context,
 	resultContext,
 }: {
 	workspaceSlug: string;
 	resultId: string;
 	itemId: string;
-	context: ReviewCaseContext | undefined;
 	resultContext: CaseResult["context"];
 }) {
 	const options = getOwnResultOptions({ path: { workspaceSlug, resultId } });
@@ -206,11 +203,7 @@ export function OwnResultRead({
 					<p className="text-muted-foreground">Practice version {detail.practiceVersionNumber}</p>
 				)}
 				{resultContext?.subject !== undefined && <p>{resultContext.subject.name}</p>}
-				<ReviewCaseFacts
-					facts={context?.practiceFacts?.[detail.practiceSlug]}
-					reads={detail.coverage?.reads}
-					failedReads={detail.coverage?.failedReads}
-				/>
+				<ReviewCaseFacts facts={detail.facts} />
 				<ReviewResultDetails
 					result={detail}
 					showHistory={false}
@@ -242,51 +235,6 @@ export function OwnResultRead({
 
 export function useCaseResult(workspaceSlug: string, resultId: string) {
 	return useResultController(workspaceSlug, resultId, true);
-}
-
-export function TraceEntryRead({ path }: { path: ReviewAddress & { stepId: string } }) {
-	const options = getReviewStepOptions({ path, ...inlinePasskey });
-	const query = useQuery({ ...options, ...PRIVATE_READ });
-	useQueryReadRefusal(options.queryKey, query.isError, query.error);
-	if (query.isError) {
-		return (
-			<QueryErrorAlert
-				error={query.error}
-				title="We could not load the trace entry"
-				{...readRetry(query)}
-			/>
-		);
-	}
-	if (query.isPending) {
-		return <Skeleton className="h-12 w-full" aria-label="Loading trace entry" aria-busy="true" />;
-	}
-	const { loopKey, output, error, step } = query.data;
-	const prompt: unknown = Reflect.get(query.data, "prompt");
-	if (step.contents !== "STORED") {
-		return <p className="text-muted-foreground">The trace entry is unavailable.</p>;
-	}
-	return (
-		<div className="space-y-2 pb-2">
-			{loopKey !== null && <p className="wrap-anywhere">{loopKey}</p>}
-			{error !== null && <p className="wrap-anywhere">{error}</p>}
-			{typeof prompt === "string" && (
-				<div className="space-y-1">
-					<p className="font-medium">Prompt</p>
-					<pre className="max-h-96 overflow-auto rounded-md bg-muted p-3 wrap-anywhere whitespace-pre-wrap">
-						{prompt}
-					</pre>
-				</div>
-			)}
-			{output !== null && (
-				<div className="space-y-1">
-					<p className="font-medium">Answer</p>
-					<pre className="max-h-96 overflow-auto rounded-md bg-muted p-3 wrap-anywhere whitespace-pre-wrap">
-						{typeof output === "string" ? output : JSON.stringify(output, null, 2)}
-					</pre>
-				</div>
-			)}
-		</div>
-	);
 }
 
 export function OwnReviewFeedback({
@@ -361,8 +309,8 @@ export function useReviewChanges(
 	}));
 }
 
-export function useOwnReviewSteps(path: ReviewAddress, itemId: string, active: boolean) {
-	const options = listMyReviewStepsOptions({ path, query: { itemId } });
+export function useOwnReviewCalls(path: ReviewAddress, itemId: string, active: boolean) {
+	const options = listMyReviewCallsOptions({ path, query: { itemId } });
 	const query = useQuery({ ...options, ...PRIVATE_READ, refetchInterval: active ? 4000 : false });
 	useQueryReadRefusal(options.queryKey, query.isError, query.error);
 	return panelState(query, (data) => ({ status: "ready" as const, data }));

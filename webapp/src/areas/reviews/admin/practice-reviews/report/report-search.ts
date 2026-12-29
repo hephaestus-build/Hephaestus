@@ -11,7 +11,6 @@ export type ReportTab = (typeof REPORT_TABS)[number];
 
 export const REPORT_FILE_FILTERS = [
 	"JUDGED",
-	"REUSED",
 	"WITHHELD",
 	"NOT_REVIEWED",
 	"LISTED",

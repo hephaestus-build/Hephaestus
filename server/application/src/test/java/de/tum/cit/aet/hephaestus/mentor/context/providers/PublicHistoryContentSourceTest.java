@@ -105,7 +105,7 @@ class PublicHistoryContentSourceTest extends BaseUnitTest {
                 assignment.id(),
                 item,
                 assignment.version(),
-                assignment.developerId(),
+                assignment.people(),
                 assignment.practiceSlug(),
                 assignment.practice());
     }

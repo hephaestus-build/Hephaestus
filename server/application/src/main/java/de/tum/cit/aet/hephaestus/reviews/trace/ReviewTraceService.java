@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultQueryFilter;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.EvidenceCitationDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackOfResults;
+import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewContentStates;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewDetailQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
@@ -18,19 +19,24 @@ import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReviewResultDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultSort;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepQuery;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.EvidencePlaceDTO;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewTraceContentDTO;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewTraceDTO;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewTraceFeedbackDTO;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewTraceResultDTO;
+import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewTraceResultDTO.ReviewTraceSubjectDTO;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewTraceResultsDTO;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -55,6 +61,8 @@ public class ReviewTraceService {
     private final ReviewDetailQueryService details;
     private final ReviewResultQueryService results;
     private final ResultRepository resultRows;
+    private final ReviewStepQuery steps;
+    private final ProductReferenceQuery references;
     private final ResultEvidenceQuery evidence;
     private final FeedbackOfResults feedback;
     private final JsonMapper json;
@@ -65,6 +73,8 @@ public class ReviewTraceService {
             ReviewDetailQueryService details,
             ReviewResultQueryService results,
             ResultRepository resultRows,
+            ReviewStepQuery steps,
+            ProductReferenceQuery references,
             ResultEvidenceQuery evidence,
             FeedbackOfResults feedback,
             JsonMapper json,
@@ -73,6 +83,8 @@ public class ReviewTraceService {
         this.details = details;
         this.results = results;
         this.resultRows = resultRows;
+        this.steps = steps;
+        this.references = references;
         this.evidence = evidence;
         this.feedback = feedback;
         this.json = json;
@@ -136,38 +148,78 @@ public class ReviewTraceService {
                 .toList();
         List<Result> cited = open.isEmpty() ? List.of() : resultRows.findByWorkspaceIdAndIdIn(workspaceId, open);
         Map<UUID, List<JsonNode>> citations = evidence.citations(workspaceId, cited);
+        var subjects = subjects(workspaceId, cited);
+        var origins = citations.values().stream()
+                .flatMap(List::stream)
+                .map(ReviewStepsService::origin)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        var copies = steps.copiesOfCalls(workspaceId, reviewId, origins);
+        var places = new HashMap<UUID, List<EvidencePlaceDTO>>();
+        for (var row : cited) {
+            places.put(
+                    row.getId(),
+                    places(citations.getOrDefault(row.getId(), List.of()), row.getEvidenceCopyId(), copies));
+        }
         return new ReviewTraceResultsDTO(
                 page.getContent().stream()
-                        .map(result -> result(result, citations.getOrDefault(result.id(), List.of())))
+                        .map(result ->
+                                result(result, subjects.get(result.id()), places.getOrDefault(result.id(), List.of())))
                         .toList(),
                 page.getTotalElements());
     }
 
-    private ReviewTraceResultDTO result(ReviewResultDTO result, List<JsonNode> citations) {
+    private Map<UUID, ReviewTraceSubjectDTO> subjects(long workspaceId, List<Result> readable) {
+        var people = references.developers(
+                workspaceId,
+                readable.stream()
+                        .map(Result::getDeveloperId)
+                        .filter(Objects::nonNull)
+                        .distinct()
+                        .toList());
+        var subjects = new HashMap<UUID, ReviewTraceSubjectDTO>();
+        for (var row : readable) {
+            var id = row.getDeveloperId();
+            if (id == null) {
+                subjects.put(row.getId(), new ReviewTraceSubjectDTO(null));
+            } else if (people.containsKey(id)) {
+                subjects.put(row.getId(), new ReviewTraceSubjectDTO(people.get(id)));
+            }
+        }
+        return subjects;
+    }
+
+    private ReviewTraceResultDTO result(
+            ReviewResultDTO result, @Nullable ReviewTraceSubjectDTO subject, List<EvidencePlaceDTO> places) {
         return new ReviewTraceResultDTO(
                 result.id(),
                 result.practiceSlug(),
                 result.item(),
+                subject,
                 result.outcome(),
                 result.severity(),
                 result.summary(),
                 result.withheld(),
                 result.recordedAt(),
                 result.problems(),
-                places(citations));
+                places);
     }
 
     /** None when a citation names no source kind: then ResultPresentation withholds the evidence of a migrated result. */
-    private List<EvidencePlaceDTO> places(List<JsonNode> citations) {
+    private List<EvidencePlaceDTO> places(List<JsonNode> citations, @Nullable UUID copy, Map<UUID, UUID> copies) {
         if (!citations.stream().allMatch(citation -> citation.path("sourceKind").isString())) return List.of();
         return citations.stream()
-                .map(citation -> json.convertValue(citation, EvidenceCitationDTO.class))
-                .map(citation -> new EvidencePlaceDTO(
-                        citation.sourceKind(),
-                        citation.path(),
-                        citation.side(),
-                        citation.startLine(),
-                        citation.endLine()))
+                .map(node -> {
+                    var citation = json.convertValue(node, EvidenceCitationDTO.class);
+                    var call = ReviewStepsService.origin(node);
+                    return new EvidencePlaceDTO(
+                            citation.sourceKind(),
+                            citation.path(),
+                            citation.side(),
+                            citation.startLine(),
+                            citation.endLine(),
+                            call != null && copy != null && copy.equals(copies.get(call)) ? call : null);
+                })
                 .distinct()
                 .toList();
     }

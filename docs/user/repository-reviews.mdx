@@ -70,21 +70,20 @@ If the month's spend shows **Unavailable cost**, raising the cap does not resume
 2. Open the review of the repository.
 3. Select **Open the report**.
 
-**Reviewed or reused** counts the practice and file pairs that the review judged.
+**Reviewed** counts the practice and file pairs that the review judged.
 A practice about the repository itself counts as one pair.
-The review reuses an earlier result when the file, its context, the practice, and the model are unchanged.
+Each review judges every pair again, also when the file did not change.
 
 The report separates these results:
 
 - **Reviewed**: judged in this review.
-- **Reused**: taken from an earlier review.
 - **Withheld**: refused with a reason, listed under **Why pairs were withheld**.
 - **Not reviewed**: not reached before the review ended, listed under **Why pairs were not reviewed**.
 
 **Files not eligible for review** lists binary and large files.
 They do not keep a review from being complete.
 
-A review is **Complete** when it listed all files and judged or reused every pair.
+A review is **Complete** when it listed all files and judged every pair.
 Withheld or unreached work makes it **Partial**.
 A **Failed** or **Cancelled** review keeps the work that it reached.
 A review without problems shows only that the work it reached had none, not that the code is clean.
