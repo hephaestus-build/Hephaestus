@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAp
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationEventDTO.GitHubAccountDTO;
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationEventDTO.GitHubInstallationDTO;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.testconfig.DuePublications;
 import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.StubInstallationRepositoryListing;
@@ -50,6 +51,7 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActivationService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceResumedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceStartupListener;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AccountWorkspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProvisioningHook;
@@ -334,9 +336,11 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 id);
         var retry = ResubmissionOptions.defaults().withMinAge(Duration.ZERO);
         try (var _ = RunningMigration.start(dataSource)) {
+            DuePublications.age(jdbc, WorkspaceResumedEvent.class);
             failedPublications.resubmit(retry);
             assertJobs(id, INITIAL, "BACKFILL");
         }
+        DuePublications.age(jdbc, WorkspaceResumedEvent.class);
         failedPublications.resubmit(retry);
 
         assertJobs(id, INITIAL, "BACKFILL", INITIAL);

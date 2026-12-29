@@ -79,7 +79,7 @@ public class WorkspaceActivationService {
         List<CompletableFuture<Void>> activationFutures = workspaces.stream()
                 .map(workspace -> CompletableFuture.runAsync(() -> activateWorkspace(workspace), monitoringExecutor)
                         .exceptionally(ex -> {
-                            // Catches errors outside activateWorkspace itself, e.g. thread pool rejection.
+                            // A failure in one workspace must not prevent activation of the others.
                             log.error(
                                     "Unexpected error during workspace activation: workspaceId={}",
                                     workspace.getId(),
