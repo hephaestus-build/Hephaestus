@@ -19,8 +19,6 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponse;
 import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponseRepository;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.FeedbackResponseDTO;
-import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
-import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeTrustMeters;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
@@ -56,7 +54,7 @@ class FeedbackResponseServiceTest {
             visibility,
             current,
             removals,
-            new PracticeTrustMeters(meters),
+            new FeedbackResponseMeters(meters),
             mock(CommentRemoval.class));
     final UUID id = UUID.randomUUID();
 
@@ -97,6 +95,25 @@ class FeedbackResponseServiceTest {
     }
 
     @Test
+    void shouldGroupDisagreementAndNonApplicableAnswersUnderOneLabel() {
+        assertThat(meters.get(FeedbackResponseMeters.FEEDBACK_RESPONSE).counters())
+                .extracting(counter -> counter.getId().getTag("resolution"))
+                .containsExactlyInAnyOrder("addressed", "other");
+        shown(now);
+        service.respond(1, id, 2, FeedbackResolution.DISAGREE, null, null);
+        service.respond(1, id, 2, FeedbackResolution.NOT_APPLICABLE, null, null);
+        assertThat(meters.get(FeedbackResponseMeters.FEEDBACK_RESPONSE)
+                        .tag("resolution", "other")
+                        .counter()
+                        .count())
+                .isEqualTo(2);
+        assertThat(meters.find(FeedbackResponseMeters.FEEDBACK_RESPONSE)
+                        .tag("resolution", "disagree")
+                        .counters())
+                .isEmpty();
+    }
+
+    @Test
     void shouldAllowAResponseToAConfirmedSiblingDespiteOtherUnknownVisibility() {
         shown(now);
         var response = service.respond(
@@ -108,7 +125,7 @@ class FeedbackResponseServiceTest {
                 "The test is in the companion change.");
         assertThat(response.resolution()).isEqualTo(FeedbackResolution.DISAGREE);
         assertThat(response.createdAt()).isEqualTo(now);
-        assertThat(meters.get(PracticeMetrics.FEEDBACK_RESPONSE)
+        assertThat(meters.get(FeedbackResponseMeters.FEEDBACK_RESPONSE)
                         .tag("resolution", "other")
                         .counter()
                         .count())
@@ -126,7 +143,7 @@ class FeedbackResponseServiceTest {
         service.respond(1, id, 2, FeedbackResolution.ADDRESSED, null, "second");
         service.respond(1, id, 2, null, FeedbackUsefulness.HELPFUL, null);
 
-        assertThat(meters.get(PracticeMetrics.FEEDBACK_RESPONSE).counters().stream()
+        assertThat(meters.get(FeedbackResponseMeters.FEEDBACK_RESPONSE).counters().stream()
                         .mapToDouble(Counter::count)
                         .sum())
                 .isZero();

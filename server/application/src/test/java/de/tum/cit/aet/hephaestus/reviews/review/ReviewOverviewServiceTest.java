@@ -11,9 +11,9 @@ import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVersionFacts;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewFeedbackCounts.StateCount;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewOverviewRepository.BucketCount;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewOverviewRepository.CellReviews;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewOverviewRepository.FeedbackCount;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewOverviewRepository.OutcomeCount;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewOverviewRepository.StatusCount;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPracticeCountsDTO;
@@ -24,8 +24,10 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.quality.Strictness;
 
@@ -37,13 +39,21 @@ class ReviewOverviewServiceTest extends BaseUnitTest {
 
     private final ReviewOverviewRepository repository = mock(ReviewOverviewRepository.class);
     private final ReviewPracticeQueries practices = mock(ReviewPracticeQueries.class);
+    private final ReviewFeedbackCounts feedbackCounts = mock(ReviewFeedbackCounts.class);
+    private final List<StateCount> states = new ArrayList<>();
     private final ReviewOverviewService service =
-            new ReviewOverviewService(repository, practices, Clock.fixed(END, ZoneOffset.UTC));
+            new ReviewOverviewService(repository, feedbackCounts, practices, Clock.fixed(END, ZoneOffset.UTC));
+
+    @BeforeEach
+    void feedbackOverview() {
+        when(feedbackCounts.overview(anyLong(), any(), any(), any()))
+                .thenAnswer(call -> new ReviewFeedbackCounts.Overview(states, List.of(), List.of()));
+    }
 
     @Test
     void shouldShowBothLiveCountsWhenTheWholeRangeHasFewerThanFiveReviews() {
         statuses(status(ReviewStatus.QUEUED, 1), status(ReviewStatus.RUNNING, 2), status(ReviewStatus.FAILED, 1));
-        buckets(bucket(1, 4, 4, 0, 0));
+        buckets(bucket(1, 4, 0, 0));
 
         var overview = service.overview(WORKSPACE, new TimeRange(START, END));
 
@@ -62,7 +72,7 @@ class ReviewOverviewServiceTest extends BaseUnitTest {
                 status(ReviewStatus.RUNNING, 2),
                 status(ReviewStatus.COMPLETE, 5),
                 status(ReviewStatus.FAILED, 1));
-        buckets(bucket(1, 9, 9, 0, 0));
+        buckets(bucket(1, 9, 0, 0));
 
         var overview = service.overview(WORKSPACE, new TimeRange(START, END));
 
@@ -77,9 +87,9 @@ class ReviewOverviewServiceTest extends BaseUnitTest {
 
     @Test
     void shouldWithholdTheBucketResultTotalWhenAnOutcomeIsWithheld() {
-        cells(cell("RESULTS", null, 6));
+        cells(cell(null, 6));
         outcomes(outcome(null, ResultOutcome.MET, 5), outcome(null, ResultOutcome.NOT_MET, 1));
-        buckets(bucket(1, 6, 6, 6, 0));
+        buckets(bucket(1, 6, 6, 0));
 
         var overview = service.overview(WORKSPACE, new TimeRange(START, END));
 
@@ -92,9 +102,9 @@ class ReviewOverviewServiceTest extends BaseUnitTest {
 
     @Test
     void shouldWithholdTheBucketFeedbackTotalWhenAStateIsWithheld() {
-        cells(cell("FEEDBACK", null, 6));
+        feedbackRows(new StateCount(null, null, 6, 6));
         feedbackRows(feedback(null, FeedbackState.DELIVERED, 5), feedback(null, FeedbackState.FAILED, 1));
-        buckets(bucket(1, 6, 6, 0, 6));
+        buckets(bucket(1, 6, 0, 6));
 
         var overview = service.overview(WORKSPACE, new TimeRange(START, END));
 
@@ -108,7 +118,7 @@ class ReviewOverviewServiceTest extends BaseUnitTest {
     @Test
     void shouldWithholdTheRangeReviewBreakdownWhenABucketIsWithheld() {
         statuses(status(ReviewStatus.COMPLETE, 6));
-        buckets(bucket(1, 5, 5, 0, 0), bucket(2, 1, 1, 0, 0));
+        buckets(bucket(1, 5, 0, 0), bucket(2, 1, 0, 0));
 
         var overview = service.overview(WORKSPACE, new TimeRange(START, END));
 
@@ -122,12 +132,12 @@ class ReviewOverviewServiceTest extends BaseUnitTest {
 
     @Test
     void shouldWithholdTheObservationTotalWhenItWouldShowTheNumberOfUnmarkedObservations() {
-        cells(cell("RESULTS", null, 6));
+        cells(cell(null, 6));
         outcomes(outcome(null, ResultOutcome.MET, 6));
         var marked = marked(null, 5);
         when(marked.getUnmarkedReviews()).thenReturn(1);
         when(repository.incorrect(anyLong(), any(), any())).thenReturn(List.of(marked));
-        buckets(bucket(1, 6, 6, 6, 0));
+        buckets(bucket(1, 6, 6, 0));
 
         var overview = service.overview(WORKSPACE, new TimeRange(START, END));
 
@@ -138,14 +148,14 @@ class ReviewOverviewServiceTest extends BaseUnitTest {
 
     @Test
     void shouldWithholdTheObservationTotalWhenFiveUnmarkedObservationsComeFromOneReview() {
-        cells(cell("RESULTS", null, 6));
+        cells(cell(null, 6));
         var outcome = outcome(null, ResultOutcome.MET, 6);
         when(outcome.getCount()).thenReturn(10);
         outcomes(outcome);
         var marked = marked(null, 5);
         when(marked.getUnmarkedReviews()).thenReturn(1);
         when(repository.incorrect(anyLong(), any(), any())).thenReturn(List.of(marked));
-        var bucket = bucket(1, 6, 6, 10, 0);
+        var bucket = bucket(1, 6, 10, 0);
         when(bucket.getResultReviews()).thenReturn(6);
         buckets(bucket);
 
@@ -158,9 +168,9 @@ class ReviewOverviewServiceTest extends BaseUnitTest {
 
     @Test
     void shouldWithholdTheRangeResultBreakdownWhenABucketIsWithheld() {
-        cells(cell("RESULTS", null, 6));
+        cells(cell(null, 6));
         outcomes(outcome(null, ResultOutcome.MET, 6));
-        buckets(bucket(1, 5, 5, 5, 0), bucket(2, 1, 1, 1, 0));
+        buckets(bucket(1, 5, 5, 0), bucket(2, 1, 1, 0));
 
         var overview = service.overview(WORKSPACE, new TimeRange(START, END));
 
@@ -171,9 +181,9 @@ class ReviewOverviewServiceTest extends BaseUnitTest {
 
     @Test
     void shouldWithholdTheRangeFeedbackBreakdownWhenABucketIsWithheld() {
-        cells(cell("FEEDBACK", null, 6));
+        feedbackRows(new StateCount(null, null, 6, 6));
         feedbackRows(feedback(null, FeedbackState.DELIVERED, 6));
-        buckets(bucket(1, 5, 5, 0, 5), bucket(2, 1, 1, 0, 1));
+        buckets(bucket(1, 5, 0, 5), bucket(2, 1, 0, 1));
 
         var overview = service.overview(WORKSPACE, new TimeRange(START, END));
 
@@ -184,12 +194,12 @@ class ReviewOverviewServiceTest extends BaseUnitTest {
 
     @Test
     void shouldWithholdTheRangeOutcomeAndBucketTotalWhenAPracticeOutcomeIsWithheld() {
-        cells(cell("RESULTS", null, 6), cell("PRACTICE", PRACTICE, 1), cell("PRACTICE", 3L, 5));
+        cells(cell(null, 6), cell(PRACTICE, 1), cell(3L, 5));
         outcomes(
                 outcome(null, ResultOutcome.MET, 6),
                 outcome(PRACTICE, ResultOutcome.MET, 1),
                 outcome(3L, ResultOutcome.MET, 5));
-        buckets(bucket(1, 6, 6, 6, 0));
+        buckets(bucket(1, 6, 6, 0));
 
         var overview = service.overview(WORKSPACE, new TimeRange(START, END));
 
@@ -201,12 +211,12 @@ class ReviewOverviewServiceTest extends BaseUnitTest {
 
     @Test
     void shouldWithholdTheRangeFeedbackStateAndBucketTotalWhenAPracticeStateIsWithheld() {
-        cells(cell("FEEDBACK", null, 6), cell("PRACTICE", PRACTICE, 1), cell("PRACTICE", 3L, 5));
+        feedbackRows(new StateCount(null, null, 6, 6));
         feedbackRows(
                 feedback(null, FeedbackState.DELIVERED, 6),
                 feedback(PRACTICE, FeedbackState.DELIVERED, 1),
                 feedback(3L, FeedbackState.DELIVERED, 5));
-        buckets(bucket(1, 6, 6, 0, 6));
+        buckets(bucket(1, 6, 0, 6));
 
         var overview = service.overview(WORKSPACE, new TimeRange(START, END));
 
@@ -218,14 +228,14 @@ class ReviewOverviewServiceTest extends BaseUnitTest {
 
     @Test
     void shouldWithholdTheRangeMarkedCountAndBucketTotalWhenAPracticeMarkedCountIsWithheld() {
-        cells(cell("RESULTS", null, 6), cell("PRACTICE", PRACTICE, 1), cell("PRACTICE", 3L, 5));
+        cells(cell(null, 6), cell(PRACTICE, 1), cell(3L, 5));
         outcomes(
                 outcome(null, ResultOutcome.MET, 6),
                 outcome(PRACTICE, ResultOutcome.MET, 1),
                 outcome(3L, ResultOutcome.MET, 5));
         var marked = List.of(marked(null, 6), marked(PRACTICE, 1), marked(3L, 5));
         when(repository.incorrect(anyLong(), any(), any())).thenReturn(marked);
-        buckets(bucket(1, 6, 6, 6, 0));
+        buckets(bucket(1, 6, 6, 0));
 
         var overview = service.overview(WORKSPACE, new TimeRange(START, END));
 
@@ -235,12 +245,7 @@ class ReviewOverviewServiceTest extends BaseUnitTest {
 
     @Test
     void shouldListThePracticesBusiestFirstThenWithheldByNameWhateverOrderTheDatabaseReturns() {
-        cells(
-                cell("PRACTICE", 10L, 6),
-                cell("PRACTICE", 11L, 9),
-                cell("PRACTICE", 12L, 6),
-                cell("PRACTICE", 13L, 2),
-                cell("PRACTICE", 14L, 4));
+        cells(cell(10L, 6), cell(11L, 9), cell(12L, 6), cell(13L, 2), cell(14L, 4));
         outcomes(
                 outcome(10L, ResultOutcome.MET, 6),
                 outcome(11L, ResultOutcome.MET, 9),
@@ -286,19 +291,20 @@ class ReviewOverviewServiceTest extends BaseUnitTest {
     }
 
     private void buckets(BucketCount... rows) {
-        when(repository.buckets(anyLong(), any(), any(), any())).thenReturn(List.of(rows));
+        when(repository.buckets(anyLong(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(List.of(rows));
     }
 
     private void cells(CellReviews... rows) {
-        when(repository.cellReviews(anyLong(), any(), any())).thenReturn(List.of(rows));
+        when(repository.cellReviews(anyLong(), any(), any(), any(), any())).thenReturn(List.of(rows));
     }
 
     private void outcomes(OutcomeCount... rows) {
         when(repository.outcomes(anyLong(), any(), any())).thenReturn(List.of(rows));
     }
 
-    private void feedbackRows(FeedbackCount... rows) {
-        when(repository.feedback(anyLong(), any(), any())).thenReturn(List.of(rows));
+    private void feedbackRows(StateCount... rows) {
+        states.addAll(List.of(rows));
     }
 
     private static StatusCount status(ReviewStatus status, int count) {
@@ -308,9 +314,8 @@ class ReviewOverviewServiceTest extends BaseUnitTest {
         return row;
     }
 
-    private static CellReviews cell(String name, @Nullable Long practice, int reviews) {
+    private static CellReviews cell(@Nullable Long practice, int reviews) {
         var row = projection(CellReviews.class);
-        when(row.getCell()).thenReturn(name);
         when(row.getPracticeId()).thenReturn(practice);
         when(row.getReviews()).thenReturn(reviews);
         return row;
@@ -325,13 +330,8 @@ class ReviewOverviewServiceTest extends BaseUnitTest {
         return row;
     }
 
-    private static FeedbackCount feedback(@Nullable Long practice, FeedbackState state, int reviews) {
-        var row = projection(FeedbackCount.class);
-        when(row.getPracticeId()).thenReturn(practice);
-        when(row.getState()).thenReturn(state);
-        when(row.getCount()).thenReturn(reviews);
-        when(row.getReviews()).thenReturn(reviews);
-        return row;
+    private static StateCount feedback(@Nullable Long practice, FeedbackState state, int reviews) {
+        return new StateCount(practice, state.name(), reviews, reviews);
     }
 
     private static ReviewOverviewRepository.MarkedCount marked(@Nullable Long practice, int reviews) {
@@ -342,13 +342,13 @@ class ReviewOverviewServiceTest extends BaseUnitTest {
         return row;
     }
 
-    private static BucketCount bucket(int index, int reviews, int listed, int results, int feedback) {
+    private BucketCount bucket(int index, int listed, int results, int feedback) {
         var row = projection(BucketCount.class);
         when(row.getBucket()).thenReturn(index);
-        when(row.getCellReviews()).thenReturn(reviews);
         when(row.getReviews()).thenReturn(listed);
         when(row.getResults()).thenReturn(results);
         when(row.getResultReviews()).thenReturn(results);
+        when(row.getCellReviews()).thenReturn(listed);
         when(row.getFeedback()).thenReturn(feedback);
         when(row.getFeedbackReviews()).thenReturn(feedback);
         return row;
