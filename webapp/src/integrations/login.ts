@@ -1,4 +1,4 @@
-import type { LoginProviderProviderType } from "@/api/types.gen";
+import type { IdentityProviderView, LoginProviderProviderType } from "@/api/types.gen";
 import { GitHubIcon, GitLabIcon, SlackIcon, OutlineIcon } from "@/components/icons/brand";
 import type { Glyph } from "@/integrations/define-integration";
 import { Mark as FigmaIcon } from "@/integrations/figma/components/Mark";
@@ -78,6 +78,10 @@ export function loginProvider(type?: string | null) {
 		scopes: registration?.scopes,
 		rationale: registration?.rationale,
 	};
+}
+
+export function signInChoice(provider: IdentityProviderView) {
+	return { ...provider, mark: loginProvider(provider.providerType).mark };
 }
 
 /** Initial selection for a new registration. An edit always keeps the recorded type. */

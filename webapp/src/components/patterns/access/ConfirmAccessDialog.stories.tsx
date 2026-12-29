@@ -1,6 +1,7 @@
 import { expect, fn, screen, userEvent, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 
+import { GitHubIcon, GitLabIcon } from "@/components/icons/brand";
 import { expectSettledVisible } from "@/stories/overlay";
 import { Stateful } from "@/stories/stateful";
 import { ConfirmAccessDialog } from "./ConfirmAccessDialog";
@@ -8,12 +9,14 @@ import { ConfirmAccessDialog } from "./ConfirmAccessDialog";
 const gitlab = {
 	registrationId: "gitlab-team",
 	providerType: "GITLAB",
+	mark: GitLabIcon,
 	use: "SIGN_IN" as const,
 	displayName: "Team GitLab",
 };
 const github = {
 	registrationId: "github",
 	providerType: "GITHUB",
+	mark: GitHubIcon,
 	use: "SIGN_IN" as const,
 	displayName: "GitHub",
 };
@@ -135,6 +138,7 @@ export const LongProviderName = meta.story({
 				{
 					registrationId: "gitlab-engineering-europe",
 					providerType: "GITLAB",
+					mark: GitLabIcon,
 					use: "SIGN_IN" as const,
 					displayName: "European engineering and platform operations GitLab",
 				},
@@ -170,6 +174,7 @@ export const CustomGitLabRegistration = meta.story({
 				{
 					registrationId: "company-sso",
 					providerType: "GITLAB",
+					mark: GitLabIcon,
 					use: "SIGN_IN" as const,
 					displayName: "Company GitLab",
 				},

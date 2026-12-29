@@ -8,6 +8,12 @@ import { FEEDBACK_DESTINATION_DEFS } from "@/components/practice-vocabulary/feed
 
 export type FeedbackLocation = ReviewFeedback["location"];
 
+export function onWorkLocation(item?: ItemRef): FeedbackLocation {
+	const provider =
+		item && isVisibleReference(item.reference) ? item.reference.origin.provider : undefined;
+	return provider === "GITHUB" || provider === "GITLAB" ? provider : "OTHER_WORK";
+}
+
 const grammar = providerGrammar({ kinds: [] });
 function workLocation(provider: "GITHUB" | "GITLAB") {
 	const { name, mark } = grammar.source({ provider });

@@ -21,7 +21,6 @@ import {
 	FEEDBACK_DECISION_DEFS,
 	feedbackDecisionReasonLabel,
 } from "@/areas/reviews/vocabulary/feedback-decision-defs";
-import { FEEDBACK_LOCATION_DEFS } from "@/areas/reviews/vocabulary/feedback-location-defs";
 import {
 	anotherAccountLine,
 	FEEDBACK_SEND_STATE_DEFS,
@@ -63,6 +62,7 @@ import { CopyButton } from "@/components/ui/copy-button";
 import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
 import { InlineLink } from "@/components/ui/inline-link";
 import { DotSeparator } from "@/components/ui/separator";
+import { FEEDBACK_LOCATION_DEFS } from "@/integrations/items/feedback-location-defs";
 import { accountName } from "@/lib/account-name";
 import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";

@@ -8,7 +8,7 @@ import { Alert, AlertTitle, AlertDescription, AlertAction } from "@/components/u
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
-import { loginProvider } from "@/integrations/login";
+import { loginProvider, signInChoice } from "@/integrations/login";
 import { isSignInProvider } from "@/lib/sign-in-providers";
 
 export type SignInOptions =
@@ -85,7 +85,7 @@ export function SignInButtons({ options, onSignIn, onDevSignIn }: SignInButtonsP
 			{oauthProviders.map((provider, index) => (
 				<SignInProviderButton
 					key={provider.registrationId}
-					provider={provider}
+					provider={signInChoice(provider)}
 					takesFocus={index === 0}
 					onSignIn={onSignIn}
 				/>

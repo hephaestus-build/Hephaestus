@@ -17,7 +17,6 @@ import {
 } from "@/areas/reviews/practice-trace/RecordTable";
 import { ReviewItemCell } from "@/areas/reviews/practice-trace/ReviewDayTable";
 import { deliveryOutcome, withdrawalMark } from "@/areas/reviews/vocabulary/delivery-state-defs";
-import { FEEDBACK_LOCATION_DEFS } from "@/areas/reviews/vocabulary/feedback-location-defs";
 import { PracticeTableRow } from "@/areas/reviews/vocabulary/PracticeTable";
 import {
 	WITHHOLDING_FAMILY_DEFS,
@@ -29,6 +28,7 @@ import { definitionFor, statusToneClass } from "@/components/patterns/status/sta
 import { StatusLabel } from "@/components/practice-vocabulary/StatusTooltip";
 import { TableCell } from "@/components/ui/table";
 import { useNow } from "@/hooks/use-now";
+import { FEEDBACK_LOCATION_DEFS } from "@/integrations/items/feedback-location-defs";
 import { formatDayTime } from "@/lib/dates";
 
 import { RecordResults, type RecordResultsStatus, type RecordResultsWords } from "./RecordResults";

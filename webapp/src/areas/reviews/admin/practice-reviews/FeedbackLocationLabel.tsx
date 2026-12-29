@@ -1,10 +1,10 @@
 import { cn } from "cn";
 import type { ReviewFeedback } from "@/api/types.gen";
+import { definitionFor, statusToneClass } from "@/components/patterns/status/status-def";
 import {
 	FEEDBACK_LOCATION_DEFS,
 	feedbackLocationSentence,
-} from "@/areas/reviews/vocabulary/feedback-location-defs";
-import { definitionFor, statusToneClass } from "@/components/patterns/status/status-def";
+} from "@/integrations/items/feedback-location-defs";
 import { Sentence } from "@/integrations/items/sentence";
 
 export interface FeedbackLocationLabelProps {

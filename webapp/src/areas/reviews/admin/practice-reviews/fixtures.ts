@@ -79,11 +79,11 @@ import {
 	DELIVERY_STATE_DEFS,
 	type KnownDeliveryState,
 } from "@/areas/reviews/vocabulary/delivery-state-defs";
-import { FEEDBACK_LOCATION_DEFS } from "@/areas/reviews/vocabulary/feedback-location-defs";
 import { withholdingReasonSentence } from "@/areas/reviews/vocabulary/withholding-defs";
 import { definitionFor, isKnownValue } from "@/components/patterns/status/status-def";
 import type { FEEDBACK_DESTINATION_DEFS } from "@/components/practice-vocabulary/feedback-destination-defs";
 import type { KnownReviewStatus } from "@/components/practice-vocabulary/review-status-defs";
+import { FEEDBACK_LOCATION_DEFS } from "@/integrations/items/feedback-location-defs";
 import { toDayParam } from "@/lib/date-range-search";
 import { ITEM_KIND } from "@/lib/item-kinds";
 import type { FeedbackMode } from "@/lib/practice-feedback-mode";

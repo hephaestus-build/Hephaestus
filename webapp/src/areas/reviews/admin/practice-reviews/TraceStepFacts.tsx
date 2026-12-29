@@ -5,11 +5,11 @@ import { DescriptionList, DescriptionListRow } from "@/components/ui/description
 import { Sentence } from "@/integrations/items/sentence";
 
 import type { ItemRef, ReviewDetail, ReviewLineage } from "@/api/types.gen";
-import { feedbackLocationSentence } from "@/areas/reviews/vocabulary/feedback-location-defs";
 import { claimCurrentnessNote } from "@/components/practice-vocabulary/claim-currentness";
 import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
 import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
 import { useNow } from "@/hooks/use-now";
+import { feedbackLocationSentence } from "@/integrations/items/feedback-location-defs";
 import { ItemReference } from "@/integrations/items/ItemReference";
 import { formatDayTime } from "@/lib/dates";
 import { hasText } from "@/lib/text";
