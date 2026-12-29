@@ -48,7 +48,12 @@ class ReviewedDiff {
             int first,
             int last,
             EvidencePieceDTO.@Nullable Turn comment,
-            @Nullable String suggestion) {}
+            @Nullable String suggestion,
+            @Nullable String revision) {
+        boolean matches(String base, String head) {
+            return (side == CitationSide.OLD ? base : head).equals(revision);
+        }
+    }
 
     EvidencePieceDTO open(
             RepositoryKey key,
@@ -76,10 +81,7 @@ class ReviewedDiff {
                     walk.setRetainBody(false);
                     var head = walk.parseCommit(ObjectId.fromString(pair.head()));
                     var base = commonBase(walk, walk.parseCommit(ObjectId.fromString(pair.base())), head);
-                    if (base == null) return null;
-                    if (location.comment() == null
-                            && !(location.side() == CitationSide.OLD ? base.name() : head.name())
-                                    .equals(citation.commit())) return null;
+                    if (base == null || !location.matches(base.name(), head.name())) return null;
                     return hunk(
                             blob(repo, base, location.path()), blob(repo, head, location.path()), citation, location);
                 }

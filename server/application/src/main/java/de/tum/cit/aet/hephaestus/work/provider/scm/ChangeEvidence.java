@@ -109,7 +109,13 @@ class ChangeEvidence implements EvidenceReader {
                     source,
                     citation,
                     new ReviewedDiff.Location(
-                            citation.path(), side, citation.startLine(), citation.endLine(), null, null));
+                            citation.path(),
+                            side,
+                            citation.startLine(),
+                            citation.endLine(),
+                            null,
+                            null,
+                            citation.commit()));
         }
         if (!PullRequestContentSource.COMMENTS.equals(citation.source())) return UNAVAILABLE;
         return discussion(request, work, source, citation);
@@ -222,7 +228,7 @@ class ChangeEvidence implements EvidenceReader {
                         != null
                 || !store.boundedComments(ws, work.id(), ScmItemEvents.PULL_REQUEST.value())) return UNAVAILABLE;
         var writers = new HashMap<Long, Long>();
-        var record = comments.commentsForRead(ws, work.id(), kind, user -> {
+        var record = comments.commentsForRead(work.id(), kind, user -> {
             if (user == null || user.getId() == null || !consent.mayRead(user, provider)) return true;
             writers.put(user.getNativeId(), user.getId());
             return false;
@@ -272,7 +278,8 @@ class ChangeEvidence implements EvidenceReader {
                     line,
                     line,
                     comment,
-                    side == CitationSide.NEW && suggestion.matches() ? suggestion.group(1) : null);
+                    side == CitationSide.NEW && suggestion.matches() ? suggestion.group(1) : null,
+                    side == CitationSide.OLD ? thread.originalCommit() : fields[3]);
             var result = diff(request, work, source, citation, location);
             if (result instanceof EvidencePieceDTO.Diff) return result;
         }

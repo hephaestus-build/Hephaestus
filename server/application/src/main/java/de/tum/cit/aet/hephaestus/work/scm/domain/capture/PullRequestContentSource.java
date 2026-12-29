@@ -519,8 +519,13 @@ public class PullRequestContentSource {
 
     private CommentCapture loadComments(long workspaceId, long pullRequestId) {
         var posted = deliveredCommentLookup.findForPullRequest(workspaceId, pullRequestId, ScmItemEvents.PULL_REQUEST);
-        var comments = new ArrayList<>(
-                reviewCommentRepository.findRecentWithContextByPullRequestId(pullRequestId, Pageable.unpaged()));
+        return loadComments(pullRequestId, Pageable.unpaged(), posted);
+    }
+
+    private CommentCapture loadComments(
+            long pullRequestId, Pageable limit, DeliveredPullRequestCommentLookup.CommentIds posted) {
+        var comments =
+                new ArrayList<>(reviewCommentRepository.findRecentWithContextByPullRequestId(pullRequestId, limit));
         comments.removeIf(comment -> ReviewCommand.matches(comment.getBody())
                 || (comment.getNativeId() != null && posted.inline().contains(comment.getNativeId())));
         comments.sort(Comparator.comparing(
@@ -529,9 +534,11 @@ public class PullRequestContentSource {
     }
 
     /** The same record used for the source fingerprint, after the reader bounds and authorizes this discussion. */
-    public JsonNode commentsForRead(
-            long workspaceId, long pullId, IntegrationKind kind, Predicate<@Nullable User> leftOut) {
-        return buildReviewComments(loadComments(workspaceId, pullId), kind, leftOut);
+    public JsonNode commentsForRead(long pullId, IntegrationKind kind, Predicate<@Nullable User> leftOut) {
+        // Looking up delivery receipts would also load unrelated discussions. If capture excluded a
+        // delivered comment, this record differs and the reader rejects its fingerprint.
+        var posted = new DeliveredPullRequestCommentLookup.CommentIds(Set.of(), Set.of(), Set.of());
+        return buildReviewComments(loadComments(pullId, Pageable.ofSize(48), posted), kind, leftOut);
     }
 
     private JsonNode buildReviewComments(

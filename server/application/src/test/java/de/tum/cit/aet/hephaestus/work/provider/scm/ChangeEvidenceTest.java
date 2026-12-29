@@ -205,12 +205,12 @@ class ChangeEvidenceTest {
         work("NONE", HEAD);
         when(store.boundedComments(1, 3, item.kind().value())).thenReturn(true);
         when(store.thread(1, 3, item.kind().value(), 12, 9))
-                .thenReturn(Optional.of(new ScmEvidenceStore.ThreadState("RESOLVED", Instant.EPOCH, null)));
+                .thenReturn(Optional.of(new ScmEvidenceStore.ThreadState("RESOLVED", Instant.EPOCH, null, null)));
         User writer = mock();
         when(writer.getId()).thenReturn(45L);
         when(writer.getNativeId()).thenReturn(42L);
-        when(comments.commentsForRead(eq(1L), eq(3L), eq(kind), any())).thenAnswer(call -> {
-            Predicate<User> refused = call.getArgument(3);
+        when(comments.commentsForRead(eq(3L), eq(kind), any())).thenAnswer(call -> {
+            Predicate<User> refused = call.getArgument(2);
             return refused.test(writer) ? json.createArrayNode() : rows;
         });
         assertThat(evidence.read(request)).isEqualTo(EvidencePieceDTO.UNAVAILABLE);

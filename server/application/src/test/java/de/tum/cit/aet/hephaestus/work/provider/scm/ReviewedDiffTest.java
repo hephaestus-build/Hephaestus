@@ -29,8 +29,18 @@ class ReviewedDiffTest {
     }
 
     @Test
+    void shouldRequireTheComparisonBaseForRemovedLines() {
+        var old = new ReviewedDiff.Location("a", CitationSide.OLD, 2, 2, null, null, "original");
+        assertThat(old.matches("original", "head")).isTrue();
+        assertThat(old.matches("other", "head")).isFalse();
+        assertThat(old.matches("other", "original")).isFalse();
+        assertThat(new ReviewedDiff.Location("a", CitationSide.OLD, 2, 2, null, null, null).matches("original", "head"))
+                .isFalse();
+    }
+
+    @Test
     void shouldReturnOnlyMatchingHunkWhenTwoHunksChange() throws IOException {
-        var location = new ReviewedDiff.Location("a", CitationSide.NEW, 2, 2, null, null);
+        var location = new ReviewedDiff.Location("a", CitationSide.NEW, 2, 2, null, null, null);
         var citation = citation(AFTER, "new", 2);
         assertThat(ReviewedDiff.hunk(BEFORE.getBytes(UTF_8), AFTER.getBytes(UTF_8), citation, location))
                 .contains("@@", "-old", "+new")
@@ -51,7 +61,7 @@ class ReviewedDiffTest {
                         new byte[0],
                         big.getBytes(UTF_8),
                         citation(big, "a", 1),
-                        new ReviewedDiff.Location("a", CitationSide.NEW, 1, 1, null, null)))
+                        new ReviewedDiff.Location("a", CitationSide.NEW, 1, 1, null, null, null)))
                 .isNull();
     }
 }

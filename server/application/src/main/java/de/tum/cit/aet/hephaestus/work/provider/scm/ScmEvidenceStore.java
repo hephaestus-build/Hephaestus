@@ -68,10 +68,11 @@ interface ScmEvidenceStore extends Repository<Issue, Long> {
     record ThreadState(
             String state,
             @Nullable Instant changedAt,
-            @Nullable Integer startLine) {}
+            @Nullable Integer startLine,
+            @Nullable String originalCommit) {}
 
     @NativeQuery("""
-        SELECT t.state,t.resolution_changed_at,c.start_line
+        SELECT t.state,t.resolution_changed_at,c.start_line,c.original_commit_id
         FROM item i JOIN issue w ON i.source_id=w.id AND w.deleted_at IS NULL
         JOIN pull_request_review_thread t ON t.pull_request_id=w.id AND t.provider_id=w.provider_id
         JOIN pull_request_review_comment c ON c.thread_id=t.id AND c.pull_request_id=w.id AND c.provider_id=w.provider_id
