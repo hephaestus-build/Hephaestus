@@ -15,15 +15,20 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
+import de.tum.cit.aet.hephaestus.calibration.review.PracticeTrialService;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialDTO;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemService;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentor.adapter.privacy.PracticesPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackThreadTestSupport;
+import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackParticipantConsentService;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackPersonErasureService;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
@@ -46,10 +51,14 @@ import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer.WaitReason;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
@@ -259,6 +268,98 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
         purge();
         assertThat(storedCases(tried)).isZero();
         assertThat(refusal(tried)).contains("work-unreadable.item-not-visible");
+    }
+
+    private TrialDTO read(Tried tried, UUID trial) {
+        return Objects.requireNonNull(client.get()
+                .uri("/workspaces/{slug}/practice-trials/{id}", tried.slug(), trial)
+                .headers(h -> h.setBearerAuth("mock-jwt-user-sub-" + tried.admin()))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(TrialDTO.class)
+                .returnResult()
+                .getResponseBody());
+    }
+
+    private void assertDetailWithheld(Tried tried, TrialDTO before, PracticeTrialService trials) {
+        var current = read(tried, before.id());
+        assertThat(current.outcomeRemoved()).isFalse();
+        var outcome = Objects.requireNonNull(current.outcome());
+        assertThat(outcome.outcome()).isEqualTo(Objects.requireNonNull(before.outcome()).outcome());
+        assertThat(outcome.summary()).isEmpty();
+        assertThat(outcome.explanation()).isEmpty();
+        assertThat(outcome.citations()).isEmpty();
+        assertThat(outcome.problems()).isEmpty();
+        assertThat(outcome.notRead()).isNull();
+        assertThat(trials.forClient(tried.workspace(), before, tried.admin()).mayReadDetail()).isFalse();
+    }
+
+    @Test
+    void shouldHideDetailsUntilTheChannelAndItsConnectionAreAvailable(
+            @Autowired ConnectionProblemService problems, @Autowired PracticeTrialService trials) throws Exception {
+        var tried = tried(Kind.THREAD);
+        var trial = start(tried);
+        assertTried(trial);
+        var before = read(tried, trial);
+        assertThat(Objects.requireNonNull(before.outcome()).citations()).isNotEmpty();
+
+        endAccess(Kind.THREAD, tried);
+        assertDetailWithheld(tried, before, trials);
+        long ws = tried.workspace();
+        jdbc.update("UPDATE slack_monitored_channel SET consent_state='ACTIVE' WHERE workspace_id=?", ws);
+        assertThat(read(tried, trial)).isEqualTo(before);
+
+        long connection = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT id FROM connection WHERE workspace_id=? AND kind='SLACK'", Long.class, ws));
+        problems.report(connection, ws, ConnectionProblemType.CREDENTIAL_REFUSED, false);
+        assertDetailWithheld(tried, before, trials);
+        problems.report(connection, ws, ConnectionProblemType.CREDENTIAL_REFUSED, true);
+        assertThat(read(tried, trial)).isEqualTo(before);
+    }
+
+    @Test
+    void shouldWithholdACopiedAuthorsWordsWhileOptOutWaitsForTheFence(
+            @Autowired SlackParticipantConsentService consent,
+            @Autowired ConversationContextFence fence,
+            @Autowired PracticeTrialService trials) throws Exception {
+        var tried = tried(Kind.THREAD);
+        long ws = tried.workspace();
+        jdbc.update(
+                "UPDATE slack_message SET author_slack_user_id='U2',author_account_id=NULL WHERE workspace_id=? AND slack_ts=?",
+                ws, THREAD_TS);
+        var trial = start(tried);
+        assertTried(trial);
+        var before = read(tried, trial);
+        assertThat(Objects.requireNonNull(before.outcome()).citations()).isNotEmpty();
+        var team = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT slack_team_id FROM slack_monitored_channel WHERE workspace_id=?", String.class, ws));
+        var held = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var holder = CompletableFuture.runAsync(() -> transactions.run(() -> {
+            fence.exclude(List.of(ws));
+            held.countDown();
+            try {
+                assertThat(release.await(50, TimeUnit.SECONDS)).isTrue();
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException(interrupted);
+            }
+        }));
+        try {
+            assertThat(held.await(10, TimeUnit.SECONDS)).isTrue();
+            var now = Instant.now();
+            assertThat(consent.recordChannelMessageOptOut(ws, team, List.of("U2"), null, now)).containsExactly("U2");
+            assertThat(hasReport(trial)).isTrue();
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM slack_message WHERE workspace_id=?", Long.class, ws))
+                    .isOne();
+            assertDetailWithheld(tried, before, trials);
+            assertThat(consent.recordChannelMessageOptIn(ws, team, "U2", now.plusSeconds(1))).isTrue();
+            assertDetailWithheld(tried, before, trials);
+        } finally {
+            release.countDown();
+            holder.get(10, TimeUnit.SECONDS);
+        }
     }
 
     private boolean hasReport(UUID trial) {

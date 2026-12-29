@@ -1,12 +1,15 @@
 package de.tum.cit.aet.hephaestus.work.spi;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceIdentityContributor;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
 
 /**
  * Who the stored sources of some item kinds name. The module that holds a kind's sources answers, and each kind has one
@@ -15,6 +18,11 @@ import java.util.Set;
  * withheld for a removed person and be missing from the removal.
  */
 public interface SourcePeople extends PersonSourceIdentityContributor {
+    /** A source with a separate consent for copied words can still refuse them after the originals are gone. */
+    default boolean withholdsCopy(long workspaceId, Instant requestedAt, Supplier<List<PersonCopyIdentity>> people) {
+        return false;
+    }
+
     /**
      * Native attribution on the current source, with requesting-workspace ownership checked in SQL.
      */

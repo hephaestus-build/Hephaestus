@@ -183,7 +183,7 @@ public class PracticeTrialService {
                 review.createdAt(),
                 review.completedAt(),
                 reason,
-                candidate == null ? null : outcome(candidate, assignment.captureDecision()),
+                candidate == null ? null : outcome(candidate, assignment.captureDecision(), review.detailWithheld()),
                 outcomeRemoved);
     }
 
@@ -198,12 +198,11 @@ public class PracticeTrialService {
     }
 
     /**
-     * Whether an admin who may read the trial may still read what it found through an MCP client. On a person's work,
-     * the admin gets the full result, as on the web (ADR 0110, update of 2026-12-23). Only an erasure keeps it out,
-     * until it clears the report: of a person whose work the trial read, whom the source of that work names, or whose
-     * words the trial copied.
+     * The client needs current access to the source as on the web. It also checks for erasures that have started
+     * but have yet to clear the report.
      */
     private boolean mayReadDetail(long workspaceId, TrialReviews.Trial trial) {
+        if (trial.detailWithheld()) return false;
         var trialId = trial.id();
         // The source of removed work can be gone, and then only the erasure's own selection names whom it quoted.
         if (removals.held(Removals.Held.TRIAL, Set.of(trialId)).contains(trialId)) return false;
@@ -223,7 +222,9 @@ public class PracticeTrialService {
         return removals.removedAccounts(developers).isEmpty();
     }
 
-    private static TrialOutcomeDTO outcome(ResultCandidate candidate, @Nullable JsonNode captured) {
+    private static TrialOutcomeDTO outcome(ResultCandidate candidate, @Nullable JsonNode captured, boolean detailWithheld) {
+        // The web contract requires strings and lists. Only the outcome code can leave the report.
+        if (detailWithheld) return new TrialOutcomeDTO(candidate.outcome(), "", "", List.of(), List.of(), null);
         return new TrialOutcomeDTO(
                 candidate.outcome(),
                 candidate.summary(),
