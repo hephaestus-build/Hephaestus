@@ -13,8 +13,8 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSummaryFixtures;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;
@@ -33,7 +33,7 @@ class ActivityEventServiceTest extends BaseUnitTest {
     private ActivityEventRepository eventRepository;
 
     @Mock
-    private WorkspaceRepository workspaceRepository;
+    private Workspaces workspaces;
 
     private MeterRegistry meterRegistry;
     private ActivityEventService service;
@@ -46,13 +46,7 @@ class ActivityEventServiceTest extends BaseUnitTest {
     void setUp() {
         meterRegistry = new SimpleMeterRegistry();
         Mockito.lenient().when(admission.holdActor(ArgumentMatchers.anyLong())).thenReturn(true);
-        service = new ActivityEventService(
-                eventRepository,
-                WorkspaceSummaryFixtures.summaries(workspaceRepository),
-                meterRegistry,
-                admission,
-                ledger,
-                actors);
+        service = new ActivityEventService(eventRepository, workspaces, meterRegistry, admission, ledger, actors);
     }
 
     /** A corrected comment's facts move to its author when the fence admits them (#6206). */
@@ -85,7 +79,7 @@ class ActivityEventServiceTest extends BaseUnitTest {
 
     @Test
     void record_success_savesEvent() {
-        when(workspaceRepository.existsById(1L)).thenReturn(true);
+        when(workspaces.find(1L)).thenReturn(Optional.of(WorkspaceSummaryFixtures.team(1L)));
         when(eventRepository.insertIfAbsent(
                         any(UUID.class),
                         anyString(),
@@ -126,7 +120,7 @@ class ActivityEventServiceTest extends BaseUnitTest {
     void shouldStoreTheActorAndRepositoryIdsItIsGiven() {
         when(actors.connectedProviderId(1L)).thenReturn(Optional.of(5L));
         when(ledger.isMonitored(1L, 3L, 5L)).thenReturn(true);
-        when(workspaceRepository.existsById(1L)).thenReturn(true);
+        when(workspaces.find(1L)).thenReturn(Optional.of(WorkspaceSummaryFixtures.team(1L)));
         when(eventRepository.insertIfAbsent(
                         any(UUID.class),
                         anyString(),
@@ -173,7 +167,7 @@ class ActivityEventServiceTest extends BaseUnitTest {
 
     @Test
     void record_duplicate_returnsFalse() {
-        when(workspaceRepository.existsById(1L)).thenReturn(true);
+        when(workspaces.find(1L)).thenReturn(Optional.of(WorkspaceSummaryFixtures.team(1L)));
         when(eventRepository.insertIfAbsent(
                         any(UUID.class),
                         anyString(),
@@ -202,7 +196,7 @@ class ActivityEventServiceTest extends BaseUnitTest {
 
     @Test
     void record_workspaceNotFound_returnsFalse() {
-        when(workspaceRepository.existsById(999L)).thenReturn(false);
+        when(workspaces.find(999L)).thenReturn(Optional.empty());
 
         boolean result = service.record(
                 999L,

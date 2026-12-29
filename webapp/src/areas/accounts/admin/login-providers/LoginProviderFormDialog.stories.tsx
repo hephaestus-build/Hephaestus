@@ -15,6 +15,7 @@ import { LoginProviderFormDialog } from "./LoginProviderFormDialog";
 const editing: LoginProviderView = {
 	registrationId: "gitlab-acme",
 	type: "GITLAB",
+	use: "SIGN_IN",
 	displayName: "ACME GitLab",
 	baseUrl: "https://gitlab.acme.test",
 	scopes: "read_user",
@@ -28,6 +29,7 @@ const editing: LoginProviderView = {
 const editingSlack: LoginProviderView = {
 	registrationId: "slack",
 	type: "SLACK",
+	use: "LINK_ONLY",
 	displayName: "Slack",
 	baseUrl: "https://slack.com",
 	scopes: "openid profile email",
@@ -41,6 +43,7 @@ const editingSlack: LoginProviderView = {
 const editingOutline: LoginProviderView = {
 	registrationId: "outline-acme",
 	type: "OUTLINE",
+	use: "LINK_ONLY",
 	displayName: "ACME Outline",
 	baseUrl: "https://outline.acme.test",
 	scopes: "read",
@@ -130,6 +133,7 @@ export const EditFigma = meta.story({
 			...editing,
 			registrationId: "figma",
 			type: "FIGMA",
+			use: "SIGN_IN",
 			displayName: "Figma",
 			baseUrl: "https://www.figma.com",
 			redirectUri: "https://public.example/api/login/oauth2/code/figma",
@@ -183,9 +187,10 @@ export const Edit = meta.story({
 	},
 });
 
-const editingOidc = {
+const editingOidc: LoginProviderView = {
 	registrationId: "school",
 	type: "OIDC",
+	use: "SIGN_IN",
 	displayName: "School Login",
 	baseUrl: "https://login.school.test/realms/students",
 	scopes: "openid profile email",
