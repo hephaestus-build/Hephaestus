@@ -455,7 +455,6 @@ class PracticeReviewProxyLiveLlmTest extends AbstractWorkspaceIntegrationTest {
         job.setConfigSnapshot(ConfigSnapshot.from(binding, resolver)
                 .withPriceSnapshot(admission.admit(binding).price())
                 .toJson(objectMapper));
-        job.setCapture(EvidenceSnapshotFixtures.snapshot(objectMapper));
         return job;
     }
 
@@ -527,7 +526,7 @@ class PracticeReviewProxyLiveLlmTest extends AbstractWorkspaceIntegrationTest {
         // One capture for both sides: the job's snapshot, and the folder index the runner reads.
         Map<String, byte[]> files = new LinkedHashMap<>();
         Map<String, Path> onDisk = new LinkedHashMap<>();
-        ObjectNode snapshot = (ObjectNode) Objects.requireNonNull(job.getCapture());
+        ObjectNode snapshot = EvidenceSnapshotFixtures.snapshot(objectMapper);
         snapshot.putArray("directories").add(SandboxLayout.REPO_MOUNT_RELATIVE);
         Map<String, ObjectNode> sources = new LinkedHashMap<>();
         Map<String, String> identities = Map.of(
@@ -550,9 +549,9 @@ class PracticeReviewProxyLiveLlmTest extends AbstractWorkspaceIntegrationTest {
         }
 
         snapshot.withObject("manifest").set("citableTexts", objectMapper.valueToTree(texts.texts()));
-        Files.write(
-                workDir.resolve(SandboxLayout.MANIFEST_PATH),
-                objectMapper.writeValueAsBytes(snapshot.path("manifest")));
+        byte[] manifest = objectMapper.writeValueAsBytes(snapshot.path("manifest"));
+        Files.write(workDir.resolve(SandboxLayout.MANIFEST_PATH), manifest);
+        files.put(SandboxLayout.MANIFEST_PATH, manifest);
 
         var holder = itemWriter.upsert(new ItemRegistration(
                 job.getWorkspaceId(), new ItemKind("scm.repository"), repository.getId(), null, null));
@@ -598,7 +597,7 @@ class PracticeReviewProxyLiveLlmTest extends AbstractWorkspaceIntegrationTest {
         // No worker heartbeat renews this hand-built attempt, so its lease outlasts the whole live run.
         job.setStartedAt(Instant.now());
         job.setExecutionStartedAt(Instant.now());
-        job.setCapture(snapshot);
+        job.setCapture(EvidenceSnapshotFixtures.jobCapture(snapshot));
         reviews.start(item.workspaceId(), reviewId);
         job = RuntimeJobTestData.save(transactions, jdbc, jobRepository, job);
         RuntimeJobTestData.leaseUntil(jdbc, job, Instant.now().plus(Duration.ofMinutes(30)));

@@ -45,10 +45,12 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.GitTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
+import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CheckoutKey;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.CitableText;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.EvidenceDirectory;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryLockManager;
@@ -89,6 +91,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 class ReviewPublishedPreparationTest extends BaseUnitTest {
     private static final RepositoryKey KEY = new RepositoryKey(100L, 1L);
@@ -274,6 +277,30 @@ class ReviewPublishedPreparationTest extends BaseUnitTest {
                         RunModelPortFixtures.frozenModels(mapper)
                                 .read(snapshot().toJson(mapper)),
                         new AtomicReference<>(PreparationFailure.Stage.INPUTS));
+    }
+
+    @Test
+    void shouldKeepTheJobSmallWhenTheRecordedFileListsFortyThousandTexts() throws Exception {
+        var index = new JobFolderIndexBuilder(
+                        new ClasspathSourceCatalogRegistry(mapper, Clock.systemUTC()), mapper, Clock.systemUTC())
+                .build(
+                        new ItemKind("scm.pull_request"),
+                        Map.of(new SourceKind("scm.repository.tree"), CaptureContribution.empty()));
+        var manifest = (ObjectNode) mapper.valueToTree(Objects.requireNonNull(index.manifest()));
+        var texts = manifest.withArray("citableTexts");
+        for (int i = 0; i < 40_000; i++) {
+            var path = "src/file-" + i;
+            texts.add(mapper.valueToTree(new CitableText(
+                    "scm.repository.tree", path, CitationSide.NEW, head, CHECKOUT + path, "a".repeat(64))));
+        }
+        var file = Files.write(root.resolve("INDEX.json"), mapper.writeValueAsBytes(manifest));
+        try (var prepared =
+                new PreparedJobInputs(Map.of(SandboxLayout.MANIFEST_PATH, file), List.of(), List.of(), null, null)) {
+            new AttemptProvenance(jobs, transactions, mapper, mock(ReviewInputFiles.class))
+                    .recordUnmeasured(job, fence, prepared);
+        }
+        assertThat(Files.size(file)).isGreaterThan(8_000_000);
+        assertThat(mapper.writeValueAsBytes(job.getCapture()).length).isLessThan(4096);
     }
 
     @Test

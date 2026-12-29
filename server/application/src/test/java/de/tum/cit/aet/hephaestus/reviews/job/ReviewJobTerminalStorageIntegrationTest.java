@@ -375,25 +375,6 @@ class ReviewJobTerminalStorageIntegrationTest extends BaseIntegrationTest {
         assertThat(stored.getExecutionStartedAt()).isNull();
     }
 
-    /** The captured files go only once no attempt reads them, also when a claim takes the job before the write. */
-    @Test
-    void shouldKeepTheListOfCapturedFilesWhileAnAttemptRuns() {
-        var held = admitted("holder-inventory");
-        jdbc.update("""
-                UPDATE review_job SET capture='{"manifest":{"files":["a"],"citableTexts":["b"]}}'::jsonb WHERE id=?
-                """, held.getId());
-
-        assertThat(jobs.expireCaptureInventory(held.getId(), held.getWorkspaceId(), held.getAttempt(), held.getRunId()))
-                .isZero();
-
-        RuntimeJobTestData.updateJobs(
-                jdbc,
-                "UPDATE review_job SET status='CANCELLED', completed_at=now(), cancellation_reason='REPLACED' WHERE id=?",
-                held.getId());
-        assertThat(jobs.expireCaptureInventory(held.getId(), held.getWorkspaceId(), held.getAttempt(), held.getRunId()))
-                .isEqualTo(1);
-    }
-
     private ReviewJob admitted(String slug) {
         var job = running(slug);
         job.setAdmissionAttempt(job.getAttempt());

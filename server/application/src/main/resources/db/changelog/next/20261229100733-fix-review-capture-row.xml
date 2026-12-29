@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798538853875-1" author="hephaestus">
+        <preConditions onFail="HALT">
+            <columnExists tableName="review_job" columnName="capture"/>
+        </preConditions>
+        <comment>Review jobs duplicate the inventory of the captured copy. Keep the source states that date the review after its files expire. Open attempts read the recorded file.</comment>
+        <sql><![CDATA[
+UPDATE public.review_job
+SET capture = (capture - 'manifest') || jsonb_build_object('sourceSummary',
+    jsonb_build_object(
+        'contractVersion', capture #> '{manifest,contractVersion}',
+        'catalogDigest', capture #> '{manifest,catalogDigest}',
+        'itemKind', capture #> '{manifest,itemKind}',
+        'capturedAt', capture #> '{manifest,capturedAt}',
+        'sources', (SELECT jsonb_agg(jsonb_build_object('kind', source->'kind', 'state', source->'state') ORDER BY position)
+                    FROM jsonb_array_elements(CASE WHEN jsonb_typeof(capture #> '{manifest,sources}') = 'array'
+                        THEN capture #> '{manifest,sources}' ELSE '[]'::jsonb END)
+                        WITH ORDINALITY AS sources(source, position))))
+WHERE capture->'manifest' IS NOT NULL;
+        ]]></sql>
+        <rollback><stop>Retired copies no longer hold their inventory. Restore the verified pre-upgrade database backup.</stop></rollback>
+    </changeSet>
+</databaseChangeLog>

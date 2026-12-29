@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.aimodels.config.RunModelPortFixtures;
 import de.tum.cit.aet.hephaestus.reviews.answers.ReviewInputFiles;
 import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.reviews.handler.DefaultReviewExecutionHandler;
+import de.tum.cit.aet.hephaestus.reviews.handler.EvidenceSnapshotFixtures;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.PreparedJobInputs;
@@ -37,7 +38,8 @@ import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityBoundary;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityRefusal;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityRefusedException;
-import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -45,6 +47,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Answers;
@@ -109,7 +112,8 @@ class ReviewPreparationFailureTest extends BaseUnitTest {
     @EnumSource(
             value = PreparationFailure.Stage.class,
             names = {"CREDENTIAL", "SPEC", "PROVENANCE"})
-    void shouldKeepLatePreparationFailureSeparateFromExecution(PreparationFailure.Stage failedStage) {
+    void shouldKeepLatePreparationFailureSeparateFromExecution(PreparationFailure.Stage failedStage, @TempDir Path root)
+            throws Exception {
         var job = RuntimeReviewTestData.job();
         job.setRunId(UUID.randomUUID());
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.RUNNING);
@@ -121,7 +125,13 @@ class ReviewPreparationFailureTest extends BaseUnitTest {
         when(files.preparation(job)).thenReturn(JobEvidenceFiles.Preparation.NEW);
         var handler = mock(DefaultReviewExecutionHandler.class);
         var ready = RuntimeJobTestData.readyReport("docs.document", Instant.parse("2026-11-13T12:00:00Z"));
-        when(handler.prepareInputs(job)).thenReturn(new PreparedJobInputs(Map.of(), List.of(), List.of(), null, ready));
+        var json = new JsonMapper();
+        var capture = EvidenceSnapshotFixtures.snapshot(json, "docs.document");
+        EvidenceSnapshotFixtures.availableSource(capture, "docs.document.core", null);
+        var index = Files.write(root.resolve("INDEX.json"), json.writeValueAsBytes(capture.path("manifest")));
+        when(handler.prepareInputs(job))
+                .thenReturn(new PreparedJobInputs(
+                        Map.of(SandboxLayout.MANIFEST_PATH, index), List.of(), List.of(), null, ready));
         var issuer = mock(AttemptTokenIssuer.class);
         var adapter = mock(PracticePiAdapter.class);
         var failure = new IllegalStateException("The preparation stage failed");
@@ -139,8 +149,7 @@ class ReviewPreparationFailureTest extends BaseUnitTest {
                                 "agent:test",
                                 List.of("node", "program.js"),
                                 Map.of(),
-                                // The provenance snapshot keeps the captured manifest next to the readiness report.
-                                Map.of(SandboxLayout.MANIFEST_PATH, "{}".getBytes(StandardCharsets.UTF_8)),
+                                Map.of(),
                                 "attempt-token",
                                 null));
                 when(jobs.updateCapture(any(), anyLong(), any(), anyInt(), any()))

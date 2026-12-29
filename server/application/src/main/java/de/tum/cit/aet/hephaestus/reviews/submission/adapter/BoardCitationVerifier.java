@@ -11,12 +11,15 @@ import de.tum.cit.aet.hephaestus.work.evidence.ElementAnchor;
 import de.tum.cit.aet.hephaestus.work.spi.BoardElements;
 import de.tum.cit.aet.hephaestus.work.spi.BoardElements.ElementSpan;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -39,19 +42,28 @@ public class BoardCitationVerifier implements CitationVerifier {
     }
 
     @Override
-    public CitationVerdict verify(CitationCheck check) {
-        var item = check.item();
+    public Function<CitationCheck, CitationVerdict> prepare(ItemRef item, ItemVersion version) {
         Long itemId = item.sourceId();
         if (!boards.supports(item) || itemId == null)
             throw new IllegalArgumentException("Unsupported board citation kind");
+        var versionId = versionId(version);
+        var elements = versionId == null
+                ? List.<ElementSpan>of()
+                : boards.elements(item.workspaceId(), itemId, item.kind(), versionId);
+        return check -> {
+            if (!item.equals(check.item()) || !version.equals(check.version()))
+                throw new IllegalArgumentException("The board citation names a different version");
+            return verify(check, versionId, elements);
+        };
+    }
+
+    private CitationVerdict verify(CitationCheck check, @Nullable UUID versionId, List<ElementSpan> elements) {
         if (!check.bases().isEmpty())
             return refused(-1, CandidateRefusal.BASIS_REVISION_UNSUPPORTED, "A board has no change basis");
-        var versionId = versionId(check);
-        if (versionId == null)
+        if (versionId == null || check.baseVersion() != null)
             return refused(-1, CandidateRefusal.SOURCE_UNAVAILABLE, "The reviewed board version is not available");
         // A candidate without citations names no element; the seal checks the version under its hold.
         if (check.citations().isEmpty()) return new CitationVerdict(List.of(), Map.of());
-        var elements = boards.elements(check.workspaceId(), itemId, item.kind(), versionId);
         if (elements.isEmpty())
             return refused(-1, CandidateRefusal.SOURCE_UNAVAILABLE, "The reviewed board version is not available");
         var refusals = new ArrayList<CitationRefusal>();
@@ -105,11 +117,11 @@ public class BoardCitationVerifier implements CitationVerifier {
     }
 
     /** The pinned version's id, or null if the check names no board version. */
-    private static @Nullable UUID versionId(CitationCheck check) {
-        if (check.version().baseVersion() != null || check.baseVersion() != null) return null;
+    private static @Nullable UUID versionId(ItemVersion version) {
+        if (version.baseVersion() != null) return null;
         try {
-            var id = UUID.fromString(check.version().value());
-            return id.toString().equals(check.version().value()) ? id : null;
+            var id = UUID.fromString(version.value());
+            return id.toString().equals(version.value()) ? id : null;
         } catch (IllegalArgumentException malformed) {
             return null;
         }

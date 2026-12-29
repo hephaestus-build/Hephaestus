@@ -39,31 +39,31 @@ public class HistoryCustodyQueryAdapter implements HistoryCustodyQuery {
         return copies.custodyOfEach(workspaceId, producingJobIds);
     }
 
-    /** The retained manifest keeps its capture time when admission retires the staged files. */
+    /** The source summary keeps its capture time when admission retires the staged files. */
     @Override
     public Map<Receipt, Instant> capturedAt(long workspaceId, Collection<Receipt> receipts) {
         if (receipts.isEmpty()) return Map.of();
-        Map<UUID, ReviewJobRepository.CaptureManifest> manifests = new HashMap<>();
-        jobs.findCaptureManifests(
+        Map<UUID, ReviewJobRepository.SourceSummary> summaries = new HashMap<>();
+        jobs.findSourceSummaries(
                         workspaceId,
                         receipts.stream()
                                 .map(Receipt::producingJobId)
                                 .distinct()
                                 .toList())
-                .forEach(job -> manifests.put(job.getId(), job));
+                .forEach(job -> summaries.put(job.getId(), job));
         Map<Receipt, Instant> captured = new HashMap<>();
         for (var receipt : receipts) {
-            var job = manifests.get(receipt.producingJobId());
+            var job = summaries.get(receipt.producingJobId());
             if (job != null && receipt.reviewId().equals(job.getReviewId()))
-                capturedAt(job.getManifest()).ifPresent(at -> captured.put(receipt, at));
+                capturedAt(job.getSummary()).ifPresent(at -> captured.put(receipt, at));
         }
         return captured;
     }
 
-    private Optional<Instant> capturedAt(@Nullable String manifest) {
-        if (manifest == null) return Optional.empty();
+    private Optional<Instant> capturedAt(@Nullable String summary) {
+        if (summary == null) return Optional.empty();
         try {
-            var node = mapper.readTree(manifest);
+            var node = mapper.readTree(summary);
             if (!node.isObject()) return Optional.empty();
             return Optional.of(
                     mapper.treeToValue(node, JobFolderIndex.Retained.class).capturedAt());

@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.admission.ReviewEvidence;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationCheck;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationProof;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationToCheck;
+import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerdict;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerificationStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerifier;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
@@ -38,6 +39,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CitableText;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.JobFolderIndex;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -46,12 +48,14 @@ import jakarta.validation.Validator;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
@@ -110,7 +114,13 @@ public class ReviewAnswers {
         return answerAdmission
                 .<List<Answer.CheckedEvidence>>readAnswer(identity, job -> {
                     var assignment = assignments.load(job).getFirst();
-                    return () -> checkedEvidence(job, assignment, request);
+                    var paths = new HashSet<String>();
+                    for (var value : request.values()) paths.add(value.path().strip());
+                    var captured = new Capture(
+                            new ReviewJobOutput.AttemptEvidence(job, files, true),
+                            assignment,
+                            files.manifest(job, paths, null).index());
+                    return () -> checkedEvidence(captured, request);
                 })
                 .orElseGet(() -> request.values().stream()
                         .map(_ -> new Answer.CheckedEvidence(
@@ -118,9 +128,7 @@ public class ReviewAnswers {
                         .toList());
     }
 
-    private List<Answer.CheckedEvidence> checkedEvidence(
-            ReviewJob job, ReviewAssignmentSnapshot assignment, Answer.EvidenceRequest request) {
-        var captured = new Capture(new ReviewJobOutput.AttemptEvidence(job, files, true), assignment);
+    private List<Answer.CheckedEvidence> checkedEvidence(Capture captured, Answer.EvidenceRequest request) {
         return request.values().stream()
                 .map(value -> {
                     try {
@@ -152,7 +160,7 @@ public class ReviewAnswers {
 
     @SuppressWarnings("PMD.PreserveStackTrace") // The parser can quote captured work from the answer.
     void save(AdmissionIdentity identity, String practice, JsonNode body, Runnable requireAuthority) {
-        answerAdmission.saveAnswer(identity, practice, body, requireAuthority, (job, assignment) -> {
+        answerAdmission.saveAnswer(identity, practice, body, requireAuthority, (job, assignment, earlierPaths) -> {
             try {
                 var end = mapper.treeToValue(body, Answer.End.class);
                 if (end == null
@@ -162,10 +170,11 @@ public class ReviewAnswers {
                     throw refuse("Give results with their facts or one failure.");
                 var failure = end.failure();
                 if (failure != null)
-                    return new AnswerAdmission.PracticeEnd(
+                    return () -> new AnswerAdmission.PracticeEnd(
                             List.of(),
                             stop(job, assignment, failure.reason()),
-                            masked(failure.at() == null ? failure.message() : failure.at() + " " + failure.message()));
+                            masked(failure.at() == null ? failure.message() : failure.at() + " " + failure.message()),
+                            null);
                 var results = Objects.requireNonNull(end.results());
                 if (results.isEmpty()
                         || results.stream()
@@ -173,17 +182,35 @@ public class ReviewAnswers {
                                         .distinct()
                                         .count()
                                 != results.size()) throw refuse("Give one result per person.");
-                var captured = new Capture(new ReviewJobOutput.AttemptEvidence(job, files, true), assignment);
+                var paths = new HashSet<>(earlierPaths);
+                for (var result : results) {
+                    for (var citation : result.citations())
+                        paths.add(citation.path().strip());
+                    for (var problem : result.findings())
+                        for (var citation : problem.evidence())
+                            paths.add(citation.path().strip());
+                    var example = result.example();
+                    if (example != null) paths.add(example.evidence().path().strip());
+                }
+                var kind = assignment.item().kind();
+                var verifier = verifiers.get(kind);
+                var selected = files.manifest(
+                        job, paths, verifier == null || earlierPaths.isEmpty() ? null : verifier.changeSource(kind));
+                var captured = new Capture(
+                        new ReviewJobOutput.AttemptEvidence(job, files, true), assignment, selected.index());
                 var input = ReviewInputFiles.fromCapture(mapper, job.getCapture());
                 var model = input == null
                         ? null
                         : input.path("models").path("strong").path("id").asString(null);
                 var facts = Objects.requireNonNull(end.facts());
                 var measured = new WorkflowFacts(facts.read(), facts.agents(), facts.notCaptured(), model);
-                var candidates = results.stream()
-                        .map(result -> captured.candidate(result, measured))
-                        .toList();
-                return new AnswerAdmission.PracticeEnd(candidates, null, null);
+                return () -> new AnswerAdmission.PracticeEnd(
+                        results.stream()
+                                .map(result -> captured.candidate(result, measured))
+                                .toList(),
+                        null,
+                        null,
+                        selected);
             } catch (JacksonException invalid) {
                 throw refuse("Give results with their facts or one failure.");
             }
@@ -229,15 +256,17 @@ public class ReviewAnswers {
         private final CapturedEvidence evidence;
         private final @Nullable CitationVerifier verifier;
         private final @Nullable SourceKind change;
+        private final @Nullable Function<CitationCheck, CitationVerdict> checkCitation;
         private final Map<Answer.Evidence, EvidenceCitation> verified = new HashMap<>();
         private final Map<EvidenceCitation, String> writerLabels = new HashMap<>();
 
-        Capture(ReviewEvidence files, ReviewAssignmentSnapshot assignment) {
+        Capture(ReviewEvidence files, ReviewAssignmentSnapshot assignment, JobFolderIndex index) {
             this.files = files;
             this.assignment = assignment;
-            this.evidence = CapturedEvidence.of(files.capture(), mapper);
+            this.evidence = CapturedEvidence.of(index);
             var kind = assignment.item().kind();
             this.verifier = verifiers.get(kind);
+            this.checkCitation = verifier == null ? null : verifier.prepare(assignment.item(), assignment.version());
             this.change = verifier == null ? null : verifier.changeSource(kind);
         }
 
@@ -394,7 +423,7 @@ public class ReviewAnswers {
             String changed = null;
             if (verifier != null) {
                 var check = domainCheck(List.of(citation));
-                var verdict = verifier.verify(check);
+                var verdict = Objects.requireNonNull(checkCitation).apply(check);
                 if (!verdict.refusals().isEmpty())
                     throw refuse(verdict.refusals().getFirst().message());
                 var anchor = verdict.anchors().get(0);

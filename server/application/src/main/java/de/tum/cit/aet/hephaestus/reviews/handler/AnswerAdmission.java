@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.handler;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
+import de.tum.cit.aet.hephaestus.reviews.context.RecordedManifest;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService.AdmissionIdentity;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService.StaleAttemptException;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
@@ -16,8 +17,8 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWriteGuard;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
-import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
@@ -104,18 +105,20 @@ public class AnswerAdmission {
     public record PracticeEnd(
             List<ResultCandidate> results,
             @Nullable ReviewStopReason failure,
-            @Nullable String message) {}
+            @Nullable String message,
+            @Nullable RecordedManifest manifest) {}
+
+    @FunctionalInterface
+    public interface AnswerCheck {
+        Supplier<PracticeEnd> prepare(ReviewJob job, ReviewAssignmentSnapshot assignment, Set<String> earlierPaths);
+    }
 
     private record OpenAnswer(ReviewJob job, ReviewAssignmentSnapshot assignment, UUID copy) {}
 
     private record CheckedAnswer(PracticeEnd end, ReviewCompletion.AnswerInputs inputs) {}
 
     public void saveAnswer(
-            AdmissionIdentity identity,
-            String practice,
-            JsonNode end,
-            Runnable requireAuthority,
-            BiFunction<ReviewJob, ReviewAssignmentSnapshot, PracticeEnd> check) {
+            AdmissionIdentity identity, String practice, JsonNode end, Runnable requireAuthority, AnswerCheck check) {
         receipts.ensureAttemptFolder(identity);
         String digest = ProvenanceDigest.sha256Hex(mapper.writeValueAsBytes(end));
         var snapshot = answerSnapshot(identity);
@@ -124,9 +127,14 @@ public class AnswerAdmission {
         CheckedAnswer checked;
         try {
             var files = completion.answerFiles(first.job());
+            var earlier = files == ReviewCompletion.AnswerFiles.NONE
+                    ? Set.<String>of()
+                    : completion.earlierProblemPaths(first.job(), first.assignment());
+            var read = check.prepare(first.job(), first.assignment(), earlier);
             checked = receipts.readLiveCopy(first.job(), () -> {
-                var result = check.apply(first.job(), first.assignment());
-                return new CheckedAnswer(result, completion.answerInputs(first.job(), result, files));
+                var result = read.get();
+                return new CheckedAnswer(
+                        result, completion.answerInputs(first.job(), result, files, !earlier.isEmpty()));
             });
         } catch (RuntimeException invalid) {
             // A correction may refer to this capture. Only the still-owning attempt may receive it.

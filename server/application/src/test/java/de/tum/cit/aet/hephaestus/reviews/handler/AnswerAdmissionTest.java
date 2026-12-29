@@ -14,6 +14,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.context.EvidenceFileReads;
+import de.tum.cit.aet.hephaestus.reviews.context.RecordedManifest;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasisRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
@@ -135,19 +136,26 @@ class AnswerAdmissionTest extends BaseUnitTest {
         when(receipts.vouchesForLiveAttempt(identity())).thenReturn(true);
         var checked = new AtomicInteger();
         var attempt = identity();
-        answerAdmission.saveAnswer(attempt, assignment.practiceSlug(), body, () -> {}, (owned, pinned) -> {
-            checked.incrementAndGet();
-            return new AnswerAdmission.PracticeEnd(List.of(), ReviewStopReason.WORKFLOW_FAILED, "Fix the workflow.");
-        });
+        answerAdmission.saveAnswer(
+                attempt, assignment.practiceSlug(), body, () -> {}, (owned, pinned, earlier) -> () -> {
+                    checked.incrementAndGet();
+                    return new AnswerAdmission.PracticeEnd(
+                            List.of(), ReviewStopReason.WORKFLOW_FAILED, "Fix the workflow.", null);
+                });
         member.withhold("WORKFLOW_FAILED");
-        answerAdmission.saveAnswer(attempt, assignment.practiceSlug(), body, () -> {}, (owned, pinned) -> {
-            throw new AssertionError("A repeat must not check or save a second answer");
-        });
+        answerAdmission.saveAnswer(
+                attempt, assignment.practiceSlug(), body, () -> {}, (owned, pinned, earlier) -> () -> {
+                    throw new AssertionError("A repeat must not check or save a second answer");
+                });
         assertThat(checked.get()).isOne();
         verify(jobs, never()).findByIdAndWorkspaceIdForUpdate(any(), anyLong());
         verify(jobs).recordAnswer(eq(job.getId()), eq(1L), eq(LEASE), eq(0), any(), any());
         assertThatThrownBy(() -> answerAdmission.saveAnswer(
-                        attempt, assignment.practiceSlug(), body.put("result", "other"), () -> {}, (owned, pinned) -> {
+                        attempt,
+                        assignment.practiceSlug(),
+                        body.put("result", "other"),
+                        () -> {},
+                        (owned, pinned, earlier) -> () -> {
                             throw new AssertionError();
                         }))
                 .isInstanceOf(ResponseStatusException.class)
@@ -188,7 +196,8 @@ class AnswerAdmissionTest extends BaseUnitTest {
                 assignment.practiceSlug(),
                 mapper.createObjectNode(),
                 () -> {},
-                (owned, pinned) -> new AnswerAdmission.PracticeEnd(List.of(), null, null));
+                (owned, pinned, earlier) ->
+                        () -> new AnswerAdmission.PracticeEnd(List.of(), null, null, mock(RecordedManifest.class)));
 
         assertThat(member.getDetail()).isNotNull();
         if (progressed) verify(jobs, never()).recordAnswer(any(), anyLong(), any(), anyInt(), any(), any());
@@ -284,7 +293,7 @@ class AnswerAdmissionTest extends BaseUnitTest {
     void refusesASaveFromAnOldAttempt() {
         var old = new ResultAdmissionService.AdmissionIdentity(job.getId(), 1, 1, LEASE);
         assertThatThrownBy(() -> answerAdmission.saveAnswer(
-                        old, "clear-names", mapper.createObjectNode(), () -> {}, (owned, pinned) -> {
+                        old, "clear-names", mapper.createObjectNode(), () -> {}, (owned, pinned, earlier) -> () -> {
                             throw new AssertionError();
                         }))
                 .isInstanceOf(ResultAdmissionService.StaleAttemptException.class);
@@ -309,7 +318,8 @@ class AnswerAdmissionTest extends BaseUnitTest {
                 slug,
                 mapper.valueToTree(candidate),
                 () -> {},
-                (owned, pinned) -> new AnswerAdmission.PracticeEnd(List.of(candidate), null, null));
+                (owned, pinned, earlier) -> () ->
+                        new AnswerAdmission.PracticeEnd(List.of(candidate), null, null, mock(RecordedManifest.class)));
     }
 
     private ResultAdmissionService.AdmissionIdentity identity() {

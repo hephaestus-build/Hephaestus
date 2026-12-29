@@ -150,18 +150,25 @@ public class ReviewCompletion {
                 : AnswerFiles.CONTEXT_AND_QUOTES;
     }
 
-    AnswerInputs answerInputs(ReviewJob job, AnswerAdmission.PracticeEnd end, AnswerFiles files) {
+    Set<String> earlierProblemPaths(ReviewJob job, ReviewAssignmentSnapshot assignment) {
+        return results.earlierProblemPaths(
+                job.getWorkspaceId(), assignment.id().itemId(), assignment.id().practiceId());
+    }
+
+    AnswerInputs answerInputs(
+            ReviewJob job, AnswerAdmission.PracticeEnd end, AnswerFiles files, boolean hasEarlierPaths) {
         if (end.failure() != null) return new AnswerInputs(CapturedTextProbe.NONE, null, false);
-        var captured = output.quoteProbe(job);
-        if (files == AnswerFiles.NONE) return new AnswerInputs(captured, null, false);
+        if (files == AnswerFiles.NONE) return new AnswerInputs(CapturedTextProbe.NONE, null, false);
+        var index = Objects.requireNonNull(end.manifest());
+        var captured = hasEarlierPaths ? output.quoteProbe(job, index) : CapturedTextProbe.NONE;
         var quotes = end.results().stream()
                 .flatMap(result -> CompositionEvidence.citations(result).stream())
                 .toList();
         if (files == AnswerFiles.QUOTES)
             return new AnswerInputs(
-                    captured, reads.quotedCompositionInputs(job, quotes).orElse(null), false);
+                    captured, reads.quotedCompositionInputs(job, quotes, index).orElse(null), false);
         return new AnswerInputs(
-                captured, reads.originalCompositionInputs(job, quotes).orElse(null), true);
+                captured, reads.originalCompositionInputs(job, quotes, index).orElse(null), true);
     }
 
     ObjectNode copyCapture(ReviewJob job) {

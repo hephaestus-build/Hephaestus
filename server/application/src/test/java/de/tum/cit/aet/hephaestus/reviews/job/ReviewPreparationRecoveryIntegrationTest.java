@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.aimodels.config.ConfigSnapshot;
 import de.tum.cit.aet.hephaestus.aimodels.config.FrozenModel;
 import de.tum.cit.aet.hephaestus.platform.locks.ClusterLock;
+import de.tum.cit.aet.hephaestus.platform.persistence.PracticeMigrationFixture;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
@@ -59,6 +60,7 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.UnreadIssue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.LinkedWorkItemContentSource;
+import de.tum.cit.aet.hephaestus.work.spi.CheckoutUnverifiedException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -75,6 +77,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -352,6 +356,52 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
         assertThat(RuntimeJobTestData.spent(jdbc, queued))
                 .as("the saved answer still proves progress")
                 .isZero();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"intact", "missing", "changed"})
+    void shouldResumeAConvertedAttemptOnlyWithItsRecordedIndex(String state) throws Exception {
+        var job = running("converted-capture");
+        var mapper = new JsonMapper();
+        var capture = EvidenceSnapshotFixtures.snapshot(mapper);
+        EvidenceSnapshotFixtures.availableSource(capture, "scm.repository.tree", null)
+                .withObject("state")
+                .put("content", "EMPTY");
+        capture.put("attempt", job.getAttempt()).put("runId", job.getRunId().toString());
+        var bytes = mapper.writeValueAsBytes(capture.path("manifest"));
+        var index = Files.write(root.resolve("INDEX.json"), bytes);
+        var copy = CapturedCopies.publish(
+                context.getBean(EvidenceCaptures.class), inputs, job, Map.of("INDEX.json", index));
+        jdbc.update(
+                "UPDATE review_job SET capture=CAST(? AS jsonb) WHERE workspace_id=? AND id=?",
+                capture.toString(),
+                job.getWorkspaceId(),
+                job.getId());
+        jdbc.execute(PracticeMigrationFixture.statement("-fix-review-capture-row.xml", 1));
+        var converted = jobs.findById(job.getId()).orElseThrow();
+        var summary = Objects.requireNonNull(converted.getCapture());
+        assertThat(summary.has("manifest")).isFalse();
+        assertThat(summary.at("/sourceSummary/capturedAt").asString()).isEqualTo(EvidenceSnapshotFixtures.CAPTURED_AT);
+        var folders = context.getBean(JobEvidenceFiles.class);
+        assertThat(folders.preparation(converted)).isEqualTo(JobEvidenceFiles.Preparation.PUBLISHED);
+        if (state.equals("intact")) {
+            try (var restored = folders.resume(converted, () -> {})) {
+                assertThat(Files.readAllBytes(
+                                Objects.requireNonNull(restored.filesOnDisk().get("INDEX.json"))))
+                        .isEqualTo(bytes);
+            }
+        } else {
+            jdbc.update(
+                    (state.equals("missing")
+                                    ? "DELETE FROM review_attempt_input"
+                                    : "UPDATE review_attempt_input SET content='changed'")
+                            + " WHERE workspace_id=? AND job_id=? AND copy_id=? AND path='INDEX.json'",
+                    job.getWorkspaceId(),
+                    job.getId(),
+                    copy);
+            assertThatThrownBy(() -> folders.resume(converted, () -> {}))
+                    .isInstanceOf(CheckoutUnverifiedException.class);
+        }
     }
 
     @Test

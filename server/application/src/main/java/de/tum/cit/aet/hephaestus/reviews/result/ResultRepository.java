@@ -401,6 +401,16 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
             @Param("reason") ResultEndReason reason,
             @Param("at") Instant at);
 
+    /** Paths to look up before admission. A later citation at an unselected path cannot prove absence. */
+    @Query(value = """
+        SELECT DISTINCT citation->>'path'
+        FROM result r JOIN problem p ON p.result_id=r.id AND p.workspace_id=r.workspace_id
+        CROSS JOIN LATERAL jsonb_array_elements(p.citations) citation
+        WHERE r.workspace_id=:workspaceId AND r.item_id=:itemId AND r.practice_id=:practiceId
+          AND citation->>'path' IS NOT NULL
+        """, nativeQuery = true)
+    Set<String> earlierProblemPaths(long workspaceId, long itemId, long practiceId);
+
     /**
      * The earlier results that result {@code :resultId} can compare its problems with: of the same practice, item,
      * and developer, and of a version that expects the same ({@code alikeVersionIds}, from {@code MeaningKeys}).

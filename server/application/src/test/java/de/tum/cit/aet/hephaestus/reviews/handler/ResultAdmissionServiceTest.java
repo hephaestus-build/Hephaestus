@@ -54,6 +54,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.PrivateFeedbackProgress;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.context.EvidenceFileReads;
+import de.tum.cit.aet.hephaestus.reviews.context.RecordedManifest;
 import de.tum.cit.aet.hephaestus.reviews.job.FeedbackProducerReason;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasis;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasisRepository;
@@ -360,7 +361,8 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                 slug,
                 mapper.valueToTree(candidate),
                 () -> {},
-                (owned, pinned) -> new AnswerAdmission.PracticeEnd(List.of(candidate), null, null));
+                (owned, pinned, earlier) -> () ->
+                        new AnswerAdmission.PracticeEnd(List.of(candidate), null, null, mock(RecordedManifest.class)));
     }
 
     @Test
@@ -921,7 +923,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                 .withObject("state")
                 .put("content", "EMPTY");
         var history = SandboxLayout.HISTORY_PREFIX + "previous.json";
-        when(reads.originalCompositionInputs(job, List.of()))
+        when(reads.originalCompositionInputs(eq(job), eq(List.of()), any()))
                 .thenReturn(Optional.of(Map.of(
                         SandboxLayout.MANIFEST_PATH,
                         mapper.writeValueAsBytes(snapshot.path("manifest")),

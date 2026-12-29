@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.context;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceCaptures;
@@ -20,6 +21,7 @@ import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
+import de.tum.cit.aet.hephaestus.work.spi.CheckoutUnverifiedException;
 import java.io.IOException;
 import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
@@ -28,6 +30,7 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -46,6 +49,8 @@ class EvidenceFileReadsTest extends BaseUnitTest {
     @TempDir
     Path root;
 
+    private final AttemptInputs recorded = mock(AttemptInputs.class);
+
     private JobEvidenceFiles files() {
         AutoCloseable released = () -> {};
         var captures = mock(
@@ -60,7 +65,7 @@ class EvidenceFileReadsTest extends BaseUnitTest {
                 mock(EvidenceFolderPersonDataCatalog.class),
                 mock(EvidenceReceipts.class),
                 captures,
-                mock(AttemptInputs.class));
+                recorded);
     }
 
     private EvidenceFileReads reads(JobEvidenceFiles files) {
@@ -129,7 +134,11 @@ class EvidenceFileReadsTest extends BaseUnitTest {
     private static final String RECORD = "context/core.json";
     private static final String CITED = "repos/reviewed/src/App.java";
 
-    private record Composition(EvidenceFileReads reader, ReviewJob job, Path folder) {}
+    private record Composition(EvidenceFileReads reader, ReviewJob job, Path folder) {
+        RecordedManifest selected() {
+            return reader.manifest(job, Set.of(quote().path()), null);
+        }
+    }
 
     private Composition composition() throws IOException {
         return composition(0);
@@ -149,7 +158,7 @@ class EvidenceFileReadsTest extends BaseUnitTest {
                 .put("side", "NEW")
                 .put("stagedPath", CITED)
                 .put("sha256", DIGEST);
-        job.setCapture(capture);
+        job.setCapture(json.createObjectNode());
         var layout = new FabricLayout(root.toString());
         var folder = EvidenceFolders.directory(layout.jobsRoot(), job);
         Files.createDirectories(folder.resolve(RECORD).getParent());
@@ -170,7 +179,11 @@ class EvidenceFileReadsTest extends BaseUnitTest {
                     .put("stagedPath", staged)
                     .put("sha256", sha);
         }
-        Files.write(folder.resolve("INDEX.json"), json.writeValueAsBytes(capture.path("manifest")));
+        byte[] index = json.writeValueAsBytes(capture.path("manifest"));
+        Files.write(folder.resolve("INDEX.json"), index);
+        when(recorded.list(job))
+                .thenReturn(List.of(
+                        new AttemptInputs.RecordedFile("INDEX.json", ProvenanceDigest.sha256Hex(index), "r--------")));
         return new Composition(new EvidenceFileReads(files(), layout), job, folder);
     }
 
@@ -202,9 +215,10 @@ class EvidenceFileReadsTest extends BaseUnitTest {
     @Test
     void shouldKeepOnlyTheQuotedTextFromALargeTree() throws IOException {
         var capture = composition(1000);
+        assertThat(capture.selected().index().citableTexts()).hasSize(1);
         Files.delete(capture.folder().resolve("repos/reviewed/src/tree-0.java"));
         var retained = capture.reader()
-                .originalCompositionInputs(capture.job(), List.of(quote()))
+                .originalCompositionInputs(capture.job(), List.of(quote()), capture.selected())
                 .orElseThrow();
         assertThat(retained).containsOnlyKeys("INDEX.json", RECORD, CITED);
         assertThat(retained.get(CITED)).containsExactly(BYTES);
@@ -220,7 +234,7 @@ class EvidenceFileReadsTest extends BaseUnitTest {
         var capture = composition();
         Files.delete(capture.folder().resolve(RECORD));
         var retained = capture.reader()
-                .quotedCompositionInputs(capture.job(), List.of(quote()))
+                .quotedCompositionInputs(capture.job(), List.of(quote()), capture.selected())
                 .orElseThrow();
         assertThat(retained).containsOnlyKeys("INDEX.json", CITED);
         assertThat(retained.get(CITED)).containsExactly(BYTES);
@@ -238,7 +252,7 @@ class EvidenceFileReadsTest extends BaseUnitTest {
                 Files.createDirectories(folder.resolve("inputs/practices")).resolve("rule"), "standard");
 
         var original = capture.reader()
-                .originalCompositionInputs(capture.job(), List.of(quote()))
+                .originalCompositionInputs(capture.job(), List.of(quote()), capture.selected())
                 .orElseThrow();
         assertThat(original)
                 .containsOnlyKeys(
@@ -250,12 +264,52 @@ class EvidenceFileReadsTest extends BaseUnitTest {
         assertThat(visible.get(RECORD)).containsExactly(BYTES);
     }
 
+    @Test
+    void shouldSearchTheWholeChangeOrLeaveAMovedQuoteUndecided() throws IOException {
+        var json = new JsonMapper();
+        var capture = EvidenceSnapshotFixtures.snapshot(json);
+        var source = "scm.pull-request.diff";
+        var change = EvidenceSnapshotFixtures.availableSource(capture, source, null);
+        EvidenceSnapshotFixtures.file(capture, change, RECORD, DIGEST);
+        var manifest = capture.withObject("manifest");
+        for (var side : CitationSide.values()) {
+            var path = side == CitationSide.OLD ? "before" : "after";
+            manifest.withArray("citableTexts")
+                    .addObject()
+                    .put("source", source)
+                    .put("path", path)
+                    .put("side", side.name())
+                    .put("commit", path)
+                    .put("stagedPath", "context/" + path)
+                    .put("sha256", DIGEST);
+        }
+        byte[] bytes = json.writeValueAsBytes(manifest);
+        var file = Files.write(root.resolve("INDEX.json"), bytes);
+        String digest = ProvenanceDigest.sha256Hex(bytes);
+        var partial = RecordedManifest.read(file, digest, Set.of("before"), null);
+        assertThat(partial.incompleteChanges()).containsExactly(source);
+        assertThat(partial.index().citableTexts()).hasSize(1);
+        var complete = RecordedManifest.read(file, digest, Set.of("before"), new SourceKind(source));
+        assertThat(complete.incompleteChanges()).isEmpty();
+        assertThat(complete.index().citableTexts()).hasSize(2);
+    }
+
+    @Test
+    void shouldRefuseAMissingIndexOrAChangeAfterTheSelectedEntry() throws IOException {
+        var capture = composition(1);
+        var index = capture.folder().resolve("INDEX.json");
+        Files.writeString(index, Files.readString(index).replace("tree-0", "tree-1"));
+        assertThatThrownBy(capture::selected).isInstanceOf(CheckoutUnverifiedException.class);
+        Files.delete(index);
+        assertThatThrownBy(capture::selected).isInstanceOf(CheckoutUnverifiedException.class);
+    }
+
     @ParameterizedTest
-    @ValueSource(strings = {RECORD, CITED, "INDEX.json"})
+    @ValueSource(strings = {RECORD, CITED})
     void shouldWithholdAllInputsWhenARequiredFileDisappears(String path) throws IOException {
         var capture = composition();
         Files.delete(capture.folder().resolve(path));
-        assertThat(capture.reader().originalCompositionInputs(capture.job(), List.of(quote())))
+        assertThat(capture.reader().originalCompositionInputs(capture.job(), List.of(quote()), capture.selected()))
                 .isEmpty();
     }
 
@@ -264,7 +318,7 @@ class EvidenceFileReadsTest extends BaseUnitTest {
     void shouldWithholdAllInputsWhenBytesChangeWithoutChangingLength(String path) throws IOException {
         var capture = composition();
         Files.write(capture.folder().resolve(path), new byte[BYTES.length]);
-        assertThat(capture.reader().originalCompositionInputs(capture.job(), List.of(quote())))
+        assertThat(capture.reader().originalCompositionInputs(capture.job(), List.of(quote()), capture.selected()))
                 .isEmpty();
     }
 

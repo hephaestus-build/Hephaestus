@@ -691,31 +691,27 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     .orElseThrow();
             var identity = new AdmissionIdentity(job.getId(), board.workspace(), job.getAttempt(), job.getRunId());
 
-            assertThat(admission.readAnswer(identity, snapshot -> () -> {
-                        var text = Objects.requireNonNull(snapshot.getCapture())
-                                .path("manifest")
-                                .path("citableTexts")
-                                .valueStream()
-                                .filter(file -> file.path("source").asString().equals("design.work.elements"))
-                                .findFirst()
-                                .orElseThrow();
-                        var captured = files.readText(
-                                        snapshot,
-                                        text.path("stagedPath").asString(),
-                                        text.path("sha256").asString(),
-                                        true)
-                                .orElseThrow();
-                        assertThat(captured).contains(note);
+            assertThat(admission.readAnswer(identity, snapshot -> {
+                        var text = files.manifest(snapshot, Set.of("context/snapshot/main.txt"), null)
+                                .index()
+                                .citableTexts()
+                                .getFirst();
+                        return () -> {
+                            var captured = files.readText(snapshot, text.stagedPath(), text.sha256(), true)
+                                    .orElseThrow();
+                            assertThat(captured).contains(note);
 
-                        // The independent writer commits after the read and before admission checks the version again.
-                        assertThat(PostgreSQLTestContainer.ownerJdbc()
-                                        .update(
-                                                "DELETE FROM captured_version WHERE workspace_id = ? AND id = ?",
-                                                board.workspace(),
-                                                version))
-                                .isOne();
-                        withdrawn.set(true);
-                        return captured;
+                            // The independent writer commits after the read and before admission checks the version
+                            // again.
+                            assertThat(PostgreSQLTestContainer.ownerJdbc()
+                                            .update(
+                                                    "DELETE FROM captured_version WHERE workspace_id = ? AND id = ?",
+                                                    board.workspace(),
+                                                    version))
+                                    .isOne();
+                            withdrawn.set(true);
+                            return captured;
+                        };
                     }))
                     .isEmpty();
         });

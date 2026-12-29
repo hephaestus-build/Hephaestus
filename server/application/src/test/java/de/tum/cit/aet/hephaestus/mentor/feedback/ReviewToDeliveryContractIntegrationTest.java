@@ -5001,7 +5001,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         capturedFiles.put(SandboxLayout.MANIFEST_PATH, mapper.writeValueAsBytes(captured.path("manifest")));
         admissions.captured(job, copy);
         var inputs = files.prepare(job, new PreparedEvidence(capturedFiles, null), null);
-        job.setCapture(captured);
+        job.setCapture(EvidenceSnapshotFixtures.jobCapture(captured));
         return inputs;
     }
 

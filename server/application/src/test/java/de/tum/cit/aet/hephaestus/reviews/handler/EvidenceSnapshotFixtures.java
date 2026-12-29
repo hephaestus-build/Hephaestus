@@ -3,16 +3,14 @@ package de.tum.cit.aet.hephaestus.reviews.handler;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationCapabilities;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.JobFolderIndex;
 import java.time.Clock;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
-/**
- * Evidence snapshots shaped exactly as an attempt records them, so admission reads them back through
- * the typed manifest the way it reads a real one.
- */
+/** Builds the recorded index and the separate job capture of one attempt. */
 public final class EvidenceSnapshotFixtures {
 
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
@@ -44,6 +42,14 @@ public final class EvidenceSnapshotFixtures {
         manifest.putArray("files");
         manifest.putArray("citableTexts");
         snapshot.putArray("practices");
+        return snapshot;
+    }
+
+    /** Call after staging the manifest in the copy. */
+    public static ObjectNode jobCapture(ObjectNode snapshot) {
+        var summary = MAPPER.treeToValue(snapshot.path("manifest"), JobFolderIndex.Retained.class);
+        snapshot.remove("manifest");
+        snapshot.set("sourceSummary", MAPPER.valueToTree(summary));
         return snapshot;
     }
 

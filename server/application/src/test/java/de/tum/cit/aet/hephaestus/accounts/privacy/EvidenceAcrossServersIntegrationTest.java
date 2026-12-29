@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAiChoices;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
@@ -663,11 +664,22 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
             RuntimeJobTestData.updateJobs(jdbc, "UPDATE review_job SET status='QUEUED' WHERE id=?", job.getId());
         assertThat(rows(job)).isPositive();
 
+        assertThat(a.inputs.list(job))
+                .extracting(AttemptInputs.RecordedFile::path)
+                .contains(SandboxLayout.MANIFEST_PATH);
+        var identities = List.of(new PersonIdentity(Objects.requireNonNull(provider.getId()), "42", null));
+        var writer = new PersonScope(null, identities, List.of());
+        var store = a.catalog.contributors().stream()
+                .filter(row -> row.store().equals("review_attempt_input"))
+                .findFirst()
+                .orElseThrow();
+        assertThat(PersonDataBundles.records(store, store.select(writer), writer))
+                .containsExactly(mapper.createObjectNode()
+                        .put("jobId", job.getId().toString())
+                        .put("workspaceId", Long.toString(job.getWorkspaceId()))
+                        .put("kind", "captured-work-of-an-open-review"));
         var personData = context.getBean(PersonDataService.class);
-        var preview = personData.preview(
-                administratorId,
-                null,
-                List.of(new PersonIdentity(Objects.requireNonNull(provider.getId()), "42", null)));
+        var preview = personData.preview(administratorId, null, identities);
         personData.requestErasure(preview.request().getId(), administratorId, true, false);
         personData.run(preview.request().getId());
 
