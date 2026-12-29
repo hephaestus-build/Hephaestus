@@ -1,8 +1,11 @@
 import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { Toggle } from "@/components/ui/toggle";
+import { Catalog } from "@/stories/Catalog";
 import { PrimitiveCatalog } from "@/stories/PrimitiveCatalog";
 import { expectNoPageOverflow } from "@/stories/reflow";
+import { primitiveDocs } from "@/stories/story-groups";
 
 declare const __PRIMITIVE_PARTS__: Record<string, string[]>;
 
@@ -88,5 +91,57 @@ export const CompareThemes = meta.story({
 		};
 		await expect(fill("dark")).toBe(pageFill);
 		await expect(fill("light")).toBe("rgba(0, 0, 0, 0)");
+	},
+});
+
+/** A guide can start with paired samples, including one that needs the full row. */
+export const PairedExamples = meta.story({
+	render: () => (
+		<Catalog
+			compareByDefault
+			groups={[
+				{
+					name: "Reading",
+					hint: "Choose what to read next.",
+					parts: [
+						{
+							id: "READ-01",
+							name: "Bookmark",
+							href: primitiveDocs("toggle"),
+							sample: <Toggle>Bookmark</Toggle>,
+						},
+						{
+							id: "READ-02",
+							name: "Follow",
+							href: primitiveDocs("toggle"),
+							hint: "Subscribe to updates.",
+							wide: true,
+							sample: <Toggle>Follow</Toggle>,
+						},
+					],
+				},
+			]}
+		/>
+	),
+	play: async ({ canvas, userEvent }) => {
+		const sample = (theme: string) =>
+			within(canvas.getByRole("group", { name: `Follow, ${theme}` })).getByRole("button", {
+				name: "Follow",
+			});
+		await userEvent.click(sample("light"));
+		await expect(sample("light")).toHaveAttribute("aria-pressed", "true");
+		await expect(sample("dark")).toHaveAttribute("aria-pressed", "false");
+		await userEvent.click(canvas.getByRole("button", { name: "Reset previews" }));
+		await expect(sample("light")).toHaveAttribute("aria-pressed", "false");
+		await userEvent.click(canvas.getByRole("button", { name: "RTL previews" }));
+		await expect(sample("dark")).toHaveStyle({ direction: "rtl" });
+		const search = canvas.getByRole("searchbox", { name: "Find an example" });
+		await userEvent.type(search, "subscribe");
+		await expect(canvas.getByText("Subscribe to updates.")).toBeVisible();
+		await expect(canvas.queryByRole("link", { name: "Bookmark" })).toBeNull();
+		await userEvent.clear(search);
+		await userEvent.type(search, "read02");
+		await expect(canvas.getByRole("button", { name: "Copy READ-02" })).toBeEnabled();
+		await expect(canvas.queryByRole("link", { name: "Bookmark" })).toBeNull();
 	},
 });
