@@ -138,6 +138,15 @@ describe("product feedback sent from a workspace page", () => {
 		await waitFor(() => expect(document.activeElement).toBe(message));
 	});
 
+	it("opens the form from a link, once, and keeps the page's own address", async () => {
+		const { router } = renderRouteAtWithRouter("/w/acme/work?view=yours&sendFeedback=true");
+
+		await screen.findByRole("textbox", { name: "Your feedback" }, ROUTE_RENDER_WAIT);
+
+		await waitFor(() => expect(router.state.location.search).not.toHaveProperty("sendFeedback"));
+		expect(router.state.location.search).toMatchObject({ view: "yours" });
+	});
+
 	it("opens the form from anywhere with the shortcut", async () => {
 		const user = userEvent.setup();
 		renderRouteAt("/w/acme/work?view=yours");

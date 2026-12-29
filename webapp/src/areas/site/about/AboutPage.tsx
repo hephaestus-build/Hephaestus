@@ -5,7 +5,6 @@ import {
 	GitBranchIcon,
 	GitCommitHorizontalIcon,
 	GitPullRequestIcon,
-	GraduationCapIcon,
 	LightbulbIcon,
 	MessagesSquareIcon,
 	ServerIcon,
@@ -102,22 +101,14 @@ export function AboutPage({
 			<Section size="lg" title="Get Hephaestus">
 				{reader === "signed-out" && (
 					<p className="text-pretty">
-						If your organization or course already runs Hephaestus, ask for its address and sign in
-						there.
+						If your organization already runs Hephaestus, ask for its address and sign in there.
 					</p>
 				)}
-				<LinkCards>
+				<ul>
 					<LinkCard icon={<ServerIcon />} title="Self-host" href={docUrl("adminGuide")}>
-						Run Hephaestus on your own server.
+						Run Hephaestus on your own server. The admin guide takes you through the setup.
 					</LinkCard>
-					<LinkCard
-						icon={<GraduationCapIcon />}
-						title="Use in a course"
-						href={docUrl("useInACourse")}
-					>
-						Set up practice feedback for your students.
-					</LinkCard>
-				</LinkCards>
+				</ul>
 			</Section>
 			<Section
 				size="lg"
@@ -148,13 +139,25 @@ export function AboutPage({
 					</LinkCard>
 				</LinkCards>
 				<p className="text-sm text-muted-foreground">
-					GitHub issues and discussions are public.
+					Questions, bug reports and ideas are public on GitHub.
 					{reader !== "signed-out" && (
 						<>
 							{" "}
-							You can also select{" "}
-							<strong className="font-medium text-foreground">Send feedback</strong> in your account
-							menu.
+							For a private report,{" "}
+							<InlineLink
+								tone="prose"
+								render={
+									<Link
+										to="."
+										search={(previous) => ({ ...previous, sendFeedback: true })}
+										replace
+										resetScroll={false}
+									/>
+								}
+							>
+								send feedback
+							</InlineLink>
+							.
 						</>
 					)}
 				</p>

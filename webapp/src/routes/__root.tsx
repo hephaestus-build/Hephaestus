@@ -20,6 +20,7 @@ import {
 	type RefObject,
 	Suspense,
 	useEffect,
+	useEffectEvent,
 	useImperativeHandle,
 	useRef,
 	useState,
@@ -414,6 +415,24 @@ function ProductFeedbackControls({
 					setComposerLoaded(true);
 				};
 	useImperativeHandle(ref, () => openComposer);
+	// An address with `sendFeedback=true` opens the form. The parameter goes away, so a reload does not open it again.
+	const { sendFeedback: asked } = Route.useSearch();
+	const navigate = useNavigate();
+	const answer = useEffectEvent(() => {
+		openComposer();
+		void navigate({
+			to: ".",
+			search: (previous) => ({ ...previous, sendFeedback: undefined }),
+			hash: true,
+			replace: true,
+			resetScroll: false,
+		});
+	});
+	useEffect(() => {
+		if (asked === true) {
+			answer();
+		}
+	}, [asked]);
 	useShellShortcut(FEEDBACK_SHORTCUT, (event) => {
 		if (!isInModalDialog(event)) {
 			openComposer();
@@ -447,7 +466,13 @@ function ProductFeedbackControls({
 export const Route = createRootRouteWithContext<MyRouterContext>()({
 	validateSearch: (
 		search,
-	): { login?: boolean; chromeWorkspace?: string; settings?: SettingsView } => ({
+	): {
+		login?: boolean;
+		chromeWorkspace?: string;
+		settings?: SettingsView;
+		sendFeedback?: boolean;
+	} => ({
+		sendFeedback: search.sendFeedback === true || undefined,
 		settings: settingsViewOf(search.settings),
 		chromeWorkspace:
 			typeof search.chromeWorkspace === "string" && search.chromeWorkspace.trim().length > 0
