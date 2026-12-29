@@ -65,7 +65,7 @@ export function ReviewStepList({ steps, onInspect }: ReviewStepListProps) {
 	return (
 		<div className="space-y-2">
 			{failure && (
-				<InlineLink href={`#${target}`} onClick={jump}>
+				<InlineLink href={`#${target}`} target="_self" onClick={jump}>
 					First failure
 				</InlineLink>
 			)}

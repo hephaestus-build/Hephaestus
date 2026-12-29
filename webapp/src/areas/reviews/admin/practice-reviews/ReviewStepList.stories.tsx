@@ -139,7 +139,9 @@ export const NestedFailure = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.queryByText("Read the last file")).toBeNull();
 		await userEvent.click(canvas.getByRole("link", { name: "First failure" }));
-		await expect(canvas.getByText("Read the last file").closest("li")).toHaveFocus();
+		const failure = canvas.getByText("Read the last file").closest("li");
+		await expect(failure).toHaveFocus();
+		await expect(failure).toHaveAttribute("id", window.location.hash.slice(1));
 	},
 });
 
