@@ -68,6 +68,7 @@ void test("the default workflow judges two reviewers of one practice", async () 
 	for (const prompt of prompts) {
 		assert.match(prompt, /this person's own words/u);
 		assert.doesNotMatch(prompt, /the work as a whole/u);
+		assert.ok(prompt.includes(`${practice.text}\n\n## The reason field`));
 	}
 	assert.deepEqual(
 		results.map(({ practice: key, person }) => [key, person]),

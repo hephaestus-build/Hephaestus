@@ -3,7 +3,6 @@
 ---
 
 When a practice asks you to explain a choice, Hephaestus now looks for the reason in your own words.
-Previously, it could give you credit for a reason it inferred from the conversation.
+Previously, it could infer your reason from what someone else said.
 
-Hephaestus now asks for a short explanation of what your work shows, where and why it matters.
-It keeps gaps in the evidence separate from that explanation.
+For practice results, Hephaestus asks the model to explain what your work shows, where and why it matters.

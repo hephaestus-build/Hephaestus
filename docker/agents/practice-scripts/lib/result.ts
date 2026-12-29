@@ -75,8 +75,12 @@ const about = {
 		.describe(
 			"The id of the person whose work it is about, null for the work as a whole. Only when you were given more than one person",
 		),
-	reason: words.max(4000),
 };
+
+const reason = words.max(4000);
+const explanation = reason.describe(
+	"Write for the person who did the work. Say what happens in the work, where and why it matters. Use at most three short sentences.",
+);
 
 export const RESULT_DESCRIPTION = "The result of one practice, for one person or for the work.";
 
@@ -85,18 +89,28 @@ export const result = z
 		z.strictObject({
 			...about,
 			outcome: z.literal("MET"),
+			reason: explanation,
 			evidence: z.array(evidence).optional().describe(SUBJECT),
 			example: z.strictObject({ evidence, note: words }).optional(),
 		}),
-		z.strictObject({ ...about, outcome: z.literal("NOT_MET"), problems: z.array(problem).min(1) }),
+		z.strictObject({
+			...about,
+			outcome: z.literal("NOT_MET"),
+			reason: explanation,
+			problems: z.array(problem).min(1),
+		}),
 		z.strictObject({
 			...about,
 			outcome: z.literal("DOES_NOT_APPLY"),
+			reason: reason.describe(
+				"In one short sentence, name the fact about the work that explains why the practice does not apply.",
+			),
 			evidence: z.array(evidence).optional(),
 		}),
 		z.strictObject({
 			...about,
 			outcome: z.literal("COULD_NOT_DETERMINE"),
+			reason: reason.describe("In one short sentence, state the question the work leaves open."),
 			open: z.array(z.strictObject({ question: words, settledBy: words.optional() })).optional(),
 			evidence: z.array(evidence).optional(),
 		}),

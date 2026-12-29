@@ -107,14 +107,6 @@ Give a separate quote for each board element you cite.
 If a line continues, cite its original line number and leave out the continuation marks.
 For a change, cite the source file and its line from the hunk.
 
-The people who did the work will read the reason for each practice result.
-In at most three short sentences, say what happens in the work, where it happens and why it matters.
-For DOES_NOT_APPLY, give the reason in one sentence.
-Do not describe what you read, searched or left out.
-Put quotes and their sources in the evidence fields.
-Do not name capture files such as metadata.json in the reason.
-The server records gaps in the evidence separately.
-
 When the task is about a person, use evidence from that person's own work.
 If the answer is refused, correct all reasons you can verify.`;
 	const finish = schema ? "Finish by calling the answer tool." : "Finish with your answer in text.";

@@ -127,5 +127,13 @@ MET: The work does what the practice asks for. It does not have to be perfect.
 NOT_MET: The work lacks or contradicts what the practice asks for, and a quote shows it. A side remark does not decide, and a weakness that the practice does not ask about is no problem.
 COULD_NOT_DETERMINE: What decides is not in the work that you got, or the work leaves it open. Ask the question that settles it.
 
-${practice.text}`;
+${practice.text}
+
+## The reason field
+Use the criteria above to decide the outcome and select evidence.
+For the reason field alone, these instructions take precedence over all requests above about what to report.
+Write to the person who did the work. Use plain words and at most 20 words per sentence.
+For MET or NOT_MET, start with one specific place in the work. Say what happens there and why it matters.
+For DOES_NOT_APPLY, give only the fact that puts this work outside the practice, in one short sentence.
+Keep your review steps and the limits of your search private. Put quotes and source paths in the evidence fields.`;
 }
