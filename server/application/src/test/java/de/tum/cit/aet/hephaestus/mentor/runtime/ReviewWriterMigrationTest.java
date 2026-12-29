@@ -128,10 +128,13 @@ class ReviewWriterMigrationTest {
                 JOIN mentor_attempt a ON a.request_id = m.id
                 WHERE m.state = 'FAILED' AND a.state = 'ENDED'
                 """, String.class)).containsExactlyInAnyOrder("MENTOR", "WORK_PLACE");
-        assertThat(jdbc.queryForObject("SELECT status FROM review WHERE id = ?", String.class, withoutJob))
-                .isEqualTo("RUNNING");
-        assertThat(jdbc.queryForObject("SELECT status FROM review WHERE id = ?", String.class, ordinary.review()))
-                .isEqualTo("RUNNING");
+        assertThat(jdbc.queryForList(
+                        "SELECT status || '/' || stop_reason FROM review WHERE id IN (?, ?)",
+                        String.class,
+                        withoutJob,
+                        ordinary.review()))
+                .as("the reviews that this upgrade leaves open end with the review engine")
+                .containsExactly("CANCELLED/ENGINE_CHANGED", "CANCELLED/ENGINE_CHANGED");
     }
 
     private static void openRequest(JdbcTemplate jdbc, UUID review) {

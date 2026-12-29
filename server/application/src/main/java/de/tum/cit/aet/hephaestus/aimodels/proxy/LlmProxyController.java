@@ -71,15 +71,9 @@ public class LlmProxyController {
             description = "The model that a report draft must use; required for a report draft",
             schema = @Schema(type = "string"))
     @Parameter(
-            name = ProxyCallLedger.PRACTICE_HEADER,
-            in = ParameterIn.HEADER,
-            description =
-                    "The practice id, or up to 200 distinct practice ids in ascending order separated by commas for a step",
-            schema = @Schema(type = "string"))
-    @Parameter(
             name = ProxyCallLedger.STEP_HEADER,
             in = ParameterIn.HEADER,
-            description = "The open agent step of a workflow session. Required for a practice in a workflow.",
+            description = "The open agent call of a review workflow",
             schema = @Schema(type = "string", format = "uuid"))
     @io.swagger.v3.oas.annotations.parameters.RequestBody(
             required = true,

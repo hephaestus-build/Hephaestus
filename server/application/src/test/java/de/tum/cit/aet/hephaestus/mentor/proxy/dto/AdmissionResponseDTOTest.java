@@ -17,10 +17,10 @@ import de.tum.cit.aet.hephaestus.reviews.proxy.dto.AdmittedProblemDTO;
 import de.tum.cit.aet.hephaestus.reviews.proxy.dto.AdmittedResultDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.reviews.spi.HostCoverage;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
+import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import java.time.Instant;
 import java.util.List;
@@ -134,7 +134,7 @@ class AdmissionResponseDTOTest {
                 "The catch returns without recording the error.",
                 mapper.readTree("{\"citations\":[]}"),
                 null,
-                new HostCoverage(true, null, 1, 0, 0, List.of()),
+                WorkflowFacts.empty(),
                 List.of(problem),
                 true,
                 true);

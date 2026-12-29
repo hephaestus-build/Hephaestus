@@ -19,10 +19,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
-import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
-import de.tum.cit.aet.hephaestus.practices.contract.PinnedWorkflow;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.version.AppliesWhen;
 import de.tum.cit.aet.hephaestus.practices.version.AppliesWhenClause;
@@ -44,6 +41,7 @@ import de.tum.cit.aet.hephaestus.reviews.handler.spi.ReviewSourceNotReadyExcepti
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewMemberAiPolicy;
+import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewWriters;
 import de.tum.cit.aet.hephaestus.reviews.review.SavedTrialInputs;
 import de.tum.cit.aet.hephaestus.reviews.spi.PinnedPractice;
@@ -58,7 +56,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.reviews.spi.ScanItemVersions;
-import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowInvocation;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.work.context.CaptureConsentRefusedException;
@@ -127,6 +124,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
     private final ReviewAssignmentStore members = mock(ReviewAssignmentStore.class);
     private final ReviewWriters writers = mock(ReviewWriters.class);
     private final ReviewMemberAiPolicy memberAi = mock(ReviewMemberAiPolicy.class);
+    private final ResultAdmissionService admission = mock(ResultAdmissionService.class);
     private final KeptCopies keptCopies = mock(KeptCopies.class);
     // The registered descriptors: the execution check reads the same offered events and roles as authoring.
     private final ItemDescriptorRegistry items = new ItemDescriptorRegistry(List.of(
@@ -136,7 +134,6 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
             new FileItemDescriptor(),
             new RepositoryItemDescriptor()));
     private final JsonMapper mapper = new JsonMapper();
-    private final PracticeWorkflows workflows = mock(PracticeWorkflows.class);
     private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
     private final ClasspathSourceCatalogRegistry sourceCatalog = new ClasspathSourceCatalogRegistry(mapper, clock);
     private static final ItemRef PULL_REQUEST = new ItemRef(1, 2, new ItemKind("scm.pull_request"), 20L, null, null);
@@ -152,12 +149,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
             Clock.fixed(NOW, ZoneOffset.UTC),
             new AppliesWhenEvaluator(List.of(new ScmCapturedApplicability(mapper))),
             sourceCatalog,
-            new AttemptCopies(
-                    files,
-                    keptCopies,
-                    new ReadyPracticeInputs(
-                            catalog, new PracticeScriptInputs(mapper), new WorkflowInputs(workflows, mapper)),
-                    mapper));
+            new AttemptCopies(files, keptCopies, new ReadyPracticeInputs(catalog), admission));
 
     private ReviewJob prepare(boolean available) {
         return prepare(
@@ -269,85 +261,6 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldLeaveAPracticeThatKeptItsResultOutOfTheSandbox() {
-        var job = prepare(true);
-        long practiceId = RuntimeReviewTestData.assignment(5L, null).practice().practiceId();
-        when(members.capture(eq(1L), eq(job.getReviewId()), eq(job.getId()), eq(job.getAttempt()), any(), any()))
-                .thenReturn(Set.of(practiceId));
-
-        try (var prepared = handler.prepareInputs(job)) {
-            assertThat(prepared.folderIndex()).isNotNull();
-        }
-
-        verify(catalog).inject(any(), eq(List.of()), eq(Map.of()));
-        verify(files)
-                .prepare(
-                        eq(job),
-                        any(),
-                        argThat(report ->
-                                report != null && report.decisions().stream().noneMatch(report::runs)),
-                        any(),
-                        any());
-        verify(source, never()).record(any(), any());
-    }
-
-    @Test
-    void shouldStageTheRunOfAPackageWithTheJobAndThePracticesThatAreStillOpen() {
-        var job = prepare(true);
-        var document = RuntimeReviewTestData.assignment(5L, null);
-        var reads = new PracticeReads("3.2.0", List.of(read("docs.document.core", ReadNeed.REQUIRED)));
-        var kept = practice(document, document.item(), 31, "clear-names", reads);
-        var open = practice(document, document.item(), 41, "names-risk", reads);
-        when(assignments.load(job)).thenReturn(List.of(kept, open));
-        when(assignments.review(job))
-                .thenReturn(new ReviewSnapshot(
-                        job.getReviewId(),
-                        kept.item().workspaceId(),
-                        kept.item(),
-                        ReviewKind.ITEM,
-                        kept.version(),
-                        ReviewOrigin.REQUEST,
-                        1,
-                        List.of(kept.practice(), open.practice()),
-                        List.of(new WorkflowInvocation(
-                                50,
-                                List.of(
-                                        kept.practice().practiceId(),
-                                        open.practice().practiceId()))),
-                        null,
-                        null));
-        when(members.capture(eq(1L), eq(job.getReviewId()), eq(job.getId()), eq(job.getAttempt()), any(), any()))
-                .thenReturn(Set.of(kept.practice().practiceId()));
-        var packaged = new PinnedWorkflow.Workflow(
-                50,
-                "hand-off",
-                1,
-                "Hand-off",
-                "d".repeat(64),
-                true,
-                List.of(),
-                Map.of("names-risk", List.of("review-agent")));
-        when(workflows.pinned(1L, Set.of(open.practice().practiceVersionId())))
-                .thenReturn(Map.of(open.practice().practiceVersionId(), new PinnedWorkflow("names-risk", packaged)));
-        when(workflows.files(1L, 50)).thenReturn(Map.of("workflow.ts", "export {};"));
-
-        try (var prepared = handler.prepareInputs(job)) {
-            assertThat(prepared.folderIndex()).isNotNull();
-        }
-
-        ArgumentCaptor<PreparedEvidence> captured = ArgumentCaptor.captor();
-        verify(files).prepare(eq(job), captured.capture(), any(), any(), any());
-        var run = mapper.readTree(captured.getValue().files().get("inputs/workflows/0/run.json"));
-        assertThat(run.path("assignments")).singleElement().satisfies(assignment -> {
-            assertThat(assignment.path("slug").asString()).isEqualTo("names-risk");
-            assertThat(assignment.path("key").asString())
-                    .isEqualTo(CanonicalDigest.sha256Hex(
-                                    job.getId() + ":41:" + open.item().itemId())
-                            .substring(0, 32));
-        });
-    }
-
-    @Test
     void shouldPassUnreadIssuesFromCaptureToTheNextAttempt() {
         var job = RuntimeReviewTestData.job();
         var kind = new SourceKind("scm.linked-work-items");
@@ -404,6 +317,101 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
     }
 
     @Test
+    void reusesTheSavedAnswersCopyEvenWhenTheProviderCanNoLongerPinTheItem() {
+        var job = prepare(true);
+        job.setCapture(mapper.createObjectNode().put("answerAttempt", 0));
+        var open = documentPractice(ReadNeed.REQUIRED);
+        var stopped = practice(
+                open, open.item(), 99L, "stopped", open.practice().definition().reads(PracticeLevel.ITEM));
+        when(assignments.load(job)).thenReturn(List.of(open, stopped));
+        when(assignments.stopped(job)).thenReturn(Set.of(99L));
+        when(keptCopies.holdsAnswer(job)).thenReturn(true);
+        when(source.pin(open.item(), open.version())).thenThrow(new AssertionError("The provider has moved on"));
+        var copy = keptCopy(job, open, mapper.createObjectNode());
+        var rebuilt = new PreparedJobInputs(Map.of(), List.of(), List.of(), null, null);
+        when(files.reuse(eq(job), eq(copy), any(), any(), any(), any())).thenReturn(Optional.of(rebuilt));
+
+        try (var prepared = handler.prepareInputs(job)) {
+            assertThat(prepared).isSameAs(rebuilt);
+        }
+        assertThat(recordedDecisions(job)).singleElement().satisfies(decision -> {
+            assertThat(decision.practiceId()).isEqualTo(99L);
+            assertThat(decision.reason()).isEqualTo(ReviewWithholdings.PRACTICE_STOPPED);
+        });
+    }
+
+    @Test
+    void recapturesOnlyTheOpenPracticeAfterLosingTheSavedAnswersCopy() {
+        var job = lostCopy();
+        var open = documentPractice(ReadNeed.REQUIRED);
+
+        try (var prepared = handler.prepareInputs(job)) {
+            assertThat(prepared.folderIndex()).isNotNull();
+        }
+
+        assertThat(job.getCapture()).isNull();
+        assertThat(recordedDecisions(job)).singleElement().satisfies(decision -> {
+            assertThat(decision.practiceId()).isEqualTo(open.practice().practiceId());
+            assertThat(decision.status()).isEqualTo(ReviewPracticeStatus.READY);
+        });
+        verify(admission)
+                .restartAfterCopyLoss(new ResultAdmissionService.AdmissionIdentity(
+                        job.getId(), job.getWorkspaceId(), job.getAttempt(), job.getRunId()));
+        verify(context).prepare(any(), any());
+        verify(catalog).inject(any(), eq(List.of(open)), eq(Map.of()));
+    }
+
+    @Test
+    void refusesToRecaptureWhenAWriterOfTheLostCopyNowRefusesAi() {
+        var job = lostCopy();
+        when(memberAi.choiceExcludesModel(job, 5L)).thenReturn(true);
+        when(writers.refusing(eq(source), any(), any()))
+                .thenAnswer(call -> call.<LongPredicate>getArgument(2).test(5L) ? Set.of(5L) : Set.of());
+
+        try (var prepared = handler.prepareInputs(job)) {
+            assertThat(prepared.folderIndex()).isNull();
+        }
+
+        assertThat(recordedDecisions(job)).singleElement().satisfies(decision -> {
+            assertThat(decision.practiceId()).isEqualTo(31L);
+            assertThat(decision.reason()).isEqualTo(ReviewWithholdings.CONSENT_WITHHELD);
+        });
+        verify(context, never()).prepare(any(), any());
+    }
+
+    private ReviewJob lostCopy() {
+        var job = RuntimeJobTestData.attempt(prepare(true), 1);
+        var open = documentPractice(ReadNeed.REQUIRED);
+        var judged = practice(
+                open, open.item(), 99L, "judged", open.practice().definition().reads(PracticeLevel.ITEM));
+        job.setCapture(mapper.createObjectNode().put("answerAttempt", 0));
+        when(assignments.load(job)).thenReturn(List.of(judged, open));
+        when(members.endedPractices(1L, job.getReviewId(), job.getId())).thenReturn(Set.of(99L));
+        // The judged membership still holds a result after the job drops its capture.
+        when(keptCopies.holdsAnswer(job)).thenReturn(true);
+        when(keptCopies.usable(job, List.of(open))).thenReturn(Optional.empty());
+        when(admission.restartAfterCopyLoss(new ResultAdmissionService.AdmissionIdentity(
+                        job.getId(), job.getWorkspaceId(), job.getAttempt(), job.getRunId())))
+                .thenReturn(true);
+        return job;
+    }
+
+    @Test
+    void losingTheLeaseDuringCopyRecoveryPreservesTheCurrentAttemptsCapture() {
+        var job = prepare(true);
+        var capture = mapper.createObjectNode().put("answerAttempt", 0);
+        job.setCapture(capture);
+        when(keptCopies.holdsAnswer(job)).thenReturn(true);
+        when(admission.restartAfterCopyLoss(new ResultAdmissionService.AdmissionIdentity(
+                        job.getId(), job.getWorkspaceId(), job.getAttempt(), job.getRunId())))
+                .thenThrow(new ResultAdmissionService.StaleAttemptException());
+
+        assertThatThrownBy(() -> handler.prepareInputs(job))
+                .isInstanceOf(ResultAdmissionService.StaleAttemptException.class);
+        assertThat(job.getCapture()).isEqualTo(capture);
+    }
+
+    @Test
     void shouldReadNoSourceAgainWhenTheKeptCopyIsUsable() {
         var job = prepare(true);
         var assignment = documentPractice(ReadNeed.REQUIRED);
@@ -417,9 +425,6 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
         }
 
         verify(catalog).inject(any(), eq(List.of(assignment)), eq(Map.of()));
-        ArgumentCaptor<Map<String, byte[]>> attemptFiles = ArgumentCaptor.captor();
-        verify(files).reuse(eq(job), eq(copy), attemptFiles.capture(), any(), any(), any());
-        assertThat(attemptFiles.getValue()).containsKey(SandboxLayout.TASK_ENVELOPE_FILENAME);
         verify(context, never()).prepare(any(), any());
         verify(source, never()).record(any(), any());
         verify(files, never()).beginPersonCapture(any());
@@ -539,7 +544,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
             assertThat(decision.status()).isEqualTo(ReviewPracticeStatus.WITHHELD);
             assertThat(decision.reason()).isEqualTo(ReviewWithholdings.CONSENT_WITHHELD);
         });
-        verifyNoInteractions(keptCopies);
+        verify(keptCopies, never()).usable(any(), any());
         verify(context, never()).prepare(any(), any());
         verify(files, never()).prepare(any(), any(), any(), any(), any());
     }
@@ -700,7 +705,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
             assertThat(decision.status()).isEqualTo(ReviewPracticeStatus.WITHHELD);
             assertThat(decision.reason()).isEqualTo(ReviewWithholdings.CONSENT_WITHHELD);
         });
-        verifyNoInteractions(keptCopies);
+        verify(keptCopies, never()).usable(any(), any());
         verify(files, never()).beginPersonCapture(job);
         verify(context, never()).prepare(any(), any());
     }
@@ -760,11 +765,8 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 new AttemptCopies(
                         files,
                         keptCopies,
-                        new ReadyPracticeInputs(
-                                new PracticeCatalogInjector(mapper),
-                                new PracticeScriptInputs(mapper),
-                                new WorkflowInputs(mock(PracticeWorkflows.class), mapper)),
-                        mapper));
+                        new ReadyPracticeInputs(new PracticeCatalogInjector(mapper)),
+                        mock(ResultAdmissionService.class)));
 
         try (var prepared = itemHandler.prepareInputs(job)) {
             assertThat(prepared.folderIndex()).isNotNull();
@@ -782,10 +784,6 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                         .get(0)
                         .has("contextPaths"))
                 .isFalse();
-        var script =
-                mapper.readTree(staged.get(SandboxLayout.PRACTICE_SCRIPT_PRACTICES_PREFIX + "clear-names.inputs.json"));
-        assertThat(script.path("scope").path("kind").asString()).isEqualTo("ITEM");
-        assertThat(script.path("about").isNull()).isTrue();
         assertDecision(job, ReviewPracticeStatus.READY);
     }
 
@@ -814,11 +812,8 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 new AttemptCopies(
                         files,
                         keptCopies,
-                        new ReadyPracticeInputs(
-                                new PracticeCatalogInjector(mapper),
-                                new PracticeScriptInputs(mapper),
-                                new WorkflowInputs(mock(PracticeWorkflows.class), mapper)),
-                        mapper));
+                        new ReadyPracticeInputs(new PracticeCatalogInjector(mapper)),
+                        mock(ResultAdmissionService.class)));
         try (var prepared = scanHandler.prepareInputs(job)) {
             assertThat(prepared.folderIndex()).isNotNull();
         }
@@ -831,11 +826,6 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
         ArgumentCaptor<CaptureRequest> request = ArgumentCaptor.captor();
         verify(context).prepare(any(), request.capture());
         assertThat(request.getValue().scanPaths()).containsExactly("docs/rules.md");
-        var script =
-                mapper.readTree(staged.get(SandboxLayout.PRACTICE_SCRIPT_PRACTICES_PREFIX + "clear-names.inputs.json"));
-        assertThat(script.path("scope").path("version").asString())
-                .isEqualTo(assignment.version().value());
-        assertThat(script.path("about").isNull()).isTrue();
     }
 
     @Test
@@ -905,7 +895,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 oldAssignment.id(),
                 item,
                 oldAssignment.version(),
-                oldAssignment.developerId(),
+                oldAssignment.people(),
                 oldAssignment.practiceSlug(),
                 new PinnedPractice(
                         old.practiceId(),
@@ -1305,7 +1295,8 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 List.of("The capture did not include every comment."));
         var job = prepare(ReadNeed.COMPLETE, partial);
         handler.prepareInputs(job).close();
-        assertDecision(job, ReviewPracticeStatus.WITHHELD);
+        assertThat(assertDecision(job, ReviewPracticeStatus.WITHHELD).reason())
+                .isEqualTo(ReviewStopReason.READINESS_REFUSED.name());
     }
 
     @Test
@@ -1448,11 +1439,8 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 new AttemptCopies(
                         files,
                         keptCopies,
-                        new ReadyPracticeInputs(
-                                new PracticeCatalogInjector(mapper),
-                                new PracticeScriptInputs(mapper),
-                                new WorkflowInputs(mock(PracticeWorkflows.class), mapper)),
-                        mapper));
+                        new ReadyPracticeInputs(new PracticeCatalogInjector(mapper)),
+                        mock(ResultAdmissionService.class)));
 
         try (var prepared = trial.prepareInputs(job)) {
             assertThat(prepared.folderIndex()).isNotNull();
@@ -1461,15 +1449,10 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
         ArgumentCaptor<PreparedEvidence> captured = ArgumentCaptor.captor();
         verify(files).prepare(eq(job), captured.capture(), any(), any(), any());
         var staged = captured.getValue().files();
-        var inputs = SandboxLayout.PRACTICE_SCRIPT_PRACTICES_PREFIX + "clear-names.inputs.json";
         assertThat(staged)
                 .containsOnlyKeys(
-                        SandboxLayout.TASK_ENVELOPE_FILENAME,
                         SandboxLayout.PRACTICES_PREFIX + "index.json",
-                        SandboxLayout.PRACTICES_PREFIX + "clear-names.md",
-                        inputs);
-        assertThat(mapper.readTree(staged.get(inputs)).propertyNames())
-                .containsExactlyInAnyOrder("contractVersion", "kind", "item", "about", "practice", "scope", "review");
+                        SandboxLayout.PRACTICES_PREFIX + "clear-names.md");
     }
 
     private static ReviewAssignmentSnapshot practice(
@@ -1492,7 +1475,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 new ReviewAssignmentId(original.id().reviewId(), practiceId, item.itemId()),
                 item,
                 original.version(),
-                original.developerId(),
+                original.people(),
                 slug,
                 new PinnedPractice(
                         practiceId, practiceId + 1, definition, old.reviewDigest(), old.method(), old.level()));
@@ -1545,13 +1528,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 new AppliesWhenEvaluator(List.of(new ScmCapturedApplicability(mapper))),
                 sourceCatalog,
                 new AttemptCopies(
-                        files,
-                        keptCopies,
-                        new ReadyPracticeInputs(
-                                catalog,
-                                new PracticeScriptInputs(mapper),
-                                new WorkflowInputs(mock(PracticeWorkflows.class), mapper)),
-                        mapper));
+                        files, keptCopies, new ReadyPracticeInputs(catalog), mock(ResultAdmissionService.class)));
     }
 
     /** A practice on the pull request that reads its core record and, optionally, one more source. */
@@ -1594,14 +1571,15 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
     private void storeEndsWithheldPractices(ReviewJob job) {
         var ended = new HashSet<Long>();
         when(members.endedPractices(1L, job.getReviewId(), job.getId())).thenAnswer(call -> Set.copyOf(ended));
-        when(members.capture(eq(1L), eq(job.getReviewId()), eq(job.getId()), anyInt(), any(), any()))
-                .thenAnswer(call -> {
+        doAnswer(call -> {
                     List<ReviewCaptureDecision> decisions = call.getArgument(5);
                     decisions.stream()
                             .filter(decision -> decision.status() == ReviewPracticeStatus.WITHHELD)
                             .forEach(decision -> ended.add(decision.practiceId()));
-                    return Set.<Long>of();
-                });
+                    return null;
+                })
+                .when(members)
+                .capture(eq(1L), eq(job.getReviewId()), eq(job.getId()), anyInt(), any(), any());
     }
 
     private List<ReviewCaptureDecision> allRecordedDecisions(ReviewJob job) {
@@ -1775,7 +1753,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 original.id(),
                 original.item(),
                 original.version(),
-                original.developerId(),
+                original.people(),
                 original.practiceSlug(),
                 new PinnedPractice(
                         p.practiceId(),
@@ -1818,7 +1796,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 original.id(),
                 item,
                 original.version(),
-                original.developerId(),
+                original.people(),
                 slug,
                 new PinnedPractice(
                         p.practiceId(), p.practiceVersionId(), definition, p.reviewDigest(), p.method(), p.level()));

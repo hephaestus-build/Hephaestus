@@ -4,16 +4,13 @@ import { describe, expect, it, vi } from "vitest";
 import type { ResultList } from "@/api/types.gen";
 import { daysBefore } from "@/stories/story-clock";
 
-import { metOwnResult, notMetOwnResult, ownItemTrace, ownResults } from "./fixtures";
-import { earlierReviewOf, ReviewPracticeTable } from "./ReviewPracticeTable";
-
-const reviewId = ownItemTrace.review.id;
+import { metOwnResult, notMetOwnResult } from "./fixtures";
+import { ReviewPracticeTable } from "./ReviewPracticeTable";
 
 function table(results: ResultList[]) {
 	return (
 		<ReviewPracticeTable
 			results={results}
-			reviewId={reviewId}
 			groupOf={() => undefined}
 			filters={{}}
 			onFiltersChange={vi.fn()}
@@ -21,16 +18,6 @@ function table(results: ResultList[]) {
 		/>
 	);
 }
-
-describe("earlierReviewOf", () => {
-	it("names the review that recorded a reused result, and nothing for this review's own", () => {
-		expect(ownResults.map((result) => earlierReviewOf(result, reviewId))).toStrictEqual([
-			undefined,
-			undefined,
-			"00000000-0000-4000-8000-0000000000e1",
-		]);
-	});
-});
 
 describe("results marked incorrect", () => {
 	it("keeps a marked result distinguishable from its sibling, then restores it", () => {

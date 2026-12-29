@@ -8,7 +8,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
@@ -18,6 +18,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.agentruns.AgentCapacityProperties;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agentruns.context.AttemptFolderBusyException;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRun;
@@ -29,7 +30,6 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.spi.SandboxResult;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.spi.SandboxSpec;
 import de.tum.cit.aet.hephaestus.aimodels.config.ConfigSnapshot;
 import de.tum.cit.aet.hephaestus.aimodels.config.FrozenModel;
@@ -50,7 +50,6 @@ import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityRefusedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -144,8 +143,6 @@ class ReviewSandboxRunsTest extends BaseUnitTest {
                 mock(ReviewJobClaimService.class),
                 new ReviewAttemptCustody(runs),
                 mock(ReviewJobRepository.class),
-                new SandboxGatewaySessions(),
-                JsonMapper.builder().build(),
                 mock(ReviewAttemptResults.class),
                 mock(ReviewRunKind.class),
                 runs,
@@ -154,7 +151,7 @@ class ReviewSandboxRunsTest extends BaseUnitTest {
                 authority,
                 RunModelPortFixtures.frozenModels(new JsonMapper()));
 
-        assertThatThrownBy(() -> runtime.context(run)).isSameAs(refused);
+        assertThatThrownBy(() -> runtime.session(run)).isSameAs(refused);
         verify(authority).endRefused(fence, refused);
     }
 
@@ -213,15 +210,12 @@ class ReviewSandboxRunsTest extends BaseUnitTest {
                 null,
                 null);
         var spec = mock(SandboxSpec.class);
-        when(spec.workDeadline()).thenReturn(Instant.now().plusSeconds(600));
         when(workspaces.createInputArchive(any(), anyMap(), anyMap(), anyList()))
                 .thenReturn(new SandboxWorkspaceManager.InputArchive(archive, 1024));
         var runtime = new ReviewSandboxRuns(
                 mock(ReviewJobClaimService.class),
                 custody,
                 jobs,
-                sessions,
-                mapper,
                 results,
                 reviewRuns,
                 runs,
@@ -249,21 +243,21 @@ class ReviewSandboxRunsTest extends BaseUnitTest {
                 ? new CannotAcquireLockException("canceling statement due to lock timeout")
                 : new AttemptFolderBusyException("Another local request holds the folder");
         when(preparation.prepare(eq(jobId), eq(job), eq(fence), any(), any())).thenThrow(contention);
-        assertThatThrownBy(() -> runtime.context(run)).isInstanceOfSatisfying(ErrorResponseException.class, busy -> {
+        assertThatThrownBy(() -> runtime.session(run)).isInstanceOfSatisfying(ErrorResponseException.class, busy -> {
             assertThat(busy.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
             assertThat(busy.getHeaders().getFirst("Retry-After")).isEqualTo("1");
         });
         verifyNoInteractions(results, reviewRuns, transactions, runs, workspaces);
         when(preparation.prepare(eq(jobId), eq(job), eq(fence), any(), any()))
                 .thenReturn(new ReviewAttemptPreparation.PreparedSandbox(spec, inputs, false));
-        runtime.context(run);
+        runtime.session(run);
         var session = runtime.session(run);
         assertThat(archive).exists();
         assertThat(copiedPerson).exists();
         custody.releaseEnded();
         when(preparation.prepare(eq(jobId), eq(job), eq(fence), any(), any()))
                 .thenThrow(new ResultAdmissionService.StaleAttemptException());
-        assertThatThrownBy(() -> runtime.context(run)).isInstanceOf(StaleRunException.class);
+        assertThatThrownBy(() -> runtime.session(run)).isInstanceOf(StaleRunException.class);
 
         assertThat(archive).doesNotExist();
         assertThat(copiedPerson).doesNotExist();
@@ -313,8 +307,6 @@ class ReviewSandboxRunsTest extends BaseUnitTest {
                 mock(ReviewJobClaimService.class),
                 attemptCustody,
                 jobs,
-                gatewaySessions,
-                mapper,
                 results,
                 reviewRuns,
                 runs,
@@ -344,14 +336,14 @@ class ReviewSandboxRunsTest extends BaseUnitTest {
         if (unreadable) {
             when(preparation.published(job.getId(), fence))
                     .thenThrow(new DataAccessResourceFailureException("The outcome cannot be read"));
-            assertThatThrownBy(() -> runtime.context(run))
+            assertThatThrownBy(() -> runtime.session(run))
                     .isInstanceOfSatisfying(ErrorResponseException.class, busy -> {
                         assertThat(busy.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
                         assertThat(busy.getHeaders().getFirst("Retry-After")).isEqualTo("1");
                     });
         } else {
             when(preparation.published(job.getId(), fence)).thenReturn(Optional.empty());
-            assertThatThrownBy(() -> runtime.context(run)).isInstanceOf(StaleRunException.class);
+            assertThatThrownBy(() -> runtime.session(run)).isInstanceOf(StaleRunException.class);
         }
         assertThat(job.getStatus()).isEqualTo(unreadable ? ReviewJobStatus.RUNNING : ReviewJobStatus.CANCELLED);
         verifyNoInteractions(results, reviewRuns, transactions, runs, workspaces);
@@ -408,8 +400,6 @@ class ReviewSandboxRunsTest extends BaseUnitTest {
                 mock(ReviewJobClaimService.class),
                 attemptCustody,
                 jobs,
-                gatewaySessions,
-                mapper,
                 attemptResults,
                 reviewRuns,
                 runs,
@@ -433,7 +423,7 @@ class ReviewSandboxRunsTest extends BaseUnitTest {
                 UUID.randomUUID(), 7, ReviewRunKind.subject(job.getReviewId()), AgentSandboxKind.REVIEW);
         var run = new SandboxRun(sandbox, fence, AgentRunKind.REVIEW, 0);
         Assertions.assertTimeoutPreemptively(Duration.ofSeconds(5), () -> {
-            assertThatThrownBy(() -> runtime.context(run)).isInstanceOf(StaleRunException.class);
+            assertThatThrownBy(() -> runtime.session(run)).isInstanceOf(StaleRunException.class);
         });
     }
 
@@ -466,8 +456,6 @@ class ReviewSandboxRunsTest extends BaseUnitTest {
                 mock(ReviewJobClaimService.class),
                 mock(ReviewAttemptCustody.class),
                 jobs,
-                new SandboxGatewaySessions(),
-                JsonMapper.builder().build(),
                 mock(ReviewAttemptResults.class),
                 reviewRuns,
                 mock(AgentRuns.class),
@@ -496,7 +484,7 @@ class ReviewSandboxRunsTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldLockTheParentReviewBeforeItRecordsAProgramCrashOnTheJob() {
+    void shouldRecordAMaskedWorkflowFailureUnderTheParentLockAndSpendAnAttempt() {
         var jobs = mock(ReviewJobRepository.class);
         var receipts = mock(AttemptCopyReceipts.class);
         var reviewRuns = mock(ReviewRunKind.class);
@@ -511,14 +499,18 @@ class ReviewSandboxRunsTest extends BaseUnitTest {
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.RUNNING);
         when(jobs.findByRunIdAndWorkspaceId(fence.runId(), 7)).thenReturn(Optional.of(job));
         when(runs.requireFacts(fence.run())).thenReturn(RuntimeJobTestData.facts(job, 0));
+        var capacity = mock(AgentCapacityProperties.class);
+        when(capacity.reviewRetries()).thenReturn(1);
+        when(runs.capacity()).thenReturn(capacity);
         when(reviewRuns.requeue(eq(jobId), eq(fence), eq(AgentRuns.Charge.SPEND), any(), isNull()))
                 .thenReturn(true);
+        when(jobs.recordDiagnosis(
+                        eq(jobId), eq(7L), eq(0), eq(fence.runId()), eq(RunnerEnd.WORKFLOW_FAILURE_KEY), anyString()))
+                .thenReturn(1);
         var runtime = new ReviewSandboxRuns(
                 mock(ReviewJobClaimService.class),
                 new ReviewAttemptCustody(runs),
                 jobs,
-                new SandboxGatewaySessions(),
-                JsonMapper.builder().build(),
                 mock(ReviewAttemptResults.class),
                 reviewRuns,
                 runs,
@@ -533,7 +525,8 @@ class ReviewSandboxRunsTest extends BaseUnitTest {
                 AgentRunKind.REVIEW,
                 0);
 
-        assertThat(runtime.end(run, SandboxRunKind.Outcome.HANDED_ON, "init:TypeError"))
+        var credential = "ghp_7" + "Z".repeat(35);
+        assertThat(runtime.end(run, SandboxRunKind.Outcome.HANDED_ON, "WORKFLOW_FAILED", "Call denied: " + credential))
                 .isTrue();
 
         // Every writer of a review and its job takes the copy fence, the parent, then the job; another order deadlocks.
@@ -546,8 +539,10 @@ class ReviewSandboxRunsTest extends BaseUnitTest {
                         anyLong(),
                         anyInt(),
                         eq(fence.runId()),
-                        eq(RunnerEnd.PROGRAM_FAILURE_KEY),
-                        contains("init:TypeError"));
+                        eq(RunnerEnd.WORKFLOW_FAILURE_KEY),
+                        argThat(diagnosis -> diagnosis.contains("WORKFLOW_FAILED")
+                                && diagnosis.contains("Call denied")
+                                && !diagnosis.contains(credential)));
         order.verify(reviewRuns).requeue(eq(jobId), eq(fence), eq(AgentRuns.Charge.SPEND), any(), isNull());
     }
 
@@ -575,8 +570,6 @@ class ReviewSandboxRunsTest extends BaseUnitTest {
                 mock(ReviewJobClaimService.class),
                 custody,
                 jobs,
-                new SandboxGatewaySessions(),
-                new JsonMapper(),
                 results,
                 reviewRuns,
                 runs,
@@ -591,13 +584,8 @@ class ReviewSandboxRunsTest extends BaseUnitTest {
                 AgentRunKind.REVIEW,
                 0);
 
-        assertThatThrownBy(() ->
-                        runtime.measured(run, new SandboxResult(0, Map.of(), "", false, Duration.ZERO), Instant.now()))
-                .isInstanceOf(StaleRunException.class);
-        verifyNoInteractions(results);
-        assertThat(closed).hasValue(0);
-
         runtime.end(run, SandboxRunKind.Outcome.COMPLETED);
+        verifyNoInteractions(results);
         assertThat(closed).hasValue(1);
     }
 }

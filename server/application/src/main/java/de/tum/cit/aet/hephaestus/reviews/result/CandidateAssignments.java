@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
-import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -34,7 +33,9 @@ class CandidateAssignments {
         if (!jobId.equals(member.getJobId())
                 || c.practiceVersionId() != assignment.practice().practiceVersionId()
                 || !c.itemVersion().equals(assignment.version().value())
-                || !Objects.equals(c.developerId(), assignment.developerId()))
+                || (c.developerId() == null
+                        ? !assignment.people().isEmpty()
+                        : !assignment.people().contains(c.developerId())))
             throw conflict("The candidate does not match its frozen assignment.");
         if (assignment.practice().checksMembers()) {
             var item = assignment.item();

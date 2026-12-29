@@ -74,8 +74,7 @@ export function spawnWithCredential(
 }
 
 /**
- * The variables a command started for a tool may see: the shell's basics, and the Git settings that the server
- * (`SandboxGitHardening`) and the image set to harden Git. A prefix such as `GIT_` would also pass a credential that a
+ * The variables a command started for a tool may see: the shell's basics, and the Git settings that the image sets to harden Git. A prefix such as `GIT_` would also pass a credential that a
  * caller names `GIT_TOKEN`.
  */
 const TOOL_VARIABLES = new Set([
@@ -103,6 +102,17 @@ export const TOOL_SPAWN_HOOK: BashSpawnHook = (context) => ({
 	...context,
 	env: toolEnvironment(context.env),
 });
+
+/** The longest a tool's command runs, in seconds. Pi sets no limit, so one that hangs would take the whole run's time. */
+export const COMMAND_TIMEOUT_SECONDS = 60;
+
+/** The time a command gets: what the model asks for, up to the limit. */
+export function commandSeconds(asked: number | undefined): number {
+	if (asked !== undefined && (!Number.isFinite(asked) || asked <= 0)) {
+		throw new Error("Invalid timeout: must be a finite number of seconds");
+	}
+	return Math.min(asked ?? COMMAND_TIMEOUT_SECONDS, COMMAND_TIMEOUT_SECONDS);
+}
 
 /** A signed JSON Web Token: a JSON header and payload, base64url-encoded, and a signature. */
 const SIGNED_TOKEN = /eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/gu;

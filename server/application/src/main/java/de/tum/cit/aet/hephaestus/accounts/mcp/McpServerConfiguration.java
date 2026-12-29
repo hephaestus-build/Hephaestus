@@ -61,8 +61,8 @@ class McpServerConfiguration {
             - Start with get_review_health to see what needs attention. Follow the tool named in each problem.
             - Use get_review_queue to see what runs or waits now. Use get_review_timing to see how long each stage took.
             - Review status: list_reviews finds reviews by status, queue state, item, practice or time; get_review \
-            explains one review practice by practice, with reason codes. list_review_steps lists what the program of \
-            a review did, and get_review_step gives one step.
+            explains one review practice by practice, with reason codes. list_review_calls lists what the program of \
+            a review did, and get_review_call opens one call.
             - Practices: list_practices, then get_practice for one definition. Change a practice with update_practice \
             and the expectedVersionId from get_practice. If it returns a proposedVersionId, that version \
             waits beside the one in use. set_practice_state stops and resumes a practice.

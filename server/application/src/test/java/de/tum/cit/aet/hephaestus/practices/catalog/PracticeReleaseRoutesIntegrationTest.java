@@ -50,8 +50,7 @@ class PracticeReleaseRoutesIntegrationTest extends BaseIntegrationTest {
         var definition = versions.definitionOf(version);
         var source = "offer-" + scenario.workspace().getId();
         var base = new CatalogPracticeDocument(practice.getKind(), null, definition);
-        var files = DefinitionTestFixtures.workflowFiles(
-                "Private check.", practice.getKind().value());
+        var files = DefinitionTestFixtures.workflowFiles("Private check.");
         var document = new CatalogPracticeDocument(
                 practice.getKind(), null, definition, new FolderWorkflow(source, "names-issue", files));
         var entry = new CatalogEntry(CatalogEntryType.PRACTICE, source);
@@ -154,7 +153,7 @@ class PracticeReleaseRoutesIntegrationTest extends BaseIntegrationTest {
 
     private static String etag(ResponseSpec response) {
         var result = response.expectStatus().isOk().expectBody(String.class).returnResult();
-        assertThat(result.getResponseBody()).doesNotContain("Private check.", "eligibleWorkspaceCount");
+        assertThat(result.getResponseBody()).doesNotContain("eligibleWorkspaceCount");
         return Objects.requireNonNull(result.getResponseHeaders().getETag()).replace("\"", "");
     }
 

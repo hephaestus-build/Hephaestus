@@ -1,5 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.step;
 
+import static de.tum.cit.aet.hephaestus.reviews.step.ReviewCallLimits.STANDARD;
+
+import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.agentruns.proxy.ProxyAttempt;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
@@ -7,28 +10,33 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.contract.Practices;
+import de.tum.cit.aet.hephaestus.practices.contract.VersionFacts;
+import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewMemberAiPolicy.BoardSwitchUnreadable;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.Later;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.May;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepRepository.CallRow;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepRepository.Claim;
-import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepRepository.Found;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepRepository.OpenJob;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView.Effort;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView.FailureReason;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView.Model;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView.State;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityBoundary;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer.WaitReason;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
-import java.time.Duration;
 import java.util.ArrayList;
-import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.dao.TransientDataAccessException;
 import org.springframework.http.HttpStatus;
@@ -39,198 +47,236 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
-/**
- * Stores the steps of a running attempt, one row for each place of the program. A later attempt that comes to a model step
- * which already succeeded, with the same copy of the work and the same input, gets the stored output and does not pay
- * again. Every other step starts again.
- *
- * <p>Each write asks {@link ReviewPermission} in its own transaction, as a model call does: an erasure, a pause or a
- * cancel comes first and refuses the write, or it comes after the write and sees it. The locks: the run, then what
- * {@link ReviewPermission#askHeld} takes without waiting, then the step, where only another call of the same path is
- * waited for.
- */
+/** Writes with the run held first, then the permission and copy holds, then the journal. */
 @Service
 @OwnerScope.StoredOwnerOperation
 @ConditionalOnServerRole
 class ReviewSteps {
-    /** How long one write may hold its rows and its connection. */
-    private static final Duration WRITE_TIMEOUT = Duration.ofSeconds(5);
-
-    private static final int LOST_CALLS = 2;
 
     private final ReviewStepRepository steps;
-    private final PlannedRuns planned;
     private final AgentRuns runs;
     private final AgentRunAuthority authority;
     private final ReviewPermission permission;
     private final OwnerScope owners;
+    private final AttemptCopyReceipts receipts;
+    private final Practices practices;
     private final JsonMapper json;
     private final MeterRegistry meters;
     private final TransactionTemplate writes;
 
     ReviewSteps(
             ReviewStepRepository steps,
-            PlannedRuns planned,
             AgentRuns runs,
             AgentRunAuthority authority,
             ReviewPermission permission,
             OwnerScope owners,
+            AttemptCopyReceipts receipts,
+            Practices practices,
             JsonMapper json,
             MeterRegistry meters,
             PlatformTransactionManager manager) {
         this.steps = steps;
-        this.planned = planned;
         this.runs = runs;
         this.authority = authority;
         this.permission = permission;
         this.owners = owners;
+        this.receipts = receipts;
+        this.practices = practices;
         this.json = json;
         this.meters = meters;
-        this.writes = new TransactionTemplate(manager);
-        this.writes.setTimeout((int) WRITE_TIMEOUT.toSeconds());
-        // Every series exists before the first step ends, so an increase shows it.
+        writes = new TransactionTemplate(manager);
+        writes.setTimeout(5);
+        // Before its first end, a series must exist, so that the alert rules see that end as an increase.
         for (var kind : ReviewStepKind.values()) {
-            ended(kind.name(), State.SUCCEEDED, null);
-            ended(kind.name(), State.INTERRUPTED, null);
-            for (var reason : ReviewStepReason.values()) ended(kind.name(), State.FAILED, reason);
+            ended(kind.name(), "succeeded", null);
+            ended(kind.name(), "interrupted", null);
+            for (var reason : FailureReason.values()) ended(kind.name(), "failed", reason);
         }
-    }
-
-    /** Why the program cannot go on. {@code review-steps.ts} names the same codes. */
-    enum Stop {
-        STEP_LIMIT,
-        STEP_REFUSED
     }
 
     record Begin(
-            ReviewStepPath path,
+            String key,
+            @Nullable UUID parent,
             ReviewStepKind kind,
-            String workflowDigest,
-            String inputDigest,
-            @Nullable String loopKey) {}
+            @Nullable String phase,
+            @Nullable String label,
+            @Nullable Model model,
+            @Nullable Effort effort,
+            JsonNode asked) {}
 
-    /** @param output null when the caller now does the work of the step */
-    record Begun(UUID stepId, @Nullable JsonNode output) {}
+    record Begun(UUID id, @Nullable Answer answer) {}
 
-    Begun begin(AgentRunFence fence, Begin step) {
-        var counters = new ArrayList<Counter>();
-        var begun = held(fence, job -> begin(fence, job, step, counters));
-        counters.forEach(Counter::increment);
-        // Commit the end of the step before reporting the refusal.
-        return begun.orElseThrow(() -> unstorable(ReviewStepReason.CALL_UNKNOWN));
-    }
+    record Answer(
+            JsonNode value,
+            long tokens,
 
-    void succeed(AgentRunFence fence, UUID stepId, JsonNode output) {
-        if (!ReviewStepContent.isStorable(output)) throw unstorable(ReviewStepReason.INVALID_OUTPUT);
-        String text = json.writeValueAsString(output);
-        if (ReviewStepContent.bytes(text) > ReviewStepLimits.OUTPUT_BYTES) throw unstorable(ReviewStepReason.LIMIT);
-        String content = json.writeValueAsString(json.createObjectNode().set("output", output));
-        finish(fence, stepId, new Finish(ReviewStepStatus.SUCCEEDED, null, content));
-    }
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable
+            JsonNode facts,
 
-    void fail(AgentRunFence fence, UUID stepId, ReviewStepReason reason, @Nullable String error) {
-        if (reason == ReviewStepReason.CALL_UNKNOWN) throw refused();
-        String shown = ReviewStepContent.error(error);
-        String content = shown == null
-                ? null
-                : json.writeValueAsString(json.createObjectNode().put("error", shown));
-        finish(fence, stepId, new Finish(ReviewStepStatus.FAILED, reason, content));
-    }
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable
+            JsonNode did) {}
 
-    private Optional<Begun> begin(AgentRunFence fence, OpenJob job, Begin step, List<Counter> counters) {
-        long workspace = fence.workspaceId();
-        var claim = claim(fence, job);
-        requirePlanned(workspace, claim, job, step);
-        var found = steps.lockStep(workspace, job.getId(), step.path().value()).orElse(null);
-        boolean sameCopy = found != null && found.getEvidenceCopyId().equals(job.getEvidenceCopyId());
-        if (found != null) {
-            boolean sameWork = sameCopy
-                    && found.getKind().equals(step.kind().name())
-                    && found.getWorkflowDigest().equals(step.workflowDigest())
-                    && found.getInputDigest().equals(step.inputDigest());
-            if (sameWork && step.kind() == ReviewStepKind.AGENT) {
-                var output = steps.findOutput(workspace, found.getId());
-                if (output.isPresent()) return Optional.of(new Begun(found.getId(), json.readTree(output.get())));
+    record Finish(@Nullable FailureReason reason, ObjectNode content) {}
+
+    Begun begin(AgentRunFence fence, Begin call) {
+        var interrupted = new ArrayList<String>(1);
+        var begun = held(fence, job -> {
+            long workspace = fence.workspaceId();
+            var claim = new Claim(job.getId(), fence.runId(), fence.epoch());
+            steps.lockJournal(workspace, job.getReviewId());
+            var found = steps.lockByKey(workspace, job.getId(), job.getEvidenceCopyId(), call.key())
+                    .orElse(null);
+            if (found != null) {
+                var answer = answer(content(found));
+                if (answer != null) return new Begun(found.getId(), answer);
+                if (fence.runId().equals(found.getRunId()) && fence.epoch() == found.getLeaseEpoch())
+                    return new Begun(found.getId(), null);
+                if (State.RUNNING.name().equals(found.getStatus())) interrupted.add(found.getKind());
+            } else if (steps.countCalls(workspace, job.getReviewId()) >= STANDARD.calls()) {
+                throw refused(FailureReason.LIMIT.name());
             }
-            if (found.getRunId().equals(claim.runId()) && found.getLeaseEpoch() == claim.epoch()) {
-                // A late copy of an earlier call must not take away the end of the step.
-                if (!sameWork) throw refused();
-                return Optional.of(new Begun(found.getId(), null));
+            var parent = call.parent();
+            if (parent != null
+                    && steps.parent(workspace, claim, job.getEvidenceCopyId(), parent)
+                            .isEmpty()) throw refused("The parent workflow is closed or unknown.");
+            requirePhase(job, call.phase());
+            if (call.kind() == ReviewStepKind.WORKFLOW) {
+                var slugs =
+                        practices
+                                .versions(workspace, steps.findPracticeVersions(workspace, job.getReviewId()))
+                                .values()
+                                .stream()
+                                .map(VersionFacts::practiceSlug)
+                                .collect(Collectors.toSet());
+                if (call.asked().path("practices").valueStream().anyMatch(key -> !slugs.contains(key.asString())))
+                    throw refused("Choose practices of this review.");
             }
-            if (sameCopy && isLostForGood(workspace, found, counters)) return Optional.empty();
-            if (found.getStatus().equals(ReviewStepStatus.RUNNING.name()))
-                counters.add(ended(found.getKind(), State.INTERRUPTED, null));
-        }
-
-        if (!sameCopy
-                && steps.storedOf(workspace, job.getId(), job.getEvidenceCopyId())
-                                .getSteps()
-                        >= ReviewStepLimits.JOB_ROWS) throw stop(HttpStatus.UNPROCESSABLE_CONTENT, Stop.STEP_LIMIT);
-        UUID id = found == null ? UUID.randomUUID() : found.getId();
-        String key = step.loopKey() == null
-                ? null
-                : json.writeValueAsString(json.createObjectNode().put("key", step.loopKey()));
-        // Another call of this claim began a new path first. The next call finds its step.
-        if (steps.start(workspace, claim, step, id, job.getEvidenceCopyId(), key) == 0) throw busy(null);
-        return Optional.of(new Begun(id, null));
-    }
-
-    /** Refuses a step that no run of the review can have, and one whose run this claim has not opened. */
-    private void requirePlanned(long workspace, Claim claim, OpenJob job, Begin step) {
-        if (!planned.have(workspace, job.getReviewId(), step)) throw refused();
-        if (step.path().parent() != null
-                && !steps.isOpen(workspace, claim, step.path().root())) throw refused();
-    }
-
-    private static ResponseStatusException refused() {
-        return stop(HttpStatus.UNPROCESSABLE_CONTENT, Stop.STEP_REFUSED);
-    }
-
-    /**
-     * The second claim that lost the step with a call that has no measurement ends it for this copy of the work, whatever
-     * its input.
-     */
-    private boolean isLostForGood(long workspace, Found found, List<Counter> counters) {
-        if (found.getLostCalls() == LOST_CALLS) return true;
-        if (steps.countLostCall(workspace, found.getId()) == 0 || found.getLostCalls() + 1 < LOST_CALLS) return false;
-        counters.add(ended(found.getKind(), State.FAILED, ReviewStepReason.CALL_UNKNOWN));
-        return true;
-    }
-
-    record Finish(
-            ReviewStepStatus status,
-            @Nullable ReviewStepReason reason,
-            @Nullable String content) {}
-
-    private void finish(AgentRunFence fence, UUID stepId, Finish finish) {
-        long workspace = fence.workspaceId();
-        int bytes = ReviewStepContent.bytes(finish.content());
-        var counter = held(fence, job -> {
-            var claim = claim(fence, job);
-            // The answer to the first call of the same end can be lost, so its repetition is no error.
-            if (steps.findEnded(workspace, claim, stepId, finish).isPresent()) return Optional.<Counter>empty();
-            if (finish.status() == ReviewStepStatus.SUCCEEDED
-                    && steps.storedOf(workspace, job.getId(), job.getEvidenceCopyId())
-                                            .getBytes()
-                                    + bytes
-                            > ReviewStepLimits.JOB_BYTES) throw unstorable(ReviewStepReason.LIMIT);
-            int changed = steps.finish(workspace, claim, stepId, finish);
-            // Two calls of the same end can meet: the second one changes nothing and finds the end of the first.
-            var kind = steps.findEnded(workspace, claim, stepId, finish)
-                    .orElseThrow(() -> stop(HttpStatus.CONFLICT, Stop.STEP_REFUSED));
-            return changed == 1
-                    ? Optional.of(ended(kind, State.valueOf(finish.status().name()), finish.reason()))
-                    : Optional.<Counter>empty();
+            var text = json.createObjectNode();
+            if (call.label() != null) text.put("label", ReviewStepContent.masked(call.label()));
+            text.set("asked", call.asked());
+            UUID id = found == null ? UUID.randomUUID() : found.getId();
+            steps.ask(workspace, claim, job.getEvidenceCopyId(), id, call, json.writeValueAsString(text));
+            return new Begun(id, null);
         });
-        counter.ifPresent(Counter::increment);
+        interrupted.forEach(kind -> ended(kind, "interrupted", null).increment());
+        return begun;
     }
 
-    private static Claim claim(AgentRunFence fence, OpenJob job) {
-        return new Claim(job.getId(), fence.runId(), fence.epoch());
+    private void requirePhase(OpenJob job, @Nullable String phase) {
+        if (phase == null) return;
+        String stored = job.getMeta();
+        if (stored != null
+                && phase.equals(ReviewStepContent.masked(phase))
+                && json.readTree(stored).valueStream().anyMatch(meta -> namesPhase(meta, phase))) return;
+        throw refused("Choose a phase from the frozen workflow.");
     }
 
-    /** Runs {@code write} while the claim holds the run, the review may go on and the job takes steps. */
+    private static boolean namesPhase(JsonNode meta, String title) {
+        return meta.path("phases")
+                .valueStream()
+                .anyMatch(phase -> title.equals(phase.path("title").asString(null)));
+    }
+
+    void start(AgentRunFence fence, UUID id) {
+        held(fence, job -> {
+            steps.lockJournal(fence.workspaceId(), job.getReviewId());
+            var row = lock(fence, job, id);
+            if (State.RUNNING.name().equals(row.getStatus()) && row.getStartedAt() == null)
+                steps.started(fence.workspaceId(), new Claim(job.getId(), fence.runId(), fence.epoch()), id);
+            return true;
+        });
+    }
+
+    private record Ended(ReviewStepKind kind, @Nullable Answer answer, boolean changed) {}
+
+    @Nullable
+    Answer end(AgentRunFence fence, UUID id, Finish end) {
+        var ended = held(fence, job -> {
+            steps.lockJournal(fence.workspaceId(), job.getReviewId());
+            var row = lock(fence, job, id);
+            var kind = ReviewStepKind.valueOf(row.getKind());
+            var content = content(row);
+            var update = end.content();
+            var value = update.get("answer");
+            if (value != null) {
+                var places = json.createArrayNode();
+                ReviewStepContent.linkPlaces(value, id, kind, places);
+                update.set("places", places);
+            }
+            if (!State.RUNNING.name().equals(row.getStatus())) {
+                if (steps.sameEnd(fence.workspaceId(), id, json.writeValueAsString(update)))
+                    return new Ended(kind, answer(content), false);
+                throw refused("The call already ended with a different value.");
+            }
+            if (row.getStartedAt() == null && end.reason() == null)
+                throw refused("The call must start before it can answer.");
+            var state = end.reason() == null ? State.SUCCEEDED : State.FAILED;
+            update.properties().forEach(field -> content.set(field.getKey(), field.getValue()));
+            steps.end(
+                    fence.workspaceId(),
+                    id,
+                    state.name(),
+                    end.reason() == null ? null : end.reason().name(),
+                    json.writeValueAsString(content));
+            return new Ended(kind, answer(content(lock(fence, job, id))), true);
+        });
+        if (ended.changed())
+            ended(ended.kind().name(), end.reason() == null ? "succeeded" : "failed", end.reason())
+                    .increment();
+        return ended.answer();
+    }
+
+    private static @Nullable Answer answer(JsonNode content) {
+        var value = content.get("answer");
+        return value == null
+                ? null
+                : new Answer(value, content.path("tokens").asLong(0), content.get("facts"), content.get("did"));
+    }
+
+    void log(AgentRunFence fence, UUID id, JsonNode lines) {
+        held(fence, job -> {
+            steps.lockJournal(fence.workspaceId(), job.getReviewId());
+            var row = lock(fence, job, id);
+            if (!ReviewStepKind.WORKFLOW.name().equals(row.getKind()))
+                throw refused("Only a workflow can write a log.");
+            var content = content(row);
+            var previous = content.path("log");
+            for (int i = 0; i < Math.min(previous.size(), lines.size()); i++) {
+                if (!previous.path(i).equals(lines.path(i))) throw refused("The log must keep its earlier lines.");
+            }
+            if (lines.size() > previous.size()) {
+                content.set("log", lines);
+                steps.log(fence.workspaceId(), id, json.writeValueAsString(content));
+            }
+            return true;
+        });
+    }
+
+    private Counter ended(String kind, String state, @Nullable FailureReason reason) {
+        return meters.counter(
+                PracticeMetrics.REVIEW_STEPS_ENDED,
+                "kind",
+                kind.toLowerCase(Locale.ROOT),
+                "status",
+                state,
+                "reason",
+                PracticeMetrics.constantLabel(reason == null ? null : reason.name()));
+    }
+
+    private CallRow lock(AgentRunFence fence, OpenJob job, UUID id) {
+        return steps.lockById(
+                        fence.workspaceId(), job.getId(), job.getEvidenceCopyId(), id, fence.runId(), fence.epoch())
+                .orElseThrow(() -> refused("This attempt has no call with that id."));
+    }
+
+    private ObjectNode content(CallRow row) {
+        String stored = row.getContent();
+        if (stored == null) throw ended();
+        return (ObjectNode) json.readTree(stored);
+    }
+
     private <T> T held(AgentRunFence fence, Function<OpenJob, T> write) {
         Optional<T> written;
         try {
@@ -244,41 +290,30 @@ class ReviewSteps {
                     }
                 }
                 owners.ofWorkspaceJob(fence.workspaceId());
-                var job = steps.findOpenJob(fence.workspaceId(), fence.runId(), ReviewRunKind.attempt(fence.epoch()))
-                        .orElseThrow(
-                                () -> new ResponseStatusException(HttpStatus.CONFLICT, ProxyAttempt.ATTEMPT_ENDED));
+                int attempt = ReviewRunKind.attempt(fence.epoch());
+                var job = steps.findOpenJob(fence.workspaceId(), fence.runId(), attempt)
+                        .orElseThrow(ReviewSteps::ended);
+                if (receipts.writerRefusesAiHeld(job.getId(), fence.workspaceId(), attempt)) throw ended();
                 return Optional.of(write.apply(job));
             }));
         } catch (TransientDataAccessException | TransactionTimedOutException | BoardSwitchUnreadable unread) {
             throw busy(unread);
         }
         return written.orElseGet(() -> {
-            // Ends the run with its reason, now that this call holds nothing.
             authority.require(fence, AuthorityBoundary.CONTEXT_READ);
             throw busy(null);
         });
     }
 
-    private static ResponseStatusException stop(HttpStatus status, Stop code) {
-        return new ResponseStatusException(status, code.name());
+    static ResponseStatusException refused(String reason) {
+        return new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, reason);
     }
 
-    /** The step ends as failed for this reason: the program may go on. */
-    private static ResponseStatusException unstorable(ReviewStepReason reason) {
-        return new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, reason.name());
+    private static ResponseStatusException ended() {
+        return new ResponseStatusException(HttpStatus.CONFLICT, ProxyAttempt.ATTEMPT_ENDED);
     }
 
-    /** The program sends the same call again. */
     private static ResponseStatusException busy(@Nullable Throwable cause) {
         return new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "CONTEXT_BUSY", cause);
-    }
-
-    private Counter ended(String kind, State status, @Nullable ReviewStepReason reason) {
-        return Counter.builder(PracticeMetrics.REVIEW_STEPS_ENDED)
-                .description("Steps of review programs that ended, once for each attempt that ran them")
-                .tag("kind", kind.toLowerCase(Locale.ROOT))
-                .tag("status", status.name().toLowerCase(Locale.ROOT))
-                .tag("reason", PracticeMetrics.constantLabel(reason == null ? null : reason.name()))
-                .register(meters);
     }
 }

@@ -37,7 +37,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -133,9 +132,7 @@ public class PracticeTrialService {
 
     @Transactional(readOnly = true)
     public TrialDTO get(long workspaceId, UUID trialId, long accountId) {
-        var review = trials.find(workspaceId, trialId)
-                .filter(found -> found.origin() == ReviewOrigin.TRIAL)
-                .filter(found -> trials.mayRead(workspaceId, found, accountId))
+        var review = trials.find(workspaceId, trialId, accountId)
                 .orElseThrow(() -> new EntityNotFoundException("Trial", trialId.toString()));
         var assignment = trials.practices(workspaceId, trialId).getFirst();
         long versionId = Objects.requireNonNull(assignment.practiceVersionId());
@@ -187,10 +184,8 @@ public class PracticeTrialService {
      * words the trial copied.
      */
     public boolean mayReadDetail(long workspaceId, UUID trialId, long accountId) {
-        var review = trials.find(workspaceId, trialId)
-                .filter(found -> found.origin() == ReviewOrigin.TRIAL)
-                .orElse(null);
-        if (review == null || !trials.mayRead(workspaceId, review, accountId)) return false;
+        var review = trials.find(workspaceId, trialId, accountId).orElse(null);
+        if (review == null) return false;
         // The source of removed work can be gone, and then only the erasure's own selection names whom it quoted.
         if (removals.held(Removals.Held.TRIAL, Set.of(trialId)).contains(trialId)) return false;
         // The report outlives the removal of the work that it read, on the web too.
@@ -199,13 +194,7 @@ public class PracticeTrialService {
                 || (item.sourceId() != null
                         && sourceSuppressions.isSuppressed(
                                 workspaceId, item.kind().value(), item.sourceId()))) return false;
-        var developers = trials.items(workspaceId, trialId).stream()
-                .map(TrialReviews.TrialItem::detail)
-                .filter(Objects::nonNull)
-                .map(detail -> detail.path("developerId"))
-                .filter(JsonNode::isIntegralNumber)
-                .map(JsonNode::longValue)
-                .collect(Collectors.toSet());
+        var developers = Set.copyOf(trials.people(workspaceId, trialId));
         return removals.removedAccounts(developers).isEmpty();
     }
 

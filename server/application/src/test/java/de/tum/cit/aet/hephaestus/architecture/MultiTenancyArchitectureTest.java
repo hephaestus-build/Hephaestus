@@ -39,6 +39,7 @@ import de.tum.cit.aet.hephaestus.operations.usage.PublicUsageController;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
+import de.tum.cit.aet.hephaestus.reviews.answers.ReviewAnswersController;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewSandboxController;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.WorkAcrossWorkspacesController;
@@ -333,6 +334,7 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
             CompositionController.class,
             ReviewSandboxController.class,
             ReviewStepController.class,
+            ReviewAnswersController.class,
             ConversationTurnController.class,
             TurnContextController.class,
             // The editor host session (ADR 0175): the account's own workspaces, so the host can choose one, and the

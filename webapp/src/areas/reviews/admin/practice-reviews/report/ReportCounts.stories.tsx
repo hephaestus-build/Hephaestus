@@ -22,8 +22,7 @@ export const Default = meta.story({
 	play: async ({ canvasElement, canvas }) => {
 		await expect(figure(canvasElement, "Files")).toHaveTextContent("3");
 		await expect(figure(canvasElement, "Practice and file pairs")).toHaveTextContent("6");
-		await expect(figure(canvasElement, "Reviewed")).toHaveTextContent("3");
-		await expect(figure(canvasElement, "Reused")).toHaveTextContent("1");
+		await expect(figure(canvasElement, "Reviewed")).toHaveTextContent("4");
 		await expect(figure(canvasElement, "Problems")).toHaveTextContent("3 2 open");
 		await expect(
 			canvas.getByText(/Each file can be reviewed against more than one practice\./u),

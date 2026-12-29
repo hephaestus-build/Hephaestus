@@ -181,12 +181,17 @@ public class AgentRunReaper {
                     });
                     return;
                 }
-                if (outcome instanceof AgentRunHandler.Requeue) {
+                if (outcome instanceof AgentRunHandler.Requeue requeue) {
                     long backoff = handler.retryAfter(row.getAttempt() + 1).toSeconds();
                     if (!taken(
                             status,
                             runs.requeueExpired(
-                                    lost.runId(), lost.workspaceId(), lost.epoch(), backoff, timing.read()))) return;
+                                    lost.runId(),
+                                    lost.workspaceId(),
+                                    lost.epoch(),
+                                    backoff,
+                                    requeue.charge() == AgentRuns.Charge.SPEND ? 1 : 0,
+                                    timing.read()))) return;
                     settle(lost);
                     observe(row, EvaluationObservations.RunState.REQUEUED, null);
                     runs.notifyQueued(AgentRunNotifications.CHANNEL, kind.name());

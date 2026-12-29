@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.SilenceReason;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackOfResults;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewPeopleFixtures;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewTermination;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.FeedbackAfterReviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.FeedbackAfterReviewDTO.Outcome;
@@ -555,7 +556,7 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     @Test
     void shouldEndAReviewThatNamesNobody() {
         aboutTheDeveloper(FeedbackProducer.LEGACY);
-        jdbc.update("UPDATE review_item SET detail = '{\"developerId\":null}'::jsonb WHERE review_id = ?", reviewId);
+        owner.update("DELETE FROM review_person WHERE review_id = ?", reviewId);
 
         complete();
 
@@ -801,14 +802,9 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         assertThat(ofWork()).containsExactly("SILENT:NO_FEEDBACK");
     }
 
-    /** The review's one practice is reused and names the developer, so the review can end complete. */
     private void aboutTheDeveloper(FeedbackProducer producer) {
-        jdbc.update(
-                "UPDATE review_item SET state = 'REUSED', result_id = ?,"
-                        + " detail = jsonb_build_object('developerId', CAST(? AS bigint)) WHERE review_id = ?",
-                supportingResult.getId(),
-                developerId,
-                reviewId);
+        jdbc.update("UPDATE review_item SET state='JUDGED' WHERE review_id=?", reviewId);
+        ReviewPeopleFixtures.author(jdbc, reviewId, developerId);
         pin(reviewId, producer);
     }
 
