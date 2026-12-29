@@ -11,7 +11,7 @@ const steps = [
 	[
 		"2 min",
 		"Compare five tools",
-		"items--across-tools",
+		"overview--across-tools",
 		"See how a review, a reply and a finished task differ.",
 	],
 	[
@@ -215,7 +215,7 @@ function Overview() {
 		</main>
 	);
 }
-const meta = preview.meta({ parameters: { layout: "fullscreen" }, tags: ["!autodocs"] });
+const meta = preview.meta({ parameters: { layout: "fullscreen" } });
 export const StartHere = meta.story({
 	name: "Overview",
 	render: () => <Overview />,

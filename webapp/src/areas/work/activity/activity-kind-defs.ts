@@ -14,8 +14,8 @@ import {
 } from "lucide-react";
 import type { ActivityAction, WorkNoun } from "@/api/types.gen";
 import { definitionFor } from "@/components/patterns/status/status-def";
-import { count } from "@/integrations/items/phrasing";
-import { ITEM_KIND, itemKindNoun } from "@/lib/item-kinds";
+import { count, countable } from "@/integrations/items/phrasing";
+import { collective, ITEM_KIND } from "@/lib/item-kinds";
 import { formatNumber } from "@/lib/numbers";
 import { capitalise } from "@/lib/text";
 import type { ActivityCategory } from "./activity-search";
@@ -67,10 +67,8 @@ export const UNKNOWN_ACTIVITY_KIND_DEF: Omit<ActivityKindDef, "credit"> = {
 };
 
 // The counts span code sources. A workspace connection or one page of work cannot name that population.
-export const CODE_CHANGES = {
-	one: itemKindNoun(ITEM_KIND.pullRequest, 1),
-	many: itemKindNoun(ITEM_KIND.pullRequest, 2),
-};
+const work = collective(ITEM_KIND.pullRequest);
+export const CODE_CHANGES = countable(work);
 
 function changeNoun(verb: string) {
 	return { one: `${CODE_CHANGES.one} ${verb}`, many: `${CODE_CHANGES.many} ${verb}` };
@@ -261,9 +259,9 @@ export interface ActivityCategoryDef {
 	kinds: readonly ActivityKind[];
 	/**
 	 * The one number its tile leads with and charts over time, what the number counts in a sentence
-	 * ("3 code changes merged"), and — only where the tile's title does not already say it — the
+	 * ("3 pieces of work merged"), and — only where the tile's title does not already say it — the
 	 * word after the number ("3 merged"). A headline that is not one of the kinds names its own
-	 * column in the level's table: reviews count each code change once, however many verdicts it got.
+	 * column in the level's table: reviews count each piece of work once, however many verdicts it got.
 	 */
 	headline: {
 		count: (tally: ActivityTally) => number;
@@ -280,7 +278,7 @@ const COMMENT_KINDS = ["COMMENTED", "CODE_COMMENTED"] as const;
 
 export const ACTIVITY_CATEGORY_DEFS = {
 	"pull-requests": {
-		label: capitalise(CODE_CHANGES.many),
+		label: capitalise(work.many),
 		icon: GitMergeIcon,
 		tone: "done",
 		fill: "var(--color-chart-5)",

@@ -146,7 +146,7 @@ export const GitLab = meta.story({
 		timeline: readyTimeline(GITLAB_WORK_LOG),
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("link", { name: /^Code changes/u })).toBeVisible();
+		await expect(canvas.getByRole("link", { name: /^Work/u })).toBeVisible();
 	},
 });
 

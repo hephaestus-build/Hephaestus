@@ -27,7 +27,7 @@ const meta = preview.meta({
 /** Opened, then merged: each part with its own icon, named by its phrase. */
 export const Default = meta.story({
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("img", { name: /^4 code changes opened$/iu })).toBeVisible();
+		await expect(canvas.getByRole("img", { name: /^4 pieces of work opened$/iu })).toBeVisible();
 		await expect(canvas.getByRole("img", { name: /^3 .*merged/iu })).toBeVisible();
 	},
 });

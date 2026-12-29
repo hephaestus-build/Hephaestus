@@ -13,7 +13,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ItemScope } from "@/integrations/items/ItemReference";
 import type { PanelState } from "@/lib/panel-state";
 import { andList } from "@/lib/text";
-import { CODE_CHANGES } from "./activity-kind-defs";
 
 import { ACTIVITY_TONES } from "./activity-tones";
 import {
@@ -29,7 +28,7 @@ import { WorkItemRow } from "./WorkItemRow";
 export type OpenWorkState = PanelState<{ openWork: OpenWork }>;
 
 /**
- * "Request review" on the person's own code changes and assigned issues, the work they may ask a
+ * "Request review" on the person's own pieces of work and assigned issues, the work they may ask a
  * review of; a request to review someone else's work never offers it.
  */
 export interface OpenWorkReviewNow {
@@ -102,7 +101,7 @@ export function OpenWorkSections({ state, reviewNow }: OpenWorkSectionsProps) {
 								{ list: ready.openWork.teamReviewRequests, of: "your teams’ review requests" },
 								{
 									list: ready.openWork.pullRequests,
-									of: `your open ${CODE_CHANGES.many}`,
+									of: "your open work",
 								},
 							]}
 						/>

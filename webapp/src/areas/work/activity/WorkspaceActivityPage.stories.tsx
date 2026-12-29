@@ -232,7 +232,7 @@ export const MixedSources = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("columnheader", { name: /Code changes/u })).toBeVisible();
+		await expect(canvas.getByRole("columnheader", { name: /Work/u })).toBeVisible();
 		const latest = within(canvas.getByRole("list", { name: "Latest activity" }));
 		await expect(latest.getByRole("link", { name: /#2301.*GitHub/u })).toBeVisible();
 		await expect(latest.getByRole("link", { name: /!2287.*GitLab/u })).toBeVisible();

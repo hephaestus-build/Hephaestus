@@ -36,12 +36,12 @@ describe("workSeenIn", () => {
 		expect(workSeenIn([ref(1, ITEM_KIND.thread, "SLACK")])?.label).toBe("Recurring in one thread");
 	});
 
-	it("says code change when the providers differ", () => {
+	it("uses reviewed work when the providers differ", () => {
 		expect(workSeenIn([ref(1), ref(2, ITEM_KIND.pullRequest, "GITLAB")])?.kind).toBe(
 			ITEM_KIND.pullRequest,
 		);
 		expect(workSeenIn([ref(1), ref(2, ITEM_KIND.pullRequest, "GITLAB")])?.label).toBe(
-			"Recurring in two code changes",
+			"Recurring in two pieces of reviewed work",
 		);
 	});
 

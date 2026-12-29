@@ -108,7 +108,7 @@ function Compare() {
 		</main>
 	);
 }
-const meta = preview.meta({ parameters: { layout: "fullscreen" }, tags: ["!autodocs"] });
+const meta = preview.meta({ parameters: { layout: "fullscreen" } });
 export const AcrossTools = meta.story({
 	render: () => <Compare />,
 	play: async ({ canvas, canvasElement }) => {

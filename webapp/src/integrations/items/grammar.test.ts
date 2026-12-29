@@ -38,7 +38,7 @@ describe("provider grammar", () => {
 		const lab = grammar.kind({ provider: merge.origin.provider, kind: merge.kind });
 		const hub = grammar.kind({ provider: pull.origin.provider, kind: pull.kind });
 		expect(workNames([lab])).toStrictEqual(merge.noun);
-		expect(workNames([lab, hub]).many).toBe("code changes");
+		expect(workNames([lab, hub]).many).toBe("work");
 		expect(workNames([lab, grammar.kind({ kind: "chat.thread" })]).many).toBe("work");
 		expect(workNames([]).one).toBe("work");
 	});

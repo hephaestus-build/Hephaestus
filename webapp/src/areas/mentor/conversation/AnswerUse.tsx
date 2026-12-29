@@ -17,9 +17,9 @@ import {
 const DOCUMENT_LABELS: Readonly<Record<string, string>> = {
 	USER: "Counts of your work this week and last week",
 	WORKSPACE: "Issues assigned to you and reviews you owe",
-	RECENT_AUTHORED_WORK: "Your recent code changes and issues",
+	RECENT_AUTHORED_WORK: "Your recent work and issues",
 	ACTIVITY: "What you did in the last 14 days",
-	MERGE_READINESS: "Your open code changes in detail",
+	MERGE_READINESS: "Your open work in detail",
 	REVIEW_ATTEMPTS: "Practice review runs on your work",
 	RESULTS_HISTORY: "Observations of your work",
 	DELIVERED_FEEDBACK: "Practice feedback delivered to you",

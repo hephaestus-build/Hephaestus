@@ -88,7 +88,7 @@ export const Default = meta.story({
 		// first contribution in the range is marked new.
 		const chen = within(table).getByRole("row", { name: /Chen Wei/u });
 		await expect(getComputedStyle(cellUnder(table, /^Contributions/u, chen)).textAlign).toBe("end");
-		await expect(cellUnder(table, /^Code changes/u, chen).textContent).toBe("—None");
+		await expect(cellUnder(table, /^Work/u, chen).textContent).toBe("—None");
 		await expect(within(chen).queryByText("New")).not.toBeInTheDocument();
 		const elodie = within(table).getByRole("row", { name: /Élodie Brière/u });
 		await expect(
@@ -436,7 +436,7 @@ export const Large = meta.story({
 		await expect(bodyRows()).toHaveLength(50);
 		await expect(canvas.getByText("250 people")).toBeVisible();
 		const head = within(table).getAllByRole("columnheader");
-		const pullRequests = head.findIndex((header) => header.textContent.includes("Code changes"));
+		const pullRequests = head.findIndex((header) => header.textContent.includes("Work"));
 		const longRow = within(table).getByText(LONG_NAME).closest("tr");
 		const cell = longRow?.cells[pullRequests];
 		const [opened, merged] = cell ? within(cell).getAllByRole("img") : [];
@@ -627,7 +627,7 @@ export const NarrowScroll = meta.story({
 		await expectNarrowTable(context, {
 			width: 320,
 			region: 288,
-			pullRequests: /^Code changes/u,
+			pullRequests: /^Work/u,
 		});
 	},
 });
@@ -672,8 +672,8 @@ async function expectInstantSortReveal({
 	canvas,
 	userEvent,
 }: StoryContext<ActivityPeopleTableProps>) {
-	await expectKeyboardSortReveal({ args, canvas, userEvent }, /^Code changes/u);
-	const sort = canvas.getByRole("button", { name: /^Code changes/u });
+	await expectKeyboardSortReveal({ args, canvas, userEvent }, /^Work/u);
+	const sort = canvas.getByRole("button", { name: /^Work/u });
 	await expect(sortScroll.behaviorsFor(sort)).toEqual(["instant", "instant"]);
 	await waitFor(async () => {
 		await expect(sort).toHaveFocus();
@@ -696,7 +696,7 @@ export const KeyboardFocusWide = meta.story({
 		await expect(window.innerWidth).toBe(700);
 		await expectInstantSortReveal(context);
 		await context.userEvent.click(context.canvas.getByRole("button", { name: "Person" }));
-		await expectKeyboardSortReveal(context, /^Code changes/u);
+		await expectKeyboardSortReveal(context, /^Work/u);
 		await expectNoPageOverflow();
 	},
 });
@@ -714,9 +714,9 @@ export const KeyboardFocusWideSparse = meta.story({
 	args: { state: readyPeople(peopleOf(PEOPLE)) },
 	play: async (context) => {
 		await expect(window.innerWidth).toBe(700);
-		await expectKeyboardSortReveal(context, /^Code changes/u);
+		await expectKeyboardSortReveal(context, /^Work/u);
 		await context.userEvent.click(context.canvas.getByRole("button", { name: "Person" }));
-		await expectKeyboardSortReveal(context, /^Code changes/u);
+		await expectKeyboardSortReveal(context, /^Work/u);
 		await expectNoPageOverflow();
 	},
 });

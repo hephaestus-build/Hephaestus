@@ -66,7 +66,7 @@ describe("the same sentence in text and on screen", () => {
 		[sentence(group([])), ""],
 		[
 			sentence(group([pull, merge, articleRef], { variant: "count" })),
-			"2 code changes and 1 document",
+			"2 pieces of work and 1 document",
 		],
 		[sentence(group([merge, mirror], { variant: "count" })), "2 merge requests"],
 		[sentence(group(people, { variant: "count" })), "5 people"],
@@ -79,6 +79,7 @@ describe("the same sentence in text and on screen", () => {
 			sentence("Read “", articleRef, "”", "before", merge, "."),
 			"Read “Whose names appear on a map?” before web!18.",
 		],
+		[sentence("Work", "!18"), "Work !18"],
 		[sentence("Reopen", merge, "?"), "Reopen web!18?"],
 	])("writes and renders %s as %s", (parts, expected) => {
 		const { container } = render(<Sentence parts={parts} interactive={false} />, {

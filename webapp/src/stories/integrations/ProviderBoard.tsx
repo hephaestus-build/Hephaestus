@@ -188,7 +188,7 @@ export function ProviderBoard({ board }: { board: Board }) {
 						Providers
 					</InlineLink>
 					<InlineLink
-						href="./?path=/story/integrations-items-items--across-tools"
+						href="./?path=/story/integrations-items-overview--across-tools"
 						target="_top"
 						tone="prose"
 					>

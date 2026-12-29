@@ -75,8 +75,8 @@ export function ActivityPage({
 					title={settingsLink ? "No connected account" : "No code activity to show"}
 					description={
 						settingsLink
-							? "Connect an account you use for code changes to see your activity."
-							: "Activity here covers code changes, reviews and issues."
+							? "Connect an account you use for your work to see your activity."
+							: "Activity here covers work, reviews and issues."
 					}
 					action={settingsLink}
 				/>

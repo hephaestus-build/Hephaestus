@@ -55,7 +55,7 @@ export const Default = meta.story({
 			canvas.getByText("Changes requested", { selector: "[aria-hidden=true]" }),
 		).toBeVisible();
 		// The work the provider no longer has keeps its row, named and drawn by what it was.
-		await expect(canvas.getByText("A code change that is no longer available")).toBeVisible();
+		await expect(canvas.getByText("A piece of work that is no longer available")).toBeVisible();
 
 		// A comment-only review reads "Commented" beside the eye, and is named for what it was.
 		await expect(canvas.getByRole("img", { name: "Commented" })).toBeVisible();
@@ -283,7 +283,7 @@ export const GitLab = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("A code change that is no longer available")).toBeVisible();
+		await expect(canvas.getByText("A piece of work that is no longer available")).toBeVisible();
 		await expect(
 			canvas.getAllByRole("link", { name: /!\d+.*Merge request.*Merged/u }),
 		).toHaveLength(2);

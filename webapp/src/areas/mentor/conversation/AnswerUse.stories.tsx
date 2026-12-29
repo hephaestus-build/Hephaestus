@@ -89,7 +89,7 @@ export const Sources = meta.story({
 	},
 });
 
-export const CodeChanges = meta.story({
+export const RecentWork = meta.story({
 	args: {
 		used: {
 			recorded: true,
@@ -102,8 +102,8 @@ export const CodeChanges = meta.story({
 	},
 	play: async ({ canvas, userEvent: interaction }) => {
 		await interaction.click(canvas.getByRole("button", { name: /What Hephaestus used/u }));
-		await expect(canvas.getByText("Your recent code changes and issues")).toBeVisible();
-		await expect(canvas.getByText("Your open code changes in detail")).toBeVisible();
+		await expect(canvas.getByText("Your recent work and issues")).toBeVisible();
+		await expect(canvas.getByText("Your open work in detail")).toBeVisible();
 	},
 });
 

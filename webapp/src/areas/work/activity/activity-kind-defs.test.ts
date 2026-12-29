@@ -21,7 +21,7 @@ describe("ACTIVITY_KINDS", () => {
 describe("countPhrase and actionPhrase", () => {
 	it("count a comment and name a lifecycle event, without assuming a single source", () => {
 		expect(countPhrase("CODE_COMMENTED", 1)).toBe("1 comment on code");
-		expect(countPhrase("PULL_REQUEST_MERGED", 3)).toBe("3 code changes merged");
+		expect(countPhrase("PULL_REQUEST_MERGED", 3)).toBe("3 pieces of work merged");
 		expect(actionPhrase({ kind: "REVIEW_COMMENTED", count: 1 })).toBe("commented");
 		expect(actionPhrase({ kind: "REVIEW_APPROVED", count: 2 })).toBe("approved 2 times");
 	});

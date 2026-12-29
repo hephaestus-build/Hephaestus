@@ -12,7 +12,6 @@ import { nextFrame } from "@/test/async";
 
 const meta = preview.meta({
 	parameters: { layout: "fullscreen", chromatic: { disableSnapshot: true } },
-	tags: ["!autodocs"],
 });
 
 function checkHeight(frame: HTMLElement, width: number, compare: boolean, problems: Set<string>) {

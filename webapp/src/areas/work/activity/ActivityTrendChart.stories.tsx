@@ -48,7 +48,9 @@ export const Default = meta.story({
 		await expect(figure(canvasElement, "vs the previous 30 days")).toBe("−3");
 		const chart = canvas.getByRole("figure");
 		await expect(canvas.getByText("Weeks use UTC.")).toBeVisible();
-		await expect(chart).toHaveAccessibleName(/^12 code changes reviewed\. Busiest week .+, \d+$/u);
+		await expect(chart).toHaveAccessibleName(
+			/^12 pieces of work reviewed\. Busiest week .+, \d+$/u,
+		);
 		// One chart per kind, each headed by its name and total.
 		const rows = within(chart).getAllByRole("listitem");
 		await expect(rows.map((row) => row.firstElementChild?.textContent)).toStrictEqual([
@@ -83,7 +85,7 @@ export const AsTable = meta.story({
 			0,
 		);
 		await userEvent.click(canvas.getByRole("button", { name: "Show as table" }));
-		const table = canvas.getByRole("table", { name: "Code changes by week" });
+		const table = canvas.getByRole("table", { name: "Work by week" });
 		const [header, ...rows] = within(table).getAllByRole("row");
 		// Opened, merged and closed are steps of one lifecycle: they add up to no total.
 		await expect(
@@ -102,7 +104,7 @@ export const AsTable = meta.story({
 	},
 });
 
-/** Reviews count code changes, not verdicts, so their table carries its own column for them. */
+/** Reviews count pieces of work, not verdicts, so their table carries its own column for them. */
 export const ReviewsAsTable = meta.story({
 	decorators: [
 		(Story) => (
@@ -205,7 +207,7 @@ export const Empty = meta.story({
 	args: { state: categoryChartStateOf(readyOverview(QUIET_OVERVIEW, "30d"), "reviews") },
 	play: async ({ canvas, canvasElement, userEvent }) => {
 		const chart = canvas.getByRole("figure");
-		await expect(chart).toHaveAccessibleName("0 code changes reviewed");
+		await expect(chart).toHaveAccessibleName("0 pieces of work reviewed");
 		await expect(figure(canvasElement, "Busiest week")).toBeUndefined();
 		await expect(within(chart).getAllByText("None in this range")).toHaveLength(1);
 		await expect(

@@ -12,7 +12,6 @@ import { FilterToolbar } from "@/components/patterns/results/FilterToolbar";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { InlineLink } from "@/components/ui/inline-link";
 import { settingsLink } from "@/lib/commands/settings-pages";
-import { CODE_CHANGES } from "./activity-kind-defs";
 
 import { coverageNote } from "./activity-coverage";
 import { contributionsNote } from "./activity-people-rows";
@@ -92,7 +91,7 @@ export function PublicActivityPage({
 				title={workspaceName === undefined ? "Public activity" : `${workspaceName} activity`}
 				description={
 					<>
-						This page shows {CODE_CHANGES.many}, reviews and issues in public {noun.many}.{" "}
+						This page shows work, reviews and issues in public {noun.many}.{" "}
 						{viewer.status === "signed-out" ? (
 							<>
 								On this page?{" "}

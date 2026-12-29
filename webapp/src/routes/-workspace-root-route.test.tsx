@@ -971,7 +971,7 @@ describe("a signed-in person who is not a member", () => {
 		expect(paths.filter((path) => /^\/workspaces\/[^/]+\//u.test(path))).toStrictEqual([]);
 	});
 
-	it("names code changes across sources without choosing a workspace provider", async () => {
+	it("names work across sources without choosing a workspace provider", async () => {
 		visit();
 		const bob = person("bob", "Bob Brenner");
 		server.use(
@@ -996,7 +996,7 @@ describe("a signed-in person who is not a member", () => {
 			),
 		);
 		renderRouteAtWithRouter("/w/acme");
-		await screen.findByRole("columnheader", { name: /Code changes/u }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("columnheader", { name: /^Work$/u }, ROUTE_RENDER_WAIT);
 		expect(document.documentElement.dataset.provider).toBeUndefined();
 	});
 });

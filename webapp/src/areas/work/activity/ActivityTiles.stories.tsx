@@ -49,15 +49,15 @@ function peakLabels(tile: HTMLElement): string[] {
 const MONTH_WEEKS = weekStarts(spanOf("30d").from, spanOf("30d").to).length;
 
 /**
- * A reviewer's month: 1 issue, 3 merged, 12 code changes reviewed and 142 comments, set against
+ * A reviewer's month: 1 issue, 3 merged, 12 pieces of work reviewed and 142 comments, set against
  * the month before.
  */
 export const Default = meta.story({
 	play: async ({ canvas }) => {
-		const pullRequests = canvas.getByRole("link", { name: /^Code changes/u });
+		const pullRequests = canvas.getByRole("link", { name: /^Work/u });
 		await expect(within(pullRequests).getByText("2 more than the previous 30 days")).toBeVisible();
 		await expect(pullRequests).toHaveAccessibleDescription(
-			/^3 code changes merged\. Busiest week .+\. 2 more than the previous 30 days$/u,
+			/^3 pieces of work merged\. Busiest week .+\. 2 more than the previous 30 days$/u,
 		);
 		const reviews = canvas.getByRole("link", { name: /^Reviews/u });
 		await expect(within(reviews).getByText("3 fewer than the previous 30 days")).toBeVisible();
@@ -79,7 +79,7 @@ export const Default = meta.story({
 export const Sparse = meta.story({
 	args: { state: readyOverview(SPARSE_OVERVIEW, "30d") },
 	play: async ({ canvas }) => {
-		const pullRequests = canvas.getByRole("link", { name: /^Code changes\s*3\s*merged/u });
+		const pullRequests = canvas.getByRole("link", { name: /^Work\s*3\s*merged/u });
 		await expect(peakLabels(pullRequests)).toStrictEqual(["2"]);
 		await expect(columns(pullRequests)).toBe(MONTH_WEEKS);
 		// With no month before to set it against, the tile makes no comparison.

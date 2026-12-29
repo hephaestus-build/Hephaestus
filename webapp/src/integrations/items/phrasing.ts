@@ -35,7 +35,7 @@ export type RefGroupProps = {
 	| { items: readonly ProviderReference[]; variant: "count" | "stack"; level?: never }
 );
 
-function countable(noun: WorkNoun) {
+export function countable(noun: WorkNoun) {
 	return noun.one === "work" && noun.many === "work"
 		? { one: "piece of work", many: "pieces of work" }
 		: noun;
@@ -234,7 +234,7 @@ export function planSentence(parts: readonly SentencePart[]) {
 		if (
 			previous !== undefined &&
 			!(typeof previous === "string" && /[\s(“[]$/u.test(previous)) &&
-			!(typeof part === "string" && /^[\s.,?!’”…)\]]/u.test(part))
+			!(typeof part === "string" && /^(?:[\s.,?’”…)\]]|!(?!\d))/u.test(part))
 		) {
 			stream.push(" ");
 		}

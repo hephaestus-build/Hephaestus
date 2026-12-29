@@ -93,9 +93,6 @@ export function itemKindLabel(
 	return noun ? capitalise(count === 1 ? noun.one : noun.many) : "Other work";
 }
 export function collective(kind?: string): WorkNoun {
-	if (kind === "scm.pull_request") {
-		return { one: "code change", many: "code changes" };
-	}
 	if (kind === "scm.pull_request_review") {
 		return { one: "review", many: "reviews" };
 	}

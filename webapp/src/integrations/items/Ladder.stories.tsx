@@ -163,7 +163,7 @@ function Ladder({ initial = "all" }: { initial?: "all" | "preview" | "evidence" 
 		</main>
 	);
 }
-const meta = preview.meta({ parameters: { layout: "fullscreen" }, tags: ["!autodocs"] });
+const meta = preview.meta({ parameters: { layout: "fullscreen" } });
 export const AllLevels = meta.story({
 	render: () => <Ladder />,
 	play: async ({ canvas }) => {

@@ -192,9 +192,7 @@ export const SignedOut = meta.story({
 			canvas.getByRole("heading", { level: 1, name: "Hephaestus activity" }),
 		).toBeVisible();
 		await expect(
-			canvas.getByText(
-				/This page shows code changes, reviews and issues in public repositories\./u,
-			),
+			canvas.getByText(/This page shows work, reviews and issues in public repositories\./u),
 		).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Sign in" }));
 		await expect(
@@ -304,9 +302,9 @@ export const GitLab = meta.story({
 	render: renderGitLab,
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByText(/This page shows code changes, reviews and issues in public projects\./u),
+			canvas.getByText(/This page shows work, reviews and issues in public projects\./u),
 		).toBeVisible();
-		await expect(canvas.getByRole("columnheader", { name: /Code changes/u })).toBeVisible();
+		await expect(canvas.getByRole("columnheader", { name: /Work/u })).toBeVisible();
 	},
 });
 
@@ -380,9 +378,7 @@ export const PersonDetails = meta.story({
 			counts.pullRequestsReviewed.toLocaleString("en-GB"),
 		);
 		await expect(within(totals).getByText("2 active weeks")).toBeVisible();
-		await expect(tileFigure(totals, "Code changes")).toHaveTextContent(
-			String(counts.pullRequestsMerged),
-		);
+		await expect(tileFigure(totals, "Work")).toHaveTextContent(String(counts.pullRequestsMerged));
 		await expect(within(totals).getByText(`${counts.pullRequestsOpened} opened`)).toBeVisible();
 		await expect(within(totals).getByText(`${counts.peopleHelped} people helped`)).toBeVisible();
 		await expect(within(totals).getByRole("link", { name: /^Reviews/u })).toHaveAttribute(
@@ -447,7 +443,7 @@ export const PersonOnlyMerges = meta.story({
 		const panel = within(await settledDrawerPanel());
 		const totals = panel.getByRole("list", { name: "Published totals" });
 		await expect(tileFigure(totals, "Contributions")).toHaveTextContent("0");
-		await expect(tileFigure(totals, "Code changes")).toHaveTextContent("3");
+		await expect(tileFigure(totals, "Work")).toHaveTextContent("3");
 		await expect(panel.getByText("0 opened")).toBeVisible();
 		await expect(panel.getByText("1 active week")).toBeVisible();
 		await userEvent.click(panel.getByRole("button", { name: "Show weekly contributions" }));
@@ -455,7 +451,7 @@ export const PersonOnlyMerges = meta.story({
 		await expect(weeks.getByRole("columnheader", { name: "Week of (UTC)" })).toBeVisible();
 		await expect(weeks.getByRole("cell", { name: "21 September 2026" })).toBeVisible();
 		await expect(weeks.getByRole("cell", { name: "0" })).toBeVisible();
-		await expect(within(totals).getByRole("link", { name: /^Code changes/u })).toHaveAttribute(
+		await expect(within(totals).getByRole("link", { name: /^Work/u })).toHaveAttribute(
 			"href",
 			expect.stringContaining("activity:pull-requests"),
 		);
@@ -495,7 +491,7 @@ export const PersonOnlyOpenings = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		const totals = panel.getByRole("list", { name: "Published totals" });
-		const merged = tileFigure(totals, "Code changes");
+		const merged = tileFigure(totals, "Work");
 		await expect(merged).toHaveTextContent("0");
 		await expect(panel.getByText("4 opened")).toBeVisible();
 		await expect(getComputedStyle(merged).color).toBe(
@@ -532,10 +528,10 @@ export const PersonGitLab = meta.story({
 		const panel = within(await settledDrawerPanel());
 		await expect(
 			within(panel.getByRole("list", { name: "Published totals" })).getByRole("link", {
-				name: /^Code changes/u,
+				name: /^Work/u,
 			}),
 		).toBeVisible();
-		await expect(panel.getByText("distinct code changes")).toBeVisible();
+		await expect(panel.getByText("distinct pieces of work")).toBeVisible();
 		await expect(panel.getByText("1 person helped")).toBeVisible();
 		await expect(panel.getByText("1 active week")).toBeVisible();
 		await expect(panel.getByRole("link", { name: /Ada Lovelace.*ada.*GitLab/u })).toHaveAttribute(

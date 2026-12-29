@@ -76,7 +76,7 @@ describe("workLogMarkdown", () => {
 				"Only repositories that you may read are included.",
 				"",
 				"- [Group the timeline by work #123 · hephaestus-build/Hephaestus · GitHub](https://github.com/hephaestus-build/Hephaestus/pull/123) · approved, 3 comments on code",
-				"- A code change that is no longer available · closed",
+				"- A piece of work that is no longer available · closed",
 			].join("\n"),
 		);
 		expect(count).toBe(2);
@@ -242,7 +242,7 @@ describe("workLogMarkdown", () => {
 			...scope,
 		});
 		expect(html).toBe(
-			`<h2>Activity</h2>${NOTES}<ul><li>A code change that is no longer available · closed</li></ul>`,
+			`<h2>Activity</h2>${NOTES}<ul><li>A piece of work that is no longer available · closed</li></ul>`,
 		);
 	});
 

@@ -18,7 +18,7 @@
   "conversation.stage.slack": "Liest das Slack deines Teams …",
   "conversation.stage.thinking": "Denkt nach …",
   "conversation.stage.unknown": "Arbeitet …",
-  "conversation.stage.work": "Liest deine Pull Requests und Issues …",
+  "conversation.stage.work": "Liest deine Arbeit und deine Issues …",
   "host.review.no-observations.cancelled": "Die Prüfung wurde abgebrochen, bevor sie eine Beobachtung erfasst hat.",
   "host.review.no-observations.complete": "Diese Prüfung hat keine Beobachtungen, die sich anzeigen lassen.",
   "host.review.no-observations.failed": "Die Prüfung ist fehlgeschlagen, bevor sie eine Beobachtung erfasst hat.",

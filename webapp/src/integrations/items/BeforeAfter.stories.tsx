@@ -73,7 +73,7 @@ const documentRef = ref({
 	place: ref({ ...outline, id: "35", kind: "docs.collection", title: "Research / Field notes" }),
 });
 const merged = { ...merge, state: { code: "MERGED", name: "Merged" } };
-const changes = workNames([pull, merge].map(({ kind, noun }) => ({ key: kind, name: noun })));
+const work = workNames([pull, merge].map(({ kind, noun }) => ({ key: kind, name: noun })));
 
 const pairs = [
 	{
@@ -91,7 +91,7 @@ const pairs = [
 		after: (
 			<Sentence
 				interactive={false}
-				parts={sentence("Stop monitoring", mention(project, "placed"), "?")}
+				parts={sentence("Stop monitoring", mention(project, "named"), "on", gitlab.host, "?")}
 			/>
 		),
 		reason:
@@ -122,7 +122,13 @@ const pairs = [
 		after: (
 			<Sentence
 				interactive={false}
-				parts={sentence("Remove", mention(collection, "placed"), "and erase its mirror?")}
+				parts={sentence(
+					"Remove",
+					mention(collection, "named"),
+					"(",
+					outline.host,
+					") and erase its mirror?",
+				)}
 			/>
 		),
 		reason:
@@ -285,7 +291,7 @@ const pairs = [
 		id: "BA-17",
 		label: "History · Missing source",
 		before: "Pull request !18",
-		after: <Sentence parts={sentence("Change", "!18")} />,
+		after: <Sentence parts={sentence("Work", "!18")} />,
 		reason:
 			"This historical record has a label but no confirmed source. Today’s only connection cannot identify the original tool.",
 	},
@@ -293,7 +299,7 @@ const pairs = [
 		id: "BA-18",
 		label: "Mentor · Sources for an answer",
 		before: "Your recent pull requests and issues",
-		after: <Sentence parts={sentence("Your recent", changes.many, "and issues")} />,
+		after: <Sentence parts={sentence("Your recent", work.many, "and issues")} />,
 		reason:
 			"Only the category can be disclosed. It includes both pull requests and merge requests.",
 	},
@@ -301,20 +307,20 @@ const pairs = [
 		id: "BA-19",
 		label: "Activity · Mixed column",
 		before: "PRs or MRs",
-		after: <Sentence parts={sentence(capitalise(changes.many))} />,
+		after: <Sentence parts={sentence(capitalise(work.many))} />,
 		reason: "Count both kinds together. Keep the same unit in the table, chart and tooltip.",
 	},
 	{
 		id: "BA-20",
 		label: "Server · Progress message",
 		before: "Reading your pull requests and issues…",
-		after: writeSentence(sentence("Reading your", changes.many, "and issues…")),
+		after: writeSentence(sentence("Reading your", work.many, "and issues…")),
 		reason:
 			"The server writes this line. Use the same category in each language and count issues separately.",
 	},
 ];
 
-const meta = preview.meta({ parameters: { layout: "fullscreen" }, tags: ["!autodocs"] });
+const meta = preview.meta({ parameters: { layout: "fullscreen" } });
 
 function BeforeAfter() {
 	return (
