@@ -50,7 +50,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -315,11 +314,11 @@ public class ReviewAnswers {
 
             var matches = new ArrayList<Occurrence>(2);
             var onLine = new ArrayList<Occurrence>(2);
-            var actualLine = new AtomicReference<String>();
+            String actualLine = null;
             for (var text : texts.values()) {
                 var body = files.readText(text.stagedPath(), text.sha256()).orElse(null);
                 if (body == null) continue;
-                if (actualLine.get() == null) {
+                if (actualLine == null) {
                     var nearest = body.lines()
                             .skip(value.line() == null ? 0L : value.line() - 1L)
                             .findFirst()
@@ -334,7 +333,7 @@ public class ReviewAnswers {
                                 .orElse("");
                     }
                     if (!nearest.isBlank() && !nearest.contains(LeftOutWords.MARKER))
-                        actualLine.set(summary(CredentialForm.mask(nearest)));
+                        actualLine = summary(CredentialForm.mask(nearest));
                 }
                 var source = new SourceKind(text.source());
                 String witness = sourcePath(source, text);
@@ -370,9 +369,9 @@ public class ReviewAnswers {
             }
             if (matches.isEmpty())
                 throw refuse(
-                        actualLine.get() == null
+                        actualLine == null
                                 ? "Quote text from the captured work at " + path + "."
-                                : "Quote the captured line “" + actualLine.get() + "”.");
+                                : "Quote the captured line “" + actualLine + "”.");
             var occurrence = onLine.isEmpty() ? matches.getFirst() : onLine.getFirst();
             // The same words can stand in two messages or on two cards. Without the right line nobody knows which was
             // meant.
