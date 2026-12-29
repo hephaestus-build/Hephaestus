@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -57,7 +58,6 @@ class WorkflowFeedbackReaders {
             AfterReview.Reader reader,
             List<AdmittedResultSnapshot> rows,
             Set<UUID> lineNotes,
-            Set<UUID> answeredProblems,
             List<FeedbackHistoryEntry> history,
             @Nullable String publicationContext) {
         List<PersonCopyIdentity> copiedPeople() {
@@ -101,22 +101,25 @@ class WorkflowFeedbackReaders {
                     .toList();
             var work = fresh.stream()
                     .filter(row -> publicResults.contains(row.id()))
-                    .filter(row -> gate.evaluateComposition(
-                                    review,
-                                    person,
-                                    List.of(Objects.requireNonNull(entities.get(row.id()))),
-                                    FeedbackDestination.ON_WORK)
-                            .allowed())
+                    .filter(row -> canWrite(review, person, entities.get(row.id()), FeedbackDestination.ON_WORK))
                     .toList();
             if (!work.isEmpty())
                 entries.add(entry(job, person, AfterReview.Place.WORK, work, practice, answered, includeHistory));
             var cards = fresh.stream()
+                    .filter(row -> canWrite(review, person, entities.get(row.id()), FeedbackDestination.PRACTICE_PAGE))
                     .filter(row -> canWritePage(job, person, Objects.requireNonNull(entities.get(row.id())), now))
                     .toList();
             if (!cards.isEmpty())
                 entries.add(entry(job, person, AfterReview.Place.PAGE, cards, practice, answered, includeHistory));
         });
         return List.copyOf(entries);
+    }
+
+    private boolean canWrite(
+            ReviewSnapshot review, long person, @Nullable Result row, FeedbackDestination destination) {
+        return row != null
+                && gate.evaluateComposition(review, person, List.of(row), destination)
+                        .allowed();
     }
 
     private boolean canWritePage(ReviewJob job, long person, Result row, Instant now) {
@@ -187,7 +190,7 @@ class WorkflowFeedbackReaders {
                         .lineNotes())
                 .map(AdmittedResultSnapshot::id)
                 .collect(Collectors.toUnmodifiableSet());
-        return new Entry(person, reader, rows, lineNotes, answered, earlier, context);
+        return new Entry(person, reader, rows, lineNotes, earlier, context);
     }
 
     private List<FeedbackHistoryEntry> earlier(

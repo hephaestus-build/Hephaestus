@@ -2,7 +2,10 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -12,6 +15,7 @@ import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.context.EvidenceFileReads;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService.AdmissionIdentity;
+import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewFeedbackWriting;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
@@ -19,13 +23,17 @@ import de.tum.cit.aet.hephaestus.reviews.review.admission.JobDeliveryException;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.AfterReview;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackWriting;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryEntry;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryQuery;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -34,6 +42,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 class WorkflowFeedbackTest extends BaseUnitTest {
     private static final Instant NOW = Instant.parse("2026-12-29T00:00:00Z");
@@ -43,10 +52,11 @@ class WorkflowFeedbackTest extends BaseUnitTest {
     private final AdmissionIdentity attempt = new AdmissionIdentity(UUID.randomUUID(), 1, 0, UUID.randomUUID());
     private final Review review =
             Review.builder().id(reviewId).itemKind("scm.pull_request").build();
-    private final ReviewJob job = new ReviewJob();
+    private final ReviewJob job = RuntimeReviewTestData.job();
     private final ResultAdmissionService admission = mock(ResultAdmissionService.class);
     private final ReviewRepository reviews = mock(ReviewRepository.class);
     private final WorkflowFeedbackReaders readers = mock(WorkflowFeedbackReaders.class);
+    private final ResultHistoryQuery results = mock(ResultHistoryQuery.class);
     private final FeedbackPreparationStore feedback = mock(FeedbackPreparationStore.class);
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     private final WorkflowFeedback service = new WorkflowFeedback(
@@ -57,7 +67,7 @@ class WorkflowFeedbackTest extends BaseUnitTest {
             mock(EvidenceFileReads.class),
             readers,
             mock(FeedbackHistoryQuery.class),
-            mock(ResultHistoryQuery.class),
+            results,
             feedback,
             JSON,
             Clock.fixed(NOW, ZoneOffset.UTC),
@@ -96,7 +106,7 @@ class WorkflowFeedbackTest extends BaseUnitTest {
                 AfterReview.Place.WORK,
                 List.of(),
                 List.of());
-        var entry = new WorkflowFeedbackReaders.Entry(3, reader, List.of(), Set.of(), Set.of(), List.of(), null);
+        var entry = new WorkflowFeedbackReaders.Entry(3, reader, List.of(), Set.of(), List.of(), null);
         when(readers.read(job, true)).thenReturn(List.of(entry));
         when(readers.read(job, false)).thenReturn(List.of(entry));
         assertThat(service.readers(attempt, () -> {})).containsExactly(reader);
@@ -116,6 +126,82 @@ class WorkflowFeedbackTest extends BaseUnitTest {
         assertThat(review.getWorkFeedbackAt()).isEqualTo(NOW);
         assertThat(service.readers(attempt, () -> {})).isEmpty();
         verifyNoInteractions(feedback);
+    }
+
+    @Test
+    void shouldRejectTheResultOfAnotherReaderBeforeWriting() {
+        var ownResult = UUID.randomUUID();
+        var peerResult = UUID.randomUUID();
+        var reader = workReader(3, ownResult);
+        when(readers.read(job, true)).thenReturn(List.of(reader, workReader(4, peerResult)));
+        when(readers.read(job, false)).thenReturn(List.of(reader));
+        service.readers(attempt, () -> {});
+
+        var answer = workAnswer(peerResult);
+        assertThatThrownBy(() -> service.check(attempt, reader.reader().id(), answer, () -> {}))
+                .isInstanceOf(JobDeliveryException.class)
+                .hasMessage("Choose results from this reader.");
+        assertThatThrownBy(() -> service.store(
+                        attempt,
+                        () -> new AfterReview.Pieces(
+                                List.of(new AfterReview.Piece(reader.reader().id(), answer))),
+                        (id, value) -> true,
+                        () -> {}))
+                .isInstanceOf(JobDeliveryException.class)
+                .hasMessage("Choose results from this reader.");
+        assertThat(review.getFeedbackWriting()).isNull();
+        verifyNoInteractions(feedback);
+    }
+
+    @Test
+    void shouldWriteTheWorkAnswerOnlyOnceWhenTheFirstResponseIsLost() {
+        var result = UUID.randomUUID();
+        var entry = workReader(3, result);
+        when(readers.read(job, true)).thenReturn(List.of(entry));
+        when(readers.read(job, false)).thenReturn(List.of(entry));
+        var admitted = mock(ResultHistoryEntry.class);
+        when(admitted.copiedIdentities()).thenReturn(List.of());
+        when(results.findAll(attempt.workspaceId(), List.of(result), 3L, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
+                .thenReturn(Map.of(result, admitted));
+        service.readers(attempt, () -> {});
+
+        var answer = workAnswer(result);
+        var pieces = new AfterReview.Pieces(
+                List.of(new AfterReview.Piece(entry.reader().id(), answer)));
+        service.store(attempt, () -> pieces, (id, value) -> true, () -> {});
+        service.store(attempt, () -> pieces, (id, value) -> true, () -> {});
+
+        verify(feedback)
+                .writeWorkflow(
+                        eq(attempt.workspaceId()),
+                        eq(reviewId),
+                        argThat(drafts ->
+                                drafts.size() == 1 && drafts.getFirst().copies().size() == 1));
+        assertThat(review.getFeedbackWriting()).isEqualTo(FeedbackWriting.WRITTEN);
+    }
+
+    private WorkflowFeedbackReaders.Entry workReader(long person, UUID id) {
+        var result = new AfterReview.StoredResult(
+                id,
+                new AfterReview.Practice("clear-names", "Clear names", "Use clear names."),
+                ResultOutcome.NOT_MET,
+                "The change needs a clearer description.",
+                List.of(),
+                null);
+        var reader = new AfterReview.Reader(
+                AfterReview.readerId(reviewId, person, AfterReview.Place.WORK),
+                Long.toString(person),
+                AfterReview.Place.WORK,
+                List.of(result),
+                List.of());
+        return new WorkflowFeedbackReaders.Entry(person, reader, List.of(), Set.of(), List.of(), null);
+    }
+
+    private static ObjectNode workAnswer(UUID id) {
+        var answer = JSON.createObjectNode().put("text", "Name the outcome this change helps a reader verify.");
+        answer.putArray("results").add(id.toString());
+        answer.putArray("notes");
+        return answer;
     }
 
     @Test

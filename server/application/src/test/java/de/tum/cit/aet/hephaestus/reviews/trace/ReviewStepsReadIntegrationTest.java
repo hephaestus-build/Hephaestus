@@ -203,9 +203,11 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest {
         var review = about(scenario, ReviewAudience.OPERATIONAL);
         long reader = Objects.requireNonNull(scenario.account().getId());
         long peer = Objects.requireNonNull(data.member(workspace(scenario)).getId());
+        long colleague = Objects.requireNonNull(data.member(workspace(scenario)).getId());
         var root = succeeded(review, "read");
         var affected = feedbackCall(review, peer, AfterReview.Place.PAGE, root);
         var unaffected = feedbackCall(review, reader, AfterReview.Place.PAGE, root);
+        var third = feedbackCall(review, colleague, AfterReview.Place.PAGE, root);
         var owner = PostgreSQLTestContainer.ownerJdbc();
         var deleted = UUID.randomUUID();
         owner.update("""
@@ -227,6 +229,7 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest {
         });
         assertThat(ok(step(review, affected)).path("contentState").asString()).isEqualTo("DELETED");
         assertThat(ok(step(review, unaffected)).path("contentState").asString()).isEqualTo("HIDDEN");
+        assertThat(ok(step(review, third)).path("contentState").asString()).isEqualTo("HIDDEN");
     }
 
     @Test

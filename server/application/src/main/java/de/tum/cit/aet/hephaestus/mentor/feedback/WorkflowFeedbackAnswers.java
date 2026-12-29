@@ -153,16 +153,6 @@ final class WorkflowFeedbackAnswers {
         return List.copyOf(drafts);
     }
 
-    private static List<FeedbackCompositionTrace.Support> support(
-            WorkflowFeedbackReaders.Entry entry, List<UUID> results) {
-        return entry.rows().stream()
-                .filter(row -> results.contains(row.id()))
-                .flatMap(row -> row.problems().stream()
-                        .filter(problem -> !entry.answeredProblems().contains(problem.id()))
-                        .map(problem -> new FeedbackCompositionTrace.Support(row.id(), problem.id())))
-                .toList();
-    }
-
     private static FeedbackDraft draft(
             ReviewJob job,
             WorkflowFeedbackReaders.Entry entry,

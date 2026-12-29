@@ -247,7 +247,6 @@ public class WorkflowFeedback implements AfterReview {
                 entry.reader(),
                 entry.rows(),
                 entry.lineNotes(),
-                entry.answeredProblems(),
                 earlier,
                 plan.path("publicationContext").asString(null));
     }

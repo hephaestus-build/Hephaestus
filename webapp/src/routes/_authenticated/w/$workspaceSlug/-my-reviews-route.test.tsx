@@ -5,6 +5,7 @@ import { http, HttpResponse } from "msw";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 
 import {
+	callDetails,
 	callJournal,
 	reviewCall,
 } from "@/areas/reviews/admin/practice-reviews/review-call-fixtures";
@@ -30,11 +31,13 @@ afterEach(() => {
 /** The reads of the open review in this test. */
 let reads = 0;
 
-async function follow(linked = false) {
+async function follow(linked = false, privateCall = false) {
 	const { review, item } = ownItemTrace;
 	let state: "RUNNING" | "COMPLETE" | "lost" = "RUNNING";
+	let feedbackWriting: "FAILED" | undefined;
 	let callReads = 0;
 	const staffRead = vi.fn(() => HttpResponse.json({ status: 403 }, { status: 403 }));
+	const personal = reviewCall("Write practice page feedback", { id: "private-call" });
 	server.use(
 		http.get("*/workspaces/acme/practices/reviews/:review/calls", staffRead),
 		http.get("*/workspaces/acme/practices/reviews/:review/calls/:id", staffRead),
@@ -69,12 +72,17 @@ async function follow(linked = false) {
 			return HttpResponse.json(
 				callJournal(review.id, [
 					reviewCall("Read the change", { contentState: "HIDDEN" }),
+					...(privateCall ? [personal] : []),
 					...(callReads > 1 ? [reviewCall("Check the change", { contentState: "HIDDEN" })] : []),
 					...(state === "COMPLETE"
 						? [reviewCall("Return the result", { contentState: "HIDDEN" })]
 						: []),
 				]),
 			);
+		}),
+		http.get("*/workspaces/acme/my-reviews/:review/calls/private-call", ({ request }) => {
+			expect(new URL(request.url).searchParams.get("itemId")).toBe(item.id);
+			return HttpResponse.json({ ...callDetails(personal), answer: { text: "Own feedback text" } });
 		}),
 		http.get("*/workspaces/acme/practices/items/:item/own-trace", () => {
 			reads += 1;
@@ -85,6 +93,7 @@ async function follow(linked = false) {
 						results: [metOwnResult],
 						live: {
 							status: state,
+							feedbackWriting,
 							stopping: false,
 							practices: [
 								{ name: "Waiting practice", slug: metOwnResult.practiceSlug, status: "RUNNING" },
@@ -102,8 +111,10 @@ async function follow(linked = false) {
 	expect(screen.queryByText("Met")).toBeNull();
 	return {
 		staffRead,
-		finish: () => {
+		user,
+		finish: (writing?: "FAILED") => {
 			state = "COMPLETE";
+			feedbackWriting = writing;
 		},
 		revoke: () => {
 			state = "lost";
@@ -126,6 +137,23 @@ it("reads a running review again until it has ended, and never in a hidden tab",
 	const ended = reads;
 	await vi.advanceTimersByTimeAsync(3 * ACTIVE_REVIEW_POLL_MS);
 	expect(reads).toBe(ended);
+});
+
+it("keeps observations visible when feedback writing fails", async () => {
+	const { finish } = await follow();
+	finish("FAILED");
+	await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS);
+	await screen.findByText("No feedback was written for this review.");
+	expect(screen.getByText("Met")).not.toBeNull();
+});
+
+it("opens the reader's feedback call using the own call route", async () => {
+	const { staffRead, user } = await follow(false, true);
+	await user.click(
+		await screen.findByRole("button", { name: "Call details for Write practice page feedback" }),
+	);
+	await screen.findByText(/Own feedback text/u);
+	expect(staffRead).not.toHaveBeenCalled();
 });
 
 it("follows the calls while the review runs and reads the last ones at its end", async () => {

@@ -86,6 +86,8 @@ class WorkflowFeedbackReadersTest extends BaseUnitTest {
         when(allowed.allowed()).thenReturn(true);
         when(gate.evaluateComposition(eq(review), eq(PERSON), anyList(), eq(FeedbackDestination.ON_WORK)))
                 .thenReturn(allowed);
+        when(gate.evaluateComposition(eq(review), eq(PERSON), anyList(), eq(FeedbackDestination.PRACTICE_PAGE)))
+                .thenReturn(allowed);
         when(support.select(eq(1L), eq(PERSON), anyLong(), eq(job.getReviewId()), eq(NOW), isNull()))
                 .thenReturn(new PracticePageSupportReader.Selection(Optional.empty(), List.of()));
         when(page.decide(any(Result.class), anyList(), any(), eq(NOW)))
