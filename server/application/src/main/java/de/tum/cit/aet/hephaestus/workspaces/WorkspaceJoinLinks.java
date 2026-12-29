@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.workspaces.exception.InsufficientWorkspacePermissionsException;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeContributor;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceBoundPurge;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.security.SecureRandom;
 import java.time.Instant;
@@ -23,7 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 @Transactional
-public class WorkspaceJoinLinks implements WorkspacePurgeContributor {
+public class WorkspaceJoinLinks implements WorkspaceBoundPurge {
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final Pattern TOKEN = Pattern.compile("[A-Za-z0-9_-]{43}");
     private final WorkspaceJoinLinkRepository links;
@@ -51,8 +51,8 @@ public class WorkspaceJoinLinks implements WorkspacePurgeContributor {
 
     record Invitation(Instant expiresAt) implements ConfigAuditSnapshot {}
 
-    @Transactional(readOnly = true)
     public WorkspaceJoinLinkDTO read(long workspaceId) {
+        lockForAdmin(workspaceId);
         if (memberships.membersFollowProviderRoster(workspaceId)) return new WorkspaceJoinLinkDTO(false, null, null);
         owners.ofWorkspaceJob(workspaceId);
         return links.current(workspaceId)
@@ -89,7 +89,7 @@ public class WorkspaceJoinLinks implements WorkspacePurgeContributor {
     }
 
     @Override
-    public void deleteWorkspaceData(Long workspaceId) {
+    public void deleteBoundRows(long workspaceId) {
         owners.ofWorkspaceJob(workspaceId);
         links.revoke(workspaceId);
     }

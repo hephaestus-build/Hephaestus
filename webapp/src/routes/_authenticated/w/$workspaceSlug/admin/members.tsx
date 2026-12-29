@@ -38,7 +38,12 @@ import { filedUnder, pathString, usePendingMutationIds } from "@/hooks/use-pendi
 import { useWorkspaceAccess, workspaceAdminState } from "@/hooks/use-workspace-access";
 import { accountName } from "@/lib/account-name";
 import { workspaceAdminHead } from "@/lib/page-title";
-import { problemDetailOf, type StepUpChallenge, stepUpChallengeOf } from "@/lib/problem-detail";
+import {
+	problemDetailOf,
+	problemStatusOf,
+	type StepUpChallenge,
+	stepUpChallengeOf,
+} from "@/lib/problem-detail";
 import { getProviderLabel } from "@/lib/provider/provider-labels";
 import { pageParam, useSearchState } from "@/lib/search-params";
 import { hasText } from "@/lib/text";
@@ -197,10 +202,13 @@ function AdminMembersContainer() {
 	const revokeLink = useMutation({
 		...revokeWorkspaceJoinLinkMutation(),
 		onSettled: refreshLink,
-		onError: (error) =>
-			toast.error("We could not confirm that the link was revoked.", {
-				description: problemDetailOf(error),
-			}),
+		onError: (error) => {
+			if (problemStatusOf(error) !== 404) {
+				toast.error("We could not confirm that the link was revoked.", {
+					description: problemDetailOf(error),
+				});
+			}
+		},
 	});
 	function invitationState(): ComponentProps<typeof WorkspaceMembersPage>["invitation"] {
 		if (!hasText(workspaceSlug) || invitation.data?.available === false) {

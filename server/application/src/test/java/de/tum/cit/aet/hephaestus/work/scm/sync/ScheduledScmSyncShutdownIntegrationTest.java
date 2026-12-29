@@ -440,7 +440,7 @@ class ScheduledScmSyncShutdownIntegrationTest extends AbstractWorkspaceIntegrati
                 workspace.getId(),
                 workspace.getWorkspaceSlug(),
                 workspace.getDisplayName(),
-                workspace.getAccountLogin(),
+                Objects.requireNonNull(workspace.getAccountLogin()),
                 null,
                 null,
                 List.of(),

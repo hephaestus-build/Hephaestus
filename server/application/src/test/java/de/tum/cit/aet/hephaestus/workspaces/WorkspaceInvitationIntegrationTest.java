@@ -14,7 +14,10 @@ import java.util.concurrent.TimeUnit;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpMethod;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -149,15 +152,17 @@ class WorkspaceInvitationIntegrationTest extends AbstractWorkspaceIntegrationTes
         open(slug, expired, student, false).expectStatus().isNotFound();
     }
 
-    @Test
-    void shouldRefuseAReplacementThatWaitedForTheAdminsRemoval() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"GET", "POST", "DELETE"})
+    void shouldRefuseLinkAccessThatWaitedForTheAdminsRemoval(String method) throws Exception {
+        replace();
         workspaceMembershipService.createMembership(
                 workspaces.findById(workspaceId).orElseThrow(), student, WorkspaceRole.ADMIN);
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            var replacement = Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> {
-                workspaces.findByIdForUpdate(workspaceId).orElseThrow();
+            var response = Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> {
+                assertThat(workspaces.findByIdForUpdate(workspaceId)).isPresent();
                 int holder = Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
-                var waiting = executor.submit(() -> client.post()
+                var waiting = executor.submit(() -> client.method(HttpMethod.valueOf(method))
                         .uri(LINK, slug)
                         .headers(headers -> headers.setBearerAuth(auth(student)))
                         .exchange()
@@ -174,7 +179,7 @@ class WorkspaceInvitationIntegrationTest extends AbstractWorkspaceIntegrationTes
                         .isOne();
                 return waiting;
             }));
-            assertThat(replacement.get(20, TimeUnit.SECONDS)).isEqualTo(403);
+            assertThat(response.get(20, TimeUnit.SECONDS)).isEqualTo(403);
         }
     }
 

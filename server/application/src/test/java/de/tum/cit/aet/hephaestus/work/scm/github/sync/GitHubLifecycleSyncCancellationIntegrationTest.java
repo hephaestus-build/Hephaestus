@@ -275,7 +275,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
     @ValueSource(booleans = {false, true})
     void shouldKeepSuccessfulCompletionWhenCancellationArrivesInPostLoopTeamsPhase(boolean app) {
         Run run = connect(app);
-        when(teams.syncTeamsForOrganization(workspace.getId(), workspace.getAccountLogin()))
+        when(teams.syncTeamsForOrganization(workspace.getId(), Objects.requireNonNull(workspace.getAccountLogin())))
                 .thenAnswer(invocation -> {
                     requestCancellation(run.connection());
                     return OptionalInt.of(0);

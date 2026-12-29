@@ -869,6 +869,25 @@ async function chooseRemove(user: ReturnType<typeof userEvent.setup>, name: stri
 	return screen.findByRole("alertdialog", { name: `Remove ${name} from this workspace?` });
 }
 
+it("refreshes an already revoked invitation without a failure message", async () => {
+	mockOwnerRoute();
+	let token: string | undefined = "invitation";
+	server.use(
+		http.get("*/workspaces/:workspaceSlug/members/join-link", () =>
+			HttpResponse.json({ available: true, token }),
+		),
+		http.delete("*/workspaces/:workspaceSlug/members/join-link", () => {
+			token = undefined;
+			return HttpResponse.json({ status: 404 }, { status: 404 });
+		}),
+	);
+	renderRouteAt("/w/acme/admin/members");
+	const user = userEvent.setup();
+	await user.click(await screen.findByRole("button", { name: "Revoke link" }, ROUTE_RENDER_WAIT));
+	await screen.findByRole("button", { name: "Create invitation link" });
+	expect(screen.queryByText("We could not confirm that the link was revoked.")).toBeNull();
+});
+
 describe("removing a member", () => {
 	it("removes a member by account id only once confirmed, then shows them as left", async () => {
 		const removed: string[] = [];
