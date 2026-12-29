@@ -85,9 +85,10 @@ class WorkspaceQueryServiceTest extends BaseUnitTest {
     @Test
     void messagesAndWorkspaceListingsAllowOnlyThisWorkspacesConnectionsAndTheInstance() {
         var local = new ModelLinkHosts(provider, "https://App.example.org:8443");
-        var listing = new ConnectedProvider.Listing(Set.of("docs.example.org"), List.of());
+        var listing = new ConnectedProvider.Listing(Set.of("docs.example.org"), Set.of(), List.of());
         when(provider.findAll(Set.of(1L))).thenReturn(Map.of(1L, listing));
-        when(provider.findAll(Set.of(2L))).thenReturn(Map.of(2L, new ConnectedProvider.Listing(Set.of(), List.of())));
+        when(provider.findAll(Set.of(2L)))
+                .thenReturn(Map.of(2L, new ConnectedProvider.Listing(Set.of(), Set.of(), List.of())));
 
         assertThat(local.of(1L))
                 .isEqualTo(local.withInstanceHosts(listing.linkHosts()))
@@ -113,9 +114,9 @@ class WorkspaceQueryServiceTest extends BaseUnitTest {
         when(provider.findAll(List.of(1L, 2L)))
                 .thenReturn(Map.of(
                         1L,
-                        new ConnectedProvider.Listing(Set.of("github.com"), List.of()),
+                        new ConnectedProvider.Listing(Set.of("github.com"), Set.of(IntegrationKind.GITHUB), List.of()),
                         2L,
-                        new ConnectedProvider.Listing(Set.of(), List.of())));
+                        new ConnectedProvider.Listing(Set.of(), Set.of(), List.of())));
 
         assertThat(newService().findAccessibleWorkspaceListItems())
                 .extracting(WorkspaceListItemDTO::linkHosts, WorkspaceListItemDTO::onlyOwner)
@@ -203,11 +204,11 @@ class WorkspaceQueryServiceTest extends BaseUnitTest {
     private boolean publishes(Workspace workspace, boolean instanceAllows) {
         return WorkspaceListItemDTO.from(
                         listData(workspace),
-                        null,
                         "/w/" + workspace.getWorkspaceSlug(),
                         instanceAllows,
                         false,
-                        Set.of())
+                        Set.of(),
+                        List.of())
                 .publishesPublicActivity();
     }
 
