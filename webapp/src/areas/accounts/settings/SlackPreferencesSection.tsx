@@ -313,8 +313,8 @@ function WorkspacePreferenceRow({
 					<FieldDescription>
 						When this is on, Hephaestus reviews the messages you send in monitored Slack channels.
 						It also uses them in its answers to you, and in its reviews and answers for other people
-						who wrote in the same thread. A workspace admin can try a practice on a thread, and then
-						reads the lines that the trial quotes. Turning it off deletes the messages already
+						who wrote in the same thread. A workspace admin can try a practice on a thread and read
+						the lines the trial quotes. Turning it off deletes the messages already
 						collected from you in this workspace, and the observations and feedback about you that
 						came from them.
 					</FieldDescription>

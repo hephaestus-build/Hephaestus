@@ -99,8 +99,8 @@ class SlackConsentBlocksTest extends BaseUnitTest {
                 .allSatisfy(notice -> assertThat(notice)
                         .contains("It also uses them in its reviews and answers"
                                 + " for other people who wrote in the same thread."
-                                + " A workspace admin can try a practice on a thread,"
-                                + " and then reads the lines that the trial quotes."));
+                                + " A workspace admin can try a practice on a thread"
+                                + " and read the lines the trial quotes."));
     }
 
     @Test

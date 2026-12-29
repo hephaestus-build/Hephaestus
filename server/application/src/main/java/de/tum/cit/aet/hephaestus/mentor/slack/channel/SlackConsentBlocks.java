@@ -38,7 +38,7 @@ public final class SlackConsentBlocks {
 
     private static final String OTHER_USES_LINE =
             "It also uses them in its reviews and answers for other people who wrote in the same thread. "
-                    + "A workspace admin can try a practice on a thread, and then reads the lines that the trial quotes.";
+                    + "A workspace admin can try a practice on a thread and read the lines the trial quotes.";
 
     private static final String ACTIVATION_LINE_2 =
             "Hephaestus may use the messages and thread replies in this channel, including recent ones "

@@ -19,10 +19,10 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The wait of a review or a composition whose tool refuses this server's access to the work for now, and of a review
- * whose tool its provider paused. A trial also waits while access to its saved case is paused, and while its workspace
- * runs as many trials as it may. The dispatch asks before it starts a sandbox. The claim asks again, because the wait
- * can start while the sandbox starts.
+ * Reviews wait for a temporary refusal or a pause of their source. A composition can continue from stored results
+ * during a provider suspension, but a channel pause stops further use of its messages. Trials also wait for access to
+ * a saved case or for room in the workspace. Dispatch checks before it starts a sandbox. The claim checks again
+ * because the wait can start while the sandbox starts.
  */
 @Component
 @ConditionalOnAgentRuntime
@@ -32,7 +32,7 @@ class ReviewSourceHold {
 
     static final Duration INTERVAL = Duration.ofHours(1);
 
-    /** A trial asks again soon: a person waits for it, and a paused one ends after minutes. */
+    /** A trial of a paused case checks again soon because its deadline is only minutes away. */
     static final Duration TRIAL_INTERVAL = Duration.ofSeconds(30);
 
     /** After this age a review no longer waits for a refusal of its own work, and its attempts bound it. */
@@ -80,7 +80,6 @@ class ReviewSourceHold {
         if (wait == null || assignments.savedTrial(job)) return null;
         boolean paused = wait == SourceWait.PAUSED;
         if (paused) {
-            // Stored results suffice during a provider suspension. A channel pause also stops new use of its words.
             if (ResultAdmissionService.isContinuation(job)
                     && assignments.caseState(job.getWorkspaceId(), job.getReviewId()) != SavedTrialInputs.State.LIVE_PAUSED)
                 return null;

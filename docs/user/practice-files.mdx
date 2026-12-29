@@ -36,7 +36,8 @@ An MCP client with permission to change practices can try a folder on one piece 
    Your client sends a new UUID as `requestKey` for each new trial.
    If the answer gets lost, your client can repeat the same request with the same key without paying twice.
    A trial records no observation and sends no feedback. Model calls count against the workspace's AI budget.
-   Only you see what it found.
+   If you try a practice on work in a repository, other workspace admins who can read that repository can also see the result.
+   Only you can see the result of a trial on a Slack thread, a document or a saved case.
    A practice for boards or for the files of a repository cannot be tried yet.
 3. `get_practice_trial` reads a trial that is still running.
 4. `list_practice_proposals` lists the draft practices of the workspace, so you can find a draft again.

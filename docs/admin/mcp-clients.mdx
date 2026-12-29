@@ -139,7 +139,7 @@ The policy refuses each of its calls, and the client must be approved again.
 | Scope | The client may |
 |---|---|
 | `practices:read` | Read the practice configuration, review status, review health, the review queue, and review timing. |
-| `practices:write` | Also change it: practices, whether each practice is stopped, feedback modes, the review scope, and whether feedback is paused. For a practice in use, a change to its line notes, to when a review starts or to guidance other than **Why it matters** applies directly. Also save a draft practice, try a practice on a pull request, merge request or issue, and read what the trial found. |
+| `practices:write` | Also change it: practices, whether each practice is stopped, feedback modes, the review scope, and whether feedback is paused. For a practice in use, a change to its line notes, to when a review starts or to guidance other than **Why it matters** applies directly. Also save a draft practice and read what a trial found. Try a practice on a pull request, merge request, issue, Slack thread, document or repository. |
 | `practices:publish` | Publish a practice version, even without a test, and choose the version for new reviews. Also add practices and groups from the catalog, accept or decline catalog updates, and reset a practice to the catalog. |
 
 The client asks for its scopes. Check the permissions on the consent page before you approve.
@@ -179,15 +179,14 @@ The output schema of `try_practice` and `get_practice_trial` describes each valu
   `COULD_NOT_DETERMINE` means that the evidence cannot answer a question that matters.
 - **Next step.** When a trial ends without an outcome, `stopReason` and `withheldReason` say why, and `nextStep` says what to do. No reason judges the work.
   `nextStepText` and `outcomeText` give the meaning of `nextStep` and `outcome` in one sentence each.
-- **Who reads the details.** Each workspace admin who may read the repository of the work can read a trial, also when another admin started it.
-  You get the full result, also on another person's work: the outcome, the problems, the reasons and the cited lines.
-  Only the admin who started a trial can read it when the work is a Slack thread or a document.
-  Hephaestus does not check whether the admin who started the trial can open the work where it comes from. The cited lines can come from a private repository, a private Slack channel or a document that this admin cannot open there.
-- **Withheld detail.** When `detailWithheld` is true, the reasons, problems, citations and answers stay out of the result.
-  This occurs only while Hephaestus erases the work or a person's data. The outcome still goes out.
-  A finished trial that found an outcome, or whose result Hephaestus refused, reads as `COMPLETE`: `withheldReason` is `RESULT_WITHHELD`, and `nextStep` is `WITHHELD`.
-  If such a trial is still running, failed or was cancelled, it keeps its `status` and its `stopReason`, and shows no `withheldReason`.
-  A run that measured nothing keeps its own `stopReason` and `withheldReason`, because they describe the run, not the work.
+- **Who reads the details.** The admin who started the trial can read the result, including the problems, reasons and cited lines.
+  For work in a repository, other workspace admins who can read that repository can also read the result.
+  For a Slack thread, a document or a saved case, only the admin who started the trial can read the result.
+  Hephaestus does not check whether the admin who started the trial can open the original work.
+  The cited lines can come from a private repository, a private Slack channel or a document that this admin cannot open.
+- **Withheld detail.** When `detailWithheld` is `true`, the client still gets the outcome, status and recorded reason codes.
+  As with any trial that has an outcome, `nextStep` is `null`.
+  Hephaestus omits the summary, explanation, `notRead`, problems and citations.
 
 Use the result to improve the practice. It is no feedback for the person and no judgement of them.
 Your client sends what it reads to its own model provider, also text from the work.
