@@ -189,28 +189,31 @@ public class GitHubReads {
             try {
                 var root = model.mapper().readTree(data.text());
                 var list = root.at("/" + field.replace('.', '/'));
+                var gaps = data.unanswered();
+                if (repositoryNativeId != null && !gaps.isEmpty()) break;
+                if (!gaps.isEmpty())
+                    gaps = gaps.stream()
+                            .filter(gap -> field.equals(gap.path())
+                                    || field.startsWith(gap.path() + ".")
+                                    || gap.path().startsWith(field + "."))
+                            .toList();
                 // Spring reports a field error to the enclosing read only when the field has no value.
                 // Never replay a page merely because one of its children could not be read.
                 if (list.isNull() || list.isMissingNode()) {
-                    for (var gap : data.unanswered()) {
-                        String path = gap.path();
-                        if (!field.equals(path) && !field.startsWith(path + ".") && !path.startsWith(field + "."))
-                            continue;
+                    if (!gaps.isEmpty()) {
+                        var gap = gaps.getFirst();
                         missingField = classify(workspace, gap.reason());
                         if (!strict
                                 && missingField.category() == Category.NOT_FOUND
-                                && field.lastIndexOf('.') == path.length()) complete = true;
-                        break;
+                                && field.lastIndexOf('.') == gap.path().length()) complete = true;
                     }
                     break;
                 }
                 var info = list.path("pageInfo");
                 var more = info.path("hasNextPage");
                 if (strict && !more.isBoolean()) break;
-                if (strict && !data.unanswered().isEmpty()) {
-                    missingItem = repositoryNativeId == null
-                            && data.unanswered().stream()
-                                    .allMatch(gap -> gap.path().startsWith(field + ".nodes["));
+                if (strict && !gaps.isEmpty()) {
+                    missingItem = gaps.stream().allMatch(gap -> gap.path().startsWith(field + ".nodes["));
                     break;
                 }
                 if (repositoryNativeId != null) {

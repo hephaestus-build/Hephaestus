@@ -522,11 +522,13 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
         when(request.read(any(), eq("GetPullRequestByNumber"), any(), any()))
                 .thenReturn(
                         new GitHubContent.Data(answer(pull).text(), embedded && forbidden ? List.of(gap) : List.of()));
-        if (!embedded)
+        if (!embedded) {
+            var quota = new GitHubContent.Gap("rateLimit", GitHubContent.Failure.FORBIDDEN);
             when(request.read(any(), eq("GetPullRequestClosingIssues"), any(), any()))
                     .thenReturn(new GitHubContent.Data("""
                         {"node":{"closingIssuesReferences":{"nodes":[null],"pageInfo":{"hasNextPage":false}}}}
-                        """, forbidden ? List.of(gap) : List.of()));
+                        """, forbidden ? List.of(gap, quota) : List.of()));
+        }
 
         assertThat(syncServiceReading(request)
                         .refreshPullRequest(workspace.getId(), repository, 1, EventSteps.untracked()))
