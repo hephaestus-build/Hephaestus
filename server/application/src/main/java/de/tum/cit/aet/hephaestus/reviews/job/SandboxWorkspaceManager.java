@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.reviews.job;
 
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.spi.SandboxException;
-import de.tum.cit.aet.hephaestus.work.evidence.capture.EvidenceDirectory;
 import java.io.BufferedOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -14,7 +13,6 @@ import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.time.Instant;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -43,11 +41,11 @@ public class SandboxWorkspaceManager {
 
     public InputArchive createInputArchive(Path spool, Map<String, byte[]> files, Map<String, Path> filesOnDisk)
             throws IOException {
-        return createInputArchive(spool, files, filesOnDisk, List.of());
+        return createInputArchive(spool, files, filesOnDisk, Map.of());
     }
 
     public InputArchive createInputArchive(
-            Path spool, Map<String, byte[]> files, Map<String, Path> filesOnDisk, List<EvidenceDirectory> directories)
+            Path spool, Map<String, byte[]> files, Map<String, Path> filesOnDisk, Map<String, Path> directories)
             throws IOException {
         validateDirectories(directories);
         Files.createDirectories(spool);
@@ -61,7 +59,7 @@ public class SandboxWorkspaceManager {
     }
 
     private long writeInputTar(
-            Path archive, Map<String, byte[]> files, Map<String, Path> filesOnDisk, List<EvidenceDirectory> directories)
+            Path archive, Map<String, byte[]> files, Map<String, Path> filesOnDisk, Map<String, Path> directories)
             throws IOException {
         var gzipParameters = new GzipParameters();
         gzipParameters.setModificationInstant(Instant.EPOCH);
@@ -85,8 +83,7 @@ public class SandboxWorkspaceManager {
                     throw new SandboxException("Duplicate workspace input path");
                 }
             }
-            for (var directory : directories)
-                allPaths.add(directory.target().substring(0, directory.target().length() - 1));
+            for (String target : directories.keySet()) allPaths.add(target.substring(0, target.length() - 1));
             for (String path : allPaths) {
                 for (int slash = path.indexOf('/'); slash >= 0; slash = path.indexOf('/', slash + 1)) {
                     if (allPaths.contains(path.substring(0, slash)))
@@ -102,10 +99,10 @@ public class SandboxWorkspaceManager {
             });
             var directoryNames = new TreeSet<String>();
             for (String dir : ancestorDirs(allPaths)) directoryNames.add(dir + "/");
-            for (var directory : directories) {
-                Files.walkFileTree(directory.source(), new SimpleFileVisitor<>() {
+            for (var directory : directories.entrySet()) {
+                Files.walkFileTree(directory.getValue(), new SimpleFileVisitor<>() {
                     private String target(Path path) {
-                        return directory.target() + directory.source().relativize(path);
+                        return directory.getKey() + directory.getValue().relativize(path);
                     }
 
                     @Override
@@ -149,33 +146,32 @@ public class SandboxWorkspaceManager {
         }
     }
 
-    private static void validateDirectories(List<EvidenceDirectory> directories) {
-        for (int index = 0; index < directories.size(); index++) {
-            var directory = directories.get(index);
-            if (!Files.isDirectory(directory.source(), LinkOption.NOFOLLOW_LINKS)) {
+    private static void validateDirectories(Map<String, Path> directories) {
+        String previous = null;
+        for (var directory : new TreeMap<>(directories).entrySet()) {
+            String target = directory.getKey();
+            if (target.contains("\\") || !target.equals(validatePath(target) + "/"))
+                throw new SandboxException("Invalid workspace directory target");
+            if (!Files.isDirectory(directory.getValue(), LinkOption.NOFOLLOW_LINKS))
                 throw new SandboxException("Workspace directory source must be a directory, not a link");
-            }
-            for (int other = 0; other < index; other++) {
-                String target = directories.get(other).target();
-                if (target.startsWith(directory.target()) || directory.target().startsWith(target)) {
-                    throw new SandboxException("Overlapping workspace directories");
-                }
-            }
+            if (previous != null && target.startsWith(previous))
+                throw new SandboxException("Overlapping workspace directories");
+            previous = target;
         }
     }
 
-    private static boolean coveredByDirectory(String path, @Nullable Path source, List<EvidenceDirectory> directories) {
-        for (var directory : directories) {
-            if (path.startsWith(directory.target())) {
+    private static boolean coveredByDirectory(String path, @Nullable Path source, Map<String, Path> directories) {
+        for (var directory : directories.entrySet()) {
+            if (path.startsWith(directory.getKey())) {
                 Path expected = directory
-                        .source()
-                        .resolve(path.substring(directory.target().length()));
+                        .getValue()
+                        .resolve(path.substring(directory.getKey().length()));
                 if (source == null || !source.toAbsolutePath().normalize().equals(expected)) {
                     throw new SandboxException("Workspace file conflicts with a captured directory");
                 }
                 return true;
             }
-            if (directory.target().startsWith(path + "/"))
+            if (directory.getKey().startsWith(path + "/"))
                 throw new SandboxException("Workspace file conflicts with a directory target");
         }
         return false;

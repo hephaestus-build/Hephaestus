@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.reviews.job;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.work.evidence.capture.EvidenceDirectory;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
@@ -40,7 +39,7 @@ class SandboxWorkspaceArchiveIdentityTest {
                         temporary.resolve("spool-a"),
                         ordered("inputs/z.json", "inputs/a.json"),
                         Map.of(),
-                        List.of(new EvidenceDirectory("repos/reviewed/", checkoutA)));
+                        Map.of("repos/reviewed/", checkoutA));
         // Replica B: the same inputs in the other order, its checkout written in another order and at another time.
         Path checkoutB = checkout(temporary.resolve("b"), List.of("README.md", "src/A.java", "src/B.java"), 9_000);
         var archiveB = new SandboxWorkspaceManager()
@@ -48,7 +47,7 @@ class SandboxWorkspaceArchiveIdentityTest {
                         temporary.resolve("spool-b"),
                         ordered("inputs/a.json", "inputs/z.json"),
                         Map.of(),
-                        List.of(new EvidenceDirectory("repos/reviewed/", checkoutB)));
+                        Map.of("repos/reviewed/", checkoutB));
 
         byte[] bytesA = Files.readAllBytes(archiveA.path());
         byte[] bytesB = Files.readAllBytes(archiveB.path());
@@ -67,7 +66,7 @@ class SandboxWorkspaceArchiveIdentityTest {
                         temporary.resolve("spool"),
                         ordered("inputs/z.json", "inputs/a.json"),
                         Map.of(),
-                        List.of(new EvidenceDirectory("repos/reviewed/", checkout)));
+                        Map.of("repos/reviewed/", checkout));
 
         List<String> names = new ArrayList<>();
         try (var tar = new TarArchiveInputStream(new GZIPInputStream(Files.newInputStream(archive.path())))) {

@@ -51,7 +51,7 @@ class SandboxSpecTest extends BaseUnitTest {
                 null,
                 Map.of(),
                 Map.of(),
-                List.of());
+                Map.of());
     }
 
     @Nested
