@@ -10,7 +10,6 @@ import { SETTINGS, type SettingId } from "@/lib/commands/settings-pages";
 import { hasText } from "@/lib/text";
 
 import { useConnectedAccounts } from "./use-connected-accounts";
-import { usePasskeysApply } from "./use-passkeys-apply";
 
 const SETTING_IDS = Object.keys(SETTINGS).filter((id): id is SettingId => id in SETTINGS);
 
@@ -20,7 +19,6 @@ export function useAvailableSettings() {
 	const sharing = useQuery(getProductFeedbackSharingOptions());
 	const aiChoice = useQuery(getAccountAiChoiceOptions({}));
 	const browserAssistant = useBrowserAssistantSetting(aiChoice.data);
-	const passkeysApply = usePasskeysApply();
 	const { linkedIdentitiesQuery, identityProvidersQuery } = useConnectedAccounts();
 
 	const hasSlack =
@@ -38,9 +36,6 @@ export function useAvailableSettings() {
 		consent.isError || (consent.data?.researchOrganization !== undefined && consent.data.completed);
 
 	const absent = new Set<SettingId>();
-	if (!passkeysApply) {
-		absent.add("passkeys");
-	}
 	if (!hasSlack) {
 		absent.add("slack");
 	}

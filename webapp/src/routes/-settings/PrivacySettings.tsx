@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import {
 	getConsentStatusOptions,
@@ -27,6 +27,7 @@ import { ResearchSetting } from "@/areas/accounts/settings/ResearchSetting";
 import { SettingsGroup } from "@/areas/accounts/settings/SettingsGroup";
 import { SlackPreferencesSection } from "@/areas/accounts/settings/SlackPreferencesSection";
 import { announcePublicActivityChoice } from "@/areas/workspaces/lib/public-activity-choice";
+import { filedUnder } from "@/hooks/use-pending-mutation-ids";
 import { queryLoadState, readRetry } from "@/lib/panel-state";
 import { problemStatusOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
@@ -35,6 +36,8 @@ import { refreshPublicActivity } from "@/runtime/tanstack-query/refresh-public-a
 
 import type { SettingsPaneProps } from "./settings-pane";
 import { useSlackPreferences } from "./use-slack-preferences";
+
+const SHARING_SAVE_KEY = ["updateProductFeedbackSharing"];
 
 export function PrivacySettings({
 	returnTo,
@@ -114,15 +117,20 @@ export function PrivacySettings({
 
 	const sharingQuery = useQuery(getProductFeedbackSharingOptions());
 	const sharingMutation = useMutation({
-		...updateProductFeedbackSharingMutation(),
+		...filedUnder(SHARING_SAVE_KEY, updateProductFeedbackSharingMutation()),
 		onSuccess: (data) => {
 			queryClient.setQueryData(getProductFeedbackSharingQueryKey(), data);
 		},
 		onError: () => {
 			toast.error("We could not save your choice. Try again.");
+		},
+		onSettled: () => {
+			// Also stops a read that started before the save and still carries the old answer.
 			void queryClient.invalidateQueries({ queryKey: getProductFeedbackSharingQueryKey() });
 		},
 	});
+	// Each switch sends both choices, so both stay locked when the reader leaves during a save and returns.
+	const savingSharing = useIsMutating({ mutationKey: SHARING_SAVE_KEY }) > 0;
 	let productFeedbackSharingState: ProductFeedbackSharingSettingProps["state"] = {
 		status: "loading",
 	};
@@ -136,7 +144,7 @@ export function PrivacySettings({
 		productFeedbackSharingState = {
 			status: "ready",
 			sharing: sharingQuery.data,
-			pending: sharingMutation.isPending,
+			pending: savingSharing,
 			onChange: (body) => sharingMutation.mutate({ body }),
 		};
 	}
