@@ -88,10 +88,18 @@ it("answers a quick center tap with a rebound and one spark, keeping the two tip
 	expect(Math.max(...tap.map((r) => r.pose.stretch))).toBeGreaterThan(1.06);
 });
 
-it("notices a nearby pointer without reacting to distant movement or a stale swipe", () => {
+it("keeps its eyes on a distant pointer that stands still, and leans only to a near one", () => {
 	const play = createPlay();
-	play.point(1.8, 0, false);
-	expect(run(play, 0.3).at(-1)?.attention).toBe(0);
+	play.point(-4, 3, false);
+	const far = run(play, 20).at(-1);
+	expect(far?.attention).toBeGreaterThan(0.95);
+	expect(far?.look.x).toBeCloseTo(-0.8);
+	expect(far?.look.y).toBeCloseTo(0.6);
+	expect(far?.pose.lean).toBeCloseTo(0);
+});
+
+it("leans to a near pointer, and no stale swipe blows it aside", () => {
+	const play = createPlay();
 	play.point(-0.2, 0, true);
 	const close = run(play, 0.3).at(-1);
 	expect(close?.look.x).toBeLessThan(-0.7);

@@ -1,31 +1,21 @@
-import { LinkIcon, Unlink } from "lucide-react";
-import { type ReactNode, type RefObject, useRef } from "react";
-import { Section } from "@/components/patterns/page/Section";
-import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
-import type { LoadState } from "@/lib/panel-state";
+import { type RefObject, useRef } from "react";
 
 import type { IdentityProviderView, IdentityView } from "@/api/types.gen";
 import { getProviderIcon } from "@/components/icons/integration-provider-icons";
 import { ConfirmDialogContent } from "@/components/patterns/forms/ConfirmDialog";
-import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { AlertDialog, AlertDialogTrigger } from "@/components/ui/alert-dialog";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-	Item,
-	ItemActions,
-	ItemContent,
-	ItemDescription,
-	ItemGroup,
-	ItemMedia,
-	ItemTitle,
-} from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
+import { SETTINGS } from "@/lib/commands/settings-pages";
 import { asDate, formatDate } from "@/lib/dates";
+import type { LoadState } from "@/lib/panel-state";
 import { getProviderLabel } from "@/lib/provider/provider-labels";
 import { hasRegistrationId, isSignInProvider } from "@/lib/sign-in-providers";
 import { firstNonBlank, hasText } from "@/lib/text";
+
+import { SettingsGroup, type SettingsGroupProps, SettingsRow } from "./SettingsGroup";
 
 /**
  * Providers an instance can run more than one deployment of, each its own registration. An account
@@ -34,15 +24,13 @@ import { firstNonBlank, hasText } from "@/lib/text";
  */
 const PER_INSTANCE_PROVIDER_TYPES = new Set(["GITLAB", "OUTLINE", "OIDC"]);
 
-type LinkableProvider = IdentityProviderView & { registrationId: string };
-
 /**
  * Why each link-only account is worth connecting. These accounts are linked, never signed in with, so the copy
  * has to earn the click on its own — the account it links to is not a way into Hephaestus.
  */
 const LINK_ONLY_RATIONALE: Record<string, string> = {
-	SLACK: "Message Hephaestus directly and choose whether it can use your channel messages.",
-	OUTLINE: "Let Hephaestus recognize the documents you write in Outline.",
+	SLACK: "Ask Hephaestus questions in Slack.",
+	OUTLINE: "Match the documents you write to you.",
 };
 
 export interface LinkedAccountsSectionProps {
@@ -86,31 +74,27 @@ export function LinkedAccountsSection({
 
 	if (state.status === "loading") {
 		return (
-			<LinkedAccountsFrame headingRef={headingRef}>
-				<ItemGroup variant="outline" aria-busy="true" aria-label="Loading connected accounts…">
-					{Array.from({ length: 2 }, (_, index) => (
-						<Item key={index} variant="row" role="listitem">
-							<ItemMedia variant="icon">
-								<Skeleton className="size-4" />
-							</ItemMedia>
-							<ItemContent>
-								<Skeleton className="h-4 w-32" />
-								<Skeleton className="h-4 w-44" />
-							</ItemContent>
-							<ItemActions>
-								<Skeleton className="h-8 w-28" />
-							</ItemActions>
-						</Item>
-					))}
-				</ItemGroup>
+			<LinkedAccountsFrame headingRef={headingRef} list="Loading connected accounts…" busy>
+				{Array.from({ length: 2 }, (_, index) => (
+					<SettingsRow
+						key={index}
+						role="listitem"
+						icon={<Skeleton className="size-4" />}
+						label={<Skeleton className="h-4 w-32" />}
+						description={<Skeleton className="h-4 w-44" />}
+					>
+						<Skeleton className="h-8 w-28" />
+					</SettingsRow>
+				))}
 			</LinkedAccountsFrame>
 		);
 	}
 	if (state.status === "error") {
 		return (
-			<LinkedAccountsFrame headingRef={headingRef}>
-				<QueryErrorAlert title="We could not load your connected accounts" {...state} />
-			</LinkedAccountsFrame>
+			<LinkedAccountsFrame
+				headingRef={headingRef}
+				notice={<QueryErrorAlert title="We could not load your connected accounts" {...state} />}
+			/>
 		);
 	}
 
@@ -140,185 +124,128 @@ export function LinkedAccountsSection({
 		return !linkedProviderTypes.has(type);
 	});
 
-	// Each deployment has its own registration, including providers that only connect accounts.
-	const linkOnlyProviders = linkableProviders.filter(
-		(provider): provider is LinkableProvider =>
-			provider.use === "LINK_ONLY" && hasRegistrationId(provider.registrationId),
+	// A provider without a stated use is no way to connect anything, so it is not offered.
+	const offeredProviders = linkableProviders.filter(
+		(provider) =>
+			provider.use === "SIGN_IN" ||
+			(provider.use === "LINK_ONLY" && hasRegistrationId(provider.registrationId)),
 	);
-	const signInProviders = linkableProviders.filter((provider) => provider.use === "SIGN_IN");
 
 	// The server protects the last sign-in identity even if its registration is no longer listed.
 	const signInCount = identities.filter((identity) => identity.use === "SIGN_IN").length;
-	const canConnectSignIn = signInProviders.some(isSignInProvider);
+	const canConnectSignIn = offeredProviders.some(isSignInProvider);
 
 	return (
-		<LinkedAccountsFrame headingRef={headingRef}>
-			{identities.length === 0 ? (
-				<EmptyState
-					icon={<LinkIcon aria-hidden="true" />}
-					title="No connected accounts yet"
-					description="Connect a provider below to sign in with it or attribute your work to this account."
-				/>
-			) : (
-				<ItemGroup variant="outline">
-					{identities.map((identity) => {
-						const Icon = getProviderIcon(identity.providerType);
-						// An OIDC subject is an opaque key, never a name: the server names the identity by its provider.
-						const figma = identity.providerType === "FIGMA";
-						const linkedAt = asDate(identity.linkedAt);
-						const name = figma
-							? "Figma account"
-							: (firstNonBlank(
-									identity.displayName,
-									identity.username,
-									identity.providerType.toUpperCase() === "OIDC" ? undefined : identity.subject,
-								) ?? getProviderLabel(identity.providerType, "Account"));
-						const lastLogin = asDate(identity.lastLoginAt);
-						const isOnlySignIn = identity.use === "SIGN_IN" && signInCount === 1;
+		<LinkedAccountsFrame headingRef={headingRef} list>
+			{identities.map((identity) => {
+				const Icon = getProviderIcon(identity.providerType);
+				const providerLabel = getProviderLabel(identity.providerType, "Another provider");
+				// An OIDC subject is an opaque key, never a name: the server names the identity by its provider.
+				const figma = identity.providerType === "FIGMA";
+				const ownName = figma
+					? undefined
+					: firstNonBlank(
+							identity.displayName,
+							identity.username,
+							identity.providerType.toUpperCase() === "OIDC" ? undefined : identity.subject,
+						);
+				const linkedAt = asDate(identity.linkedAt);
+				const lastLogin = asDate(identity.lastLoginAt);
+				const isOnlySignIn = identity.use === "SIGN_IN" && signInCount === 1;
+				const details = [
+					ownName,
+					figma && linkedAt && `Connected ${formatDate(linkedAt)}`,
+					!figma && lastLogin && `Last sign-in ${formatDate(lastLogin)}`,
+				].filter(Boolean);
 
-						return (
-							<Item ref={focusHeading} key={identity.id} variant="row" role="listitem">
-								<ItemMedia variant="icon">
-									<Icon />
-								</ItemMedia>
-								<ItemContent>
-									<ItemTitle>
-										<span className="truncate">{name}</span>
-										{hasText(identity.providerType) && (
-											<Badge variant="secondary">
-												{getProviderLabel(identity.providerType, "Another provider")}
-											</Badge>
-										)}
-									</ItemTitle>
-									{figma && linkedAt && (
-										<ItemDescription>Connected {formatDate(linkedAt)}</ItemDescription>
-									)}
-									{!figma && lastLogin && (
-										<ItemDescription>Last sign-in {formatDate(lastLogin)}</ItemDescription>
-									)}
-									{isOnlySignIn && (
-										// The server refuses to disconnect it. A disabled button's reason would be out of
-										// reach of the keyboard, so a sentence stands in for the control.
-										<ItemDescription>
-											{canConnectSignIn
-												? "This is your only sign-in method. Connect another one before you disconnect this account."
-												: "This is your only sign-in method. You cannot disconnect it."}
-										</ItemDescription>
-									)}
-								</ItemContent>
-								{!isOnlySignIn && (
-									<ItemActions>
-										<UnlinkControl
-											headingRef={headingRef}
-											name={name}
-											providerType={identity.providerType}
-											use={identity.use}
-											unlink={{
-												pending: unlinkingId === identity.id,
-												onConfirm: () => onUnlink(identity.id),
-											}}
-										/>
-									</ItemActions>
+				return (
+					<SettingsRow
+						key={identity.id}
+						ref={focusHeading}
+						role="listitem"
+						icon={<Icon />}
+						label={providerLabel}
+						description={
+							<>
+								{details.length > 0 && <p>{details.join(" · ")}</p>}
+								{isOnlySignIn && (
+									// The server refuses to disconnect it. A disabled button's reason would be out of
+									// reach of the keyboard, so a sentence stands in for the control.
+									<p>
+										{canConnectSignIn
+											? "This is your only way to sign in. Connect another one to disconnect it."
+											: "This is your only way to sign in, so it stays connected."}
+									</p>
 								)}
-							</Item>
-						);
-					})}
-				</ItemGroup>
-			)}
-
-			{linkOnlyProviders.length > 0 && (
-				<ItemGroup variant="outline">
-					{linkOnlyProviders.map((provider) => {
-						const type = provider.providerType?.toUpperCase() ?? "";
-						const Icon = getProviderIcon(type);
-						const label =
-							firstNonBlank(provider.displayName) ?? getProviderLabel(type, "this account");
-						const { registrationId } = provider;
-						return (
-							<Item key={registrationId} variant="row" role="listitem">
-								<ItemMedia variant="icon">
-									<Icon />
-								</ItemMedia>
-								<ItemContent>
-									<ItemTitle>{label}</ItemTitle>
-									{hasText(LINK_ONLY_RATIONALE[type]) && (
-										<ItemDescription>{LINK_ONLY_RATIONALE[type]}</ItemDescription>
-									)}
-								</ItemContent>
-								<ItemActions>
-									<Button
-										variant="outline"
-										size="sm"
-										onClick={() => onLink(registrationId)}
-										aria-label={`Connect ${label}`}
-									>
-										Connect
-									</Button>
-								</ItemActions>
-							</Item>
-						);
-					})}
-				</ItemGroup>
-			)}
-
-			{signInProviders.length > 0 && (
-				<div className="space-y-2 pt-2">
-					<h3 className="text-sm font-medium">Connect another account</h3>
-					<p className="text-xs text-muted-foreground">
-						Sign in to the service to link it to your Hephaestus account.
-					</p>
-					<div className="flex flex-wrap gap-2 pt-1">
-						{signInProviders.map((provider) => {
-							const Icon = getProviderIcon(provider.providerType);
-							const label =
-								firstNonBlank(provider.displayName, provider.registrationId) ?? "provider";
-							return (
-								<Button
-									key={provider.registrationId ?? label}
-									variant="outline"
-									size="sm"
-									onClick={() => {
-										if (hasRegistrationId(provider.registrationId)) {
-											onLink(provider.registrationId);
-										}
-									}}
-									disabled={!hasRegistrationId(provider.registrationId)}
-									aria-label={`Connect ${label}`}
-								>
-									<Icon data-icon="inline-start" aria-hidden />
-									Connect {label}
-								</Button>
-							);
-						})}
-					</div>
-				</div>
-			)}
-
-			{linkableProviders.length === 0 && identities.length > 0 && (
-				<p className="pt-2 text-xs text-muted-foreground">
-					You’ve connected all available providers.
-				</p>
-			)}
+							</>
+						}
+					>
+						{!isOnlySignIn && (
+							<UnlinkControl
+								headingRef={headingRef}
+								name={ownName ?? providerLabel}
+								providerType={identity.providerType}
+								use={identity.use}
+								unlink={{
+									pending: unlinkingId === identity.id,
+									onConfirm: () => onUnlink(identity.id),
+								}}
+							/>
+						)}
+					</SettingsRow>
+				);
+			})}
+			{offeredProviders.map((provider) => {
+				const type = provider.providerType?.toUpperCase() ?? "";
+				const Icon = getProviderIcon(type);
+				const label =
+					firstNonBlank(
+						provider.displayName,
+						provider.use === "LINK_ONLY" ? undefined : provider.registrationId,
+					) ?? getProviderLabel(type, "Another provider");
+				const { registrationId } = provider;
+				return (
+					<SettingsRow
+						key={registrationId ?? label}
+						role="listitem"
+						icon={<Icon />}
+						label={label}
+						description={LINK_ONLY_RATIONALE[type]}
+					>
+						<Button
+							variant="outline"
+							size="sm"
+							disabled={!hasRegistrationId(registrationId)}
+							onClick={() => {
+								if (hasRegistrationId(registrationId)) {
+									onLink(registrationId);
+								}
+							}}
+							aria-label={`Connect ${label}`}
+						>
+							Connect
+						</Button>
+					</SettingsRow>
+				);
+			})}
 		</LinkedAccountsFrame>
 	);
 }
 
 function LinkedAccountsFrame({
 	headingRef,
-	children,
-}: {
+	...group
+}: Pick<SettingsGroupProps, "list" | "busy" | "notice" | "children"> & {
 	headingRef: RefObject<HTMLHeadingElement | null>;
-	children: ReactNode;
 }) {
 	return (
-		<Section
-			title="Connected accounts"
+		<SettingsGroup
+			id="connected-accounts"
+			title={SETTINGS["connected-accounts"].label}
 			headingRef={headingRef}
-			size="lg"
-			description="Connect an account so Hephaestus can recognize your work. Some accounts also let you sign in."
-		>
-			{children}
-		</Section>
+			description="Hephaestus recognizes your work by these accounts."
+			{...group}
+		/>
 	);
 }
 
@@ -336,9 +263,9 @@ function UnlinkControl({ headingRef, name, providerType, use, unlink }: UnlinkCo
 	const provider = getProviderLabel(providerType);
 	let description: string | undefined;
 	if (use === "LINK_ONLY") {
-		description = `Hephaestus will stop attributing your ${provider} activity to this account. You can reconnect ${provider} at any time from Your settings.`;
+		description = `Hephaestus will stop attributing your ${provider} activity to this account. You can reconnect ${provider} at any time.`;
 	} else if (use === "SIGN_IN") {
-		description = `You’ll no longer be able to sign in to Hephaestus with this ${provider} account. You can connect it again in Your settings.`;
+		description = `You’ll no longer be able to sign in to Hephaestus with this ${provider} account. You can connect it again at any time.`;
 	}
 	return (
 		<AlertDialog>
@@ -347,15 +274,13 @@ function UnlinkControl({ headingRef, name, providerType, use, unlink }: UnlinkCo
 					<Button
 						ref={trigger}
 						pending={unlink.pending}
-						variant="quiet"
+						variant="outline"
 						size="sm"
 						aria-busy={unlink.pending}
 						aria-disabled={unlink.pending}
 						aria-label={unlink.pending ? `Disconnecting… ${name}` : `Disconnect ${name}`}
 						data-agent-hidden
-						className="shrink-0 hover:text-destructive"
 					>
-						<Unlink className="mr-1.5 size-3.5" aria-hidden="true" />
 						{unlink.pending ? "Disconnecting…" : "Disconnect"}
 					</Button>
 				}

@@ -21,7 +21,7 @@ const meta = preview.meta({
 		docs: {
 			description: {
 				component:
-					"Switch workspaces or return to the current workspace from an account page. The second line shows the provider login when it differs from the name.",
+					"Switch workspaces or return to the current workspace from an account page. In the menu, a second line shows the provider login when it differs from the name.",
 			},
 		},
 	},
@@ -94,7 +94,7 @@ export const SameNameAndLogin = meta.story({
 	},
 });
 
-/** An account whose login differs only in case is still a different word, so both lines stay. */
+/** An account whose login differs only in case is still a different word, so the menu shows both. */
 export const LoginDiffersOnlyInCase = meta.story({
 	args: {
 		activeWorkspace: {
@@ -111,9 +111,11 @@ export const LoginDiffersOnlyInCase = meta.story({
 		],
 	},
 	play: async ({ canvas }) => {
-		const trigger = canvas.getByRole("button", { name: "HephaestusTest hephaestustest" });
-		await expect(within(trigger).getByText("HephaestusTest")).toBeVisible();
-		await expect(within(trigger).getByText("hephaestustest")).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: "HephaestusTest" }));
+		const menu = within(await screen.findByRole("menu"));
+		await expectSettledVisible(
+			menu.getByRole("menuitem", { name: "HephaestusTest hephaestustest" }),
+		);
 	},
 });
 
@@ -128,23 +130,6 @@ export const LongWorkspaceName = meta.story({
 	play: async ({ canvas }) => {
 		const name = canvas.getByText(longName);
 		await expect(name.scrollWidth).toBeLessThanOrEqual(name.clientWidth);
-	},
-});
-
-/** A name with no spaces in it has nowhere to break but between letters. */
-export const LongUnbrokenLogin = meta.story({
-	args: {
-		activeWorkspace: {
-			...meta.input.args.activeWorkspace,
-			accountLogin: "an-organisation-with-a-very-long-account-login-and-no-spaces",
-		},
-	},
-	play: async ({ canvas }) => {
-		const login = canvas.getByText("an-organisation-with-a-very-long-account-login-and-no-spaces");
-		// The button clips what overflows it, so the label has to end inside the button.
-		await expect(login.getBoundingClientRect().right).toBeLessThanOrEqual(
-			canvas.getByRole("button").getBoundingClientRect().right,
-		);
 	},
 });
 
@@ -210,8 +195,8 @@ export const MultipleWorkspaces = meta.story({
 		},
 	},
 	play: async ({ args, canvas }) => {
-		// A login that differs from the name tells two workspaces apart, so it stays on every line.
-		await userEvent.click(canvas.getByRole("button", { name: "AET aet-org" }));
+		// A login that differs from the name tells two workspaces apart, so the menu shows it.
+		await userEvent.click(canvas.getByRole("button", { name: "AET" }));
 		const menu = within(await screen.findByRole("menu"));
 		const current = menu.getByRole("menuitem", { name: "AET aet-org" });
 		await expectSettledVisible(current);
@@ -222,14 +207,14 @@ export const MultipleWorkspaces = meta.story({
 		await expect(menu.getByRole("menuitem", { name: "Personal personal" })).toBeVisible();
 		await userEvent.keyboard("{Home}{ArrowDown}{Enter}");
 		await waitFor(async () => expect(screen.queryByRole("menu")).toBeNull());
-		await expect(canvas.getByRole("button", { name: "AET aet-org" })).toHaveFocus();
+		await expect(canvas.getByRole("button", { name: "AET" })).toHaveFocus();
 		await expect(args.onWorkspaceChange).toHaveBeenCalledWith(
 			expect.objectContaining({ workspaceSlug: "personal" }),
 		);
 	},
 });
 
-/** On a phone, a long name and login wrap on the button, and the menu opens inside the screen. */
+/** On a phone, a long name wraps on the button, and the menu opens inside the screen with the long login. */
 export const PhoneLongNames = meta.story({
 	args: {
 		activeWorkspace: {
@@ -248,9 +233,7 @@ export const PhoneLongNames = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		await expect(window.innerWidth).toBe(320);
-		const trigger = canvas.getByRole("button", {
-			name: `${longName} an-organisation-with-a-very-long-account-login-and-no-spaces`,
-		});
+		const trigger = canvas.getByRole("button", { name: longName });
 		await expectNoPageOverflow();
 		await userEvent.click(trigger);
 		const item = within(await screen.findByRole("menu")).getByRole("menuitem", {

@@ -1,4 +1,3 @@
-import { WorkflowIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { ReviewListRefresh } from "./ReviewListRefresh";
 
@@ -8,6 +7,7 @@ import {
 	ReviewDayTable,
 	ReviewDayTableSkeleton,
 } from "@/areas/reviews/practice-trace/ReviewDayTable";
+import { ReviewIcon } from "@/components/icons/concept-icons";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
@@ -145,7 +145,7 @@ export function ReviewsPage({
 					empty={
 						<EmptyState
 							variant="plain"
-							icon={<WorkflowIcon />}
+							icon={<ReviewIcon />}
 							title={hasFilter ? "No reviews match these filters" : "No reviews yet"}
 							description={
 								hasFilter

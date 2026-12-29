@@ -208,9 +208,15 @@ node scripts/feedback-eval-gate.ts --run .context/feedback-eval/compositions.jso
 node scripts/feedback-eval.ts --compositions scripts/feedback-eval/compositions.json   --run candidate=.context/feedback-eval/compositions.json
 ```
 
-Use `--case <id>` to run a single published case. Use `--set proof` to run four invented checks of the writing workflow.
-The proof shows feedback on the work, two private readers beside a work reader, an empty answer and a failed answer.
-It writes `feedback-proof.json` with the reader, result, text and model identities.
+Use `--case <id>` to run a single published case. Use `--set proof` to check the workflow with invented data.
+The proof checks feedback on the work, privacy between readers, empty answers and failures.
+It writes the answers, results and model identities to `feedback-proof.json`.
+
+The proof also collects ten answers for each of three cases.
+On the work, count how often the answer repeats advice in `said`.
+For the two practice page cases, compare each card with the results beside it.
+Check that the title fits the work and that the card distinguishes different problems.
+Check that the results support each cause or effect the card gives.
 
 The live feedback step ends when the host accepts an answer. The evaluation stops before delivery.
 The workflow records which results it raises. The offline scorer counts an omitted result as withheld.

@@ -5008,7 +5008,7 @@ export const makeMyProductFeedbackPrivate = <ThrowOnError extends boolean = fals
 	});
 
 /**
- * Read the released half-years of Hephaestus in numbers
+ * Read the released half-years of the Statistics page
  */
 export const getPublicUsage = <ThrowOnError extends boolean = false>(
 	options?: Options<GetPublicUsageData, ThrowOnError>,
@@ -5019,7 +5019,7 @@ export const getPublicUsage = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Read one released half-year of Hephaestus in numbers
+ * Read one released half-year of the Statistics page
  */
 export const getPublicUsagePeriod = <ThrowOnError extends boolean = false>(
 	options: Options<GetPublicUsagePeriodData, ThrowOnError>,

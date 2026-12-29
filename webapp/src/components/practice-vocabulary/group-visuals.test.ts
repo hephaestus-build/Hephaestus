@@ -1,8 +1,8 @@
 import { Folder } from "lucide-react";
 import { describe, expect, it } from "vitest";
 
+import { PracticeGroupIcon } from "@/components/icons/concept-icons";
 import { getGroupVisual, groupInk, PILL, UNASSIGNED_GROUP_VISUAL } from "./group-visuals";
-import { PracticeGroupIcon } from "./level-icons";
 
 describe("groupVisuals", () => {
 	it("draws every group with the one group icon and keeps the admin-set color", () => {

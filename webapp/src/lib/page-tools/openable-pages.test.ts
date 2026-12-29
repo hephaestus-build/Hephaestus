@@ -73,9 +73,10 @@ describe("openablePages", () => {
 		expect(ids).not.toContain("users");
 	});
 
-	it("holds only the user settings where the app shows no workspace", () => {
+	it("holds only the person's settings where the app shows no workspace", () => {
 		expect(openablePages(everything({ activeWorkspace: undefined }), undefined)).toStrictEqual([
-			{ id: "user-settings", label: "Your settings" },
+			{ id: "user-settings", label: "Settings" },
+			{ id: "ai-choice", label: "Your AI choice" },
 		]);
 	});
 

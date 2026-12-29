@@ -56,4 +56,5 @@ Independent of this reporting channel, the project runs:
 
 This policy covers the Hephaestus software.
 Each deployment can publish a [`security.txt`](https://www.rfc-editor.org/info/rfc9116/) at `/.well-known/security.txt` that names the contact of its own operator.
-Report a problem with one installation to that contact.
+Report a security problem with one installation to that contact.
+For access to your data or a request to erase it, use the privacy contact in **Privacy** on that instance.

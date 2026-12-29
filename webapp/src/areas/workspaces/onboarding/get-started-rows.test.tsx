@@ -20,14 +20,11 @@ import { minutesBefore } from "@/stories/story-clock";
 
 import { reviewFromOverview } from "./get-started-open";
 import { getStartedState } from "./get-started-rows";
-import { getStartedDone, getStartedProgress } from "./GetStarted";
-
-const EXAMPLE = <a href="/example" />;
+import { getStartedDone, getStartedProgress } from "./GetStartedList";
 
 const LINKS = {
 	setup: <a href="/setup" />,
-	requestReview: <a href="/activity" />,
-	example: EXAMPLE,
+	example: <a href="/example" />,
 	conversation: <a href="/conversation" />,
 };
 
@@ -220,13 +217,12 @@ describe("Get started's rows", () => {
 	});
 
 	it.each(["NO_PRACTICE", "NO_MODEL"] as const)(
-		"gives an admin a step to take for %s, with Continue to the setup summary",
+		"gives an admin a step to take for %s, which comes first",
 		(gap) => {
 			const list = listFor(overviewOf(gap), workspaceOnboarding(), { isAdmin: true });
 			const review = list.setup.find((row) => row.id === "first-review");
 			expect(review?.status).toBe("to-do");
 			expect(list.next?.rowId).toBe("first-review");
-			expect(list.next?.render.props).toMatchObject({ href: "/admin/settings" });
 			// A member meets no step that only an admin can take.
 			expect(reviewStatus(overviewOf(gap))).toBeUndefined();
 		},
@@ -257,8 +253,12 @@ describe("Get started's rows", () => {
 			{ id: "integration:8", title: "Reconnect Slack", status: "to-do" },
 			{ id: "integration:9", title: "Fix a required integration", status: "to-do" },
 		]);
-		expect(admin[0]?.continueTo?.props).toMatchObject({ href: "/admin/integrations/SLACK" });
-		expect(admin[1]?.continueTo?.props).toMatchObject({ href: "/admin/integrations/UNKNOWN" });
+		expect(admin[0]?.action?.props).toMatchObject({
+			render: { props: { href: "/admin/integrations/SLACK" } },
+		});
+		expect(admin[1]?.action?.props).toMatchObject({
+			render: { props: { href: "/admin/integrations/UNKNOWN" } },
+		});
 		expect(listFor(undefined, onboarding).setup).toStrictEqual([]);
 	});
 
@@ -290,12 +290,12 @@ describe("Get started's rows", () => {
 		const row = withoutProvider.setup.find((each) => each.id === "workspace-setup");
 		expect(row?.status).toBe("to-do");
 		expect(words(row?.summary)).toMatch(/^Connect a source/u);
-		// It comes before the first review, so Continue leads to it.
+		// It comes before the first review, so it is the step to take.
 		expect(withoutProvider.setup.map((each) => each.id)).toStrictEqual([
 			"workspace-setup",
 			"first-review",
 		]);
-		expect(withoutProvider.next?.render.props).toMatchObject({ href: "/admin/settings" });
+		expect(withoutProvider.next?.rowId).toBe("workspace-setup");
 
 		const withProvider = listFor(overviewOf(null), undefined, {
 			isAdmin: true,
@@ -372,30 +372,28 @@ describe("Get started's rows", () => {
 	});
 });
 
-describe("Get started's Continue", () => {
-	it("leads to the first setup step the reader can take now, never to one that waits", () => {
+describe("the step to take first", () => {
+	it("is the first setup step the reader can take now, never to one that waits", () => {
 		const { next } = listFor(overviewOf("NOT_ELIGIBLE"), {
 			...withConversationModel(),
 			links: [GITLAB],
 		});
 		expect(next?.about).toBe("Choose which AI may answer your questions");
-		expect(next?.render).toBe(LINKS.setup);
 	});
 
-	it("leads to Activity for a review that runs only on request", () => {
+	it("is the review where it runs only on request", () => {
 		const { next } = listFor(overviewOf("ON_REQUEST_ONLY"));
-		expect(next?.render).toBe(LINKS.requestReview);
+		expect(next?.rowId).toBe("first-review");
 	});
 
-	it("offers the example while the first review waits for the reader's own work", () => {
+	it("is the example while the first review waits for the reader's own work", () => {
 		expect(listFor(overviewOf(null)).next).toStrictEqual({
 			rowId: "feedback-example",
 			about: "Follow an example of feedback",
-			render: EXAMPLE,
 		});
 	});
 
-	it("offers nothing once setup is done", () => {
+	it("is absent once setup is done", () => {
 		expect(listFor(overviewOf(null, { reviewed: true })).next).toBeUndefined();
 	});
 });

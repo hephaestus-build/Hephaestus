@@ -119,7 +119,7 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: Hephaestus in numbers could not release its due half-years; the page keeps showing the last release
+          summary: The Statistics page could not release its due half-years; the page keeps showing the last release
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusProductFeedbackMoveRefused
         expr: sum(increase(product_feedback_steps_total{job="hephaestus",step="transition",outcome="refused"}[1h])) > 0

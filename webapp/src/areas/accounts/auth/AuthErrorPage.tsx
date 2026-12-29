@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 
 import { HephaestusLogo } from "@/components/brand/HephaestusLogo";
-import { LegalLink } from "@/components/patterns/access/LegalLinks";
+import { LegalLink, LegalLinks } from "@/components/patterns/access/LegalLinks";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { hasText } from "@/lib/text";
@@ -50,8 +50,7 @@ const ERROR_COPY = new Map<string, ErrorCopy>([
 		"no_account",
 		{
 			title: "No account is connected to this Figma account",
-			description:
-				"Sign in another way, then connect Figma in Your settings under Connected accounts.",
+			description: "Sign in another way, then connect Figma in your settings, under Account.",
 		},
 	],
 	[
@@ -91,7 +90,7 @@ const ERROR_COPY = new Map<string, ErrorCopy>([
 		{
 			title: "Another account is already connected",
 			description:
-				"Disconnect the current account for this service in Your settings before connecting a different one.",
+				"Disconnect the current account for this service in your settings before connecting a different one.",
 		},
 	],
 	["already_linked", ALREADY_CONNECTED],
@@ -101,7 +100,7 @@ const ERROR_COPY = new Map<string, ErrorCopy>([
 		{
 			title: "Sign in before connecting that account",
 			description:
-				"Open Hephaestus, sign in as you usually do, then connect the account from Your settings.",
+				"Open Hephaestus, sign in as you usually do, then connect the account in your settings.",
 		},
 	],
 	[
@@ -183,6 +182,7 @@ export function AuthErrorPage({ code, next }: AuthErrorPageProps) {
 					)}
 				</CardContent>
 			</Card>
+			<LegalLinks />
 		</div>
 	);
 }

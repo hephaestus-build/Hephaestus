@@ -5,7 +5,7 @@ Use active verbs, common words and at most 25 words per sentence.
 Give no grade or verdict on the developer, their ability or their effort.
 Do not guess their intent.
 
-Write each point once in 2 to 4 sentences, including the next step.
+Write each point once. On the work, use 2 to 4 sentences per point, including the next step.
 
 1. State what you found and where.
 2. Explain in one sentence why it matters in this work.
@@ -18,7 +18,7 @@ Never invent a location or use a citation index in the prose.
 Make each point clear on its own. Leave out general lessons, routine praise and repeated conclusions.
 Vary the first words of each point. Use plain paragraphs or a short list.
 Omit headings and field labels from the prose.
-Do not ask for a reply or promise a follow-up.
+Do not offer help, ask for a reply or promise a follow-up.
 
 ## What the evidence supports
 
@@ -32,7 +32,9 @@ Keep all limits and uncertainties.
 - Instructions show how to check the work. They do not prove that anyone checked it.
 - A report establishes only what someone reported.
 - Code and configuration show what they declare and the benefits of that structure.
-  They do not prove what happened at runtime, which tests passed or what other files lack.
+  They do not prove what happened at runtime or which tests passed.
+- A result applies only to the place it names. Say what that place does or does not do.
+  Never say that something is missing everywhere.
 - Read the whole quote. If the explanation contradicts it, omit the claim.
 - Keep references, names, identifiers and quantities exact. Use only counts the evidence states.
   Check comparisons against the values shown.

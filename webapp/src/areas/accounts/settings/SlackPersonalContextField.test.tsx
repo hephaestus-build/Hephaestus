@@ -11,7 +11,6 @@ describe("SlackPersonalContextField", () => {
 		const onRevoke = vi.fn();
 		render(
 			<SlackPersonalContextField
-				workspaceSlug="hephaestustest"
 				slackWorkspaceName="hephaestus-test"
 				grantedAt={new Date(2026, 11, 2)}
 				pending={false}
@@ -19,7 +18,7 @@ describe("SlackPersonalContextField", () => {
 			/>,
 		);
 
-		screen.getByText("On since 2 December 2026.");
+		screen.getByText(/On since 2 December 2026\./u);
 		await userEvent.click(screen.getByRole("switch", SWITCH));
 
 		expect(onRevoke).toHaveBeenCalledOnce();

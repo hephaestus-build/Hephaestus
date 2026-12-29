@@ -57,10 +57,16 @@ configure({
 // jsdom has no ResizeObserver; UI SDK parts and app components observe element sizes.
 vi.stubGlobal("ResizeObserver", ObserverStub);
 
+/** Answers for the window that jsdom has, which is as wide as a small desktop. No other feature matches. */
+function matchesWindow(query: string): boolean {
+	const width = /^\(min-width: (?<pixels>\d+)px\)$/u.exec(query)?.groups?.pixels;
+	return width !== undefined && Number(width) <= window.innerWidth;
+}
+
 // jsdom has no `matchMedia`; the toaster asks it for `prefers-reduced-motion` on mount.
 if (typeof window !== "undefined" && typeof window.matchMedia !== "function") {
 	window.matchMedia = (query: string) => ({
-		matches: false,
+		matches: matchesWindow(query),
 		media: query,
 		onchange: null,
 		// `MediaQueryList` still declares the pre-`addEventListener` pair, and library code

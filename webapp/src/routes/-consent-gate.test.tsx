@@ -76,6 +76,13 @@ describe("consent gate", () => {
 });
 
 describe("authenticated route gate", () => {
+	it("keeps what a link to the start page asks for", async () => {
+		server.use(...consentOutstanding);
+		const location = await land("/?settings=privacy");
+		expect(location.pathname).toBe("/consent");
+		expect(location.search).toMatchObject({ returnTo: "/?settings=privacy" });
+	});
+
 	it("masks the outstanding notice with the requested destination", async () => {
 		server.use(...consentOutstanding);
 
