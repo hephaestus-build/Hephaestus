@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
-import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewListSort;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQueueState;
 import jakarta.persistence.EntityManager;
@@ -78,15 +77,12 @@ public class ReviewQueriesImpl implements ReviewQueries {
         switch (signal) {
             case ATTEMPT -> {}
             case NO_RESULT -> {
-                // Older assignments can have several results and no single link. They did produce results.
-                add(
-                        where,
-                        params,
-                        "m.reason IS DISTINCT FROM :ambiguous",
-                        "ambiguous",
-                        ReviewItem.LEGACY_AMBIGUOUS_RESULTS);
+                // A migrated assignment can have results without a single result_id to point to.
                 where.append(" AND m.result_id IS NULL AND (m.state='WITHHELD' OR p.status IN ('FAILED','WITHHELD')"
-                        + " OR q.status IN ('COMPLETE','PARTIAL','FAILED','CANCELLED'))");
+                        + " OR q.status IN ('COMPLETE','PARTIAL','FAILED','CANCELLED'))"
+                        + " AND NOT EXISTS (SELECT 1 FROM result r WHERE r.workspace_id=q.workspace_id"
+                        + " AND r.review_id=q.id AND r.practice_id=p.practice_id"
+                        + " AND r.item_id=coalesce(m.item_id,q.item_id) AND " + BoardAudience.STAFF_RESULT + ")");
             }
             case INCORRECT ->
                 where.append(" AND EXISTS (SELECT 1 FROM result_mark mark WHERE mark.workspace_id=r.workspace_id"

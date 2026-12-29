@@ -18,6 +18,8 @@ import de.tum.cit.aet.hephaestus.reviews.feedback.dto.FeedbackResponseDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReasonCountDTO;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAnswers;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
@@ -37,7 +39,7 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-public class FeedbackReadService {
+public class FeedbackReadService implements ReviewAnswers {
     private final FeedbackRepository feedback;
     private final FeedbackBasisRead basisRead;
     private final FeedbackSendQueue sends;
@@ -75,6 +77,11 @@ public class FeedbackReadService {
     private static String description(String value) {
         String words = value.toLowerCase(Locale.ROOT).replace('_', ' ');
         return Character.toUpperCase(words.charAt(0)) + words.substring(1);
+    }
+
+    @Override
+    public List<Link> matching(long workspaceId, Collection<UUID> resultIds, String signal, int limit) {
+        return queries.matchingAnswers(workspaceId, resultIds, signal, limit);
     }
 
     public ReviewFeedbackDetailDTO detail(long workspaceId, UUID id) {

@@ -86,21 +86,20 @@ public class ReviewSignals {
             @Nullable String outcome,
             @Nullable UUID feedbackId) {}
 
+    public record Filter(
+            ReviewFilterParams reviews,
+            Signal signal,
+            @Nullable Long practiceVersionId) {}
+
     public record Day(LocalDate day, long reviews, long attempts, long results, long feedback) {}
 
     public record Page(List<Match> reviews, List<Day> days, int page, boolean hasMore) {}
 
     @RequireWorkspaceAdminMembership
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = PageReadSnapshot.TIMEOUT_SECONDS)
-    public Page find(
-            long ws,
-            long account,
-            ReviewFilterParams filter,
-            Signal signal,
-            @Nullable Long version,
-            boolean daily,
-            PageRequest page) {
-        var candidates = reviews.attempts(ws, filter, signal, version);
+    public Page find(long ws, long account, Filter filter, boolean daily, PageRequest page) {
+        var signal = filter.signal();
+        var candidates = reviews.attempts(ws, filter.reviews(), signal, filter.practiceVersionId());
         checkSize(candidates.size());
         var readable =
                 access.readable(ws, candidates.stream().map(Attempt::itemId).collect(Collectors.toSet()), account);

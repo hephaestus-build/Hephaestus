@@ -138,9 +138,10 @@ class ListReviewsTool implements McpTool {
                     WorkspaceContextHolder.getContext().id(),
                     SecurityUtils.getCurrentAccountId()
                             .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED)),
-                    filter.validated(),
-                    input.signal() == null ? ReviewSignals.Signal.ATTEMPT : input.signal(),
-                    input.practiceVersionId(),
+                    new ReviewSignals.Filter(
+                            filter.validated(),
+                            input.signal() == null ? ReviewSignals.Signal.ATTEMPT : input.signal(),
+                            input.practiceVersionId()),
                     Boolean.TRUE.equals(input.daily()),
                     PageRequest.of(page, PAGE_SIZE)));
         }

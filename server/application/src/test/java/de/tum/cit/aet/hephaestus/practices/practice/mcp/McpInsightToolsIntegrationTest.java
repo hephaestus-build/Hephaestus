@@ -386,6 +386,25 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
+    void shouldNotCountAnUnlinkedHistoricalResultAsAnAttemptWithoutAResult() {
+        var finding = data.operationalResult(readableWork(), ResultOutcome.NOT_MET, now);
+        // Old assignments could keep the results but have no single result link.
+        assertThat(jdbc.sql("""
+            UPDATE review_item SET state='WITHHELD', reason='LEGACY_AMBIGUOUS_RESULTS', result_id=NULL
+            WHERE workspace_id=:ws AND review_id=:review AND result_id=:result
+            """)
+                        .param("ws", finding.getWorkspaceId())
+                        .param("review", finding.getReviewId())
+                        .param("result", finding.getId())
+                        .update())
+                .isOne();
+        assertThat(result(LIST, "{\"signal\":\"ATTEMPT\"}").path("reviews").size())
+                .isOne();
+        assertThat(result(LIST, "{\"signal\":\"NO_RESULT\"}").path("reviews").isEmpty())
+                .isTrue();
+    }
+
+    @Test
     void shouldGiveTheStepsOfAReviewAndWhatOneStepGaveBack() {
         String words = "SENTINEL_WORDS_OF_THE_WORK";
         var review = data.operationalResult(readableWork(), ResultOutcome.MET, now);
