@@ -15,6 +15,8 @@ reads:
   sources:
     - source: scm.pull-request.core
       need: COMPLETE
+    - source: scm.pull-request.diff
+      need: REQUIRED
     - source: scm.pull-request.checks
       need: OPTIONAL
     - source: scm.review-threads
