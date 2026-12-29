@@ -2,7 +2,6 @@ import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
 import { MessageSquareIcon } from "lucide-react";
 import type { MentoringRun, MentoringUsage } from "@/api/types.gen";
-import { runSlots } from "@/areas/reviews/admin/overview/run-outcomes";
 import { reviewLevel } from "@/areas/reviews/admin/practice-reviews/review-levels";
 import {
 	REVIEW_RANGE_OPTIONS,
@@ -16,6 +15,7 @@ import { LoadMore } from "@/components/patterns/results/LoadMore";
 import { RangeControls } from "@/components/patterns/results/RangeControls";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { definitionFor, statusFacetOptions } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { InlineLink } from "@/components/ui/inline-link";
@@ -35,17 +35,14 @@ import { formatCostUsd } from "@/lib/money";
 import type { PanelState } from "@/lib/panel-state";
 import type { PagedListState } from "@/runtime/tanstack-query/infinite-list";
 import { MentoringUsageTable } from "./MentoringUsageTable";
+import { MENTORING_RUN_STATUS } from "./run-status";
 
 const sources = [
 	{ value: "ALL", label: "All sources" },
 	{ value: "MESSAGE", label: "From a message" },
 	{ value: "REVIEW", label: "After a review" },
 ];
-const outcomes = runSlots([]).map(({ key, def, label }) => ({
-	value: key,
-	def,
-	label: label.charAt(0).toUpperCase() + label.slice(1),
-}));
+const outcomes = statusFacetOptions(MENTORING_RUN_STATUS);
 
 export interface RunFilters {
 	range: ReviewRange;
@@ -165,7 +162,6 @@ function RunList({ workspaceSlug, filters, onChange, state }: Omit<MentoringRuns
 							</TableHeader>
 							<TableBody>
 								{state.rows.map((row) => {
-									const outcome = outcomes.find((item) => item.value === row.status);
 									const end = row.endedAt ?? now;
 									return (
 										<TableRow
@@ -197,11 +193,7 @@ function RunList({ workspaceSlug, filters, onChange, state }: Omit<MentoringRuns
 												)}
 											</TableCell>
 											<TableCell className="max-lg:col-start-2 max-lg:row-start-1 max-lg:text-end">
-												{outcome ? (
-													<StatusBadge def={{ ...outcome.def, label: outcome.label }} />
-												) : (
-													"Unknown"
-												)}
+												<StatusBadge def={definitionFor(MENTORING_RUN_STATUS, row.status)} />
 											</TableCell>
 											<TableCell className="max-lg:text-end max-lg:text-xs max-lg:text-muted-foreground">
 												<time dateTime={row.createdAt.toISOString()}>

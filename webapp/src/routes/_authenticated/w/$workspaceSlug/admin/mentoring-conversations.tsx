@@ -3,13 +3,14 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { z } from "zod";
 import { MentoringRuns } from "@/areas/reviews/admin/mentoring/MentoringRuns";
-import { runSlots } from "@/areas/reviews/admin/overview/run-outcomes";
+import { MENTORING_RUN_STATUS } from "@/areas/reviews/admin/mentoring/run-status";
 import {
 	ALL_TIME,
 	REVIEW_RANGES,
 	reviewRangeStart,
 } from "@/areas/reviews/admin/practice-reviews/review-range";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { isKnownValue } from "@/components/patterns/status/status-def";
 import { useNow } from "@/hooks/use-now";
 import { problemIsRetryable } from "@/lib/problem-detail";
 import { useSearchState } from "@/lib/search-params";
@@ -27,7 +28,7 @@ import {
 	listOutlineCollectionsOptions,
 	listSlackChannelsOptions,
 } from "@/api/@tanstack/react-query.gen";
-import type { MentoringRunStatus, ModelAssignment } from "@/api/types.gen";
+import type { ModelAssignment } from "@/api/types.gen";
 import { MentoringChatPage } from "@/areas/reviews/admin/mentoring/MentoringChatPage";
 import { ChatUsage } from "./-ChatUsage";
 
@@ -189,13 +190,12 @@ function ChatRoute() {
 	);
 }
 
-function isRunStatus(value: string | undefined): value is MentoringRunStatus {
-	return runSlots([]).some((slot) => slot.key === value);
-}
-
 function Runs({ workspaceSlug }: { workspaceSlug: string }) {
 	const { range, status: requestedStatus, source } = Route.useSearch();
-	const status = isRunStatus(requestedStatus) ? requestedStatus : undefined;
+	const status =
+		requestedStatus !== undefined && isKnownValue(MENTORING_RUN_STATUS, requestedStatus)
+			? requestedStatus
+			: undefined;
 	const setSearch = useSearchState();
 	const now = useNow();
 	const period = range === ALL_TIME ? { allTime: true } : { from: reviewRangeStart(now, range) };
