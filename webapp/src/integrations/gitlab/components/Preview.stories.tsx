@@ -1,8 +1,8 @@
 import preview from "#.storybook/preview";
+import { adapter } from "@/integrations/gitlab/artwork";
 import { Job, Pipeline, Branch } from "@/integrations/gitlab/foundations/glyphs";
 import { preview as sample } from "@/integrations/gitlab/foundations/Lifecycle/examples";
 import { GuideSample } from "@/integrations/gitlab/foundations/Lifecycle/GuideSample";
-import { adapter } from "@/integrations/gitlab/integration";
 import { ci } from "@/integrations/gitlab/items/pull-request/pipeline-state";
 import { NativePreview } from "./Preview";
 

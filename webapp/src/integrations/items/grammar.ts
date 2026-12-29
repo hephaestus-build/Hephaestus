@@ -39,12 +39,10 @@ export function providerGrammar(options: WorkOptions, extra: readonly LibraryAda
 			: undefined;
 		return {
 			key: facts.kind,
+			provider: facts.provider,
 			name: option?.name ?? collective(facts.kind),
 			option,
-			icon:
-				(facts.provider === undefined
-					? undefined
-					: artwork.get(facts.provider)?.kind?.(facts.kind)) ?? workGlyph(facts.kind),
+			icon: workGlyph(facts.kind),
 		};
 	}
 

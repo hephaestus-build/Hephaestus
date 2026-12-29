@@ -1,11 +1,11 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 import { presentation } from "@/integrations/items/presentation";
+import { adapter } from "@/integrations/outline/artwork";
 import { reference } from "@/integrations/outline/foundations/day";
 import { examples } from "@/integrations/outline/foundations/examples";
 import { Document, Publish } from "@/integrations/outline/foundations/glyphs";
 import { PartStage } from "@/integrations/outline/foundations/PartStage";
-import { adapter } from "@/integrations/outline/integration";
 import { Kind } from "./Kind";
 
 const meta = preview.meta({
@@ -30,10 +30,13 @@ export const PublishedDocument = meta.story({
 	play: async ({ canvas }) => {
 		canvas.getByText("Document");
 		await expect(adapter.kind("docs.document")).toBe(Document);
-		const published = presentation({
-			...reference,
-			state: { code: "PUBLISHED", name: "Published" },
-		});
+		const published = presentation(
+			{
+				...reference,
+				state: { code: "PUBLISHED", name: "Published" },
+			},
+			adapter,
+		);
 		await expect(published.icon).toBe(Document);
 		await expect(published.mark).toBe(adapter.mark);
 		await expect(adapter.kind("unknown")).toBeUndefined();

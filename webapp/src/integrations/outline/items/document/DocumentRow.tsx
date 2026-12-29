@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
+import { documentStates } from "@/integrations/outline/artwork";
 import { Badge } from "@/integrations/outline/components/Badge";
 import { DocumentPath, PageIcon, type Page } from "@/integrations/outline/examples/CollectionTree";
 import { Clock, Comment, Done, More, Starred } from "@/integrations/outline/foundations/glyphs";
 import { iconSize } from "@/integrations/outline/foundations/tokens";
-import { documentStates } from "@/integrations/outline/integration";
 import { formatNumber } from "@/lib/numbers";
 import { ReadingTime } from "./ReadingTime";
 import styles from "@/integrations/outline/foundations/Colors.module.css";

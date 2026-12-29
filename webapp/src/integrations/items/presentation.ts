@@ -12,13 +12,10 @@ import {
 	UserIcon,
 	UsersIcon,
 } from "lucide-react";
-import type { Glyph, LibraryAdapter } from "@/integrations/define-integration";
-import { adapters, workGlyph } from "@/integrations/registry";
+import type { Artwork, Glyph } from "@/integrations/define-integration";
+import { byProvider, useArtwork, workGlyph } from "@/integrations/registry";
 import { isRemovedReference, type Visible } from "@/lib/item-reference";
 
-const artwork = new Map<string, LibraryAdapter>(
-	adapters.map((adapter) => [adapter.provider, adapter]),
-);
 const otherKinds = new Map<string, Glyph>([
 	["branch", GitBranchIcon],
 	["message", MessageSquareIcon],
@@ -39,9 +36,8 @@ const otherKinds = new Map<string, Glyph>([
 ]);
 
 /** Unknown codes keep their server label. A glyph cannot confer a capability. */
-export function presentation(to: Visible) {
-	const adapter = artwork.get(to.origin.provider);
-	const mark = adapter?.mark;
+export function presentation(to: Visible, adapter?: Artwork) {
+	const mark = byProvider.get(to.origin.provider)?.mark;
 	const neutral = "text-muted-foreground";
 	if (isRemovedReference(to)) {
 		return { mark, icon: ArchiveIcon, ink: neutral, label: "Removed" };
@@ -59,4 +55,11 @@ export function presentation(to: Visible) {
 		ink: definition?.ink ?? (to.kind === "tool" && mark ? "text-foreground" : neutral),
 		label: to.state?.name,
 	};
+}
+
+export function usePresentation(to: Visible) {
+	const artwork = useArtwork(
+		isRemovedReference(to) || to.kind === "tool" ? undefined : to.origin.provider,
+	);
+	return presentation(to, artwork);
 }

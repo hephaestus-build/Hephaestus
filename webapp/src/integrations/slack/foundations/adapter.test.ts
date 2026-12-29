@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { adapter, channelTraits } from "@/integrations/slack/artwork";
 import { messageState, channelState } from "@/integrations/slack/components/states";
-import { adapter, channelTraits } from "@/integrations/slack/integration";
 import { Channel, Connect, Message, Private, Thread } from "./glyphs";
 
 describe("Slack reference glyphs", () => {

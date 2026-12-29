@@ -1,4 +1,4 @@
-import { use, lazy, Suspense, type ReactElement } from "react";
+import { use, Suspense, type ReactElement } from "react";
 
 import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
 import { LoadingRegion } from "@/components/ui/loading-region";
@@ -12,10 +12,7 @@ import {
 	type ResultEvidenceProps,
 } from "./readers";
 
-const EvidenceExcerpt = lazy(async () => {
-	const module = await import("./EvidenceExcerpt");
-	return { default: module.EvidenceExcerpt };
-});
+import { EvidenceExcerpt } from "./EvidenceFrame";
 
 function Disclosure({ label, children }: { label: string; children: ReactElement }) {
 	return (

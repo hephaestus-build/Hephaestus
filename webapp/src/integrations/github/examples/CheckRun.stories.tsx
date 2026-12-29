@@ -1,7 +1,7 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
+import { adapter } from "@/integrations/github/artwork";
 import { Sample } from "@/integrations/github/foundations/Samples";
-import { adapter } from "@/integrations/github/integration";
 
 const meta = preview.meta({ parameters: { layout: "padded" } });
 

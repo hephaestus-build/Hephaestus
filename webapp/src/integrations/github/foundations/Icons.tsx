@@ -99,6 +99,7 @@ import {
 } from "@primer/octicons-react";
 import { cn } from "cn";
 import { useState } from "react";
+import { adapter } from "@/integrations/github/artwork";
 import { Link } from "@/integrations/github/components/Link";
 import { Search } from "@/integrations/github/components/Search";
 import {
@@ -125,7 +126,6 @@ import {
 	unseen,
 	type GitHubSignal,
 } from "@/integrations/github/components/states";
-import { adapter } from "@/integrations/github/integration";
 import { actions } from "@/integrations/github/items/pull-request/Timeline";
 import { metrics } from "./metrics";
 import { sources } from "./sources";

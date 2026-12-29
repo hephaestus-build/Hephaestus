@@ -1,10 +1,10 @@
 import { cn } from "cn";
 import type { HostCaptureElement } from "@/api/types.gen";
+import { symbolFor } from "@/integrations/figma/artwork";
 import { nativeState } from "@/integrations/figma/components/states";
 import { Timestamp } from "@/integrations/figma/components/Timestamp";
 import { DevStatus, FigmaPath, State, type Surface } from "@/integrations/figma/examples/Design";
 import { SymbolIcon } from "@/integrations/figma/foundations/glyphs";
-import { symbolFor } from "@/integrations/figma/integration";
 import type { NativeProps } from "@/integrations/native";
 import { asDate } from "@/lib/dates";
 import { isAvailableReference } from "@/lib/item-reference";

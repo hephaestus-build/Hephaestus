@@ -1,13 +1,11 @@
 import { cn } from "cn";
 import { Suspense } from "react";
 import type { NativeProps } from "@/integrations/native";
-import { adapters } from "@/integrations/registry";
+import { useArtwork } from "@/integrations/registry";
 import { asDate, formatDateTime } from "@/lib/dates";
 import { isRemovedReference } from "@/lib/item-reference";
 import { presentation } from "./presentation";
 import s from "@/integrations/NativeSurface.module.css";
-
-const views = new Map(adapters.map((adapter) => [adapter.provider, adapter]));
 
 function Context({ to, facts }: NativeProps) {
 	const Mark = presentation(to).mark;
@@ -26,10 +24,11 @@ function Context({ to, facts }: NativeProps) {
 
 /** A read-only native preview. Navigation and copying belong to the enclosing reference. */
 export function ItemPreview({ to, facts }: NativeProps) {
+	const View = useArtwork(isRemovedReference(to) ? undefined : to.origin.provider)?.preview;
 	if (isRemovedReference(to)) {
 		return <span>Removed</span>;
 	}
-	const View = views.get(to.origin.provider)?.preview;
+
 	return (
 		<div
 			className={cn(s.frame, s.paper, "grid min-w-0 gap-3 border text-start")}
@@ -48,10 +47,13 @@ export function ItemPreview({ to, facts }: NativeProps) {
 }
 
 export function Citation({ to, facts }: NativeProps) {
+	const View = useArtwork(
+		isRemovedReference(to) || !facts?.evidence ? undefined : to.origin.provider,
+	)?.evidence;
 	if (isRemovedReference(to) || !facts?.evidence) {
 		return <span>Excerpt unavailable</span>;
 	}
-	const View = views.get(to.origin.provider)?.evidence;
+
 	return (
 		<figure
 			data-agent-hidden

@@ -1,8 +1,8 @@
 import { CommentIcon, FileCodeIcon, QuestionIcon, TagIcon } from "@primer/octicons-react";
 import { cn } from "cn";
 import type { Register } from "@/integrations/define-integration";
+import { adapter } from "@/integrations/github/artwork";
 import { metrics } from "@/integrations/github/foundations/metrics";
-import { adapter } from "@/integrations/github/integration";
 import { GitHubPreviewTitle } from "@/integrations/github/items/pull-request/Work";
 import type { NativeProps } from "@/integrations/native";
 import { address } from "@/lib/external-address";
