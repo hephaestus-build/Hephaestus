@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -100,6 +101,8 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
     private Repository testRepository;
     private PullRequest testPullRequest = new PullRequest();
 
+    private long workspaceId;
+
     @BeforeEach
     void setUp() {
         databaseTestUtils.cleanDatabase();
@@ -149,6 +152,7 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
         workspace.setAccountLogin("HephaestusTest");
         workspace.setAccountType(AccountType.ORG);
         workspace = workspaceRepository.save(workspace);
+        workspaceId = workspace.getId();
         WorkspaceTestFixtures.connectGitHubApp(connections, workspace, 4711L);
         RepositoryToMonitor monitor = new RepositoryToMonitor();
         monitor.setNativeId(testRepository.getNativeId());
@@ -189,7 +193,7 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
                         required(event.review().id()), gitProviderId()))
                 .isEmpty();
 
-        handle(handler, event);
+        handleIn(workspaceId, handler, event);
 
         // Then (lookup by native ID + provider, since JPA PK is auto-generated)
         assertThat(reviewRepository.findByNativeIdAndProviderId(
@@ -218,7 +222,7 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
         pending.setDismissed(false);
         reviewRepository.saveAndFlush(pending);
 
-        handle(handler, event);
+        handleIn(workspaceId, handler, event);
 
         var stored = reviewRepository
                 .findByNativeIdAndProviderId(required(event.review().id()), gitProviderId())
@@ -234,12 +238,12 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
         createTestPullRequest(
                 required(submitEvent.pullRequest().getDatabaseId()),
                 submitEvent.pullRequest().number());
-        handle(handler, submitEvent);
+        handleIn(workspaceId, handler, submitEvent);
 
         // Load edited event
         GitHubPullRequestReviewEventDTO editEvent = loadPayload("pull_request_review.edited");
 
-        handle(handler, editEvent);
+        handleIn(workspaceId, handler, editEvent);
 
         assertThat(reviewRepository.findByNativeIdAndProviderId(
                         required(editEvent.review().id()), gitProviderId()))
@@ -267,7 +271,7 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
         existingReview.setDismissed(false);
         reviewRepository.save(existingReview);
 
-        handle(handler, dismissEvent);
+        handleIn(workspaceId, handler, dismissEvent);
 
         // Then - review should be marked as dismissed
         assertThat(reviewRepository.findByNativeIdAndProviderId(
@@ -291,7 +295,7 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
         existingReview.setState(PullRequestReview.State.APPROVED);
         existingReview.setPullRequest(testPullRequest);
         reviewRepository.save(existingReview);
-        handle(handler, dismissEvent);
+        handleIn(workspaceId, handler, dismissEvent);
 
         // The submission GitHub sent before the dismissal, delivered again after it.
         ClassPathResource resource = new ClassPathResource("github/pull_request_review.dismissed.json");
@@ -300,7 +304,7 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
         ObjectNode review = (ObjectNode) submitted.get("review");
         review.put("state", "approved");
         review.put("updated_at", review.get("submitted_at").asString());
-        handle(handler, objectMapper.treeToValue(submitted, GitHubPullRequestReviewEventDTO.class));
+        handleIn(workspaceId, handler, objectMapper.treeToValue(submitted, GitHubPullRequestReviewEventDTO.class));
 
         assertThat(reviewRepository.findByNativeIdAndProviderId(
                         required(dismissEvent.review().id()), gitProviderId()))
@@ -316,7 +320,7 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
         storePullRequestThroughAComment("2025-10-28T21:36:00Z");
         GitHubPullRequestReviewEventDTO submitted = loadPayload("pull_request_review.submitted");
 
-        handle(handler, submitted);
+        handleIn(workspaceId, handler, submitted);
 
         var observed = submittedOccasions(submitted);
         assertThat(observed)
@@ -330,7 +334,9 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
         ((ObjectNode) edited.get("pull_request")).put("title", "Greet the reader");
         var event = objectMapper.treeToValue(edited, GitHubPullRequestEventDTO.class);
         pullRequests.process(
-                required(event.pullRequest()), contexts.forWebhookEvent(event).orElseThrow());
+                required(event.pullRequest()),
+                contexts.forWebhookEvent(new Event("github", "fixture", null, Instant.EPOCH, "", null), event)
+                        .orElseThrow());
 
         assertThat(storedPullRequest().getTitle()).isEqualTo("Greet the reader");
         assertThat(submittedOccasions(submitted)).isEqualTo(observed);
@@ -347,7 +353,7 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
                 .put("merged_at", "2025-10-28T21:37:00Z")
                 .put("body", "Edited after the comment");
 
-        handle(handler, objectMapper.treeToValue(submitted, GitHubPullRequestReviewEventDTO.class));
+        handleIn(workspaceId, handler, objectMapper.treeToValue(submitted, GitHubPullRequestReviewEventDTO.class));
 
         PullRequest stored = storedPullRequest();
         assertThat(stored.isDraft()).isTrue();
@@ -362,7 +368,7 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
     @Test
     void shouldReportTheHeadOnceTheFirstWholePayloadFollowsTheReview() throws Exception {
         storePullRequestThroughAComment("2025-10-28T21:36:00Z");
-        handle(handler, loadPayload("pull_request_review.submitted"));
+        handleIn(workspaceId, handler, loadPayload("pull_request_review.submitted"));
         long pullRequestId = storedPullRequest().getId();
         assertThat(occasions("scm.pull_request.edited", pullRequestId)).isEmpty();
 
@@ -376,7 +382,7 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
 
     @Test
     void shouldReportNoNewHeadWhenASyncOnlyFillsInTheCounts() throws Exception {
-        handle(handler, loadPayload("pull_request_review.submitted"));
+        handleIn(workspaceId, handler, loadPayload("pull_request_review.submitted"));
         assertThat(storedPullRequest().countsKnown()).isFalse();
         ObjectNode pullRequest =
                 (ObjectNode) json("pull_request_review.submitted").get("pull_request");
@@ -420,7 +426,7 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
                 .put("body", "More words");
 
         var event = objectMapper.treeToValue(submitted, GitHubPullRequestReviewEventDTO.class);
-        handle(handler, event);
+        handleIn(workspaceId, handler, event);
 
         assertThat(submittedOccasions(event)).hasSize(1);
         assertThat(jdbc.queryForObject(
@@ -434,7 +440,7 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
     @Test
     void shouldKeepTheStoredHeadWhenANewerReviewNamesAnother() throws Exception {
         GitHubPullRequestReviewEventDTO submitted = loadPayload("pull_request_review.submitted");
-        handle(handler, submitted);
+        handleIn(workspaceId, handler, submitted);
         String head = storedPullRequest().getHeadRefOid();
         ObjectNode later = json("pull_request_review.submitted");
         ((ObjectNode) later.get("review")).put("id", 3390910882L);
@@ -442,7 +448,7 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
         pullRequest.put("updated_at", "2025-10-28T21:50:00Z");
         ((ObjectNode) pullRequest.get("head")).put("sha", "b".repeat(40));
 
-        handle(handler, objectMapper.treeToValue(later, GitHubPullRequestReviewEventDTO.class));
+        handleIn(workspaceId, handler, objectMapper.treeToValue(later, GitHubPullRequestReviewEventDTO.class));
 
         assertThat(head).isNotNull();
         assertThat(storedPullRequest().getHeadRefOid()).isEqualTo(head);
@@ -456,7 +462,7 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
                 .put("closed_at", "2025-10-28T21:37:00Z")
                 .put("merged_at", "2025-10-28T21:37:00Z");
 
-        handle(handler, objectMapper.treeToValue(submitted, GitHubPullRequestReviewEventDTO.class));
+        handleIn(workspaceId, handler, objectMapper.treeToValue(submitted, GitHubPullRequestReviewEventDTO.class));
 
         assertThat(storedPullRequest().isMerged()).isTrue();
     }
@@ -475,7 +481,7 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
                         newerHead,
                         pullRequestId));
 
-        var review = CompletableFuture.runAsync(() -> handle(handler, submitted));
+        var review = CompletableFuture.runAsync(() -> handleIn(workspaceId, handler, submitted));
         writer.commitAfter(review);
         review.get(20, TimeUnit.SECONDS);
 
@@ -487,7 +493,7 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
         storePullRequestThroughAComment("2025-10-28T21:45:00Z");
         GitHubPullRequestReviewEventDTO submitted = loadPayload("pull_request_review.submitted");
 
-        handle(handler, submitted);
+        handleIn(workspaceId, handler, submitted);
 
         assertThat(reviewRepository.findByNativeIdAndProviderId(
                         required(submitted.review().id()), gitProviderId()))
@@ -505,7 +511,7 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
         ((ObjectNode) submitted.at("/pull_request/base")).putNull("ref");
         var event = objectMapper.treeToValue(submitted, GitHubPullRequestReviewEventDTO.class);
 
-        handle(handler, event);
+        handleIn(workspaceId, handler, event);
 
         assertThat(storedPullRequest().getBaseRefName()).isNull();
         assertThat(submittedOccasions(event)).singleElement().satisfies(occasion -> {
@@ -519,7 +525,10 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
         ((ObjectNode) created.get("issue")).put("updated_at", updatedAt);
         var event = objectMapper.treeToValue(created, GitHubIssueCommentEventDTO.class);
         comments.processWithParentCreation(
-                event.comment(), event.issue(), contexts.forWebhookEvent(event).orElseThrow());
+                event.comment(),
+                event.issue(),
+                contexts.forWebhookEvent(new Event("github", "fixture", null, Instant.EPOCH, "", null), event)
+                        .orElseThrow());
         assertThat(storedPullRequest().getHeadRefOid()).isNull();
     }
 
@@ -539,7 +548,9 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
         }
         var event = objectMapper.treeToValue(labeled, GitHubPullRequestEventDTO.class);
         pullRequests.process(
-                required(event.pullRequest()), contexts.forWebhookEvent(event).orElseThrow());
+                required(event.pullRequest()),
+                contexts.forWebhookEvent(new Event("github", "fixture", null, Instant.EPOCH, "", null), event)
+                        .orElseThrow());
     }
 
     private PullRequest storedPullRequest() {

@@ -19,7 +19,6 @@ import de.tum.cit.aet.hephaestus.work.scm.github.repository.collaborator.GitHubR
 import de.tum.cit.aet.hephaestus.work.scm.github.user.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter.MembershipChangedEvent;
-import de.tum.cit.aet.hephaestus.work.spi.ScopeIdResolver;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -45,7 +44,6 @@ public class GitHubOrganizationEventHandler extends WorkEventHandling<GitHubOrga
     private final OrganizationMembershipRepository membershipRepository;
     private final UserRepository userRepository;
     private final WorkspaceOrganizationMembershipAdapter membershipListener;
-    private final ScopeIdResolver scopeIdResolver;
     private final GitHubAccessReader accessReader;
     private final GitHubReaderRemovals readerRemovals;
     private final GitHubMemberHold memberHold;
@@ -57,7 +55,6 @@ public class GitHubOrganizationEventHandler extends WorkEventHandling<GitHubOrga
             OrganizationMembershipRepository membershipRepository,
             UserRepository userRepository,
             WorkspaceOrganizationMembershipAdapter membershipListener,
-            ScopeIdResolver scopeIdResolver,
             GitHubAccessReader accessReader,
             GitHubReaderRemovals readerRemovals,
             GitHubMemberHold memberHold) {
@@ -67,7 +64,6 @@ public class GitHubOrganizationEventHandler extends WorkEventHandling<GitHubOrga
         this.membershipRepository = membershipRepository;
         this.userRepository = userRepository;
         this.membershipListener = membershipListener;
-        this.scopeIdResolver = scopeIdResolver;
         this.accessReader = accessReader;
         this.readerRemovals = readerRemovals;
         this.memberHold = memberHold;
@@ -99,7 +95,7 @@ public class GitHubOrganizationEventHandler extends WorkEventHandling<GitHubOrga
             writeOnce(attempt, () -> handleEvent(event));
             return;
         }
-        Optional<CurrentMembership> current = currentMembership(event);
+        Optional<CurrentMembership> current = currentMembership(delivery, event);
         if (current.isEmpty()) return;
         writeOnce(attempt, () -> applyMembership(event, current.get()));
     }
@@ -156,11 +152,11 @@ public class GitHubOrganizationEventHandler extends WorkEventHandling<GitHubOrga
      * the safe direction; an addition that cannot be read fails, and the delivery is retried. An answer from another
      * organization on the login settles no addition: the next full sync stores the person.
      */
-    private Optional<CurrentMembership> currentMembership(GitHubOrganizationEventDTO event) {
+    private Optional<CurrentMembership> currentMembership(Event delivery, GitHubOrganizationEventDTO event) {
         String organization = event.organization().login();
         Long nativeOrganizationId = event.organization().id();
         Long userId = event.membership().user().id();
-        Optional<Long> scopeId = scopeIdResolver.findScopeIdByOrgLogin(organization);
+        Optional<Long> scopeId = Optional.ofNullable(delivery.workspaceId());
         if (userId == null || nativeOrganizationId == null || scopeId.isEmpty()) {
             log.debug("Skipped organization member event: reason=missingIdOrWorkspace, action={}", event.action());
             return Optional.empty();

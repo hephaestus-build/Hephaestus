@@ -41,7 +41,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.github.commit.GitHubPushEventHandler;
-import de.tum.cit.aet.hephaestus.work.spi.ScopeIdResolver;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -116,9 +115,6 @@ class GitHubPushWorkspaceAccessIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ApplicationEventPublisher publisher;
-
-    @Autowired
-    private ScopeIdResolver scopes;
 
     @Autowired
     private SourceWrites sourceWrites;
@@ -267,7 +263,6 @@ class GitHubPushWorkspaceAccessIntegrationTest extends BaseIntegrationTest {
                 persister,
                 authorResolver,
                 publisher,
-                scopes,
                 sourceWrites,
                 transactions);
         var dispatcher = new ProviderEventHandlerResolver(

@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.work.scm.common.FragmentMergingDocumentSource;
@@ -20,7 +21,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationReposi
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.issuetype.GitLabIssueTypeSyncService;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -79,7 +79,7 @@ class GitLabSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
     // A plain mock, not a @MockitoBean: the service below is built over it, so the shared context stays unchanged.
     private final GitLabGraphQlClientProvider clients = mock(GitLabGraphQlClientProvider.class);
 
-    private final WorkspaceActorSelector actors = mock(WorkspaceActorSelector.class);
+    private final RepositorySources repositorySources = mock(RepositorySources.class);
 
     /** Each request to GitLab: the thread that sent it, and whether that thread had a transaction open. */
     private final List<Request> requests = new CopyOnWriteArrayList<>();
@@ -104,7 +104,7 @@ class GitLabSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         organization.setHtmlUrl(SERVER + "/outside-group-" + unique);
         organization.setProviderId(Objects.requireNonNull(provider.getId()));
         group = organizations.saveAndFlush(organization);
-        when(actors.connectedProviderId(scopeId)).thenReturn(Optional.of(Objects.requireNonNull(provider.getId())));
+        when(repositorySources.providerId(scopeId)).thenReturn(Optional.of(Objects.requireNonNull(provider.getId())));
 
         // A filter answers from the script, so no request leaves the test.
         WebClient gitlab = WebClient.builder()
@@ -228,7 +228,7 @@ class GitLabSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                         context.getBean(GitLabGraphQlResponseHandler.class),
                         context.getBean(GitLabSyncProperties.class),
                         SourceWritesFixture.over(context.getBean(TransactionTemplate.class), IntegrationKind.GITLAB),
-                        actors));
+                        repositorySources));
     }
 
     /** The service as Spring proxies it, so its own transaction annotations apply. */

@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.outline.webhook;
 
-import static de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt.handle;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -18,22 +17,18 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.Docume
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineDeletion;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient.Deliveries.Removal;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventType;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConnectionResolver;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookEventHandler;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineDeliveryFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentNotice;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncService;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineMirrorRetentionService;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
-import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -65,14 +60,15 @@ class OutlineWebhookEventHandlerTest extends BaseUnitTest {
     private OutlineMirrorRetentionService retention;
 
     private OutlineWebhookEventHandler handler() {
-        return new OutlineWebhookEventHandler(deliveries, new OutlineMirrorChanges(syncService, retention));
+        return new OutlineWebhookEventHandler(
+                new OutlineDeliveryFixture(deliveries, GRANT.workspaceId()).access(), syncService, retention);
     }
 
-    private static ProviderEvent message(String subscriptionId, String event, @Nullable String payloadId) {
+    private static String message(String subscriptionId, String event, @Nullable String payloadId) {
         return message(subscriptionId, event, payloadId, null, null);
     }
 
-    private static ProviderEvent message(
+    private static String message(
             String subscriptionId,
             String event,
             @Nullable String payloadId,
@@ -91,16 +87,12 @@ class OutlineWebhookEventHandlerTest extends BaseUnitTest {
             body.append(",\"createdAt\":\"").append(createdAt).append("\"");
         }
         body.append(",\"payload\":").append(payload).append("}");
-        return routed(body.toString());
+        return body.toString();
     }
 
-    /** The event of a delivery that the receiver verified on {@link #ROUTE}. */
-    private static ProviderEvent routed(String body) {
-        return ProviderEvents.event(
-                "outline.sub-1.event",
-                body.getBytes(StandardCharsets.UTF_8),
-                new ProviderEvent.Details(
-                        null, new ProviderEvent.Subscription(ROUTE), List.of(), null, null, Map.of()));
+    private void deliver(OutlineWebhookEventHandler handler, String body) {
+        new OutlineDeliveryFixture(deliveries, GRANT.workspaceId())
+                .handle(handler, "outline.sub-1.event", body.getBytes(StandardCharsets.UTF_8), ROUTE);
     }
 
     private static final DocumentGrant GRANT = new DocumentGrant(
@@ -111,6 +103,7 @@ class OutlineWebhookEventHandlerTest extends BaseUnitTest {
 
     private void admits(String subscriptionId) {
         when(deliveries.forDelivery(subscriptionId, ROUTE)).thenReturn(Optional.of(GRANT));
+        when(deliveries.isCurrent(GRANT)).thenReturn(true);
     }
 
     @Test
@@ -122,7 +115,7 @@ class OutlineWebhookEventHandlerTest extends BaseUnitTest {
                         IntegrationKind.valueOf(handler.tool().toUpperCase(Locale.ROOT)), handler.eventName()))
                 .isEqualTo(OutlineEventType.KEY);
 
-        handle(handler, message("sub-1", "documents.update", "doc-9"));
+        deliver(handler, message("sub-1", "documents.update", "doc-9"));
 
         verify(syncService).refreshDocument(eq(GRANT), eq("documents.update"), eq("doc-9"), eq(UNDATED), any());
         verify(syncService, never()).syncWorkspace(any(), any());
@@ -132,7 +125,7 @@ class OutlineWebhookEventHandlerTest extends BaseUnitTest {
     void shouldReadTheDocumentWhenItsDeletionHasNoTime() {
         admits("sub-1");
 
-        handle(handler(), message("sub-1", "documents.delete", "doc-9"));
+        deliver(handler(), message("sub-1", "documents.delete", "doc-9"));
 
         verify(syncService).refreshDocument(eq(GRANT), eq("documents.delete"), eq("doc-9"), eq(UNDATED), any());
         verifyNoInteractions(retention);
@@ -146,13 +139,15 @@ class OutlineWebhookEventHandlerTest extends BaseUnitTest {
                 + "\"payload\":{\"id\":\"doc-9\",\"model\":{\"updatedAt\":\"2026-12-23T12:00:00.123Z\","
                 + "\"deletedAt\":\"2026-12-23T12:00:00.100Z\"}}}";
 
-        handle(handler(), routed(body));
+        deliver(handler(), body);
 
         verify(retention)
                 .applyDeletion(
-                        eq(GRANT.ref()),
-                        eq(new OutlineDeletion(
-                                OutlineEventType.DOCUMENT, "doc-9", Instant.parse("2026-12-23T12:00:00.123Z"))),
+                        eq(new Removal(
+                                GRANT.ref(),
+                                OutlineEventType.DOCUMENT,
+                                "doc-9",
+                                Instant.parse("2026-12-23T12:00:00.123Z"))),
                         any());
         verify(deliveries, never()).forDelivery(any(), any());
         verifyNoInteractions(syncService);
@@ -162,7 +157,7 @@ class OutlineWebhookEventHandlerTest extends BaseUnitTest {
     void documentEventWithoutPayloadId_fallsBackToWorkspaceReconcile() {
         admits("sub-1");
 
-        handle(handler(), message("sub-1", "documents.update", null));
+        deliver(handler(), message("sub-1", "documents.update", null));
 
         verify(syncService).syncWorkspace(eq(GRANT), any());
         verify(syncService, never()).refreshDocument(any(), anyString(), anyString(), any(), any());
@@ -172,10 +167,11 @@ class OutlineWebhookEventHandlerTest extends BaseUnitTest {
     @Test
     void shouldGiveTheEventBackToTheInboxWhenOutlineLimitsTheReconcile() {
         when(deliveries.forDelivery("sub-1", ROUTE)).thenReturn(Optional.of(GRANT));
+        when(deliveries.isCurrent(GRANT)).thenReturn(true);
         var limited = new ThrottleException(Instant.now().plusSeconds(600));
         doThrow(limited).when(syncService).syncWorkspace(eq(GRANT), any());
 
-        assertThatThrownBy(() -> handle(handler(), message("sub-1", "documents.update", null)))
+        assertThatThrownBy(() -> deliver(handler(), message("sub-1", "documents.update", null)))
                 .isSameAs(limited);
     }
 
@@ -183,13 +179,15 @@ class OutlineWebhookEventHandlerTest extends BaseUnitTest {
     void shouldApplyTheDeletionOfACollectionAtTheTimeOfItsDelivery() {
         when(deliveries.forDeletion("sub-1", ROUTE)).thenReturn(Optional.of(GRANT.ref()));
 
-        handle(handler(), message("sub-1", "collections.delete", "col-3", null, "2026-12-23T12:00:00Z"));
+        deliver(handler(), message("sub-1", "collections.delete", "col-3", null, "2026-12-23T12:00:00Z"));
 
         verify(retention)
                 .applyDeletion(
-                        eq(GRANT.ref()),
-                        eq(new OutlineDeletion(
-                                OutlineEventType.COLLECTION, "col-3", Instant.parse("2026-12-23T12:00:00Z"))),
+                        eq(new Removal(
+                                GRANT.ref(),
+                                OutlineEventType.COLLECTION,
+                                "col-3",
+                                Instant.parse("2026-12-23T12:00:00Z"))),
                         any());
         verifyNoInteractions(syncService);
     }
@@ -202,7 +200,7 @@ class OutlineWebhookEventHandlerTest extends BaseUnitTest {
                 .when(deliveries)
                 .requireCurrent(GRANT);
 
-        assertThatThrownBy(() -> handle(handler(), message("sub-1", event, "id-1")))
+        assertThatThrownBy(() -> deliver(handler(), message("sub-1", event, "id-1")))
                 .isInstanceOf(ConnectionEndedException.class);
     }
 
@@ -210,7 +208,7 @@ class OutlineWebhookEventHandlerTest extends BaseUnitTest {
     void shouldRefreshTheCatalogForAnotherEventOfACollection() {
         admits("sub-1");
 
-        handle(handler(), message("sub-1", "collections.update", null));
+        deliver(handler(), message("sub-1", "collections.update", null));
 
         verify(syncService).refreshCollectionCatalog(eq(GRANT), any());
     }
@@ -219,7 +217,7 @@ class OutlineWebhookEventHandlerTest extends BaseUnitTest {
     void unknownEvent_isAcknowledgedWithoutWork() {
         admits("sub-1");
 
-        handle(handler(), message("sub-1", "webhookSubscriptions.update", "x"));
+        deliver(handler(), message("sub-1", "webhookSubscriptions.update", "x"));
 
         verifyNoInteractions(syncService);
     }
@@ -230,7 +228,7 @@ class OutlineWebhookEventHandlerTest extends BaseUnitTest {
         lenient().when(deliveries.forDelivery("gone", ROUTE)).thenReturn(Optional.empty());
         lenient().when(deliveries.forDeletion("gone", ROUTE)).thenReturn(Optional.empty());
 
-        handle(handler(), message("gone", event, "id-1"));
+        deliver(handler(), message("gone", event, "id-1"));
 
         verifyNoInteractions(syncService, retention);
     }
@@ -239,10 +237,10 @@ class OutlineWebhookEventHandlerTest extends BaseUnitTest {
     void shouldPassOnWhereTheDocumentIsAndWhenItChanged() {
         admits("sub-1");
 
-        handle(handler(), routed("""
+        deliver(handler(), """
                 {"webhookSubscriptionId":"sub-1","event":"documents.archive","payload":{"id":"doc-9",
                  "model":{"collectionId":"col-1","updatedAt":"2026-01-02T00:00:00.123Z",
-                 "archivedAt":"2026-01-02T00:00:00Z"}}}"""));
+                 "archivedAt":"2026-01-02T00:00:00Z"}}}""");
 
         verify(syncService)
                 .refreshDocument(
@@ -267,11 +265,10 @@ class OutlineWebhookEventHandlerTest extends BaseUnitTest {
     void shouldRefreshTheDocumentWithoutADateWhenTheDeliveryHasNoneThatCanBeRead(String field) {
         admits("sub-1");
 
-        handle(
+        deliver(
                 handler(),
-                routed(
-                        "{\"webhookSubscriptionId\":\"sub-1\",\"event\":\"documents.update\",\"payload\":{\"id\":\"doc-9\","
-                                + field + "}}"));
+                "{\"webhookSubscriptionId\":\"sub-1\",\"event\":\"documents.update\",\"payload\":{\"id\":\"doc-9\","
+                        + field + "}}");
 
         verify(syncService).refreshDocument(eq(GRANT), eq("documents.update"), eq("doc-9"), eq(UNDATED), any());
     }

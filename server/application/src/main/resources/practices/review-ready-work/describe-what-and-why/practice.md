@@ -41,7 +41,7 @@ DOES_NOT_APPLY has no ordinary case: every pull request calls for this descripti
 
 ## Sources
 1. The title (`context/metadata.json`): it establishes what the change is named and can itself carry the WHY. It never establishes a motivation that is not written in it.
-2. The description as written (`context/description.md`): every section, bullet, nested list, details block and checklist item, not only a "Why" heading. It establishes the WHAT and the WHY the change states. It never establishes a reason the diff would suggest but the text does not say. `work/change/description.authored.md` lists which of its lines the author wrote and which are the merge request template's own (headings, checklist labels, placeholders, comments); a template line is not the author's word, and a WHY is quoted from the author's lines.
+2. The description as written (`context/description.md`): every section, bullet, nested list, details block and checklist item, not only a "Why" heading. It establishes the WHAT and the WHY the change states. It never establishes a reason the diff would suggest but the text does not say. Quote the author’s reason. Exclude template headings, checklist labels, placeholders and comments.
 Judge from these two and nothing else. Never read the diff to supply a rationale the description did not write. A missing body is not an empty one: if the title or body were never captured, report a collection gap and record no result. A bare reference or a clause that delegates rationale elsewhere does not state the reason on these two surfaces. Judge the authored title and description, not the unavailable linked content. Breadth of the change, when severity needs it, comes from the file and line counts in `context/metadata.json`.
 
 ## Judge

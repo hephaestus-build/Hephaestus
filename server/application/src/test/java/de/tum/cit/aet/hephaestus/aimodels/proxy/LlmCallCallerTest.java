@@ -28,7 +28,7 @@ class LlmCallCallerTest extends BaseUnitTest {
 
     @Test
     void shouldRejectACallWithoutAWorkspaceWhenItIsInTheBatchBand() {
-        var caller = new LlmCallPermits.Caller(null, UUID.randomUUID(), 0, null, null);
+        var caller = new LlmCallPermits.Caller(null, UUID.randomUUID(), 0, null);
         assertThatThrownBy(() -> permits.acquire(1, AgentRunBand.BATCH, caller, () -> false, null))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage(

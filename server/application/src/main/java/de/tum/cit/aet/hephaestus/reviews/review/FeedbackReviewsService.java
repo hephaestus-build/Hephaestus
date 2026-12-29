@@ -68,9 +68,7 @@ class FeedbackReviewsService implements FeedbackReviews {
             return review.getStopReason() == ReviewStopReason.COMPOSITION_UNCONFIRMED
                     ? CommentedReview.Did.WRITING_UNCONFIRMED
                     : CommentedReview.Did.REVIEWED;
-        return complete && counts.getReused() > 0 && counts.getReused() == counts.getListed()
-                ? CommentedReview.Did.KEPT_EVERY_RESULT
-                : CommentedReview.Did.NOT_REVIEWED;
+        return CommentedReview.Did.NOT_REVIEWED;
     }
 
     @Override

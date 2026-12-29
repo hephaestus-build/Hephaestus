@@ -96,9 +96,10 @@ class SettingsOwnersMigrationTest {
         var database = databaseBefore(HISTORY_START);
         insertReview(database);
 
-        PracticeMigrationFixture.upgradeBefore(database, "prod", CHANGELOG);
+        var owner = PostgreSQLTestContainer.asOwner(database);
+        PracticeMigrationFixture.upgradeBefore(owner, "prod", CHANGELOG);
         var start = read(database, "SELECT (review_history_since AT TIME ZONE 'UTC')::text FROM instance_settings");
-        migrate(database, liquibase -> PracticeMigrationFixture.upgradeOnly(liquibase, "prod", CHANGELOG));
+        migrate(owner, liquibase -> PracticeMigrationFixture.upgradeOnly(liquibase, "prod", CHANGELOG));
 
         assertThat(start).hasSize(1).doesNotContainNull();
         assertThat(read(database, SINCE)).isEqualTo(start);

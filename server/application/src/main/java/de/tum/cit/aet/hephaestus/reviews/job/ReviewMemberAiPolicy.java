@@ -19,7 +19,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -255,8 +254,7 @@ public class ReviewMemberAiPolicy {
     private @Nullable ReviewJobCancellationReason suppressionCause(
             long workspaceId, List<ReviewAssignmentSnapshot> loaded) {
         var developers = loaded.stream()
-                .map(ReviewAssignmentSnapshot::developerId)
-                .filter(Objects::nonNull)
+                .flatMap(assignment -> assignment.people().stream())
                 .collect(Collectors.toSet());
         if (!removals.removedAccounts(developers).isEmpty()) return ReviewJobCancellationReason.PERSON_DATA_ERASED;
         ReviewJobCancellationReason cause = null;
@@ -295,8 +293,8 @@ public class ReviewMemberAiPolicy {
     private static List<@Nullable Long> people(List<ReviewAssignmentSnapshot> loaded) {
         List<@Nullable Long> people = new ArrayList<>();
         for (var assignment : loaded) {
-            Long developer = assignment.developerId();
-            if (!people.contains(developer)) people.add(developer);
+            if (assignment.people().isEmpty() && !people.contains(null)) people.add(null);
+            for (var person : assignment.people()) if (!people.contains(person)) people.add(person);
         }
         return people;
     }

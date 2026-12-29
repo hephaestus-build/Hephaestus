@@ -199,9 +199,8 @@ public final class ScmReviewFixtures {
                     citations.toString(),
                     "{\"type\":\"state\",\"explanation\":\"The full issue" + " description has no trackable steps.\"}");
             jdbc.update(
-                    "UPDATE review_item SET state='JUDGED',result_id=? WHERE workspace_id=? AND review_id=? AND"
+                    "UPDATE review_item SET state='JUDGED' WHERE workspace_id=? AND review_id=? AND"
                             + " practice_id=? AND item_id=?",
-                    result,
                     workspaceId,
                     review,
                     practiceId,

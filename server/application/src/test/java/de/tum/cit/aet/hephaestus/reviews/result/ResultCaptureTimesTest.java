@@ -28,12 +28,8 @@ class ResultCaptureTimesTest extends BaseUnitTest {
     final ResultCaptureTimes captureTimes = new ResultCaptureTimes(assignments, mock(HistoryCustodyQuery.class));
 
     @Test
-    void shouldNameOnlyTheJobOfTheOwnAssignmentThatRecordedExactlyThisResultWhenReadingProducers() {
+    void shouldNameOnlyTheJobOfTheOwnAssignmentWhenReadingProducers() {
         var produced = resultBuilder(result)
-                .id(UUID.randomUUID())
-                .reviewId(UUID.randomUUID())
-                .build();
-        var copied = resultBuilder(result)
                 .id(UUID.randomUUID())
                 .reviewId(UUID.randomUUID())
                 .build();
@@ -53,18 +49,11 @@ class ResultCaptureTimesTest extends BaseUnitTest {
                 .build();
         var dependency = UUID.randomUUID();
         when(assignments.findByWorkspaceIdAndReviewIdIn(
-                        1,
-                        List.of(
-                                produced.getReviewId(),
-                                copied.getReviewId(),
-                                legacy.getReviewId(),
-                                jobless.getReviewId())))
+                        1, List.of(produced.getReviewId(), legacy.getReviewId(), jobless.getReviewId())))
                 .thenReturn(List.of(
-                        assignment(produced, produced.getPracticeId(), produced.getId(), job),
-                        // The same review's assignment of another practice records this result with another job.
-                        assignment(produced, produced.getPracticeId() + 1, produced.getId(), dependency),
-                        // The own assignment records the result that this review copied, not this one.
-                        assignment(copied, copied.getPracticeId(), UUID.randomUUID(), dependency),
+                        assignment(produced, produced.getPracticeId(), job),
+                        // Another practice of the same review was judged by another job.
+                        assignment(produced, produced.getPracticeId() + 1, dependency),
                         ReviewItem.builder()
                                 .workspaceId(1)
                                 .reviewId(legacy.getReviewId())
@@ -74,23 +63,21 @@ class ResultCaptureTimesTest extends BaseUnitTest {
                                 .reason(ReviewItem.LEGACY_AMBIGUOUS_RESULTS)
                                 .jobId(dependency)
                                 .build(),
-                        assignment(jobless, jobless.getPracticeId(), jobless.getId(), null)));
+                        assignment(jobless, jobless.getPracticeId(), null)));
 
         assertThat(captureTimes.producingJobs(
-                        1, List.of(produced.facts(), copied.facts(), legacy.facts(), jobless.facts(), foreign.facts())))
+                        1, List.of(produced.facts(), legacy.facts(), jobless.facts(), foreign.facts())))
                 .isEqualTo(Map.of(produced.getId(), job));
         verify(assignments).findByWorkspaceIdAndReviewIdIn(eq(1L), any());
     }
 
-    private static ReviewItem assignment(
-            Result result, long practiceId, @Nullable UUID recordedResult, @Nullable UUID producingJob) {
+    private static ReviewItem assignment(Result result, long practiceId, @Nullable UUID producingJob) {
         return ReviewItem.builder()
                 .workspaceId(result.getWorkspaceId())
                 .reviewId(result.getReviewId())
                 .practiceId(practiceId)
                 .itemId(result.getItemId())
                 .state(ReviewItemState.JUDGED)
-                .resultId(recordedResult)
                 .jobId(producingJob)
                 .build();
     }

@@ -43,6 +43,9 @@ public sealed interface SourceCaptureState
         /** The limitation of a capture that left out the words of people who refuse AI processing of them. */
         public static final String WORDS_LEFT_OUT = "WORDS_LEFT_OUT";
 
+        /** Every linked item that was found is whole, but the links might not name every related item. */
+        public static final String LINKED_WORK_NOT_PROVEN_COMPLETE = "LINKED_WORK_NOT_PROVEN_COMPLETE";
+
         public Available(SourceContentState content, SourceCompleteness completeness, SourceCaptureFacts facts) {
             this(content, completeness, facts, List.of());
         }

@@ -26,9 +26,6 @@ import de.tum.cit.aet.hephaestus.aimodels.config.ModelAssignmentRequestDTO;
 import de.tum.cit.aet.hephaestus.aimodels.config.ModelAssignmentService;
 import de.tum.cit.aet.hephaestus.aimodels.config.ModelPurpose;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmAdmissionService;
-import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEvent;
-import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEventRepository;
-import de.tum.cit.aet.hephaestus.aimodels.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
@@ -40,14 +37,11 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeReads;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.reviews.handler.EvidenceSnapshotFixtures;
-import de.tum.cit.aet.hephaestus.reviews.handler.PracticeCatalogInjector;
-import de.tum.cit.aet.hephaestus.reviews.handler.PracticeScriptInputs;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.PreparedJobInputs;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobInput;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobLifecycleService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
@@ -95,6 +89,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -107,7 +102,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterAll;
@@ -126,7 +120,8 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
-// Enable the worker role for the gateway and proxy, but keep the agent off so no poller claims the fixture job.
+// The agent runtime holds the gateway and the proxy. Background work is off in tests, so nothing claims the fixture
+// job.
 @LiveLlmTest
 class PracticeReviewProxyLiveLlmTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
@@ -151,12 +146,6 @@ class PracticeReviewProxyLiveLlmTest extends AbstractWorkspaceIntegrationTest {
     private MemberAiRoutingAdapter runtimeModelRouting;
 
     @Autowired
-    private PracticeCatalogInjector catalogInputs;
-
-    @Autowired
-    private PracticeScriptInputs scriptInputs;
-
-    @Autowired
     private PracticeVersionService runtimePracticeVersions;
 
     private static final String SLUG = "builtin-like";
@@ -179,6 +168,7 @@ class PracticeReviewProxyLiveLlmTest extends AbstractWorkspaceIntegrationTest {
 
     @DynamicPropertySource
     static void sandboxRuntime(DynamicPropertyRegistry registry) {
+        registry.add("hephaestus.agent.enabled", () -> "true");
         registry.add("hephaestus.sandbox.gateway.port", () -> "8081");
         registry.add("hephaestus.sandbox.kubernetes.namespace", () -> "practice-script-live");
         registry.add("hephaestus.fabric.root", FABRIC_ROOT::toString);
@@ -211,9 +201,6 @@ class PracticeReviewProxyLiveLlmTest extends AbstractWorkspaceIntegrationTest {
     private ReviewJobRepository jobRepository;
 
     @Autowired
-    private LlmUsageEventRepository usageEvents;
-
-    @Autowired
     private AttemptTokenIssuer jwtIssuer;
 
     @Autowired
@@ -221,9 +208,6 @@ class PracticeReviewProxyLiveLlmTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private PracticePiAdapter practiceAdapter;
-
-    @Autowired
-    private ReviewJobLifecycleService lifecycle;
 
     @Autowired
     private PracticeRepository practiceRepository;
@@ -275,7 +259,7 @@ class PracticeReviewProxyLiveLlmTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     @Timeout(value = 20, unit = TimeUnit.MINUTES)
-    void shouldRunAReviewThroughTheProxyAndAdmitWithOneJobToken() throws Exception {
+    void shouldRunAReviewThroughTheProxyAndSaveWithOneSandboxToken() throws Exception {
         LiveLlmCredentials chat = LiveLlmCredentials.fromEnv();
         User developer = persistUser("practice-script-live-developer");
         Workspace workspace = workspace(developer);
@@ -306,13 +290,14 @@ class PracticeReviewProxyLiveLlmTest extends AbstractWorkspaceIntegrationTest {
         ReviewJob job = capture(runningJob(workspace, practice, accountId(developer)), workDir, developer, workspace);
         ConfigSnapshot snapshot = ConfigSnapshot.fromJson(job.getConfigSnapshot(), objectMapper);
         Instant workDeadline = Instant.now().plus(Duration.ofSeconds(LiveRunnerWorkspace.TIMEOUT_SECONDS + 300L));
-        String jobToken = jwtIssuer.issueForReview(
-                job.getId(),
-                context.id(),
-                ReviewRunKind.epoch(job.getAttempt()),
-                Objects.requireNonNull(job.getRunId()),
-                workDeadline,
-                workDeadline.plus(Duration.ofMinutes(10)));
+        UUID sandbox = UUID.randomUUID();
+        String subject = ReviewRunKind.subject(job.getReviewId());
+        var expires = workDeadline.plus(Duration.ofMinutes(10));
+        jdbc.update("""
+                INSERT INTO agent_sandbox (id, workspace_id, subject_key, kind, claim_name, shutdown_at)
+                VALUES (?, ?, ?, 'REVIEW', ?, ?)
+                """, sandbox, context.id(), subject, "live-" + sandbox, Timestamp.from(expires));
+        String jobToken = jwtIssuer.issueForSandbox(sandbox, context.id(), subject, expires);
         PracticeSandboxSpec spec = practiceAdapter.buildSandboxSpec(new PracticeAgentRequest(
                 snapshot.model().apiProtocol().wire(),
                 snapshot.model().upstreamModelId(),
@@ -329,34 +314,30 @@ class PracticeReviewProxyLiveLlmTest extends AbstractWorkspaceIntegrationTest {
         LiveRunnerWorkspace.stageSpec(workDir, spec.inputFiles());
 
         var assigned = reviewAssignments.load(job);
-        var frozenReview = reviewAssignments.review(job);
-        var staged = new LinkedHashMap<String, byte[]>();
-        catalogInputs.inject(staged, assigned, Map.of());
-        for (var assignment : assigned)
-            staged.putAll(scriptInputs.stage(
-                    frozenReview,
-                    assignment,
-                    objectMapper.readTree(workDir.resolve(SandboxLayout.CONTEXT_PREFIX + "metadata.json")
-                            .toFile()),
-                    Objects.requireNonNull(job.getStartedAt())));
-        for (var entry : staged.entrySet()) {
-            Path target = workDir.resolve(entry.getKey());
-            Files.createDirectories(target.getParent());
-            Files.write(target, entry.getValue());
-        }
-        LiveRunnerWorkspace.stageTask(
-                workDir,
-                "Review merge request #1 in test/fixture against " + SLUG + ".",
-                job.getReviewId(),
-                job.getId(),
-                job.getAttempt(),
-                job.getWorkspaceId());
-        jobRepository.saveAndFlush(job);
+        var record = objectMapper.readTree(
+                workDir.resolve(SandboxLayout.CONTEXT_PREFIX + "metadata.json").toFile());
+        var descriptions = assigned.stream()
+                .collect(Collectors.toMap(
+                        assignment -> assignment.practiceSlug(),
+                        assignment -> objectMapper.<JsonNode>valueToTree(
+                                assignment.practice().definition())));
+        var input = (ObjectNode) LiveRunnerWorkspace.reviewInput("scm.pull_request", record, descriptions);
+        input.withObject("models").withObject("strong").put("id", chat.model());
+        String person = Long.toString(accountId(developer));
+        for (var holder : List.of(input, (ObjectNode) input.path("practices").path(0)))
+            holder.withArray("people")
+                    .addObject()
+                    .put("id", person)
+                    .put("name", "Developer")
+                    .putArray("roles")
+                    .add("AUTHOR");
+        ((ObjectNode) input.path("people").path(0)).putArray("identities").add(person);
+        Files.write(workDir.resolve("review.json"), objectMapper.writeValueAsBytes(input));
 
         warmUp(chat, warmUps);
         Path log = workDir.resolve("runner.log");
-        try (var runner = LiveRunnerWorkspace.runner(
-                workDir, spec, "http://127.0.0.1:" + gateway.port() + "/internal/llm", jobToken)) {
+        try (var runner = LiveRunnerWorkspace.runner(workDir, spec, "http://127.0.0.1:" + gateway.port(), jobToken)
+                .withEnv("LIVE_REVIEW_RUN", job.getRunId().toString())) {
             int exitCode = LiveRunnerWorkspace.run(runner, log);
             assertThat(exitCode)
                     .as("the review completed within its budget: %s", log)
@@ -366,38 +347,15 @@ class PracticeReviewProxyLiveLlmTest extends AbstractWorkspaceIntegrationTest {
 
         ReviewJob ended = jobRepository.findById(job.getId()).orElseThrow();
 
-        String refusal = ended.getCapture() == null
-                ? ""
-                : ended.getCapture().path("withheld").get(0) == null
-                        ? ""
-                        : ended.getCapture()
-                                .path("withheld")
-                                .get(0)
-                                .path("reason")
-                                .asString();
-        assertThat(ResultAdmissionService.isAdmitted(ended) || !refusal.isBlank())
-                .as("the server's admission decided on the submission: %s%n%s", ended.getCapture(), runnerLog)
+        // The journal says why a workflow or a model call failed, and it is gone after this test.
+        var calls = jdbc.queryForList(
+                "SELECT to_jsonb(step)::text FROM review_step step WHERE job_id = ? ORDER BY asked_at",
+                String.class,
+                job.getId());
+        assertThat(ResultAdmissionService.isAdmitted(ended))
+                .as("a result was admitted: %s%n%s%n%s", ended.getCapture(), String.join("\n", calls), runnerLog)
                 .isTrue();
-        assertThat(refusal).isNotEqualTo("malformed_admission");
-
-        Path reportFile = workDir.resolve(SandboxLayout.OUTPUT_PREFIX + SandboxLayout.PRACTICE_SCRIPT_REPORT_FILE);
-        assertThat(reportFile).as(runnerLog).exists();
-        String report = Files.readString(reportFile) + "\n" + runnerLog;
-        JsonNode run =
-                objectMapper.readTree(reportFile.toFile()).path("practices").path(0);
-        assertThat(run.path("status").asString()).as(report).isEqualTo("ok");
-        assertThat(run.path("calls").path("review").asInt())
-                .as("one review session: %s", report)
-                .isEqualTo(1);
-        assertThat(run.path("calls").propertyNames()).as(report).containsOnly("review");
-
-        lifecycle.cancel(context.id(), job.getId());
-
-        Map<UsageSourceType, LlmUsageEvent> ledger = usageEvents.findAll().stream()
-                .filter(event -> job.getId().equals(event.getSourceId()))
-                .filter(event -> event.getSourceType() != UsageSourceType.REVIEW_JOB)
-                .collect(Collectors.toMap(LlmUsageEvent::getSourceType, Function.identity()));
-        assertThat(ledger).isEmpty();
+        assertThat(ended.getAdmissionAttempt()).isEqualTo(job.getAttempt());
     }
 
     private Workspace workspace(User developer) {
@@ -489,7 +447,7 @@ class PracticeReviewProxyLiveLlmTest extends AbstractWorkspaceIntegrationTest {
 
     private ReviewJob runningJob(Workspace workspace, Practice practice, long actor) {
         var binding = runtimeModelRouting
-                .binding(workspace.getId(), ModelPurpose.PRACTICE_REVIEW, actor)
+                .bindingForPeople(workspace.getId(), ModelPurpose.PRACTICE_REVIEW, List.of(actor))
                 .orElseThrow();
         var job = new ReviewJob();
         RuntimeJobTestData.initialize(job, workspace.getId());
@@ -561,10 +519,9 @@ class PracticeReviewProxyLiveLlmTest extends AbstractWorkspaceIntegrationTest {
                 .getId());
         var capturedWork = LiveWorkRecords.capturedPullRequest(
                 pullRequestId, Objects.requireNonNull(repository.getId()), 1, head, TITLE, BODY, SOURCE_BRANCH);
-        @Nullable Instant admittedAt = RuntimeJobTestData.availableAt(jdbc, job);
         byte[] record = Objects.requireNonNull(
                 transactions.execute(status -> LiveWorkRecords.staged(PullRequestContentSource.workRecord(
-                        pullRequests.findById(pullRequestId).orElseThrow(), capturedWork, admittedAt))));
+                        pullRequests.findById(pullRequestId).orElseThrow(), capturedWork, now))));
         Files.write(context.resolve("metadata.json"), record);
 
         // One capture for both sides: the job's snapshot, and the folder index the runner reads.
@@ -578,8 +535,8 @@ class PracticeReviewProxyLiveLlmTest extends AbstractWorkspaceIntegrationTest {
                 base + ":" + head,
                 "scm.repository.tree",
                 LiveRunnerWorkspace.treeIdentity(workDir));
-        for (Map.Entry<String, String> captured :
-                LiveRunnerWorkspace.capturedFiles().entrySet()) {
+        var texts = LiveCapturedTexts.stage(workDir, LiveRunnerWorkspace.capturedFiles());
+        for (Map.Entry<String, String> captured : texts.files().entrySet()) {
             String path = captured.getKey();
             String kind = captured.getValue();
             ObjectNode source = sources.computeIfAbsent(
@@ -592,18 +549,7 @@ class PracticeReviewProxyLiveLlmTest extends AbstractWorkspaceIntegrationTest {
                     .put("bytes", bytes.length);
         }
 
-        var texts = snapshot.withObject("manifest").withArray("citableTexts");
-        for (var entry : LiveRunnerWorkspace.capturedFiles().entrySet()) {
-            String path = entry.getKey();
-            String kind = entry.getValue();
-            var text = texts.addObject()
-                    .put("source", kind)
-                    .put("path", path)
-                    .put("side", "NEW")
-                    .put("stagedPath", path)
-                    .put("sha256", ProvenanceDigest.sha256Hex(Files.readAllBytes(workDir.resolve(path))));
-            if (kind.equals("scm.repository.tree")) text.put("commit", head);
-        }
+        snapshot.withObject("manifest").set("citableTexts", objectMapper.valueToTree(texts.texts()));
         Files.write(
                 workDir.resolve(SandboxLayout.MANIFEST_PATH),
                 objectMapper.writeValueAsBytes(snapshot.path("manifest")));
@@ -631,7 +577,6 @@ class PracticeReviewProxyLiveLlmTest extends AbstractWorkspaceIntegrationTest {
                 null,
                 null,
                 List.of(job.getInput().assignments().getFirst().practiceId()),
-                false,
                 Set.of(),
                 Set.of(),
                 null,
@@ -655,7 +600,8 @@ class PracticeReviewProxyLiveLlmTest extends AbstractWorkspaceIntegrationTest {
         job.setExecutionStartedAt(Instant.now());
         job.setCapture(snapshot);
         reviews.start(item.workspaceId(), reviewId);
-        job = jobRepository.saveAndFlush(job);
+        job = RuntimeJobTestData.save(transactions, jdbc, jobRepository, job);
+        RuntimeJobTestData.leaseUntil(jdbc, job, Instant.now().plus(Duration.ofMinutes(30)));
         prepared.add(PreparedJobInputsFixtures.prepare(
                 evidenceFiles,
                 job,

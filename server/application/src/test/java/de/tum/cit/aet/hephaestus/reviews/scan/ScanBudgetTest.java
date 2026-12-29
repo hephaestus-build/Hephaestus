@@ -66,7 +66,7 @@ class ScanBudgetTest extends BaseUnitTest {
             policy,
             admission,
             monthly,
-            new PracticeReviewProperties(5, null, 12, 16000, 342_000, Duration.ofMinutes(10)));
+            new PracticeReviewProperties(5, null, 12, 16000, Duration.ofMinutes(10)));
     private final ReviewAssignmentSnapshot assignment = RuntimeReviewTestData.assignment(null, null);
     private final ScanExecutionSnapshot scan = scanFor(assignment);
 
@@ -83,7 +83,6 @@ class ScanBudgetTest extends BaseUnitTest {
                 Set.of(selected.id().practiceId()),
                 2,
                 0,
-                0,
                 0);
     }
 
@@ -94,7 +93,7 @@ class ScanBudgetTest extends BaseUnitTest {
                         assignment.id().reviewId(), 41, assignment.id().itemId()),
                 assignment.item(),
                 assignment.version(),
-                null,
+                List.of(),
                 "program",
                 new PinnedPractice(
                         41,

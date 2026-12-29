@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignment;
 import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignmentRepository;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.reviews.adapter.ReviewJobService;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewPeopleFixtures;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
@@ -240,14 +241,14 @@ class ReviewMethodPersistenceIntegrationTest extends BaseIntegrationTest {
                 SELECT 978015,workspace_id,978014,1,definition FROM practice_version WHERE id=978005
                 """);
             jdbc.update("""
-                INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status,level,method)
-                VALUES('00000000-0000-0000-0000-000000978011',978001,978014,978015,'READY','ITEM',
+                INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status,level,about,method)
+                VALUES('00000000-0000-0000-0000-000000978011',978001,978014,978015,'READY','ITEM','AUTHOR',
                        jsonb_build_object('epoch',1,'modelDigest',review_model_digest('[]'::jsonb),'models','[]'::jsonb))
                 """);
             jdbc.update("""
                 INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_kind,item_version,detail)
                 VALUES('00000000-0000-0000-0000-000000978011',978001,978014,978006,'scm.pull_request','native-v1',
-                       jsonb_build_object('developerId',978003))
+                       NULL)
                 """);
         });
     }
@@ -256,11 +257,7 @@ class ReviewMethodPersistenceIntegrationTest extends BaseIntegrationTest {
         databaseTestUtils.cleanDatabase();
         new ResourceDatabasePopulator(new ClassPathResource("db/practice-native/result-parent.sql"))
                 .execute(Objects.requireNonNull(jdbc.getDataSource()));
-        jdbc.update("""
-            UPDATE review_item SET detail=jsonb_build_object('developerId',978003)
-            WHERE workspace_id=978001 AND review_id='00000000-0000-0000-0000-000000978011'
-              AND practice_id=978004 AND item_id=978006
-            """);
+        ReviewPeopleFixtures.author(jdbc, UUID.fromString("00000000-0000-0000-0000-000000978011"), 978003);
         var workspace = workspaces.findById(978001L).orElseThrow();
         var slug = "method-" + UUID.randomUUID();
         var connection = connections.saveAndFlush(LlmCatalogTestFixtures.connection(slug));
