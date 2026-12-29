@@ -22,7 +22,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentProgress;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart.SourceWait;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ActiveWorkspaceIds;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
@@ -57,7 +57,7 @@ class ReviewPoolAdmissionSourceTest extends BaseUnitTest {
             progress,
             assignments,
             runs,
-            mock(ActiveWorkspaceIds.class),
+            mock(Workspaces.class),
             sourceHold,
             new SimpleMeterRegistry());
 

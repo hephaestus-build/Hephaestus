@@ -32,6 +32,11 @@ public class IntegrationCatalog {
         return connectable.keySet();
     }
 
+    boolean turnedOn(IntegrationKind kind) {
+        var tool = connectable.get(kind);
+        return tool != null && tool.turnedOn();
+    }
+
     ConnectableTool.@Nullable ScopeWordsDTO scope(IntegrationKind kind) {
         var tool = connectable.get(kind);
         return tool == null ? null : tool.scope();

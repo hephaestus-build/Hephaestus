@@ -26,31 +26,12 @@ public class WorkspaceQueriesAdapter implements WorkspaceQueries, WorkspaceProvi
     private final WorkspaceQueryService metadata;
 
     @Override
-    public List<Long> activeWorkspaceIds() {
-        return metadata.findActiveIds();
-    }
-
-    @Override
-    public List<Long> activeTeamWorkspaceIds() {
-        return workspaces.findIdsByStatusAndKind(Workspace.WorkspaceStatus.ACTIVE, WorkspaceKind.TEAM);
-    }
-
-    @Override
     @Transactional(propagation = Propagation.SUPPORTS)
     public boolean isActive(long workspaceId) {
         return workspaces
                 .findById(workspaceId)
                 .map(workspace -> workspace.getStatus() == Workspace.WorkspaceStatus.ACTIVE)
                 .orElse(false);
-    }
-
-    @Override
-    public boolean isActiveTeam(long workspaceId) {
-        return workspaces
-                .findById(workspaceId)
-                .filter(workspace -> !workspace.isPersonal())
-                .filter(workspace -> workspace.getStatus() == Workspace.WorkspaceStatus.ACTIVE)
-                .isPresent();
     }
 
     @Override

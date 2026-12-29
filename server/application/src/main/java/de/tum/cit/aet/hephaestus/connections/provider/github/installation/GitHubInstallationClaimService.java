@@ -7,9 +7,10 @@ import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppUserAuthorizationClient;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubUserAuthorizationException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceFacts;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AccountWorkspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.util.Objects;
 import java.util.Optional;
 import org.slf4j.Logger;
@@ -39,7 +40,7 @@ public class GitHubInstallationClaimService {
     private final GitHubInstallations gate;
     private final GitHubInstallationBinding binding;
     private final StoredConnectionQuery connections;
-    private final WorkspaceSummaryQuery workspaces;
+    private final Workspaces workspaces;
     private final WorkspaceMemberships memberships;
     private final AccountWorkspaces accountWorkspaces;
     private final TransactionTemplate transactions;
@@ -52,7 +53,7 @@ public class GitHubInstallationClaimService {
             GitHubInstallations gate,
             GitHubInstallationBinding binding,
             StoredConnectionQuery connections,
-            WorkspaceSummaryQuery workspaces,
+            Workspaces workspaces,
             WorkspaceMemberships memberships,
             AccountWorkspaces accountWorkspaces,
             PlatformTransactionManager transactionManager) {
@@ -108,13 +109,13 @@ public class GitHubInstallationClaimService {
         GitHubInstallationReader.Installation live = github.read(installationId);
         return Objects.requireNonNull(transactions.execute(status -> {
             gate.hold(installationId, live.accountId(), live.kind());
-            Optional<WorkspaceSummaryQuery.WorkspaceState> workspace = connections
+            Optional<WorkspaceFacts> workspace = connections
                     .findInstallationWorkspaceId(installationId)
                     .filter(id -> accountWorkspaces
                             .find(id)
                             .filter(state -> !state.purged())
                             .isPresent())
-                    .flatMap(workspaces::findState);
+                    .flatMap(workspaces::find);
             if (workspace.isPresent()) {
                 // Access to the installation is not membership: only a member or an instance admin learns where it is.
                 var ready = workspace.get();

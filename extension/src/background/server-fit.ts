@@ -38,6 +38,47 @@ type VersionMismatch = ExtensionTooOld | ({ status: "server-too-old" } & ServerT
 
 const READ_TIMEOUT_MS = 3000;
 
+// Only published candidates can identify a server that predates the use field.
+const LEGACY_DISCOVERY_VERSIONS = new Set(
+	[
+		1, 3, 4, 5, 8, 9, 10, 12, 13, 14, 15, 16, 17, 19, 20, 21, 22, 23, 24, 25, 26, 28, 29, 30, 31,
+	].map((candidate) => `1.0.0-rc.${candidate}`),
+);
+
+/**
+ * Chrome can update before the server. Candidates through rc.31 advertised the registered
+ * types without their use. Apply that release contract only to a wholly unclassified list
+ * from those versions. A missing value in newer discovery never grants a sign-in option.
+ */
+export async function signInProviders(apiBase: string) {
+	const rows = await publicApi.identityProviders(apiBase);
+	if (rows.length === 0 || rows.some((row) => Object.hasOwn(row, "use"))) {
+		return rows;
+	}
+	const config = discoverySchema.safeParse(
+		await publicApi.runtimeConfig(new URL(apiBase).origin, AbortSignal.timeout(READ_TIMEOUT_MS)),
+	);
+	if (!LEGACY_DISCOVERY_VERSIONS.has(config.data?.version ?? "")) {
+		return rows;
+	}
+	return rows.map((row): typeof row => {
+		switch (row.providerType ?? "") {
+			case "GITHUB":
+			case "GITLAB":
+			case "OIDC":
+			case "FIGMA": {
+				return { ...row, use: "SIGN_IN" };
+			}
+			case "DEV": {
+				return { ...row, use: "DEV_SIGN_IN" };
+			}
+			default: {
+				return row;
+			}
+		}
+	});
+}
+
 /**
  * A missing server version dates the file to 1.0.0-rc.1 or earlier. A missing extension minimum
  * leaves the installed extension eligible. Keep a known block on a failed read until discovery

@@ -2,11 +2,11 @@ package de.tum.cit.aet.hephaestus.workspaces.host;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.workspaces.host.dto.HostWorkspaceDTO;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SharedWorkAiPermission;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -30,7 +30,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class HostWorkspaceController {
     private final WorkspaceMemberships members;
-    private final WorkspaceSummaryQuery summaries;
+    private final Workspaces summaries;
     private final WorkspaceQueries workspaces;
     private final SharedWorkAiPermission sharedWorkAi;
 
@@ -41,10 +41,10 @@ public class HostWorkspaceController {
             description = "The active workspaces where the session's account is a current member, in name order. A"
                     + " personal space is not among them.")
     public List<HostWorkspaceDTO> list(@AuthenticationPrincipal HostSessionPrincipal session) {
-        var joined = summaries.findTeamIds(members.workspaceIds(session.accountId())).stream()
-                .filter(id -> members.activeRole(id, session.accountId()).isPresent())
-                .toList();
-        return summaries.findAllByIds(joined).values().stream()
+        return summaries.findAll(members.workspaceIds(session.accountId())).values().stream()
+                .filter(workspace -> !workspace.personal())
+                .filter(workspace ->
+                        members.activeRole(workspace.id(), session.accountId()).isPresent())
                 .flatMap(workspace -> workspaces
                         .findById(workspace.id())
                         .filter(WorkspaceQueries.ReviewWorkspace::active)

@@ -144,10 +144,6 @@ public class WorkspaceQueryService {
         return workspaceRepository.findByStatus(Workspace.WorkspaceStatus.ACTIVE);
     }
 
-    public List<Long> findActiveIds() {
-        return workspaceRepository.findIdsByStatus(Workspace.WorkspaceStatus.ACTIVE);
-    }
-
     /**
      * Find a workspace by its slug.
      *

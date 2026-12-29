@@ -18,7 +18,8 @@ import de.tum.cit.aet.hephaestus.work.evidence.capture.ContentSource;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest.Access;
 import de.tum.cit.aet.hephaestus.work.spi.ConversationWorkQuery;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceFacts;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
@@ -65,9 +66,9 @@ class WorkspaceContextBuilderTest extends BaseUnitTest {
     void shouldDenyUnlistedSourcesWithOrWithoutAGrant(Access access) {
         var accounts = mock(AccountSummaryQuery.class);
         var work = mock(ConversationWorkQuery.class);
-        var summaries = mock(WorkspaceSummaryQuery.class);
-        when(summaries.findById(1L))
-                .thenReturn(Optional.of(new WorkspaceSummaryQuery.WorkspaceSummary(1L, "acme", "Acme")));
+        var summaries = mock(Workspaces.class);
+        when(summaries.find(1L))
+                .thenReturn(Optional.of(new WorkspaceFacts(1L, "acme", "Acme", false, WorkspaceFacts.State.ACTIVE)));
         var json = new JsonMapper();
         var unknown = mock(ContentSource.class);
         var contexts = builder(
