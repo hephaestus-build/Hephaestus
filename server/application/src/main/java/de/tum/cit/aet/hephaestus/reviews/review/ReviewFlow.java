@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewQueueItemDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQueueJob;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStageDelay;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -26,6 +27,12 @@ record ReviewFlow(
         List<ReviewFlowDTO.Hold> holds,
         List<Running> preview,
         List<ReviewRepository.QueueGroup> distribution) {
+    static final Duration STALL_WINDOW = Duration.ofHours(2);
+
+    static boolean waitedThroughWindow(long waiting, @Nullable Instant oldest, Instant now) {
+        return waiting > 0 && oldest != null && !oldest.isAfter(now.minus(STALL_WINDOW));
+    }
+
     static ReviewFlow read(ReviewRepository repo, long ws, UUID[] ids, Instant now) {
         Instant start = now.minusSeconds(21600);
         var traffic = repo.traffic(ws, start, now);
@@ -182,8 +189,7 @@ record ReviewFlow(
         Verdict verdict;
         Long estimate = null;
         if (!holds.isEmpty() || held > 0) verdict = Verdict.BLOCKED;
-        else if (waiting > 0 && finished == 0 && oldest != null && !oldest.isAfter(now.minusSeconds(7200)))
-            verdict = Verdict.STALLED;
+        else if (finished == 0 && waitedThroughWindow(waiting, oldest, now)) verdict = Verdict.STALLED;
         else if (waiting > 0 && growing != null && !growing.isAfter(prior.start())) verdict = Verdict.FALLING_BEHIND;
         else if (waiting > 0 && draining) {
             verdict = Verdict.RECOVERING;

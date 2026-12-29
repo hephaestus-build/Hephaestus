@@ -2,7 +2,7 @@ import { millisecondsInDay } from "date-fns/constants";
 import type { ReviewOverview, MentoringActivity, PeriodUsage, ReviewBucket } from "@/api/types.gen";
 import { utcBucketWindow } from "@/components/patterns/metrics/time-buckets";
 
-export type Timeline = Pick<ReviewOverview, "bucket" | "from" | "to"> & {
+type Timeline = Pick<ReviewOverview, "bucket" | "from" | "to"> & {
 	buckets: { start: Date }[];
 };
 
@@ -11,7 +11,7 @@ export function runTimeline(
 	overview: ReviewOverview | undefined,
 	activity: MentoringActivity | undefined,
 	usage: PeriodUsage | undefined,
-	scope: { from?: Date; to?: Date },
+	scope: { from?: Date; to?: Date; bucket?: "DAY" },
 ): Timeline | undefined {
 	const to = overview?.to ?? scope.to ?? activity?.asOf ?? usage?.to;
 	if (!to) {
@@ -37,10 +37,10 @@ export function runTimeline(
 	const timeline: Timeline = { from, to, bucket: "DAY", buckets: [] };
 	const start = new Date(from);
 	// Do not split a weekly review count between calendar months.
-	if (days > 184 && overview?.bucket !== "WEEK") {
+	if (!scope.bucket && days > 184 && overview?.bucket !== "WEEK") {
 		timeline.bucket = "MONTH";
 		start.setUTCDate(1);
-	} else if (days > 31) {
+	} else if (!scope.bucket && days > 31) {
 		timeline.bucket = "WEEK";
 		start.setUTCDate(start.getUTCDate() - ((start.getUTCDay() + 6) % 7));
 	}
@@ -48,20 +48,6 @@ export function runTimeline(
 		timeline.buckets.push({ start: date });
 	}
 	return timeline;
-}
-
-export function byDate<T extends { day: Date }>(
-	timeline: Timeline,
-	rows: T[],
-	measure: (rows: T[]) => { count: number | null; summary?: string; detail?: string },
-) {
-	return timeline.buckets.map(({ start }) => {
-		const { from, to } = utcBucketWindow(start, timeline.bucket, timeline);
-		return {
-			start: start.getTime(),
-			...measure(rows.filter(({ day }) => day >= from && day < to)),
-		};
-	});
 }
 
 export function mergeBreakdowns(rows: ReviewOverview["buckets"]) {
@@ -80,8 +66,25 @@ export function mergeBreakdowns(rows: ReviewOverview["buckets"]) {
 
 /** A conversation can precede the first review. Keep those dates at the same position in every chart. */
 export function alignReviewDates(overview: ReviewOverview, timeline?: Timeline): ReviewOverview {
-	if (!timeline || timeline.from >= overview.from || overview.buckets.length === 0) {
+	if (!timeline || timeline.from >= overview.from) {
 		return overview;
+	}
+	if (timeline.bucket === "DAY" && overview.bucket === "DAY") {
+		const rows = new Map(overview.buckets.map((row) => [row.start.getTime(), row]));
+		return {
+			...overview,
+			...timeline,
+			buckets: timeline.buckets.map(
+				({ start }) =>
+					rows.get(start.getTime()) ?? {
+						start,
+						reviews: 0,
+						results: 0,
+						feedback: 0,
+						breakdown: {},
+					},
+			),
+		};
 	}
 	const buckets = timeline.buckets.map(({ start }) => {
 		const { to } = utcBucketWindow(start, timeline.bucket, timeline);

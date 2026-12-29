@@ -39,6 +39,7 @@ export interface WorkspaceStatusProps {
 	integrationNeedsAttention?: boolean;
 	feedbackSupported?: boolean;
 	setupComplete?: boolean;
+	stallShownInQueue?: boolean;
 }
 
 interface Fault {
@@ -49,7 +50,7 @@ interface Fault {
 
 const reviewFaults = {
 	QUEUE_STALLED: {
-		title: "Reviews are waiting. None finished in the past hour.",
+		title: "Reviews are queued. None finished in the last 2 hours.",
 		page: "all-reviews",
 	},
 	QUEUE_HELD_FOR_BUDGET: {
@@ -58,7 +59,7 @@ const reviewFaults = {
 	},
 	NO_MODEL: { title: "A practice needs a review model", page: "workspace-ai-models" },
 	UNOFFERED_CAPABILITIES: {
-		title: "A model lacks tools that a practice needs",
+		title: "A model is missing tools required by a practice",
 		page: "workspace-ai-models",
 	},
 	UNCAPTURABLE_READS: {
@@ -115,10 +116,14 @@ function uncheckedParts(overview: WorkspaceOverview, feedbackSupported: boolean)
 	return unchecked;
 }
 
-function workspaceFaults({ reviews, models, commentDelivery }: WorkspaceOverview): Fault[] {
+function workspaceFaults(
+	{ reviews, models, commentDelivery }: WorkspaceOverview,
+	stallShownInQueue: boolean,
+): Fault[] {
 	const budgetReached = models?.budgetReached === true;
 	const budgetBlocked = budgetReached || models?.unpricedUsage === true;
 	const faults = (reviews?.faults ?? [])
+		.filter((code) => code !== "QUEUE_STALLED" || !stallShownInQueue)
 		.filter((code) => code !== "QUEUE_HELD_FOR_BUDGET" || !budgetBlocked)
 		.map((code) =>
 			definitionFor<Fault, Fault>(reviewFaults, code, {
@@ -127,12 +132,10 @@ function workspaceFaults({ reviews, models, commentDelivery }: WorkspaceOverview
 			}),
 		);
 	const budgetReason =
-		models?.unpricedUsage === true
-			? "Unpriced calls block the AI budget"
-			: "Choose a budget for reviews";
+		models?.unpricedUsage === true ? "Unpriced calls block the AI budget" : "Set a review budget";
 	if (budgetBlocked || models?.reviewNeedsBudget === true) {
 		faults.push({
-			title: budgetReached ? "The AI budget is used up" : budgetReason,
+			title: budgetReached ? "AI budget exhausted" : budgetReason,
 			page: "workspace-ai-usage",
 		});
 	}
@@ -157,7 +160,7 @@ function workspaceFaults({ reviews, models, commentDelivery }: WorkspaceOverview
 	}
 	if (commentDelivery?.unconfirmed === true) {
 		faults.push({
-			title: "Hephaestus could not confirm that feedback reached the work",
+			title: "We could not confirm that feedback was posted",
 			page: "sent-feedback",
 			delivery: "UNCONFIRMED",
 		});
@@ -183,7 +186,7 @@ function repairConnection(
 			</span>
 		),
 		detail: slackRefused ? (
-			"Feedback and Mentor replies cannot reach Slack."
+			"Cannot send feedback or replies to Slack."
 		) : (
 			<>
 				First seen <RelativeTime value={fault.openedAt} />
@@ -247,14 +250,14 @@ function stoppedFeedback(overview: WorkspaceOverview, feedbackSupported: boolean
 		return "Server silent mode stops feedback outside Hephaestus.";
 	}
 	if (overview.feedback?.paused === true) {
-		return "Feedback outside Hephaestus is stopped.";
+		return "Feedback outside Hephaestus is paused.";
 	}
 	if (
 		feedbackSupported &&
 		overview.feedback?.automatic === false &&
 		overview.feedback.onRequest === false
 	) {
-		return "Feedback is stopped.";
+		return "Automatic and on-request feedback are off.";
 	}
 	return null;
 }
@@ -294,7 +297,7 @@ function WorkspaceStatusNote({
 						</>
 					)}
 					{silentMode === true ? (
-						"Ask a server admin to turn off silent mode."
+						"Ask an instance admin to turn off silent mode."
 					) : (
 						<InlineLink tone="prose" render={settings}>
 							Open review settings
@@ -328,6 +331,7 @@ export function WorkspaceStatus({
 	integrationNeedsAttention = false,
 	feedbackSupported = true,
 	setupComplete = false,
+	stallShownInQueue = false,
 }: WorkspaceStatusProps) {
 	const link = statusLink(workspaceSlug);
 	const { overview } = state;
@@ -345,7 +349,7 @@ export function WorkspaceStatus({
 		overview.reviews?.automatic === false && overview.reviews.onRequest === false;
 	const connectionFaults = overview.integrations?.faults ?? [];
 	const refreshFailed = state.refreshFailed === true;
-	const problems = workspaceFaults(overview);
+	const problems = workspaceFaults(overview, stallShownInQueue);
 	const needsAttention = [
 		refreshFailed,
 		unchecked.length,

@@ -453,13 +453,14 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 		rows: readonly Pick<Wire<ReviewSummary>, "id" | "createdAt" | "status" | "item">[],
 		observed: readonly Wire<ReviewResult>[],
 		composed: readonly Wire<ReviewFeedback>[],
+		daily: boolean,
 	) {
 		const firstDay = Date.parse(from);
 		const dayCount = Math.max(0, Math.ceil((new Date(to).getTime() - firstDay) / DAY_MS));
 		let bucket: Wire<ReviewOverview>["bucket"] = "DAY";
-		if (dayCount > 120) {
+		if (!daily && dayCount > 184) {
 			bucket = "MONTH";
-		} else if (dayCount > 45) {
+		} else if (!daily && dayCount > 31) {
 			bucket = "WEEK";
 		}
 		const byStart = new Map<
@@ -751,7 +752,7 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 				const from = search.get("from") ?? `${daysAgo(29).slice(0, 10)}T00:00:00.000Z`;
 				const to =
 					search.get("to") ?? new Date(new Date(NOW).setUTCHours(24, 0, 0, 0)).toISOString();
-				const time = reviewBuckets(from, to, [], [], []);
+				const time = reviewBuckets(from, to, [], [], [], search.get("bucket") === "DAY");
 				return HttpResponse.json({
 					bucket: time.bucket,
 					buckets: time.buckets,
@@ -991,7 +992,14 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 					.map(({ row }) => row);
 				return { name, workspacePracticeSlug, group, observations, pieces };
 			});
-			const time = reviewBuckets(from, to, rows, scoped.results, composed);
+			const time = reviewBuckets(
+				from,
+				to,
+				rows,
+				scoped.results,
+				composed,
+				query.get("bucket") === "DAY",
+			);
 			function reasons(states: string[]) {
 				return Object.fromEntries(
 					[

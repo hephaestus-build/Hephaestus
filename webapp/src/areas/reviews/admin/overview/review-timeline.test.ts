@@ -14,6 +14,16 @@ it("keeps the dates aligned when conversations started before the first review",
 	expect(mergeBreakdowns(aligned.buckets).reviews?.RUNNING).toBe(2);
 });
 
+it("keeps each day on Activity even when mentoring began months before any reviews", () => {
+	const { overview } = activityPeriod("busy", "7d");
+	const { activity } = activityPeriod("busy", "90d");
+	const timeline = runTimeline(overview, activity, undefined, { bucket: "DAY" });
+	const aligned = alignReviewDates({ ...overview, buckets: [] }, timeline);
+	expect(aligned.bucket).toBe("DAY");
+	expect(aligned.buckets.length).toBeGreaterThan(31);
+	expect(aligned.buckets[0]?.reviews).toBe(0);
+});
+
 it("includes tests requested before any run exists", () => {
 	const { activity, overview } = activityPeriod("new", "today");
 	const day = new Date("2025-01-01T00:00:00Z");

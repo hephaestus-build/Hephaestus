@@ -210,3 +210,11 @@ Not enforced. The changes that add practice insights and `explain_review` must a
 
 Team projects are removed ([#7602](https://github.com/hephaestus-build/Hephaestus/issues/7602)).
 No review has a team audience. The observations of a board review name no person.
+
+## Update — 2026-12-29: one period for stalled reviews
+
+The queue and the health check used different periods. An admin could see a stall and a recent completion at the same time.
+Both now check the last two hours. A review must have waited for at least that long.
+No live review on the hourly chart can have finished in that period.
+The health check still counts hidden waits. It gives the oldest wait only for reviews the reader can open.
+The 90th percentile and the completions in the last hour give context. They no longer decide the alert.

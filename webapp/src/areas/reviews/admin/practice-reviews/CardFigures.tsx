@@ -15,6 +15,8 @@ export interface CardFigure {
 	value: ReactNode;
 	/** Nothing of it: the figure is drawn quiet. */
 	none?: boolean;
+	/** Asks for a look: the number takes the failure colour. The word beside it says what went wrong. */
+	alert?: boolean;
 	/**
 	 * Opens the rows the figure counts. Number and term are then one link, underlined together as
 	 * the outcome counts are ("2 complete"), rather than a bare number beside its word. A `label`
@@ -48,6 +50,7 @@ export function FigureRow({ label, figures }: { label: string; figures: readonly
 								className={cn(
 									"[&_a]:text-current",
 									figure.none === true ? OVERVIEW_TYPE.none : OVERVIEW_TYPE.value,
+									figure.alert === true && "text-destructive",
 								)}
 							>
 								{figure.value}
@@ -56,7 +59,10 @@ export function FigureRow({ label, figures }: { label: string; figures: readonly
 						</>
 					) : (
 						<InlineLink tone="count" aria-label={figure.link.label} render={figure.link.render}>
-							<span data-figure-value className={OVERVIEW_TYPE.value}>
+							<span
+								data-figure-value
+								className={cn(OVERVIEW_TYPE.value, figure.alert === true && "text-destructive")}
+							>
 								{figure.value}
 							</span>{" "}
 							{figure.term}
