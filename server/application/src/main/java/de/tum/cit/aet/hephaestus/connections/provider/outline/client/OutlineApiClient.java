@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.connections.provider.outline.client;
 
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Deletion;
 import de.tum.cit.aet.hephaestus.connections.provider.calls.ProviderReads;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException.Reason;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient.PageReader;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineApiKey;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineAuth;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineCollectionModel;
@@ -40,6 +40,10 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
 @Component
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true", matchIfMissing = false)
 public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClient {
+
+    public interface PageReader {
+        <T extends @Nullable Object> T read(Supplier<T> page);
+    }
 
     private static final Logger log = LoggerFactory.getLogger(OutlineApiClient.class);
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(10);
@@ -272,14 +276,14 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
     /**
      * Asks {@code collections.info} whether a collection is deleted.
      */
-    public boolean isCollectionDeleted(String serverUrl, String token, String collectionId) {
+    public Deletion collectionDeleted(String serverUrl, String token, String collectionId) {
         String resolvedUrl = resolveAndValidateServerUrl(serverUrl);
         try {
             post(resolvedUrl, token, "/api/collections.info", Map.of("id", collectionId), COLLECTION_INFO);
-            return false;
+            return Deletion.NO;
         } catch (OutlineApiException e) {
-            if (hides(e)) return false;
-            if (isNotFound(e)) return true;
+            if (hides(e)) return Deletion.UNKNOWN;
+            if (isNotFound(e)) return Deletion.YES;
             throw e;
         }
     }

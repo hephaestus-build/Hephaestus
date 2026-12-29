@@ -12,8 +12,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentServers;
-import de.tum.cit.aet.hephaestus.connections.connection.DocumentServer;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Server;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentContentSource;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
@@ -52,12 +53,12 @@ import tools.jackson.databind.json.JsonMapper;
 class DocumentItemSourceTest extends BaseUnitTest {
     private final OutlineDocumentRepository documents = mock(OutlineDocumentRepository.class);
     private final OutlineDocumentProjector projection = mock(OutlineDocumentProjector.class);
-    private final DocumentServers activeServers = mock(DocumentServers.class);
+    private final Outline activeServers = mock(Outline.class);
     private final OutlineDocumentPermission permission = mock(OutlineDocumentPermission.class);
     private final ItemRef item = new ItemRef(7L, 41L, DocumentEvents.DOCUMENT, 19L, null, null);
     private final OutlineDocument document = new OutlineDocument();
-    private final DocumentServer connection =
-            new DocumentServer(21L, 7L, true, "https://wiki.example.com", "https://wiki.example.com", "team-a");
+    private final Server connection = OutlineClientFixture.server(
+            21L, 7L, true, "https://wiki.example.com", "https://wiki.example.com", "team-a");
     private DocumentItemSource source;
 
     @BeforeEach
@@ -72,8 +73,8 @@ class DocumentItemSourceTest extends BaseUnitTest {
     }
 
     private void readyDocument() {
-        when(activeServers.findActive(7L, 21L)).thenReturn(Optional.of(connection));
-        when(activeServers.findActive(7L)).thenReturn(List.of(connection));
+        when(activeServers.recorded(7L, 21L)).thenReturn(Optional.of(connection));
+        when(activeServers.active(7L)).thenReturn(List.of(connection));
         document.setId(19L);
         document.setWorkspaceId(7L);
         document.setConnectionId(21L);
@@ -133,7 +134,7 @@ class DocumentItemSourceTest extends BaseUnitTest {
     void shouldReadNoDocumentOfAnOutlineThatIsNoLongerConnected() {
         readyDocument();
         var pinned = source.pin(item, null);
-        when(activeServers.findActive(7L)).thenReturn(List.of());
+        when(activeServers.active(7L)).thenReturn(List.of());
         when(documents.existsByWorkspaceIdAndId(7L, 19L)).thenReturn(true);
         clearInvocations(documents);
         assertThat(source.capture(pinned, request()).files()).isEmpty();
@@ -197,7 +198,7 @@ class DocumentItemSourceTest extends BaseUnitTest {
     @Test
     void shouldSayADocumentOfADisconnectedOutlineIsNotVisible() {
         readyDocument();
-        when(activeServers.findActive(7L, 21L)).thenReturn(Optional.empty());
+        when(activeServers.recorded(7L, 21L)).thenReturn(Optional.empty());
         assertCode(item, ItemCaptureCode.ITEM_NOT_VISIBLE);
     }
 

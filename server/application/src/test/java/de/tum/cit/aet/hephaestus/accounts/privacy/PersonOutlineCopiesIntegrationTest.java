@@ -14,15 +14,13 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PendingAnswerRedactions;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelectionIncomplete;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentRequests;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentServers;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.connection.DocumentServer;
-import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.DocumentHistory;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Server;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.mentor.basis.SourceKind;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationBasis;
@@ -108,10 +106,7 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
     private OutlineDocumentRepository documents;
 
     @Autowired
-    private DocumentServers activeServers;
-
-    @Autowired
-    private DocumentHistory outlineSources;
+    private Outline outlineSources;
 
     @Autowired
     private WorkspaceRepository workspaces;
@@ -150,9 +145,6 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ConversationTurnContextStore context;
-
-    @Autowired
-    private DocumentRequests outlineAccess;
 
     @Autowired
     private OutlineMirrorRetentionService retention;
@@ -576,7 +568,7 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
     }
 
     private void tombstone(OutlineDocument document) {
-        var grant = outlineAccess.require(document.getWorkspaceId());
+        var grant = outlineSources.access(document.getWorkspaceId()).orElseThrow();
         assertThat(retention.tombstone(
                         grant, document.getDocumentId(), Instant.now(), null, null, EventSteps.untracked()))
                 .isTrue();
@@ -649,10 +641,10 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    private DocumentServer source(OutlineDocument document) {
+    private Server source(OutlineDocument document) {
         return outlineSources
-                .find(document.getWorkspaceId(), document.getConnectionId())
-                .filter(DocumentServer::active)
+                .recorded(document.getWorkspaceId(), document.getConnectionId())
+                .filter(Server::active)
                 .orElseThrow();
     }
 
@@ -985,7 +977,7 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT body_markdown FROM outline_document WHERE id=995705", String.class))
                 .isEqualTo("Unrelated body canary");
         // The documents are the team's: Hephaestus still reads all three, now without the person.
-        var source = activeServers.findActive(995701L).getFirst();
+        var source = outlineSources.active(995701L).getFirst();
         assertThat(documents.findForProjection(995701L, source, Pageable.unpaged()))
                 .extracting(OutlineDocument::getId)
                 .containsExactlyInAnyOrder(995703L, 995704L, 995705L);

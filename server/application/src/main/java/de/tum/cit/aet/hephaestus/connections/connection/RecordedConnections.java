@@ -55,15 +55,6 @@ public interface RecordedConnections {
     record EndedConnection(
             long lifecycleGeneration, @Nullable Instant eraseAfter) {}
 
-    /** An ended connection still identifies the people and documents in a mirror. */
-    @NamedInterface(name = "connection", propagate = false)
-    interface DocumentHistory {
-        Optional<DocumentServer> find(long workspaceId, long connectionId);
-
-        /** Search all workspaces for the export or erasure of a person. */
-        List<DocumentServer> findAt(Collection<String> origins);
-    }
-
     /**
      * The messages that stay stored after the provider removed the connection, until their erasure or a reconnect. It
      * serves the erasure, the retention, the export, the changes of stored messages, the Slack settings of a person, and

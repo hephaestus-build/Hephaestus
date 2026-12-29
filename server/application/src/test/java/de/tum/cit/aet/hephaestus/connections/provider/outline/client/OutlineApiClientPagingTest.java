@@ -7,12 +7,11 @@ import static org.mockito.Mockito.mock;
 
 import com.jayway.jsonpath.JsonPath;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentGrant;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient.PageReader;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineApiClient.PageReader;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineDocumentModel;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.sync.MutableClock;
@@ -102,7 +101,7 @@ class OutlineApiClientPagingTest extends BaseUnitTest {
 
     private static void assertStopsAfterFirstAttempt(OutlineApiClient client, AtomicInteger calls) {
         var access = mock(OutlineKeys.class);
-        var grant = new DocumentGrant(
+        var grant = OutlineClientFixture.access(
                 42L, "team", SERVER_URL, new ConnectionFencingToken(71L, IntegrationKind.OUTLINE, 2L, 3L));
         doAnswer(_ -> {
                     if (calls.get() > 0) throw new ConnectionEndedException(42L);

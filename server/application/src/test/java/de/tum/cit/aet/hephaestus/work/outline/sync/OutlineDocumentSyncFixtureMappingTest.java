@@ -12,14 +12,15 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentGrant;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.LockedConnection;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Access;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.client.LimitWaits;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineApiClient;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientFixture;
@@ -71,7 +72,7 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
     private static final long WORKSPACE = 42L;
     private static final long CONNECTION = 7L;
     private static final String SERVER_URL = "https://outline.example.test";
-    private static final DocumentGrant REF = new DocumentGrant(
+    private static final Access REF = OutlineClientFixture.access(
             WORKSPACE, "team-1", SERVER_URL, new ConnectionFencingToken(CONNECTION, IntegrationKind.OUTLINE, 3L, 7L));
 
     /** Real ids captured live — the "Engineering Docs" collection and the two fixture-capture documents. */
@@ -117,7 +118,7 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
                 new OutlineOriginPolicy(Set.of(SERVER_URL)),
                 mock(ConnectionProblemRecorder.class));
         OutlineMirrorWriter mirrorWriter = new OutlineMirrorWriter(new OutlineMirrorTransactions(
-                access,
+                OutlineClientFixture.sources(access),
                 locks,
                 mock(SyncRunFence.class),
                 documentRepository,
@@ -128,10 +129,10 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
         OutlineMirrorRetentionService retention =
                 new OutlineMirrorRetentionService(documentRepository, mirrorWriter, properties);
         return new OutlineDocumentSyncService(
-                access,
+                OutlineClientFixture.sources(access),
                 OutlineClientFixture.content(access, outlineApiClient),
                 new OutlineDeletionSweep(
-                        OutlineClientFixture.deletionCheck(access, outlineApiClient), collectionRepository, retention),
+                        OutlineClientFixture.content(access, outlineApiClient), collectionRepository, retention),
                 documentRepository,
                 collectionRepository,
                 properties,
@@ -143,11 +144,15 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
     @BeforeEach
     void setUp() throws IOException {
         lenient().when(collectionRepository.databaseNow()).thenReturn(Instant.parse("2026-02-01T00:00:00Z"));
-        lenient().when(locks.tryShare(WORKSPACE, REF.connection())).thenReturn(true);
-        lenient().when(locks.share(WORKSPACE, REF.connection())).thenReturn(true);
         lenient()
-                .when(locks.hold(WORKSPACE, REF.connection()))
-                .thenReturn(Optional.of(new LockedConnection(REF.connection(), 1L)));
+                .when(locks.tryShare(WORKSPACE, ConnectionFencingToken.from(REF.grant())))
+                .thenReturn(true);
+        lenient()
+                .when(locks.share(WORKSPACE, ConnectionFencingToken.from(REF.grant())))
+                .thenReturn(true);
+        lenient()
+                .when(locks.hold(WORKSPACE, ConnectionFencingToken.from(REF.grant())))
+                .thenReturn(Optional.of(new LockedConnection(ConnectionFencingToken.from(REF.grant()), 1L)));
 
         workspaces.connect(OutlineClientFixture.connection(REF), "token");
         lenient()

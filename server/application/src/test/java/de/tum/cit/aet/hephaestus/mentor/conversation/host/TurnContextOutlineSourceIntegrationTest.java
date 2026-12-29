@@ -23,7 +23,6 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunsFixtures;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SandboxOwnerFixtures;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentRequests;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
@@ -31,6 +30,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Caus
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.mentor.basis.SourceKind;
@@ -130,7 +130,7 @@ class TurnContextOutlineSourceIntegrationTest extends AbstractWorkspaceIntegrati
     private OutlineDocumentRepository documents;
 
     @Autowired
-    private DocumentRequests outlineAccess;
+    private Outline outlineAccess;
 
     @Autowired
     private OutlineMirrorRetentionService retention;
@@ -221,7 +221,7 @@ class TurnContextOutlineSourceIntegrationTest extends AbstractWorkspaceIntegrati
         doAnswer(call -> {
                     Object built = call.callRealMethod();
                     retention.tombstone(
-                            outlineAccess.require(workspace.getId()),
+                            outlineAccess.access(workspace.getId()).orElseThrow(),
                             document.getDocumentId(),
                             Instant.now(),
                             null,
@@ -261,7 +261,7 @@ class TurnContextOutlineSourceIntegrationTest extends AbstractWorkspaceIntegrati
         SandboxRun bystander = claim(kind, other);
 
         retention.tombstone(
-                outlineAccess.require(workspace.getId()),
+                outlineAccess.access(workspace.getId()).orElseThrow(),
                 document.getDocumentId(),
                 Instant.now(),
                 null,
@@ -289,7 +289,7 @@ class TurnContextOutlineSourceIntegrationTest extends AbstractWorkspaceIntegrati
 
         for (OutlineDocument document : removed)
             retention.tombstone(
-                    outlineAccess.require(workspace.getId()),
+                    outlineAccess.access(workspace.getId()).orElseThrow(),
                     document.getDocumentId(),
                     Instant.now(),
                     null,
@@ -345,7 +345,7 @@ class TurnContextOutlineSourceIntegrationTest extends AbstractWorkspaceIntegrati
         SandboxRun bystander = claim(kind, other);
 
         retention.tombstone(
-                outlineAccess.require(workspace.getId()),
+                outlineAccess.access(workspace.getId()).orElseThrow(),
                 document.getDocumentId(),
                 Instant.now(),
                 null,

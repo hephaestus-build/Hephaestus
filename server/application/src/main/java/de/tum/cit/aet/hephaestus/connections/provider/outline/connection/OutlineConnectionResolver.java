@@ -1,14 +1,16 @@
 package de.tum.cit.aet.hephaestus.connections.provider.outline.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentGrant;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentRequests;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.StoredConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
+import de.tum.cit.aet.hephaestus.connections.contract.Connection;
+import de.tum.cit.aet.hephaestus.connections.contract.Connection.Grant;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Access;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
@@ -16,7 +18,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineKeys
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import java.time.Instant;
-import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -29,7 +30,7 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true")
-public class OutlineConnectionResolver implements DocumentRequests, OutlineKeys {
+public class OutlineConnectionResolver implements OutlineKeys {
     private static final Logger log = LoggerFactory.getLogger(OutlineConnectionResolver.class);
 
     private final StoredConnectionQuery connections;
@@ -37,24 +38,16 @@ public class OutlineConnectionResolver implements DocumentRequests, OutlineKeys 
     private final OutlineOriginPolicy originPolicy;
     private final ConnectionProblemRecorder recorder;
 
-    @Override
-    public List<Long> findActiveWorkspaceIds() {
-        return connections.findActiveWorkspaceIds(IntegrationKind.OUTLINE);
-    }
-
-    @Override
-    public DocumentGrant require(long workspaceId) {
+    public Access require(long workspaceId) {
         return findActive(workspaceId)
                 .orElseThrow(() -> new EntityNotFoundException("Outline connection", Long.toString(workspaceId)));
     }
 
-    @Override
-    public Optional<DocumentGrant> findActive(long workspaceId) {
+    public Optional<Access> findActive(long workspaceId) {
         return active(workspaceId).map(OutlineConnectionResolver::grantOf);
     }
 
-    @Override
-    public Optional<DocumentGrant> find(WorkspaceConnectionRef ref) {
+    public Optional<Access> find(WorkspaceConnectionRef ref) {
         if (ref.kind() != IntegrationKind.OUTLINE) return Optional.empty();
         return active(ref.workspaceId())
                 .filter(connection -> connection.id() == ref.connectionId())
@@ -63,24 +56,26 @@ public class OutlineConnectionResolver implements DocumentRequests, OutlineKeys 
                         || ref.providerAccountId().equals(grant.teamId()));
     }
 
-    private static DocumentGrant grantOf(StoredConnection connection) {
+    private static Access grantOf(StoredConnection connection) {
         var config = (OutlineConfig) connection.config();
-        return new DocumentGrant(
-                connection.workspaceId(),
-                Objects.requireNonNull(config.teamId()),
-                Objects.requireNonNull(config.serverUrl()),
-                connection.fencingToken());
+        var fence = connection.fencingToken();
+        String team = Objects.requireNonNull(config.teamId());
+        var source = new Connection(
+                connection.workspaceId(), connection.id(), fence.kind().path(), team);
+        return new Access(
+                new Grant(source, fence.lifecycleGeneration(), fence.credentialGeneration()),
+                team,
+                Objects.requireNonNull(config.serverUrl()));
     }
 
     @Override
-    public Optional<BearerToken> keyOf(DocumentGrant grant) {
+    public Optional<BearerToken> keyOf(Access grant) {
         return Optional.ofNullable(credentials
-                .require(grant.workspaceId(), grant.connection(), ConnectionPurpose.WORK)
+                .require(grant.workspaceId(), ConnectionFencingToken.from(grant.grant()), ConnectionPurpose.WORK)
                 .token());
     }
 
-    @Override
-    public boolean isUsable(DocumentGrant grant) {
+    public boolean isUsable(Access grant) {
         try {
             return keyOf(grant).isPresent();
         } catch (ConnectionEndedException ended) {
@@ -88,20 +83,22 @@ public class OutlineConnectionResolver implements DocumentRequests, OutlineKeys 
         }
     }
 
-    @Override
-    public boolean isCurrent(DocumentGrant grant) {
-        return credentials.isCurrent(grant.workspaceId(), grant.connection(), ConnectionPurpose.WORK);
+    public boolean isCurrent(Access grant) {
+        return credentials.isCurrent(
+                grant.workspaceId(), ConnectionFencingToken.from(grant.grant()), ConnectionPurpose.WORK);
     }
 
     @Override
-    public void requireCurrent(DocumentGrant grant) {
-        credentials.requireCurrent(grant.workspaceId(), grant.connection(), ConnectionPurpose.WORK);
+    public void requireCurrent(Access grant) {
+        credentials.requireCurrent(
+                grant.workspaceId(), ConnectionFencingToken.from(grant.grant()), ConnectionPurpose.WORK);
     }
 
     @Override
-    public void observeKey(DocumentGrant grant, Instant askedAt, boolean refused) {
+    public void observeKey(Access grant, Instant askedAt, boolean refused) {
         try {
-            recorder.observeCredential(grant.workspaceId(), grant.connection(), askedAt, refused);
+            recorder.observeCredential(
+                    grant.workspaceId(), ConnectionFencingToken.from(grant.grant()), askedAt, refused);
         } catch (RuntimeException e) {
             // The next answer about this key brings the record again. It must not replace the answer of Outline.
             log.warn(
@@ -115,7 +112,7 @@ public class OutlineConnectionResolver implements DocumentRequests, OutlineKeys 
      * The subscription ID comes from the body of the delivery, so it costs one indexed read and never a scan of all
      * connections.
      */
-    public Optional<DocumentGrant> forDelivery(String subscriptionId, @Nullable String route) {
+    public Optional<Access> forDelivery(String subscriptionId, @Nullable String route) {
         if (subscriptionId.isBlank() || route == null) return Optional.empty();
         var grant = connections
                 .findActive(IntegrationKind.OUTLINE, WebhookSet.Target.SUBSCRIPTION, subscriptionId, route)
@@ -134,16 +131,16 @@ public class OutlineConnectionResolver implements DocumentRequests, OutlineKeys 
      * an active connection, but the deletion works even if Outline refuses the key, the workspace is suspended or
      * the operator no longer allows the server.
      */
-    public Optional<WorkspaceConnectionRef> forDeletion(String subscriptionId, @Nullable String route) {
+    public Optional<Connection> forDeletion(String subscriptionId, @Nullable String route) {
         if (subscriptionId.isBlank() || route == null) return Optional.empty();
         return connections
                 .findActive(IntegrationKind.OUTLINE, WebhookSet.Target.SUBSCRIPTION, subscriptionId, route)
                 .filter(connection -> connection.config() instanceof OutlineConfig config && isNamed(config.teamId()))
-                .map(connection -> new WorkspaceConnectionRef(
-                        IntegrationKind.OUTLINE,
+                .map(connection -> new Connection(
                         connection.workspaceId(),
-                        ((OutlineConfig) connection.config()).teamId(),
-                        connection.id()));
+                        connection.id(),
+                        IntegrationKind.OUTLINE.path(),
+                        ((OutlineConfig) connection.config()).teamId()));
     }
 
     private Optional<StoredConnection> active(long workspaceId) {

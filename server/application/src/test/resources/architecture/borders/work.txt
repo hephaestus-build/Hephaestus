@@ -10,10 +10,6 @@ Connections InstallationConnections
 Connections InstallationNotFoundException
 Connections InstallationRefusedException
 Connections LockedConnection
-Connections OutlineApiException
-Connections OutlineDeletionCheck
-Connections OutlineEventResources
-Connections OutlineEventType
 Connections RecordedConnection
 Connections RecordedConnections
 Connections RepositorySelection

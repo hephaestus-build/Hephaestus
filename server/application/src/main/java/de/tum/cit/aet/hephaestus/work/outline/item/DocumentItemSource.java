@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.work.outline.item;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentServers;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentContentSource;
@@ -35,6 +35,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -47,28 +48,14 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true")
+@RequiredArgsConstructor
 public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
     private final OutlineDocumentRepository documents;
     private final OutlineDocumentProjector projection;
     private final DocumentContentSource content;
     private final ObjectMapper mapper;
-    private final DocumentServers activeServers;
+    private final Outline activeServers;
     private final OutlineDocumentPermission permission;
-
-    public DocumentItemSource(
-            OutlineDocumentRepository documents,
-            OutlineDocumentProjector projection,
-            DocumentContentSource content,
-            ObjectMapper mapper,
-            DocumentServers activeServers,
-            OutlineDocumentPermission permission) {
-        this.documents = documents;
-        this.projection = projection;
-        this.content = content;
-        this.mapper = mapper;
-        this.activeServers = activeServers;
-        this.permission = permission;
-    }
 
     @Override
     public Set<ItemKind> kinds() {
@@ -158,7 +145,8 @@ public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
         long sourceId = requireStored(item);
         if (documents
                 .findAccess(item.workspaceId(), sourceId)
-                .flatMap(access -> activeServers.findActive(item.workspaceId(), access.connectionId()))
+                .flatMap(access -> activeServers.recorded(item.workspaceId(), access.connectionId()))
+                .filter(Outline.Server::active)
                 .isEmpty()) throw notAvailable();
         return state(documents.existsByWorkspaceIdAndIdAndArchivedAtIsNotNull(item.workspaceId(), sourceId));
     }
@@ -178,7 +166,7 @@ public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
     }
 
     private Optional<OutlineDocument> readable(long workspaceId, long documentId) {
-        return activeServers.findActive(workspaceId).stream()
+        return activeServers.active(workspaceId).stream()
                 .flatMap(source ->
                         documents.findByWorkspaceIdAndIdForProjection(workspaceId, source, documentId).stream())
                 .findFirst();
@@ -190,7 +178,8 @@ public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
         if (hash == null)
             throw new ItemCaptureException(ItemCaptureCode.SOURCE_NOT_READY, "Document content is unavailable");
         var connection = activeServers
-                .findActive(item.workspaceId(), doc.getConnectionId())
+                .recorded(item.workspaceId(), doc.getConnectionId())
+                .filter(Outline.Server::active)
                 .orElseThrow(() -> new ItemCaptureException(
                         ItemCaptureCode.ITEM_NOT_VISIBLE, "Outline is not connected for this document"));
         var roles = permission.identities(item.workspaceId(), doc.getId()).stream()

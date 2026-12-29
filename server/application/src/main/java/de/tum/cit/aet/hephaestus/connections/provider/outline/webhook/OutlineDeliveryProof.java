@@ -1,14 +1,13 @@
 package de.tum.cit.aet.hephaestus.connections.provider.outline.webhook;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentGrant;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Delivery;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Removal;
 import de.tum.cit.aet.hephaestus.connections.inbox.PayloadParsingException;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventProof;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient.Deliveries;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConnectionResolver;
 import java.util.Objects;
-import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -20,12 +19,11 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @RequiredArgsConstructor
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true")
-class OutlineDeliveryProof implements ProviderEventProof, Deliveries {
+public class OutlineDeliveryProof implements ProviderEventProof {
     private final OutlineConnectionResolver connections;
     private final ObjectMapper mapper;
 
-    private record Reference(
-            @Nullable DocumentGrant grant, @Nullable Removal removal) implements Event.Connection {
+    private record Reference(Delivery delivery) implements Event.Connection {
         @Override
         public String toString() {
             return "Outline delivery reference";
@@ -53,34 +51,18 @@ class OutlineDeliveryProof implements ProviderEventProof, Deliveries {
             return connections
                     .forDeletion(id, sender.route())
                     .filter(source -> Objects.equals(workspaceId, source.workspaceId()))
-                    .map(source ->
-                            new Reference(null, new Removal(source, deletion.type(), deletion.id(), deletion.at())))
+                    .map(source -> new Reference(new Removal(source, deletion.type(), deletion.id(), deletion.at())))
                     .orElse(null);
         }
         return connections
                 .forDelivery(id, sender.route())
                 .filter(grant -> Objects.equals(workspaceId, grant.workspaceId()))
-                .map(grant -> new Reference(grant, null))
+                .map(grant -> new Reference(grant))
                 .orElse(null);
     }
 
-    @Override
-    public Optional<DocumentGrant> grant(Event.Connection connection) {
-        return Optional.ofNullable(reference(connection).grant()).filter(connections::isCurrent);
-    }
-
-    @Override
-    public Optional<Removal> removal(Event.Connection connection) {
-        return Optional.ofNullable(reference(connection).removal());
-    }
-
-    @Override
-    public void requireCurrent(DocumentGrant grant) {
-        connections.requireCurrent(grant);
-    }
-
-    private static Reference reference(Event.Connection connection) {
-        if (connection instanceof Reference reference) return reference;
+    public static Delivery resolve(Event.Connection connection) {
+        if (connection instanceof Reference reference) return reference.delivery();
         throw new IllegalArgumentException("Expected a proved delivery");
     }
 }

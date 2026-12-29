@@ -10,11 +10,10 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelCalls;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelCapabilitiesDTO;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelCapabilityProbe;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.ToolChoiceTestError;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppUserAuthorizationClient;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.credential.GitLabTokenRotationClient;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineDeletionCheck;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.credential.OutlineApiKeyClient;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackOAuthClient;
@@ -23,6 +22,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewStarts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeContributor;
 import java.util.concurrent.atomic.AtomicBoolean;
+import org.mockito.Answers;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
@@ -98,14 +98,17 @@ public class SharedTestDoubles {
 
     @Bean
     @Primary
-    OutlineContentClient outlineContentClient() {
-        return mock(OutlineContentClient.class);
-    }
-
-    @Bean
-    @Primary
-    OutlineDeletionCheck outlineDeletionCheck() {
-        return mock(OutlineDeletionCheck.class);
+    OutlineContent outlineContentClient() {
+        return mock(OutlineContent.class, call -> switch (call.getMethod().getName()) {
+            case "catalog" -> new OutlineContent.Entries(java.util.List.of());
+            case "collectionDeleted" -> OutlineContent.Deletion.UNKNOWN;
+            case "text" ->
+                switch ((OutlineContent.Part) call.getArgument(1)) {
+                    case ARCHIVE, DOCUMENTS, TREE -> new OutlineContent.Text("[]");
+                    case null, default -> OutlineContent.Absent.INSTANCE;
+                };
+            default -> Answers.RETURNS_DEFAULTS.answer(call);
+        });
     }
 
     @Bean

@@ -1,12 +1,13 @@
 package de.tum.cit.aet.hephaestus.work.outline.sync;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentGrant;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentRequests;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
+import de.tum.cit.aet.hephaestus.connections.contract.Connection;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Access;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
-import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection.MirrorState;
@@ -26,6 +27,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
+import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -52,11 +54,12 @@ import org.springframework.transaction.interceptor.TransactionAspectSupport;
 @Component
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true", matchIfMissing = false)
+@RequiredArgsConstructor
 public class OutlineMirrorTransactions {
 
     private static final Logger log = LoggerFactory.getLogger(OutlineMirrorTransactions.class);
 
-    private final DocumentRequests access;
+    private final Outline access;
     private final ConnectionLocks locks;
     private final SyncRunFence fence;
     private final OutlineDocumentRepository documentRepository;
@@ -67,25 +70,6 @@ public class OutlineMirrorTransactions {
 
     @PersistenceContext
     private @Nullable EntityManager entityManager;
-
-    public OutlineMirrorTransactions(
-            DocumentRequests access,
-            ConnectionLocks locks,
-            SyncRunFence fence,
-            OutlineDocumentRepository documentRepository,
-            OutlineCollectionRepository collectionRepository,
-            OutlineRosterIdentityResolver people,
-            OutlineDocumentErasure erasure,
-            StoredEvents inbox) {
-        this.access = access;
-        this.locks = locks;
-        this.fence = fence;
-        this.documentRepository = documentRepository;
-        this.collectionRepository = collectionRepository;
-        this.people = people;
-        this.erasure = erasure;
-        this.inbox = inbox;
-    }
 
     /**
      * Upserts one mirrored document. The row is re-read inside this transaction rather than carried in from the
@@ -98,12 +82,12 @@ public class OutlineMirrorTransactions {
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public @Nullable OutlineDocumentSnapshot upsertDocument(
-            DocumentGrant grant,
+            Access grant,
             String documentId,
             @Nullable Instant sourceUpdatedAt,
             Consumer<OutlineDocument> mutator,
             EventSteps attempt) {
-        if (!access.isCurrent(grant)) return null;
+        if (!access.accepts(grant, Outline.Check.CURRENT)) return null;
         long workspaceId = grant.workspaceId();
         long connectionId = grant.connectionId();
         boolean claimed = attempt.claim("outline.document.upsert." + connectionId + "." + documentId);
@@ -130,7 +114,7 @@ public class OutlineMirrorTransactions {
         }
         // Disconnect locks the connection before the collection. Take the nonblocking share in that
         // order too, before an insert can wait for the connection through its foreign key.
-        if (!locks.tryShare(workspaceId, grant.connection())) {
+        if (!locks.tryShare(workspaceId, ConnectionFencingToken.from(grant.grant()))) {
             throw new ObjectOptimisticLockingFailureException(OutlineDocument.class, documentId);
         }
         fence.check();
@@ -159,7 +143,7 @@ public class OutlineMirrorTransactions {
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public @Nullable OutlineDocumentSnapshot updateDocument(
-            DocumentGrant grant,
+            Access grant,
             String documentId,
             @Nullable Instant sourceUpdatedAt,
             Consumer<OutlineDocument> mutator,
@@ -181,7 +165,7 @@ public class OutlineMirrorTransactions {
      * before it or not at all.
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void endEvents(WorkspaceConnectionRef source, String resource, String id, EventSteps attempt) {
+    public void endEvents(Connection source, String resource, String id, EventSteps attempt) {
         if (sharesStored(source) && attempt.claim("outline.deletion.end-events." + id))
             inbox.endAbout(source.workspaceId(), IntegrationKind.OUTLINE, resource);
     }
@@ -198,7 +182,7 @@ public class OutlineMirrorTransactions {
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void clearDocument(
-            WorkspaceConnectionRef source,
+            Connection source,
             String documentId,
             @Nullable Instant deletedAt,
             @Nullable String collectionId,
@@ -221,7 +205,7 @@ public class OutlineMirrorTransactions {
      * documents after it. Like {@link #clearDocument}, it needs no grant.
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void markCollectionDeleted(WorkspaceConnectionRef source, String collectionId, EventSteps attempt) {
+    public void markCollectionDeleted(Connection source, String collectionId, EventSteps attempt) {
         if (!sharesStored(source)
                 || !attempt.claim("outline.collection.deleted." + source.connectionId() + "." + collectionId)) return;
         collectionRepository
@@ -268,7 +252,7 @@ public class OutlineMirrorTransactions {
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void updateCollection(
-            DocumentGrant grant,
+            Access grant,
             String collectionId,
             String purpose,
             Consumer<OutlineCollection> mutator,
@@ -293,7 +277,7 @@ public class OutlineMirrorTransactions {
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public boolean evictBodies(DocumentGrant grant, List<Long> ids) {
+    public boolean evictBodies(Access grant, List<Long> ids) {
         if (!shares(grant)) return false;
         documentRepository.evictBodies(grant.workspaceId(), ids);
         return true;
@@ -307,16 +291,17 @@ public class OutlineMirrorTransactions {
      * @return rows deleted
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public long dropStaleTombstones(DocumentGrant grant, Instant cutoff, EventSteps attempt) {
+    public long dropStaleTombstones(Access grant, Instant cutoff, EventSteps attempt) {
         // Alone: a document that comes back during the deletion would fail the whole step.
-        if (locks.hold(grant.workspaceId(), grant.connection()).isEmpty()) return 0;
+        if (locks.hold(grant.workspaceId(), ConnectionFencingToken.from(grant.grant()))
+                .isEmpty()) return 0;
         fence.check();
         long workspaceId = grant.workspaceId();
         if (!attempt.claim("outline.tombstones.prune." + workspaceId)) return 0;
         return documentRepository.deleteByWorkspaceIdAndDeletedAtBefore(workspaceId, cutoff);
     }
 
-    private boolean sharesStored(WorkspaceConnectionRef source) {
+    private boolean sharesStored(Connection source) {
         if (!locks.shareStored(
                 source.workspaceId(), IntegrationKind.OUTLINE, Objects.requireNonNull(source.providerAccountId())))
             return false;
@@ -324,8 +309,8 @@ public class OutlineMirrorTransactions {
         return true;
     }
 
-    private boolean shares(DocumentGrant grant) {
-        if (!locks.share(grant.workspaceId(), grant.connection())) return false;
+    private boolean shares(Access grant) {
+        if (!locks.share(grant.workspaceId(), ConnectionFencingToken.from(grant.grant()))) return false;
         fence.check();
         return true;
     }

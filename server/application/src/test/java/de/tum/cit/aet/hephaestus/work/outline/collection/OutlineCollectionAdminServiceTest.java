@@ -16,14 +16,14 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.NativeId;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentGrant;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient.PageReader;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Access;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineApiClient;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineApiClient.PageReader;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientModels;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineCollectionModel;
@@ -65,7 +65,7 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
     private static final long WS = 7L;
     private static final long CONNECTION_ID = 42L;
     private static final String SERVER_URL = "https://outline.example.test";
-    private static final DocumentGrant REF = new DocumentGrant(
+    private static final Access REF = OutlineClientFixture.access(
             WS, "team-1", SERVER_URL, new ConnectionFencingToken(CONNECTION_ID, IntegrationKind.OUTLINE, 3L, 7L));
     private static final String TOKEN = "outline-token";
     private static final String COLLECTION_ID = "col-1";
@@ -110,7 +110,9 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
     };
 
     private OutlineCollectionAdminService service() {
-        lenient().when(locks.share(WS, REF.connection())).thenReturn(true);
+        lenient()
+                .when(locks.share(WS, ConnectionFencingToken.from(REF.grant())))
+                .thenReturn(true);
 
         workspaces.connect(OutlineClientFixture.connection(REF), TOKEN);
         lenient().when(collectionRepository.save(any(OutlineCollection.class))).thenAnswer(invocation -> {
@@ -124,7 +126,7 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
                 new OutlineOriginPolicy(Set.of(SERVER_URL)),
                 mock(ConnectionProblemRecorder.class));
         return new OutlineCollectionAdminService(
-                access,
+                OutlineClientFixture.sources(access),
                 locks,
                 transactions,
                 collectionRepository,
@@ -193,7 +195,8 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
         var service = service();
         when(outlineApiClient.listCollections(eq(SERVER_URL), eq(TOKEN), any(PageReader.class)))
                 .thenAnswer(call -> {
-                    when(locks.share(WS, REF.connection())).thenReturn(false);
+                    when(locks.share(WS, ConnectionFencingToken.from(REF.grant())))
+                            .thenReturn(false);
                     return List.of(OutlineClientModels.collection(
                             COLLECTION_ID, "Design", "col1", "#F00", "ruler", "Design team docs"));
                 });

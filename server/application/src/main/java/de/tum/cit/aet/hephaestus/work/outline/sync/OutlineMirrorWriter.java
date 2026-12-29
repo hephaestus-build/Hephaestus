@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.outline.sync;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentGrant;
+import de.tum.cit.aet.hephaestus.connections.contract.Connection;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
-import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Access;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
@@ -11,6 +11,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -41,15 +42,12 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true", matchIfMissing = false)
+@RequiredArgsConstructor
 public class OutlineMirrorWriter {
 
     private static final Logger log = LoggerFactory.getLogger(OutlineMirrorWriter.class);
 
     private final OutlineMirrorTransactions transactions;
-
-    public OutlineMirrorWriter(OutlineMirrorTransactions transactions) {
-        this.transactions = transactions;
-    }
 
     /**
      * Upsert one mirrored document. See {@link OutlineMirrorTransactions#upsertDocument}.
@@ -59,7 +57,7 @@ public class OutlineMirrorWriter {
      * @throws ObjectOptimisticLockingFailureException if the write lost the race twice, or could not take the lock twice
      */
     public @Nullable OutlineDocumentSnapshot upsertDocument(
-            DocumentGrant grant,
+            Access grant,
             String documentId,
             @Nullable Instant sourceUpdatedAt,
             Consumer<OutlineDocument> mutator,
@@ -76,7 +74,7 @@ public class OutlineMirrorWriter {
      * @throws ObjectOptimisticLockingFailureException if the write lost the race twice
      */
     public @Nullable OutlineDocumentSnapshot updateDocument(
-            DocumentGrant grant,
+            Access grant,
             String documentId,
             @Nullable Instant sourceUpdatedAt,
             Consumer<OutlineDocument> mutator,
@@ -87,7 +85,7 @@ public class OutlineMirrorWriter {
 
     /** Update a registered collection's bookkeeping. See {@link OutlineMirrorTransactions#updateCollection}. */
     public void updateCollection(
-            DocumentGrant grant,
+            Access grant,
             String collectionId,
             String purpose,
             Consumer<OutlineCollection> mutator,
@@ -106,7 +104,7 @@ public class OutlineMirrorWriter {
     }
 
     /** See {@link OutlineMirrorTransactions#endEvents}. */
-    public void endEvents(WorkspaceConnectionRef source, String resource, String id, EventSteps attempt) {
+    public void endEvents(Connection source, String resource, String id, EventSteps attempt) {
         transactions.endEvents(source, resource, id, attempt);
     }
 
@@ -116,7 +114,7 @@ public class OutlineMirrorWriter {
      * @throws ObjectOptimisticLockingFailureException if the write lost the race twice
      */
     public void clearDocument(
-            WorkspaceConnectionRef source,
+            Connection source,
             String documentId,
             @Nullable Instant deletedAt,
             @Nullable String collectionId,
@@ -134,7 +132,7 @@ public class OutlineMirrorWriter {
      *
      * @throws ObjectOptimisticLockingFailureException if the write lost the race twice
      */
-    public void markCollectionDeleted(WorkspaceConnectionRef source, String collectionId, EventSteps attempt) {
+    public void markCollectionDeleted(Connection source, String collectionId, EventSteps attempt) {
         retryOnce(
                 () -> {
                     transactions.markCollectionDeleted(source, collectionId, attempt);
@@ -143,12 +141,12 @@ public class OutlineMirrorWriter {
                 collectionId);
     }
 
-    public boolean evictBodies(DocumentGrant grant, List<Long> ids) {
+    public boolean evictBodies(Access grant, List<Long> ids) {
         return transactions.evictBodies(grant, ids);
     }
 
     /** The staleness drop. See {@link OutlineMirrorTransactions#dropStaleTombstones}. */
-    public long dropStaleTombstones(DocumentGrant grant, Instant cutoff, EventSteps attempt) {
+    public long dropStaleTombstones(Access grant, Instant cutoff, EventSteps attempt) {
         return transactions.dropStaleTombstones(grant, cutoff, attempt);
     }
 

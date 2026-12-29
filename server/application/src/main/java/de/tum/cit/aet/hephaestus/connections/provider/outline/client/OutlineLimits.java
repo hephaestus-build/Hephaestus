@@ -29,7 +29,7 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
  */
 @Component
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true", matchIfMissing = false)
-class OutlineLimits {
+public class OutlineLimits {
     private static final Logger log = LoggerFactory.getLogger(OutlineLimits.class);
 
     private final ProviderLimits limits;
@@ -68,7 +68,7 @@ class OutlineLimits {
     }
 
     /** The refusal of this server with the longest wait, on any route; empty while Outline refused nothing since the start. */
-    Optional<RateLimitSnapshot> latest(String serverUrl) {
+    public Optional<RateLimitSnapshot> latest(String serverUrl) {
         String server = server(serverUrl);
         return limits.latest(name -> name.startsWith(server));
     }

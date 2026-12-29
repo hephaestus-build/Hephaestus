@@ -5,11 +5,12 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
-import de.tum.cit.aet.hephaestus.connections.connection.DocumentServer;
-import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.DocumentHistory;
+import de.tum.cit.aet.hephaestus.connections.contract.Connection;
 import de.tum.cit.aet.hephaestus.connections.contract.RateLimitSnapshot;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Server;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection.MirrorState;
@@ -44,7 +45,7 @@ class OutlineConnectionSyncStateProviderTest extends BaseUnitTest {
     }
 
     @Mock
-    private DocumentHistory connectionRepository;
+    private Outline connectionRepository;
 
     @Mock
     private ActiveConnections hooks;
@@ -55,12 +56,9 @@ class OutlineConnectionSyncStateProviderTest extends BaseUnitTest {
     @Mock
     private OutlineDocumentRepository documentRepository;
 
-    @Mock
-    private OutlineContentClient outline;
-
     private OutlineConnectionSyncStateProvider provider(String cron, Clock clock) {
         return new OutlineConnectionSyncStateProvider(
-                connectionRepository, hooks, collectionRepository, documentRepository, outline, clock, cron);
+                connectionRepository, hooks, collectionRepository, documentRepository, clock, cron);
     }
 
     private OutlineConnectionSyncStateProvider provider(String cron) {
@@ -74,9 +72,9 @@ class OutlineConnectionSyncStateProviderTest extends BaseUnitTest {
     @Test
     void describe_webhookSubscriptionIdPresent_isRegistered() {
         when(hooks.hasWebhook(WORKSPACE, CONNECTION_ID)).thenReturn(true);
-        var connection =
-                new DocumentServer(CONNECTION_ID, REF.workspaceId(), true, "https://outline.example.test", null, null);
-        when(connectionRepository.find(REF.workspaceId(), CONNECTION_ID)).thenReturn(Optional.of(connection));
+        var connection = OutlineClientFixture.server(
+                CONNECTION_ID, REF.workspaceId(), true, "https://outline.example.test", null, null);
+        when(connectionRepository.recorded(REF.workspaceId(), CONNECTION_ID)).thenReturn(Optional.of(connection));
 
         ConnectionSyncDetails details = provider().describe(REF, CONNECTION_ID);
 
@@ -90,13 +88,12 @@ class OutlineConnectionSyncStateProviderTest extends BaseUnitTest {
     void describe_surfacesTheTrackedRateLimitForTheConnectionHost() {
         when(hooks.hasWebhook(WORKSPACE, CONNECTION_ID)).thenReturn(false);
         String serverUrl = "https://outline.example.test";
-        var connection = new DocumentServer(CONNECTION_ID, REF.workspaceId(), true, serverUrl, null, null);
-        when(connectionRepository.find(REF.workspaceId(), CONNECTION_ID)).thenReturn(Optional.of(connection));
-
         RateLimitSnapshot snapshot = new RateLimitSnapshot(
                 1000, 987, Instant.parse("2026-07-17T12:00:00Z"), Instant.parse("2026-07-17T11:59:00Z"), null);
 
-        when(outline.latestLimit(serverUrl)).thenReturn(Optional.of(snapshot));
+        var connection = new Server(
+                new Connection(REF.workspaceId(), CONNECTION_ID, "outline", null), true, serverUrl, null, snapshot);
+        when(connectionRepository.recorded(REF.workspaceId(), CONNECTION_ID)).thenReturn(Optional.of(connection));
 
         assertThat(provider().describe(REF, CONNECTION_ID).rateLimit()).isSameAs(snapshot);
     }
@@ -104,23 +101,23 @@ class OutlineConnectionSyncStateProviderTest extends BaseUnitTest {
     @Test
     void describe_noStoredSubscription_isNotRegistered() {
         when(hooks.hasWebhook(WORKSPACE, CONNECTION_ID)).thenReturn(false);
-        var connection =
-                new DocumentServer(CONNECTION_ID, REF.workspaceId(), true, "https://outline.example.test", null, null);
-        when(connectionRepository.find(REF.workspaceId(), CONNECTION_ID)).thenReturn(Optional.of(connection));
+        var connection = OutlineClientFixture.server(
+                CONNECTION_ID, REF.workspaceId(), true, "https://outline.example.test", null, null);
+        when(connectionRepository.recorded(REF.workspaceId(), CONNECTION_ID)).thenReturn(Optional.of(connection));
 
         assertThat(provider().describe(REF, CONNECTION_ID).webhookRegistered()).isFalse();
     }
 
     @Test
     void describe_connectionMissing_webhookRegisteredIsNullNotFalse() {
-        when(connectionRepository.find(REF.workspaceId(), CONNECTION_ID)).thenReturn(Optional.empty());
+        when(connectionRepository.recorded(REF.workspaceId(), CONNECTION_ID)).thenReturn(Optional.empty());
 
         assertThat(provider().describe(REF, CONNECTION_ID).webhookRegistered()).isNull();
     }
 
     @Test
     void describe_nextScheduledSyncAt_isTheCronsNextRunAfterTheClock() {
-        when(connectionRepository.find(REF.workspaceId(), CONNECTION_ID)).thenReturn(Optional.empty());
+        when(connectionRepository.recorded(REF.workspaceId(), CONNECTION_ID)).thenReturn(Optional.empty());
         Clock clock = Clock.fixed(scheduled("2026-10-25T00:34"), ZoneOffset.UTC);
 
         Instant next =
@@ -131,7 +128,7 @@ class OutlineConnectionSyncStateProviderTest extends BaseUnitTest {
 
     @Test
     void describe_invalidCron_yieldsNullNextScheduledSyncAt() {
-        when(connectionRepository.find(REF.workspaceId(), CONNECTION_ID)).thenReturn(Optional.empty());
+        when(connectionRepository.recorded(REF.workspaceId(), CONNECTION_ID)).thenReturn(Optional.empty());
 
         assertThat(provider("not a cron").describe(REF, CONNECTION_ID).nextScheduledSyncAt())
                 .isNull();

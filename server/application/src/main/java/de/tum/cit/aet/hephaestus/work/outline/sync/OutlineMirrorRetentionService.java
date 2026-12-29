@@ -1,11 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.outline.sync;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentGrant;
+import de.tum.cit.aet.hephaestus.connections.contract.Connection;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
-import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient.Deliveries.Removal;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventResources;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventType;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Access;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Removal;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Resource;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.outline.OutlineProperties;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
@@ -16,6 +15,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -52,6 +52,7 @@ import org.springframework.stereotype.Service;
 @Service
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true", matchIfMissing = false)
+@RequiredArgsConstructor
 public class OutlineMirrorRetentionService {
 
     private static final Logger log = LoggerFactory.getLogger(OutlineMirrorRetentionService.class);
@@ -66,15 +67,6 @@ public class OutlineMirrorRetentionService {
     private final OutlineMirrorWriter mirrorWriter;
     private final OutlineProperties properties;
 
-    public OutlineMirrorRetentionService(
-            OutlineDocumentRepository documentRepository,
-            OutlineMirrorWriter mirrorWriter,
-            OutlineProperties properties) {
-        this.documentRepository = documentRepository;
-        this.mirrorWriter = mirrorWriter;
-        this.properties = properties;
-    }
-
     /**
      * Drop everything person- or content-bearing: the body, its hash, and the author/collaborator
      * fields share the same PII posture — a document that no longer exists upstream keeps only its
@@ -85,7 +77,7 @@ public class OutlineMirrorRetentionService {
      * @return whether the row is now a tombstone
      */
     public boolean tombstone(
-            DocumentGrant grant,
+            Access grant,
             String documentId,
             Instant now,
             @Nullable Map<String, OutlineDocumentSnapshot> existing,
@@ -105,9 +97,9 @@ public class OutlineMirrorRetentionService {
      * or Outline refuses the key. A copy of a document that is newer than the deletion of the document stays.
      */
     public void applyDeletion(Removal deletion, EventSteps attempt) {
-        WorkspaceConnectionRef source = deletion.source();
-        if (deletion.type() == OutlineEventType.DOCUMENT) {
-            mirrorWriter.endEvents(source, OutlineEventResources.document(deletion.id()), deletion.id(), attempt);
+        Connection source = deletion.source();
+        if (deletion.type() == Resource.DOCUMENT) {
+            mirrorWriter.endEvents(source, Resource.DOCUMENT.key(deletion.id()), deletion.id(), attempt);
             mirrorWriter.clearDocument(source, deletion.id(), deletion.at(), null, attempt);
             return;
         }
@@ -119,9 +111,9 @@ public class OutlineMirrorRetentionService {
      * new for this. The mark comes first, because it is what stops a sync that already read a document. A second call
      * clears what an interrupted one left.
      */
-    public void clearDeletedCollection(WorkspaceConnectionRef source, String collectionId, EventSteps attempt) {
+    public void clearDeletedCollection(Connection source, String collectionId, EventSteps attempt) {
         mirrorWriter.markCollectionDeleted(source, collectionId, attempt);
-        mirrorWriter.endEvents(source, OutlineEventResources.collection(collectionId), collectionId, attempt);
+        mirrorWriter.endEvents(source, Resource.COLLECTION.key(collectionId), collectionId, attempt);
         for (OutlineDocumentSnapshot doc : documentRepository.findSnapshotsByCollectionId(
                 source.workspaceId(), source.connectionId(), collectionId)) {
             if (!doc.isDeleted()) mirrorWriter.clearDocument(source, doc.documentId(), null, collectionId, attempt);
@@ -152,7 +144,7 @@ public class OutlineMirrorRetentionService {
      * large over-cap mirror would blow past Postgres's 65 535 bind-parameter ceiling long before the
      * planner gave up on it.
      */
-    public void enforceSizeCap(DocumentGrant grant) {
+    public void enforceSizeCap(Access grant) {
         long workspaceId = grant.workspaceId();
         long capBytes = (long) properties.cache().maxSizeMb() * 1024L * 1024L;
         long remaining = documentRepository.sumBodySizeByWorkspaceId(workspaceId);
