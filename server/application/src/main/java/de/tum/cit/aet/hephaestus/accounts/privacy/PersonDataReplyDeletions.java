@@ -176,7 +176,7 @@ class PersonDataReplyDeletions implements ErasureReplyRecord {
     public Gate gate(UUID request, PersonDataSelection frozen, @Nullable Evidence recovery) {
         recordFrozen(request, frozen);
         if (recovery != null) {
-            if (recovery.resolution()) resolveFailedDeletes(request);
+            if (recovery.resolution()) resolve(request);
             // Only the replies that a settled fact names: the restore can hold a reply that the original erasure never
             // froze, for example one whose rows retention removed before it ran.
             if (!recovery.settledReplies().isEmpty())
