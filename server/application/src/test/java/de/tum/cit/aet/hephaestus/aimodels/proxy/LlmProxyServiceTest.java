@@ -1313,9 +1313,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
                 response = call.response;
             }
 
-            assertThat(response.getContentAsString())
-                    .doesNotContain(ModelCallFailure.UPSTREAM_STALLED)
-                    .containsSequence("step 0. ", "step 11. ", "check_package", "data: [DONE]");
+            assertThat(response.getContentAsString()).isEqualTo(String.join("", pieces) + "data: [DONE]\n\n");
         }
 
         @Test
