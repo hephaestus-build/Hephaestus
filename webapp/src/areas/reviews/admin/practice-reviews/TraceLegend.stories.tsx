@@ -79,7 +79,7 @@ export const Open = meta.story({
 			"Stages",
 			"Steps",
 			"Where a path ends",
-			"Observations and feedback",
+			"Results and feedback",
 			"Connections",
 			"Rail",
 			"Icons",
@@ -87,12 +87,12 @@ export const Open = meta.story({
 			await expect(legend.getByRole("region", { name: group })).toBeVisible();
 		}
 		// Every mark a stage's header can carry, not only two of them.
-		for (const mark of ["Stopped here", "Lost here", "Time went here", "Waiting here"]) {
+		for (const mark of ["Stopped here", "Check this stage", "Time went here", "Waiting here"]) {
 			await expect(legend.getByText(mark)).toBeVisible();
 		}
 		await expect(legend.getByText("You started here")).toBeVisible();
 		await expect(legend.getByText("Merged early")).toBeVisible();
-		for (const end of ["Delivered", "Did not arrive", "Open", "No feedback listed"]) {
+		for (const end of ["Delivered", "Stopped or withdrawn", "Open", "No feedback listed"]) {
 			await expect(
 				within(legend.getByRole("region", { name: "Where a path ends" })).getByText(end),
 			).toBeVisible();
@@ -106,8 +106,11 @@ export const Open = meta.story({
 		// What an admin may know of an answer: that it was given, never how the developer rated it.
 		await expect(legend.queryByText("Helpful")).toBeNull();
 		await expect(legend.queryByText(/verdict/iu)).toBeNull();
-		const cannot = legend.getByRole("heading", { name: "What the trace cannot show" });
+		const cannot = legend.getByRole("heading", { name: "What the trace can’t show" });
 		await expect(cannot.nextElementSibling?.querySelectorAll("li")).toHaveLength(3);
+		await expect(
+			legend.getByText(/Open the result to see if an admin marked it incorrect/u),
+		).toBeVisible();
 	},
 });
 

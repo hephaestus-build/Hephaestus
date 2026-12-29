@@ -122,8 +122,8 @@ export const EvidenceHidden = meta.story({
 		await expect(within(table).getAllByText("Details hidden")).toHaveLength(2);
 		for (const [role, name] of [
 			["link", /^Open problem Details hidden/u],
-			["button", /^Track observation Details hidden/u],
-			["link", /^Trace observation Details hidden/u],
+			["button", /^Track result Details hidden/u],
+			["link", /^Trace result Details hidden/u],
 		] as const) {
 			const controls = within(table).getAllByRole(role, { name });
 			await expect(
@@ -165,7 +165,7 @@ export const Empty = meta.story({
 export const FilteredToNothing = meta.story({
 	args: { state: { status: "empty", filtered: true, onClearFilters: clearFilters } },
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Clear all filters" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Clear filters" }));
 		await expect(clearFilters).toHaveBeenCalled();
 	},
 });
@@ -180,7 +180,7 @@ export const LoadFailed = meta.story({
 		},
 	},
 	play: async ({ canvas, userEvent }) => {
-		await canvas.findByText("We could not load problems");
+		await canvas.findByText("Couldn’t load problems");
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
 		await expect(retry).toHaveBeenCalled();
 	},

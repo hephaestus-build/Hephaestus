@@ -60,7 +60,7 @@ const meta = preview.meta({
 export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("list", { name: "Reviews" })).toBeVisible();
-		await expect(canvas.getByRole("searchbox", { name: "Search observations" })).toBeVisible();
+		await expect(canvas.getByRole("searchbox", { name: "Search results" })).toBeVisible();
 		// Only this practice's observations, the newest first.
 		await expect(canvas.getAllByText(detailResult.summary ?? "")).not.toHaveLength(0);
 	},
@@ -70,7 +70,7 @@ export const Default = meta.story({
 export const Search = meta.story({
 	args: { onFilterChange: fn() },
 	play: async ({ args, canvas, userEvent }) => {
-		const search = canvas.getByRole("searchbox", { name: "Search observations" });
+		const search = canvas.getByRole("searchbox", { name: "Search results" });
 		await userEvent.type(search, "x");
 		await expect(args.onFilterChange).toHaveBeenLastCalledWith({
 			query: "x",
@@ -92,7 +92,7 @@ export const Empty = meta.story({
 		feed: { status: "ready", reviews: [], hasMore: false, isLoadingMore: false, onLoadMore: fn() },
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("No observations yet")).toBeVisible();
+		await expect(canvas.getByText("No results yet")).toBeVisible();
 		await expect(canvas.getByText("They appear after Hephaestus reviews your work.")).toBeVisible();
 		// Nothing to narrow, so no filter bar.
 		await expect(canvas.queryByRole("searchbox")).toBeNull();
@@ -102,7 +102,7 @@ export const Empty = meta.story({
 export const NothingMatches = meta.story({
 	args: { filter: { query: "no such work" } },
 	play: async ({ canvas, userEvent }) => {
-		await expect(canvas.getByText("No observations match your filters")).toBeVisible();
+		await expect(canvas.getByText("No results match your filters")).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Clear filters" }));
 		await expect(canvas.getByRole("list", { name: "Reviews" })).toBeVisible();
 	},

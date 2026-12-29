@@ -18,12 +18,13 @@ import { observationSummaryText } from "@/components/practice-vocabulary/observa
 import { OUTCOME_DEFS, problemCount } from "@/components/practice-vocabulary/outcome-defs";
 import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
 import { StatusLabel } from "@/components/practice-vocabulary/StatusTooltip";
+import { InlineLink } from "@/components/ui/inline-link";
 import { TableCell } from "@/components/ui/table";
 import { useNow } from "@/hooks/use-now";
 import { formatDayTime } from "@/lib/dates";
 
 import { RecordResults, type RecordResultsStatus, type RecordResultsWords } from "./RecordResults";
-import { RecordRowActions, ROW_OPEN_COLUMN, rowActionsColumn } from "./RecordRowActions";
+import { RecordRowActions, rowActionsColumn } from "./RecordRowActions";
 import { resultLevel } from "./review-levels";
 import { ResultOriginNote, resultOutcomeDef } from "./ReviewBadges";
 import { ReviewPracticeName } from "./ReviewPracticeLink";
@@ -50,19 +51,18 @@ const LIST_LABEL = "Results";
 
 export const RESULT_COLUMNS: readonly RecordTableColumn[] = [
 	{ label: "Recorded", className: "w-24 whitespace-nowrap" },
-	{ label: "Observation" },
+	{ label: "Result" },
 	{ label: "Work" },
 	rowActionsColumn(),
-	ROW_OPEN_COLUMN,
 ];
 
 const RESULT_WORDS: RecordResultsWords = {
-	errorTitle: "We could not load results",
+	errorTitle: "Couldn’t load results",
 	icon: ScanSearchIcon,
 	emptyTitle: "No results listed",
 	filteredTitle: "No results match these filters",
 	emptyDescription:
-		"You can see results from operational reviews. Personal reviews stay off this list.",
+		"This list includes results from operational reviews only. Personal reviews are private.",
 	filteredNote: "Personal reviews stay off this list.",
 };
 
@@ -169,19 +169,18 @@ export function ResultRow({ result, withDay = false }: ResultRowProps) {
 	const tracked = useTracked({ kind: "result", id: result.id });
 	const severity = costlySeverity(result);
 	const summary = observationSummaryText(result);
+	const name = `${summary}, ${formatDayTime(result.recordedAt, today)}`;
+	const render = <DetailStackLink entry={resultLevel(result.id)} single />;
 	return (
 		<PracticeTableRow
-			link={{
-				text: "Open observation",
-				name: `${summary}, ${formatDayTime(result.recordedAt, today)}`,
-				render: <DetailStackLink entry={resultLevel(result.id)} single />,
-			}}
+			link={{ text: "Open result", name, render }}
+			linkInCell
 			variant={tracked ? "highlighted" : undefined}
 			action={
 				<RecordRowActions
 					record={{ kind: "result", id: result.id }}
 					reviewId={result.reviewId}
-					name={`observation ${summary}`}
+					name={`result ${summary}`}
 				/>
 			}
 		>
@@ -193,7 +192,14 @@ export function ResultRow({ result, withDay = false }: ResultRowProps) {
 			/>
 			<TableCell className="align-top whitespace-normal">
 				<span className="flex min-w-0 flex-col items-start gap-1.5">
-					<span className="max-w-md text-sm font-semibold break-words">{summary}</span>
+					<InlineLink
+						render={render}
+						data-row-link=""
+						tone="action"
+						aria-label={`Open result ${name}`}
+					>
+						{summary}
+					</InlineLink>
 					<span className="flex max-w-full flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
 						<ReviewPracticeName practiceName={result.practiceName} group={null} />
 						{result.outcome === "NOT_MET" && result.problemCount > 0 && (

@@ -29,7 +29,7 @@ export const EveryRegistry = meta.story({
 		// `deliveryOutcome`'s job and appear on a row, never in the registry.
 		canvas.getByText("Ready");
 		canvas.getByText("Withheld");
-		canvas.getByText("The work moved on");
+		canvas.getByText("Too late to send");
 		canvas.getByText("Result out of date");
 		canvas.getByText("Waiting");
 		canvas.getByText("Stopped");

@@ -95,7 +95,7 @@ export function DeliveryBreakdownCard({
 			    card's foot, at the bottom of the card whatever the tile beside it holds. */}
 			<CardContent className="@container flex flex-1 flex-col gap-4">
 				{feedback === null ? (
-					<p className={OVERVIEW_TYPE.empty}>The feedback breakdown is not shown for this range.</p>
+					<p className={OVERVIEW_TYPE.empty}>The feedback breakdown isn’t shown for this range.</p>
 				) : (
 					<div className="grid grid-cols-1 gap-x-6 gap-y-4 @md:grid-cols-2">
 						<BreakdownTable
@@ -103,7 +103,7 @@ export function DeliveryBreakdownCard({
 							countTotal={({ byLocation }) => byLocation.reduce((sum, row) => sum + row.count, 0)}
 							what="delivered feedback by where it appeared"
 							state={breakdownState(delivered, feedback?.delivered)}
-							empty={`Nothing delivered ${range.during}`}
+							empty={`No feedback delivered ${range.during}`}
 							rows={(counts) =>
 								deliveredByLocation(
 									{
@@ -122,7 +122,7 @@ export function DeliveryBreakdownCard({
 							caption="Withheld by reason"
 							what="withheld feedback by reason"
 							state={withheldState(withheld, feedback)}
-							empty={`Nothing withheld ${range.during}`}
+							empty={`No feedback withheld ${range.during}`}
 							rows={({ reasons, rejected }) => withheldByReason(reasons, { rejected }, scope)}
 							workspaceSlug={workspaceSlug}
 						/>
@@ -164,7 +164,7 @@ const BREAKDOWN_INFO = [
 	},
 	{
 		term: "Each count",
-		text: "opens the table of what it counts.",
+		text: "opens the matching records.",
 	},
 ];
 
@@ -224,7 +224,7 @@ function BreakdownTable<T>({
 		body = (
 			<QueryErrorAlert
 				error={state.error}
-				title={`We could not load ${what}`}
+				title={`Couldn’t load ${what}`}
 				pending={state.pending}
 				onRetry={state.onRetry}
 			/>
@@ -329,7 +329,7 @@ function RateLine({
 			<div className="col-span-2">
 				<QueryErrorAlert
 					error={state.error}
-					title={`We could not load ${rate.what}`}
+					title={`Couldn’t load ${rate.what}`}
 					onRetry={state.onRetry}
 					pending={state.pending}
 				/>

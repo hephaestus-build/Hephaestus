@@ -48,7 +48,11 @@ const DOTS: readonly { dot: Dot; label: string; text: string }[] = [
 		label: "Not met or failed",
 		text: "a practice not met, a delivery failed",
 	},
-	{ dot: { tone: "warning" }, label: "Lost or late", text: "withheld, not arrived, a long wait" },
+	{
+		dot: { tone: "warning" },
+		label: "Stopped or delayed",
+		text: "withheld, not arrived, a long wait",
+	},
 	{ dot: { tone: "secondary" }, label: "Open", text: "no outcome yet" },
 	{
 		dot: { tone: "outline", hollow: true },
@@ -115,7 +119,6 @@ export function TraceLegend({ open, onOpenChange }: TraceLegendProps) {
 						>
 							How to read the trace
 						</h3>
-						<p className="text-muted-foreground">Each mark as the trace draws it.</p>
 					</div>
 					<div className="grid gap-x-8 gap-y-4 px-4 py-3 sm:grid-cols-2">
 						<div className="space-y-4">
@@ -134,7 +137,7 @@ export function TraceLegend({ open, onOpenChange }: TraceLegendProps) {
 										))}
 									</span>
 									<span className="block text-muted-foreground">
-										The stage where the sentence on top says the path stopped or slowed
+										The stage where the review or delivery stopped or slowed down
 									</span>
 								</li>
 							</LegendGroup>
@@ -165,9 +168,9 @@ export function TraceLegend({ open, onOpenChange }: TraceLegendProps) {
 							</LegendGroup>
 						</div>
 						<div className="space-y-4">
-							<LegendGroup title="Observations and feedback">
+							<LegendGroup title="Results and feedback">
 								<Entry mark={<Chip className={resultChipClass({ outcome: "NOT_MET" })}>3</Chip>}>
-									<Name>Observation</Name> by number, in its outcome’s colour
+									<Name>Result</Name> by number, in the color of its outcome
 								</Entry>
 								<Entry
 									mark={<Chip className={resultChipClass({ outcome: "DOES_NOT_APPLY" })}>4</Chip>}
@@ -179,17 +182,17 @@ export function TraceLegend({ open, onOpenChange }: TraceLegendProps) {
 										<Chip className={resultChipClass({ outcome: "MET", ringed: true })}>1</Chip>
 									}
 								>
-									<Name>Ringed</Name> the observation you started from
+									<Name>Ringed</Name> the result you started from
 								</Entry>
 								<Entry mark={<FeedbackLetter letter="A" />}>
-									<Name>Feedback</Name> by letter, with its observations under From
+									<Name>Feedback</Name> by letter, with its results under From
 								</Entry>
 							</LegendGroup>
 							<LegendGroup title="Connections">
 								<Entry
 									mark={<ConnectorSample className={connectorTone("destructive", "strong")} />}
 								>
-									<Name>Line</Name> from an observation to each piece written from it
+									<Name>Line</Name> from a result to each piece written from it
 								</Entry>
 								<Entry mark={<ConnectorSample className={connectorTone("destructive", "faint")} />}>
 									<Name>Grey line</Name> off the path of your record
@@ -236,11 +239,17 @@ export function TraceLegend({ open, onOpenChange }: TraceLegendProps) {
 						</p>
 						<section aria-labelledby={cannotId} className="space-y-0.5">
 							<h4 id={cannotId} className="font-medium text-foreground">
-								What the trace cannot show
+								What the trace can’t show
 							</h4>
 							<ul className="list-disc space-y-0.5 pl-4">
-								<li>Whether an observation is right: only an admin’s “Marked incorrect”.</li>
-								<li>Why the model judged so: only its rationale is stored.</li>
+								<li>
+									Whether a result is correct. Open the result to see if an admin marked it
+									incorrect.
+								</li>
+								<li>
+									How the model reached its decision. Hephaestus stores only the model’s
+									explanation.
+								</li>
 								<li>Whether the developer read a comment on the work, or learned from it.</li>
 							</ul>
 						</section>

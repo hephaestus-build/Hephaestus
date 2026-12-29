@@ -47,7 +47,7 @@ const startedBy: ItemEvent = {
 };
 
 describe("work with several reviews", () => {
-	it("does not credit one review with the observations of all of them", () => {
+	it("does not credit one review with the results of all of them", () => {
 		const [review] = whole.reviews;
 		assert(review !== undefined);
 		const other = { ...review, id: "11111111-1111-1111-1111-222222222222" };
@@ -61,7 +61,7 @@ describe("work with several reviews", () => {
 				defaultDisplay={DEFAULT_TRACE_DISPLAY}
 			/>,
 		);
-		screen.getByText(/^These reviews recorded \d+ observations: /u);
+		screen.getByText(/^These reviews recorded \d+ results: /u);
 		expect(screen.queryByText(/^It recorded/u)).toBeNull();
 	});
 });
@@ -177,9 +177,7 @@ describe("the results' table", () => {
 		expect(tableRows(container)).toHaveLength(whole.results.length);
 		fireEvent.click(screen.getByRole("button", { name: "Fold the table" }));
 		expect(tableRows(container)).toHaveLength(0);
-		fireEvent.click(
-			screen.getByRole("button", { name: /^Show all \d+ observations in the table$/u }),
-		);
+		fireEvent.click(screen.getByRole("button", { name: /^Show all \d+ results in the table$/u }));
 		expect(tableRows(container)).toHaveLength(whole.results.length);
 	});
 

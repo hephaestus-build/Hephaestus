@@ -49,7 +49,7 @@ export const Ready = meta.story({
 		await expect(canvas.getByText(request.redirectHost)).toBeVisible();
 		await expect(
 			canvas.getByText(
-				/the feedback shared with people, and the answers that workspace admins can read/u,
+				/the results and the output of the steps, which can quote code\. Read the feedback shared with people, and the answers that workspace admins can read/u,
 			),
 		).toBeVisible();
 		await expect(

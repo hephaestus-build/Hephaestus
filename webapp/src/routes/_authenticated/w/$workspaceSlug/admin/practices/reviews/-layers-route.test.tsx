@@ -22,7 +22,7 @@ import {
 } from "@/areas/reviews/admin/practice-reviews/lineage-fixtures";
 import { forgetTraceDisplay } from "@/areas/reviews/admin/practice-reviews/trace-display";
 import { reviewItem } from "@/areas/reviews/practice-trace/fixtures";
-import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
+import { detailEntryState, stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import {
@@ -37,7 +37,7 @@ import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/tes
 beforeAll(
 	async () =>
 		loadRouteCode(
-			"/w/acme/admin/practices/reviews",
+			"/w/acme/reviews",
 			"/w/acme/admin/practices/reviews/results",
 			"/w/acme/admin/practices/reviews/feedback",
 		),
@@ -156,11 +156,7 @@ afterEach(() => {
 
 /** The trace in front: the wide sheet with the story of the record it was opened for. */
 async function traceSheet() {
-	const story = await screen.findByRole(
-		"group",
-		{ name: "How this came about" },
-		ROUTE_RENDER_WAIT,
-	);
+	const story = await screen.findByRole("group", { name: "Review trace" }, ROUTE_RENDER_WAIT);
 	const sheet = story.closest<HTMLElement>('[role="dialog"]');
 	assert(sheet);
 	return sheet;
@@ -240,19 +236,8 @@ function showToggle(sheet: HTMLElement, name: string): HTMLElement {
 }
 
 describe("a row's own record, Track and Trace", () => {
-	/**
-	 * Closing both levels at once from the sheet's path goes back past both entries they were opened
-	 * with, so the browser's Back afterwards does not open them again.
-	 */
-	it("opens a review, then its trace, from its row; the path closes the trace and the sheet over it", async () => {
-		const { router } = renderRouteAtWithRouter(REVIEWS);
-		const [open] = await screen.findAllByRole(
-			"link",
-			{ name: /^Open review of #/u },
-			ROUTE_RENDER_WAIT,
-		);
-		assert(open);
-		await userEvent.click(open);
+	it("opens and dismisses a review record from an existing link", async () => {
+		const { router } = renderRouteAtWithRouter(`/w/acme/reviews?detail=review:${REVIEW}`);
 		const review = await screen.findByRole("dialog", undefined, ROUTE_RENDER_WAIT);
 		await waitFor(() =>
 			expect(stackInSearch(router.state.location.search.detail)).toStrictEqual([
@@ -260,16 +245,31 @@ describe("a row's own record, Track and Trace", () => {
 			]),
 		);
 		await within(review).findByRole("heading", { name: "State and history" }, ROUTE_RENDER_WAIT);
+		expect(
+			within(review).getByRole("link", { name: "Open full review" }).getAttribute("href"),
+		).toBe(`/w/acme/reviews/${REVIEW}`);
 		pressEscape();
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull(), ROUTE_RENDER_WAIT);
-
-		const [trace] = await screen.findAllByRole(
+	});
+	/**
+	 * Closing both levels at once from the sheet's path goes back past both entries they were opened
+	 * with, so the browser's Back afterwards does not open them again.
+	 */
+	it("links to the full trace and closes both sheets of an existing trace link", async () => {
+		const { router } = renderRouteAtWithRouter("/w/acme/reviews");
+		const [traceLink] = await screen.findAllByRole(
 			"link",
 			{ name: /^Trace review of #/u },
 			ROUTE_RENDER_WAIT,
 		);
-		assert(trace);
-		await userEvent.click(trace);
+		assert(traceLink);
+		expect(traceLink.getAttribute("href")).toBe(`/w/acme/reviews/${REVIEW}?view=trace`);
+		await act(async () =>
+			router.history.push(
+				`/w/acme/reviews?detail=${TRACE}&reviewId=${REVIEW}&selected=true`,
+				detailEntryState(router.state.location.state, true, false),
+			),
+		);
 		await waitFor(() =>
 			expect(router.state.location.search).toMatchObject({
 				detail: TRACE,
@@ -305,7 +305,7 @@ describe("a row's own record, Track and Trace", () => {
 			() => expect(router.state.location.search).not.toHaveProperty("detail"),
 			ROUTE_RENDER_WAIT,
 		);
-		router.history.back();
+		await act(async () => router.history.back());
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 		expect(router.state.location.search).not.toHaveProperty("detail");
 
@@ -332,7 +332,7 @@ describe("a row's own record, Track and Trace", () => {
 		// The loading table is replaced by the loaded one, so the row is found first and its table after.
 		const track = await screen.findByRole(
 			"button",
-			{ name: `Track observation ${resultSummary(fixtureResult)}` },
+			{ name: `Track result ${resultSummary(fixtureResult)}` },
 			ROUTE_RENDER_WAIT,
 		);
 		expect(track.closest("table")?.getAttribute("aria-label")).toBe("Results");
@@ -355,7 +355,7 @@ describe("a row's own record, Track and Trace", () => {
 				// The list is read again for the narrowed scope, so the row is found afresh.
 				screen
 					.getByRole("button", {
-						name: `Track observation ${resultSummary(fixtureResult)}`,
+						name: `Track result ${resultSummary(fixtureResult)}`,
 					})
 					.getAttribute("aria-pressed"),
 			).toBe("true"),
@@ -407,11 +407,11 @@ describe("the trace and a record over it", () => {
 			]),
 		);
 		const over = await screen.findByRole("dialog", { name: CACHE_404 }, ROUTE_RENDER_WAIT);
-		expect(within(over).queryByRole("group", { name: "How this came about" })).toBeNull();
+		expect(within(over).queryByRole("group", { name: "Review trace" })).toBeNull();
 		expectNoStrayRecordLinks(over, resultRelatives);
 		await within(over).findByRole("button", { name: "Mark incorrect" }, ROUTE_RENDER_WAIT);
 		const [feedbackLink] = within(
-			within(over).getByRole("list", { name: "Feedback written from this observation" }),
+			within(over).getByRole("list", { name: "Feedback written from this result" }),
 		).getAllByRole("link");
 		assert(feedbackLink);
 		await userEvent.click(feedbackLink);
@@ -423,7 +423,7 @@ describe("the trace and a record over it", () => {
 		);
 		const feedbackSheet = await screen.findByRole("dialog", { name: /^For /u }, ROUTE_RENDER_WAIT);
 		expect(requestsTo(`/practices/reviews/feedback/${firstResultFeedback.id}`)).not.toHaveLength(0);
-		expect(within(feedbackSheet).queryByRole("group", { name: "How this came about" })).toBeNull();
+		expect(within(feedbackSheet).queryByRole("group", { name: "Review trace" })).toBeNull();
 		router.history.back();
 		await waitFor(() =>
 			expect(stackInSearch(router.state.location.search.detail)).toStrictEqual([
@@ -464,7 +464,7 @@ describe("the trace and a record over it", () => {
 			http.get(`*${OTHER}/practices/reviews/lineage`, heldWorkspaceRead(held.promise)),
 		);
 		try {
-			const { router } = renderRouteAtWithRouter(REVIEWS);
+			const { router } = renderRouteAtWithRouter("/w/acme/reviews");
 			await screen.findByRole("link", { name: "All reviews, 1" }, ROUTE_RENDER_WAIT);
 			await act(async () => router.history.push(`${REVIEWS}?detail=${TRACE}`));
 			within(await traceSheet()).getByText("You started here");
@@ -592,7 +592,7 @@ describe("a trace without a chain", () => {
 		const sheet = await traceSheet();
 		await waitFor(() =>
 			expect(sheet.querySelector("[data-trace-verdict]")?.textContent).toBe(
-				"No review has started on this work yet: it waits before a review starts.",
+				"No review has started for this event yet.",
 			),
 		);
 		expect(sheet.textContent).not.toMatch(/turned off/u);
@@ -624,7 +624,7 @@ describe("the reviews of a piece of work", () => {
 		).toStrictEqual([`review:${itemReview.id}`]);
 		const asked = requestsTo("/practices/reviews").at(-1)?.searchParams;
 		expect([asked?.get("itemId"), asked?.get("size")]).toStrictEqual([reviewItem.id, "20"]);
-		expect(screen.queryByText(/^A review of other work/u)).toBeNull();
+		expect(screen.queryByText(/^A broader review/u)).toBeNull();
 	});
 
 	it("lists the reviews of work whose item routes answer 404", async () => {
@@ -656,7 +656,7 @@ describe("the reviews of a piece of work", () => {
 			),
 		);
 		renderRouteAtWithRouter(`${REVIEWS}?detail=${ITEM}`);
-		await screen.findByText(/^A review of other work/u, undefined, ROUTE_RENDER_WAIT);
+		await screen.findByText(/^A broader review/u, undefined, ROUTE_RENDER_WAIT);
 		expect(screen.queryByText("No reviews of this work to show.")).toBeNull();
 	});
 

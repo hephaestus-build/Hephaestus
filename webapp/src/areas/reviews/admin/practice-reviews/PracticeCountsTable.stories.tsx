@@ -98,7 +98,7 @@ export const Default = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "How Marked incorrect is counted" }));
 		await expect(
 			await screen.findByRole("dialog", { name: "How Marked incorrect is counted" }),
-		).toHaveTextContent("An unmarked one is not confirmed correct.");
+		).toHaveTextContent("An unmarked result hasn’t necessarily been verified.");
 		await userEvent.keyboard("{Escape}");
 		const busiest = canvas.getByRole("row", { name: /Thin controllers/u });
 		// The row opens the practice's sheet; the overview table has no Track or Trace.
@@ -122,6 +122,15 @@ export const Default = meta.story({
 		await expect(
 			await screen.findByRole("dialog", { name: "How Results is counted" }),
 		).not.toHaveTextContent("percentage");
+		await userEvent.keyboard("{Escape}");
+		await userEvent.click(
+			canvas.getByRole("button", { name: "How Feedback delivered is counted" }),
+		);
+		await expect(
+			await screen.findByRole("dialog", { name: "How Feedback delivered is counted" }),
+		).toHaveTextContent(
+			"The share of feedback about this practice that Hephaestus delivered. Replaced feedback doesn’t count.",
+		);
 		await userEvent.keyboard("{Escape}");
 		// A practice that fired twice and led to no feedback still reads as a row, its feedback a
 		// plain 0, with nothing composed to be out of.
@@ -209,7 +218,7 @@ export const NeedsALookFirst = meta.story({
 		]);
 		const wiki = canvas.getByRole("row", { name: /Wiki pages/u });
 		await expect(
-			within(wiki).getByText("Mostly does not apply").closest("[data-marker]"),
+			within(wiki).getByText("Mostly doesn’t apply").closest("[data-marker]"),
 		).toHaveAttribute(
 			"title",
 			"Does not apply in 29 of 30 results. Consider turning it off for this workspace.",
@@ -307,7 +316,7 @@ export const LongNamesAndMarkers = meta.story({
 		await expect(name.clientHeight).toBeGreaterThan(
 			Number.parseFloat(getComputedStyle(name).lineHeight),
 		);
-		const marker = canvas.getByText("Mostly does not apply").closest("[data-marker]");
+		const marker = canvas.getByText("Mostly doesn’t apply").closest("[data-marker]");
 		await expect(name.getBoundingClientRect().width).toBeGreaterThan(100);
 		await expect(marker?.getBoundingClientRect().top).toBeGreaterThanOrEqual(
 			name.getBoundingClientRect().bottom,

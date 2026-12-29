@@ -8,9 +8,11 @@ import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
 import io.swagger.v3.oas.annotations.Operation;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
 @WorkspaceScopedController
 @TeamOnly
@@ -24,7 +26,8 @@ public class PracticePageFeedbackController {
 
     @GetMapping
     @Operation(operationId = "getOwnPracticePageFeedback", summary = "Read your practice feedback")
-    public List<PracticePageCardDTO> getOwnPracticePageFeedback(WorkspaceContext workspace) {
-        return feedback.getOwnPracticePageFeedback(workspace.id());
+    public List<PracticePageCardDTO> getOwnPracticePageFeedback(
+            WorkspaceContext workspace, @RequestParam(required = false) @Nullable Long itemId) {
+        return feedback.getOwnPracticePageFeedback(workspace.id(), itemId);
     }
 }

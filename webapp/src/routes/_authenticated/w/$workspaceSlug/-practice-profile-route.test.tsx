@@ -319,9 +319,9 @@ describe("practice profile route", () => {
 		);
 	});
 
-	it("opens the groups, a group, a practice and its observations, one history step for each level", async () => {
+	it("opens the groups, a group, a practice and its results, one history step for each level", async () => {
 		const olderId = "00000000-0000-4000-8000-00000000abcd";
-		const olderSummary = "The older observation waits for expansion";
+		const olderSummary = "The older result waits for expansion";
 		const adminGroups = vi.fn(() => HttpResponse.json([]));
 		const guidanceAsked: unknown[] = [];
 		const results: string[] = [];
@@ -419,7 +419,7 @@ describe("practice profile route", () => {
 
 		// The newest observation is read when its tab opens, an older one only when its row does.
 		fireEvent.click(
-			await screen.findByRole("tab", { name: "Observations 2", selected: false }, SETTLE_WAIT),
+			await screen.findByRole("tab", { name: "Results 2", selected: false }, SETTLE_WAIT),
 		);
 		await screen.findByText(explanation, undefined, SETTLE_WAIT);
 		expect(results).toStrictEqual([ownResult.id]);
@@ -535,7 +535,7 @@ describe("practice profile route", () => {
 			expect(stack(router)).toStrictEqual(["reviews:all", `review:${requestedId}`]),
 		);
 		await screen.findByText(
-			"Observations appear here as the review reaches each practice.",
+			"Results appear here as the review reaches each practice.",
 			undefined,
 			ROUTE_RENDER_WAIT,
 		);
@@ -559,7 +559,7 @@ describe("practice profile route", () => {
 		expect(asked).toHaveLength(2);
 	});
 
-	it("opens the exact observation of a review, and returns to that review", async () => {
+	it("opens the exact result of a review, and returns to that review", async () => {
 		const results: string[] = [];
 		server.use(
 			http.get(REVIEW.replace(":reviewId", openProfileReview.review.id), () =>
@@ -585,7 +585,7 @@ describe("practice profile route", () => {
 		);
 		const link = await screen.findByRole(
 			"link",
-			{ name: `Open observation for ${selected.practiceName}` },
+			{ name: `Open result for ${selected.practiceName}` },
 			ROUTE_RENDER_WAIT,
 		);
 		expect(results).toStrictEqual([]);
@@ -607,7 +607,7 @@ describe("practice profile route", () => {
 		expect(router.state.location.search.observation).toBeUndefined();
 	});
 
-	it("keeps a linked observation through the Guide and a timeframe, and lets go of it on a search and on close", async () => {
+	it("keeps a linked result through the Guide and a timeframe, and lets go of it on a search and on close", async () => {
 		holdTheDay();
 		const since: (string | null)[] = [];
 		server.use(
@@ -627,7 +627,7 @@ describe("practice profile route", () => {
 		await screen.findByRole("heading", { level: 4, name: "How to do it" }, SETTLE_WAIT);
 		await waitFor(() => expect(screen.queryByText(explanation)).toBeNull());
 		expect(search()).toMatchObject({ practiceTab: "guide", observation: observation.id });
-		fireEvent.click(screen.getByRole("tab", { name: /^Observations/u }));
+		fireEvent.click(screen.getByRole("tab", { name: /^Results/u }));
 		await screen.findByText(explanation, undefined, SETTLE_WAIT);
 
 		await chooseLast30Days();
@@ -642,7 +642,7 @@ describe("practice profile route", () => {
 		});
 
 		fireEvent.change(
-			await screen.findByRole("searchbox", { name: "Search observations" }, SETTLE_WAIT),
+			await screen.findByRole("searchbox", { name: "Search results" }, SETTLE_WAIT),
 			{ target: { value: "#1" } },
 		);
 		await waitFor(() => expect(search().observationQuery).toBe("#1"));
@@ -655,7 +655,7 @@ describe("practice profile route", () => {
 		expect(router.state.location.searchStr).not.toMatch(/practiceTab|observation/u);
 	});
 
-	it("goes from a card to its observation past the filters, back to the card, and Back to the observation", async () => {
+	it("goes from a card to its result past the filters, back to the card, and Back to the result", async () => {
 		const conversationFeedbackId = "00000000-0000-4000-8000-000000000202";
 		const scrolledTo: string[] = [];
 		using _scroll = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (
@@ -702,12 +702,10 @@ describe("practice profile route", () => {
 		const { router } = renderRouteAtWithRouter(
 			pageWith([practiceEntry], "&practiceTab=results&observationOutcome=MET&observationSince=30d"),
 		);
-		await screen.findByText("No observations match your filters", undefined, ROUTE_RENDER_WAIT);
+		await screen.findByText("No results match your filters", undefined, ROUTE_RENDER_WAIT);
 		fireEvent.click(screen.getByRole("tab", { name: /^Feedback/u }));
 		const cards = await screen.findByRole("tabpanel", { name: /^Feedback/u });
-		fireEvent.click(
-			await within(cards).findByRole("button", { name: /^Open the observation on /u }),
-		);
+		fireEvent.click(await within(cards).findByRole("button", { name: /^Open the result on /u }));
 
 		await screen.findByText(explanation, undefined, SETTLE_WAIT);
 		expect(router.state.location.search.observation).toBe(observation.id);
@@ -736,7 +734,7 @@ describe("practice profile route", () => {
 		await screen.findByText(explanation, undefined, SETTLE_WAIT);
 	});
 
-	it("shows nothing of an observation that belongs elsewhere or that the reader may not open", async () => {
+	it("shows nothing of a result that belongs elsewhere or that the reader may not open", async () => {
 		const canary = "UNRELATED_OBSERVATION_CANARY";
 		const answers = (identity: Partial<ResultDetail>) =>
 			http.get(RESULT, () =>
@@ -746,7 +744,7 @@ describe("practice profile route", () => {
 		const { queryClient } = renderRouteAtWithRouter(
 			pageWith([practiceEntry], `&practiceTab=results&observation=${observation.id}`),
 		);
-		const elsewhere = "This observation does not belong to this practice. Open it from its review.";
+		const elsewhere = "This result does not belong to this practice. Open it from its review.";
 		// First as a row of the practice's history, then as one that the history does not hold.
 		const history = await screen.findByRole("list", { name: "Reviews" }, ROUTE_RENDER_WAIT);
 		await within(history).findByText(elsewhere, undefined, SETTLE_WAIT);
@@ -767,7 +765,7 @@ describe("practice profile route", () => {
 			),
 		);
 		await act(async () => queryClient.invalidateQueries());
-		await screen.findByText("You do not have access to this observation", undefined, SETTLE_WAIT);
+		await screen.findByText("You do not have access to this result", undefined, SETTLE_WAIT);
 		expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
 		expect(screen.queryByRole("list", { name: "Reviews" })).toBeNull();
 	});
@@ -803,7 +801,7 @@ describe("practice profile route", () => {
 		fireEvent.click(await screen.findByRole("tab", { name: "Guide" }, SETTLE_WAIT));
 		// In the tab, not the badge's own description in the level's header.
 		await within(await screen.findByRole("tabpanel", { name: "Guide" })).findByText(
-			"This practice has no standing from your work in the last 90 days. The observations used for your standing show that this practice did not apply to your work.",
+			"This practice has no standing from your work in the last 90 days. The results used for your standing show that this practice did not apply to your work.",
 		);
 
 		// Its group folds it away with the practices that have no standing.

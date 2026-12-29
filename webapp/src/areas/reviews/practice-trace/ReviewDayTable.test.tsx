@@ -9,7 +9,7 @@ import { ReviewItemCell } from "./ReviewDayTable";
 
 const PULL_REQUEST_TITLE = reviewItem.title ?? "";
 
-/** The cell's text: the name, then the line under it. */
+/** The title, then the provider and the kind of work. */
 function workCell(item: ItemRef): string | null {
 	render(
 		<Table>
@@ -26,21 +26,21 @@ function workCell(item: ItemRef): string | null {
 describe("ReviewItemCell", () => {
 	it("names the kind with the number, and the title without repeating it", () => {
 		expect(workCell({ ...trackerIssue, title: "Make checkout retries safe #204" })).toBe(
-			"Issue #204Make checkout retries safe",
+			"Make checkout retries safeGitHubIssue #204",
 		);
 	});
 
 	it("tells a pull request from an issue", () => {
-		expect(workCell(reviewItem)).toBe(`Pull request #1423${PULL_REQUEST_TITLE}`);
+		expect(workCell(reviewItem)).toBe(`${PULL_REQUEST_TITLE}GitHubPull request #1423`);
 	});
 
-	it("names a document by its kind and then its title, once", () => {
+	it("names a document once and identifies the provider", () => {
 		expect(workCell({ ...outlineDocument, title: outlineDocument.label })).toBe(
-			"DocumentRunbook: restoring a workspace from backup",
+			"Runbook: restoring a workspace from backupOutlineDocument",
 		);
 	});
 
 	it("shows no second line when the title says nothing the name does not", () => {
-		expect(workCell({ ...trackerIssue, title: trackerIssue.label })).toBe("Issue #204");
+		expect(workCell({ ...trackerIssue, title: trackerIssue.label })).toBe("GitHubIssue #204");
 	});
 });

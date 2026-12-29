@@ -26,6 +26,9 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class ReviewQueriesImpl implements ReviewQueries {
+    private static final String RESULT_OF_REVIEW = "r.workspace_id=q.workspace_id AND r.review_id=q.id";
+    private static final String RECORDED_PROBLEM =
+            "EXISTS(SELECT 1 FROM problem p" + " WHERE p.workspace_id=r.workspace_id AND p.result_id=r.id)";
     private final ReviewPracticeFilters practices;
     private final AgentRuns runs;
 
@@ -43,6 +46,10 @@ public class ReviewQueriesImpl implements ReviewQueries {
                                 + " ORDER BY "
                                 // A hidden review sorts by its UTC day, then by its random id (ADR 0125 decision
                                 // 14).
+                                + (Boolean.TRUE.equals(filter.mostActionable())
+                                        ? "(SELECT count(*) FROM result r WHERE " + RESULT_OF_REVIEW
+                                                + " AND r.outcome='NOT_MET' AND " + RECORDED_PROBLEM + ") DESC,"
+                                        : "")
                                 + BoardAudience.REVIEW_LISTED_AT
                                 + (filter.sort() == ReviewListSort.OLDEST
                                         ? " ASC,q.id::text ASC"
@@ -77,6 +84,9 @@ public class ReviewQueriesImpl implements ReviewQueries {
         params.put("ws", ws);
         add(where, params, "q.id=:id", "id", filter.reviewId());
         add(where, params, "q.item_id=:item", "item", filter.itemId());
+        add(where, params, "q.origin=:origin", "origin", name(filter.origin()));
+        add(where, params, "q.batch_id=:batchId", "batchId", filter.batchId());
+        if (Boolean.TRUE.equals(filter.excludeTrials())) where.append(" AND q.origin<>'TRIAL'");
         add(where, params, "q.item_kind=:itemKind", "itemKind", filter.itemKind());
         add(
                 where,
@@ -116,15 +126,52 @@ public class ReviewQueriesImpl implements ReviewQueries {
         if (filter.practiceSlug() != null || filter.groupSlug() != null) {
             var basis = new StringBuilder(
                     "EXISTS(SELECT 1 FROM result r WHERE r.workspace_id=q.workspace_id AND r.review_id=q.id"
-                            // An incorrect mark does not change the match: on a personal review the filter would
-                            // tell staff the practice whose observation is marked, which the observation's own
-                            // route does not show.
                             // A practice filter must not reveal what a board review found.
                             + " AND " + BoardAudience.RESULT);
             practices.bySlug(ws, filter.practiceSlug(), filter.groupSlug(), "r.practice_id", basis, params);
             where.append(" AND " + basis + ")");
         }
+        if (filter.failedPractice() != null) {
+            var failure = new StringBuilder("EXISTS(SELECT 1 FROM review_practice rp"
+                    + " WHERE rp.workspace_id=q.workspace_id AND rp.review_id=q.id AND rp.status='FAILED'");
+            var failed = new LinkedHashMap<String, Object>();
+            practices.bySlug(ws, filter.failedPractice(), null, "rp.practice_id", failure, failed);
+            where.append(" AND NOT ").append(BoardAudience.REVIEW_HIDDEN);
+            where.append(" AND ")
+                    .append(failure.toString().replace(":practiceIds", ":failedPracticeIds"))
+                    .append(")");
+            params.put("failedPracticeIds", failed.get("practiceIds"));
+        }
+        if (filter.searchesResults()) {
+            addResultFilters(where, params, filter);
+        }
         return new Selection(where.toString(), params, heldRuns);
+    }
+
+    private static void addResultFilters(StringBuilder where, Map<String, Object> params, ReviewFilterParams filter) {
+        where.append(" AND q.audience='OPERATIONAL'");
+        if (filter.outcome() == null
+                && filter.severity() == null
+                && filter.mark() == null
+                && filter.hasProblem() == null) return;
+        var result = new StringBuilder("EXISTS(SELECT 1 FROM result r WHERE ").append(RESULT_OF_REVIEW);
+        add(result, params, "r.outcome=:outcome", "outcome", name(filter.outcome()));
+        add(result, params, "r.severity=:severity", "severity", name(filter.severity()));
+        if (filter.hasProblem() != null) {
+            result.append(filter.hasProblem() ? " AND " : " AND NOT ").append(RECORDED_PROBLEM);
+        }
+        add(
+                result,
+                params,
+                "EXISTS(SELECT 1 FROM result_mark m WHERE m.workspace_id=r.workspace_id"
+                        + " AND m.result_id=r.id AND m.removed_at IS NULL AND m.kind=:mark)",
+                "mark",
+                name(filter.mark()));
+        where.append(" AND ").append(result).append(")");
+    }
+
+    private static @Nullable String name(@Nullable Enum<?> value) {
+        return value == null ? null : value.name();
     }
 
     @SuppressWarnings("ArrayRecordComponent") // Never compared.

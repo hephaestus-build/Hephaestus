@@ -10,6 +10,7 @@ import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow, expectTablesScrollInPlace } from "@/stories/reflow";
 import { StatefulPatch } from "@/stories/stateful";
 import { expectGenuinelyDisabled } from "@/test/controls";
+import { levelsOpenedBy } from "@/test/detail-stack";
 
 import {
 	CANCELLED_REPORT,
@@ -98,10 +99,21 @@ export const Complete = meta.story({
 		await expect(canvas.getByRole("heading", { name: "ls1intum/hephaestus" })).toBeVisible();
 		await expect(canvas.getByText("Started by Ada Lovelace")).toBeVisible();
 		await expect(canvas.getByText("Budget $10")).toBeVisible();
-		await expect(canvas.getByRole("link", { name: "Back to the review" })).toHaveAttribute(
-			"href",
-			expect.stringContaining(`review:${COMPLETE_REVIEW.id}`),
-		);
+		for (const state of ["withheld", "not reviewed"]) {
+			const section = canvas.getByRole("region", {
+				name:
+					state === "withheld"
+						? "Why practice and file pairs were withheld"
+						: "Why practice and file pairs weren’t reviewed",
+			});
+			await expect(canvas.getByRole("link", { name: `1 ${state}. Show reasons` })).toHaveAttribute(
+				"href",
+				`#${section.id}`,
+			);
+		}
+		const back = canvas.getByRole<HTMLAnchorElement>("link", { name: "Back to the review" });
+		await expect(new URL(back.href).pathname).toBe("/w/aet/reviews");
+		await expect(levelsOpenedBy(back)).toStrictEqual([`review:${COMPLETE_REVIEW.id}`]);
 		await userEvent.click(canvas.getByRole("button", { name: "Export SARIF" }));
 		await expect(args.exportSarif.onRun).toHaveBeenCalledOnce();
 
@@ -255,7 +267,7 @@ export const Failed = meta.story({
 		const alerts = canvas.getAllByRole("alert");
 		await expect(alerts).toHaveLength(1);
 		await expect(alerts[0]).toHaveTextContent(
-			"Review failedThe review stopped before it reviewed any file. Listing the repository’s files failed. Nothing here says the code is clean. Request a new review to try again.",
+			"Review failedThe review stopped before checking any files. Listing the repository’s files failed. No conclusions can be drawn about the code. Request another review.",
 		);
 		await expect(canvas.queryByText("Not comparable")).not.toBeInTheDocument();
 		await expect(canvas.queryByText("Listing incomplete")).not.toBeInTheDocument();
@@ -306,7 +318,7 @@ export const MethodChanged = meta.story({
 		);
 		await expect(
 			canvas.getByText(
-				"The review method changed. This review cannot show which problems were fixed.",
+				"The review method changed. This review can’t show which problems were fixed.",
 			),
 		).toBeVisible();
 		await expect(canvas.queryByText("Now met")).not.toBeInTheDocument();
@@ -340,13 +352,13 @@ export const WithheldNoProblems = meta.story({
 		problems: list([]),
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("region", { name: "Why pairs were withheld" })).toHaveTextContent(
-			"2 · This practice could not run because no review model was available.",
-		);
+		await expect(
+			canvas.getByRole("region", { name: "Why practice and file pairs were withheld" }),
+		).toHaveTextContent("2 · This practice could not run because no review model was available.");
 		await expect(canvas.queryByText(/SOMETHING_NEW/u)).not.toBeInTheDocument();
 		await expect(
 			canvas.getByText(
-				"That does not mean every practice is met: 4 practice and file pairs have no observation in this review.",
+				"That doesn’t mean every practice is met: 4 practice and file pairs have no result in this review.",
 			),
 		).toBeVisible();
 	},
@@ -398,7 +410,7 @@ export const Expired = meta.story({
 		await expect(canvas.getByText("Details no longer kept")).toBeVisible();
 		await expect(
 			canvas.getByText(
-				"This review’s file and problem lists and its SARIF export are past their retention. The counts stay.",
+				"The retention period for file lists, problem lists and the SARIF export has ended. The counts are still available.",
 			),
 		).toBeVisible();
 		await expect(canvas.getByRole("region", { name: "Counts" })).toBeVisible();
@@ -425,7 +437,7 @@ export const ExportFailed = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("We could not export the SARIF file")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t export the SARIF file")).toBeVisible();
 		await expect(canvas.getByText("This review’s details are past their retention.")).toBeVisible();
 		await expect(canvas.getByRole("region", { name: "Counts" })).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Export SARIF" })).toBeEnabled();
@@ -452,7 +464,7 @@ export const ErrorState = meta.story({
 	name: "Error",
 	args: { state: { pending: false, status: "error", error: { status: 500 }, onRetry: fn() } },
 	play: async ({ canvas, userEvent, args }) => {
-		await expect(canvas.getByText("We could not load this report")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t load this report")).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
 		if (args.state.status === "error") {
 			await expect(args.state.onRetry).toHaveBeenCalledOnce();

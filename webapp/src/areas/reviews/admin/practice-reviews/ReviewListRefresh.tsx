@@ -10,6 +10,6 @@ export function ReviewListRefresh({
 	noun: string;
 }) {
 	return failure === undefined ? null : (
-		<QueryErrorAlert title={`We could not refresh ${noun}`} {...failure} />
+		<QueryErrorAlert title={`Couldn’t refresh ${noun}`} {...failure} />
 	);
 }

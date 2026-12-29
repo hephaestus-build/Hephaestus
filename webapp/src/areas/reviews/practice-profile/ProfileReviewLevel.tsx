@@ -92,8 +92,8 @@ export function ProfileReviewLevel({
 				openedObservationId={openedObservationId}
 				emptyMessage={
 					isActiveReview(review.status)
-						? "Observations appear here as the review reaches each practice."
-						: "This review recorded no observations about your work."
+						? "Results appear here as the review reaches each practice."
+						: "This review recorded no results about your work."
 				}
 			/>
 		);

@@ -11,6 +11,7 @@ import {
 	story,
 } from "#screenshot-story";
 import type {
+	ItemRef,
 	OffsetPageDtoReviewFeedback,
 	OffsetPageDtoReviewSummary,
 	ReviewCalls,
@@ -32,6 +33,7 @@ import type {
 	WorkspaceOverview,
 } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
+import { ITEM_KIND } from "@/lib/item-kinds";
 
 import { previewWorkspaces } from "./workspace-list";
 
@@ -107,77 +109,217 @@ const tokens = (events: number) => ({
 	outputTokens: events * 650,
 });
 
-function courseReads(course: OverviewCourse, canAdminister: boolean) {
-	const { practices } = course;
-	const model = orbitCourse.models;
-	const reviewById = new Map(course.reviews.map((review) => [review.id, review]));
-	const finishedStatuses = new Set(["COMPLETE", "FAILED", "PARTIAL"]);
+const isPersonal = (item: Wire<ItemRef>) => item.label === "#219";
 
-	const reviews = course.reviews.map((review): Wire<ReviewSummary> => {
-		const active = review.completedAt === null;
-		return {
-			activeJobCount: active ? 1 : 0,
-			audience: "OPERATIONAL",
-			batchId: null,
-			change: null,
-			completedAt: review.completedAt,
-			contentState: "SHOWN",
-			coverage: [],
-			createdAt: review.createdAt,
-			feedback: deliveries(course.feedback.filter(({ reviewId }) => reviewId === review.id)),
-			feedbackAfterReview: null,
-			id: review.id,
-			item: review.item,
-			itemVersion: null,
-			jobCount: 1,
-			kind: "ITEM",
-			model: model.review,
-			orderedAt: review.createdAt,
-			origin: review.origin,
-			practices: [],
-			progress: null,
-			results: null,
-			sealedAt: active ? null : review.createdAt,
-			startedBy: null,
-			status: review.status,
-			stopReason: null,
-			versionKind: "ITEM_REVISION",
-		};
+function courseTables(course: OverviewCourse) {
+	const { practices } = course;
+	const workItem = (item: Wire<ItemRef>) => ({
+		...item,
+		id:
+			item.kind === ITEM_KIND.pullRequest
+				? item.label.slice(1)
+				: String(1000 + course.work.findIndex((entry) => entry.item.id === item.id)),
 	});
 
-	const results = course.observations.flatMap((observation): Wire<ReviewResult>[] => {
-		const review = reviewById.get(observation.reviewId);
-		if (!review) {
+	const planFor = new Map(
+		course.reviews
+
+			.map((review) => [review.id, review]),
+	);
+
+	const courseResults = course.observations.flatMap((result): Wire<ReviewResult>[] => {
+		const review = planFor.get(result.reviewId);
+		if (review === undefined) {
 			return [];
 		}
-		const { id, practice, problem, outcome, recordedAt, markedIncorrectAt } = observation;
-		const problems = problem ? [{ ...problem, severity: "MINOR" as const }] : [];
+		const problems =
+			result.problem === null ? [] : [{ ...result.problem, severity: "MINOR" as const }];
 		return [
 			{
-				acceptedAt: null,
+				acceptedAt: result.recordedAt,
+
 				capturedAt: review.createdAt,
 				currentness: "CURRENT",
-				feedback: deliveries(course.feedback.filter(({ resultId }) => resultId === id)),
-				id,
-				item: review.item,
-				markedIncorrectAt,
+				feedback: deliveries(course.feedback.filter(({ resultId }) => resultId === result.id)),
+				id: result.id,
+				item: workItem(review.item),
+				markedIncorrectAt: result.markedIncorrectAt,
 				notRead: null,
 				origin: review.origin,
-				outcome,
-				practiceName: practice.name,
-				practiceSlug: practice.workspacePracticeSlug,
+				outcome: result.outcome,
+				practiceName: result.practice.name,
+				practiceSlug: result.practice.workspacePracticeSlug,
 				problemCount: problems.length,
 				problems,
-				recordedAt,
-				reviewId: review.id,
-				severity: problem ? "MINOR" : null,
-				summary: problem?.summary ?? null,
+				recordedAt: result.recordedAt,
+				reviewId: result.reviewId,
+				severity: problems[0]?.severity ?? null,
+				summary: result.problem?.summary ?? null,
 				unverifiableReason: null,
 				withheld: false,
 			},
 		];
 	});
 
+	const REVISIONS = [
+		"8c664fd771239cab97f071ab1ce8a05b3ca75dd4",
+		"1fc843a071d9739a72c00f69780c4921ca362a0b",
+		"d4ab17f40fa91dcac695838e2ae2fe6b9952de75",
+		"b832ef164725462dca71d569c6d1d074a9c51ea3",
+	] as const;
+
+	const courseReviews: Wire<ReviewSummary>[] = [...planFor.values()].map((review, index) => {
+		const active = review.status === "RUNNING" || review.status === "QUEUED";
+		const revision = REVISIONS[index % REVISIONS.length] ?? REVISIONS[0];
+		const personal = isPersonal(review.item);
+		const audience = review.item.kind === ITEM_KIND.board ? "BOARD" : "OPERATIONAL";
+		const recorded = courseResults.filter(({ reviewId }) => reviewId === review.id);
+		const planned = practices.filter((practice) =>
+			personal
+				? practice.slug === story.feedback.verify.practice.slug
+				: practice.active && practice.itemKind === review.item.kind,
+		);
+		let itemVersion: string | null = null;
+		if (review.item.kind === ITEM_KIND.pullRequest) {
+			itemVersion = revision;
+		} else if (review.item.kind === ITEM_KIND.document) {
+			itemVersion = String(
+				[...planFor.values()].filter(
+					(earlier) => earlier.item.id === review.item.id && earlier.createdAt <= review.createdAt,
+				).length,
+			);
+		}
+		return {
+			activeJobCount: active ? 1 : 0,
+			audience: personal ? "PERSONAL" : audience,
+			batchId: null,
+			change: null,
+			completedAt: review.completedAt,
+			contentState: "SHOWN",
+			coverage: [],
+			createdAt: review.createdAt,
+			feedback: deliveries(
+				personal ? [] : course.feedback.filter(({ reviewId }) => reviewId === review.id),
+			),
+			feedbackAfterReview: null,
+			id: review.id,
+			item: workItem(review.item),
+			itemVersion,
+			jobCount: 1,
+			kind: "ITEM",
+			model: orbitCourse.models.review,
+			orderedAt: review.createdAt,
+			origin: review.origin,
+			practices: planned.map((practice) => ({
+				itemCounts: { listed: 1, reviewed: 0, notReviewed: 0, withheld: 0 },
+				level: "ITEM",
+				number: 1,
+				practiceName: practice.name,
+				practiceSlug: practice.workspacePracticeSlug,
+				practiceVersionId: null,
+				reason: null,
+				results: personal
+					? null
+					: outcomes(
+							recorded.filter(
+								({ practiceSlug }) => practiceSlug === practice.workspacePracticeSlug,
+							),
+						),
+				status: active ? "QUEUED" : "DONE",
+			})),
+			progress: null,
+			results: personal || recorded.length === 0 ? null : outcomes(recorded),
+
+			sealedAt: recorded[0]?.recordedAt ?? null,
+
+			startedBy:
+				review.item.kind === ITEM_KIND.pullRequest && review.origin === "EVENT"
+					? {
+							id: review.id.replace(/^1/u, "7"),
+							itemId: workItem(review.item).id,
+							name: "scm.pull_request.synchronized",
+							itemVersion: revision,
+							occurredAt: review.createdAt,
+							decidedAt: review.createdAt,
+							foundBy: "WEBHOOK",
+							reviewId: review.id,
+							reason: null,
+							state: "STARTED",
+						}
+					: null,
+			status: review.status,
+			stopReason: review.status === "FAILED" || review.status === "PARTIAL" ? "TIMED_OUT" : null,
+			versionKind: "ITEM_REVISION",
+		};
+	});
+
+	const feedback = course.feedback
+		.flatMap(
+			({
+				id,
+				body,
+				destination,
+				resultId,
+				reviewId,
+				state,
+				stopReason,
+				createdAt,
+				deliveredAt,
+			}) => {
+				const review = planFor.get(reviewId);
+				if (!review) {
+					return [];
+				}
+				const onWork = destination === "ON_WORK";
+				return [
+					{
+						resultId,
+						row: {
+							id,
+							bodyPreview: onWork ? body : null,
+							bodyTruncated: false,
+							copyCounts: {
+								failed: onWork && state === "FAILED" ? 1 : 0,
+								planned: onWork && state === "READY" ? 1 : 0,
+								posted: onWork && deliveredAt !== null ? 1 : 0,
+								retracted: 0,
+								withheld: onWork && (state === "WITHHELD" || state === "REJECTED") ? 1 : 0,
+								writeStarted: 0,
+							},
+							createdAt,
+							deliveredAt,
+							destination,
+							item: workItem(review.item),
+							location: onWork ? workLocation(review.item.provider) : "PRACTICE_PAGES",
+							person: onWork ? reviewPerson(review.person) : null,
+							replacesId: null,
+							resultCount: 1,
+							reviewId,
+							state,
+							stopReason,
+							textHidden: !onWork,
+							unverifiedHistory: false,
+							withdrawn: false,
+						} satisfies Wire<ReviewFeedback>,
+					},
+				];
+			},
+		)
+		.toSorted((left, right) => right.row.createdAt.localeCompare(left.row.createdAt));
+
+	return { courseReviews, courseResults, courseFeedback: feedback };
+}
+export const { courseReviews, courseResults, courseFeedback } = courseTables(orbitCourse);
+export const seminar = courseTables(seminarCourse);
+function courseReads(course: OverviewCourse, canAdminister: boolean) {
+	const { practices } = course;
+	const model = orbitCourse.models;
+	const finishedStatuses = new Set(["COMPLETE", "FAILED", "PARTIAL"]);
+	const {
+		courseReviews: reviews,
+		courseResults: results,
+		courseFeedback: feedback,
+	} = courseTables(course);
 	const observationsByReview = Map.groupBy(results, ({ reviewId }) => reviewId);
 	const summariesById = new Map(reviews.map((review) => [review.id, review]));
 
@@ -222,6 +364,7 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 		const detail = reviewDetail(review);
 		const shown = (observationsByReview.get(review.id) ?? []).map((observation) => ({
 			...observation,
+			subject: null,
 			evidenceHidden: false,
 			places: [],
 		}));
@@ -312,59 +455,11 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 		waiting: waiting.length,
 	} satisfies Wire<ReviewQueue>;
 
-	const feedback = course.feedback
-		.flatMap(
-			({
-				id,
-				body,
-				destination,
-				resultId,
-				reviewId,
-				state,
-				stopReason,
-				createdAt,
-				deliveredAt,
-			}) => {
-				const review = reviewById.get(reviewId);
-				if (!review) {
-					return [];
-				}
-				const onWork = destination === "ON_WORK";
-				return [
-					{
-						resultId,
-						row: {
-							id,
-							bodyPreview: onWork ? body : null,
-							bodyTruncated: false,
-							copyCounts: {
-								failed: onWork && state === "FAILED" ? 1 : 0,
-								planned: onWork && state === "READY" ? 1 : 0,
-								posted: onWork && deliveredAt !== null ? 1 : 0,
-								retracted: 0,
-								withheld: onWork && (state === "WITHHELD" || state === "REJECTED") ? 1 : 0,
-								writeStarted: 0,
-							},
-							createdAt,
-							deliveredAt,
-							destination,
-							item: review.item,
-							location: onWork ? workLocation(review.item.provider) : "PRACTICE_PAGES",
-							person: onWork ? reviewPerson(review.person) : null,
-							replacesId: null,
-							resultCount: 1,
-							reviewId,
-							state,
-							stopReason,
-							textHidden: !onWork,
-							unverifiedHistory: false,
-							withdrawn: false,
-						} satisfies Wire<ReviewFeedback>,
-					},
-				];
-			},
-		)
-		.toSorted((left, right) => right.row.createdAt.localeCompare(left.row.createdAt));
+	function actionableCount(id: string) {
+		return (observationsByReview.get(id) ?? []).filter(
+			(row) => row.outcome === "NOT_MET" && row.problemCount > 0,
+		).length;
+	}
 
 	function reviewList(query: URLSearchParams) {
 		const sorted = query.get("sort") === "OLDEST" ? reviews.toReversed() : reviews;
@@ -373,17 +468,52 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 		const kind = query.get("itemKind");
 		const reviewId = query.get("reviewId");
 		const statuses = query.getAll("status");
-		return sorted.filter(
-			(review) =>
+		const origin = query.get("origin");
+		const reviewKind = query.get("kind");
+		const failed = query.get("failedPractice");
+		const practice = practiceFilter(query);
+		const outcome = query.get("outcome");
+		const severity = query.get("severity");
+		const problem = query.get("hasProblem");
+		const mark = query.get("mark");
+		const actionable = query.get("mostActionable") === "true";
+		const filtersResults =
+			outcome !== null || severity !== null || problem !== null || mark !== null;
+		const rows = sorted.filter((review) => {
+			const recorded = observationsByReview.get(review.id) ?? [];
+			return (
 				inWindow(review.createdAt, query) &&
-				(reviewId == null || review.id === reviewId) &&
+				(reviewId === null || review.id === reviewId) &&
 				(item === null || item === review.item.id) &&
 				(kind === null || kind === review.item.kind) &&
+				(reviewKind === null || review.kind === reviewKind) &&
+				(origin === null || origin === review.origin) &&
+				(!query.has("batchId") || query.get("batchId") === review.batchId) &&
+				(query.get("excludeTrials") !== "true" || review.origin !== "TRIAL") &&
 				(queueState === null ||
 					(queueState === "RUNNING" && review.status === "RUNNING") ||
 					(queueState === "WAITING" && review.status === "QUEUED")) &&
-				(statuses.length === 0 || statuses.includes(review.status)),
-		);
+				(statuses.length === 0 || statuses.includes(review.status)) &&
+				(failed === null ||
+					review.practices.some((row) => row.practiceSlug === failed && row.status === "FAILED")) &&
+				((!query.has("practiceSlug") && !query.has("groupSlug")) ||
+					(review.audience !== "BOARD" && recorded.some((row) => practice(row.practiceSlug)))) &&
+				(!(filtersResults || actionable) || review.audience === "OPERATIONAL") &&
+				(!filtersResults ||
+					recorded.some(
+						(row) =>
+							(outcome === null || outcome === row.outcome) &&
+							(severity === null || severity === row.severity) &&
+							(problem === null || (problem === "true") === row.problemCount > 0) &&
+							(mark === null ||
+								(mark === "INCORRECT" && row.markedIncorrectAt !== null) ||
+								(mark === "ACCEPTED" && row.acceptedAt !== null)),
+					))
+			);
+		});
+		return actionable
+			? rows.toSorted((a, b) => actionableCount(b.id) - actionableCount(a.id))
+			: rows;
 	}
 
 	function practiceFilter(query: URLSearchParams) {
@@ -882,13 +1012,7 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 			}
 			const query = new URL(request.url).searchParams;
 			return HttpResponse.json(
-				pageOf(
-					reviewList(query).map((review) => ({
-						...review,
-						results: outcomes(results.filter(({ reviewId }) => reviewId === review.id)),
-					})),
-					query,
-				) satisfies Wire<OffsetPageDtoReviewSummary>,
+				pageOf(reviewList(query), query) satisfies Wire<OffsetPageDtoReviewSummary>,
 			);
 		}),
 		http.get(`${list}/queue`, () =>

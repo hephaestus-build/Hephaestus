@@ -86,6 +86,7 @@ import type {
 	GetMentoringActivityResponse,
 	GetMentoringPlanResponse,
 	GetMentoringPlanVersionResponse,
+	GetMyReviewResponse,
 	GetOpenWorkResponse,
 	GetOutlineApiKeyStatusResponse,
 	GetOwnActivityResponse,
@@ -129,6 +130,7 @@ import type {
 	GetReviewTimingResponse,
 	GetReviewTraceResponse,
 	GetSlackUserPreferencesResponse,
+	GetWorkPageResponse,
 	GetWorkspaceOverviewResponse,
 	GetWorkspaceResponse,
 	GrantSlackPersonalContextResponse,
@@ -2376,6 +2378,19 @@ export const listMyReviewsResponseTransformer = async (
 	return data;
 };
 
+const followedItemTraceSchemaResponseTransformer = (data: any) => {
+	data.events = data.events.map((item: any) => ownItemEventSchemaResponseTransformer(item));
+	data.item = itemRefSchemaResponseTransformer(data.item);
+	data.results = data.results.map((item: any) => resultListSchemaResponseTransformer(item));
+	data.review = reviewRefSchemaResponseTransformer(data.review);
+	return data;
+};
+
+export const getMyReviewResponseTransformer = async (data: any): Promise<GetMyReviewResponse> => {
+	data = followedItemTraceSchemaResponseTransformer(data);
+	return data;
+};
+
 const reviewCallSchemaResponseTransformer = (data: any) => {
 	data.askedAt = new Date(data.askedAt);
 	if (data.endedAt) {
@@ -3292,6 +3307,17 @@ export const listReviewItemsResponseTransformer = async (
 	return data;
 };
 
+const workPageSchemaResponseTransformer = (data: any) => {
+	data.item = itemRefSchemaResponseTransformer(data.item);
+	data.reviews = offsetPageDtoProfileReviewSchemaResponseTransformer(data.reviews);
+	return data;
+};
+
+export const getWorkPageResponseTransformer = async (data: any): Promise<GetWorkPageResponse> => {
+	data = workPageSchemaResponseTransformer(data);
+	return data;
+};
+
 const itemFactsSchemaResponseTransformer = (data: any) => {
 	data.item = itemRefSchemaResponseTransformer(data.item);
 	return data;
@@ -3299,14 +3325,6 @@ const itemFactsSchemaResponseTransformer = (data: any) => {
 
 export const getItemFactsResponseTransformer = async (data: any): Promise<GetItemFactsResponse> => {
 	data = itemFactsSchemaResponseTransformer(data);
-	return data;
-};
-
-const followedItemTraceSchemaResponseTransformer = (data: any) => {
-	data.events = data.events.map((item: any) => ownItemEventSchemaResponseTransformer(item));
-	data.item = itemRefSchemaResponseTransformer(data.item);
-	data.results = data.results.map((item: any) => resultListSchemaResponseTransformer(item));
-	data.review = reviewRefSchemaResponseTransformer(data.review);
 	return data;
 };
 

@@ -55,7 +55,7 @@ export const FEEDBACK_COLUMNS: readonly RecordTableColumn[] = [
 ];
 
 const FEEDBACK_WORDS: RecordResultsWords = {
-	errorTitle: "We could not load feedback",
+	errorTitle: "Couldn’t load feedback",
 	icon: MessageSquareTextIcon,
 	emptyTitle: "No feedback listed",
 	filteredTitle: "No feedback matches these filters",

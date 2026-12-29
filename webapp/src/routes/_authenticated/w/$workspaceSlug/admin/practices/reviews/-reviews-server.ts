@@ -1,5 +1,6 @@
 import { HttpResponse, http } from "msw";
 import { z } from "zod";
+import { healthy as workspaceOverview } from "@/areas/workspaces/admin/overview/overview-fixtures";
 
 import type {
 	ItemRef,
@@ -16,6 +17,7 @@ import { hasText } from "@/lib/text";
 import { mockPracticeDefinitionOptions } from "@/mocks/fixtures/practice";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { reviewCoverageHandler, reviewCallsHandler } from "@/mocks/handlers";
+import { OVERVIEW_FIXTURE } from "@/stories/practice-profile-story-mock-data";
 
 import {
 	busyReviewQueue,
@@ -289,6 +291,10 @@ export function reviewHandlers({
 	const resultRows = results ?? reviewResults;
 	const feedbackRows = feedback ?? reviewFeedback;
 	return [
+		http.get("*/workspaces/:workspaceSlug/overview", () => HttpResponse.json(workspaceOverview)),
+		http.get("*/workspaces/:workspaceSlug/practice-profile/overview", () =>
+			HttpResponse.json(OVERVIEW_FIXTURE),
+		),
 		// The parent gate reads the member list; both workspaces are used by these review fixtures.
 		http.get("*/workspaces", () =>
 			HttpResponse.json([

@@ -271,7 +271,7 @@ export const RevokeTypeToConfirm = meta.story({
 export const Loading = meta.story({
 	args: { state: { status: "loading" }, channels: [] },
 	play: async ({ canvas }) => {
-		canvas.getByText(/and uses AI to record practice observations/iu);
+		canvas.getByText(/and uses AI to record practice results/iu);
 		canvas.getByText("recent ones from before activation");
 		await expect(canvas.getByRole("table", { name: "Slack channels", busy: true })).toBeVisible();
 	},

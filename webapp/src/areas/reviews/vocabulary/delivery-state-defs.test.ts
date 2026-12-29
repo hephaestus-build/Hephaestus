@@ -54,7 +54,7 @@ describe("deliveryOutcome for unconfirmed feedback", () => {
 			}),
 		).toMatchObject({
 			label: DELIVERY_STATE_DEFS.UNCONFIRMED.label,
-			description: "The conversation linked this feedback, but its appearance was not recorded.",
+			description: "The conversation linked this feedback, but its appearance wasn’t recorded.",
 		});
 	});
 });
@@ -174,7 +174,7 @@ describe("deliveryOutcome for a destination that this build does not know", () =
 		} as const;
 		expect(deliveryOutcome(facts)).toMatchObject({
 			label: "Ready",
-			description: "It is ready for a place that this version of Hephaestus does not recognize.",
+			description: "It’s ready for a place that this version of Hephaestus doesn’t recognize.",
 		});
 		expect(isDeliveryInProgress(facts)).toBe(false);
 	});
@@ -189,8 +189,8 @@ describe("DELIVERY_STATE_DEFS", () => {
 	});
 });
 
-it("says why feedback stopped once an admin marked an observation behind it incorrect", () => {
+it("says why feedback stopped once an admin marked a result behind it incorrect", () => {
 	expect(withholdingReasonSentence("RESULT_MARKED_INCORRECT")).toBe(
-		"A workspace admin marked an observation behind it as incorrect, so nothing more of it was sent.",
+		"A workspace admin marked a result behind it as incorrect, so nothing more of it was sent.",
 	);
 });

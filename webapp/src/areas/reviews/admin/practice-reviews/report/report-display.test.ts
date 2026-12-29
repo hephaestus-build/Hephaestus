@@ -13,7 +13,7 @@ describe("withheldSentence", () => {
 	it("keeps the generic fallback for an unknown reason", () => {
 		expect(knownReasonSentence("UNKNOWN_REASON")).toBeUndefined();
 		expect(withheldSentence("UNKNOWN_REASON")).toBe(
-			"Withheld for a recorded reason that this page cannot describe yet.",
+			"Withheld for a recorded reason that this page can’t describe yet.",
 		);
 	});
 });

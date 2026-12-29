@@ -59,12 +59,12 @@ Practice reviews have no filter by person ([ADR 0197](https://github.com/hephaes
 - Admins see results and problems of operational reviews, without names.
   The details of a personal review show which practices it checked, but no outcome.
   The outcome and practice figures of the **Overview** leave personal reviews out.
-  Feedback details leave out the observations of personal reviews.
+  Feedback details leave out the results of personal reviews.
   Each result still shows the work it is about, and the provider shows who wrote that work.
 - Practice reviews omit feedback for conversations, including its delivery status and time.
 - Feedback names its developer and shows its text, on the work and on practice pages.
   Hephaestus posts feedback on the work only when a workspace admin has turned on work copies.
-- You can mark an observation from an operational review incorrect and give your own reason.
+- You can mark a result from an operational review incorrect and give your own reason.
 - Feedback details show the developer's answer, rating and note to workspace admins. No filter selects by one.
   An answer from before this release stays closed, also after an edit. If the developer clears it and answers again, the new answer shows.
   A Disagree or Not applicable answer keeps that point out of later feedback on the same work.
@@ -89,8 +89,8 @@ Members see a secret GitHub team only when they are in it.
 
 | Page | Who it names | What it shows about them |
 | --- | --- | --- |
-| **Practice reviews**, **Feedback** | The developer of feedback on the work | The feedback, its delivery status, and the observations of operational reviews and of the admin's teams that it rests on |
-| **Practice reviews** and **Practice setup** | The account that acted | Who requested a repository review, requested or confirmed a review of past work, or set up a schedule. Also who marked an observation, decided about feedback, or wrote a practice version |
+| **Practice reviews**, **Feedback** | The developer of feedback on the work | The feedback, its delivery status, and the results of operational reviews and of the admin's teams that it rests on |
+| **Practice reviews** and **Practice setup** | The account that acted | Who requested a repository review, requested or confirmed a review of past work, or set up a schedule. Also who marked a result, decided about feedback, or wrote a practice version |
 | **Review settings** | The members that the review scope can include | Name, provider login, and whether the scope includes them |
 | **Members**, **Team setup** | The members | Name, provider login, public email address, account status, role and dates of the membership. Also whether the member is hidden, and whether the review scope includes them. If the workspace publishes its activity, also whether they answered that question, but not the answer |
 | **Mentoring Plans** | The people whom a plan is for, and the person to ask about it. The API also names the admin who published it last | Name and account ID. To choose the people, also the provider login of each member |

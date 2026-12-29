@@ -17,7 +17,7 @@ const meta = preview.meta({
 
 export const Stale = meta.story({
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Historical observation")).toBeVisible();
+		await expect(canvas.getByText("Historical result")).toBeVisible();
 	},
 });
 
@@ -31,7 +31,7 @@ export const RecordMissing = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Unverified observation")).toBeVisible();
+		await expect(canvas.getByText("Unverified result")).toBeVisible();
 	},
 });
 
@@ -56,7 +56,7 @@ export const Current = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.queryByText(/^(?:Historical|Unverified) observation$|^Cannot verify now$/u),
+			canvas.queryByText(/^(?:Historical|Unverified) result$|^Cannot verify now$/u),
 		).toBeNull();
 	},
 });

@@ -61,7 +61,7 @@ describe("feedback withheld after a version check", () => {
 
 	it("attributes no change to the work or practice without a specific reason", () => {
 		expect(withholdingReasonSentence("REVIEWED_VERSION_CHANGED")).toBe(
-			"Hephaestus could not confirm that the result still applied, so it did not send this feedback.",
+			"Couldn’t confirm that the result still applied, so it didn’t send this feedback.",
 		);
 	});
 });
@@ -103,6 +103,6 @@ it("says a shared reason once and keeps two distinct failures", () => {
 	);
 	expect(feedbackSentence(changed, "personal")).toBeUndefined();
 	expect(feedbackSentence({ work: "NOT_WRITTEN", personal: "NOT_WRITTEN" }, "personal")).toBe(
-		"Hephaestus could not write your personal feedback.",
+		"Couldn’t write your personal feedback.",
 	);
 });

@@ -282,9 +282,7 @@ export const FirstReviewStopped = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Review failed")).toBeVisible();
-		await expect(
-			canvas.getByText("Your review stopped before the first observation"),
-		).toBeVisible();
+		await expect(canvas.getByText("Your review stopped before the first result")).toBeVisible();
 	},
 });
 

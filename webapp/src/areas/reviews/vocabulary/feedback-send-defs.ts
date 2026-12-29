@@ -22,7 +22,7 @@ export const FEEDBACK_SEND_STATE_DEFS: StatusDefs<FeedbackSendState> = {
 		label: "Waiting to be sent",
 		icon: ClockIcon,
 		badgeVariant: "outline",
-		description: "It is sent at its next attempt.",
+		description: "Delivery is scheduled for the next attempt.",
 	},
 	SENDING: {
 		label: "Being sent",
@@ -35,7 +35,7 @@ export const FEEDBACK_SEND_STATE_DEFS: StatusDefs<FeedbackSendState> = {
 		icon: CircleHelpIcon,
 		badgeVariant: "warning",
 		description:
-			"The provider may have posted it without confirming. It is checked before anything is posted again.",
+			"The provider may have posted it without confirming. It’s checked before anything is posted again.",
 	},
 	DONE: {
 		label: "Done",
@@ -144,8 +144,7 @@ export function copiesStillOnWork(copies: readonly FeedbackCopy[]): FeedbackCopy
 
 /** What another account's authorship stopped, as far as the copy records it. */
 export function anotherAccountLine(copy: FeedbackCopy): string {
-	const cause =
-		"Another account than the one Hephaestus uses now wrote it, so Hephaestus could not";
+	const cause = "A different account posted the comment, so Hephaestus couldn’t";
 	if (copy.state === "POSTED") {
 		return `${cause} remove it.`;
 	}
@@ -183,7 +182,7 @@ export function sendWords(
 			? {
 					title: "Writing or checking",
 					action: "Write the comment, or read back the one already started",
-					note: "The record does not say which.",
+					note: "The record doesn’t say which.",
 					nextAttempt,
 				}
 			: {
@@ -220,53 +219,57 @@ export function sendWords(
 		: undefined;
 }
 
+const WITHDRAWN = "Feedback withdrawn. The review results haven’t changed.";
+
 export const WITHDRAWN_NOW = {
 	ON_WORK:
-		"It is withdrawn. Copies it posted on the work are retracted there, and their receipts stay in this history. The observations behind it are unchanged.",
+		"Feedback withdrawn. Hephaestus retracted the posted copies. Their delivery records remain in this history. The review results haven’t changed.",
 	PRACTICE_PAGE:
-		"It is off the developer’s practice pages and out of the feedback given to later reviews and conversations. The observations behind it are unchanged.",
+		"Hephaestus removed the feedback from the developer’s practice pages and excluded it from future reviews and conversations. The review results haven’t changed.",
 	CONVERSATION:
-		"It is withdrawn, so Hephaestus does not raise it in a conversation. The observations behind it are unchanged.",
+		"Feedback withdrawn. Hephaestus won’t mention it in conversation. The review results haven’t changed.",
 } satisfies Record<string, string>;
 
 /** Where removing withdrawn feedback from the work stands; the copy counts come from their receipts. */
 function withdrawnOnWorkNow(feedback: ReviewFeedbackDetail): string {
 	const remaining = copiesStillOnWork(feedback.copies).length;
 	const one = remaining === 1;
-	const copies = one ? "one copy" : `${String(remaining)} copies`;
+	const copies = one ? "One copy" : `${String(remaining)} copies`;
 	// An unknown write is settled by reading the work again, not by a removal.
 	const check = deliveryCheck(feedback);
 	if (check === "available") {
-		return `It is withdrawn, but ${copies} may still be on the work, because a write was never confirmed. Check delivery to find out. A comment found there is then retracted. The observations behind it are unchanged.`;
+		return `Feedback withdrawn. The provider hasn’t confirmed the post, so ${copies.toLowerCase()} may still be visible. Check delivery. Hephaestus will retract any comment it finds. The review results haven’t changed.`;
 	}
 	if (check === "checking") {
-		return "It is withdrawn. Hephaestus is confirming whether a comment it began writing appeared on the work. A comment found there is then retracted. The observations behind it are unchanged.";
+		return "Feedback withdrawn. Hephaestus is checking whether the comment was posted and will retract it if found. The review results haven’t changed.";
 	}
 	switch (withdrawalCorrection(feedback)) {
 		case "pending": {
-			return "It is withdrawn. Hephaestus is still removing the copies it posted on the work. The observations behind it are unchanged.";
+			return "Feedback withdrawn. Hephaestus is still removing posted copies. The review results haven’t changed.";
 		}
 		case "retryable": {
 			const kept = copiesStillOnWork(feedback.copies).filter(writtenByAnotherAccount).length;
 			if (kept > 0) {
 				const them = kept === 1 ? "it" : "them";
 				const which = kept === remaining ? them : `${String(kept)} of them`;
-				return `It is withdrawn, but ${copies} may still be on the work. Another account than the one Hephaestus uses now wrote ${which}, so Hephaestus could not remove ${them}. Someone who can delete other people’s comments there can remove ${them}. Or connect the earlier account again and select Retry removal. The observations behind it are unchanged.`;
+				return `Feedback withdrawn. ${copies} may still be visible. A different account posted ${which}, so Hephaestus couldn’t remove ${them}. Ask someone with permission to delete other people’s comments to remove ${them}. Or reconnect the original account and select Retry removal. The review results haven’t changed.`;
 			}
-			return `It is withdrawn, but ${copies} may still be on the work. At least one removal is unconfirmed. Check each copy above for details. The observations behind it are unchanged.`;
+			return `Feedback withdrawn. At least one removal is unconfirmed, so ${copies.toLowerCase()} may still be visible. Check each copy above for details. The review results haven’t changed.`;
 		}
 		case "needsAttention": {
-			return `It is withdrawn, but ${copies} may still be on the work, and Hephaestus cannot remove ${one ? "it" : "them"}. The observations behind it are unchanged.`;
+			return `Feedback withdrawn. ${copies} may still be visible, and Hephaestus can’t remove ${one ? "it" : "them"}. The review results haven’t changed.`;
 		}
 		case "complete":
 		case undefined: {
-			return WITHDRAWN_NOW.ON_WORK;
+			return feedback.copies.some((copy) => copy.state === "RETRACTED")
+				? WITHDRAWN_NOW.ON_WORK
+				: WITHDRAWN;
 		}
 	}
 }
 
 /**
- * What staff read of the comments that rest on an observation marked as incorrect. The server does not
+ * What staff read of the comments that rest on a result marked as incorrect. The server does not
  * say how a removal went: a developer can ask for the same removal, and staff must not learn that.
  */
 export const MARKED_COMMENT_NOW: Record<
@@ -274,8 +277,8 @@ export const MARKED_COMMENT_NOW: Record<
 	string
 > = {
 	ON_WORK:
-		"A comment that rests on an observation marked as incorrect can still be on the work. Hephaestus tries for a few minutes after the mark to take it back. If the comment is still there after that, select Retry removal. If another account than the one Hephaestus uses now wrote it, connect that account again first, or ask someone who can delete other people’s comments there.",
-	TAKEN_BACK: "Hephaestus took back each comment that rests on an observation marked as incorrect.",
+		"A comment based on a result marked incorrect may still be visible. Hephaestus tries to remove it for a few minutes. If it’s still there, select Retry removal. If a different account posted it, reconnect that account first or ask someone with permission to delete the comment.",
+	TAKEN_BACK: "Hephaestus removed all comments based on results marked incorrect.",
 };
 
 /** What the current state means, in place of an alert. */
@@ -294,15 +297,11 @@ function stateNow(feedback: ReviewFeedbackDetail): string | undefined {
 	if (feedback.withdrawn) {
 		return feedback.destination === "ON_WORK"
 			? withdrawnOnWorkNow(feedback)
-			: definitionFor(
-					WITHDRAWN_NOW,
-					feedback.destination,
-					"It is withdrawn. The observations behind it are unchanged.",
-				);
+			: definitionFor(WITHDRAWN_NOW, feedback.destination, WITHDRAWN);
 	}
 	switch (feedback.state) {
 		case "AWAITING_APPROVAL": {
-			return "It waited for a workspace admin to approve it. Approve first has ended, so nothing decides it now.";
+			return "This feedback required workspace admin approval. The Approve first mode ended before approval.";
 		}
 		case "READY": {
 			return readyLine(feedback);
@@ -328,7 +327,7 @@ function stateNow(feedback: ReviewFeedbackDetail): string | undefined {
 
 function unconfirmedLine(feedback: ReviewFeedbackDetail): string {
 	if (feedback.destination !== "ON_WORK") {
-		return "A conversation linked it, but its appearance was not recorded, so it does not count as delivered.";
+		return "A conversation linked it, but its appearance wasn’t recorded, so it doesn’t count as delivered.";
 	}
 	const check = deliveryCheck(feedback);
 	const notFound = feedback.copies.some(copyNotFound);
@@ -351,15 +350,15 @@ function unconfirmedLine(feedback: ReviewFeedbackDetail): string {
 	// Only the approval stage holds later feedback; preparation and the write stop it instead.
 	switch (check) {
 		case "available": {
-			return "A comment was being written to the work, but the provider has not confirmed whether it appeared. It does not count as delivered until that is known. Until then, later reviews post no new feedback for this developer on this work.";
+			return "A comment was being written to the work, but the provider hasn’t confirmed whether it appeared. It doesn’t count as delivered until that’s known. Until then, later reviews post no new feedback for this developer on this work.";
 		}
 		case "checking": {
-			return "Hephaestus is confirming whether a comment it began writing appeared on the work. Until the provider confirms it, it does not count as delivered.";
+			return "Hephaestus is confirming whether a comment it began writing appeared on the work. Until the provider confirms it, it doesn’t count as delivered.";
 		}
 		case undefined: {
 			return notFound
-				? "Hephaestus began to write a comment on the work, and then did not find it there. It does not count as delivered. A person may have removed it, so Hephaestus does not post it again."
-				: "A write to the work was not confirmed, so it does not count as delivered.";
+				? "Hephaestus began to write a comment on the work, and then didn’t find it there. It doesn’t count as delivered. A person may have removed it, so Hephaestus doesn’t post it again."
+				: "The provider hasn’t confirmed the post, so it doesn’t count as delivered.";
 		}
 	}
 }
@@ -367,18 +366,18 @@ function unconfirmedLine(feedback: ReviewFeedbackDetail): string {
 function readyLine(feedback: ReviewFeedbackDetail): string {
 	switch (feedback.destination) {
 		case "PRACTICE_PAGE": {
-			return "It is ready on the developer’s practice pages. It counts as delivered when they open it.";
+			return "It’s ready on the developer’s practice pages. It counts as delivered when they open it.";
 		}
 		case "CONVERSATION": {
-			return "It is ready for the developer’s next conversation with Hephaestus, which is what delivers it.";
+			return "It’s ready for the developer’s next conversation with Hephaestus, which is what delivers it.";
 		}
 		case "ON_WORK": {
 			return feedback.sends.some((send) => send.state === "UNCERTAIN")
-				? "A write was not confirmed. The provider is checked before anything is posted again."
-				: "Delivery is still in progress. This updates as the copies not yet posted are tried again.";
+				? "A write wasn’t confirmed. The provider is checked before anything is posted again."
+				: "Delivery is in progress. This status updates as Hephaestus retries the remaining copies.";
 		}
 		default: {
-			return "It is ready. This version of Hephaestus does not recognize where it goes.";
+			return "It’s ready. This version of Hephaestus doesn’t recognize where it goes.";
 		}
 	}
 }

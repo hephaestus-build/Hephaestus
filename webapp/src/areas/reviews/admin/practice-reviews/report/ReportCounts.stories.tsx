@@ -23,6 +23,7 @@ export const Default = meta.story({
 		await expect(figure(canvasElement, "Files")).toHaveTextContent("3");
 		await expect(figure(canvasElement, "Practice and file pairs")).toHaveTextContent("6");
 		await expect(figure(canvasElement, "Reviewed")).toHaveTextContent("4");
+		await expect(canvas.queryByRole("link")).toBeNull();
 		await expect(figure(canvasElement, "Problems")).toHaveTextContent("3 2 open");
 		await expect(
 			canvas.getByText(/Each file can be reviewed against more than one practice\./u),
@@ -52,7 +53,7 @@ export const StoppedBeforeCounting = meta.story({
 		await expect(figure(canvasElement, "Problems")).toHaveTextContent("—Not counted");
 		await expect(canvas.queryByText("0")).not.toBeInTheDocument();
 		await expect(
-			canvas.getByText("The review stopped before it reviewed any file, so it has no counts."),
+			canvas.getByText("The review stopped before checking any files. No counts are available."),
 		).toBeVisible();
 	},
 });

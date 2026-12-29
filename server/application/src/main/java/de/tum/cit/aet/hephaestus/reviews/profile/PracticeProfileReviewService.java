@@ -8,12 +8,14 @@ import de.tum.cit.aet.hephaestus.reviews.profile.dto.ProfileReviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.profile.dto.ProfileReviewDetailDTO;
 import de.tum.cit.aet.hephaestus.reviews.result.PageReadSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultPresentation;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultQueries.PlaceOnWork;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultView;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultViewQuery;
 import de.tum.cit.aet.hephaestus.reviews.result.SourceFreshness;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.ResultListDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardAudience;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewLiveQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.OutcomeVectorDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
@@ -33,6 +35,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -54,6 +57,7 @@ public class PracticeProfileReviewService {
     private final OwnItemTraceQueryService traces;
     private final EvidenceAuthorization authorization;
     private final WorkItems items;
+    private final ReviewLiveQueryService live;
 
     private static final Comparator<List<ResultView>> OLDEST_FIRST = Comparator.comparing(
                     (List<ResultView> v) -> v.getFirst().review().getCreatedAt())
@@ -75,8 +79,18 @@ public class PracticeProfileReviewService {
         var since = filter.since();
         var account = developer.currentDeveloperId();
         if (account.isEmpty()) return Page.empty(page);
-        var rows = results.forDevelopersSince(
+        var personal = results.forDevelopersSince(
                 ws.id(), List.of(account.get()), since == null ? Instant.EPOCH : since, false);
+        var work = itemId == null ? List.<Result>of() : live.workHistory(ws.id(), account.get(), itemId);
+        var rows = work.isEmpty()
+                ? personal
+                : Stream.concat(
+                                personal.stream(),
+                                work.stream()
+                                        .map(Result::facts)
+                                        .filter(row -> since == null
+                                                || !row.recordedAt().isBefore(since)))
+                        .toList();
         boolean includeReviewChildren = itemId != null
                 && "scm.pull_request"
                         .equals(items.kinds(ws.id(), Set.of(itemId)).get(itemId));
@@ -111,10 +125,12 @@ public class PracticeProfileReviewService {
                 ws.id(),
                 shown.stream().flatMap(v -> v.stream().map(ResultView::result)).toList(),
                 SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
-        var places = results.placesOnWork(
-                ws.id(),
-                account.get(),
-                shown.stream().map(v -> v.getFirst().review().getId()).toList());
+        var places = work.isEmpty()
+                ? results.placesOnWork(
+                        ws.id(),
+                        account.get(),
+                        shown.stream().map(v -> v.getFirst().review().getId()).toList())
+                : placesIncludingWork(byReview);
         // The page's references, observation rows, freshness and own feedback are each read once for all of its
         // reviews.
         var shownRows = shown.stream().flatMap(List::stream).toList();
@@ -145,12 +161,26 @@ public class PracticeProfileReviewService {
                 ordered.size());
     }
 
+    private static Map<UUID, PlaceOnWork> placesIncludingWork(Map<UUID, List<ResultView>> byReview) {
+        var places = new LinkedHashMap<UUID, PlaceOnWork>();
+        var grouped = byReview.values().stream()
+                .collect(Collectors.groupingBy(rows -> rows.getFirst().review().getItemId()));
+        for (var history : grouped.values()) {
+            history.sort(OLDEST_FIRST);
+            int position = 0;
+            for (var group : history)
+                places.put(group.getFirst().review().getId(), new PlaceOnWork(++position, history.size()));
+        }
+        return places;
+    }
+
     public ProfileReviewDetailDTO get(WorkspaceContext ws, UUID id) {
         long account = developer.currentDeveloperIdElseThrow();
         var review = reviews.require(ws.id(), id);
         if (!BoardAudience.shown(review)) throw new EntityNotFoundException("Review", id.toString());
-        var rows = results.findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(ws.id(), id).stream()
-                .filter(r -> Objects.equals(r.getDeveloperId(), account))
+        var personal = results.findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(ws.id(), id).stream()
+                .filter(r -> Objects.equals(r.getDeveloperId(), account));
+        var rows = Stream.concat(personal, live.workResults(ws.id(), review, review.getItemId(), account).stream())
                 .toList();
         var facts = rows.stream().map(Result::facts).toList();
         var permitted = authorization.permitsAll(ws.id(), facts, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);

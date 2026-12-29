@@ -269,7 +269,7 @@ export function FeedbackWorkTimeline({
 														<button
 															type="button"
 															data-observation-action=""
-															aria-label={`Open the observation on ${piece.ref.label}, ${formatDay(piece.date)}`}
+															aria-label={`Open the result on ${piece.ref.label}, ${formatDay(piece.date)}`}
 															onClick={() => onOpenObservation({ observationId, ref: piece.ref })}
 															// The marker keeps its place on the line; the padding only widens what a press hits.
 															className={cn(
@@ -281,7 +281,7 @@ export function FeedbackWorkTimeline({
 												>
 													{icon}
 												</TooltipTrigger>
-												<TooltipContent>Open the observation</TooltipContent>
+												<TooltipContent>Open the result</TooltipContent>
 											</Tooltip>
 										) : (
 											<TimelineMarker variant="icon">{icon}</TimelineMarker>

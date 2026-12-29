@@ -38,7 +38,7 @@ export const Default = meta.story({
 
 /** A sentence about the practice, such as why it has no standing, leads the guidance. */
 export const WithNote = meta.story({
-	args: { note: "The observations that count say that it did not apply to your work." },
+	args: { note: "The results that count say that it did not apply to your work." },
 	play: async ({ canvas, args }) => {
 		const note = canvas.getByText(args.note ?? "");
 		await expect(
@@ -119,7 +119,7 @@ export const NoteOnly = meta.story({
 	args: {
 		words: { whyItMatters: null, whatGoodLooksLike: null },
 		guidance: { ...ready, visual: null, guide: null },
-		note: "The observations that count say that it did not apply to your work.",
+		note: "The results that count say that it did not apply to your work.",
 	},
 	play: async ({ canvas, args }) => {
 		await expect(canvas.getByText(args.note ?? "")).toBeVisible();

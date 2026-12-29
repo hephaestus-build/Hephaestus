@@ -32,7 +32,7 @@ const meta = preview.meta({
 });
 
 const openDialog = async () => {
-	const dialog = await screen.findByRole("dialog", { name: "Review repository" });
+	const dialog = await screen.findByRole("dialog", { name: "Scan a repository" });
 	await expectSettledVisible(dialog);
 	return within(dialog);
 };
@@ -41,7 +41,8 @@ const openDialog = async () => {
 export const Default = meta.story({
 	play: async ({ args, userEvent }) => {
 		const dialog = await openDialog();
-		await userEvent.click(dialog.getByRole("button", { name: "Review repository" }));
+		await expect(dialog.getByText("Set this review’s spending limit for AI models.")).toBeVisible();
+		await userEvent.click(dialog.getByRole("button", { name: "Start scan" }));
 		await expect(dialog.getByText("Choose a repository.")).toBeVisible();
 		await expect(dialog.getByText(/^Enter an amount in US dollars/u)).toBeVisible();
 		await expect(args.onSubmit).not.toHaveBeenCalled();
@@ -51,10 +52,10 @@ export const Default = meta.story({
 		await userEvent.type(dialog.getByRole("textbox", { name: "Budget (USD)" }), "12.50");
 		await expect(
 			dialog.getByText(
-				"The review stops when it has spent $12.50. Its report keeps what it recorded until then.",
+				"The review stops at $12.50. The report includes results recorded up to that point.",
 			),
 		).toBeVisible();
-		await userEvent.click(dialog.getByRole("button", { name: "Review repository" }));
+		await userEvent.click(dialog.getByRole("button", { name: "Start scan" }));
 		await expect(args.onSubmit).toHaveBeenCalledOnce();
 		await expect(args.onSubmit).toHaveBeenCalledWith({
 			repositoryItemId: "301",
@@ -68,7 +69,7 @@ export const Loading = meta.story({
 	play: async () => {
 		const dialog = await openDialog();
 		await expect(dialog.getByText("Loading repositories…")).toBeVisible();
-		await expect(dialog.getByRole("button", { name: "Review repository" })).toBeDisabled();
+		await expect(dialog.getByRole("button", { name: "Start scan" })).toBeDisabled();
 	},
 });
 
@@ -77,7 +78,7 @@ export const NoRepositories = meta.story({
 	play: async () => {
 		const dialog = await openDialog();
 		await expect(dialog.getByRole("link", { name: "Integrations" })).toBeVisible();
-		await expect(dialog.getByRole("button", { name: "Review repository" })).toBeDisabled();
+		await expect(dialog.getByRole("button", { name: "Start scan" })).toBeDisabled();
 	},
 });
 
@@ -87,7 +88,7 @@ export const RepositoriesFailed = meta.story({
 	},
 	play: async () => {
 		const dialog = await openDialog();
-		await expect(dialog.getByText("We could not load repositories")).toBeVisible();
+		await expect(dialog.getByText("Couldn’t load repositories")).toBeVisible();
 		await expect(dialog.getByRole("button", { name: "Retry" })).toBeEnabled();
 	},
 });
@@ -109,7 +110,7 @@ export const Refused = meta.story({
 	args: { error: "A repository review is already active in this workspace." },
 	play: async () => {
 		const dialog = await openDialog();
-		await expect(dialog.getByText("We could not start the review")).toBeVisible();
+		await expect(dialog.getByText("Couldn’t start the review")).toBeVisible();
 		await expect(
 			dialog.getByText("A repository review is already active in this workspace."),
 		).toBeVisible();

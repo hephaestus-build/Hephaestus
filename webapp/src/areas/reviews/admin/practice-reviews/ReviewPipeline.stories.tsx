@@ -50,7 +50,7 @@ const PREVIOUS_READY: PreviousReviewPeriodState = {
 };
 
 /**
- * What the reviews did over the range, a tile per stage in the recipe of Activity's tiles: the
+ * Reviews and results over the range, a tile per stage in the recipe of Activity's tiles: the
  * total, how it compares with the period of the same length before, its volume over the range, and
  * what it split into. Volume is drawn in the neutral foreground — only an outcome carries colour
  * on a practice surface — and the bars are hidden from assistive technology, since the total and
@@ -130,8 +130,9 @@ export const TitlesOpenTheirTabs = meta.story({
 	args: { workspaceSlug: "demo" },
 	play: async ({ canvas, userEvent }) => {
 		for (const [title, path] of [
-			["Reviews", "/w/demo/admin/practices/reviews"],
+			["Reviews", "/w/demo/reviews"],
 			["Results", "/w/demo/admin/practices/reviews/results"],
+			["View problems", "/w/demo/admin/practices/reviews/problems"],
 			["Feedback", "/w/demo/admin/practices/reviews/feedback"],
 		] as const) {
 			// The link's name is the title alone, not the title twice or with its icon.

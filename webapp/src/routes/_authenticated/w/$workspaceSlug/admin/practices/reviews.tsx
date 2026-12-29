@@ -7,7 +7,6 @@ import {
 	useMatchRoute,
 	useSearch,
 } from "@tanstack/react-router";
-import { lazy, Suspense } from "react";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 
 import {
@@ -15,11 +14,9 @@ import {
 	getPracticeSettingsOptions,
 } from "@/api/@tanstack/react-query.gen";
 import { PracticeReviewsLayout } from "@/areas/reviews/admin/practice-reviews/PracticeReviewsLayout";
-import { recordLevel, type RecordRef } from "@/areas/reviews/admin/practice-reviews/review-layers";
 import {
 	PRACTICE_REVIEWS_SEARCH_DEFAULTS,
 	type PracticeReviewsSearch,
-	parsePracticeReviewLevels,
 	practiceReviewsHead,
 	practiceReviewsSearchSchema,
 } from "@/areas/reviews/admin/practice-reviews/review-levels";
@@ -31,18 +28,12 @@ import {
 import { ReviewSelectionBar } from "@/areas/reviews/admin/practice-reviews/ReviewSelectionBar";
 import { useReviewSelection } from "@/areas/reviews/hooks/use-review-selection";
 import { useReviewTabCounts } from "@/areas/reviews/hooks/use-review-tab-counts";
-import { detailStackKey } from "@/components/patterns/details/drawer/detail-stack";
-import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
-import { useDrawerOpener } from "@/components/patterns/details/drawer/use-drawer-opener";
 import { FeedbackSendingStatus } from "@/components/practice-vocabulary/FeedbackSendingStatus";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useSearchState } from "@/lib/search-params";
 
-const ReviewsDrawer = lazy(async () =>
-	import("./reviews/-PracticeReviewDrawer").then(({ PracticeReviewDrawer }) => ({
-		default: PracticeReviewDrawer,
-	})),
-);
+import { PracticeReviewDrawer } from "./reviews/-PracticeReviewDrawer";
+import { useReviewRecordDrawer } from "./reviews/-use-review-record-drawer";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/practices/reviews")({
 	validateSearch: practiceReviewsSearchSchema,
@@ -57,11 +48,9 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/pra
 
 /** The tabs, the tracked record below them, and the sheets and the trace over them. */
 function ReviewsLayoutRoute() {
+	const { administrationWorkspace } = Route.useRouteContext();
 	const { workspaceSlug } = Route.useParams();
-	const { detail } = Route.useSearch();
-	const stack = parsePracticeReviewLevels(detail);
-	const controls = useDetailStack();
-	const opener = useDrawerOpener(stack.length > 0);
+	const drawer = useReviewRecordDrawer();
 	// The selection is in every tab's own search, which this layout's schema does not declare.
 	const selectionScope = useSearch({ strict: false, select: parseSelectionSearch });
 	const selected = useReviewSelection(workspaceSlug, selectionScope);
@@ -79,25 +68,7 @@ function ReviewsLayoutRoute() {
 			params: { workspaceSlug },
 			includeSearch: false,
 		}) !== false;
-	const openOverTrace = (record: RecordRef) => {
-		const [trace, over] = stack;
-		if (trace?.kind !== "trace") {
-			return;
-		}
-		if (over === undefined) {
-			void controls.push([recordLevel(record)]);
-			return;
-		}
-		// The one level over the trace is swapped for the next record, not stacked on it: the sheet
-		// over a trace is the deepest level.
-		void setSearch(
-			(previous) => ({
-				...previous,
-				detail: [detailStackKey(trace), detailStackKey(recordLevel(record))],
-			}),
-			{ state: true, replace: true },
-		);
-	};
+
 	return (
 		<>
 			<PracticeReviewsLayout
@@ -109,6 +80,7 @@ function ReviewsLayoutRoute() {
 					selected.picked &&
 					selected.selection && (
 						<ReviewSelectionBar
+							workspaceSlug={administrationWorkspace === undefined ? workspaceSlug : undefined}
 							kind={selected.selection.kind}
 							name={selected.name}
 							trace={selected.trace}
@@ -124,48 +96,34 @@ function ReviewsLayoutRoute() {
 			>
 				<Outlet />
 			</PracticeReviewsLayout>
-			{stack.length > 0 && (
-				<Suspense fallback={null}>
-					<ReviewsDrawer
-						workspaceSlug={workspaceSlug}
-						stack={stack}
-						opener={opener}
-						onClose={controls.close}
-						onOpenOverTrace={openOverTrace}
-					/>
-				</Suspense>
-			)}
+			<PracticeReviewDrawer workspaceSlug={workspaceSlug} {...drawer} />
 		</>
 	);
 }
 
-/** Keeps two lines, loading or not, so the list below stays in place. */
+/** Holds its two lines while the settings load, so the list below stays in place. */
 function SendingStatus({ workspaceSlug }: { workspaceSlug: string }) {
 	const path = { workspaceSlug };
 	const practices = useQuery(getPracticeSettingsOptions({ path }));
 	const feedback = useQuery(getFeedbackSettingsOptions({ path }));
-	const loaded = practices.data !== undefined && feedback.data !== undefined;
+	if (practices.isPending || feedback.isPending) {
+		return <Skeleton className="h-10 w-full" />;
+	}
 	// The list does not depend on this sentence, so a failed read only leaves it out.
-	if (!loaded && !practices.isPending && !feedback.isPending) {
+	if (practices.data === undefined || feedback.data === undefined) {
 		return null;
 	}
 	return (
-		<div className="min-h-10">
-			{loaded ? (
-				<FeedbackSendingStatus
-					deliveryStatus={feedback.data.deliveryStatus}
-					settings={practices.data}
-					settingsLink={
-						<Link
-							to="/w/$workspaceSlug/admin/practices/review"
-							params={{ workspaceSlug }}
-							search={{}}
-						/>
-					}
+		<FeedbackSendingStatus
+			deliveryStatus={feedback.data.deliveryStatus}
+			settings={practices.data}
+			settingsLink={
+				<Link
+					to="/w/$workspaceSlug/admin/practices/review"
+					params={{ workspaceSlug }}
+					search={{}}
 				/>
-			) : (
-				<Skeleton className="h-10 w-full" />
-			)}
-		</div>
+			}
+		/>
 	);
 }

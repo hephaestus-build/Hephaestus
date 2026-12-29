@@ -17,7 +17,6 @@ import { developerLabel } from "@/areas/reviews/admin/practice-reviews/review-fo
 import { ACTIVE_REVIEW_POLL_MS } from "@/areas/reviews/admin/practice-reviews/review-search";
 import { reviewHandlers } from "@/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-reviews-server";
 
-import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { ownMembership } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { BACKGROUND_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
@@ -118,8 +117,9 @@ function twoCompleteReviews(): [ReviewSummary, ReviewSummary] {
 	return [first, second];
 }
 
-function reviewLinkName(review: ReviewSummary): RegExp {
-	return new RegExp(`^Open review of ${review.item.label},`, "u");
+function reviewLinkName(review: ReviewSummary) {
+	const title = review.item.title ?? review.item.label;
+	return (name: string) => name.startsWith(`${title},`);
 }
 
 /**
@@ -266,8 +266,7 @@ describe("practice review list routes", () => {
 		expect(router.state.location.search.order).toBeUndefined();
 	});
 
-	/** "Most actionable first" is the results list's own: no other list has it, so no link carries it. */
-	it("keeps the results list's own ordering on that list alone", async () => {
+	it("keeps the result order independent of the review order", async () => {
 		const { resultUrls, reviewUrls } = recordRequests();
 
 		renderRouteAtWithRouter(
@@ -288,12 +287,18 @@ describe("practice review list routes", () => {
 		await userEvent.click(within(tabs).getByRole("link", { name: /^All reviews/u }));
 		await waitFor(() => expect(reviewUrls.length).toBeGreaterThan(0));
 		expect(reviewUrls.at(-1)?.searchParams.get("sort")).toBeNull();
+		await screen.findByRole("combobox", { name: "Trigger" });
+		screen.getByRole("combobox", { name: "Practice" });
+		screen.getByRole("button", { name: "Created" });
 		await userEvent.click(
 			within(screen.getByRole("group", { name: "Applies to every list" })).getByRole("combobox", {
 				name: "Sort",
 			}),
 		);
-		expect(screen.queryByRole("option", { name: "Most actionable first" })).toBeNull();
+		expect(reviewUrls.at(-1)?.searchParams.has("mostActionable")).toBe(false);
+		await userEvent.click(screen.getByRole("option", { name: "Most actionable first" }));
+		await waitFor(() => expect(reviewUrls.at(-1)?.searchParams.get("mostActionable")).toBe("true"));
+		expect(reviewUrls.at(-1)?.searchParams.get("sort")).toBeNull();
 	});
 
 	/** The default ordering is the server's, so nothing is sent rather than a guess at its name. */
@@ -332,7 +337,7 @@ describe("practice review list routes", () => {
 		expect(requested?.searchParams.get("markedIncorrect")).toBe("true");
 	});
 
-	it("distinguishes a withheld observation from one with no summary in the list and drawer", async () => {
+	it("distinguishes a withheld result from one with no summary in the list and drawer", async () => {
 		const [first, second] = reviewResults;
 		assert(first);
 		assert(second);
@@ -389,8 +394,8 @@ describe("practice review list routes", () => {
 
 		await screen.findAllByText(first.practiceName, {}, ROUTE_RENDER_WAIT);
 		const table = screen.getByRole("table", { name: "Results" });
-		const withheldText = "This observation is withheld because its sources may not be used here.";
-		const noSummaryText = "This observation has no summary.";
+		const withheldText = "This result is withheld because its sources may not be used here.";
+		const noSummaryText = "This result has no summary.";
 		const withheld = within(table).getByText(withheldText);
 		const withoutSummary = within(table).getByText(noSummaryText);
 		expect(withheld.closest("tr")?.textContent).toContain(first.practiceName);
@@ -400,7 +405,7 @@ describe("practice review list routes", () => {
 		async function openObservation(text: string, practice: string) {
 			const link = await screen.findByRole(
 				"link",
-				{ name: (name) => name.startsWith(`Open observation ${text},`) },
+				{ name: (name) => name.startsWith(`Open result ${text},`) },
 				ROUTE_RENDER_WAIT,
 			);
 			await userEvent.click(link);
@@ -482,11 +487,11 @@ describe("practice review list routes", () => {
 		await screen.findByText("No feedback matches these filters", undefined, ROUTE_RENDER_WAIT);
 
 		expect(values(feedbackUrls.at(-1), "practiceSlug")).toStrictEqual(["thin-controllers"]);
-		screen.getByText(/Feedback from personal reviews stays off this list/u);
+		screen.getByText(/Filtering by practice or group excludes feedback from personal reviews/u);
 	});
 
 	it.each(["practiceSlug", "groupSlug"])(
-		"does not say that personal feedback is left out when two values of %s send no filter",
+		"uses the last %s filter and explains why personal feedback is excluded",
 		async (filter) => {
 			const { feedbackUrls } = recordRequests();
 
@@ -495,8 +500,8 @@ describe("practice review list routes", () => {
 			);
 			await screen.findByText("No feedback matches these filters", undefined, ROUTE_RENDER_WAIT);
 
-			expect(values(feedbackUrls.at(-1), filter)).toStrictEqual([]);
-			expect(screen.queryByText(/Feedback from personal reviews stays off this list/u)).toBeNull();
+			expect(values(feedbackUrls.at(-1), filter)).toStrictEqual(["second"]);
+			screen.getByText(/Filtering by practice or group excludes feedback from personal reviews/u);
 		},
 	);
 
@@ -636,12 +641,15 @@ describe("practice review list routes", () => {
 		async (tab, date, own, entry, label) => {
 			recordRequests();
 			renderRouteAtWithRouter(
-				`/w/acme/admin/practices/reviews/${tab}?from=2026-09-01&to=2026-09-10`,
+				`/w/acme/admin/practices/reviews/${tab}?from=2026-09-01&to=2026-09-10&groupSlug=design`,
 			);
 
 			const scope = await screen.findByRole("group", { name: label }, ROUTE_RENDER_WAIT);
 			const sections = screen.getByRole("navigation", { name: entry });
-			const filters = screen.getByRole("group", { name: "Filters" });
+			const filters = screen
+				.getAllByRole("group", { name: "Filters" })
+				.find((group) => within(group).queryByRole("combobox", { name: own }) !== null);
+			assert(filters);
 			expect(precedes(sections, scope)).toBe(true);
 			expect(precedes(scope, filters)).toBe(true);
 			within(scope).getByRole("combobox", { name: "Group" });
@@ -736,7 +744,7 @@ describe("practice review list routes", () => {
 		},
 	);
 
-	it("names how a review started, never who asked, and its failure on its row, and opens its sheet", async () => {
+	it("names how a review started, never who asked, and its failure on its row, and links to its full review", async () => {
 		server.use(...reviewHandlers());
 		const requestedReview: ReviewSummary = {
 			...FIRST_PAGE,
@@ -750,22 +758,17 @@ describe("practice review list routes", () => {
 			),
 		);
 
-		const { router } = renderRouteAtWithRouter("/w/acme/admin/practices/reviews");
+		renderRouteAtWithRouter("/w/acme/admin/practices/reviews");
 		await screen.findByRole("link", { name: reviewLinkName(requestedReview) }, ROUTE_RENDER_WAIT);
 		const table = screen.getByRole("table", { name: "Practice reviews, newest first" });
 		await within(table).findByText("Requested", undefined, ROUTE_RENDER_WAIT);
 		expect(within(table).queryByText("Grace Hopper")).toBeNull();
-		within(table).getByRole("columnheader", { name: "Started by" });
+		within(table).getByRole("columnheader", { name: "Trigger" });
 		expect(within(table).getAllByText("Failed").length).toBeGreaterThan(0);
-		await userEvent.click(
-			within(table).getByRole("link", { name: reviewLinkName(requestedReview) }),
-		);
-
-		await waitFor(() => {
-			expect(stackInSearch(router.state.location.search.detail)).toStrictEqual([
-				`review:${requestedReview.id}`,
-			]);
-		});
-		expect(router.state.location.pathname).toBe("/w/acme/admin/practices/reviews");
+		expect(
+			within(table)
+				.getByRole("link", { name: reviewLinkName(requestedReview) })
+				.getAttribute("href"),
+		).toBe(`/w/acme/reviews/${requestedReview.id}`);
 	});
 });

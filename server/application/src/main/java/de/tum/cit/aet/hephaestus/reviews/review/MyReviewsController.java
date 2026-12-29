@@ -3,14 +3,18 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.MyReviewDTO;
+import de.tum.cit.aet.hephaestus.reviews.trace.OwnItemTraceQueryService;
+import de.tum.cit.aet.hephaestus.reviews.trace.dto.FollowedItemTraceDTO;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
 import io.swagger.v3.oas.annotations.Operation;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
 
 @ConditionalOnServerRole
@@ -19,6 +23,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 @RequiredArgsConstructor
 public class MyReviewsController {
     private final MyReviewsQueryService reviews;
+    private final OwnItemTraceQueryService traces;
 
     @GetMapping("/my-reviews")
     @PreAuthorize("@workspaceSecure.isMember()")
@@ -28,5 +33,12 @@ public class MyReviewsController {
             @RequestParam(required = false) @Nullable String cursor,
             @RequestParam(defaultValue = "20") int size) {
         return reviews.list(workspace.id(), cursor, size);
+    }
+
+    @GetMapping("/my-reviews/{reviewId}")
+    @PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
+    @Operation(operationId = "getMyReview", summary = "Get a review of your work")
+    public FollowedItemTraceDTO get(WorkspaceContext workspace, @PathVariable UUID reviewId) {
+        return traces.followed(workspace.id(), reviewId);
     }
 }

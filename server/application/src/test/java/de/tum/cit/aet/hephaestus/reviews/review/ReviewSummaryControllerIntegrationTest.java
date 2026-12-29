@@ -299,6 +299,7 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
         jdbc.sql("UPDATE review_practice SET status='WITHHELD',reason='EXECUTION_FAILED' WHERE review_id=:review")
                 .param("review", personal.getReviewId())
                 .update();
+        fixtures.feedback(personal, FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, "Posted feedback");
 
         var read = detail(personal);
 
@@ -306,6 +307,10 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
         assertThat(read.path("cost").path("priced").asBoolean()).isTrue();
         assertThat(read.get("usage").isNull()).isTrue();
         assertThat(read.get("runtime").isNull()).isTrue();
+        assertThat(read.get("results").isNull()).isTrue();
+        assertThat(read.get("feedbackAfterReview").isNull()).isTrue();
+        assertThat(read.get("sealedAt").isNull()).isTrue();
+        assertThat(read.get("feedback").path("delivered").asInt()).isZero();
         assertThat(read.path("status").asString()).isEqualTo("COMPLETE");
         assertThat(read.path("practices").path(0).path("reason").asString()).isEqualTo("EXECUTION_FAILED");
         get("/practices/reviews?reviewId=" + personal.getReviewId())
@@ -318,6 +323,28 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
                 .doesNotExist();
         assertThat(read.path("practices").path(0).has("practiceSlug")).isTrue();
         assertThat(read.path("practices").path(0).has("script")).isFalse();
+    }
+
+    @Test
+    void resultFiltersNeverReturnOrCountPersonalReviews() {
+        var operating = data.operationalResult(data.onOtherWork(scenario), ResultOutcome.MET, Instant.now());
+        var personal = data.result(scenario, ResultOutcome.MET, Instant.now());
+        for (String filter : List.of("outcome=MET", "hasProblem=false", "mostActionable=true")) {
+            get("/practices/reviews?" + filter)
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$.totalElements")
+                    .isEqualTo(1)
+                    .jsonPath("$.content[0].id")
+                    .isEqualTo(operating.getReviewId().toString());
+            get("/practices/reviews?" + filter + "&reviewId=" + personal.getReviewId())
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$.totalElements")
+                    .isEqualTo(0);
+        }
     }
 
     @Test

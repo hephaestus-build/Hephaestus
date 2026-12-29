@@ -37,6 +37,20 @@ export const Default = meta.story({
 	args: { defaultExpanded: ["page"] },
 });
 
+/** Axis ticks use seconds. Row durations stay in milliseconds. */
+export const SecondsAxis = meta.story({
+	args: {
+		rowLabel: "Step",
+		range: [0, 2000],
+		formatTick: (time) => (time === 0 ? "0" : `${time / 1000} s`),
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("columnheader", { name: "Step" })).toBeVisible();
+		await expect(canvas.getByText("1.5 s")).toBeVisible();
+		await expect(canvas.getByText("960ms")).toBeVisible();
+	},
+});
+
 export const Keyboard = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas, userEvent, args }) => {
@@ -139,5 +153,46 @@ export const InspectTrace = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "Show full trace" }));
 		await expect(getComputedStyle(bar).getPropertyValue("--waterfall-size")).toBe("0.5553%");
 		await expectNoPageOverflow();
+	},
+});
+
+export const Status = meta.story({
+	args: {
+		items: [
+			{
+				value: "batch",
+				label: "Import · Running",
+				start: 0,
+				duration: 920,
+				children: [
+					{ value: "read", label: "Read headers", start: 0, duration: 100 },
+					{ value: "parse", label: "Parse rows · Failed", start: 100, duration: 400 },
+				],
+			},
+		],
+		defaultExpanded: ["batch"],
+		range: [0, 1000],
+		getWaitStart: (value) => (value === "parse" ? 50 : undefined),
+		getBarTone: (value) => {
+			if (value === "batch") {
+				return "highlight";
+			}
+			return value === "parse" ? "destructive" : undefined;
+		},
+	},
+	play: async ({ canvas }) => {
+		const parse = canvas.getByRole("row", { name: /Parse rows · Failed/u });
+		await expect(parse).toBeVisible();
+		await expect(parse.querySelector('[data-slot="waterfall-wait"]')).toHaveStyle({
+			"--wait-size": "5%",
+		});
+		await expect(canvas.getByRole("gridcell", { name: /lasts 400ms/u })).toHaveAttribute(
+			"data-tone",
+			"destructive",
+		);
+		await expect(canvas.getByRole("gridcell", { name: /lasts 920ms/u })).toHaveAttribute(
+			"data-tone",
+			"highlight",
+		);
 	},
 });

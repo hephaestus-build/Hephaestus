@@ -24,7 +24,7 @@ export const PRACTICE_TREND_DEFS: StatusDefs<TrendDirection> = {
 		label: TREND_LABEL.UNCERTAIN,
 		icon: CircleHelpIcon,
 		badgeVariant: "secondary",
-		description: "No clear direction yet between your recent work and the work before it.",
+		description: "No clear trend in your recent work",
 	},
 	INSUFFICIENT_EVIDENCE: {
 		label: TREND_LABEL.INSUFFICIENT_EVIDENCE,
@@ -43,6 +43,5 @@ export const GROUP_TREND_DESCRIPTIONS: Record<TrendDirection, string> = {
 	DECLINING: "Your recent work meets this group's practices less often than before.",
 	UNCERTAIN:
 		"No clear direction yet between your recent work in this group and the work before it.",
-	INSUFFICIENT_EVIDENCE:
-		"A trend needs more reviewed work in this group. So far there is too little.",
+	INSUFFICIENT_EVIDENCE: "There’s too little reviewed work in this group to show a trend.",
 };

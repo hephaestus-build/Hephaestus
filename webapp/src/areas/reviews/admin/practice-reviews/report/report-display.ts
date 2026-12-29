@@ -35,7 +35,7 @@ export function ofTotal(count: number, total: number | undefined): string {
 	return total === undefined ? String(count) : `${count} of ${total}`;
 }
 
-const WITHHELD_FALLBACK = "Withheld for a recorded reason that this page cannot describe yet.";
+const WITHHELD_FALLBACK = "Withheld for a recorded reason that this page can’t describe yet.";
 
 // Unknown reason codes must not become UI copy; use the generic explanation.
 export function knownReasonSentence(code: string | null): string | undefined {

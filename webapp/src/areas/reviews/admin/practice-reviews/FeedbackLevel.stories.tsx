@@ -55,7 +55,7 @@ const ready = (feedback: ReviewFeedbackDetail) => ({ status: "ready" as const, f
 const practicePageCard = feedbackDetail("44444444-5555-5555-5555-555555555555");
 
 const UNKNOWN_ON_WORK_NOW =
-	"A comment was being written to the work, but the provider has not confirmed whether it appeared. It does not count as delivered until that is known. Until then, later reviews post no new feedback for this developer on this work.";
+	"A comment was being written to the work, but the provider hasn’t confirmed whether it appeared. It doesn’t count as delivered until that’s known. Until then, later reviews post no new feedback for this developer on this work.";
 
 const meta = preview.meta({
 	component: FeedbackLevel,
@@ -143,7 +143,7 @@ export const Withheld = meta.story({
 			);
 		}
 		history(panelElement).getByText(
-			"Found while reviewing past work, which is measured but never sent.",
+			"Hephaestus records results for past work without sending feedback.",
 		);
 	},
 });
@@ -262,7 +262,7 @@ export const UncertainWrite = meta.story({
 		events.getByText("Summary writing");
 		events.getByText(/The connection closed before GitHub answered/u);
 		within(panelElement).getByText(
-			"A write was not confirmed. The provider is checked before anything is posted again.",
+			"A write wasn’t confirmed. The provider is checked before anything is posted again.",
 		);
 	},
 });
@@ -274,7 +274,7 @@ export const CommentNotFound = meta.story({
 		const panelElement = await settledDrawerPanel();
 		await expectHeaderChip(panelElement, "Delivery unconfirmed");
 		const panel = within(panelElement);
-		panel.getByText(/did not find it there\. It does not count as delivered/u);
+		panel.getByText(/didn’t find it there\. It doesn’t count as delivered/u);
 		await expect(panel.queryByRole("button", { name: "Check delivery" })).toBeNull();
 		const events = history(panelElement);
 		events.getByText("Summary not found");
@@ -365,7 +365,7 @@ export const WithheldWithoutASpecificChange = meta.story({
 		const events = history(await settledDrawerPanel());
 		await expect(
 			events.getAllByText(
-				"Hephaestus could not confirm that the result still applied, so it did not send this feedback.",
+				"Couldn’t confirm that the result still applied, so it didn’t send this feedback.",
 			),
 		).toHaveLength(1);
 		events.getByText("Summary withheld");
@@ -420,7 +420,7 @@ export const Withdrawn = meta.story({
 		const panelElement = await settledDrawerPanel();
 		const panel = within(panelElement);
 		await expectHeaderChip(panelElement, "Withdrawn");
-		panel.getByText(/It is off the developer’s practice pages/u);
+		panel.getByText(/Hephaestus removed the feedback from the developer’s practice pages/u);
 		await expect(panel.queryByRole("alert")).toBeNull();
 		await expect(panel.queryByRole("button", { name: /Restore|withdrawal/u })).toBeNull();
 		const events = history(panelElement);
@@ -445,7 +445,7 @@ export const Restored = meta.story({
 		const events = history(panelElement);
 		events.getByText("Withdrawn");
 		events.getByText("Restored");
-		events.getByText(/The observation stands after all/u);
+		events.getByText(/The result stands after all/u);
 		await expect(events.getByText(/an account that no longer exists/u)).toBeVisible();
 	},
 });
@@ -470,7 +470,7 @@ export const WithdrawalNotConfirmed = meta.story({
 		await expectHeaderChip(panelElement, "Delivered");
 		await expectHeaderChip(panelElement, "Withdrawn");
 		panel.getByText(
-			/2 copies may still be on the work\. At least one removal is unconfirmed\. Check each copy above for details\./u,
+			/At least one removal is unconfirmed, so 2 copies may still be visible\. Check each copy above for details\./u,
 		);
 		const events = history(panelElement);
 		events.getByText("Retraction incomplete");
@@ -503,13 +503,13 @@ export const WithdrawalStoppedByAnotherAccount = meta.story({
 		const panelElement = await settledDrawerPanel();
 		const panel = within(panelElement);
 		panel.getByText(
-			"It is withdrawn, but 2 copies may still be on the work. Another account than the one Hephaestus uses now wrote them, so Hephaestus could not remove them. Someone who can delete other people’s comments there can remove them. Or connect the earlier account again and select Retry removal. The observations behind it are unchanged.",
+			"Feedback withdrawn. 2 copies may still be visible. A different account posted them, so Hephaestus couldn’t remove them. Ask someone with permission to delete other people’s comments to remove them. Or reconnect the original account and select Retry removal. The review results haven’t changed.",
 		);
 		const events = history(panelElement);
 		events.getByText("Retraction incomplete");
 		await expect(
 			events.getAllByText(
-				"Another account than the one Hephaestus uses now wrote it, so Hephaestus could not remove it.",
+				"A different account posted the comment, so Hephaestus couldn’t remove it.",
 			),
 		).toHaveLength(2);
 		await expect(events.queryByText("Last error")).toBeNull();
@@ -519,7 +519,7 @@ export const WithdrawalStoppedByAnotherAccount = meta.story({
 });
 
 /**
- * An observation behind the feedback is marked as incorrect, and its comment can still be on the work.
+ * A result behind the feedback is marked as incorrect, and its comment can still be on the work.
  * The page says no more, also while a try runs.
  */
 export const MarkedCommentOnWork = meta.story({
@@ -527,7 +527,7 @@ export const MarkedCommentOnWork = meta.story({
 	play: async ({ args, userEvent }) => {
 		const panelElement = await settledDrawerPanel();
 		const panel = within(panelElement);
-		panel.getByText(/can still be on the work\./u);
+		panel.getByText(/may still be visible\./u);
 		await expect(panel.queryByText(/retract/iu)).toBeNull();
 		await userEvent.click(panel.getByRole("button", { name: "Retry removal" }));
 		await expect(args.onRetryRemoval).toHaveBeenCalledOnce();
@@ -545,9 +545,7 @@ export const MarkedCommentTakenBack = meta.story({
 	},
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		panel.getByText(
-			"Hephaestus took back each comment that rests on an observation marked as incorrect.",
-		);
+		panel.getByText("Hephaestus removed all comments based on results marked incorrect.");
 		await expect(panel.queryByRole("button", { name: "Retry removal" })).toBeNull();
 	},
 });
@@ -604,7 +602,7 @@ export const ReadyForPracticePages = meta.story({
 		await expect(
 			within(panelElement).getByText(/counts as delivered when they open it/u),
 		).toBeVisible();
-		await expect(within(panelElement).queryByText(/tried again/u)).toBeNull();
+		await expect(within(panelElement).queryByText(/retries the remaining copies/u)).toBeNull();
 	},
 });
 
@@ -651,7 +649,7 @@ export const Loading = meta.story({
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.getByRole("heading", { level: 2 })).toHaveAccessibleName("Loading feedback");
 		panel.getByRole("button", { name: "Practice reviews" });
-		await expect(panel.queryByText("We could not load this feedback")).not.toBeInTheDocument();
+		await expect(panel.queryByText("Couldn’t load this feedback")).not.toBeInTheDocument();
 	},
 });
 
@@ -666,7 +664,7 @@ export const LoadFailed = meta.story({
 	},
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		await expect(panel.getByText("We could not load this feedback")).toBeVisible();
+		await expect(panel.getByText("Couldn’t load this feedback")).toBeVisible();
 		// With no record to name it, the level is named for what it is.
 		await expect(screen.getByRole("dialog")).toHaveAccessibleName("Feedback");
 		await expect(panel.getByRole("button", { name: "Retry" })).toBeEnabled();
@@ -685,7 +683,7 @@ export const HiddenSource = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		panel.getByRole("heading", { level: 2, name: titleOf(partialPackageFeedbackDetail) });
-		panel.getByText("Feedback text is hidden because access to its sources could not be verified.");
+		panel.getByText("Feedback text is hidden because access to its sources couldn’t be verified.");
 		await expect(panel.queryByText(/No feedback text is recorded/u)).toBeNull();
 	},
 });
@@ -735,32 +733,30 @@ export const BasedOnAResultAndOneOfItsProblems = meta.story({
 		const result = within(entry);
 		await expect(result.getAllByRole("link", { name: SUMMARY })).toHaveLength(1);
 		await expect(entry).toHaveTextContent(
-			`${PRACTICE} · The whole observation · One problem of this observation`,
+			`${PRACTICE} · The whole result · One problem of this result`,
 		);
 		await expect(levelsOpenedBy(result.getByRole("link", { name: SUMMARY }))).toEqual([
 			`result:${RESULT_ID}`,
 		]);
 		await expect(
-			levelsOpenedBy(
-				result.getByRole("link", { name: `One problem of this observation: ${SUMMARY}` }),
-			),
+			levelsOpenedBy(result.getByRole("link", { name: `One problem of this result: ${SUMMARY}` })),
 		).toEqual([`problem:${PROBLEM_ID}`]);
 		const panel = within(panelElement);
-		await expect(panel.getByRole("button", { name: "Copy basis observation 1" })).toBeVisible();
-		await expect(panel.getByRole("button", { name: "Copy basis observation 2" })).toBeVisible();
+		await expect(panel.getByRole("button", { name: "Copy basis result 1" })).toBeVisible();
+		await expect(panel.getByRole("button", { name: "Copy basis result 2" })).toBeVisible();
 		await expect(panel.getByRole("button", { name: "Copy basis problem 2" })).toBeVisible();
 		await expect(panel.getByText(PROBLEM_ID)).toBeVisible();
 	},
 });
 
-/** The server lists no observation of a personal review, so the section says what stays off it. */
+/** The server lists no result of a personal review, so the section says what stays off it. */
 export const BasedOnPersonalObservations = meta.story({
 	args: { feedback: ready(restingOn([])) },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		const section = within(panel.getByRole("region", { name: "Based on" }));
 		await expect(
-			section.getByText("No observations listed. Observations from personal reviews stay private."),
+			section.getByText("No results listed. Results from personal reviews stay private."),
 		).toBeVisible();
 		await expect(section.queryByRole("list")).toBeNull();
 		await expect(panel.queryByRole("button", { name: /^Copy basis/u })).toBeNull();
@@ -810,11 +806,11 @@ export const BasedOnSeveralResults = meta.story({
 		const result = within(first);
 		await expect(result.getAllByRole("link", { name: SUMMARY })).toHaveLength(1);
 		await expect(first).toHaveTextContent(
-			`${PRACTICE} · The whole observation · One problem of this observation · Another problem of this observation`,
+			`${PRACTICE} · The whole result · One problem of this result · Another problem of this result`,
 		);
 		for (const [name, problemId] of [
-			[`One problem of this observation: ${SUMMARY} (reference 1 of 2)`, PROBLEM_ID],
-			[`Another problem of this observation: ${SUMMARY} (reference 2 of 2)`, SECOND_PROBLEM_ID],
+			[`One problem of this result: ${SUMMARY} (reference 1 of 2)`, PROBLEM_ID],
+			[`Another problem of this result: ${SUMMARY} (reference 2 of 2)`, SECOND_PROBLEM_ID],
 		] as const) {
 			await expect(levelsOpenedBy(result.getByRole("link", { name }))).toEqual([
 				`problem:${problemId}`,
@@ -823,20 +819,18 @@ export const BasedOnSeveralResults = meta.story({
 
 		const other = within(second);
 		await expect(other.getAllByRole("link", { name: SUMMARY })).toHaveLength(1);
-		await expect(second).toHaveTextContent(`${PRACTICE} · One problem of this observation`);
-		await expect(second).not.toHaveTextContent("The whole observation");
-		await expect(second).not.toHaveTextContent("Another problem of this observation");
+		await expect(second).toHaveTextContent(`${PRACTICE} · One problem of this result`);
+		await expect(second).not.toHaveTextContent("The whole result");
+		await expect(second).not.toHaveTextContent("Another problem of this result");
 		await expect(
-			levelsOpenedBy(
-				other.getByRole("link", { name: `One problem of this observation: ${SUMMARY}` }),
-			),
+			levelsOpenedBy(other.getByRole("link", { name: `One problem of this result: ${SUMMARY}` })),
 		).toEqual([`problem:${OTHER_PROBLEM_ID}`]);
 
 		const unavailable = within(third);
-		await expect(third).toHaveTextContent(`${PRACTICE} · The whole observation`);
+		await expect(third).toHaveTextContent(`${PRACTICE} · The whole result`);
 		await expect(unavailable.getAllByRole("link")).toHaveLength(1);
 		await expect(
-			levelsOpenedBy(unavailable.getByRole("link", { name: "Observation text unavailable" })),
+			levelsOpenedBy(unavailable.getByRole("link", { name: "Result text unavailable" })),
 		).toEqual([`result:${UNAVAILABLE_RESULT_ID}`]);
 		await expectNoPanelOverflow(panelElement);
 	},

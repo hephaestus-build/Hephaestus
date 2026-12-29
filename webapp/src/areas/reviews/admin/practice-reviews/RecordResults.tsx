@@ -8,7 +8,6 @@ import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
 import type { LoadState } from "@/lib/panel-state";
-import { hasText } from "@/lib/text";
 
 import { REVIEW_PAGE_SIZE } from "./review-search";
 
@@ -69,17 +68,11 @@ export function RecordResults({
 				variant="plain"
 				icon={<Icon />}
 				title={state.filtered ? words.filteredTitle : words.emptyTitle}
-				description={
-					state.filtered
-						? ["Change or clear the filters to see more.", words.filteredNote]
-								.filter(hasText)
-								.join(" ")
-						: words.emptyDescription
-				}
+				description={state.filtered ? words.filteredNote : words.emptyDescription}
 				action={
 					state.filtered && (
 						<Button variant="outline" size="sm" onClick={state.onClearFilters}>
-							Clear all filters
+							Clear filters
 						</Button>
 					)
 				}

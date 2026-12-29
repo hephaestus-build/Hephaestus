@@ -174,8 +174,8 @@ export function feedbackLocation(
 /** Where feedback went when this build does not know its destination. It reads after a verb. */
 export const UNKNOWN_LOCATION_DEF: StatusDef = {
 	...UNKNOWN_STATUS_DEF,
-	label: "In a place that this version of Hephaestus does not recognize",
-	description: "This version of Hephaestus does not recognize where this feedback goes.",
+	label: "In a place that this version of Hephaestus doesn’t recognize",
+	description: "This version of Hephaestus doesn’t recognize where this feedback goes.",
 };
 
 /** The words for where feedback went, named as unknown for a destination that this build does not know. */
@@ -206,7 +206,7 @@ export interface BranchOutcome {
 	/** When it happened, where the record says. */
 	at?: Date;
 	/**
-	 * `delivered` reached the developer and stands; `withheld` never reached them, or no longer
+	 * `delivered` records a delivery that still stands; `withheld` never reached them, or no longer
 	 * stands; `waiting` is still on its way or waits for a person; `replaced` a newer piece took its
 	 * place.
 	 */
@@ -226,8 +226,8 @@ export function branchOutcome(
 			def: FEEDBACK_WITHDRAWN_DEF,
 			text: "Withdrawn by an admin",
 			detail: reachedDeveloper(feedback)
-				? `Delivered ${lowerFirst(location.label)}, then taken off them.`
-				: "Taken back before it reached the developer.",
+				? `Delivered ${lowerFirst(location.label)}, then withdrawn.`
+				: "Withdrawn before delivery.",
 			kind: "withheld",
 		};
 	}
@@ -306,7 +306,7 @@ export function verdictSummary(results: readonly ReviewBoundResult[]): string {
 	const parts = verdictCounts(results).map(
 		({ outcome, count }) => `${count} ${definitionFor(OUTCOME_DEFS, outcome).label.toLowerCase()}`,
 	);
-	return `${countOf(results.length, "observation", "observations")}: ${parts.join(", ")}`;
+	return `${countOf(results.length, "result", "results")}: ${parts.join(", ")}`;
 }
 
 export function countOf(count: number, singular: string, plural: string): string {

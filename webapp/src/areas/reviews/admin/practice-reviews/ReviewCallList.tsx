@@ -14,10 +14,17 @@ import { definitionFor } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
-import { asDate, durationBetween } from "@/lib/dates";
+import { asDate } from "@/lib/dates";
 import type { PanelState } from "@/lib/panel-state";
 import { countOf } from "./lineage-chain";
-import { callTree, type CallNode, type CallNames, practiceName } from "./review-calls";
+import {
+	reviewDuration,
+	callTree,
+	type CallNode,
+	type CallNames,
+	practiceName,
+} from "./review-calls";
+import { costText } from "./review-usage";
 import { ReviewCallDetail } from "./ReviewCallDetail";
 
 const CALLS_OPEN = 10;
@@ -95,7 +102,8 @@ function CallGroup({ nodes, label, ...options }: Options & { nodes: CallNode[]; 
 function CallRow({ call, detail, names }: Options & { call: ReviewCall }) {
 	const { kind, state, startedAt, model } = call;
 	const title = callTitle(call);
-	const message = callContentMessage(call.contentState);
+	const message =
+		!detail && call.contentState === "HIDDEN" ? undefined : callContentMessage(call.contentState);
 	const badge =
 		state === "RUNNING" && startedAt === null
 			? WAITING_CALL
@@ -116,6 +124,7 @@ function CallRow({ call, detail, names }: Options & { call: ReviewCall }) {
 					</span>
 				)}
 				{call.attempt !== null && call.attempt > 0 && <span>Attempt {call.attempt + 1}</span>}
+				{call.cost !== null && <span className="tabular-nums">{costText(call.cost, null)}</span>}
 				<CallTimes askedAt={call.askedAt} startedAt={call.startedAt} endedAt={call.endedAt} />
 			</div>
 			{call.practiceSlugs.length > 0 && (
@@ -157,7 +166,7 @@ function CallTimes({
 			</span>
 			{asked !== undefined && waitEndedAt !== undefined && (
 				<span className="text-muted-foreground tabular-nums">
-					Waited {durationBetween(asked, waitEndedAt)}
+					Waited {reviewDuration(waitEndedAt.getTime() - asked.getTime())}
 				</span>
 			)}
 			{started !== undefined && (
@@ -167,7 +176,7 @@ function CallTimes({
 			)}
 			{started !== undefined && ended !== undefined && (
 				<span className="text-muted-foreground tabular-nums">
-					Ran for {durationBetween(started, ended)}
+					Ran for {reviewDuration(ended.getTime() - started.getTime())}
 				</span>
 			)}
 		</>

@@ -19,7 +19,7 @@ const meta = preview.meta({
 		"aria-label": "Problems",
 		columns: [{ label: "Problem" }, { label: "Severity" }],
 		words: {
-			errorTitle: "We could not load the problems",
+			errorTitle: "Couldn’t load the problems",
 			icon: CircleAlertIcon,
 			emptyTitle: "No problems yet",
 			filteredTitle: "No problem matches these filters",
@@ -60,7 +60,7 @@ export const Loading = meta.story({
 export const LoadFailed = meta.story({
 	args: { state: { status: "error", pending: false, error: { status: 503 }, onRetry: fn() } },
 	play: async ({ args, canvas, userEvent }) => {
-		canvas.getByText("We could not load the problems");
+		canvas.getByText("Couldn’t load the problems");
 		await expect(canvas.queryByText("The rows of the list")).not.toBeInTheDocument();
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
 		if (args.state.status !== "error") {
@@ -75,9 +75,7 @@ export const Empty = meta.story({
 	play: async ({ canvas }) => {
 		canvas.getByText("No problems yet");
 		canvas.getByText("Problems appear here as reviews record them.");
-		await expect(
-			canvas.queryByRole("button", { name: "Clear all filters" }),
-		).not.toBeInTheDocument();
+		await expect(canvas.queryByRole("button", { name: "Clear filters" })).not.toBeInTheDocument();
 	},
 });
 
@@ -86,8 +84,7 @@ export const FilteredEmpty = meta.story({
 	args: { state: { status: "empty", filtered: true, onClearFilters: fn() } },
 	play: async ({ args, canvas, userEvent }) => {
 		canvas.getByText("No problem matches these filters");
-		canvas.getByText("Change or clear the filters to see more.");
-		await userEvent.click(canvas.getByRole("button", { name: "Clear all filters" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Clear filters" }));
 		if (args.state.status !== "empty" || !args.state.filtered) {
 			throw new Error("This story renders the filtered empty state.");
 		}
@@ -100,7 +97,7 @@ export const FilteredEmptyWithNote = meta.story({
 	args: {
 		state: { status: "empty", filtered: true, onClearFilters: fn() },
 		words: {
-			errorTitle: "We could not load the problems",
+			errorTitle: "Couldn’t load the problems",
 			icon: CircleAlertIcon,
 			emptyTitle: "No problems listed",
 			filteredTitle: "No problem matches these filters",
@@ -109,10 +106,6 @@ export const FilteredEmptyWithNote = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(
-			canvas.getByText(
-				"Change or clear the filters to see more. Personal reviews stay off this list.",
-			),
-		).toBeVisible();
+		await expect(canvas.getByText("Personal reviews stay off this list.")).toBeVisible();
 	},
 });

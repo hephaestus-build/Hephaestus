@@ -101,14 +101,14 @@ export const WithoutCounts = meta.story({
 		const rows = within(canvas.getByRole("list", { name: "Reviews of this work" })).getAllByRole(
 			"listitem",
 		);
-		await expect(rows[0]).toHaveTextContent("No observations yet");
+		await expect(rows[0]).toHaveTextContent("No results yet");
 		await expect(rows[1]).toHaveTextContent("It ran past the time it is allowed and was stopped.");
 		await expect(rows[2]).toHaveTextContent(
-			/^Personal review.*Observations from personal reviews stay private\.$/u,
+			/^Personal review.*Results from personal reviews stay private\.$/u,
 		);
 		await expect(rows[3]).toHaveTextContent(WITHHELD_CONTENT.HIDDEN);
 		await expect(rows[4]).toHaveTextContent(
-			"It ran past the time it is allowed and was stopped. Observations from personal reviews stay private.",
+			"It ran past the time it is allowed and was stopped. Results from personal reviews stay private.",
 		);
 	},
 });
@@ -134,7 +134,7 @@ export const OnlyInOtherReviews = meta.story({
 	args: { reviews: { status: "ready", reviews: [], total: 0 }, inOtherReviews: true },
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByText(/^A review of other work, such as its repository, also includes this work/u),
+			canvas.getByText(/^A broader review, such as a repository review, includes this work/u),
 		).toBeVisible();
 		await expect(canvas.queryByText("No reviews of this work to show.")).toBeNull();
 	},
@@ -147,7 +147,7 @@ export const LoadFailed = meta.story({
 		reviews: { status: "error", pending: false, error: new Error("Network down"), onRetry: fn() },
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("We could not load the reviews of this work")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t load the reviews of this work")).toBeVisible();
 	},
 });
 

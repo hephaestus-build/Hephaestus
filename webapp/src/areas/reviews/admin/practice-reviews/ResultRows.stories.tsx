@@ -51,7 +51,7 @@ export const Default = meta.story({
 			within(table)
 				.getAllByRole("columnheader")
 				.map((head) => head.textContent),
-		).toEqual(["Recorded", "Observation", "Work", "Actions", "Open"]);
+		).toEqual(["Recorded", "Result", "Work", "Actions"]);
 		await expect(canvas.getAllByText("Not met · 1 problem")).toHaveLength(4);
 		await expect(canvas.getAllByText("Not met · 2 problems")).toHaveLength(3);
 		await expect(canvas.getAllByText("Not met · 3 problems")).toHaveLength(1);
@@ -63,7 +63,7 @@ export const Default = meta.story({
 		await expect(canvas.queryByText("Trivial")).not.toBeInTheDocument();
 		await expect(canvas.getAllByText("Backfilled")).toHaveLength(2);
 		const open = canvas
-			.getAllByRole("link", { name: /^Open observation /u })
+			.getAllByRole("link", { name: /^Open result /u })
 			.find(
 				(link) =>
 					link
@@ -135,7 +135,7 @@ export const OneLinkPerRow = meta.story({
 				within(row)
 					.getAllByRole("link")
 					.map((link) => link.title),
-			).toEqual(["Trace", ""]);
+			).toEqual(["", "Trace"]);
 			await expect(
 				within(row)
 					.getAllByRole("button")
@@ -193,7 +193,7 @@ export const FilteredToNothing = meta.story({
 	args: { state: { status: "empty", filtered: true, onClearFilters: clearFilters } },
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Clear all filters" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Clear filters" }));
 		await expect(clearFilters).toHaveBeenCalled();
 	},
 });
@@ -209,7 +209,7 @@ export const LoadFailed = meta.story({
 	},
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas, userEvent }) => {
-		await canvas.findByText("We could not load results");
+		await canvas.findByText("Couldn’t load results");
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
 		await expect(retry).toHaveBeenCalled();
 	},
@@ -230,7 +230,7 @@ export const Tracked = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		const [tracked] = canvas.getAllByRole("button", { name: /^Track observation /u });
+		const [tracked] = canvas.getAllByRole("button", { name: /^Track result /u });
 		await expect(tracked).toHaveAttribute("aria-pressed", "true");
 		await expect(tracked?.closest("tr")).toHaveAttribute("data-variant", "highlighted");
 	},
@@ -247,10 +247,10 @@ export const WithheldObservation = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByText("This observation is withheld because its sources may not be used here."),
+			canvas.getByText("This result is withheld because its sources may not be used here."),
 		).toBeVisible();
 		const link = canvas.getByRole("link", {
-			name: /Open observation This observation is withheld/u,
+			name: /Open result This result is withheld/u,
 		});
 		await expect(levelsOpenedBy(link)).toEqual([`result:${firstResult.id}`]);
 	},
@@ -259,7 +259,7 @@ export const WithheldObservation = meta.story({
 export const ObservationWithoutSummary = meta.story({
 	args: { state: { status: "ready", results: [withoutSummary] } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("This observation has no summary.")).toBeVisible();
+		await expect(canvas.getByText("This result has no summary.")).toBeVisible();
 		await expect(canvas.queryByText(/withheld/u)).toBeNull();
 	},
 });

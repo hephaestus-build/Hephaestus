@@ -9,6 +9,7 @@ const meta = preview.meta({ component: UsageGuide, tags: ["autodocs"] });
 export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "On the work itself" })).toBeVisible();
+		await expect(canvas.getByText(/see your results/u)).toBeVisible();
 		await expect(canvas.getByRole("heading", { name: "You confirm every change" })).toBeVisible();
 	},
 });

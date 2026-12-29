@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { definitionFor } from "@/components/patterns/status/status-def";
 
@@ -147,7 +148,7 @@ export function WorkLevel({
 							{requestOutcome}
 							<QueryErrorAlert
 								error={state.error}
-								title="We could not load this work"
+								title="Couldn’t load this work"
 								pending={state.pending}
 								onRetry={state.onRetry}
 							/>
@@ -177,6 +178,18 @@ export function WorkLevel({
 						foldKey={factsFailed ? undefined : levelFoldKey("work", "what")}
 					>
 						<DescriptionList variant="grid">
+							<DescriptionListRow label="Work">
+								<InlineLink
+									render={
+										<Link
+											to="/w/$workspaceSlug/work/$itemId"
+											params={{ workspaceSlug, itemId: item.id }}
+										/>
+									}
+								>
+									Open work and review history
+								</InlineLink>
+							</DescriptionListRow>
 							<DescriptionListRow label="Kind">
 								{itemKindLabel(item.kind, 1, item.provider)}
 							</DescriptionListRow>
@@ -205,7 +218,7 @@ export function WorkLevel({
 						{factsFailed && (
 							<QueryErrorAlert
 								error={factsState.error}
-								title="We could not load what the provider reports about this work"
+								title="Couldn’t load the provider’s details for this work"
 								pending={factsState.pending}
 								onRetry={factsState.onRetry}
 							/>
@@ -215,7 +228,7 @@ export function WorkLevel({
 						part="details"
 						title="Reviews"
 						foldKey={reviewList.status === "error" ? undefined : levelFoldKey("work", "reviews")}
-						description="Open a review to see what it observed and which comments came from it."
+						description="Open a review to see its results and the comments based on them."
 					>
 						<WorkReviewList
 							workspaceSlug={workspaceSlug}
@@ -234,7 +247,7 @@ export function WorkLevel({
 							{eventsState.status === "error" && (
 								<QueryErrorAlert
 									error={eventsState.error}
-									title="We could not load the events on this work"
+									title="Couldn’t load the events on this work"
 									pending={eventsState.pending}
 									onRetry={eventsState.onRetry}
 								/>
@@ -309,7 +322,7 @@ function FactValue({ fact }: { fact: ItemFact }) {
 	);
 }
 
-function itemEvent(
+export function itemEvent(
 	event: ItemEvent,
 	eventLabel: (name: string) => string,
 	workspaceSlug: string,

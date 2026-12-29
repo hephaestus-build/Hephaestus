@@ -89,7 +89,7 @@ export const NothingSettled = meta.story({
 	},
 	play: async ({ canvas }) => {
 		const badge = canvas.getByRole("button", { name: "No standing yet" });
-		await expect(badge).toHaveAccessibleDescription(/the evidence did not settle the question\.$/u);
+		await expect(badge).toHaveAccessibleDescription(/the evidence didn’t settle the question\.$/u);
 		await expect(badge).not.toHaveAccessibleDescription(/This is not a gap/u);
 	},
 });

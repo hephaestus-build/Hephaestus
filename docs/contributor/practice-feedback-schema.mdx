@@ -38,8 +38,8 @@ Database indexes permit one active job per review and one active scan per worksp
 Job cleanup does not remove the product review or its results.
 
 `review_practice` freezes the definition and complete method used for each practice.
-It also records the practice's effective feedback mode when the review admits its first observation of that practice.
-Standing skips an observation that was admitted in feedback mode Off or On request.
+It also records the practice's effective feedback mode when the review admits its first result of that practice.
+Standing skips a result that was admitted in feedback mode Off or On request.
 A later mode change does not alter that record ([ADR 0118](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md)).
 
 `review_item` owns the selected practice/item pairs and their proof references.
@@ -69,7 +69,7 @@ The aggregate report contains no second copy of quotes or detailed proof.
 
 ## Results and problems
 
-The [outcome contract](./practice-feedback-language.mdx#observation-outcomes) owns the four outcomes and their evidence requirements.
+The [outcome contract](./practice-feedback-language.mdx#result-outcomes) owns the four outcomes and their evidence requirements.
 Admission persists the result and its problems atomically.
 A refused child or citation withholds the entire candidate.
 The server never deletes a problem to turn a candidate into Met.

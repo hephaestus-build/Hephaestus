@@ -105,9 +105,7 @@ export const FirstReviewStopped = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(
-			canvas.getByText("Your review stopped before the first observation"),
-		).toBeVisible();
+		await expect(canvas.getByText("Your review stopped before the first result")).toBeVisible();
 		await expect(canvas.queryByText("No review recorded for your work yet")).toBeNull();
 	},
 });
@@ -116,7 +114,7 @@ export const PausedAfterStoppedReview = meta.story({
 	args: { ...FirstReviewStopped.input.args, readiness: blocked("WORKSPACE_INACTIVE") },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Reviews are paused in this workspace")).toBeVisible();
-		await expect(canvas.queryByText("Your review stopped before the first observation")).toBeNull();
+		await expect(canvas.queryByText("Your review stopped before the first result")).toBeNull();
 	},
 });
 
@@ -133,7 +131,7 @@ export const PartialWithoutObservation = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByText("Your review ended without an observation about your work"),
+			canvas.getByText("Your review ended without a result about your work"),
 		).toBeVisible();
 	},
 });

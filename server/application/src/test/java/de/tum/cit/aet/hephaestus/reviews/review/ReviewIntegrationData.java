@@ -266,7 +266,8 @@ public class ReviewIntegrationData {
                 null,
                 null,
                 true,
-                ReviewAudience.OPERATIONAL);
+                ReviewAudience.OPERATIONAL,
+                null);
     }
 
     @Transactional
@@ -319,7 +320,8 @@ public class ReviewIntegrationData {
                 null,
                 kinds,
                 true,
-                ReviewAudience.PERSONAL);
+                ReviewAudience.PERSONAL,
+                null);
     }
 
     private Result result(
@@ -342,15 +344,17 @@ public class ReviewIntegrationData {
                 reason,
                 null,
                 true,
-                ReviewAudience.PERSONAL);
+                ReviewAudience.PERSONAL,
+                null);
     }
 
-    /** A result that names no person, such as a scan's result for a file. */
+    public record CallOrigin(UUID copyId, UUID callId) {}
+
     @Transactional
-    public Result resultWithoutPerson(Scenario s, ResultOutcome outcome, Instant at) {
+    public Result resultCitingCall(Scenario s, Instant at, boolean withPerson, CallOrigin origin) {
         return result(
                 s,
-                outcome,
+                ResultOutcome.MET,
                 at,
                 at,
                 "version-" + UUID.randomUUID(),
@@ -358,8 +362,9 @@ public class ReviewIntegrationData {
                 ReviewStatus.COMPLETE,
                 null,
                 null,
-                false,
-                ReviewAudience.PERSONAL);
+                withPerson,
+                ReviewAudience.OPERATIONAL,
+                origin);
     }
 
     private Result result(
@@ -373,7 +378,8 @@ public class ReviewIntegrationData {
             @Nullable ReviewStopReason reason,
             @Nullable Set<SourceKind> declaredSources,
             boolean withPerson,
-            ReviewAudience audience) {
+            ReviewAudience audience,
+            @Nullable CallOrigin origin) {
         @Nullable Long person = withPerson ? s.account().getId() : null;
         var review = Review.builder()
                 .id(UUID.randomUUID())
@@ -410,7 +416,12 @@ public class ReviewIntegrationData {
             {"citations":[{"sourceKind":"scm.pull-request.diff","sourcePath":"inputs/sources/scm/diff.patch","path":"src/Main.java","side":"NEW","commit":"commit-1","startLine":1,"endLine":1,"quote":"changed();","verification":{"status":"VERIFIED","itemSha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","quoteSha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}}],"openQuestions":[]}
             """), ResultEvidence.class);
         var evidence = json.valueToTree(new ResultEvidence(
-                baseEvidence.citations(),
+                origin == null
+                        ? baseEvidence.citations()
+                        : List.of(baseEvidence
+                                .citations()
+                                .getFirst()
+                                .located(null, null, origin.callId().toString())),
                 null,
                 outcome == ResultOutcome.DOES_NOT_APPLY
                         ? new InapplicabilityWarrant(
@@ -452,6 +463,7 @@ public class ReviewIntegrationData {
                 .explanation("The captured change supports this result.")
                 .severity(outcome == ResultOutcome.NOT_MET ? Severity.MAJOR : null)
                 .evidence(evidence)
+                .evidenceCopyId(origin == null ? null : origin.copyId())
                 .facts(json.valueToTree(coverage))
                 .recordedAt(recordedAt)
                 .build();

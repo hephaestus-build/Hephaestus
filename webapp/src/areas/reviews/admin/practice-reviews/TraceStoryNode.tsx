@@ -94,7 +94,7 @@ export function StoryNode({
 				type="button"
 				data-step-control
 				ref={here ? context.reveal : undefined}
-				title="Open its sheet"
+				title={`Open ${record.kind === "item" ? "work" : record.kind} details`}
 				onClick={() => {
 					open(record);
 				}}

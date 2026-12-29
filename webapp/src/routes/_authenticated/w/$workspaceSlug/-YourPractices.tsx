@@ -422,7 +422,7 @@ export function YourPractices() {
 						observationLink={(result) => (
 							<InlineLink
 								className={ROW_LINK_CLASS}
-								aria-label={`Open observation for ${result.practiceName}`}
+								aria-label={`Open result for ${result.practiceName}`}
 								render={
 									<DetailStackLink
 										entry={practiceLevel(result.practiceSlug)}
@@ -434,7 +434,7 @@ export function YourPractices() {
 									/>
 								}
 							>
-								Open observation
+								Open result
 								<RowLinkArrow />
 							</InlineLink>
 						)}
@@ -563,7 +563,7 @@ function OwnObservationDetail({
 		return (
 			<QueryErrorAlert
 				error={result.error}
-				title="We could not load this observation"
+				title="We could not load this result"
 				{...readRetry(result)}
 			/>
 		);
@@ -576,7 +576,7 @@ function OwnObservationDetail({
 	if (result.data.id !== resultId || result.data.practiceSlug !== practiceSlug) {
 		return (
 			<p className="text-sm">
-				This observation does not belong to this practice. Open it from its review.
+				This result does not belong to this practice. Open it from its review.
 			</p>
 		);
 	}

@@ -148,7 +148,7 @@ export const Opened = meta.story({
 		await expect(canvas.getAllByRole("button", { expanded: true })).toHaveLength(1);
 		await expect(canvas.queryByRole("button", { expanded: false })).toBeNull();
 		await expect(canvas.queryByRole("heading", { name: /Feedback for you/u })).toBeNull();
-		// Hephaestus wrote the observations and comments, and the report says so in words.
+		// Hephaestus wrote the results and comments, and the report says so in words.
 		await expect(canvas.getByText(WRITTEN_BY_HEPHAESTUS)).toBeVisible();
 		const comments = canvas.getByRole("list", { name: "Comments for you" });
 		const links = within(comments).getAllByRole("link");
@@ -171,7 +171,7 @@ export const Opened = meta.story({
 		await expect(within(comments).getAllByRole("listitem")[2]).toHaveTextContent(
 			/^\u2068src\/login\/login\.css\u2069:4 · no link recordedFeedback · \d+ min\. ago$/u,
 		);
-		const results = canvas.getByRole("region", { name: "Your observations" });
+		const results = canvas.getByRole("region", { name: "Your results" });
 		await expect(resultRows(results)).toHaveLength(5);
 		await expect(within(results).getByText("Not met · 2 problems · Major")).toBeVisible();
 		await expect(within(results).getByText(/^Not met · Minor/u)).toBeVisible();
@@ -179,7 +179,7 @@ export const Opened = meta.story({
 		await expect(within(results).getByText("Does not apply", { exact: true })).toBeVisible();
 		await expect(within(results).getByText("Could not determine", { exact: true })).toBeVisible();
 		await expect(
-			within(results).getByText(/We cannot verify what this observation was based on/u),
+			within(results).getByText(/We cannot verify what this result was based on/u),
 		).toBeVisible();
 		// When, precisely, and at which commit; the rest is in Hephaestus.
 		await expect(canvas.getByText(/^Reviewed .+ at 4f2a9c1\.$/u)).toBeVisible();
@@ -226,12 +226,12 @@ export const ReviewStatusUnavailable = meta.story({
 		await expect(canvas.getByRole("button", { expanded: true })).toHaveAccessibleName(
 			"Practice review No recorded comments for you · review status unavailable",
 		);
-		// No comment and no observation shows, so nothing is labelled as written by Hephaestus.
+		// No comment and no result shows, so nothing is labelled as written by Hephaestus.
 		await expect(canvas.queryByText(WRITTEN_BY_HEPHAESTUS)).toBeNull();
 		await expect(
 			canvas.getByText("No review history is available for your account on this work."),
 		).toBeVisible();
-		await expect(canvas.getByText("No observations about your work here.")).toBeVisible();
+		await expect(canvas.getByText("No results about your work here.")).toBeVisible();
 	},
 });
 
@@ -283,7 +283,7 @@ export const CommentsWithoutResults = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("list", { name: "Comments for you" })).toBeVisible();
-		await expect(canvas.queryByRole("region", { name: "Your observations" })).toBeNull();
+		await expect(canvas.queryByRole("region", { name: "Your results" })).toBeNull();
 	},
 });
 
@@ -317,7 +317,7 @@ export const ResultsFailed = meta.story({
 		},
 	},
 	play: async ({ canvas, args }) => {
-		const results = canvas.getByRole("region", { name: "Your observations" });
+		const results = canvas.getByRole("region", { name: "Your results" });
 		await userEvent.click(within(results).getByRole("button", { name: "Retry" }));
 		await expect(args.onRetryResults).toHaveBeenCalledOnce();
 		await expect(args.onRetry).not.toHaveBeenCalled();
@@ -331,7 +331,7 @@ export const ProblemsUnderAResult = meta.story({
 		results: { status: "ready", data: { ...OWN_PAGE, rows: [NOT_MET_ROW, MET_ROW], total: 2 } },
 	},
 	play: async ({ canvas }) => {
-		const results = canvas.getByRole("region", { name: "Your observations" });
+		const results = canvas.getByRole("region", { name: "Your results" });
 		await expect(within(results).getByText("Not met · 2 problems · Major")).toBeVisible();
 		const problems = within(results).getByRole("list", { name: "Problems" });
 		const items = within(problems).getAllByRole("listitem");
@@ -347,7 +347,7 @@ export const ProblemsUnderAResult = meta.story({
  * Each row says only what is known about it: a current row says nothing, an unverifiable one says why. A row
  * from a server that sends no reason says only what every reason shares.
  */
-export const ObservationsThatCannotBeChecked = meta.story({
+export const ResultsThatCannotBeChecked = meta.story({
 	args: {
 		expanded: true,
 		results: {
@@ -370,16 +370,14 @@ export const ObservationsThatCannotBeChecked = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		const results = canvas.getByRole("region", { name: "Your observations" });
+		const results = canvas.getByRole("region", { name: "Your results" });
 		const [current, unreadable, missing, older] = resultRows(results);
 		await expect(current).not.toHaveTextContent(/cannot|could not/u);
 		await expect(unreadable).toHaveTextContent(
-			/We could not read the current work to check this observation\. It is based on the work as of \d{1,2} \w+ \d{4}, \d{1,2}:\d{2} [ap]m\./u,
+			/We could not read the current work to check this result\. It is based on the work as of \d{1,2} \w+ \d{4}, \d{1,2}:\d{2} [ap]m\./u,
 		);
-		await expect(missing).toHaveTextContent("We cannot verify what this observation was based on.");
-		await expect(older).toHaveTextContent(
-			"We cannot check this observation against the current work.",
-		);
+		await expect(missing).toHaveTextContent("We cannot verify what this result was based on.");
+		await expect(older).toHaveTextContent("We cannot check this result against the current work.");
 	},
 });
 
@@ -387,7 +385,7 @@ export const ObservationsThatCannotBeChecked = meta.story({
 export const ManyResults = meta.story({
 	args: { expanded: true, results: { status: "ready", data: LONG_PAGE } },
 	play: async ({ canvas }) => {
-		const results = canvas.getByRole("region", { name: "Your observations" });
+		const results = canvas.getByRole("region", { name: "Your results" });
 		await expect(resultRows(results)).toHaveLength(5);
 		await userEvent.click(within(results).getByRole("button", { name: "Show 20 more" }));
 		await expect(resultRows(results)).toHaveLength(25);
@@ -477,7 +475,7 @@ export const MetWithoutSummary = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		const results = canvas.getByRole("region", { name: "Your observations" });
+		const results = canvas.getByRole("region", { name: "Your results" });
 		await expect(resultRows(results)).toHaveLength(1);
 		await expect(resultRows(results)[0]).toHaveTextContent(/^Small, focused changesMet$/u);
 	},

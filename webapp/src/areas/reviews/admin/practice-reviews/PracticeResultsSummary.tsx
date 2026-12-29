@@ -84,7 +84,7 @@ function Figures({ state }: { state: PracticeResultsSummaryProps["counts"] }) {
 		return (
 			<QueryErrorAlert
 				error={state.error}
-				title="We could not load the counts for this practice"
+				title="Couldn’t load the counts for this practice"
 				pending={state.pending}
 				onRetry={state.onRetry}
 			/>
@@ -110,7 +110,7 @@ function Figures({ state }: { state: PracticeResultsSummaryProps["counts"] }) {
 	if (isWithheldRow(state.counts)) {
 		return (
 			<p className="max-w-sm text-sm text-muted-foreground">
-				Figures for this practice are not shown for this range.
+				Figures for this practice aren’t shown for this range.
 			</p>
 		);
 	}

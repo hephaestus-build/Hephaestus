@@ -9,6 +9,7 @@ import type {
 import { REVIEW_FILTER_MAX_LENGTH } from "@/areas/reviews/practice-trace/trace-format";
 import { DELIVERY_STATE_DEFS } from "@/areas/reviews/vocabulary/delivery-state-defs";
 import { FEEDBACK_LOCATION_DEFS } from "@/areas/reviews/vocabulary/feedback-location-defs";
+import type { ResultMarkKind } from "@/areas/reviews/vocabulary/result-mark-defs";
 import {
 	reasonsInFamilies,
 	WITHHOLDING_FAMILY_DEFS,
@@ -25,9 +26,10 @@ import {
 	fromDayParam,
 	utcDayWindow,
 } from "@/lib/date-range-search";
-import { ITEM_KIND_VALUES } from "@/lib/item-kinds";
 import { multiValue, narrowToEnum, nonEmpty } from "@/lib/search-params";
 import { hasText } from "@/lib/text";
+import { practiceReviewsSearchSchema } from "./review-levels";
+import { REVIEW_RANGES } from "./review-range";
 
 import { QUEUE_STATES } from "./review-queue";
 import { type ReviewScope, type ScopeSource, readScope, TIME_ORDERS } from "./review-scope";
@@ -91,13 +93,14 @@ const flag = z.boolean().optional().catch(undefined);
 const enumValues = <T extends string>(allowed: readonly T[]) =>
 	multiValue.transform((values): T[] | undefined => narrowToEnum(values, allowed));
 
+const singleSelection = multiValue.transform((values) => values?.slice(-1)).optional();
 const scope = {
 	reviewId: uuidParam,
 	resultId: uuidParam,
 	problemId: uuidParam,
 	feedbackId: uuidParam,
 	selectedPractice: z.string().min(1).max(REVIEW_FILTER_MAX_LENGTH).optional().catch(undefined),
-	itemKind: z.enum(ITEM_KIND_VALUES).optional().catch(undefined),
+	itemKind: z.string().min(1).max(REVIEW_FILTER_MAX_LENGTH).optional().catch(undefined),
 	itemId: positiveIdParam,
 	// Only `true`: the record above was picked with a crosshair, not filtered by (`review-selection.ts`).
 	selected: z.literal(true).optional().catch(undefined),
@@ -105,8 +108,8 @@ const scope = {
 	to: day,
 	liveOnly: z.literal(true).optional().catch(undefined),
 	utcDates: z.literal(true).optional().catch(undefined),
-	groupSlug: multiValue,
-	practiceSlug: multiValue,
+	groupSlug: singleSelection,
+	practiceSlug: singleSelection,
 	// The time order every list shares. The results list widens it with an ordering of its own.
 	order: z.enum(TIME_ORDERS).optional().catch(undefined),
 };
@@ -162,10 +165,29 @@ export const problemsSearchSchema = z
 export const reviewsSearchSchema = z
 	.object({
 		...scope,
+		detail: practiceReviewsSearchSchema.shape.detail.optional(),
+		range: z.enum(REVIEW_RANGES).optional().catch(undefined),
+		practicesGroup: multiValue,
+		showTurnedOff: z.literal(true).optional().catch(undefined),
+		practicesSort: z.literal("BUSIEST").optional().catch(undefined),
 		status: enumValues(statusValues(REVIEW_STATUS_DEFS)),
 		kind: z.enum(["ITEM", "SCAN"]).optional().catch(undefined),
 		// Set by a figure of the queue card; the list shows it as a pill to remove.
 		queueState: z.enum(QUEUE_STATES).optional().catch(undefined),
+		origin: z
+			.enum(["EVENT", "REQUEST", "SCHEDULE", "BACKFILL", "TRIAL"])
+			.optional()
+			.catch(undefined),
+		batchId: uuidParam,
+		failedPractice: z.string().max(100).optional().catch(undefined),
+		outcome: z.enum(statusValues(OUTCOME_DEFS)).optional().catch(undefined),
+		hasProblem: flag,
+		severity: z.enum(statusValues(SEVERITY_DEFS)).optional().catch(undefined),
+		mark: z
+			.enum(["INCORRECT", "ACCEPTED"] satisfies ResultMarkKind[])
+			.optional()
+			.catch(undefined),
+		mostActionable: flag,
 	})
 	.transform(canonicalDateRange);
 
@@ -246,6 +268,31 @@ export function reviewsQuery(
 		itemKind: search.itemKind,
 		sort: search.order,
 	};
+}
+
+export function allReviewsQuery(search: ReviewsSearch, size: number) {
+	return {
+		...reviewsQuery(search, size),
+		origin: search.origin,
+		batchId: search.batchId,
+		failedPractice: search.failedPractice,
+		outcome: search.outcome,
+		hasProblem: search.hasProblem,
+		severity: search.severity,
+		mark: search.mark,
+		mostActionable: search.mostActionable,
+		excludeTrials: true,
+	};
+}
+
+export function searchesResults(search: ReviewsSearch) {
+	return (
+		search.outcome !== undefined ||
+		search.hasProblem !== undefined ||
+		search.severity !== undefined ||
+		search.mark !== undefined ||
+		search.mostActionable === true
+	);
 }
 
 export function feedbackQuery(

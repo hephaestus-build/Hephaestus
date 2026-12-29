@@ -173,7 +173,7 @@ export const Default = meta.story({
 		for (const name of ["System info", "Siblings", "Connections"]) {
 			await expect(showToggle(element, name)).toHaveAttribute("aria-pressed", "false");
 		}
-		const story = panel.getByRole("group", { name: "How this came about" });
+		const story = panel.getByRole("group", { name: "Review trace" });
 		await expect(story.querySelector("[data-trace-verdict]")).not.toBeNull();
 		await expect(story.querySelector("[data-step-facts]")).toBeNull();
 		await expect(story.querySelectorAll("time").length).toBeGreaterThan(0);
@@ -187,7 +187,10 @@ export const AllOn = meta.story({
 		for (const name of ["Times", "System info", "Siblings", "Connections"]) {
 			await expect(showToggle(panel, name)).toHaveAttribute("aria-pressed", "true");
 		}
-		await expect(panel.querySelector("[data-step-facts]")).toHaveTextContent(/Asked for/u);
+		await expect(panel.querySelector("[data-step-facts]")).toHaveTextContent(/Review created/u);
+		await expect(panel.querySelector("[data-step-facts]")).toHaveTextContent(
+			/Results and delivery.*delivered in full or in part/u,
+		);
 		await expect(panel.querySelector("[data-step-facts]")).toHaveTextContent(
 			/openai\/gpt-oss-120b/u,
 		);
@@ -245,7 +248,7 @@ export const RecordOverTheTrace = meta.story({
 		const over = await screen.findByRole("dialog", {
 			name: "A cache miss and a permission failure come back as the same 404",
 		});
-		await expect(within(over).queryByRole("group", { name: "How this came about" })).toBeNull();
+		await expect(within(over).queryByRole("group", { name: "Review trace" })).toBeNull();
 		await expect(over.querySelector("[data-trace-verdict]")).toBeNull();
 		await userEvent.keyboard("{Escape}");
 		await waitFor(async () => {
@@ -279,7 +282,7 @@ export const ScanJobsWithARetry = meta.story({
 		const panel = await settledDrawerPanel();
 		await expect(panel.querySelector('[data-step="end"]')).not.toBeNull();
 		const facts = [...panel.querySelectorAll("[data-step-facts]")];
-		await expect(facts.some((fact) => /Asked for/u.test(fact.textContent))).toBe(true);
+		await expect(facts.some((fact) => /Review created/u.test(fact.textContent))).toBe(true);
 		for (const fact of facts) {
 			await expect(fact).not.toHaveTextContent(/Attempts|\d+ attempts?\b|Latest attempt/u);
 		}
@@ -323,7 +326,7 @@ export const Loading = meta.story({
 	args: { chain: { status: "loading" } },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		await expect(panel.queryByRole("group", { name: "How this came about" })).toBeNull();
+		await expect(panel.queryByRole("group", { name: "Review trace" })).toBeNull();
 	},
 });
 
@@ -346,9 +349,9 @@ export const RefreshFailed = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		await expect(
-			panel.getByText("We could not refresh this trace. It shows the last known state."),
+			panel.getByText("Couldn’t refresh this trace. It shows the last known state."),
 		).toBeVisible();
-		await expect(panel.getByRole("group", { name: "How this came about" })).toBeVisible();
+		await expect(panel.getByRole("group", { name: "Review trace" })).toBeVisible();
 	},
 });
 
@@ -390,7 +393,7 @@ export const RichReviewOverview = meta.story({
 		docs: {
 			description: {
 				story:
-					"Deterministic UI example with 24 observations and 12 Problems. These records and the imported usage display are synthetic story data, not a live model review.",
+					"Deterministic UI example with 24 results and 12 Problems. These records and the imported usage display are synthetic story data, not a live model review.",
 			},
 		},
 	},
@@ -400,7 +403,7 @@ export const RichReview = meta.story({
 	args: richReviewArgs,
 	play: async ({ userEvent }) => {
 		let panel = within(await settledDrawerPanel());
-		let results = panel.getByRole("list", { name: "Observations of this review" });
+		let results = panel.getByRole("list", { name: "Results of this review" });
 		await expect(results.children).toHaveLength(24);
 		for (const [outcome, count] of [
 			["Met", 10],
@@ -411,12 +414,12 @@ export const RichReview = meta.story({
 			await expect(within(results).getAllByText(outcome, { exact: true })).toHaveLength(count);
 		}
 		for (const disclosure of within(results).getAllByRole("button", {
-			name: /^\d+ problems?: .*of observation/u,
+			name: /^\d+ problems?: .*of result/u,
 		})) {
 			await userEvent.click(disclosure);
 		}
 		await expect(
-			within(results).getAllByRole("button", { name: /: problem \d+ of observation \d+$/u }),
+			within(results).getAllByRole("button", { name: /: problem \d+ of result \d+$/u }),
 		).toHaveLength(12);
 
 		await userEvent.click(
@@ -451,7 +454,7 @@ export const RichReview = meta.story({
 		});
 
 		panel = within(await settledDrawerPanel());
-		results = panel.getByRole("list", { name: "Observations of this review" });
+		results = panel.getByRole("list", { name: "Results of this review" });
 		await userEvent.click(
 			within(results).getByRole("button", {
 				name: /Distinguish failure causes.*Failures lose their context/u,
@@ -484,10 +487,10 @@ export const RichReview = meta.story({
 		).toHaveLength(2);
 		await expect(
 			within(feedbackPanel).getAllByRole("link", {
-				name: /^(?:One|Another) problem of this observation:/u,
+				name: /^(?:One|Another) problem of this result:/u,
 			}),
 		).toHaveLength(6);
-		// Two observations share their words, so each link must still open its own.
+		// Two results share their words, so each link must still open its own.
 		const opened = within(feedbackPanel)
 			.getAllByRole("link", { name: "Failures lose their context" })
 			.map((link) => levelsOpenedBy(link).at(-1));
@@ -507,7 +510,7 @@ export const RichReview = meta.story({
 		const onlyMet = await screen.findByRole("option", { name: "Only met (10)" });
 		await expectSettledVisible(onlyMet);
 		await userEvent.click(onlyMet);
-		results = panel.getByRole("list", { name: "Observations of this review" });
+		results = panel.getByRole("list", { name: "Results of this review" });
 		await expect(results.children).toHaveLength(10);
 		const mixedFeedback = panel.getByRole("button", { name: /^Feedback F\s/u });
 		await expect(within(mixedFeedback).getByText("21", { exact: true })).toBeVisible();
@@ -538,21 +541,19 @@ export const RichResultPath = meta.story({
 	},
 	play: async ({ userEvent }) => {
 		const panel = within(await settledDrawerPanel());
-		await expect(
-			panel.getByRole("list", { name: "Observations on this path" }).children,
-		).toHaveLength(1);
-		await userEvent.click(
-			panel.getByRole("button", { name: "Show all 24 observations in the table" }),
+		await expect(panel.getByRole("list", { name: "Results on this path" }).children).toHaveLength(
+			1,
 		);
-		const listed = panel.getByRole("list", { name: "Observations of this review" });
+		await userEvent.click(panel.getByRole("button", { name: "Show all 24 results in the table" }));
+		const listed = panel.getByRole("list", { name: "Results of this review" });
 		await expect(listed.children).toHaveLength(12);
-		await userEvent.click(panel.getByRole("button", { name: "Show 12 more observations" }));
+		await userEvent.click(panel.getByRole("button", { name: "Show 12 more results" }));
 		await expect(listed.children).toHaveLength(24);
 		await userEvent.click(
-			panel.getByRole("button", { name: "Show only the observations on this path" }),
+			panel.getByRole("button", { name: "Show only the results on this path" }),
 		);
-		await expect(
-			panel.getByRole("list", { name: "Observations on this path" }).children,
-		).toHaveLength(1);
+		await expect(panel.getByRole("list", { name: "Results on this path" }).children).toHaveLength(
+			1,
+		);
 	},
 });

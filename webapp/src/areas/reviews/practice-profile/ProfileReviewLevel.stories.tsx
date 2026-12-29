@@ -69,7 +69,7 @@ const meta = preview.meta({
 		observationLink: (result) => (
 			<InlineLink
 				className={ROW_LINK_CLASS}
-				aria-label={`Open observation for ${result.practiceName}`}
+				aria-label={`Open result for ${result.practiceName}`}
 				render={
 					<DetailStackLink
 						entry={{ kind: "practice", id: result.practiceSlug }}
@@ -77,7 +77,7 @@ const meta = preview.meta({
 					/>
 				}
 			>
-				Open observation
+				Open result
 				<RowLinkArrow />
 			</InlineLink>
 		),
@@ -142,7 +142,7 @@ export const ExactObservationLinks = meta.story({
 	play: async () => {
 		await settledReviewPanel();
 		const table = within(practiceTable());
-		const link = table.getByRole("link", { name: `Open observation for ${focused.practiceName}` });
+		const link = table.getByRole("link", { name: `Open result for ${focused.practiceName}` });
 		await expect(link).toHaveAttribute("href", expect.stringContaining(focused.id));
 		await expect(table.queryByRole("button", { name: /^Show evidence/u })).toBeNull();
 	},
@@ -153,7 +153,7 @@ export const NothingRecorded = meta.story({
 	play: async () => {
 		await settledReviewPanel();
 		await expect(
-			screen.getByText("This review recorded no observations about your work."),
+			screen.getByText("This review recorded no results about your work."),
 		).toBeVisible();
 		await expect(screen.queryByRole("list", { name: "Your feedback" })).toBeNull();
 	},
@@ -173,9 +173,9 @@ export const RunningWithNothingRecorded = meta.story({
 		await expect(panel.queryByText("Reviewed")).toBeNull();
 		await expect(screen.getByText("Running")).toBeVisible();
 		await expect(
-			screen.getByText("Observations appear here as the review reaches each practice."),
+			screen.getByText("Results appear here as the review reaches each practice."),
 		).toBeVisible();
-		await expect(screen.queryByText(/recorded no observation/u)).toBeNull();
+		await expect(screen.queryByText(/recorded no result/u)).toBeNull();
 	},
 });
 
@@ -188,7 +188,7 @@ export const PartialReview = meta.story({
 	play: async () => {
 		const panel = within(await settledReviewPanel());
 		await expect(panel.getByRole("button", { name: "Partial" })).toHaveAccessibleDescription(
-			"The review’s observations cover only the work it reached.",
+			"The review’s results cover only the work it reached.",
 		);
 		await expect(panel.queryByText(/did not finish|stopped before/iu)).toBeNull();
 		await expect(
@@ -340,7 +340,7 @@ export const NoFeedbackModel = meta.story({
 	play: async () => {
 		const panel = await settledReviewPanel();
 		await expect(panel).toHaveTextContent(
-			"Hephaestus did not write feedback because this review had no model.",
+			"Hephaestus didn’t write feedback because this review had no model.",
 		);
 		await expectNoPanelOverflow(panel);
 	},
@@ -352,7 +352,7 @@ export const PersonalFeedbackNotWritten = meta.story({
 		const panel = await settledReviewPanel();
 		await expect(panel).toHaveTextContent("Complete, feedback not written");
 		await expect(panel).toHaveTextContent("Hephaestus posted feedback on the work.");
-		await expect(panel).toHaveTextContent("Hephaestus could not write your personal feedback.");
+		await expect(panel).toHaveTextContent("Couldn’t write your personal feedback.");
 		await expectNoPanelOverflow(panel);
 	},
 });

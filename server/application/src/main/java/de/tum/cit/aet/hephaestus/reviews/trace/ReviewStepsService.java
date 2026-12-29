@@ -237,9 +237,10 @@ public class ReviewStepsService {
         else if (value.isArray() || value.isObject()) value.forEach(child -> collectOrigins(child, places));
     }
 
-    private static @Nullable UUID origin(JsonNode place) {
+    static @Nullable UUID origin(JsonNode place) {
+        if (!place.path("call").isString()) return null;
         try {
-            return UUID.fromString(place.path("call").asString(""));
+            return UUID.fromString(place.path("call").asString());
         } catch (IllegalArgumentException invalid) {
             return null;
         }

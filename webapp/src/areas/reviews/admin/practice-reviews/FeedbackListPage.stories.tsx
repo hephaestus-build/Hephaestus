@@ -124,7 +124,7 @@ export const Default = meta.story({
 		await expect(
 			canvas.getAllByTitle("Not sent. Hephaestus does not show the reason here."),
 		).toHaveLength(2);
-		canvas.getByTitle("Found while reviewing past work, which is measured but never sent.");
+		canvas.getByTitle("Hephaestus records results for past work without sending feedback.");
 		canvas.getByTitle("The work was already merged, so a note on it would arrive too late.");
 		// Staff see feedback on the work and on practice pages.
 		const table = within(canvas.getByRole("table", { name: "Feedback" }));
@@ -155,8 +155,7 @@ export const FilteredByPractice = meta.story({
 	},
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas, userEvent }) => {
-		const note =
-			"Feedback from personal reviews stays off this list while you filter by practice or group.";
+		const note = "Filtering by practice or group excludes feedback from personal reviews.";
 		await expect(await canvas.findByText(note)).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Clear scope" }));
 		await waitFor(async () => expect(canvas.queryByText(note)).toBeNull());
@@ -204,7 +203,7 @@ export const FilterToOneWithholdingFamily = meta.story({
 		const trigger = canvas.getByRole("combobox", { name: "Why withheld" });
 		await userEvent.click(trigger);
 		const listbox = await screen.findByRole("listbox", { name: "Why withheld options" });
-		await within(listbox).findByRole("option", { name: /The work moved on/u });
+		await within(listbox).findByRole("option", { name: /Too late to send/u });
 		await userEvent.click(
 			await within(listbox).findByRole("option", { name: /Reason not shown/u }),
 		);
@@ -223,7 +222,7 @@ export const FilterToOneWithholdingFamily = meta.story({
 		);
 		await userEvent.keyboard("{Escape}");
 		await canvas.findByText("No feedback matches these filters");
-		await userEvent.click(canvas.getByRole("button", { name: "Clear all filters" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Clear filters" }));
 		await canvas.findByText("18 pieces of feedback.");
 	},
 });
@@ -271,7 +270,7 @@ export const LoadFailed = meta.story({
 	parameters: { chromatic: { viewports: [1440] } },
 	args: { feedback: { status: "error", pending: false, error: { status: 500 }, onRetry: fn() } },
 	play: async ({ canvas }) => {
-		await canvas.findByText("We could not load feedback");
+		await canvas.findByText("Couldn’t load feedback");
 	},
 });
 
@@ -303,7 +302,7 @@ export const RefreshFailed = meta.story({
 		}),
 	},
 	play: async ({ canvas, userEvent }) => {
-		await canvas.findByText("We could not refresh feedback");
+		await canvas.findByText("Couldn’t refresh feedback");
 		await expect(canvas.getByRole("table").querySelectorAll("tbody tr").length).toBeGreaterThan(0);
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
 		await expect(retryRefresh).toHaveBeenCalledOnce();

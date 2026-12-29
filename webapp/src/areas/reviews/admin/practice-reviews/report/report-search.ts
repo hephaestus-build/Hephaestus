@@ -1,10 +1,10 @@
 import { z } from "zod";
 
-import { PROBLEM_BASELINE_STATES } from "@/areas/reviews/vocabulary/scan-baseline-defs";
 import {
+	PROBLEM_BASELINE_STATES,
 	type ScanEntryStatus,
 	SCAN_ENTRY_STATUSES,
-} from "@/areas/reviews/vocabulary/scan-entry-defs";
+} from "@/areas/reviews/vocabulary/scan-report-states";
 
 export const REPORT_TABS = ["problems", "files", "practices"] as const;
 export type ReportTab = (typeof REPORT_TABS)[number];

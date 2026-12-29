@@ -181,7 +181,7 @@ describe("ReviewResultRow", () => {
 		renderOpen({ result: { ...result, currentness: "SUPERSEDED" } });
 
 		expect(
-			screen.getAllByText(/cannot tell whether this observation is current/u).length,
+			screen.getAllByText(/cannot tell whether this result is current/u).length,
 		).toBeGreaterThan(0);
 	});
 
@@ -204,7 +204,7 @@ describe("ReviewResultRow", () => {
 			},
 		});
 
-		const list = screen.getByRole("list", { name: "Feedback from this observation" });
+		const list = screen.getByRole("list", { name: "Feedback from this result" });
 		expect(within(list).getAllByRole("listitem")).toHaveLength(detailResult.feedback.length + 1);
 		within(list).getByText("On the practice page");
 		// A response already given reads as a line, not as controls.

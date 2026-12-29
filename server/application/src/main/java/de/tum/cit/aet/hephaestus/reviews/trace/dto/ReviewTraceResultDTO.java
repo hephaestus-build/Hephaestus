@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.trace.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.ProblemSummaryDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPersonDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
@@ -20,6 +21,12 @@ public record ReviewTraceResultDTO(
                 requiredMode = Schema.RequiredMode.REQUIRED,
                 description = "What the result is about: the reviewed work, or one file of a reviewed repository")
         ItemRefDTO item,
+
+        @Schema(
+                requiredMode = Schema.RequiredMode.REQUIRED,
+                description = "Who the result is about. Null when the source or the member is unavailable.")
+        @Nullable
+        ReviewTraceSubjectDTO subject,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ResultOutcome outcome,
 
@@ -43,6 +50,14 @@ public record ReviewTraceResultDTO(
                 description = "Where the evidence is. getReviewResult has the quotes. Empty as well for a result of the"
                         + " earlier result model with a citation that names no source.")
         List<EvidencePlaceDTO> places) {
+    @JsonInclude(JsonInclude.Include.ALWAYS)
+    public record ReviewTraceSubjectDTO(
+            @Schema(
+                    requiredMode = Schema.RequiredMode.REQUIRED,
+                    description = "Null for a result about the work as a whole.")
+            @Nullable
+            ReviewPersonDTO person) {}
+
     public ReviewTraceResultDTO {
         problems = List.copyOf(problems);
         places = List.copyOf(places);

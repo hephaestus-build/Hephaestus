@@ -61,6 +61,15 @@ describe("practice review search", () => {
 		expect(feedbackSearchSchema.parse({ to: "2026-07-03" }).to).toBeUndefined();
 	});
 
+	it("preserves a work kind this client does not recognize", () => {
+		const itemKind = "research.protocol";
+		const search = resultsSearchSchema.parse({ itemKind });
+
+		expect(resultsQuery(search, 25).itemKind).toBe(itemKind);
+		expect(carriedScope(search)).toStrictEqual({ itemKind });
+		expect(clearedScopeFilters()).toHaveProperty("itemKind", undefined);
+	});
+
 	it("uses an inclusive day start and exclusive next-day end", () => {
 		const search = feedbackSearchSchema.parse({ from: "2026-07-01", to: "2026-07-03" });
 		const query = feedbackQuery(search, 25);
@@ -162,13 +171,17 @@ describe("practice review search", () => {
 		expect(onePracticeQuery({})).toBeUndefined();
 	});
 
-	it("sends a group only when the filter holds exactly one", () => {
+	it("keeps the most recent choice for filters that accept one value", () => {
 		expect(resultsQuery(resultsSearchSchema.parse({ groupSlug: ["core"] }), 25).groupSlug).toBe(
 			"core",
 		);
 		expect(
 			resultsQuery(resultsSearchSchema.parse({ groupSlug: ["core", "docs"] }), 25).groupSlug,
-		).toBeUndefined();
+		).toBe("docs");
+		expect(
+			reviewsQuery(reviewsSearchSchema.parse({ practiceSlug: ["tests", "verify"] }), 25)
+				.practiceSlug,
+		).toBe("verify");
 	});
 
 	it("reads only a valid item id and UUID record ids", () => {

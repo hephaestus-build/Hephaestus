@@ -127,7 +127,7 @@ export const recipes = [
 			{ label: "Button", href: primitiveDocs(primitiveFile("Button")) },
 			{ label: "Filter toolbar", href: patternDocs("results", "FilterToolbar") },
 			{
-				label: "Practice observations",
+				label: "Practice results",
 				href: "./?path=/docs/product-reviews-practice-profile-practiceobservations--docs",
 			},
 		],

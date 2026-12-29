@@ -175,7 +175,7 @@ export function ReviewPracticeTable({
 			</FilterToolbar>
 			<AppliedFacetPills pills={outcomeFacet.pills} />
 			{hasFilter && rows.length !== results.length && (
-				<ResultCount total={rows.length} noun={["observation", "observations"]} hasFilter />
+				<ResultCount total={rows.length} noun={["result", "results"]} hasFilter />
 			)}
 			<PracticesFrame>
 				{rows.length === 0 && (
@@ -183,7 +183,7 @@ export function ReviewPracticeTable({
 						<TableRow variant="static">
 							<TableCell colSpan={COLUMN_COUNT} className="p-4 whitespace-normal">
 								<p className="text-sm text-muted-foreground">
-									{results.length > 0 ? "No observations match your filters." : emptyMessage}
+									{results.length > 0 ? "No results match your filters." : emptyMessage}
 								</p>
 							</TableCell>
 						</TableRow>
@@ -424,7 +424,7 @@ function PracticesFrame({
 						</TableHead>
 						{/* The row's own link stands here, so the head names it for a screen reader only. */}
 						<TableHead scope="col" className="text-right">
-							<span className="sr-only">Observation</span>
+							<span className="sr-only">Result</span>
 						</TableHead>
 					</TableRow>
 				</TableHeader>

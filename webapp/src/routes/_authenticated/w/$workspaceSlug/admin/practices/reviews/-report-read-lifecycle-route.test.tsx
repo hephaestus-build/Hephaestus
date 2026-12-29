@@ -22,7 +22,7 @@ import {
 	wireReport,
 } from "./-report-server";
 
-const REPORT = `/w/acme/admin/practices/reviews/${REVIEW_ID}/report`;
+const REPORT = `/w/acme/reviews/${REVIEW_ID}/report`;
 beforeAll(async () => loadRouteCode(REPORT), ROUTE_RENDER_WAIT.timeout);
 const path = { workspaceSlug: "acme", reviewId: REVIEW_ID };
 const PROBLEM = "A failed upload is logged and then ignored.";

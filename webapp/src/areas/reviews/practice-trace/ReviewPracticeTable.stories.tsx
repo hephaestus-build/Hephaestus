@@ -32,13 +32,13 @@ const meta = preview.meta({
 				href={`#observation-${result.id}`}
 				tone="action"
 				className={ROW_LINK_CLASS}
-				aria-label={`Open observation for ${result.practiceName}`}
+				aria-label={`Open result for ${result.practiceName}`}
 			>
-				Open observation
+				Open result
 				<RowLinkArrow />
 			</InlineLink>
 		),
-		emptyMessage: "This review recorded no observation about you.",
+		emptyMessage: "This review recorded no result about you.",
 	},
 	argTypes: {
 		results: { control: false },
@@ -53,7 +53,7 @@ const meta = preview.meta({
 export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByRole("link", { name: `Open observation for ${notMet.practiceName}` }),
+			canvas.getByRole("link", { name: `Open result for ${notMet.practiceName}` }),
 		).toBeVisible();
 		await expect(
 			canvas.queryByText("Two controllers query the database directly"),
@@ -147,7 +147,7 @@ export const FilterByOutcome = meta.story({
 /** A press anywhere on a row follows its Open observation link; a press on the pill is the pill's. */
 export const RowOpensItsObservation = meta.story({
 	play: async ({ canvas, userEvent, args }) => {
-		const link = canvas.getByRole("link", { name: `Open observation for ${notMet.practiceName}` });
+		const link = canvas.getByRole("link", { name: `Open result for ${notMet.practiceName}` });
 		const row = link.closest("tr");
 		if (row === null) {
 			throw new Error("The link sits in a row.");
@@ -175,7 +175,7 @@ export const RowOpensItsObservation = meta.story({
  */
 export const MarksTheObservationOpenedLast = meta.story({
 	play: async ({ canvas, userEvent }) => {
-		const link = canvas.getByRole("link", { name: `Open observation for ${notMet.practiceName}` });
+		const link = canvas.getByRole("link", { name: `Open result for ${notMet.practiceName}` });
 		link.addEventListener("click", (event) => event.preventDefault());
 		const row = link.closest("tr");
 		if (row === null) {
@@ -188,7 +188,7 @@ export const MarksTheObservationOpenedLast = meta.story({
 		await expect(bar.backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
 		// Another observation opened from its row takes the mark over.
 		const other = canvas
-			.getByRole("link", { name: "Open observation for Descriptive pull requests" })
+			.getByRole("link", { name: "Open result for Descriptive pull requests" })
 			.closest("tr");
 		other
 			?.querySelector("[data-observation-link] a")
@@ -208,7 +208,7 @@ export const MarksTheObservationFromTheAddress = meta.story({
 	args: { openedObservationId: notMet.id },
 	play: async ({ canvas }) => {
 		const row = canvas
-			.getByRole("link", { name: `Open observation for ${notMet.practiceName}` })
+			.getByRole("link", { name: `Open result for ${notMet.practiceName}` })
 			.closest("tr");
 		await expect(row).toHaveAttribute("aria-current", "true");
 	},
@@ -224,7 +224,7 @@ export const MarkedIncorrect = meta.story({
 export const ExactObservationLink = meta.story({
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByRole("link", { name: `Open observation for ${notMet.practiceName}` }),
+			canvas.getByRole("link", { name: `Open result for ${notMet.practiceName}` }),
 		).toHaveAttribute("href", `#observation-${notMet.id}`);
 		await expect(canvas.queryByRole("button", { name: /^Show evidence/u })).toBeNull();
 	},
@@ -246,7 +246,7 @@ export const NarrowViewport = meta.story({
 export const Empty = meta.story({
 	args: { results: [] },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("This review recorded no observation about you.")).toBeVisible();
+		await expect(canvas.getByText("This review recorded no result about you.")).toBeVisible();
 	},
 });
 

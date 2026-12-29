@@ -29,12 +29,12 @@ export interface ReviewStepState {
 }
 
 export const ASSESSED_NOTHING = {
-	QUEUED: "The review has not started, so it has recorded nothing yet.",
-	RUNNING: "The review finishes its practice checks before recording observations here.",
-	COMPLETE: "The review ran to the end and recorded no observation.",
-	PARTIAL: "The review closed before it recorded an observation.",
-	FAILED: "The review stopped before it recorded an observation.",
-	CANCELLED: "The review was canceled before it recorded an observation.",
+	QUEUED: "The review hasn’t started yet.",
+	RUNNING: "The review finishes its practice checks before recording results here.",
+	COMPLETE: "The review ran to the end and recorded no result.",
+	PARTIAL: "The review closed before it recorded a result.",
+	FAILED: "The review stopped before it recorded a result.",
+	CANCELLED: "The review was canceled before it recorded a result.",
 } satisfies Record<string, string>;
 
 export function reviewStepState(
@@ -49,7 +49,7 @@ export function reviewStepState(
 	);
 	const known = def !== UNKNOWN_STATUS_DEF;
 	const stopReason = detail?.stopReason ?? null;
-	// A Done practice has a reason only when Hephaestus refused the observation that its run produced.
+	// A Done practice has a reason only when Hephaestus refused the result that its run produced.
 	const withheld =
 		detail?.practices.filter(
 			(practice) =>
@@ -59,15 +59,11 @@ export function reviewStepState(
 		def,
 		title: known ? `Review ${def.label.toLowerCase()}` : "Review status unknown",
 		note: stopReason === null ? undefined : reviewStopReasonSentence(stopReason),
-		// Withheld practices have reasons, not observations; an empty observation list must preserve that distinction.
+		// Withheld practices have reasons, not results; an empty result list must preserve that distinction.
 		assessedNothing:
 			withheld > 0
-				? `${countOf(withheld, "practice was", "practices were")} withheld with a recorded reason, so no observation stands for ${withheld === 1 ? "it" : "them"}.`
-				: definitionFor(
-						ASSESSED_NOTHING,
-						review.status,
-						"This review has recorded no observation.",
-					),
+				? `${countOf(withheld, "practice was", "practices were")} withheld. The review recorded a reason instead of a result for ${withheld === 1 ? "it" : "them"}.`
+				: definitionFor(ASSESSED_NOTHING, review.status, "This review has recorded no result."),
 	};
 }
 

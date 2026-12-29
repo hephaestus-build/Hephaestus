@@ -146,11 +146,13 @@ describe("the review's step", () => {
 	it("tells a withheld practice by its recorded reason, never as a review that saw nothing", () => {
 		const step = stepOf("withheld-practice");
 		expect(step.title).toBe("Review complete");
-		expect(step.assessedNothing).toMatch(/^2 practices were withheld with a recorded reason/u);
+		expect(step.assessedNothing).toMatch(
+			/^2 practices were withheld\. The review recorded a reason/u,
+		);
 		expect(step.assessedNothing).not.toMatch(/evidence/u);
 	});
 
-	it("tells a done practice whose observation Hephaestus refused by its reason, never as a review that saw nothing", () => {
+	it("tells a done practice whose result Hephaestus refused by its reason, never as a review that saw nothing", () => {
 		const entry = lineageStateCase("empty");
 		const review = chainReview(lineageRecords(entry.lineage));
 		assert(review !== undefined);
@@ -159,11 +161,11 @@ describe("the review's step", () => {
 		const refused = { ...practice, status: "DONE" as const, reason: "quote_unverified" };
 		expect(
 			reviewStepState(review, { stopReason: null, practices: [refused] }).assessedNothing,
-		).toMatch(/^1 practice was withheld with a recorded reason/u);
+		).toMatch(/^1 practice was withheld\. The review recorded a reason/u);
 		expect(
 			reviewStepState(review, { stopReason: null, practices: [{ ...refused, reason: null }] })
 				.assessedNothing,
-		).toBe("The review ran to the end and recorded no observation.");
+		).toBe("The review ran to the end and recorded no result.");
 	});
 
 	it("says why a failed review stopped", () => {
@@ -177,7 +179,7 @@ describe("the review's step", () => {
 		const labels = ["empty", "failed", "cancelled"].map((key) => stepOf(key).def.label);
 		expect(new Set(labels).size).toBe(labels.length);
 		expect(stepOf("empty").assessedNothing).toBe(
-			"The review ran to the end and recorded no observation.",
+			"The review ran to the end and recorded no result.",
 		);
 	});
 });
@@ -204,12 +206,12 @@ describe("what became of a piece of feedback", () => {
 
 	it("says a withdrawn piece was delivered only where a delivery is recorded", () => {
 		expect(branchOutcome(piece({ withdrawn: true }), undefined).detail).toMatch(
-			/^Delivered .+, then taken off them\.$/u,
+			/^Delivered .+, then withdrawn\.$/u,
 		);
 		expect(
 			branchOutcome(piece({ withdrawn: true, state: "READY", deliveredAt: null }), undefined)
 				.detail,
-		).toBe("Taken back before it reached the developer.");
+		).toBe("Withdrawn before delivery.");
 	});
 
 	it("says a piece was delivered before it was withheld", () => {
@@ -224,7 +226,7 @@ describe("what became of a piece of feedback", () => {
 });
 
 describe("what the chain lost", () => {
-	it("counts every piece the graph holds and those that reached the developer", () => {
+	it("counts every piece the graph holds and those that were delivered", () => {
 		const counts = stageCounts(whole);
 		expect(counts.results).toBe(whole.results.length);
 		expect(counts.feedback).toBe(whole.feedback.length);
@@ -235,7 +237,7 @@ describe("what the chain lost", () => {
 // A newer server can send a destination, a state or a review status that this build does not know.
 describe("a trace value that this build does not know", () => {
 	it("names an unknown destination's place in words that read after a verb", () => {
-		const place = "in a place that this version of Hephaestus does not recognize";
+		const place = "in a place that this version of Hephaestus doesn’t recognize";
 		expect(lowerFirst(feedbackLocationDef(piece({ destination: "EMAIL" }), undefined).label)).toBe(
 			place,
 		);
@@ -243,7 +245,7 @@ describe("a trace value that this build does not know", () => {
 			`Delivered ${place}`,
 		);
 		expect(branchOutcome(piece({ destination: "EMAIL", withdrawn: true }), undefined).detail).toBe(
-			`Delivered ${place}, then taken off them.`,
+			`Delivered ${place}, then withdrawn.`,
 		);
 	});
 
@@ -254,7 +256,7 @@ describe("a trace value that this build does not know", () => {
 		);
 		expect(ready.text).toBe("Ready");
 		expect(ready.def.description).toBe(
-			"It is ready for a place that this version of Hephaestus does not recognize.",
+			"It’s ready for a place that this version of Hephaestus doesn’t recognize.",
 		);
 	});
 
@@ -270,6 +272,6 @@ describe("a trace value that this build does not know", () => {
 		const step = reviewStepState({ ...review, status: "PAUSED" });
 		expect(step.title).toBe("Review status unknown");
 		expect(step.def.label).toBe("Unknown");
-		expect(step.assessedNothing).toBe("This review has recorded no observation.");
+		expect(step.assessedNothing).toBe("This review has recorded no result.");
 	});
 });

@@ -5,6 +5,7 @@ import {
 	itemEventReasonSentence,
 	ITEM_EVENT_STATE_DEFS,
 } from "@/components/practice-vocabulary/item-event-defs";
+import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
 import { durationBetween } from "@/lib/dates";
 
 import {
@@ -23,7 +24,7 @@ import { chainReview, ownResults, type TraceNode } from "./review-trace";
 /**
  * How the path of the record in front ends, as the story's last step says it:
  *
- * - `delivered`: it reached the developer and stands.
+ * - `delivered`: it was delivered and stands.
  * - `lost`: it did not arrive, or no longer stands: withheld, rejected, replaced, failed.
  * - `open`: it is still on its way or waits for an admin; a review still runs.
  * - `none`: the trace lists no feedback, or the end of the path is unknown.
@@ -41,7 +42,7 @@ export interface TraceEnd {
 }
 
 export interface TraceVerdict {
-	/** One sentence on top of the story that says what became of the record in front. */
+	/** The outcome of the selected record, above the diagram. */
 	sentence: string;
 	/** The end step of the record's path. */
 	end: TraceEnd;
@@ -50,7 +51,7 @@ export interface TraceVerdict {
 /** The end step's label for each way a path ends. */
 export const TRACE_END_LABELS: Record<TraceEndKind, string> = {
 	delivered: "Delivered",
-	lost: "Did not arrive",
+	lost: "Stopped or withdrawn",
 	open: "Open",
 	none: "No feedback listed",
 };
@@ -126,14 +127,11 @@ function feedbackFate(feedback: LineageFeedback, item: ItemRef | undefined): Fee
 				"lost",
 				delivered
 					? "an admin withdrew it after it was delivered"
-					: "an admin withdrew it before it reached the developer",
+					: "an admin withdrew it before delivery",
 			),
 			clause: delivered
 				? ["was delivered, then withdrawn", "were delivered, then withdrawn"]
-				: [
-						"was withdrawn before it reached the developer",
-						"were withdrawn before they reached the developer",
-					],
+				: ["was withdrawn before delivery", "were withdrawn before delivery"],
 			phrase: "withdrawn by an admin",
 		};
 	}
@@ -147,8 +145,8 @@ function feedbackFate(feedback: LineageFeedback, item: ItemRef | undefined): Fee
 		}
 		case "AWAITING_APPROVAL": {
 			return {
-				end: end("open", "it awaits an admin’s approval"),
-				clause: ["awaits approval", "await approval"],
+				end: end("open", "it needs an admin’s approval"),
+				clause: ["needs approval", "await approval"],
 				phrase: "awaiting approval",
 			};
 		}
@@ -170,14 +168,10 @@ function feedbackFate(feedback: LineageFeedback, item: ItemRef | undefined): Fee
 		case "FAILED": {
 			if (at !== undefined) {
 				return {
-					end: end(
-						"delivered",
-						"part of it reached the developer, and another part failed to post",
-						{
-							at,
-							label: "Partly delivered",
-						},
-					),
+					end: end("delivered", "part of it was delivered, and another part failed to post", {
+						at,
+						label: "Partly delivered",
+					}),
 					clause: ["was partly delivered", "were partly delivered"],
 					phrase: "partly delivered",
 				};
@@ -191,7 +185,7 @@ function feedbackFate(feedback: LineageFeedback, item: ItemRef | undefined): Fee
 		case "UNCONFIRMED": {
 			if (at !== undefined && feedback.destination === "ON_WORK") {
 				return {
-					end: end("delivered", "part of it reached the developer, and the rest is not confirmed", {
+					end: end("delivered", "part of it was delivered, and the rest is not confirmed", {
 						at,
 						label: "Partly delivered",
 					}),
@@ -200,7 +194,7 @@ function feedbackFate(feedback: LineageFeedback, item: ItemRef | undefined): Fee
 				};
 			}
 			return {
-				end: end("none", "no record confirms that it reached the developer", {
+				end: end("none", "no record confirms delivery", {
 					label: "Not known",
 				}),
 				clause: ["is unconfirmed", "are unconfirmed"],
@@ -223,7 +217,7 @@ function feedbackFate(feedback: LineageFeedback, item: ItemRef | undefined): Fee
 		case "DELIVERED": {
 			const place = lowerFirst(feedbackLocationDef(feedback, item).label);
 			return {
-				end: end("delivered", `it reached the developer ${place}`, { at }),
+				end: end("delivered", `it was delivered ${place}`, { at }),
 				clause: ["was delivered", "were delivered"],
 				phrase: "delivered",
 			};
@@ -243,47 +237,47 @@ function feedbackFate(feedback: LineageFeedback, item: ItemRef | undefined): Fee
 
 function feedbackSentence(feedback: LineageFeedback, item: ItemRef | undefined): string {
 	const place = lowerFirst(feedbackLocationDef(feedback, item).label);
-	const reached = `This feedback reached the developer ${place}`;
+	const reached = `This feedback was delivered ${place}`;
 	if (feedback.withdrawn) {
 		return reachedDeveloper(feedback)
 			? `${reached}, then an admin withdrew it.`
-			: "This feedback did not reach the developer: an admin withdrew it first.";
+			: "This feedback was withdrawn by an admin before delivery.";
 	}
 	switch (feedback.state) {
 		case "REJECTED": {
-			return "This feedback did not reach the developer: an admin rejected it.";
+			return "This feedback was rejected by an admin before delivery.";
 		}
 		case "AWAITING_APPROVAL": {
-			return "This feedback has not reached the developer yet: it awaits an admin’s approval.";
+			return "This feedback needs an admin’s approval.";
 		}
 		case "READY": {
-			return `This feedback has not reached the developer yet: ${readyFor(feedback.destination).sentence}.`;
+			return `This feedback hasn’t been delivered yet. ${readyFor(feedback.destination).sentence.replace(/^it/u, "It")}.`;
 		}
 		case "REPLACED": {
 			return feedback.deliveredAt === null
-				? "This feedback did not reach the developer: newer feedback replaced it."
+				? "This feedback was replaced before delivery."
 				: `${reached}, then newer feedback replaced it.`;
 		}
 		case "FAILED": {
 			return feedback.deliveredAt === null
-				? "This feedback did not reach the developer: it failed to deliver."
-				: `Part of this feedback reached the developer ${place}, and another part failed to post.`;
+				? "This feedback couldn’t be delivered."
+				: `Part of this feedback was delivered ${place}, and another part failed to post.`;
 		}
 		case "UNCONFIRMED": {
 			return feedback.deliveredAt === null || feedback.destination !== "ON_WORK"
-				? "This feedback was sent, but no record confirms that it reached the developer."
-				: `Part of this feedback reached the developer ${place}, and the rest is not confirmed.`;
+				? "This feedback was sent, but no record confirms delivery."
+				: `Part of this feedback was delivered ${place}, and the rest isn’t confirmed.`;
 		}
 		case "WITHHELD": {
 			return feedback.deliveredAt === null
-				? "This feedback did not reach the developer: it was withheld."
+				? "This feedback was withheld before delivery."
 				: `${reached}, then was withheld.`;
 		}
 		case "DELIVERED": {
 			return `${reached}.`;
 		}
 		default: {
-			return "This version of Hephaestus does not recognize the state of this feedback.";
+			return "This version of Hephaestus doesn’t recognize the state of this feedback.";
 		}
 	}
 }
@@ -401,12 +395,19 @@ function isRunning(review: ReviewRef | undefined): boolean {
 	return review?.status === "QUEUED" || review?.status === "RUNNING";
 }
 
+function destinations(pieces: readonly LineageFeedback[], item: ItemRef | undefined) {
+	const places = [
+		...new Set(pieces.map((piece) => lowerFirst(feedbackLocationDef(piece, item).label))),
+	];
+	return `The listed feedback was intended for delivery ${new Intl.ListFormat("en").format(places)}.`;
+}
+
 function resultVerdict(records: LineageRecords, result: LineageResult): TraceVerdict {
 	const written = feedbackOf(records.feedback, result.id);
 	if (written.length > 0) {
 		const fates = written.map((entry) => feedbackFate(entry, records.item));
 		return {
-			sentence: `This trace lists ${countOf(written.length, "piece", "pieces")} of feedback for the observation, ${written.length === 1 ? "and" : "of which"} ${fatesClause(fates)}.`,
+			sentence: `${definitionFor(OUTCOME_DEFS, result.outcome).label}. This trace lists ${countOf(written.length, "piece", "pieces")} of feedback for the result, ${written.length === 1 ? "and" : "of which"} ${fatesClause(fates)}. ${destinations(written, records.item)}`,
 			end: endOfMany(fates),
 		};
 	}
@@ -415,13 +416,12 @@ function resultVerdict(records: LineageRecords, result: LineageResult): TraceVer
 		case "NOT_MET": {
 			if (isRunning(review)) {
 				return {
-					sentence:
-						"The review remains open, and this trace lists no feedback for the observation yet.",
+					sentence: "The review remains open, and this trace lists no feedback for the result yet.",
 					end: end("open", "the review remains open", { since: review?.createdAt }),
 				};
 			}
 			return {
-				sentence: "The practice was not met, and this trace lists no feedback for the observation.",
+				sentence: "The practice wasn’t met, and this trace lists no feedback for the result.",
 				end: end("none", "this trace covers only feedback on the work and on practice pages"),
 			};
 		}
@@ -433,13 +433,13 @@ function resultVerdict(records: LineageRecords, result: LineageResult): TraceVer
 		}
 		case "DOES_NOT_APPLY": {
 			return {
-				sentence: "The practice did not apply to the work.",
+				sentence: "The practice didn’t apply to the work.",
 				end: end("none", "the practice did not apply"),
 			};
 		}
 		case "COULD_NOT_DETERMINE": {
 			return {
-				sentence: "The review could not determine whether the practice was met.",
+				sentence: "The review couldn’t determine whether the practice was met.",
 				end: end("none", "the review could not tell"),
 			};
 		}
@@ -459,13 +459,13 @@ function reviewVerdict(records: LineageRecords): TraceVerdict {
 	const review = chainReview(records);
 	if (review === undefined && records.reviews.length > 1) {
 		return {
-			sentence: `This trace lists ${countOf(records.reviews.length, "review", "reviews")}, so open one to see what it did.`,
-			end: end("none", "each review tells what it did", { label: "Several reviews" }),
+			sentence: `This trace includes ${countOf(records.reviews.length, "review", "reviews")}. Open a review to see its results.`,
+			end: end("none", "open a review to see its results", { label: "Several reviews" }),
 		};
 	}
 	if (review === undefined) {
 		return {
-			sentence: "This trace lists no review, so it cannot tell what a review did.",
+			sentence: "This trace lists no review, so it can’t tell what a review did.",
 			end: end("none", "this trace lists no review", { label: "Not known" }),
 		};
 	}
@@ -473,7 +473,7 @@ function reviewVerdict(records: LineageRecords): TraceVerdict {
 	const recordedIds = new Set(results.map((entry) => entry.id));
 	const own = records.feedback.filter((entry) => entry.basis.some((id) => recordedIds.has(id)));
 	const fates = own.map((entry) => feedbackFate(entry, records.item));
-	const recorded = countOf(results.length, "observation", "observations");
+	const recorded = countOf(results.length, "result", "results");
 	const took =
 		review.completedAt === undefined
 			? undefined
@@ -481,15 +481,15 @@ function reviewVerdict(records: LineageRecords): TraceVerdict {
 
 	if (review.status === "QUEUED") {
 		return {
-			sentence: "This review waits in the queue and has recorded nothing yet.",
-			end: end("open", "the review waits in the queue", { since: review.createdAt }),
+			sentence: "This review is queued. It hasn’t recorded any results yet.",
+			end: end("open", "the review is queued", { since: review.createdAt }),
 		};
 	}
 	if (review.status === "RUNNING") {
 		return {
 			sentence:
 				results.length === 0
-					? "This review remains open and has recorded no observation yet."
+					? "This review remains open and has recorded no result yet."
 					: `This review remains open and has recorded ${recorded} so far.`,
 			end: end("open", "the review remains open", { since: review.createdAt }),
 		};
@@ -518,8 +518,8 @@ function reviewVerdict(records: LineageRecords): TraceVerdict {
 	const ran = review.status === "PARTIAL" ? `closed as partial${after}` : `completed${after}`;
 	if (results.length === 0) {
 		return {
-			sentence: `This review ${ran} and recorded no observation.`,
-			end: end("none", "the review recorded no observation"),
+			sentence: `This review ${ran} and recorded no result.`,
+			end: end("none", "the review recorded no result"),
 		};
 	}
 	if (own.length === 0) {
@@ -528,13 +528,13 @@ function reviewVerdict(records: LineageRecords): TraceVerdict {
 			end: end("none", "this trace covers only feedback on the work and on practice pages"),
 		};
 	}
-	const reached = own.filter(reachedDeveloper).length;
+	const [only] = own;
 	const delivery =
-		own.length === 1
-			? `the one listed piece of feedback ${reached === 1 ? "reached" : "has not reached"} the developer`
-			: `${reached === own.length ? "all" : `${reached} of the`} ${own.length} listed pieces of feedback reached the developer`;
+		own.length === 1 && only
+			? feedbackSentence(only, records.item)
+			: `Delivery was recorded for ${own.filter(reachedDeveloper).length} of ${own.length} listed pieces of feedback. ${destinations(own, records.item)}`;
 	return {
-		sentence: `This review ${ran}, and ${delivery}.`,
+		sentence: `This review ${ran}. ${delivery}`,
 		end: endOfMany(fates),
 	};
 }
@@ -577,8 +577,8 @@ export function unreviewedVerdict(
 	switch (event.state) {
 		case "WAITING": {
 			return {
-				sentence: "No review has started on this work yet: it waits before a review starts.",
-				end: end("open", reason ?? "it waits before a review starts", {
+				sentence: "No review has started for this event yet.",
+				end: end("open", reason ?? "no review has started yet", {
 					label: "Waiting",
 					since: event.occurredAt,
 				}),
@@ -599,7 +599,7 @@ export function unreviewedVerdict(
 	const why =
 		reason ??
 		(staleOff
-			? "Practice review was turned off for this workspace when it happened. It is on now."
+			? "Practice reviews were off when this event occurred. They’re on now."
 			: definitionFor(ITEM_EVENT_STATE_DEFS, event.state).description);
 	return {
 		sentence: `No review started on this work: ${lowerFirst(firstSentence(why))}.`,

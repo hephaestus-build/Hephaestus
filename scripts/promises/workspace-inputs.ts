@@ -15,6 +15,7 @@ const KIND: Readonly<Record<string, string>> = {
 	entityId: "practiceId",
 	entryId: "entry",
 	expectedVersionId: "practiceVersion",
+	failedPractice: "practice",
 	feedbackId: "feedback",
 	grantId: "grant",
 	generatedPaths: "repositoryItem",

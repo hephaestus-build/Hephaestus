@@ -23,14 +23,9 @@ import {
 
 import type { RemovalGuard, ScanReport } from "@/api/types.gen";
 
-// Compare scan problems against the preceding scan; absence alone establishes no fix.
-export type ProblemBaselineState = "NEW" | "UNCHANGED" | "UPDATED" | "ABSENT";
-export const PROBLEM_BASELINE_STATES = [
-	"NEW",
-	"UNCHANGED",
-	"UPDATED",
-	"ABSENT",
-] as const satisfies readonly ProblemBaselineState[];
+import type { ProblemBaselineState } from "./scan-report-states";
+
+export { PROBLEM_BASELINE_STATES, type ProblemBaselineState } from "./scan-report-states";
 
 export type ProblemAbsentReason = "REPAIRED";
 
@@ -42,7 +37,7 @@ export const SCAN_BASELINE_DEFS: StatusDefs<ProblemBaselineState> = {
 		label: "New",
 		icon: SparklesIcon,
 		badgeVariant: "warning",
-		description: "The earlier review did not record this problem.",
+		description: "The earlier review didn’t record this problem.",
 	},
 	UNCHANGED: {
 		label: "Unchanged",
@@ -61,7 +56,7 @@ export const SCAN_BASELINE_DEFS: StatusDefs<ProblemBaselineState> = {
 		icon: CircleDotDashedIcon,
 		badgeVariant: "outline",
 		description:
-			"The earlier review recorded this problem and this review did not. That alone does not prove a fix.",
+			"The earlier review recorded this problem and this review didn’t. That alone doesn’t prove a fix.",
 	},
 };
 
@@ -87,7 +82,7 @@ export function baselineDef(
 }
 
 export const METHOD_CHANGED_SENTENCE =
-	"The review method changed. This review cannot show which problems were fixed.";
+	"The review method changed. This review can’t show which problems were fixed.";
 
 export const SCAN_COMPARISON_DEFS: StatusDefs<ScanComparison> = {
 	COMPARABLE: {
@@ -115,21 +110,21 @@ export const SCAN_COMPARISON_DEFS: StatusDefs<ScanComparison> = {
 		icon: ScaleIcon,
 		badgeVariant: "warning",
 		description:
-			"A practice changed what it asks for since the earlier review. This review cannot show which problems were fixed.",
+			"The practice requirements changed between reviews. This comparison can’t show which problems were fixed.",
 	},
 	INCOMPLETE: {
 		label: "Not comparable",
 		icon: HourglassIcon,
 		badgeVariant: "warning",
 		description:
-			"This review or the earlier one did not cover every file. Problems it did not reach stay as they were, not fixed.",
+			"This review or the earlier one didn’t cover every file. Problems it didn’t reach stay as they were, not fixed.",
 	},
 	MIXED: {
 		label: "Partly compared",
 		icon: SplitIcon,
 		badgeVariant: "warning",
 		description:
-			"Some practices can be compared with the earlier review and some cannot. Each practice says which.",
+			"Some practices can be compared with the earlier review and some can’t. Each practice says which.",
 	},
 };
 
@@ -156,7 +151,7 @@ export const REMOVAL_GUARD_DEFS: StatusDefs<RemovalGuardState> = {
 		icon: ListXIcon,
 		badgeVariant: "warning",
 		description:
-			"The review could not list every file, so no file was recorded as removed. Missing files are not counted as fixed.",
+			"The review couldn’t list every file, so no file was recorded as removed. Missing files aren’t counted as fixed.",
 	},
 	SUSPECT_LISTING: {
 		label: "Listing not trusted",

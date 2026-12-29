@@ -12,12 +12,13 @@ import { PracticeTableRow } from "@/areas/reviews/vocabulary/PracticeTable";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
 import { StatusLabel } from "@/components/practice-vocabulary/StatusTooltip";
+import { InlineLink } from "@/components/ui/inline-link";
 import { TableCell } from "@/components/ui/table";
 import { useNow } from "@/hooks/use-now";
 import { formatDayTime } from "@/lib/dates";
 
 import { RecordResults, type RecordResultsStatus, type RecordResultsWords } from "./RecordResults";
-import { RecordRowActions, ROW_OPEN_COLUMN, rowActionsColumn } from "./RecordRowActions";
+import { RecordRowActions, rowActionsColumn } from "./RecordRowActions";
 import { citationLocation, citationSide } from "./ResultEvidence";
 import { ResultExceptions } from "./ResultRows";
 import { problemLevel } from "./review-levels";
@@ -35,16 +36,15 @@ export const PROBLEM_COLUMNS: readonly RecordTableColumn[] = [
 	{ label: "Problem" },
 	{ label: "Work" },
 	rowActionsColumn(),
-	ROW_OPEN_COLUMN,
 ];
 
 const PROBLEM_WORDS: RecordResultsWords = {
-	errorTitle: "We could not load problems",
+	errorTitle: "Couldn’t load problems",
 	icon: CircleAlertIcon,
 	emptyTitle: "No problems listed",
 	filteredTitle: "No problems match these filters",
 	emptyDescription:
-		"You can see problems from operational reviews. Personal reviews stay off this list.",
+		"This list includes problems from operational reviews only. Personal reviews are private.",
 	filteredNote: "Personal reviews stay off this list.",
 };
 
@@ -106,19 +106,17 @@ export function ProblemRow({ problem }: ProblemRowProps) {
 	const { container, label } = problem.item;
 	const work = container === undefined ? label : `${container} ${label}`;
 	const name = `${summary}, ${problem.practiceName}, ${work}, ${formatDayTime(problem.recordedAt, today)}`;
+	const render = <DetailStackLink entry={problemLevel(problem.id)} single />;
 	return (
 		<PracticeTableRow
-			link={{
-				text: "Open problem",
-				name,
-				render: <DetailStackLink entry={problemLevel(problem.id)} single />,
-			}}
+			link={{ text: "Open problem", name, render }}
+			linkInCell
 			variant={tracked ? "highlighted" : undefined}
 			action={
 				<RecordRowActions
 					record={{ kind: "result", id: problem.resultId }}
 					reviewId={problem.reviewId}
-					name={`observation ${name}`}
+					name={`result ${name}`}
 				/>
 			}
 		>
@@ -129,15 +127,14 @@ export function ProblemRow({ problem }: ProblemRowProps) {
 			/>
 			<TableCell className="align-top whitespace-normal">
 				<span className="flex min-w-0 flex-col items-start gap-1.5">
-					<span
-						className={
-							problem.evidenceHidden
-								? "text-sm text-muted-foreground"
-								: "max-w-md text-sm font-semibold break-words"
-						}
+					<InlineLink
+						render={render}
+						data-row-link=""
+						tone="action"
+						aria-label={`Open problem ${name}`}
 					>
 						{summary}
-					</span>
+					</InlineLink>
 					<span className="flex max-w-full flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
 						<ReviewPracticeName practiceName={problem.practiceName} group={problem.group} />
 						{/* In words too: the time column's glyph names it only on hover. */}

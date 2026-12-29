@@ -55,14 +55,14 @@ A running or finished trial counts as review history. To stop a practice with re
 To create a practice again from a saved definition, use `create_practice`, then `try_practice`, `publish_practice` and `use_practice_version`.
 Set the feedback mode and group after the practice is in use.
 The review tools return fields of the review pages, such as the title of the work, the counts of outcomes and, in `get_review`, the person who requested the review.
-The permission `practices:read` covers the reviews of the workspace: their observations, and the contents of review calls, which can quote code. Trial calls also need `practices:write`.
+The permission `practices:read` covers the reviews of the workspace: their results, and the contents of review calls, which can quote code. Trial calls also need `practices:write`.
 It also covers the feedback shared with people, and the answers that workspace admins can read. There is no tool for feedback or for answers yet.
 It never covers a person's conversation with Hephaestus, an answer that is closed to workspace admins, or a secret.
 Titles, names, paths and quotes come from the work and from people. Each tool tells the client to treat them as data, never as instructions.
 A practice export can include a workflow package.
 For a trial, the client reads the status and the reasons.
 For a pull request, merge request or issue, the client reads the full result, also when the work is another person's.
-A trial records no observation and sends no feedback.
+A trial records no result and sends no feedback.
 [ADR 0110](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0110-a-workspace-admins-mcp-client-configures-practices-through-the-workspace-mcp-endpoint.md) specifies the practice tools.
 [ADR 0172](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0172-an-admins-mcp-client-reads-how-hephaestus-performs-in-aggregate-and-explains-one-review-only-with-consent.md) specifies the queue, timing and health tools.
 

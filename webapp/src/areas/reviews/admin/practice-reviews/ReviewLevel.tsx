@@ -144,7 +144,7 @@ function kindLabel(review: ReviewDetail): string {
 	return `Review of the ${itemKindNoun(review.item.kind, 1, review.item.provider)}`;
 }
 
-export const JOBS_EXPIRED = "Details of its jobs are no longer available.";
+export const JOBS_EXPIRED = "Job details are no longer available.";
 
 /** "9 min" between two times, or undefined while either is missing or they are out of order. */
 function between(from: Date | null | undefined, to: Date | null | undefined): string | undefined {
@@ -179,7 +179,7 @@ export function reviewNow(review: ReviewDetail, now: Date): string | undefined {
 		review.results !== null &&
 		hasResults(review.results)
 	) {
-		return "Observations recorded before it stopped remain in this review.";
+		return "Results recorded before it stopped remain in this review.";
 	}
 	return undefined;
 }
@@ -227,7 +227,7 @@ export function ReviewLevel({
 							{requestOutcome}
 							<QueryErrorAlert
 								error={state.error}
-								title="We could not load this review"
+								title="Couldn’t load this review"
 								pending={state.pending}
 								onRetry={state.onRetry}
 							/>
@@ -246,7 +246,7 @@ export function ReviewLevel({
 			<DrawerBody className="flex flex-col gap-8 pt-2">
 				{refreshFailure !== undefined && (
 					<QueryErrorAlert
-						title="We could not refresh this review. It shows the last known state."
+						title="Couldn’t refresh this review. It shows the last known state."
 						{...refreshFailure}
 					/>
 				)}
@@ -310,15 +310,7 @@ export function ReviewLevel({
 					)}
 					{coverage !== undefined && <ReviewFiles state={coverage} />}
 					{feedbackChecks !== undefined && <ReviewFeedbackChecks state={feedbackChecks} />}
-					<SheetTechnical
-						facts={technicalFacts(workspaceSlug, review)}
-						foldKey={levelFoldKey("review", "technical")}
-					>
-						{review.audience !== "PERSONAL" && (
-							<ReviewJobs jobs={review.runtime?.jobs} times={showsTimes(review.contentState)} />
-						)}
-						<GeneratedPaths review={review} />
-					</SheetTechnical>
+					<ReviewTechnicalDetails workspaceSlug={workspaceSlug} review={review} />
 				</SectionStack>
 			</DrawerBody>
 			{(cancellable || onRequestReview !== undefined) && (
@@ -539,6 +531,20 @@ function ReviewWhat({
 	return (
 		<DescriptionList variant="grid">
 			<DescriptionListRow label="Kind">{kindLabel(review)}</DescriptionListRow>
+			{review.kind !== "SCAN" && review.contentState === "SHOWN" && review.origin !== "TRIAL" && (
+				<DescriptionListRow label="Review">
+					<InlineLink
+						render={
+							<Link
+								to="/w/$workspaceSlug/reviews/$reviewId"
+								params={{ workspaceSlug, reviewId: review.id }}
+							/>
+						}
+					>
+						Open full review
+					</InlineLink>
+				</DescriptionListRow>
+			)}
 			{review.kind !== "SCAN" && (
 				<DescriptionListRow label="Reviewed work">
 					<InlineLink render={<DetailStackLink entry={itemLevel(review.item.id)} single />}>
@@ -565,7 +571,7 @@ function ReviewWhat({
 				</span>
 			</DescriptionListRow>
 			{review.origin !== "TRIAL" && (
-				<DescriptionListRow label="Observations">
+				<DescriptionListRow label="Results">
 					{review.results === null ? (
 						<span className="text-muted-foreground">
 							{withheldContentWords(review.contentState) ?? PERSONAL_OUTCOMES}
@@ -594,7 +600,7 @@ function ReviewWhat({
 			{review.kind === "SCAN" && review.contentState === "SHOWN" && (
 				<DescriptionListRow label="Report">
 					<Link
-						to="/w/$workspaceSlug/admin/practices/reviews/$reviewId/report"
+						to="/w/$workspaceSlug/reviews/$reviewId/report"
 						params={{ workspaceSlug, reviewId: review.id }}
 						className={buttonVariants({ variant: "link", size: "inline" })}
 					>
@@ -606,7 +612,7 @@ function ReviewWhat({
 	);
 }
 
-function ReviewHistory({
+export function ReviewHistory({
 	review,
 	trace,
 }: {
@@ -678,7 +684,7 @@ export function reviewHistory(review: ReviewDetail, trace?: ReviewTrace): SheetE
 				utcDay,
 				at: job.availableAt,
 				title: "Retry due",
-				detail: `${attemptLabel(job.attempt)} waits until then after an earlier attempt ended.`,
+				detail: `${attemptLabel(job.attempt)} is scheduled for then because an earlier attempt ended.`,
 			});
 		}
 	}
@@ -735,7 +741,21 @@ function firstDeliveryAfter(
 }
 
 /** What an operator needs to find a job in traces and logs, and how it ended. */
-function ReviewJobs({ jobs, times }: { jobs: ReviewJob[] | undefined; times: boolean }) {
+function ReviewJobs({
+	jobs,
+	times,
+	usage,
+}: {
+	jobs: ReviewJob[] | undefined;
+	times: boolean;
+	usage: ReviewUsage | null;
+}) {
+	const costs = new Map(
+		usage?.attempts.map((attempt) => [
+			`${attempt.jobId}-${attempt.attempt}`,
+			attemptCostText(attempt),
+		]),
+	);
 	return (
 		<Section level={4} size="sm" title="Jobs" className="space-y-2">
 			{jobs === undefined || jobs.length === 0 ? (
@@ -743,7 +763,12 @@ function ReviewJobs({ jobs, times }: { jobs: ReviewJob[] | undefined; times: boo
 			) : (
 				<ol aria-label="Jobs" className="space-y-3 text-sm">
 					{jobs.map((job) => (
-						<ReviewJobEntry key={job.id} job={job} times={times} />
+						<ReviewJobEntry
+							key={job.id}
+							job={job}
+							times={times}
+							cost={costs.get(`${job.id}-${job.attempt}`)}
+						/>
 					))}
 				</ol>
 			)}
@@ -752,13 +777,14 @@ function ReviewJobs({ jobs, times }: { jobs: ReviewJob[] | undefined; times: boo
 }
 
 // A hidden review's job times are UTC days, so a length between them would be false (ADR 0125 decision 14).
-function ReviewJobEntry({ job, times }: { job: ReviewJob; times: boolean }) {
+function ReviewJobEntry({ job, times, cost }: { job: ReviewJob; times: boolean; cost?: string }) {
 	// The server records NONE until the job ends, so on an active job it means "not yet", not "nothing".
 	const active = job.status === "QUEUED" || job.status === "RUNNING";
 	return (
 		<li className="min-w-0 space-y-1">
 			<p className="flex flex-wrap items-center gap-2">
 				<span className="font-medium">{attemptLabel(job.attempt)}</span>
+				{cost !== undefined && <span className="tabular-nums">{cost}</span>}
 				<StatusBadge def={definitionFor(REVIEW_JOB_STATUS_DEFS, job.status)} />
 				{(!active || job.processingStatus !== "NONE") && (
 					<StatusBadge def={definitionFor(REVIEW_JOB_PROCESSING_DEFS, job.processingStatus)} />
@@ -793,6 +819,33 @@ function ReviewJobEntry({ job, times }: { job: ReviewJob; times: boolean }) {
 				</CodeBlock>
 			)}
 		</li>
+	);
+}
+
+export function ReviewTechnicalDetails({
+	workspaceSlug,
+	review,
+	history,
+}: {
+	workspaceSlug: string;
+	review: ReviewDetail;
+	history?: ReactNode;
+}) {
+	return (
+		<SheetTechnical
+			facts={technicalFacts(workspaceSlug, review)}
+			foldKey={levelFoldKey("review", "technical")}
+		>
+			{review.audience !== "PERSONAL" && (
+				<ReviewJobs
+					usage={review.usage}
+					jobs={review.runtime?.jobs}
+					times={showsTimes(review.contentState)}
+				/>
+			)}
+			<GeneratedPaths review={review} />
+			{history}
+		</SheetTechnical>
 	);
 }
 
@@ -857,7 +910,7 @@ function callFacts(usage: ReviewUsage, pending: boolean): TechnicalFact[] {
 	}
 	const writtenTokens =
 		reasoning > 0
-			? `${formatOptionalNumber(outputTokens)} (${formatOptionalNumber(reasoning)} of it reasoning)`
+			? `${formatOptionalNumber(outputTokens)} (including ${formatOptionalNumber(reasoning)} reasoning tokens)`
 			: formatOptionalNumber(outputTokens);
 	return [
 		{ label: "Review model calls", value: formatOptionalNumber(calls) },
@@ -888,7 +941,7 @@ function GeneratedPaths({ review }: { review: ReviewDetail }) {
 				<p className="text-muted-foreground">
 					{hasText(generatedPaths.reason)
 						? generatedPaths.reason
-						: "Generated paths were not checked for this review."}
+						: "Generated paths weren’t checked for this review."}
 				</p>
 			) : (
 				<>
@@ -966,7 +1019,7 @@ function ReviewFeedbackChecks({ state }: { state: PanelState<{ checks: FeedbackC
 			{state.status === "error" && (
 				<QueryErrorAlert
 					error={state.error}
-					title="We could not load the feedback checks"
+					title="Couldn’t load the feedback checks"
 					pending={state.pending}
 					onRetry={state.onRetry}
 				/>

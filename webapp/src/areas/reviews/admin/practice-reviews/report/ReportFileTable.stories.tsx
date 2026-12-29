@@ -70,10 +70,10 @@ export const Default = meta.story({
 		// A row with this review's result opens it over Practice reviews; earlier evidence opens nothing.
 		await expect(
 			within(judged).getByRole("link", {
-				name: "Open observation server/src/ScanService.java, Errors are handled where they occur",
+				name: "Open result server/src/ScanService.java, Errors are handled where they occur",
 			}),
 		).toHaveAttribute("href", "/w/aet/admin/practices/reviews/results?detail=result:r-1");
-		await expect(within(met).getByRole("link", { name: /^Open observation /u })).toHaveAttribute(
+		await expect(within(met).getByRole("link", { name: /^Open result /u })).toHaveAttribute(
 			"href",
 			"/w/aet/admin/practices/reviews/results?detail=result:r-2",
 		);
@@ -167,7 +167,7 @@ export const Loading = meta.story({
 export const Error = meta.story({
 	args: { state: { status: "error", pending: false, error: { status: 500 }, onRetry: fn() } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("We could not load the files")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t load the files")).toBeVisible();
 		await expect(canvas.queryByRole("table")).not.toBeInTheDocument();
 	},
 });
@@ -190,7 +190,7 @@ export const RepositoryItself = meta.story({
 		await expect(row.getByText("Repository ls1intum/hephaestus")).toBeVisible();
 		await expect(
 			row.getByRole("link", {
-				name: "Open observation Repository ls1intum/hephaestus, The repository states its license",
+				name: "Open result Repository ls1intum/hephaestus, The repository states its license",
 			}),
 		).toBeVisible();
 	},

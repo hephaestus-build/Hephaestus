@@ -159,7 +159,7 @@ describe("the calls of a review", () => {
 	});
 });
 
-describe("what the observations of a review say", () => {
+describe("what the results of a review say", () => {
 	it("is a part of its own: the review stands when it cannot be read", async () => {
 		const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 		server.use(
@@ -220,7 +220,7 @@ describe("what the observations of a review say", () => {
 		}
 	});
 
-	it("is not asked for where the review keeps its observations private", async () => {
+	it("is not asked for where the review keeps its results private", async () => {
 		const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 		let asked = 0;
 		server.use(

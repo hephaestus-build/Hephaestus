@@ -17,6 +17,7 @@ import {
 } from "@/areas/reviews/admin/practice-reviews/report/fixtures";
 import type { Wire } from "@/lib/dates";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
+import { OVERVIEW_FIXTURE } from "@/stories/practice-profile-story-mock-data";
 import { toWire } from "@/test/to-wire";
 
 const RUNNING_COUNTS: ScanCounts = {
@@ -88,6 +89,10 @@ export const PROBLEMS: WireProblem[] = [
 /** Install base handlers first so each test can prepend its own overrides. */
 export function adminHandlers() {
 	return [
+		http.get("*/api/user/home/activity", () => HttpResponse.json({ hasNew: false })),
+		http.get("*/workspaces/:workspaceSlug/practice-profile/overview", () =>
+			HttpResponse.json(OVERVIEW_FIXTURE),
+		),
 		http.get("*/workspaces/:workspaceSlug/members/me", () =>
 			HttpResponse.json(ownMembership("ADMIN")),
 		),

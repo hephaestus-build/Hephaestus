@@ -167,9 +167,9 @@ function ItemFacts({ item }: { item: ItemRef }) {
 function StageLine({ records }: { records: LineageRecords }) {
 	const counts = stageCounts(records);
 	const stages = [
-		countOf(counts.results, "listed observation", "listed observations"),
+		countOf(counts.results, "listed result", "listed results"),
 		countOf(counts.feedback, "listed piece of feedback", "listed pieces of feedback"),
-		`${counts.reached} reached the developer`,
+		`${counts.reached} delivered in full or in part`,
 	];
 	return (
 		<span className="flex flex-wrap items-center gap-1">
@@ -200,7 +200,7 @@ function ReviewFacts({
 	const latest = latestAttempt(jobs);
 	return (
 		<DescriptionList variant="compact" size="sm">
-			<DescriptionListRow label="Asked for">
+			<DescriptionListRow label="Review created">
 				<DayTime at={review.createdAt} />
 			</DescriptionListRow>
 			{pickedUp !== undefined && (
@@ -219,7 +219,7 @@ function ReviewFacts({
 			{hasText(detail?.model) && (
 				<DescriptionListRow label="Model">{detail.model}</DescriptionListRow>
 			)}
-			<DescriptionListRow label="How far">
+			<DescriptionListRow label="Results and delivery">
 				<StageLine records={records} />
 			</DescriptionListRow>
 		</DescriptionList>

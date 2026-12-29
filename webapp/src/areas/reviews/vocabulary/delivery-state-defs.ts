@@ -44,21 +44,20 @@ export const DELIVERY_STATE_DEFS = {
 		icon: ClipboardCheckIcon,
 		badgeVariant: "secondary",
 		description:
-			"It waited for a workspace admin’s approval, which Approve first required. That mode has ended, so nothing here can be approved now.",
+			"This feedback required workspace admin approval. The Approve first mode ended before approval, so you can’t approve it now.",
 	},
 	READY: {
 		label: "Ready",
 		icon: ClockIcon,
 		badgeVariant: "secondary",
-		description:
-			"Composed, and waiting for the moment that delivers it. That moment differs by destination.",
+		description: "Ready for delivery. Timing depends on the destination.",
 	},
 	DELIVERED: OWN_DELIVERY_STATE_DEFS.DELIVERED,
 	UNCONFIRMED: {
 		...OWN_DELIVERY_STATE_DEFS.UNCONFIRMED,
 		label: "Delivery unconfirmed",
 		description:
-			"It may have appeared, but that was never confirmed, so it does not count as delivered.",
+			"It may have appeared, but that was never confirmed, so it doesn’t count as delivered.",
 	},
 	WITHHELD: {
 		label: "Withheld",
@@ -76,12 +75,12 @@ export const DELIVERY_STATE_DEFS = {
 		label: "Replaced by newer",
 		icon: HistoryIcon,
 		badgeVariant: "outline",
-		description: "A later piece of feedback about the same work took its place.",
+		description: "Newer feedback on the same work replaced it.",
 	},
 	FAILED: {
 		...OWN_DELIVERY_STATE_DEFS.FAILED,
 		label: "Failed to deliver",
-		description: "Sending was attempted and did not succeed.",
+		description: "Sending was attempted and didn’t succeed.",
 	},
 } satisfies StatusDefs<string>;
 
@@ -91,8 +90,7 @@ const CONVERSATION_OVERRIDES = {
 		label: "Ready for conversation",
 		icon: MessageSquareDashedIcon,
 		badgeVariant: "secondary",
-		description:
-			"Waiting for the developer’s next question in their conversation, which is what delivers it.",
+		description: "The developer gets this feedback when they next ask Hephaestus a question.",
 	},
 	DELIVERED: {
 		label: "Delivered in conversation",
@@ -102,7 +100,7 @@ const CONVERSATION_OVERRIDES = {
 	},
 	UNCONFIRMED: {
 		...DELIVERY_STATE_DEFS.UNCONFIRMED,
-		description: "The conversation linked this feedback, but its appearance was not recorded.",
+		description: "The conversation linked this feedback, but its appearance wasn’t recorded.",
 	},
 	EXPIRED: {
 		label: "Withheld, never raised",
@@ -118,21 +116,21 @@ const PRACTICE_PAGE_READY: StatusDef = {
 	icon: UserRoundIcon,
 	badgeVariant: "secondary",
 	description:
-		"Waiting on the developer’s own practice pages. The feedback is delivered when the developer opens it.",
+		"Ready on the developer’s private practice page. It counts as delivered when the developer opens it.",
 };
 
 const ON_WORK_READY: StatusDef = {
 	label: "Ready to send",
 	icon: ClockIcon,
 	badgeVariant: "secondary",
-	description: "It is cleared to send. Provider delivery is in progress and may be retried safely.",
+	description: "It’s cleared to send. Provider delivery is in progress and may be retried safely.",
 };
 
 // A destination that this build does not know: it is ready, but this build cannot say where it waits.
 const UNKNOWN_DESTINATION_READY: StatusDef = {
 	...UNKNOWN_STATUS_DEF,
 	label: "Ready",
-	description: "It is ready for a place that this version of Hephaestus does not recognize.",
+	description: "It’s ready for a place that this version of Hephaestus doesn’t recognize.",
 };
 
 // A withdrawal keeps the stored state, so feedback withdrawn while ready still reads READY. No
@@ -140,8 +138,7 @@ const UNKNOWN_DESTINATION_READY: StatusDef = {
 const WITHDRAWN_READY: StatusDef = {
 	...FEEDBACK_DECISION_DEFS.WITHDRAW,
 	label: "Ready, then withdrawn",
-	description:
-		"It was withdrawn before delivery. It is not sent or shown while the withdrawal stands.",
+	description: "Withdrawn before delivery. Hephaestus won’t send or show it while it’s withdrawn.",
 };
 
 export function deliveryOutcome(feedback: DeliveryFacts): StatusDef {

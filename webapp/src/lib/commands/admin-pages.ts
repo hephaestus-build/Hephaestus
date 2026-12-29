@@ -39,7 +39,7 @@ export function workspaceAdminEntries({
 				{
 					id: "all-reviews",
 					tab: "All reviews",
-					link: linkOptions({ to: "/w/$workspaceSlug/admin/practices/reviews", params }),
+					link: linkOptions({ to: "/w/$workspaceSlug/reviews", params }),
 				},
 				{
 					id: "review-observations",
@@ -55,7 +55,7 @@ export function workspaceAdminEntries({
 				{
 					id: "review-settings",
 					tab: "Settings",
-					link: linkOptions({ to: "/w/$workspaceSlug/admin/practices/review", params, search: {} }),
+					link: linkOptions({ to: "/w/$workspaceSlug/reviews/settings", params, search: {} }),
 					keywords: [
 						"review settings",
 						"scope",

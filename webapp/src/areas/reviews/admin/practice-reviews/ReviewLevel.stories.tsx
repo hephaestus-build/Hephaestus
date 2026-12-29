@@ -125,7 +125,7 @@ const testReview = ready({
 async function expectPrivateTest() {
 	const panel = within(await settledDrawerPanel());
 	await expect(panel.getByText("This was a test of a practice.")).toBeVisible();
-	await expect(panel.queryByText("No observation")).toBeNull();
+	await expect(panel.queryByText("No result")).toBeNull();
 	await expect(panel.queryByText("Private test answer")).toBeNull();
 	await expect(panel.queryByRole("alert")).toBeNull();
 }
@@ -166,7 +166,7 @@ export const TrialResult = meta.story({
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.getByText("Not met · 1 problem")).toBeVisible();
 		await expect(panel.getByText("Private test answer")).toBeVisible();
-		await expect(panel.queryByText("No observation")).toBeNull();
+		await expect(panel.queryByText("No result")).toBeNull();
 	},
 });
 
@@ -174,6 +174,10 @@ export const Default = meta.story({
 	play: async ({ args, userEvent }) => {
 		const panelElement = await settledDrawerPanel();
 		const panel = within(panelElement);
+		await expect(panel.getByRole("link", { name: "Open full review" })).toHaveAttribute(
+			"href",
+			`/w/demo/reviews/${reviewDetailCompleted.id}`,
+		);
 		// The fixed order of every sheet.
 		const headings = panel
 			.getAllByRole("heading", { level: 3 })
@@ -189,7 +193,7 @@ export const Default = meta.story({
 			/provider did not return them/u,
 		);
 		await expect(practiceGroup(panel, "Done (4)")).toHaveTextContent(/Met/u);
-		await expect(panel.getByText(/It says nothing about feedback\./u)).toBeVisible();
+		await expect(panel.getByText(/Feedback delivery is tracked separately\./u)).toBeVisible();
 		// One line between each two sections, one section size, and every section folds.
 		await expectSectionLines(panelElement, 3);
 		await expectSectionHeadings(panelElement);
@@ -291,7 +295,7 @@ export const PersonalReview = meta.story({
 		await expect(panel.getByText(PERSONAL_CALLS)).toBeVisible();
 		await expect(practiceGroup(panel, "Done (4)")).toHaveTextContent("Private");
 		await expect(panel.getByRole("table", { name: PRACTICES })).not.toHaveTextContent(
-			/No observation|Met|Not met/u,
+			/No result|Met|Not met/u,
 		);
 		for (const column of ["Model calls", "Length", "When"]) {
 			await expect(panel.queryByRole("columnheader", { name: column })).toBeNull();
@@ -632,7 +636,7 @@ export const CancelByKeyboard = meta.story({
 		const confirm = await screen.findByRole("alertdialog", { name: "Cancel this review?" });
 		await expectNoOverflowingElement(confirm);
 		await expect(confirm).toHaveAccessibleDescription(
-			"The running review stops and cannot be resumed.",
+			"The running review stops and can’t be resumed.",
 		);
 		const keep = within(confirm).getByRole("button", { name: "Keep review running" });
 		await waitFor(async () => expect(keep).toHaveFocus());
@@ -871,14 +875,15 @@ export const ScanWithManyRuns = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		panel.getByText("Review of the repository");
+		await expect(panel.queryByRole("link", { name: "Open full review" })).toBeNull();
 		await expect(
 			panel.queryByRole("link", { name: "See every review of this work" }),
 		).not.toBeInTheDocument();
 		await expect(panel.queryByText("Feedback", { exact: true })).not.toBeInTheDocument();
-		await expect(panel.queryByText(/observations and feedback/u)).not.toBeInTheDocument();
+		await expect(panel.queryByText(/results and feedback/u)).not.toBeInTheDocument();
 		await expect(panel.getByRole("link", { name: "Open the report" })).toHaveAttribute(
 			"href",
-			expect.stringContaining(`/admin/practices/reviews/${reviewDetailScanManyJobs.id}/report`),
+			expect.stringContaining(`/reviews/${reviewDetailScanManyJobs.id}/report`),
 		);
 		const runs = within(panel.getByRole("list", { name: "Jobs" })).getAllByRole("listitem");
 		await expect(runs).toHaveLength(reviewDetailScanManyJobs.runtime?.jobs.length ?? 0);
@@ -958,8 +963,8 @@ export const TimedOutAfterSomeResults = meta.story({
 			"It ran past the time it is allowed and was stopped.",
 		);
 		panel.getByText(/exceeded the 1200s timeout/u);
-		panel.getByText("Observations recorded before it stopped remain in this review.");
-		await expect(factValue(panelElement, "Observations")).toHaveTextContent(
+		panel.getByText("Results recorded before it stopped remain in this review.");
+		await expect(factValue(panelElement, "Results")).toHaveTextContent(
 			"1 met, 1 not met · View problems",
 		);
 	},
@@ -975,7 +980,7 @@ export const FailedInPreparation = meta.story({
 	play: async () => {
 		const panelElement = await settledDrawerPanel();
 		const panel = within(panelElement);
-		await expect(factValue(panelElement, "Observations")).toHaveTextContent(/^None available$/u);
+		await expect(factValue(panelElement, "Results")).toHaveTextContent(/^None available$/u);
 		await expect(factValue(panelElement, "Feedback")).toHaveTextContent(/^None available$/u);
 		await expect(panel.queryByText(/before it stopped/u)).toBeNull();
 		// One label in the whole sheet, and it is in Technical, not with the primary facts.
@@ -1023,6 +1028,9 @@ export const CostPerAttempt = meta.story({
 		panel.getByText(/^\$0\.04 over 2 attempts/u);
 		panel.getByText("7.7% of 26,000 tokens");
 		await expect(panel.getByText("Attempt 2: $0.03")).toBeVisible();
+		const jobs = panel.getByRole("list", { name: "Jobs" });
+		await expect(jobs).toHaveTextContent(/Attempt 1\s*\$0\.01/u);
+		await expect(jobs).not.toHaveTextContent("$0.03");
 		await expect(panel.getByText("13,000 tokens read · 614 written · 4 calls")).toBeVisible();
 		await expect(panel.getByRole("link", { name: "Usage and budget" })).toHaveAttribute(
 			"href",
@@ -1079,7 +1087,7 @@ export const FoldedFeedbackChecksFail = meta.story({
 			</InLevelStack>,
 		);
 		panel = within(await settledDrawerPanel());
-		await expect(panel.getByText("We could not load the feedback checks")).toBeVisible();
+		await expect(panel.getByText("Couldn’t load the feedback checks")).toBeVisible();
 		await expect(panel.getByRole("button", { name: "Retry" })).toBeVisible();
 		await expect(panel.getByRole("button", { name: "Retry" })).toBeEnabled();
 		await mount(
@@ -1279,7 +1287,7 @@ export const LoadFailed = meta.story({
 	args: { review: { status: "error", pending: false, error: { status: 500 }, onRetry: fn() } },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		panel.getByText("We could not load this review");
+		panel.getByText("Couldn’t load this review");
 		await expect(panel.getByRole("button", { name: "Retry" })).toBeEnabled();
 	},
 });
@@ -1293,7 +1301,7 @@ export const RefreshFailed = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		await expect(
-			panel.getByText("We could not refresh this review. It shows the last known state."),
+			panel.getByText("Couldn’t refresh this review. It shows the last known state."),
 		).toBeVisible();
 		await expect(panel.getByRole("table", { name: PRACTICES })).toBeVisible();
 	},
@@ -1355,7 +1363,7 @@ export const FeedbackNotWritten = meta.story({
 	play: async () => {
 		const panel = await settledDrawerPanel();
 		await expect(factValue(panel, "Feedback")).toHaveTextContent(
-			"Hephaestus could not write its comment on the work.",
+			"Couldn’t write its comment on the work.",
 		);
 		await expect(panel).toHaveTextContent("Complete, feedback not written");
 	},

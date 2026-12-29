@@ -36,11 +36,11 @@ import { ReviewListLink } from "./ReviewListLink";
 export interface ReviewPracticeListProps {
 	workspaceSlug: string;
 	review: ReviewDetail;
-	/** What each observation says and the feedback that rests on it. The list stands without it. */
+	/** What each result says and the feedback that rests on it. The list stands without it. */
 	trace?: PanelState<{ trace: ReviewTrace }>;
 }
 
-/** Every planned practice of a review, with its observation or why there is none, and its feedback. */
+/** Every planned practice of a review, with its result or why there is none, and its feedback. */
 export function ReviewPracticeList({ workspaceSlug, review, trace }: ReviewPracticeListProps) {
 	const withheld = withheldContentWords(review.contentState);
 	if (withheld !== undefined) {
@@ -51,12 +51,12 @@ export function ReviewPracticeList({ workspaceSlug, review, trace }: ReviewPract
 			<p className="text-sm text-muted-foreground">
 				{isActiveReview(review.status)
 					? "Practices appear here as the review reaches them."
-					: "This review reached no practice, so there is nothing to list here."}
+					: "The review ended before it checked any practices."}
 			</p>
 		);
 	}
 	const content = trace?.status === "ready" ? trace.trace.content : null;
-	// The trace holds the first 200 observations that a review recorded,
+	// The trace holds the first 200 results that a review recorded,
 	const undescribed =
 		content === null
 			? 0
@@ -77,7 +77,7 @@ export function ReviewPracticeList({ workspaceSlug, review, trace }: ReviewPract
 						<PracticeDetail
 							review={review}
 							practice={practice}
-							observation={content === null ? undefined : onlyObservation(content, practice)}
+							result={content === null ? undefined : onlyObservation(content, practice)}
 						/>
 					),
 				}))}
@@ -101,30 +101,28 @@ export function ReviewPracticeList({ workspaceSlug, review, trace }: ReviewPract
 				)}
 			/>
 			{trace?.status === "loading" && (
-				<p className="text-xs text-muted-foreground">
-					Loading what each observation says and its feedback.
-				</p>
+				<p className="text-xs text-muted-foreground">Loading results and feedback…</p>
 			)}
 			{trace?.status === "error" && (
 				<QueryErrorAlert
 					error={trace.error}
-					title="We could not load what each observation says and its feedback"
+					title="Couldn’t load results and feedback"
 					pending={trace.pending}
 					onRetry={trace.onRetry}
 				/>
 			)}
 			{content !== null && !content.feedback.loaded && (
 				<p className="text-sm text-muted-foreground">
-					We could not load the feedback on these observations. There may be feedback that this list
-					does not show.
+					Couldn’t load the feedback on these results. There may be feedback that this list doesn’t
+					show.
 				</p>
 			)}
 			{undescribed > 0 && (
 				<p className="text-xs text-muted-foreground">
 					{undescribed === 1
-						? "One observation of this review is not described here."
-						: `${formatNumber(undescribed)} observations of this review are not described here.`}{" "}
-					Select an outcome to read what it says.
+						? "One result of this review isn’t described here."
+						: `Details are unavailable for ${formatNumber(undescribed)} results in this review.`}{" "}
+					Select an outcome to read the results.
 				</p>
 			)}
 		</div>
@@ -134,22 +132,22 @@ export function ReviewPracticeList({ workspaceSlug, review, trace }: ReviewPract
 function PracticeDetail({
 	review,
 	practice,
-	observation,
+	result,
 }: {
 	review: ReviewDetail;
 	practice: ReviewPractice;
-	observation: TracedObservation | undefined;
+	result: TracedObservation | undefined;
 }) {
 	const files = readsManyFiles(review, practice) ? itemCountsLine(practice) : "";
 	return (
 		<>
-			{observation !== undefined && <Observation {...observation} />}
+			{result !== undefined && <Result {...result} />}
 			{files !== "" && <span className="block text-xs text-muted-foreground">Files: {files}</span>}
 		</>
 	);
 }
 
-function Observation({ result, onWork, onPracticePage }: TracedObservation) {
+function Result({ result, onWork, onPracticePage }: TracedObservation) {
 	return (
 		<>
 			{result.evidenceHidden && (

@@ -107,7 +107,7 @@ export function PracticeLevel({
 					{state.status === "error" ? (
 						<QueryErrorAlert
 							error={state.error}
-							title="We could not load this practice"
+							title="Couldn’t load this practice"
 							pending={state.pending}
 							onRetry={state.onRetry}
 						/>
@@ -152,7 +152,7 @@ export function PracticeLevel({
 						{versions?.status === "error" && (
 							<QueryErrorAlert
 								error={versions.error}
-								title="We could not load the versions of this practice"
+								title="Couldn’t load the versions of this practice"
 								pending={versions.pending}
 								onRetry={versions.onRetry}
 							/>
@@ -230,7 +230,7 @@ function versionEvent(version: PracticeVersion): SheetEvent {
 				{version.packageChanges && <PracticePackageChanges changes={version.packageChanges} />}
 				{version.reviewChanged && (
 					<span className="block">
-						What a review checks changed, so earlier observations no longer reflect it.
+						The review criteria changed. Earlier results reflect the previous criteria.
 					</span>
 				)}
 				{version.sourceCommit !== null && (

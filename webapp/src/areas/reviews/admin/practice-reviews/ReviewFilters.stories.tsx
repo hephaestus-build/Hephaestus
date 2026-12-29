@@ -51,6 +51,18 @@ export const Unfiltered = meta.story({
 	},
 });
 
+export const AllReviewFilters = meta.story({
+	args: { withResultFilters: true },
+	play: async ({ canvas }) => {
+		canvas.getByRole("combobox", { name: "Practice" });
+		canvas.getByRole("button", { name: "Created" });
+		canvas.getByRole("combobox", { name: "Trigger" });
+		canvas.getByRole("combobox", { name: "Status" });
+		canvas.getByRole("combobox", { name: "Outcome" });
+		await expect(canvas.queryByRole("button", { name: "More filters" })).toBeNull();
+	},
+});
+
 export const Filtered = meta.story({
 	args: {
 		search: { status: ["COMPLETE"], from: "2026-07-28", to: "2026-07-29" },
@@ -130,7 +142,7 @@ export const QueueStateFromTheQueueCard = meta.story({
 
 /** The pill's own remove clears the queue state alone. */
 export const RemovingTheQueueState = meta.story({
-	args: { search: { status: ["RUNNING"], queueState: "HELD" }, total: 1 },
+	args: { withResultFilters: true, search: { status: ["RUNNING"], queueState: "HELD" }, total: 1 },
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(
 			canvas.getByRole("button", { name: "Clear queue now filter (On hold for budget)" }),

@@ -36,12 +36,10 @@ describe("traceVerdict on every state", () => {
 		entries.map((entry) => [group, entry.key, entry] as const),
 	);
 
-	it.each(cases)("%s / %s says one sentence and ends the path", (_group, _key, entry) => {
+	it.each(cases)("%s / %s explains the outcome and ends the path", (_group, _key, entry) => {
 		for (const node of nodesOf(entry.lineage)) {
 			const { sentence, end } = traceVerdict(entry.lineage, node);
 			expect(sentence).toMatch(/^[A-Z].*\.$/u);
-			// One sentence: no full stop before the last one.
-			expect(sentence.slice(0, -1)).not.toMatch(/\.\s/u);
 			expect(end.reason.length).toBeGreaterThan(0);
 		}
 	});
@@ -55,28 +53,27 @@ describe("traceVerdict on every state", () => {
 describe("traceVerdict on a review", () => {
 	it("says where a review waits or runs", () => {
 		expect(verdictOf("queued").sentence).toBe(
-			"This review waits in the queue and has recorded nothing yet.",
+			"This review is queued. It hasn’t recorded any results yet.",
 		);
 		expect(verdictOf("running")).toMatchObject({
-			sentence: "This review remains open and has recorded 2 observations so far.",
+			sentence: "This review remains open and has recorded 2 results so far.",
 			end: { kind: "open", label: "Open" },
 		});
 	});
 
-	it("says how long a review took and how much of its feedback reached the developer", () => {
+	it("says how long a review took and how much of its feedback was delivered", () => {
 		expect(verdictOf("complete")).toMatchObject({
-			sentence:
-				"This review completed after 9 min, and the one listed piece of feedback reached the developer.",
-			end: { kind: "delivered", reason: "it reached the developer on GitHub" },
+			sentence: "This review completed after 9 min. This feedback was delivered on GitHub.",
+			end: { kind: "delivered", reason: "it was delivered on GitHub" },
 		});
 		expect(verdictOf("many-feedback").sentence).toBe(
-			"This review completed after 9 min, and all 10 listed pieces of feedback reached the developer.",
+			"This review completed after 9 min. Delivery was recorded for 10 of 10 listed pieces of feedback. The listed feedback was intended for delivery on GitHub and in Hephaestus.",
 		);
 	});
 
 	it("reports the review stopping without inferring what it sent", () => {
 		expect(verdictOf("failed").sentence).toBe(
-			"This review failed after 9 min and recorded 1 observation, with no feedback listed here.",
+			"This review failed after 9 min and recorded 1 result, with no feedback listed here.",
 		);
 		expect(verdictOf("cancelled")).toMatchObject({
 			sentence: "This review was canceled after 1 min with nothing recorded.",
@@ -86,20 +83,20 @@ describe("traceVerdict on a review", () => {
 
 	it("says a partial review closed as partial, not that it stopped or what it left out", () => {
 		expect(verdictOf("scan-many-jobs").sentence).toMatch(
-			/^This review closed as partial after .+ and recorded \d+ observations, with no feedback listed here\.$/u,
+			/^This review closed as partial after .+ and recorded \d+ results, with no feedback listed here\.$/u,
 		);
 	});
 
 	it("says a review with no result recorded none", () => {
 		expect(verdictOf("empty")).toMatchObject({
-			sentence: "This review completed after 9 min and recorded no observation.",
+			sentence: "This review completed after 9 min and recorded no result.",
 			end: { kind: "none" },
 		});
 	});
 
 	it("counts only the review's own results, not an earlier review's", () => {
 		expect(verdictOf("answered-earlier").sentence).toBe(
-			"This review completed after 9 min, and the one listed piece of feedback reached the developer.",
+			"This review completed after 9 min. This feedback was delivered on GitHub.",
 		);
 	});
 
@@ -126,7 +123,7 @@ describe("traceVerdict on a review", () => {
 			feedback: [],
 		});
 		expect(traceVerdict(lineage, { kind: "work" })).toMatchObject({
-			sentence: "This trace lists 2 reviews, so open one to see what it did.",
+			sentence: "This trace includes 2 reviews. Open a review to see its results.",
 			end: { kind: "none", label: "Several reviews" },
 		});
 	});
@@ -137,21 +134,21 @@ describe("traceVerdict on a result", () => {
 		const end = { kind: "none", label: "No feedback listed" };
 		expect(verdictOf("not-met-silent").end).toMatchObject(end);
 		expect(verdictOf("not-met-silent", resultNode(STATE_RESULT_ID))).toMatchObject({
-			sentence: "The practice was not met, and this trace lists no feedback for the observation.",
+			sentence: "The practice wasn’t met, and this trace lists no feedback for the result.",
 			end,
 		});
 	});
 
 	it("limits the delivery verdict to the one withheld piece the trace lists", () => {
 		expect(verdictOf("origin-backfill").sentence).toContain(
-			"the one listed piece of feedback has not reached the developer",
+			"This feedback was withheld before delivery.",
 		);
 	});
 
 	it("counts many different ends by kind, with the best one naming the path", () => {
 		expect(verdictOf("delivery-states", resultNode(STATE_RESULT_ID))).toMatchObject({
 			sentence:
-				"This trace lists 8 pieces of feedback for the observation, of which one was delivered, two are still open, four did not arrive, and one has no known end.",
+				"Not met. This trace lists 8 pieces of feedback for the result, of which one was delivered, two are still open, four did not arrive, and one has no known end. The listed feedback was intended for delivery on GitHub and in conversation.",
 			end: { kind: "delivered" },
 		});
 	});
@@ -199,12 +196,12 @@ describe("traceVerdict on a result", () => {
 describe("traceVerdict on a piece of feedback", () => {
 	const piece = feedbackNode(STATE_FEEDBACK_ID);
 
-	it("names where a delivered piece reached the developer", () => {
+	it("names where a delivered piece was delivered", () => {
 		expect(verdictOf("destination-on-work", piece).sentence).toBe(
-			"This feedback reached the developer on GitHub.",
+			"This feedback was delivered on GitHub.",
 		);
 		expect(verdictOf("destination-conversation", piece).sentence).toBe(
-			"This feedback reached the developer in conversation.",
+			"This feedback was delivered in conversation.",
 		);
 	});
 
@@ -218,41 +215,41 @@ describe("traceVerdict on a piece of feedback", () => {
 			deliveredAt: null,
 		});
 		expect(traceVerdict(lineage, piece).sentence).toBe(
-			`This feedback has not reached the developer yet: ${sentence}.`,
+			`This feedback hasn’t been delivered yet. ${sentence.replace(/^it/u, "It")}.`,
 		);
 	});
 
-	it("says an admin withdrew a piece, before or after it reached the developer", () => {
+	it("says an admin withdrew a piece, before or after it was delivered", () => {
 		expect(verdictOf("withdrawn", piece).sentence).toBe(
-			"This feedback reached the developer in Hephaestus, then an admin withdrew it.",
+			"This feedback was delivered in Hephaestus, then an admin withdrew it.",
 		);
 		const unsent = withFeedback(lineageStateCase("state-ready").lineage, { withdrawn: true });
 		expect(traceVerdict(unsent, piece)).toMatchObject({
-			sentence: "This feedback did not reach the developer: an admin withdrew it first.",
-			end: { kind: "lost", reason: "an admin withdrew it before it reached the developer" },
+			sentence: "This feedback was withdrawn by an admin before delivery.",
+			end: { kind: "lost", reason: "an admin withdrew it before delivery" },
 		});
 	});
 
 	it("says what stopped a piece on its way", () => {
 		expect(verdictOf("state-rejected", piece).sentence).toBe(
-			"This feedback did not reach the developer: an admin rejected it.",
+			"This feedback was rejected by an admin before delivery.",
 		);
 		expect(verdictOf("state-awaiting-approval", piece).end).toMatchObject({
 			kind: "open",
-			reason: "it awaits an admin’s approval",
+			reason: "it needs an admin’s approval",
 		});
 		expect(verdictOf("state-unconfirmed", piece).end.label).toBe("Not known");
 	});
 
 	it.each([
 		["FAILED", "another part failed to post"],
-		["UNCONFIRMED", "the rest is not confirmed"],
+		["UNCONFIRMED", "the rest isn’t confirmed"],
 	] as const)(
 		"says a %s piece that partly reached the work was partly delivered",
 		(state, rest) => {
 			const lineage = withFeedback(lineageStateCase("destination-on-work").lineage, { state });
 			expect(traceVerdict(lineage, piece)).toMatchObject({
-				sentence: `Part of this feedback reached the developer on GitHub, and ${rest}.`,
+				sentence: `Part of this feedback was delivered on GitHub, and ${rest}.`,
 				end: { kind: "delivered", label: "Partly delivered" },
 			});
 		},
@@ -263,14 +260,14 @@ describe("traceVerdict on a piece of feedback", () => {
 			state: "ARCHIVED",
 		});
 		expect(traceVerdict(unknownState, piece)).toMatchObject({
-			sentence: "This version of Hephaestus does not recognize the state of this feedback.",
+			sentence: "This version of Hephaestus doesn’t recognize the state of this feedback.",
 			end: { kind: "open" },
 		});
 		const unknownPlace = withFeedback(lineageStateCase("state-ready").lineage, {
 			destination: "EMAIL",
 		});
 		expect(traceVerdict(unknownPlace, piece).sentence).toBe(
-			"This feedback has not reached the developer yet: it is ready for a destination that this version of Hephaestus does not recognize.",
+			"This feedback hasn’t been delivered yet. It is ready for a destination that this version of Hephaestus does not recognize.",
 		);
 	});
 
@@ -324,9 +321,7 @@ describe("unreviewedVerdict", () => {
 
 	it("says a waiting event waits, not that practice review is off, while it is on", () => {
 		const verdict = unreviewedVerdict(event({ state: "WAITING", ...off }), true);
-		expect(verdict.sentence).toBe(
-			"No review has started on this work yet: it waits before a review starts.",
-		);
+		expect(verdict.sentence).toBe("No review has started for this event yet.");
 		expect(verdict.end).toMatchObject({ kind: "open", label: "Waiting" });
 		expect(verdict.end.reason).not.toMatch(/turned off/u);
 	});
@@ -339,7 +334,7 @@ describe("unreviewedVerdict", () => {
 	it("says practice review was off for a withheld event once it is on again", () => {
 		const verdict = unreviewedVerdict(event(off), true);
 		expect(verdict.sentence).toBe(
-			"No review started on this work: practice review was turned off for this workspace when it happened.",
+			"No review started on this work: practice reviews were off when this event occurred.",
 		);
 		expect(verdict.end.kind).toBe("lost");
 	});

@@ -18,7 +18,7 @@ import { LoadMore, LOADING_MORE_ROWS } from "@/components/patterns/results/LoadM
 import { REQUEST_BLOCKED, type RowReviewRequest } from "./RequestReviewAction";
 import type { PracticeFacetOption } from "./ResultFilters";
 import { clearedScope } from "./review-scope";
-import { REVIEW_PAGE_SIZE, type ReviewsSearch } from "./review-search";
+import { REVIEW_PAGE_SIZE, searchesResults, type ReviewsSearch } from "./review-search";
 import {
 	clearedReviewFacets,
 	clearedReviewFilters,
@@ -64,16 +64,19 @@ function activeItemsOf(reviews: readonly ReviewSummary[]): ReadonlySet<string> {
 }
 
 export interface ReviewsPageProps {
+	workspaceSlug: string;
 	search: ReviewsSearch;
 	onSearchChange: (patch: Partial<ReviewsSearch>) => void;
 	reviews: PagedListState<ReviewSummary>;
 	requestReview?: ReviewRequestActions;
-	onReviewRepository: () => void;
+	startReview?: ReactNode;
+	traceInDrawer?: boolean;
 	/**
 	 * The answer to the last ask from a row, drawn by the route: why it started nothing, or the way to
 	 * the review it created, which the filtered list may not show.
 	 */
 	requestOutcome?: ReactNode;
+	feedbackLink?: ReactNode;
 	record?: ScopeRecordFilter;
 	groups: FacetSource;
 	practices: FacetSource<PracticeFacetOption>;
@@ -88,12 +91,15 @@ function listLabel(order: ReviewsSearch["order"]): string {
 const TIME_LABEL = "Created";
 
 export function ReviewsPage({
+	workspaceSlug,
 	search,
 	onSearchChange,
 	reviews,
 	requestReview,
-	onReviewRepository,
+	traceInDrawer,
+	startReview,
 	requestOutcome,
+	feedbackLink,
 	record,
 	groups,
 	practices,
@@ -109,7 +115,7 @@ export function ReviewsPage({
 		results = (
 			<QueryErrorAlert
 				error={reviews.error}
-				title="We could not load reviews"
+				title="Couldn’t load reviews"
 				pending={reviews.pending}
 				onRetry={reviews.onRetry}
 			/>
@@ -137,7 +143,9 @@ export function ReviewsPage({
 					loadingMore={reviews.isLoadingMore ? LOADING_MORE_ROWS : undefined}
 					renderRow={(review) => (
 						<ReviewSummaryRow
+							traceInDrawer={traceInDrawer}
 							review={review}
+							workspaceSlug={workspaceSlug}
 							open={review.id === openReviewId}
 							request={requestReview && rowReviewRequest(requestReview, review.item, activeItems)}
 						/>
@@ -149,13 +157,13 @@ export function ReviewsPage({
 							title={hasFilter ? "No reviews match these filters" : "No reviews yet"}
 							description={
 								hasFilter
-									? "Change or clear the filters to see more."
-									: "Reviews appear when an event on the work starts one, when a recurring check runs, or when someone requests one."
+									? undefined
+									: "Project events, scheduled checks and review requests can start reviews."
 							}
 							action={
 								hasFilter && (
 									<Button variant="outline" size="sm" onClick={reset}>
-										Clear all filters
+										Clear filters
 									</Button>
 								)
 							}
@@ -169,12 +177,8 @@ export function ReviewsPage({
 
 	return (
 		<section aria-label="Practice reviews" className="space-y-4">
-			<div className="flex justify-end">
-				<Button type="button" variant="outline" size="sm" onClick={onReviewRepository}>
-					Review repository
-				</Button>
-			</div>
 			<ReviewFilters
+				withResultFilters
 				record={record}
 				search={search}
 				onPatch={onSearchChange}
@@ -184,6 +188,17 @@ export function ReviewsPage({
 				practices={practices}
 				total={reviews.status === "ready" ? reviews.total : undefined}
 			/>
+			{(feedbackLink !== undefined || startReview !== undefined) && (
+				<div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+					{feedbackLink}
+					{startReview}
+				</div>
+			)}
+			{searchesResults(search) && (
+				<p className="text-sm text-muted-foreground">
+					Reviews of personal work are private and are excluded from this search.
+				</p>
+			)}
 			{requestOutcome}
 			{results}
 		</section>

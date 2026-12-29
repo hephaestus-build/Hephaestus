@@ -83,7 +83,7 @@ export const BlockedWhileActive = meta.story({
 	},
 });
 
-/** Work of a kind nobody can ask about names the kinds that can be asked about. */
+/** An unavailable request makes no claim about which work the provider supports. */
 export const KindNobodyCanAskAbout = meta.story({
 	args: { request: { work: "Commit 3f2a9c1" } },
 	play: async ({ canvas, userEvent }) => {

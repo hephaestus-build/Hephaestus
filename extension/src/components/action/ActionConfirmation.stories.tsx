@@ -57,6 +57,7 @@ export const Requested = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("status", { name: "Review requested" })).toBeVisible();
+		await expect(canvas.getByText(/Its results appear/u)).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "Request review" })).toBeNull();
 	},
 });

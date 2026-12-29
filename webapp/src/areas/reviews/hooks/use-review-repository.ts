@@ -54,7 +54,7 @@ export function useReviewRepository(workspaceSlug: string) {
 			repositories,
 			pending: mutation.isPending,
 			error: mutation.isError
-				? problemDetailOf(mutation.error, "We could not start the review. Try again in a moment.")
+				? problemDetailOf(mutation.error, "Couldn’t start the review. Try again in a moment.")
 				: undefined,
 			onSubmit,
 			onClose: () => setOpen(false),

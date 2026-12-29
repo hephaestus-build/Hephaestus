@@ -61,9 +61,10 @@ const accepted = () => HttpResponse.json({ reviewId: STARTED.id }, { status: 202
 
 async function openDialog(user: ReturnType<typeof userEvent.setup>) {
 	await user.click(
-		await screen.findByRole("button", { name: "Review repository" }, ROUTE_RENDER_WAIT),
+		await screen.findByRole("button", { name: "Start a review" }, ROUTE_RENDER_WAIT),
 	);
-	const dialog = within(await screen.findByRole("dialog", { name: "Review repository" }));
+	await user.click(await screen.findByRole("menuitem", { name: /^Scan a repository/u }));
+	const dialog = within(await screen.findByRole("dialog", { name: "Scan a repository" }));
 	await waitFor(() =>
 		expect(dialog.getByRole("combobox").getAttribute("aria-disabled")).not.toBe("true"),
 	);
@@ -79,12 +80,12 @@ describe("review a repository", () => {
 		const dialog = await openDialog(user);
 		await user.click(dialog.getByRole("combobox"));
 		await user.click(await screen.findByRole("option", { name: "acme/parser" }));
-		await user.click(dialog.getByRole("button", { name: "Review repository" }));
+		await user.click(dialog.getByRole("button", { name: "Start scan" }));
 		await dialog.findByText(/^Enter an amount in US dollars/u);
 		expect(sent).toStrictEqual([]);
 
 		await user.type(dialog.getByRole("textbox", { name: "Budget (USD)" }), "12.50");
-		await user.click(dialog.getByRole("button", { name: "Review repository" }));
+		await user.click(dialog.getByRole("button", { name: "Start scan" }));
 
 		const link = await screen.findByRole("link", { name: "View requested review" });
 		expect(link.getAttribute("href")).toContain(STARTED.id);
@@ -104,12 +105,76 @@ describe("review a repository", () => {
 		await user.click(dialog.getByRole("combobox"));
 		await user.click(await screen.findByRole("option", { name: "acme/parser" }));
 		await user.type(dialog.getByRole("textbox", { name: "Budget (USD)" }), "5");
-		await user.click(dialog.getByRole("button", { name: "Review repository" }));
+		await user.click(dialog.getByRole("button", { name: "Start scan" }));
 		await dialog.findByText(refusal);
 
-		await user.click(dialog.getByRole("button", { name: "Review repository" }));
+		await user.click(dialog.getByRole("button", { name: "Start scan" }));
 		await screen.findByRole("link", { name: "View requested review" });
 		expect(sent).toHaveLength(2);
 		expect(sent[1]).toStrictEqual(sent[0]);
 	});
+});
+
+it("requests a review of one available document from a connected provider", async () => {
+	const user = userEvent.setup();
+	const sent: unknown[] = [];
+	const document = {
+		id: "812",
+		provider: "OUTLINE",
+		kind: "docs.document",
+		label: "Operations",
+		title: "Retry policy",
+	};
+	server.use(
+		http.get("*/workspaces/:workspaceSlug/overview", () =>
+			HttpResponse.json({ integrations: { connected: ["OUTLINE"] } }),
+		),
+		http.get("*/workspaces/:workspaceSlug/work-options", () =>
+			HttpResponse.json({
+				kinds: [
+					{
+						provider: "OUTLINE",
+						kind: document.kind,
+						name: { one: "document", many: "documents" },
+						roles: ["author"],
+						events: [],
+						onWork: [],
+						part: { one: "page", many: "pages" },
+					},
+				],
+			}),
+		),
+		http.get("*/workspaces/:workspaceSlug/practices/items", ({ request }) => {
+			expect(new URL(request.url).searchParams.get("itemKind")).toBe(document.kind);
+			return HttpResponse.json({
+				content: [
+					document,
+					{ ...document, id: "813", removedAt: new Date() },
+					{ ...document, id: "814", provider: "OTHER" },
+				],
+				page: 0,
+				size: 10,
+				totalPages: 1,
+				totalElements: 3,
+			});
+		}),
+		http.post("*/workspaces/:workspaceSlug/practices/review-requests", async ({ request }) => {
+			sent.push(await request.json());
+			return HttpResponse.json({ status: "SUBMITTED", reviewId: STARTED.id });
+		}),
+		...reviewHandlers(),
+	);
+	renderRouteAtWithRouter(REVIEWS);
+	await user.click(
+		await screen.findByRole("button", { name: "Start a review" }, ROUTE_RENDER_WAIT),
+	);
+	const choose = await screen.findByRole("menuitem", { name: /^Choose a work item/u });
+	expect(screen.queryByRole("menuitem", { name: /^Scan a repository/u })).toBeNull();
+	await user.click(choose);
+	const dialog = within(await screen.findByRole("dialog", { name: "Choose a work item" }));
+	await user.click(await dialog.findByRole("radio", { name: /Retry policy/u }));
+	expect(dialog.getAllByRole("radio")).toHaveLength(1);
+	expect(sent).toHaveLength(0);
+	await user.click(dialog.getByRole("button", { name: "Request review" }));
+	await waitFor(() => expect(sent).toStrictEqual([{ itemId: "812" }]));
 });

@@ -150,7 +150,7 @@ export function useReviewController(workspaceSlug: string, reviewId: string): Re
 			toast.success("Review canceled");
 		},
 		onError: (error) =>
-			toast.error("We could not cancel the review", {
+			toast.error("Couldn’t cancel the review", {
 				description: problemDetailOf(error, "Try again in a moment."),
 			}),
 	});

@@ -59,7 +59,7 @@ describe("withheldByReason", () => {
 			SCOPE,
 		);
 		expect(rows.map((row) => [row.key, row.def.label, row.count])).toStrictEqual([
-			["WORK_MOVED_ON", "The work moved on", 3],
+			["WORK_MOVED_ON", "Too late to send", 3],
 			["NOT_SHOWN", "Reason not shown", 1],
 			["REJECTED", "Rejected", 2],
 		]);

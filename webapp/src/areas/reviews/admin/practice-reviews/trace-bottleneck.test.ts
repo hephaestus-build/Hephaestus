@@ -216,7 +216,7 @@ describe("traceBottleneck for the review itself", () => {
 	it("says a failed review without a known reason plainly", () => {
 		const { lineage } = lineageStateCase("failed");
 		expect(traceBottleneck(lineage, REVIEW, undefined, NOW).text).toBe(
-			"It stopped on an error. The error is not recorded here.",
+			"It stopped on an error. The error isn’t recorded here.",
 		);
 	});
 
@@ -317,7 +317,7 @@ describe("traceBottleneck for lost feedback", () => {
 			kind: "lost",
 			stage: "feedback",
 			title: "Withheld",
-			text: "It was withheld before it reached the developer. Its feedback record says why.",
+			text: "It was withheld before delivery. Its feedback record says why.",
 			tone: "warning",
 		});
 	});
@@ -330,11 +330,15 @@ describe("traceBottleneck for lost feedback", () => {
 		});
 	});
 
-	it("counts the reasons where some pieces reached the developer and some did not", () => {
+	it("counts the reasons where some pieces were delivered and some did not", () => {
 		const bottleneck = bottleneckOf("delivery-states");
-		expect(bottleneck).toMatchObject({ kind: "lost", title: "Partly lost", tone: "destructive" });
+		expect(bottleneck).toMatchObject({
+			kind: "lost",
+			title: "Feedback delivery",
+			tone: "destructive",
+		});
 		expect(bottleneck.text).toBe(
-			"2 of 8 listed pieces reached the developer, with 3 recorded losses — withheld (1), rejected (1), delivery failed (1).",
+			"Delivery was recorded for 2 of 8 pieces. Recorded decisions and failures include withheld (1), rejected (1), delivery failed (1).",
 		);
 	});
 
@@ -342,7 +346,7 @@ describe("traceBottleneck for lost feedback", () => {
 		expect(bottleneckOf("origin-backfill")).toMatchObject({ kind: "lost", title: "Withheld" });
 	});
 
-	it("does not count feedback replaced after it reached the developer as lost", () => {
+	it("does not count feedback replaced after it was delivered as lost", () => {
 		const { lineage } = lineageStateCase("delivery-states");
 		expect(traceBottleneck(lineage, pieceIn(lineage, "REPLACED"), undefined, NOW).kind).not.toBe(
 			"lost",
@@ -381,9 +385,9 @@ describe("traceBottleneck for feedback on its way", () => {
 	it.each([
 		[
 			"ON_WORK",
-			"It may have appeared, but that was never confirmed, so it does not count as delivered.",
+			"It may have appeared, but that was never confirmed, so it doesn’t count as delivered.",
 		],
-		["CONVERSATION", "The conversation linked this feedback, but its appearance was not recorded."],
+		["CONVERSATION", "The conversation linked this feedback, but its appearance wasn’t recorded."],
 	] as const)("words an unconfirmed piece for %s by its destination", (destination, text) => {
 		const { lineage } = lineageStateCase("state-unconfirmed");
 		const piece = withFeedback(lineage, STATE_FEEDBACK_ID, { destination });
@@ -398,7 +402,7 @@ describe("traceBottleneck for feedback on its way", () => {
 		const chat = withFeedback(lineage, STATE_FEEDBACK_ID, { destination: "CONVERSATION" });
 		const both = withSecondPiece(chat, STATE_FEEDBACK_ID, { destination: "ON_WORK" });
 		expect(traceBottleneck(both, REVIEW, review, NOW).text).toBe(
-			"It may have appeared, but that was never confirmed, so it does not count as delivered.",
+			"It may have appeared, but that was never confirmed, so it doesn’t count as delivered.",
 		);
 	});
 });
@@ -511,7 +515,7 @@ describe("feedbackLoss", () => {
 		expect(feedbackLoss(piece)?.text).toBe("An admin withdrew it after it was delivered.");
 		expect(feedbackLoss({ ...piece, state: "READY", deliveredAt: null })).toMatchObject({
 			title: "Withdrawn",
-			text: "An admin withdrew it before it reached the developer.",
+			text: "An admin withdrew it before delivery.",
 		});
 	});
 
@@ -524,9 +528,7 @@ describe("feedbackLoss", () => {
 			withdrawn: false,
 		};
 		expect(feedbackLoss(piece)).toBeUndefined();
-		expect(feedbackLoss({ ...piece, deliveredAt: null })?.text).toBe(
-			"Sending it failed, so it never reached the developer.",
-		);
+		expect(feedbackLoss({ ...piece, deliveredAt: null })?.text).toBe("Delivery failed.");
 	});
 
 	it("says a piece replaced before it was delivered was replaced", () => {

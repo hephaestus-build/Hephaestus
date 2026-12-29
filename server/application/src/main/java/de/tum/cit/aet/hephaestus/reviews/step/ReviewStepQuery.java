@@ -74,6 +74,15 @@ public class ReviewStepQuery {
         return steps.visibleOrigins(workspaceId, id, candidates);
     }
 
+    /** A result can link only to a retained call that read the same copy in this review. */
+    public Map<UUID, UUID> copiesOfCalls(long workspaceId, UUID reviewId, Set<UUID> origins) {
+        if (origins.isEmpty()) return Map.of();
+        owners.ofWorkspaceJob(workspaceId);
+        return steps.retainedCalls(workspaceId, reviewId, origins).stream()
+                .collect(Collectors.toMap(
+                        ReviewStepRepository.RetainedCall::getCallId, ReviewStepRepository.RetainedCall::getCopyId));
+    }
+
     public List<ReviewCallsDTO.WorkflowDTO> workflows(
             long workspaceId, UUID reviewId, @Nullable Set<String> practiceSlugs) {
         owners.ofWorkspaceJob(workspaceId);

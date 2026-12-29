@@ -230,7 +230,7 @@ test("an admin requests a review, opens it and cancels it, keyboard only", async
 		const confirm = page.getByRole("alertdialog", { name: "Cancel this review?" });
 		await expect(confirm).toBeVisible();
 		await expect(confirm).toHaveAccessibleDescription(
-			"The running review stops and cannot be resumed.",
+			"The running review stops and can’t be resumed.",
 		);
 		await expect(confirm.getByRole("button", { name: "Keep review running" })).toBeFocused();
 		expect(await axeViolations(page)).toEqual([]);

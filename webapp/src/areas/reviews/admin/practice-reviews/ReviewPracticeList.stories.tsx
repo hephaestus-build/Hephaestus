@@ -162,7 +162,7 @@ export const FeedbackWithheld = meta.story({
 			rowOf(canvas, first.practiceName).getByText("Feedback on the work: withheld"),
 		).toBeVisible();
 		await expect(canvas.getByRole("rowheader", { name: "Withheld (1)" })).toBeVisible();
-		await expect(canvas.getByText(/It says nothing about feedback\./u)).toBeVisible();
+		await expect(canvas.getByText(/Feedback delivery is tracked separately\./u)).toBeVisible();
 	},
 });
 
@@ -171,9 +171,7 @@ export const TraceLoading = meta.story({
 	args: { trace: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await expect(rowOf(canvas, first.practiceName).getByText("Met")).toBeVisible();
-		await expect(
-			canvas.getByText("Loading what each observation says and its feedback."),
-		).toBeVisible();
+		await expect(canvas.getByText("Loading results and feedback…")).toBeVisible();
 	},
 });
 
@@ -192,9 +190,7 @@ export const TraceFailed = meta.story({
 export const FeedbackNotLoaded = meta.story({
 	args: { trace: traced({ feedback: { loaded: false, onWork: [], onPracticePage: [] } }) },
 	play: async ({ canvas }) => {
-		await expect(
-			canvas.getByText(/^We could not load the feedback on these observations\./u),
-		).toBeVisible();
+		await expect(canvas.getByText(/^Couldn’t load the feedback on these results\./u)).toBeVisible();
 		await expect(
 			canvas.getByRole("link", { name: "The controller delegates before it does anything else" }),
 		).toBeVisible();
@@ -227,7 +223,9 @@ export const MoreObservationsThanTheTraceHolds = meta.story({
 	args: { trace: traced({ results: { shown: [], total: 1240 } }) },
 	play: async ({ canvas }) => {
 		await expect(rowOf(canvas, first.practiceName).getByText("Met")).toBeVisible();
-		await expect(canvas.getByText(/not described here\. Select an outcome/u)).toBeVisible();
+		await expect(
+			canvas.getByText(/(?:isn’t described here|results in this review)\. Select an outcome/u),
+		).toBeVisible();
 	},
 });
 
@@ -249,7 +247,7 @@ export const LostInAScan = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(NO_RECORD_OF_ITS_RUN)).toBeVisible();
-		await expect(canvas.queryByText("No observation")).toBeNull();
+		await expect(canvas.queryByText("No result")).toBeNull();
 	},
 });
 

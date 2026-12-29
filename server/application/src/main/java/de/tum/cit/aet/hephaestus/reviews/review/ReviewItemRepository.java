@@ -110,10 +110,14 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
                     + OWN_PRACTICES + """
                      AND links.practice_id=ANY(CAST(:enabled AS bigint[]))
                      AND (q.created_at,q.id)<(:before,:beforeId)
-                     ORDER BY q.created_at DESC,q.id DESC LIMIT :limit
+                     UNION SELECT q.id AS reviewId,q.item_id AS itemId,q.status,q.created_at AS createdAt
+                     FROM review q WHERE q.workspace_id=:workspaceId AND q.id=ANY(CAST(:authored AS uuid[]))
+                       AND (q.created_at,q.id)<(:before,:beforeId)
+                     ORDER BY createdAt DESC,reviewId DESC LIMIT :limit
                     """,
             nativeQuery = true)
-    List<OwnItem> ownItems(long workspaceId, long account, Long[] enabled, Instant before, UUID beforeId, int limit);
+    List<OwnItem> ownItems(
+            long workspaceId, long account, Long[] enabled, UUID[] authored, Instant before, UUID beforeId, int limit);
 
     interface OwnItem {
         UUID getReviewId();

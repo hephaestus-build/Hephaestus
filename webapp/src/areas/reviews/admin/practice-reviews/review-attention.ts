@@ -29,7 +29,7 @@ export interface PracticeMarkerDef {
 
 export const PRACTICE_MARKER_DEFS: Record<PracticeMarker, PracticeMarkerDef> = {
 	NEVER_APPLIES: {
-		label: "Mostly does not apply",
+		label: "Mostly doesn’t apply",
 		reason: (count, whole) =>
 			`Does not apply in ${count} of ${whole} results. Consider turning it off for this workspace.`,
 	},

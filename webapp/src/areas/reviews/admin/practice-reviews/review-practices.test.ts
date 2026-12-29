@@ -62,7 +62,7 @@ describe("why a practice stands where it does", () => {
 	});
 });
 
-describe("the only observation of a practice", () => {
+describe("the only result of a practice", () => {
 	const { content } = reviewTraceOf(reviewDetailCompleted);
 	if (content === null) {
 		throw new Error("The trace of a shown review has content");

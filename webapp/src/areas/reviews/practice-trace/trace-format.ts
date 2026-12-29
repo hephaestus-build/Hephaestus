@@ -70,7 +70,7 @@ export const FOUND_BY_LABELS: Record<FoundBy, string> = {
 
 export const FOUND_BY_DESCRIPTIONS: Record<FoundBy, string> = {
 	WEBHOOK: "Reported by the provider as it happened, so the time is exact.",
-	SYNC: "Spotted by a scheduled sync, so the time is only as precise as the sync.",
+	SYNC: "A scheduled sync detected this event. The exact event time is unknown.",
 	REQUEST: REVIEW_ORIGIN_DEFS.REQUEST.description,
 	BACKFILL: REVIEW_ORIGIN_DEFS.BACKFILL.description,
 	SCHEDULE: REVIEW_ORIGIN_DEFS.SCHEDULE.description,

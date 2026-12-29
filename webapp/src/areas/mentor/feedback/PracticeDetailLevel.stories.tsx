@@ -241,7 +241,7 @@ export const Default = meta.story({
 		// Its current reviews decided the standing, so no mark for earlier reviews.
 		await expect(screen.queryByText(/^Based on earlier reviews/u)).toBeNull();
 		await expect(first).toHaveAccessibleName("Feedback 1");
-		await expect(second).toHaveAccessibleName("Observations 3");
+		await expect(second).toHaveAccessibleName("Results 3");
 		await expect(third).toHaveAccessibleName("Guide");
 		// The feedback leads its tab; the introduction and its picture wait in the Guide tab.
 		await expect(screen.queryByRole("region", { name: "Introduction" })).not.toBeInTheDocument();
@@ -256,11 +256,11 @@ export const Default = meta.story({
 			"aria-selected",
 			"true",
 		);
-		await expect(screen.getByRole("tab", { name: "Observations 3" })).toHaveAttribute(
+		await expect(screen.getByRole("tab", { name: "Results 3" })).toHaveAttribute(
 			"aria-selected",
 			"false",
 		);
-		await expect(screen.queryByRole("heading", { name: "Observations" })).not.toBeInTheDocument();
+		await expect(screen.queryByRole("heading", { name: "Results" })).not.toBeInTheDocument();
 	},
 });
 
@@ -271,7 +271,7 @@ export const ObservationsTab = meta.story({
 			result.id === detailResult.id ? observationDetail(detailResult) : undefined,
 	},
 	play: async () => {
-		await expectSettledVisible(await screen.findByRole("tabpanel", { name: /^Observations/u }));
+		await expectSettledVisible(await screen.findByRole("tabpanel", { name: /^Results/u }));
 		await expect(screen.getByRole("tab", { name: "Guide" })).toHaveAttribute(
 			"aria-selected",
 			"false",
@@ -279,8 +279,8 @@ export const ObservationsTab = meta.story({
 		// Below the top, dismissing returns to the group behind, so the control says Back.
 		await expect(screen.getByRole("button", { name: "Back" })).toBeVisible();
 		// The tab row has no line under it: the open tab's panel starts with its content.
-		await expect(screen.queryByText(/^Observations about your work on this practice/u)).toBeNull();
-		await expect(screen.getByRole("tab", { name: "Observations 3" })).toHaveAttribute(
+		await expect(screen.queryByText(/^Results about your work on this practice/u)).toBeNull();
+		await expect(screen.getByRole("tab", { name: "Results 3" })).toHaveAttribute(
 			"aria-selected",
 			"true",
 		);
@@ -322,9 +322,9 @@ export const SelectedObservation = meta.story({
 	play: async () => {
 		const history = await screen.findByRole("list", { name: "Reviews" });
 		await expectSettledVisible(history);
-		const observations = screen.getByRole("tabpanel", { name: /^Observations/u });
+		const observations = screen.getByRole("tabpanel", { name: /^Results/u });
 		await expect(
-			within(observations).getByRole("searchbox", { name: "Search observations" }),
+			within(observations).getByRole("searchbox", { name: "Search results" }),
 		).toHaveValue(detailResult.item.label);
 		await expect(within(history).getAllByText(newestSummary)).toHaveLength(1);
 		await expect(screen.queryByText(olderSummary)).not.toBeInTheDocument();
@@ -351,7 +351,7 @@ export const SelectedObservation = meta.story({
 			within(guide).getByRole("heading", { level: 3, name: /^Practice guide · \d+ min read$/u }),
 		).toBeVisible();
 
-		await userEvent.click(screen.getByRole("tab", { name: /^Observations/u }));
+		await userEvent.click(screen.getByRole("tab", { name: /^Results/u }));
 		const back = await screen.findByRole("list", { name: "Reviews" });
 		await expect(within(back).getByText(newestSummary)).toBeVisible();
 		await expect(screen.queryByRole("region", { name: "Introduction" })).not.toBeInTheDocument();
@@ -425,9 +425,9 @@ export const SelectedObservationStillLoading = meta.story({
 		selectedObservation: { status: "loading" },
 	},
 	play: async () => {
-		await expectSettledVisible(await screen.findByRole("tabpanel", { name: /^Observations/u }));
-		screen.getByText("Loading the observation you opened…");
-		await expect(screen.queryByText("No observations match your filters")).not.toBeInTheDocument();
+		await expectSettledVisible(await screen.findByRole("tabpanel", { name: /^Results/u }));
+		screen.getByText("Loading the result you opened…");
+		await expect(screen.queryByText("No results match your filters")).not.toBeInTheDocument();
 	},
 });
 
@@ -444,7 +444,7 @@ export const SelectedObservationRefused = meta.story({
 	},
 	play: async () => {
 		// The own read answers an observation the reader may not read as not found.
-		await expectSettledVisible(await screen.findByText("We could not find this observation"));
+		await expectSettledVisible(await screen.findByText("We could not find this result"));
 		await expect(screen.queryByText(newestSummary)).not.toBeInTheDocument();
 	},
 });
@@ -459,12 +459,10 @@ export const SelectedObservationRefused = meta.story({
 export const ObservationsFilters = meta.story({
 	args: { tab: "results", renderObservation: completeDetail },
 	play: async () => {
-		await expectSettledVisible(await screen.findByRole("tabpanel", { name: /^Observations/u }));
+		await expectSettledVisible(await screen.findByRole("tabpanel", { name: /^Results/u }));
 		const range = screen.getByRole("radiogroup", { name: "Timeframe" });
 		// In the tab row, right of Guide: one setting for the Feedback and the Observations tab.
-		await expect(screen.getByRole("tabpanel", { name: /^Observations/u })).not.toContainElement(
-			range,
-		);
+		await expect(screen.getByRole("tabpanel", { name: /^Results/u })).not.toContainElement(range);
 		await expect(screen.getByRole("tablist", { name: "Practice" }).parentElement).toContainElement(
 			range,
 		);
@@ -486,18 +484,18 @@ export const ObservationsFilters = meta.story({
 		// repeats the count the tab's name carries.
 		await expect(screen.queryByRole("button", { name: "Reset" })).not.toBeInTheDocument();
 		await expect(screen.queryByText(/match(?:es)? your filters/u)).not.toBeInTheDocument();
-		await expect(screen.getByRole("tab", { name: /^Observations \d/u })).toBeVisible();
+		await expect(screen.getByRole("tab", { name: /^Results \d/u })).toBeVisible();
 
-		const search = screen.getByRole("searchbox", { name: "Search observations" });
+		const search = screen.getByRole("searchbox", { name: "Search results" });
 		await userEvent.type(search, "#898");
 		const history = screen.getByRole("list", { name: "Reviews" });
 		await expect(within(history).getByText(olderSummary)).toBeVisible();
 		await expect(within(history).queryByText(newestSummary)).not.toBeInTheDocument();
 		// The tab's name carries the count; a screen reader hears it in a status of its own.
-		await expect(screen.getByRole("tab", { name: "Observations 1" })).toBeVisible();
-		const observationsPanel = screen.getByRole("tabpanel", { name: /^Observations/u });
+		await expect(screen.getByRole("tab", { name: "Results 1" })).toBeVisible();
+		const observationsPanel = screen.getByRole("tabpanel", { name: /^Results/u });
 		await expect(within(observationsPanel).getByRole("status")).toHaveTextContent(
-			"1 observation shown.",
+			"1 result shown.",
 		);
 		await expect(screen.queryByText(/match(?:es)? your filters/u)).not.toBeInTheDocument();
 		// Every observation the search found wears the accent's bar; none claims to be the current one,
@@ -512,7 +510,7 @@ export const ObservationsFilters = meta.story({
 		await expect(screen.getByRole("button", { name: "Clear search" })).toBeVisible();
 		await userEvent.click(screen.getByRole("button", { name: "Reset" }));
 		await expectSettledVisible(await within(history).findByText(newestSummary));
-		await expect(screen.getByRole("tab", { name: "Observations 3" })).toBeVisible();
+		await expect(screen.getByRole("tab", { name: "Results 3" })).toBeVisible();
 		await expect(history.querySelectorAll("[data-selected-rail]")).toHaveLength(0);
 		await expect(search).toHaveValue("");
 		await expect(within(range).getByRole("radio", { name: "Last 30 days" })).toHaveAttribute(
@@ -521,7 +519,7 @@ export const ObservationsFilters = meta.story({
 		);
 
 		await userEvent.type(search, "zz");
-		await expectSettledVisible(await screen.findByText("No observations match your filters"));
+		await expectSettledVisible(await screen.findByText("No results match your filters"));
 		await userEvent.click(screen.getByRole("button", { name: "Clear filters" }));
 		await expect(await screen.findByText(newestSummary)).toBeVisible();
 	},
@@ -539,8 +537,8 @@ export const TimeframeMatchesNothing = meta.story({
 		observationFilter: { since: "7d" },
 	},
 	play: async () => {
-		await expectSettledVisible(await screen.findByText("No observations match your filters"));
-		await expect(screen.getByRole("tab", { name: "Observations 0" })).toBeVisible();
+		await expectSettledVisible(await screen.findByText("No results match your filters"));
+		await expect(screen.getByRole("tab", { name: "Results 0" })).toBeVisible();
 		await expect(screen.queryByRole("button", { name: "Reset" })).not.toBeInTheDocument();
 		await userEvent.click(screen.getByRole("button", { name: "Show all time" }));
 		await expect(
@@ -587,7 +585,7 @@ export const RequestedReviewClean = meta.story({
 		feed: { ...readyFeed, reviews: [requestedCleanReview, ...detailReviews] },
 	},
 	play: async () => {
-		await expectSettledVisible(await screen.findByRole("tabpanel", { name: /^Observations/u }));
+		await expectSettledVisible(await screen.findByRole("tabpanel", { name: /^Results/u }));
 		await expect(screen.getAllByText("Needs attention")).not.toHaveLength(0);
 		await expect(
 			screen.getByText(/A requested review is evidence only and does not change your standing\./u),
@@ -619,7 +617,7 @@ export const FeedbackCardFromAnObservation = meta.story({
 			args.markedFeedbackId === undefined ? 0 : 1,
 		);
 		// Once per arrival: to Observations and back, the sheen does not play again.
-		await userEvent.click(screen.getByRole("tab", { name: /^Observations/u }));
+		await userEvent.click(screen.getByRole("tab", { name: /^Results/u }));
 		await userEvent.click(screen.getByRole("tab", { name: /^Feedback/u }));
 		await expectSettledVisible(await screen.findByRole("tabpanel", { name: /^Feedback/u }));
 		await expect(document.querySelector("[data-arrival-highlight]")).toBeNull();
@@ -735,7 +733,7 @@ export const FeedbackCardOutsideTimeframe = meta.story({
 			expect(document.querySelector("[data-arrival-highlight]")).toBeNull(),
 		);
 		await expect(screen.getByRole("article", { name: title })).toBeVisible();
-		await userEvent.click(screen.getByRole("tab", { name: /^Observations/u }));
+		await userEvent.click(screen.getByRole("tab", { name: /^Results/u }));
 		await userEvent.click(screen.getByRole("tab", { name: /^Feedback/u }));
 		await expectSettledVisible(await screen.findByRole("tabpanel", { name: /^Feedback/u }));
 		await expect(screen.getByRole("article", { name: title })).toBeVisible();
@@ -782,19 +780,19 @@ export const FeedbackOnTheWorkOnly = meta.story({
 		await expectSettledVisible(await screen.findByText("No feedback yet"));
 		await expect(
 			screen.getByText(
-				"A card appears when reviews find the same problem in at least two pieces of your work. Comments stay on the original work. Open an observation to find links to comments.",
+				"A card appears when reviews find the same problem in at least two pieces of your work. Comments stay on the original work. Open a result to find links to comments.",
 			),
 		).toBeVisible();
 		await expect(screen.queryByText("Current feedback")).not.toBeInTheDocument();
 		await expect(screen.queryByText("Resolved feedback")).not.toBeInTheDocument();
 		const tabs = within(screen.getByRole("tablist", { name: "Practice" }));
 		const feedback = tabs.getByRole("tab", { name: "Feedback 0" });
-		const observations = tabs.getByRole("tab", { name: "Observations 3" });
+		const observations = tabs.getByRole("tab", { name: "Results 3" });
 		feedback.focus();
 		await userEvent.keyboard("{ArrowRight}");
 		await waitFor(async () => expect(observations).toHaveFocus());
 		await expect(args.onTabChange).toHaveBeenLastCalledWith("results");
-		const panel = await screen.findByRole("tabpanel", { name: "Observations 3" });
+		const panel = await screen.findByRole("tabpanel", { name: "Results 3" });
 		await expect(within(panel).getAllByText(newestSummary)).not.toHaveLength(0);
 
 		await userEvent.keyboard("{ArrowLeft}");
@@ -890,8 +888,8 @@ export const MoreToLoad = meta.story({
 	args: { tab: "results", feed: { ...readyFeed, hasMore: true } },
 	play: async () => {
 		await expectSettledVisible(await screen.findByRole("button", { name: "Show earlier reviews" }));
-		await expect(screen.getByRole("tab", { name: "Observations" })).toBeVisible();
-		await expect(screen.queryByRole("tab", { name: /^Observations \d/u })).not.toBeInTheDocument();
+		await expect(screen.getByRole("tab", { name: "Results" })).toBeVisible();
+		await expect(screen.queryByRole("tab", { name: /^Results \d/u })).not.toBeInTheDocument();
 		// The feedback cards arrive in one piece, so that tab is counted either way.
 		await expect(screen.getByRole("tab", { name: "Feedback 1" })).toBeVisible();
 	},
@@ -975,7 +973,7 @@ export const GuidanceOnly = meta.story({
 			screen.getByRole("heading", { level: 3, name: /^Practice guide · \d+ min read$/u }),
 		).toBeVisible();
 		await expect(screen.queryByRole("tab")).toBeNull();
-		await expect(screen.queryByRole("heading", { name: "Observations" })).toBeNull();
+		await expect(screen.queryByRole("heading", { name: "Results" })).toBeNull();
 		await expect(screen.queryByText("Not reviewed")).toBeNull();
 	},
 });
@@ -1062,7 +1060,7 @@ export const CompleteObservationPhone = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	play: async () => {
 		await expect(window.innerWidth).toBe(320);
-		const heading = await screen.findByRole("tabpanel", { name: /^Observations/u });
+		const heading = await screen.findByRole("tabpanel", { name: /^Results/u });
 		await expectSettledVisible(heading);
 		await expect(
 			screen.getByText("Move the class in one commit and add the cache in the next."),
@@ -1072,7 +1070,7 @@ export const CompleteObservationPhone = meta.story({
 		).toBeVisible();
 		const panel = heading.closest<HTMLElement>('[data-slot="drawer-content"]');
 		if (panel === null) {
-			throw new Error("The observation belongs to a drawer");
+			throw new Error("The result belongs to a drawer");
 		}
 		await expectNoPanelOverflow(panel);
 	},

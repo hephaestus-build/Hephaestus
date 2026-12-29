@@ -792,7 +792,7 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 						removed: {
 							by: reviewAccounts.grace,
 							at: "2026-07-28T15:02:00Z",
-							reason: "The convention was retired last month; the observation stands.",
+							reason: "The convention was retired last month; the result stands.",
 						},
 					},
 					{
@@ -958,7 +958,7 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 						action: "RESTORE",
 						by: reviewAccounts.grace,
 						at: "2026-07-28T15:02:30Z",
-						note: "The observation stands after all, so the card can show again.",
+						note: "The result stands after all, so the card can show again.",
 					},
 				],
 			},
@@ -1120,7 +1120,7 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 				evidence: [
 					cited(
 						"hephaestus.result-history",
-						"Earlier observation on this practice",
+						"Earlier result on this practice",
 						"An earlier thread in #engineering also closed without a written decision.",
 					),
 				],
@@ -1441,7 +1441,7 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 		id: "aaaaaaaa-8888-8888-8888-888888888888",
 		item: leagueColumnsPullRequest,
 		status: "RUNNING",
-		startedAt: "2026-07-29T09:40:00Z",
+		startedAt: minutesBefore(4).toISOString(),
 		person: grace,
 		event: "scm.pull_request.opened",
 		pending: ["thin-controllers", "errors-carry-context"],
@@ -2618,6 +2618,7 @@ export function reviewTraceOf(review: ReviewDetail): ReviewTrace {
 			places: [],
 			problems: [],
 			evidenceHidden: false,
+			subject: null,
 		}));
 	const feedbackOf = (destination: ReviewFeedback["destination"]) =>
 		reviewFeedback

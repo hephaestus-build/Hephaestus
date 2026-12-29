@@ -19,7 +19,7 @@ export const CancelRunningReview = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Cancel review" }));
 		const dialog = within(await screen.findByRole("alertdialog"));
-		dialog.getByText("The running review stops and cannot be resumed.");
+		dialog.getByText("The running review stops and can’t be resumed.");
 		await userEvent.click(dialog.getByRole("button", { name: "Cancel review" }));
 		await expect(args.onCancel).toHaveBeenCalledOnce();
 		await waitFor(async () => expect(screen.queryByRole("alertdialog")).toBeNull());

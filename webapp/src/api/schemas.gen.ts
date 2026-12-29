@@ -1330,6 +1330,21 @@ export const AuthEventViewSchema = {
 	required: ["elevatedViaInstanceAdmin", "eventType", "id", "occurredAt", "result"],
 } as const;
 
+export const AuthorSchema = {
+	type: "object",
+	properties: {
+		avatarUrl: {
+			type: "string",
+		},
+		login: {
+			type: "string",
+		},
+		name: {
+			type: "string",
+		},
+	},
+} as const;
+
 export const AvailableLlmModelSchema = {
 	type: "object",
 	description: "A model available for this workspace to bind a Task to",
@@ -5182,6 +5197,11 @@ export const EvidencePlaceSchema = {
 	type: "object",
 	description: "Where a piece of evidence is, without its words.",
 	properties: {
+		callId: {
+			type: ["string", "null"],
+			format: "uuid",
+			description: "The retained call that supplied this quote from the same copy of the work.",
+		},
 		endLine: {
 			type: ["null", "integer"],
 			format: "int32",
@@ -5207,7 +5227,7 @@ export const EvidencePlaceSchema = {
 			format: "int32",
 		},
 	},
-	required: ["endLine", "path", "side", "sourceKind", "startLine"],
+	required: ["callId", "endLine", "path", "side", "sourceKind", "startLine"],
 } as const;
 
 export const ExportCreatedSchema = {
@@ -21652,6 +21672,19 @@ export const ReviewTraceResultSchema = {
 				},
 			],
 		},
+		subject: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/ReviewTraceSubject",
+					description:
+						"Who the result is about. Null when the source or the member is unavailable.",
+				},
+				{
+					type: "null",
+				},
+			],
+			description: "Who the result is about. Null when the source or the member is unavailable.",
+		},
 		summary: {
 			type: ["string", "null"],
 		},
@@ -21666,6 +21699,7 @@ export const ReviewTraceResultSchema = {
 		"problems",
 		"recordedAt",
 		"severity",
+		"subject",
 		"summary",
 	],
 } as const;
@@ -21688,6 +21722,25 @@ export const ReviewTraceResultsSchema = {
 		},
 	},
 	required: ["shown", "total"],
+} as const;
+
+export const ReviewTraceSubjectSchema = {
+	type: "object",
+	properties: {
+		person: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/ReviewPerson",
+					description: "Null for a result about the work as a whole.",
+				},
+				{
+					type: "null",
+				},
+			],
+			description: "Null for a result about the work as a whole.",
+		},
+	},
+	required: ["person"],
 } as const;
 
 export const ReviewUsageSchema = {
@@ -25296,6 +25349,25 @@ export const WorkOptionsSchema = {
 		},
 	},
 	required: ["kinds"],
+} as const;
+
+export const WorkPageSchema = {
+	type: "object",
+	properties: {
+		author: {
+			$ref: "#/components/schemas/Author",
+		},
+		item: {
+			$ref: "#/components/schemas/ItemRef",
+		},
+		reviews: {
+			$ref: "#/components/schemas/OffsetPageDTOProfileReview",
+		},
+		state: {
+			type: "string",
+		},
+	},
+	required: ["item", "reviews"],
 } as const;
 
 export const WorkSourceSchema = {

@@ -3,16 +3,16 @@ import { RouteIcon } from "lucide-react";
 import { cn } from "cn";
 import type { RecordTableColumn } from "@/areas/reviews/practice-trace/RecordTable";
 import { type InfoLine, InfoLines, InfoTip } from "@/components/patterns/content/InfoTip";
-import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { buttonVariants } from "@/components/ui/button";
 import { ROW_CONTROL_FOCUS } from "@/components/ui/focus";
+import { RecordTraceLink } from "./ReviewSelectionBar";
 
 import {
 	RequestReviewIcon,
 	RequestReviewAction,
 	type RowReviewRequest,
 } from "./RequestReviewAction";
-import { type RecordRef, recordSelection, traceLevel } from "./review-layers";
+import { type RecordRef, recordSelection } from "./review-layers";
 import { selectionSearch } from "./review-selection";
 import { ReviewSelectToggle, TrackIcon } from "./ReviewSelectToggle";
 
@@ -27,7 +27,7 @@ const ROW_ACTION_LINES: readonly InfoLine[] = [
 	{
 		term: "Track",
 		icon: TrackIcon,
-		text: "narrows the lists here to the records of this record’s review or work, and highlights its row. Press it again to clear it.",
+		text: "filters the lists to this review or work. Select Track again to clear the filter.",
 	},
 	{
 		term: "Trace",
@@ -53,7 +53,7 @@ export function rowActionsColumn({
 }: { request?: boolean } = {}): RecordTableColumn {
 	return {
 		label: "Actions",
-		className: "w-36",
+		className: request ? "w-28 @5xl:w-64" : "w-28 @5xl:w-52",
 		info: (
 			<InfoTip label="About the row actions">
 				<InfoLines
@@ -72,6 +72,8 @@ export const ROW_OPEN_COLUMN: RecordTableColumn = {
 };
 
 export interface RecordRowActionsProps {
+	workspaceSlug?: string;
+	traceAvailable?: boolean;
 	/** The row's record, which Track makes the selection and Trace opens the trace of. */
 	record: RecordRef;
 	/** The review the record came from, where the row knows it: tracking narrows to it at once. */
@@ -83,13 +85,10 @@ export interface RecordRowActionsProps {
 	request?: RowReviewRequest;
 }
 
-/**
- * The actions every row of Practice reviews ends in, and a third where the row names work to review. Track (crosshair) makes the row's record
- * the one every table narrows to, or clears it. Trace opens the record's trace over the table and
- * tracks the record too, so the tables behind the trace show what it shows. Neither opens the row:
- * the row itself opens the record's sheet. Request review asks for a new review of the row's work.
- */
+/** Track narrows the lists. Trace opens the full review or follows the record back to its source. */
 export function RecordRowActions({
+	workspaceSlug,
+	traceAvailable = true,
 	record,
 	reviewId,
 	resultId,
@@ -98,22 +97,21 @@ export function RecordRowActions({
 }: RecordRowActionsProps) {
 	const selection = recordSelection(record, { reviewId, resultId });
 	return (
-		// `relative z-10` lifts them over a list row's stretched link. Each is the app's default icon
-		// button, 32 px, apart enough that a press meant for one never lands on its neighbour.
-		// The margin takes the button's height out of the row, so its middle meets the first line of text.
-		// A row that `RecordTable` stacks keeps the height: its link is the next line, and the buttons would cover it.
-		<span className="relative z-10 -my-2 inline-flex items-center gap-2 align-top @max-2xl:my-0">
+		<span className="inline-flex flex-wrap items-center gap-1.5">
 			{selection !== undefined && <ReviewSelectToggle selection={selection} name={name} />}
-			<DetailStackLink
-				entry={traceLevel(record)}
-				single
-				levelSearch={{ ...selectionSearch(selection), queue: undefined }}
-				aria-label={`Trace ${name}`}
-				title="Trace"
-				className={cn(buttonVariants({ variant: "outline", size: "icon" }), ROW_CONTROL_FOCUS)}
-			>
-				<TraceIcon aria-hidden />
-			</DetailStackLink>
+			{traceAvailable && (
+				<RecordTraceLink
+					workspaceSlug={workspaceSlug}
+					record={record}
+					levelSearch={{ ...selectionSearch(selection), queue: undefined }}
+					aria-label={`Trace ${name}`}
+					title="Trace"
+					className={cn(buttonVariants({ variant: "outline", size: "default" }), ROW_CONTROL_FOCUS)}
+				>
+					<TraceIcon aria-hidden data-icon="inline-start" />
+					Trace
+				</RecordTraceLink>
+			)}
 			{request !== undefined && <RequestReviewAction request={request} />}
 		</span>
 	);

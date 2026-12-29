@@ -427,7 +427,7 @@ function detailsEnvironment() {
 	};
 }
 
-it("drops comments and observations when the session changes while they load", async () => {
+it("drops comments and results when the session changes while they load", async () => {
 	const { env, api } = detailsEnvironment();
 	const release = Promise.withResolvers<undefined>();
 	api.resolve.mockImplementation(async () => {

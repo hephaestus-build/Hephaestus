@@ -133,7 +133,7 @@ it("waits for the selected range's overview before showing its feedback reasons"
 	const card = within(
 		await screen.findByRole("region", { name: "Delivered and withheld" }, ROUTE_RENDER_WAIT),
 	);
-	await card.findByRole("link", { name: "30, The work moved on" });
+	await card.findByRole("link", { name: "30, Too late to send" });
 	try {
 		await userEvent.click(screen.getByRole("radio", { name: "All time" }));
 		const { queryKey } = countReviewFeedbackByReasonOptions({
@@ -147,7 +147,7 @@ it("waits for the selected range's overview before showing its feedback reasons"
 	} finally {
 		finishOverview();
 	}
-	await card.findByRole("link", { name: "35, The work moved on" });
+	await card.findByRole("link", { name: "35, Too late to send" });
 });
 
 /**
@@ -155,7 +155,7 @@ it("waits for the selected range's overview before showing its feedback reasons"
  * browser's back returns to the overview and the address can be shared.
  */
 describe("the overview's figures open the lists filtered to them", () => {
-	it("links the practice totals and individual counts to their observations and feedback", async () => {
+	it("links the practice totals and individual counts to their results and feedback", async () => {
 		serveAttention();
 		renderRouteAtWithRouter(`${OVERVIEW}?range=30d`);
 		const totalRow = await screen.findByRole("row", { name: /All practices/u }, ROUTE_RENDER_WAIT);
@@ -205,9 +205,7 @@ describe("the overview's figures open the lists filtered to them", () => {
 		const { router } = renderRouteAtWithRouter(`${OVERVIEW}?range=30d`);
 
 		await userEvent.click(await screen.findByRole("link", { name: "See all" }, ROUTE_RENDER_WAIT));
-		await waitFor(() =>
-			expect(router.state.location.pathname).toBe("/w/acme/admin/practices/reviews"),
-		);
+		await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/reviews"));
 		expect(router.state.location.search).toMatchObject({ status: ["RUNNING", "QUEUED"] });
 	});
 
@@ -251,12 +249,11 @@ describe("the overview's range across the tabs", () => {
 		);
 		const tabs = screen.getByRole("navigation", { name: "Reviews" });
 		await userEvent.click(within(tabs).getByRole("link", { name: /^All reviews/u }));
-		await waitFor(() =>
-			expect(router.state.location.pathname).toBe("/w/acme/admin/practices/reviews"),
-		);
+		await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/reviews"));
 		expect(router.state.location.search).not.toHaveProperty("range");
 
-		await userEvent.click(within(tabs).getByRole("link", { name: /^Overview/u }));
+		const listTabs = screen.getByRole("navigation", { name: "Reviews" });
+		await userEvent.click(within(listTabs).getByRole("link", { name: /^Overview/u }));
 		await waitFor(() => expect(router.state.location.pathname).toBe(OVERVIEW));
 		await waitFor(
 			() => expect(router.state.location.search).toMatchObject({ range: "all" }),
@@ -275,9 +272,7 @@ describe("the overview's range across the tabs", () => {
 			ROUTE_RENDER_WAIT,
 		);
 		router.history.push("/w/acme/admin/practices/reviews");
-		await waitFor(() =>
-			expect(router.state.location.pathname).toBe("/w/acme/admin/practices/reviews"),
-		);
+		await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/reviews"));
 		router.history.push(OVERVIEW);
 		await waitFor(
 			() => expect(router.state.location.search).toMatchObject({ range: "7d" }),

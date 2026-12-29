@@ -105,7 +105,7 @@ function ReportFileResults({
 		return (
 			<QueryErrorAlert
 				error={state.error}
-				title="We could not load the files"
+				title="Couldn’t load the files"
 				onRetry={state.onRetry}
 				pending={state.pending}
 			/>
@@ -131,7 +131,7 @@ function ReportFileResults({
 						<TableHead scope="col">File</TableHead>
 						<TableHead scope="col">Practice</TableHead>
 						<TableHead scope="col">Status</TableHead>
-						<TableHead scope="col">Observation</TableHead>
+						<TableHead scope="col">Result</TableHead>
 						<TableHead scope="col" className="w-32">
 							<span className="sr-only">Open</span>
 						</TableHead>
@@ -151,7 +151,7 @@ function ReportFileResults({
 										resultId === undefined
 											? undefined
 											: {
-													text: "Open observation",
+													text: "Open result",
 													name: `${path}, ${entry.practiceName}`,
 													render: (
 														<Link

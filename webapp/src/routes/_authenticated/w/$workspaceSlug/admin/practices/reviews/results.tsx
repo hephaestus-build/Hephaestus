@@ -19,7 +19,6 @@ import { useReviewScopeSources } from "@/areas/reviews/hooks/use-review-scope-so
 import { useScopeRecordFilter } from "@/areas/reviews/hooks/use-scope-record-filter";
 import { dateRangeLabel } from "@/components/patterns/results/DateRangeFacet";
 import { toDateRange, utcDayWindow } from "@/lib/date-range-search";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { panelState } from "@/lib/panel-state";
 import { useSearchState } from "@/lib/search-params";
 import { pagedListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
@@ -31,7 +30,7 @@ export const Route = createFileRoute(
 	"/_authenticated/w/$workspaceSlug/admin/practices/reviews/results",
 )({
 	validateSearch: resultsSearchSchema,
-	head: practiceReviewsHead(PAGE_LABELS["review-observations"]),
+	head: practiceReviewsHead("Results"),
 	component: ResultsListRoute,
 });
 

@@ -84,7 +84,7 @@ export const Default = meta.story({
 		await expect(within(table).getByText("Updated")).toBeVisible();
 		await expect(within(table).getByText("Absent")).toBeVisible();
 		await expect(within(table).getAllByText("Now met")).toHaveLength(1);
-		await expect(within(table).getByText(/That alone does not prove a fix\./u)).toBeVisible();
+		await expect(within(table).getByText(/That alone doesn’t prove a fix\./u)).toBeVisible();
 		await expect(within(table).getAllByText("server/src/ScanService.java:42–48")[0]).toBeVisible();
 
 		// Each row opens its problem over Practice reviews.
@@ -157,7 +157,7 @@ export const NoProblemsWithWithholding = meta.story({
 		).toBeVisible();
 		await expect(
 			canvas.getByText(
-				"That does not mean every practice is met: 4 practice and file pairs have no observation in this review.",
+				"That doesn’t mean every practice is met: 4 practice and file pairs have no result in this review.",
 			),
 		).toBeVisible();
 	},
@@ -179,9 +179,7 @@ export const NoProblemsInTheWorkItReached = meta.story({
 			canvas.getByRole("heading", { name: "No problems recorded in the work it reached" }),
 		).toBeVisible();
 		await expect(
-			canvas.getByText(
-				"Its observations cover only the work it reached, so this does not show that the code is clean.",
-			),
+			canvas.getByText("These results cover only the work reviewed. Other problems may remain."),
 		).toBeVisible();
 		await expect(canvas.queryByText("This review recorded no problems")).not.toBeInTheDocument();
 	},
@@ -234,7 +232,7 @@ export const Loading = meta.story({
 export const Error = meta.story({
 	args: { state: { status: "error", pending: false, error: { status: 500 }, onRetry: fn() } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("We could not load the problems")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t load the problems")).toBeVisible();
 	},
 });
 

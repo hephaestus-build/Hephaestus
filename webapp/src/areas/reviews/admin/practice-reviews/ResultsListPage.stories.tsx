@@ -5,11 +5,12 @@ import { STORY_GROUPS, STORY_PRACTICES } from "./story-scope-sources";
 
 import type { ReviewResult } from "@/api/types.gen";
 import type { PagedListState } from "@/runtime/tanstack-query/infinite-list";
-import { withStandardPage, withWidePage } from "@/stories/decorators";
+import { withStandardPage } from "@/stories/decorators";
 import { expectPlaceholderRows } from "@/stories/loading-more";
 import { loadedList, narrowedList } from "@/stories/paged-list";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { StatefulPatch } from "@/stories/stateful";
+import { PracticeReviewsLayout } from "./PracticeReviewsLayout";
 
 import { manyResults, reviewResults, selects } from "./fixtures";
 import { ResultsListPage } from "./ResultsListPage";
@@ -67,7 +68,14 @@ const meta = preview.meta({
 		layout: "fullscreen",
 		chromatic: { viewports: [320, 768, 1440] },
 	},
-	decorators: [withWidePage, withStandardPage],
+	decorators: [
+		(Story) => (
+			<PracticeReviewsLayout workspaceSlug="orbit">
+				<Story />
+			</PracticeReviewsLayout>
+		),
+		withStandardPage,
+	],
 	tags: ["page"],
 	args: {
 		search: {
@@ -163,7 +171,7 @@ export const FilteredToNothing = meta.story({
 		await pickFacet(canvas, userEvent, "Outcome", /Met/u);
 		await canvas.findByText("No results match these filters");
 		canvas.getByRole("button", { name: "Reset" });
-		await userEvent.click(canvas.getByRole("button", { name: "Clear all filters" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Clear filters" }));
 		await canvas.findByText("16 results.");
 	},
 });
@@ -283,7 +291,7 @@ export const LoadFailed = meta.story({
 		results: { status: "error", pending: false, error: { status: 500 }, onRetry: fn() },
 	},
 	play: async ({ canvas }) => {
-		await canvas.findByText("We could not load results");
+		await canvas.findByText("Couldn’t load results");
 	},
 });
 
@@ -298,13 +306,13 @@ export const Loading = meta.story({
 	},
 });
 
-// An empty staff list says nothing about whether a personal review recorded an observation.
+// An empty staff list says nothing about whether a personal review recorded a result.
 export const NoResultsListed = meta.story({
 	parameters: { chromatic: { viewports: [1440] } },
 	args: { results: pool([]) },
 	play: async ({ canvas }) => {
 		await canvas.findByText("No results listed");
-		await expect(canvas.getByText(/Personal reviews stay off this list/u)).toBeVisible();
+		await expect(canvas.getByText(/Personal reviews are private/u)).toBeVisible();
 	},
 });
 
@@ -315,7 +323,7 @@ export const RefreshFailed = meta.story({
 		}),
 	},
 	play: async ({ canvas }) => {
-		await expect(await canvas.findByText("We could not refresh results")).toBeVisible();
+		await expect(await canvas.findByText("Couldn’t refresh results")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
 	},
 });

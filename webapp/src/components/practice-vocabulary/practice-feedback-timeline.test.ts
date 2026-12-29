@@ -75,23 +75,23 @@ describe("timelinePieces", () => {
 describe("cleanProgress", () => {
 	it("says the run and what is still missing, never a fraction", () => {
 		expect(cleanProgress({ cleanCount: 2, cleanNeeded: 3 })).toBe(
-			"2 clean in a row · 1 more resolves it",
+			"2 met in a row · 1 more resolves it",
 		);
 		expect(cleanProgress({ cleanCount: 1, cleanNeeded: 3 })).toBe(
-			"1 clean in a row · 2 more resolve it",
+			"1 met in a row · 2 more resolve it",
 		);
 	});
 
 	it("says how long the run has to be while it is empty", () => {
 		expect(cleanProgress({ cleanCount: 0, cleanNeeded: 3 })).toBe(
-			"None clean yet · 3 in a row resolve it",
+			"None met yet · 3 in a row resolve it",
 		);
 		expect(cleanProgress({ cleanCount: 0, cleanNeeded: 1 })).toBe(
-			"None clean yet · 1 in a row resolves it",
+			"None met yet · 1 in a row resolves it",
 		);
 	});
 
 	it("says only the run once it is full", () => {
-		expect(cleanProgress({ cleanCount: 3, cleanNeeded: 3 })).toBe("3 clean in a row");
+		expect(cleanProgress({ cleanCount: 3, cleanNeeded: 3 })).toBe("3 met in a row");
 	});
 });

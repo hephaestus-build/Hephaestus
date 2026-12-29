@@ -118,13 +118,17 @@ public final class ReviewStepFixtures {
     }
 
     public static void store(long workspaceId, UUID jobId, UUID copyId) {
+        store(workspaceId, jobId, copyId, UUID.randomUUID());
+    }
+
+    public static void store(long workspaceId, UUID jobId, UUID copyId, UUID callId) {
         PostgreSQLTestContainer.ownerJdbc().update("""
                 INSERT INTO review_step(id,workspace_id,job_id,call_key,kind,evidence_copy_id,job_attempt,
                   run_id,lease_epoch,status,asked_at,started_at,ended_at,content,content_bytes)
                 SELECT ?,workspace_id,id,repeat('a',64),'WORKFLOW',?,attempt,run_id,1,
                   'SUCCEEDED',now(),now(),now(),CAST('{"answer":"a quote"}' AS jsonb),20
                 FROM review_job WHERE id=? AND workspace_id=?
-                """, UUID.randomUUID(), copyId, jobId, workspaceId);
+                """, callId, copyId, jobId, workspaceId);
     }
 
     public static List<@Nullable UUID> withContents(UUID... jobIds) {

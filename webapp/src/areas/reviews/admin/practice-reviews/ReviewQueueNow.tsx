@@ -76,7 +76,7 @@ const QUEUE_ITEM_DEFS: Record<QueueItemState, StatusDef & { short: string }> = {
 		short: "On hold",
 		icon: PauseIcon,
 		badgeVariant: "destructive",
-		description: "The monthly AI budget is used up or not chosen yet, so this review waits for it.",
+		description: "This review is on hold. The monthly AI budget is exhausted or hasn’t been set.",
 	},
 };
 
@@ -90,7 +90,7 @@ export function ReviewQueueNow({
 		body = (
 			<QueryErrorAlert
 				error={state.error}
-				title="We could not load the queue"
+				title="Couldn’t load the queue"
 				pending={state.pending}
 				onRetry={state.onRetry}
 			/>
@@ -198,7 +198,9 @@ function QueueFigures({
 			{total > 0 && (
 				<FigureRow label="Queue now" figures={figures.filter((figure) => figure.none !== true)} />
 			)}
-			{total === 0 && <p className={OVERVIEW_TYPE.empty}>Nothing waits or runs.</p>}
+			{total === 0 && (
+				<p className={OVERVIEW_TYPE.empty}>No reviews queued, running or on hold for budget</p>
+			)}
 			{rows.length > 0 && <QueueTable queue={queue} rows={rows} openReview={openReview} />}
 			{total > rows.length && (
 				<p className="text-sm">

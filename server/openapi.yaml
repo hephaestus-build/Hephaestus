@@ -14194,6 +14194,47 @@ paths:
       summary: "List reviews of your work, including reviews in progress"
       tags:
       - my-reviews
+  /workspaces/{workspaceSlug}/my-reviews/{reviewId}:
+    get:
+      operationId: getMyReview
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: reviewId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FollowedItemTrace"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Get a review of your work
+      tags:
+      - my-reviews
   /workspaces/{workspaceSlug}/my-reviews/{reviewId}/calls:
     get:
       description: Lists calls with their state and the workflow phases the reader
@@ -17044,6 +17085,13 @@ paths:
           maxLength: 51
           minLength: 3
           pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: query
+        name: itemId
+        required: false
+        schema:
+          type: string
+          maxLength: 19
+          pattern: "^[1-9][0-9]*$"
       responses:
         "200":
           content:
@@ -17330,6 +17378,62 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
       summary: List items in the workspace
+      tags:
+      - item
+  /workspaces/{workspaceSlug}/practices/items/{itemId}:
+    get:
+      operationId: getWorkPage
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: itemId
+        required: true
+        schema:
+          type: string
+          maxLength: 19
+          pattern: "^[1-9][0-9]*$"
+      - in: query
+        name: page
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 0
+      - in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 20
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkPage"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Get a piece of work and your reviews of it
       tags:
       - item
   /workspaces/{workspaceSlug}/practices/items/{itemId}/facts:
@@ -18617,6 +18721,54 @@ paths:
           type: string
           maxLength: 64
           minLength: 0
+      - in: query
+        name: origin
+        required: false
+        schema:
+          $ref: "#/components/schemas/ReviewOrigin"
+      - in: query
+        name: batchId
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: failedPractice
+        required: false
+        schema:
+          type: string
+          maxLength: 100
+          minLength: 0
+      - in: query
+        name: outcome
+        required: false
+        schema:
+          $ref: "#/components/schemas/ResultOutcome"
+      - in: query
+        name: hasProblem
+        required: false
+        schema:
+          type: boolean
+      - in: query
+        name: severity
+        required: false
+        schema:
+          $ref: "#/components/schemas/Severity"
+      - in: query
+        name: mark
+        required: false
+        schema:
+          $ref: "#/components/schemas/ResultMarkKind"
+      - in: query
+        name: mostActionable
+        required: false
+        schema:
+          type: boolean
+      - in: query
+        name: excludeTrials
+        required: false
+        schema:
+          type: boolean
       - in: query
         name: liveOnly
         required: false
@@ -24186,6 +24338,15 @@ components:
       - id
       - occurredAt
       - result
+    Author:
+      type: object
+      properties:
+        avatarUrl:
+          type: string
+        login:
+          type: string
+        name:
+          type: string
     AvailableLlmModel:
       type: object
       description: A model available for this workspace to bind a Task to
@@ -27431,6 +27592,13 @@ components:
       type: object
       description: "Where a piece of evidence is, without its words."
       properties:
+        callId:
+          type:
+          - string
+          - "null"
+          format: uuid
+          description: The retained call that supplied this quote from the same copy
+            of the work.
         endLine:
           type:
           - "null"
@@ -27452,6 +27620,7 @@ components:
           - integer
           format: int32
       required:
+      - callId
       - endLine
       - path
       - side
@@ -41013,6 +41182,14 @@ components:
           anyOf:
           - $ref: "#/components/schemas/Severity"
           - type: "null"
+        subject:
+          anyOf:
+          - $ref: "#/components/schemas/ReviewTraceSubject"
+            description: Who the result is about. Null when the source or the member
+              is unavailable.
+          - type: "null"
+          description: Who the result is about. Null when the source or the member
+            is unavailable.
         summary:
           type:
           - string
@@ -41027,6 +41204,7 @@ components:
       - problems
       - recordedAt
       - severity
+      - subject
       - summary
     ReviewTraceResults:
       type: object
@@ -41044,6 +41222,17 @@ components:
       required:
       - shown
       - total
+    ReviewTraceSubject:
+      type: object
+      properties:
+        person:
+          anyOf:
+          - $ref: "#/components/schemas/ReviewPerson"
+            description: Null for a result about the work as a whole.
+          - type: "null"
+          description: Null for a result about the work as a whole.
+      required:
+      - person
     ReviewUsage:
       type: object
       description: "The model calls of a review in detail. What they cost stands in\
@@ -44073,6 +44262,20 @@ components:
             $ref: "#/components/schemas/WorkOption"
       required:
       - kinds
+    WorkPage:
+      type: object
+      properties:
+        author:
+          $ref: "#/components/schemas/Author"
+        item:
+          $ref: "#/components/schemas/ItemRef"
+        reviews:
+          $ref: "#/components/schemas/OffsetPageDTOProfileReview"
+        state:
+          type: string
+      required:
+      - item
+      - reviews
     WorkSource:
       type: object
       properties:

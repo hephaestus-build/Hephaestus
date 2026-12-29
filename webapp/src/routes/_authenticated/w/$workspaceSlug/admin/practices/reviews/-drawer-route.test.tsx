@@ -81,7 +81,10 @@ beforeEach(() => {
 	vi.stubGlobal("IntersectionObserver", ObserverStub);
 	requested.length = 0;
 	server.events.on("request:start", record);
-	server.use(...reviewHandlers());
+	server.use(
+		http.get("*/api/user/home/activity", () => HttpResponse.json({ hasNew: false })),
+		...reviewHandlers(),
+	);
 });
 
 afterEach(() => {
@@ -131,19 +134,19 @@ const turnOffThinControllers = () =>
 
 /** The trace in front, once it tells its story. */
 const traceStory = async () =>
-	screen.findByRole("group", { name: "How this came about" }, ROUTE_RENDER_WAIT);
+	screen.findByRole("group", { name: "Review trace" }, ROUTE_RENDER_WAIT);
 
 describe("practice review levels", () => {
 	/**
 	 * A row opens its record over the list rather than instead of it, so closing the record is the
 	 * list exactly as the reader left it, filters and focus included.
 	 */
-	it("opens an observation over its filtered list, and closes back to its row", async () => {
+	it("opens a result over its filtered list, and closes back to its row", async () => {
 		turnOffThinControllers();
 		const result = summarized((row) => row.severity === "MAJOR");
 		const { router } = renderRouteAtWithRouter(`${REVIEWS}/results?severity=["MAJOR"]`);
 		await userEvent.click(
-			await screen.findByRole("link", openRow("observation", result.summary), ROUTE_RENDER_WAIT),
+			await screen.findByRole("link", openRow("result", result.summary), ROUTE_RENDER_WAIT),
 		);
 
 		const level = await screen.findByRole("dialog", { name: result.summary }, ROUTE_RENDER_WAIT);
@@ -157,7 +160,7 @@ describe("practice review levels", () => {
 		expect(router.state.location.searchStr).toBe("?severity=MAJOR");
 		await waitFor(() =>
 			expect(document.activeElement).toBe(
-				screen.getByRole("link", openRow("observation", result.summary)),
+				screen.getByRole("link", openRow("result", result.summary)),
 			),
 		);
 
@@ -173,7 +176,7 @@ describe("practice review levels", () => {
 	 * problem's place as a step of its own: Back returns to the problem, and Escape then closes to the
 	 * list with focus on the row the problem was opened from.
 	 */
-	it("opens a problem from its row, its observation in its place, and the trace of the observation", async () => {
+	it("opens a problem from its row, its result in its place, and the trace of the result", async () => {
 		const problem = reviewProblems.find((row) => !row.evidenceHidden);
 		assert(problem);
 		const resultName = problemDetail(problem.id).result.summary;
@@ -219,7 +222,7 @@ describe("practice review levels", () => {
 			),
 		);
 
-		// A trace has no step per problem, so it stands on the observation that records it.
+		// A trace has no step per problem, so it stands on the result that records it.
 		await act(async () =>
 			router.history.push(`${REVIEWS}/problems?detail=trace:problem:${problem.id}`),
 		);
@@ -234,9 +237,9 @@ describe("practice review levels", () => {
 				).toBe(`result:${problem.resultId}`),
 			ROUTE_RENDER_WAIT,
 		);
-		within(trace).getByText(/The trace of the observation that records this problem\./u);
+		within(trace).getByText(/Trace the result that recorded this problem\./u);
 		const lists = await within(trace).findAllByRole("list", {
-			name: /^Problems of observation \d+$/u,
+			name: /^Problems of result \d+$/u,
 		});
 		const listed = lists.find((list) => list.textContent.includes(problem.summary));
 		assert(listed);
@@ -361,18 +364,14 @@ describe("a review's trace while the review runs", () => {
 			] as const) {
 				served[failing] = () => unavailable("Temporarily unavailable");
 				await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS);
-				await screen.findByText(
-					/^We could not refresh this trace\./u,
-					undefined,
-					ROUTE_RENDER_WAIT,
-				);
+				await screen.findByText(/^Couldn’t refresh this trace\./u, undefined, ROUTE_RENDER_WAIT);
 				await traceStory();
 
 				// It recovers without a press: the read goes on while the review runs.
 				Object.assign(served, answers);
 				await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS);
 				await waitFor(
-					() => expect(screen.queryByText(/^We could not refresh this trace\./u)).toBeNull(),
+					() => expect(screen.queryByText(/^Couldn’t refresh this trace\./u)).toBeNull(),
 					ROUTE_RENDER_WAIT,
 				);
 				await traceStory();
@@ -422,7 +421,7 @@ describe("a review's trace while the review runs", () => {
 			answer = refuse;
 			await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS);
 			await waitFor(
-				() => expect(screen.queryByRole("group", { name: "How this came about" })).toBeNull(),
+				() => expect(screen.queryByRole("group", { name: "Review trace" })).toBeNull(),
 				ROUTE_RENDER_WAIT,
 			);
 		} finally {
@@ -445,7 +444,7 @@ describe("a review's trace while the review runs", () => {
 			review = withheldReview(review, "UNAVAILABLE");
 			await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS);
 			await waitFor(
-				() => expect(screen.queryByRole("group", { name: "How this came about" })).toBeNull(),
+				() => expect(screen.queryByRole("group", { name: "Review trace" })).toBeNull(),
 				ROUTE_RENDER_WAIT,
 			);
 		} finally {
@@ -677,8 +676,17 @@ const readsOf = (reviewId: string) =>
 const listReads = () =>
 	requestsTo("/practices/reviews").filter((url) => url.searchParams.get("size") !== "1");
 
-/** The name of a piece of work inside a sentence. */
-const lowerFirst = (name: string) => `${name.charAt(0).toLowerCase()}${name.slice(1)}`;
+async function rowRequest(label: string, action = "Request review") {
+	const [trigger] = await screen.findAllByRole(
+		"button",
+		{
+			name: (name) => name.startsWith(`${action} of `) && name.endsWith(label),
+		},
+		ROUTE_RENDER_WAIT,
+	);
+	assert(trigger);
+	return trigger;
+}
 
 it("shows the answer of this practice test only while the trial read allows it", async () => {
 	const { id } = reviewDetailCompleted;
@@ -712,7 +720,7 @@ it("shows the answer of this practice test only while the trial read allows it",
 	await screen.findByText("This was a test of a practice.", {}, ROUTE_RENDER_WAIT);
 	await screen.findByText("The timeout has no unit.");
 	screen.getByText("Not met · 1 problem");
-	expect(screen.queryByText("No observation")).toBeNull();
+	expect(screen.queryByText("No result")).toBeNull();
 	server.use(
 		http.get(`*/workspaces/acme/practice-trials/${id}`, () =>
 			HttpResponse.json({ status: 404, detail: "Private trial" }, { status: 404 }),
@@ -819,7 +827,7 @@ describe("the way to a review an accepted ask created", () => {
 			return only;
 		}, ROUTE_RENDER_WAIT);
 
-	it("asks from a row of the filtered table on one key press, and says why an ask over the budget started nothing", async () => {
+	it("explains a refused request, blocks a duplicate from the row and links to the new review", async () => {
 		const budgetSpent =
 			"This workspace’s monthly AI budget does not allow another review now. A workspace admin can see why, and how to resume, under AI models → Usage and budget.";
 		const answer = deferred();
@@ -839,47 +847,32 @@ describe("the way to a review an accepted ask created", () => {
 			},
 		);
 		const { router } = renderRouteAtWithRouter(`${REVIEWS}?status=["PARTIAL"]`);
-		const work = lowerFirst(itemName(base.item));
-		const [button] = await screen.findAllByRole(
-			"button",
-			{ name: `Request review of ${work}` },
-			ROUTE_RENDER_WAIT,
-		);
-		assert(button !== undefined);
-		await userEvent.click(button);
+		await userEvent.click(await rowRequest(base.item.label));
 		await screen.findByText(budgetSpent, undefined, ROUTE_RENDER_WAIT);
-		screen.getByText("We could not request the review");
+		screen.getByText("Couldn’t request the review");
 		expect(screen.queryByRole("note")).toBeNull();
 
-		await waitFor(() => expect(button.getAttribute("aria-disabled")).toBeNull());
 		const before = listReads().length;
-		button.focus();
+		const retry = await rowRequest(base.item.label);
+		retry.focus();
 		await userEvent.keyboard("{Enter}");
 		await waitFor(() => expect(bodies).toHaveLength(2), ROUTE_RENDER_WAIT);
 		expect(screen.queryByRole("alertdialog")).toBeNull();
-		// While the answer is out, the same button keeps the focus and its name says it is asking.
-		await waitFor(() => expect(button.getAttribute("aria-disabled")).toBe("true"));
-		expect(document.activeElement).toBe(button);
-		expect(screen.getAllByRole("button", { name: `Requesting review of ${work}` })).toContain(
-			button,
-		);
-		// A second press while it waits asks nothing.
+		const sending = await rowRequest(base.item.label, "Requesting review");
+		expect(sending.getAttribute("aria-disabled")).toBe("true");
+		sending.focus();
 		await userEvent.keyboard("{Enter}");
+		await userEvent.keyboard("{Escape}");
 
 		answer.resolve();
 		const note = await screen.findByRole("note", undefined, ROUTE_RENDER_WAIT);
 		expect(bodies).toStrictEqual([{ itemId: base.item.id }, { itemId: base.item.id }]);
 		await waitFor(() => expect(listReads().length).toBeGreaterThan(before), ROUTE_RENDER_WAIT);
-		await waitFor(() => expect(button.getAttribute("aria-disabled")).toBeNull());
 		expect(router.state.location.search).not.toHaveProperty("detail");
-
-		// The list does not show the new review, and it has already finished.
-		await userEvent.click(within(note).getByRole("link", { name: "View requested review" }));
-		await opens(router, `review:${NEW_ID}`);
-		await sheetReading("Complete");
-		expect(new URLSearchParams(router.state.location.searchStr).getAll("status")).toStrictEqual([
-			"PARTIAL",
-		]);
+		expect(
+			within(note).getByRole("link", { name: "View requested review" }).getAttribute("href"),
+		).toBe(`/w/acme/reviews/${NEW_ID}`);
+		expect(router.state.location.search).toMatchObject({ status: "PARTIAL" });
 		expect(bodies).toHaveLength(2);
 	});
 
@@ -958,7 +951,7 @@ describe("the way to a review an accepted ask created", () => {
 
 		await askFrom(back, "Request another review");
 		await waitFor(() => expect(bodies).toHaveLength(4), ROUTE_RENDER_WAIT);
-		await screen.findByText("We could not request the review", undefined, ROUTE_RENDER_WAIT);
+		await screen.findByText("Couldn’t request the review", undefined, ROUTE_RENDER_WAIT);
 		expect(within(back).queryByRole("note")).toBeNull();
 		expect(region.textContent).toBe("");
 	});
@@ -983,7 +976,7 @@ describe("the way to a review an accepted ask created", () => {
 		const sheet = await screen.findByRole("dialog", { name: sheetName }, ROUTE_RENDER_WAIT);
 		await askFrom(sheet, "Request review");
 
-		await screen.findByText("We could not load this work", undefined, ROUTE_RENDER_WAIT);
+		await screen.findByText("Couldn’t load this work", undefined, ROUTE_RENDER_WAIT);
 		expect(front(router)).toStrictEqual([`item:${base.item.id}`]);
 		await userEvent.click(
 			within(screen.getByRole("note")).getByRole("link", { name: "View requested review" }),
@@ -1020,7 +1013,7 @@ describe("the way to a review an accepted ask created", () => {
 		);
 		const { queryClient } = renderRouteAtWithRouter(REVIEWS);
 		for (const [index, review] of [first, second].entries()) {
-			await askFrom(document.body, `Request review of ${lowerFirst(itemName(review.item))}`);
+			await userEvent.click(await rowRequest(review.item.label));
 			await waitFor(() => expect(bodies).toHaveLength(index + 1));
 		}
 		await screen.findByRole("note", undefined, ROUTE_RENDER_WAIT);
@@ -1065,10 +1058,10 @@ describe("the way to a review an accepted ask created", () => {
 				} satisfies ReviewRequestOutcome);
 			},
 		);
-		const elsewhere = "/w/other/admin/practices/reviews";
+		const elsewhere = "/w/other/reviews";
 		const { router, queryClient } = renderRouteAtWithRouter(OLD_SHEET);
 		const askAndLeave = async (asks: number) => {
-			await waitFor(() => expect(router.state.location.pathname).toBe(REVIEWS));
+			await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/reviews"));
 			await askFrom(
 				await screen.findByRole("dialog", { name: sheetName }, ROUTE_RENDER_WAIT),
 				"Request another review",

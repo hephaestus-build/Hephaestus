@@ -98,7 +98,7 @@ export interface FeedbackLevelProps {
 	feedback: PanelState<{ feedback: FeedbackRecord }>;
 	/**
 	 * Tries again to take comments off the work: those of withdrawn feedback whose removal the provider
-	 * did not acknowledge, or those that rest on an observation marked as incorrect.
+	 * did not acknowledge, or those that rest on a result marked as incorrect.
 	 */
 	onRetryRemoval: () => void;
 	isRetryingRemoval: boolean;
@@ -180,7 +180,7 @@ export function FeedbackLevel({
 					{state.status === "error" ? (
 						<QueryErrorAlert
 							error={state.error}
-							title="We could not load this feedback"
+							title="Couldn’t load this feedback"
 							pending={state.pending}
 							onRetry={state.onRetry}
 						/>
@@ -321,8 +321,8 @@ function FeedbackAnswer({ response }: { response: FeedbackResponse }) {
 	);
 }
 
-/** The server leaves out personal observations and does not say how many there are. */
-const BASIS_NOT_LISTED = "No observations listed. Observations from personal reviews stay private.";
+/** The server leaves out personal results and does not say how many there are. */
+const BASIS_NOT_LISTED = "No results listed. Results from personal reviews stay private.";
 
 interface BasisResult {
 	resultId: string;
@@ -378,14 +378,12 @@ function FeedbackBasisList({ basis }: { basis: readonly FeedbackBasis[] }) {
 							{whole && (
 								<>
 									<DotSeparator inline />
-									The whole observation
+									The whole result
 								</>
 							)}
 							{problemIds.map((problemId, index) => {
 								const label =
-									index === 0
-										? "One problem of this observation"
-										: "Another problem of this observation";
+									index === 0 ? "One problem of this result" : "Another problem of this result";
 								// Counts the problems this feedback rests on, not their place in the result.
 								const reference =
 									problemIds.length === 1
@@ -626,7 +624,7 @@ function feedbackTechnical(feedback: FeedbackRecord): TechnicalFact[] {
 		.entries()) {
 		const number = feedback.basis.length === 1 ? "" : ` ${String(index + 1)}`;
 		facts.push({
-			label: `Basis observation${number}`,
+			label: `Basis result${number}`,
 			value: <code>{entry.resultId}</code>,
 			copy: entry.resultId,
 		});

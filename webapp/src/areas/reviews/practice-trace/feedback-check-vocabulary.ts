@@ -17,7 +17,7 @@ export const FEEDBACK_CHECK_STAGE_LABELS = {
 export const FEEDBACK_CHECK_FACT_LABELS = {
 	inScope: "In review scope",
 	evidenceAllowed: "Evidence may be shown",
-	incorrectBasis: "Rests on an observation marked incorrect",
+	incorrectBasis: "Rests on a result marked incorrect",
 	currentVersion: "Reviewed version is current",
 	approvalCurrent: "Approval still current",
 	writeStarted: "Sending started",

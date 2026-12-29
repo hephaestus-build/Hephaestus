@@ -551,6 +551,9 @@ import type {
 	GetMentoringPlanVersionData,
 	GetMentoringPlanVersionErrors,
 	GetMentoringPlanVersionResponses,
+	GetMyReviewData,
+	GetMyReviewErrors,
+	GetMyReviewResponses,
 	GetNotificationPreferencesData,
 	GetNotificationPreferencesErrors,
 	GetNotificationPreferencesResponses,
@@ -764,6 +767,9 @@ import type {
 	GetWorkOptionsData,
 	GetWorkOptionsErrors,
 	GetWorkOptionsResponses,
+	GetWorkPageData,
+	GetWorkPageErrors,
+	GetWorkPageResponses,
 	GetWorkspaceData,
 	GetWorkspaceErrors,
 	GetWorkspaceOverviewAttentionData,
@@ -8679,6 +8685,24 @@ export const listMyReviews = <ThrowOnError extends boolean = false>(
 	});
 
 /**
+ * Get a review of your work
+ */
+export const getMyReview = <ThrowOnError extends boolean = false>(
+	options: Options<GetMyReviewData, ThrowOnError>,
+): RequestResult<GetMyReviewResponses, GetMyReviewErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetMyReviewResponses, GetMyReviewErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/my-reviews/{reviewId}",
+		...options,
+	});
+
+/**
  * List the calls of a review
  *
  * Lists calls with their state and the workflow phases the reader may see.
@@ -10203,6 +10227,24 @@ export const listReviewItems = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/practices/items",
+		...options,
+	});
+
+/**
+ * Get a piece of work and your reviews of it
+ */
+export const getWorkPage = <ThrowOnError extends boolean = false>(
+	options: Options<GetWorkPageData, ThrowOnError>,
+): RequestResult<GetWorkPageResponses, GetWorkPageErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetWorkPageResponses, GetWorkPageErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practices/items/{itemId}",
 		...options,
 	});
 

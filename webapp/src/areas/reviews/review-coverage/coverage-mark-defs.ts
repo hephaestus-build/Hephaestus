@@ -18,7 +18,7 @@ export const COVERAGE_MARK_DEFS = {
 		label: "Waiting",
 		icon: ClockIcon,
 		badgeVariant: "outline",
-		description: "Listed for review. The review has not reached every practice here yet.",
+		description: "Listed for review. The review hasn’t reached every practice here yet.",
 	},
 	REVIEWED: {
 		label: "Reviewed",
@@ -30,20 +30,19 @@ export const COVERAGE_MARK_DEFS = {
 		label: "Partly reviewed",
 		icon: CircleDashedIcon,
 		badgeVariant: "outline",
-		description: "Some practices here were reviewed and some were not. This is not an observation.",
+		description: "Some practices here were reviewed and some weren’t. This isn’t a result.",
 	},
 	NOT_REVIEWED: {
 		label: "Not reviewed",
 		icon: CircleSlashIcon,
 		badgeVariant: "outline",
-		description:
-			"The review ended before any practice here was reviewed. This is not an observation.",
+		description: "The review ended before any practice here was reviewed. This isn’t a result.",
 	},
 	WITHHELD: {
 		label: "Withheld",
 		icon: EyeOffIcon,
 		badgeVariant: "warning",
-		description: "Every observation here was withheld for a recorded reason.",
+		description: "Every result here was withheld for a recorded reason.",
 	},
 	UNKNOWN: UNKNOWN_STATUS_DEF,
 } satisfies StatusDefs<CoverageMark>;

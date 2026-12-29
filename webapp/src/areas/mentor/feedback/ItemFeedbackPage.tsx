@@ -33,7 +33,7 @@ export interface ItemFeedbackPageProps {
 export const NO_ITEM_FEEDBACK = {
 	title: "You have no feedback on this work",
 	description:
-		"Only the author can respond to feedback here. Hephaestus hides observations when it cannot verify access to their sources.",
+		"Only the author can respond to feedback here. Hephaestus hides results when it cannot verify access to their sources.",
 };
 
 function DisagreementGuide() {

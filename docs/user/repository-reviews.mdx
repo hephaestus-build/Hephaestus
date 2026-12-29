@@ -20,7 +20,7 @@ A repository review uses two kinds of practices:
 A repository review needs at least one practice that reviews files.
 
 Each review reads the files at one commit of the default branch, so the branch cannot move during the review.
-Its observations are about a file or the repository, not about a developer.
+Its results are about a file or the repository, not about a developer.
 Binary files and files larger than 2 MiB are not eligible, and no practice reviews them.
 
 A workspace runs one repository review at a time.
@@ -28,10 +28,10 @@ A workspace runs one repository review at a time.
 ## Review a repository once
 
 1. Under **Admin**, open **Reviews**, then the **All reviews** tab.
-2. Select **Review repository**.
+2. Select **Start a review**, then **Scan a repository**.
 3. Choose the **Repository**.
 4. Enter a **Budget (USD)**.
-5. Select **Review repository**.
+5. Select **Start scan**.
 
 The budget is the most that this review may spend on AI models.
 When the review has spent it, the review stops, and its report keeps what it recorded until then.
@@ -106,7 +106,7 @@ A renamed file counts as a new file.
 3. Select **Cancel review** in the confirmation.
 
 The review stops and cannot resume.
-Its report keeps the observations that it already recorded.
+Its report keeps the results that it already recorded.
 
 ## Export SARIF
 

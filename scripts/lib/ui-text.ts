@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 
 import { asArray, asRecord, asString, parseJson } from "./json.ts";
 import { CAPTURE_LIMIT_BYTES } from "./process.ts";
-import { negativeContractions, steRoot } from "./ste-words.ts";
+import { steRoot } from "./ste-words.ts";
 
 const uiIgnorePatterns = ["**/api/**", "**/routeTree.gen.ts", "**/*.test.*", "**/mocks/**"];
 
@@ -28,9 +28,6 @@ export function uiRuleName(message: string): string {
 	}
 	if (message.startsWith("Write the apostrophe")) {
 		return "UI.Apostrophe";
-	}
-	if (negativeContractions.some(({ from }) => message.includes(`instead of "${from}"`))) {
-		return "STE.NegativeContractions";
 	}
 	return "STE.Words";
 }

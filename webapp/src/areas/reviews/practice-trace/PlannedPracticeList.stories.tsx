@@ -82,7 +82,7 @@ export const MostlyWithheld = meta.story({
 			1,
 		);
 		// Withheld feedback is another thing, so the list says which one it means.
-		await expect(canvas.getByText(/It says nothing about feedback\./u)).toBeVisible();
+		await expect(canvas.getByText(/Feedback delivery is tracked separately\./u)).toBeVisible();
 	},
 });
 
@@ -119,7 +119,7 @@ export const NoReasonGiven = meta.story({
 			practice("tests-new-behavior", { status: "FAILED" }),
 			practice("explains-why", {
 				results: NOT_MET,
-				reason: "An earlier review of the same version made this observation.",
+				reason: "An earlier review of the same version made this result.",
 			}),
 			practice("one-change", { results: MET }),
 		],
@@ -144,10 +144,8 @@ export const PersonalReview = meta.story({
 		const ended = canvas.getByRole("row", { name: /Explains why the change is needed/u });
 		await expect(within(ended).getByText("Private")).toBeVisible();
 		await expect(canvas.getAllByText("Private")).toHaveLength(1);
-		await expect(canvas.queryByText("No observation")).toBeNull();
-		await expect(
-			canvas.getByText(/Observations from personal reviews stay private\./u),
-		).toBeVisible();
+		await expect(canvas.queryByText("No result")).toBeNull();
+		await expect(canvas.getByText(/Results from personal reviews stay private\./u)).toBeVisible();
 	},
 });
 
@@ -172,24 +170,24 @@ export const UnknownStatus = meta.story({
 	},
 });
 
-/** When a practice read several files, its row counts the observations of each outcome. */
+/** When a practice read several files, its row counts the results of each outcome. */
 export const SeveralFiles = meta.story({
 	args: {
 		practices: [
 			practice("clear-errors", {
 				results: { met: 14, notMet: 3, doesNotApply: 0, couldNotDetermine: 1 },
 			}),
-			practice("no-secrets", { reason: "The observation had no proof in the work." }),
+			practice("no-secrets", { reason: "The result had no proof in the work." }),
 		],
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("3 not met")).toBeVisible();
-		await expect(canvas.getByText("The observation had no proof in the work.")).toBeVisible();
-		await expect(canvas.queryByText("No observation")).toBeNull();
+		await expect(canvas.getByText("The result had no proof in the work.")).toBeVisible();
+		await expect(canvas.queryByText("No result")).toBeNull();
 	},
 });
 
-/** A practice opens from its name, its observations from their outcome, and its problems from their own link. */
+/** A practice opens from its name, its results from their outcome, and its problems from their own link. */
 export const WithLinks = meta.story({
 	args: {
 		practiceLink: (slug) => <a href={`#${slug}`} />,

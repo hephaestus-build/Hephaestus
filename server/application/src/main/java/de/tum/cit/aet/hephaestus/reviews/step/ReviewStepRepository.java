@@ -318,6 +318,23 @@ interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
     Set<UUID> visibleOrigins(
             @Param("workspaceId") long workspaceId, @Param("id") UUID id, @Param("origins") Set<UUID> origins);
 
+    interface RetainedCall {
+        UUID getCallId();
+
+        UUID getCopyId();
+    }
+
+    @NativeQuery("""
+        SELECT s.id AS "callId", s.evidence_copy_id AS "copyId"
+        FROM review_step s JOIN review_job j ON j.workspace_id=s.workspace_id AND j.id=s.job_id
+        WHERE s.workspace_id=:workspaceId AND j.review_id=:reviewId AND s.id IN (:origins)
+          AND s.content IS NOT NULL
+        """)
+    List<RetainedCall> retainedCalls(
+            @Param("workspaceId") long workspaceId,
+            @Param("reviewId") UUID reviewId,
+            @Param("origins") Set<UUID> origins);
+
     interface WorkflowMetadata {
         String getMetadata();
 

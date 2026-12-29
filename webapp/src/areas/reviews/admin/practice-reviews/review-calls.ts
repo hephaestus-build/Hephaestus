@@ -1,5 +1,7 @@
 import type { ReviewCall, ReviewContentState } from "@/api/types.gen";
 import { definitionFor } from "@/components/patterns/status/status-def";
+import { durationText } from "@/lib/dates";
+import { formatNumber } from "@/lib/numbers";
 
 export interface CallNames {
 	people: Readonly<Record<string, string>>;
@@ -55,4 +57,12 @@ export function callsContentMessage(state: ReviewContentState): string | undefin
 			return "Unknown access state for these calls.";
 		}
 	}
+}
+
+export function reviewDuration(ms: number) {
+	const seconds = Math.round(ms / 1000);
+	if (seconds >= 60 && seconds < 3600 && seconds % 60 !== 0) {
+		return `${Math.floor(seconds / 60)} min ${seconds % 60} s`;
+	}
+	return ms > 0 && ms < 1000 ? `${formatNumber(Math.round(ms))} ms` : durationText(ms / 1000);
 }

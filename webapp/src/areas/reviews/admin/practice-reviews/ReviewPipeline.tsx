@@ -181,7 +181,7 @@ export function ReviewPipeline({
 				))}
 				{lastTile !== undefined && <li className="flex">{lastTile}</li>}
 			</ul>
-			{busy && <span className="sr-only">Loading what the reviews did</span>}
+			{busy && <span className="sr-only">Loading review totals…</span>}
 		</div>
 	);
 }
@@ -221,6 +221,27 @@ function ReviewStageTile({
 				: deltaPhrase(now, before, previousName);
 	}
 	const slots = stage.slots(overview, scope);
+	let trailing: ReactNode;
+	if (stage.key === "reviews") {
+		trailing = <FailedShare overview={overview} scope={scope} workspaceSlug={workspaceSlug} />;
+	} else if (
+		stage.key === "results" &&
+		workspaceSlug !== undefined &&
+		(overview.results?.notMet ?? 0) > 0
+	) {
+		trailing = (
+			<InlineLink
+				render={
+					<ReviewListLink
+						workspaceSlug={workspaceSlug}
+						destination={{ list: "problems", search: scopeSearch(scope) }}
+					/>
+				}
+			>
+				View problems
+			</InlineLink>
+		);
+	}
 	return (
 		<Card size="sm" className="w-full">
 			<CardHeader>
@@ -251,11 +272,7 @@ function ReviewStageTile({
 					label={OUTCOME_LEGEND_LABELS[stage.key]}
 					delta={delta}
 					workspaceSlug={workspaceSlug}
-					trailing={
-						stage.key === "reviews" ? (
-							<FailedShare overview={overview} scope={scope} workspaceSlug={workspaceSlug} />
-						) : undefined
-					}
+					trailing={trailing}
 				>
 					{/* Drawn at zero too, so the tiles beside each other keep their rows in line. */}
 					<BucketBars

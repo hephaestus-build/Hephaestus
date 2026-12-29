@@ -20,6 +20,7 @@ beforeAll(async () => {
 		"/w/acme/onboarding",
 		"/w/acme/conversation",
 		"/w/acme/feedback/433",
+		"/w/acme/work/433",
 	);
 }, ROUTE_RENDER_WAIT.timeout);
 
@@ -573,17 +574,7 @@ it.each([
 it("closes the panel when a link in an answer opens another page, which is then in front and usable", async () => {
 	const user = userEvent.setup();
 	const { acme } = mockConversationPanel(conversationReady());
-	server.use(
-		http.get("*/workspaces/:workspaceSlug/practices/items/:itemId/reviews", () =>
-			HttpResponse.json({
-				content: [detailReview],
-				page: 0,
-				size: 10,
-				totalElements: 1,
-				totalPages: 1,
-			}),
-		),
-	);
+	serveReviews();
 	acme.add({ kind: "USER", text: "What should I fix in my pull request?" });
 	const answer = acme.add({
 		kind: "ANSWER",
@@ -607,11 +598,11 @@ it("closes the panel when a link in an answer opens another page, which is then 
 	);
 	await user.click(await screen.findByRole("link", { name: "Your feedback on this work" }));
 
-	await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/feedback/433"));
+	await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/work/433"));
 	await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 	// The page the link named, with no panel left over it.
-	await screen.findByRole("list", { name: "Reviews" }, ROUTE_RENDER_WAIT);
-	screen.getByRole("heading", { name: "Your feedback on pull request #902" });
+	await screen.findByRole("heading", { name: "Reviews" }, ROUTE_RENDER_WAIT);
+	screen.getByRole("heading", { name: detailReview.review.item.title, level: 1 });
 
 	// The panel closed but stayed this workspace's: the conversation is there again on the same stream.
 	await openConversationPanel(user);
@@ -627,15 +618,17 @@ function reachable(elements: HTMLElement[]): HTMLElement[] {
 
 /** The reviews of the work an answer's feedback link opens. */
 function serveReviews() {
+	const item = { ...detailReview.review.item, id: "433" };
+	const review = { ...detailReview, review: { ...detailReview.review, item } };
 	server.use(
-		http.get("*/workspaces/:workspaceSlug/practices/items/:itemId/reviews", () =>
+		http.get("*/workspaces/:workspaceSlug/practices/items/433", () =>
 			HttpResponse.json({
-				content: [detailReview],
-				page: 0,
-				size: 10,
-				totalElements: 1,
-				totalPages: 1,
+				item,
+				reviews: { content: [review], page: 0, size: 10, totalElements: 1, totalPages: 1 },
 			}),
+		),
+		http.get("*/workspaces/:workspaceSlug/practices/feedback/practice-page", () =>
+			HttpResponse.json([]),
 		),
 	);
 }
@@ -661,7 +654,7 @@ it.each([
 			const [link] = reachable(screen.getAllByRole("link", { name: "Your feedback on this work" }));
 			assert.isDefined(link);
 			await user.click(link);
-			await screen.findByRole("list", { name: "Reviews" }, ROUTE_RENDER_WAIT);
+			await screen.findByRole("heading", { name: "Reviews" }, ROUTE_RENDER_WAIT);
 		},
 	},
 ])(

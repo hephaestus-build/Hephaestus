@@ -40,6 +40,18 @@ public class ItemController {
     private final ProductItemQuery items;
     private final ItemTraceQueryService trace;
     private final PracticeProfileReviewService reviews;
+    private final WorkPageQuery work;
+
+    @GetMapping("/{itemId}")
+    @PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
+    @Operation(operationId = "getWorkPage", summary = "Get a piece of work and your reviews of it")
+    public WorkPageDTO get(
+            WorkspaceContext ws,
+            @PathVariable long itemId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return work.get(ws, itemId, PageRequest.of(page, Math.min(size, 100)));
+    }
 
     @GetMapping
     @RequireAtLeastWorkspaceAdmin

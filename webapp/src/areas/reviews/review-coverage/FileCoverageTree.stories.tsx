@@ -244,9 +244,7 @@ export const ExcludedNoLongerKnown = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(
-			canvas.getByText("This review does not list the files it left out."),
-		).toBeVisible();
+		await expect(canvas.getByText("This review doesn’t list the files it left out.")).toBeVisible();
 		await expect(canvas.queryByText(/0 files/u)).toBeNull();
 	},
 });
@@ -281,7 +279,7 @@ export const Loading = meta.story({
 export const Error = meta.story({
 	args: { state: { status: "error", pending: false, error: { status: 500 }, onRetry: fn() } },
 	play: async ({ args, canvas, userEvent }) => {
-		await expect(canvas.getByText("We could not load the files this review covered")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t load the files this review covered")).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: /Try again|Retry/u }));
 		if (args.state.status === "error") {
 			await expect(args.state.onRetry).toHaveBeenCalledOnce();

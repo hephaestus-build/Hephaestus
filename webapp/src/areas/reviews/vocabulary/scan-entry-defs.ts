@@ -1,16 +1,11 @@
 import { CircleSlashIcon, ClockIcon, EyeOffIcon, FileCheck2Icon, FileXIcon } from "lucide-react";
 
+import type { ScanEntryStatus } from "./scan-report-states";
+
 import type { ScanExcludedFile } from "@/api/types.gen";
 import type { StatusDef, StatusDefs } from "@/components/patterns/status/status-def";
 
-// File status describes one practice-file pair in the scan report.
-export type ScanEntryStatus = "JUDGED" | "WITHHELD" | "LISTED" | "NOT_REVIEWED";
-export const SCAN_ENTRY_STATUSES = [
-	"JUDGED",
-	"WITHHELD",
-	"LISTED",
-	"NOT_REVIEWED",
-] as const satisfies readonly ScanEntryStatus[];
+export { SCAN_ENTRY_STATUSES, type ScanEntryStatus } from "./scan-report-states";
 
 // Only reviewed pairs carry this review's result; withheld and not reviewed imply no verdict.
 export const SCAN_ENTRY_DEFS: StatusDefs<ScanEntryStatus> = {
@@ -18,27 +13,25 @@ export const SCAN_ENTRY_DEFS: StatusDefs<ScanEntryStatus> = {
 		label: "Reviewed",
 		icon: FileCheck2Icon,
 		badgeVariant: "secondary",
-		description:
-			"Reviewed in this review. The outcome beside it comes from this review’s observation.",
+		description: "Reviewed in this review. The outcome beside it comes from this review’s result.",
 	},
 	WITHHELD: {
 		label: "Withheld",
 		icon: EyeOffIcon,
 		badgeVariant: "warning",
-		description:
-			"Admission refused the candidate observation for the recorded reason. No observation was recorded.",
+		description: "The proposed result was rejected for the reason shown. No result was recorded.",
 	},
 	LISTED: {
 		label: "Waiting",
 		icon: ClockIcon,
 		badgeVariant: "outline",
-		description: "Listed for review. The review has not reached it yet.",
+		description: "Listed for review. The review hasn’t reached it yet.",
 	},
 	NOT_REVIEWED: {
 		label: "Not reviewed",
 		icon: CircleSlashIcon,
 		badgeVariant: "outline",
-		description: "The review ended before this file was reviewed. This is not an observation.",
+		description: "The review ended before this file was reviewed. This isn’t a result.",
 	},
 };
 
@@ -47,7 +40,7 @@ export const REMOVED_FILE_DEF: StatusDef = {
 	label: "Removed",
 	icon: FileXIcon,
 	badgeVariant: "outline",
-	description: "The file is no longer in the repository. Earlier observations stay as history.",
+	description: "The file is no longer in the repository. Earlier results stay as history.",
 };
 
 export const NOT_REVIEWED_SENTENCE = "The review ended before this file was reviewed.";

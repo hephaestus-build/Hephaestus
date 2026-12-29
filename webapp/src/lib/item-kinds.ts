@@ -197,3 +197,44 @@ const ITEM_KIND_ICONS: Record<KnownItemKind, ItemKindIcon> = {
 export function itemKindIcon(kind: string | undefined): ItemKindIcon {
 	return hasText(kind) && isKnownItemKind(kind) ? ITEM_KIND_ICONS[kind] : FileTextIcon;
 }
+
+/** The current destinations that support writing a copy of practice feedback. */
+export function workFeedbackDestinationNote(
+	item: Pick<ItemRef, "kind" | "provider">,
+): string | undefined {
+	if (item.kind === ITEM_KIND.document && item.provider === "OUTLINE") {
+		return "Hephaestus does not post feedback in Outline.";
+	}
+	if (item.kind === ITEM_KIND.thread && item.provider === "SLACK") {
+		return "Hephaestus does not post practice feedback in this conversation.";
+	}
+	if (item.kind === ITEM_KIND.issue) {
+		return "Hephaestus does not post practice feedback on issues.";
+	}
+	if (item.kind === ITEM_KIND.board) {
+		return "Open feedback in the Figma plugin.";
+	}
+	return undefined;
+}
+
+export function supportsRepositoryReviews(provider: ItemProvider) {
+	return provider === "GITHUB" || provider === "GITLAB";
+}
+
+/** Source revisions that can be named on a review without treating a content digest as a version. */
+export function reviewedWorkVersion(
+	item: Pick<ItemRef, "kind">,
+	version: string | null | undefined,
+): string | undefined {
+	if (!hasText(version) || !CODE_VERSION_KINDS.has(item.kind)) {
+		return;
+	}
+	return /^[0-9a-f]{12,}$/iu.test(version) ? version.slice(0, 7) : version;
+}
+
+const CODE_VERSION_KINDS: ReadonlySet<string> = new Set([
+	ITEM_KIND.pullRequest,
+	ITEM_KIND.pullRequestReview,
+	ITEM_KIND.repository,
+	ITEM_KIND.file,
+]);

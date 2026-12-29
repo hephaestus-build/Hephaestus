@@ -98,7 +98,7 @@ export function PracticeReviewOverviewPage({
 				/>
 			</Section>
 			<Section
-				title="What the reviews did"
+				title="Reviews and results"
 				size="lg"
 				description={rangeDef.label}
 				// The overview's failure is said only here, so a fold never hides it or its retry.
@@ -107,7 +107,7 @@ export function PracticeReviewOverviewPage({
 				{overview.status === "error" ? (
 					<QueryErrorAlert
 						error={overview.error}
-						title="We could not load what the reviews did"
+						title="Couldn’t load the totals for reviews, results and delivery"
 						pending={overview.pending}
 						onRetry={overview.onRetry}
 					/>

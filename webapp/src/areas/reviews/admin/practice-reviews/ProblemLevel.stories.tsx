@@ -129,6 +129,6 @@ export const LoadFailed = meta.story({
 	args: { problem: { status: "error", pending: false, error: { status: 500 }, onRetry: fn() } },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		panel.getByText("We could not load this problem");
+		panel.getByText("Couldn’t load this problem");
 	},
 });

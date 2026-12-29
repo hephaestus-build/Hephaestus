@@ -241,12 +241,7 @@ export function ReviewLineageGraph({
 		<StoryNodes value={context}>
 			<LineageDay value={day}>
 				<LineageTimes value={display.times}>
-					<div
-						ref={box}
-						role="group"
-						aria-label="How this came about"
-						className="min-w-0 space-y-3"
-					>
+					<div ref={box} role="group" aria-label="Review trace" className="min-w-0 space-y-3">
 						<p data-trace-verdict className="text-sm font-medium text-balance">
 							<TermSentence text={verdict.sentence} />
 						</p>
@@ -275,8 +270,8 @@ export function ReviewLineageGraph({
 								size="sm"
 								title={
 									expanded
-										? "Fold the observations, the siblings and the facts"
-										: "Open every observation, the siblings and every step’s facts"
+										? "Fold the results, the siblings and the facts"
+										: "Open every result, the siblings and every step’s facts"
 								}
 								onClick={() => setAllOpen(!expanded)}
 							>
@@ -457,7 +452,7 @@ function TraceFilterSelect({
 	const items = [
 		{ value: "all", label: "Every step" },
 		{ value: "feedback", label: "Only feedback" },
-		{ value: "losses", label: "Only what was lost" },
+		{ value: "losses", label: "Stopped or withdrawn feedback" },
 		// A result keeps its number under an outcome filter, and the results step says how many of
 		// all the results it shows.
 		...outcomes.map(({ outcome, count }) => ({

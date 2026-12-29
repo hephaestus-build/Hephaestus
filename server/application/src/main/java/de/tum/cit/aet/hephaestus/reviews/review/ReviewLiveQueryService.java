@@ -7,14 +7,19 @@ import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.contract.VersionFacts;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewLiveDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewLivePracticeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
+import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -40,6 +45,9 @@ public class ReviewLiveQueryService {
     private final WorkReadAccess access;
     private final Practices practices;
     private final FeedbackModeQuery feedbackModes;
+    private final WorkResultAccess authors;
+    private final ResultRepository results;
+    private final EvidenceAuthorization evidence;
 
     /** The read of a review. Each has its own rule on who sees what. */
     public enum Route {
@@ -66,7 +74,11 @@ public class ReviewLiveQueryService {
     }
 
     /** What the reader may see now. {@code named} holds the practices visible to a member. */
-    private record Grant(Scope scope, Set<Long> named) {}
+    private record Grant(Scope scope, Set<Long> named, List<Result> work) {
+        Grant(Scope scope, Set<Long> named) {
+            this(scope, named, List.of());
+        }
+    }
 
     /**
      * The state for a read that the request already admitted to its route.
@@ -102,10 +114,13 @@ public class ReviewLiveQueryService {
     private Optional<Grant> own(Reader reader, Review review) {
         if (!BoardAudience.shown(review) || review.getKind() != ReviewKind.ITEM) return Optional.empty();
         long item = Objects.requireNonNull(reader.itemId());
-        var naming = items.practicesNaming(reader.workspaceId(), review.getId(), item, reader.accountId());
+        var naming =
+                new ArrayList<>(items.practicesNaming(reader.workspaceId(), review.getId(), item, reader.accountId()));
+        var work = workResults(reader.workspaceId(), review, item, reader.accountId());
+        work.forEach(result -> naming.add(result.getPracticeId()));
         if (!naming.isEmpty()) {
             var visible = enabled(reader.workspaceId(), naming);
-            return visible.isEmpty() ? Optional.empty() : Optional.of(new Grant(Scope.OWN, visible));
+            return visible.isEmpty() ? Optional.empty() : Optional.of(new Grant(Scope.OWN, visible, work));
         }
         boolean requested = review.getOrigin() == ReviewOrigin.REQUEST
                 && Objects.equals(review.getRequestedById(), reader.accountId())
@@ -133,14 +148,62 @@ public class ReviewLiveQueryService {
                 .collect(Collectors.toUnmodifiableSet());
     }
 
-    public record OwnState(ReviewLiveDTO live, Set<Long> practices) {}
+    /** The author grant is for a result, never for every person on the same practice. */
+    public List<Result> workResults(long workspaceId, Review review, long itemId, long account) {
+        if (review.getWorkspaceId() != workspaceId
+                || review.getItemId() != itemId
+                || review.getKind() != ReviewKind.ITEM
+                || review.getOrigin() == ReviewOrigin.TRIAL
+                || !BoardAudience.shown(review)
+                || !review.getStatus().isTerminal()) return List.of();
+        var enabled = enabled(
+                workspaceId,
+                assignments.findByWorkspaceIdAndReviewIdOrderByPracticeIdAsc(workspaceId, review.getId()).stream()
+                        .map(ReviewPractice::getPracticeId)
+                        .toList());
+        if (enabled.isEmpty()) return List.of();
+        var candidates =
+                results.ownItemAnswers(workspaceId, review.getId(), itemId, null, enabled.toArray(Long[]::new));
+        return permittedWork(workspaceId, account, candidates);
+    }
+
+    /** The work page selects a single item. The personal review list starts with the linked provider identities. */
+    public List<Result> workHistory(long workspaceId, long account, @Nullable Long itemId) {
+        var possible = itemId == null ? authors.possibleItems(workspaceId, account) : new Long[] {itemId};
+        if (possible.length == 0) return List.of();
+        var rows = results.workHistoryCandidates(workspaceId, possible);
+        var visible = enabledResultIds(workspaceId, rows);
+        return permittedWork(
+                workspaceId,
+                account,
+                rows.stream().filter(row -> visible.contains(row.getId())).toList());
+    }
+
+    private List<Result> permittedWork(long workspaceId, long account, List<Result> rows) {
+        var verified = new HashMap<Long, Boolean>();
+        var candidates = rows.stream()
+                .filter(row -> row.getWorkspaceId() == workspaceId && row.getDeveloperId() == null)
+                .filter(row ->
+                        verified.computeIfAbsent(row.getItemId(), id -> authors.isAuthor(workspaceId, id, account)))
+                .toList();
+        if (candidates.isEmpty()) return List.of();
+        var permitted = evidence.permitsAll(
+                workspaceId,
+                candidates.stream().map(Result::facts).toList(),
+                SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
+        return candidates.stream()
+                .filter(result -> permitted.contains(result.getId()))
+                .toList();
+    }
+
+    public record OwnState(ReviewLiveDTO live, Set<Long> practices, List<Result> work) {}
 
     /** Use the same grant for progress and for observations, scoped to this review. */
     public OwnState requireOwn(long workspaceId, long itemId, UUID reviewId, long account) {
         var reader = new Reader(Route.OWN, workspaceId, reviewId, itemId, account);
         return find(reader)
-                .flatMap(review ->
-                        own(reader, review).map(grant -> new OwnState(project(review, grant), grant.named())))
+                .flatMap(review -> own(reader, review)
+                        .map(grant -> new OwnState(project(review, grant), grant.named(), grant.work())))
                 .orElseThrow(() -> new EntityNotFoundException("Review", reviewId.toString()));
     }
 

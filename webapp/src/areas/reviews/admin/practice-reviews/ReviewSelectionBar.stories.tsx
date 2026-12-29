@@ -11,13 +11,14 @@ const RESULT_ID = "66666666-6666-6666-6666-666666666666";
 
 /**
  * The record every tab is narrowed to, above them all. It is named by its record, never by its id,
- * and "Show trace" opens the record's trace over the tab. Which tab narrows to what is the route's
+ * and "Show trace" opens the record’s trace. Which tab narrows to what is the route's
  * business, proved by its tests.
  */
 const meta = preview.meta({
 	component: ReviewSelectionBar,
 	parameters: { layout: "padded", chromatic: { viewports: [320, 1440] } },
 	args: {
+		workspaceSlug: "orbit",
 		kind: "review",
 		name: { status: "ready", name: "Review of #1423 · 5 October, 2:02 pm" },
 		trace: { kind: "review", id: REVIEW_ID },
@@ -25,12 +26,21 @@ const meta = preview.meta({
 	},
 });
 
-export const Review = meta.story({
-	play: async ({ args, canvas, userEvent }) => {
-		canvas.getByText("Review of #1423 · 5 October, 2:02 pm");
+export const RestrictedReview = meta.story({
+	args: { name: { status: "ready", name: "Review of unavailable work", traceInDrawer: true } },
+	play: async ({ canvas }) => {
 		await expect(levelsOpenedBy(canvas.getByRole("link", { name: "Show trace" }))).toEqual([
 			`trace:review:${REVIEW_ID}`,
 		]);
+	},
+});
+export const Review = meta.story({
+	play: async ({ args, canvas, userEvent }) => {
+		canvas.getByText("Review of #1423 · 5 October, 2:02 pm");
+		await expect(canvas.getByRole("link", { name: "Show trace" })).toHaveAttribute(
+			"href",
+			`/w/orbit/reviews/${REVIEW_ID}?view=trace`,
+		);
 		await userEvent.click(
 			canvas.getByRole("button", {
 				name: "Stop tracking (Review of #1423 · 5 October, 2:02 pm)",
@@ -90,8 +100,8 @@ export const NotRead = meta.story({
 		name: { status: "error", pending: false, error: new Error("Not found"), onRetry: fn() },
 	},
 	play: async ({ canvas }) => {
-		canvas.getByText("an observation");
-		canvas.getByRole("button", { name: "Stop tracking (an observation)" });
+		canvas.getByText("a result");
+		canvas.getByRole("button", { name: "Stop tracking (a result)" });
 	},
 });
 

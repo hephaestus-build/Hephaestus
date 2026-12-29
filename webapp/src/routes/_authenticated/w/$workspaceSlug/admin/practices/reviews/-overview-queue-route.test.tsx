@@ -85,7 +85,11 @@ describe("practice review queue on the overview", () => {
 		await poll(queryClient);
 		expect(queue.reads()).toBe(2);
 		await poll(queryClient);
-		await screen.findByText("Nothing waits or runs.", undefined, ROUTE_RENDER_WAIT);
+		await screen.findByText(
+			"No reviews queued, running or on hold for budget",
+			undefined,
+			ROUTE_RENDER_WAIT,
+		);
 		expect(queue.reads()).toBe(3);
 
 		await poll(queryClient);
@@ -96,7 +100,11 @@ describe("practice review queue on the overview", () => {
 		const queue = serveQueue(idleReviewQueue);
 		const { queryClient } = renderRouteAtWithRouter(OVERVIEW);
 
-		await screen.findByText("Nothing waits or runs.", undefined, ROUTE_RENDER_WAIT);
+		await screen.findByText(
+			"No reviews queued, running or on hold for budget",
+			undefined,
+			ROUTE_RENDER_WAIT,
+		);
 		await poll(queryClient);
 		expect(queue.reads()).toBe(1);
 	});

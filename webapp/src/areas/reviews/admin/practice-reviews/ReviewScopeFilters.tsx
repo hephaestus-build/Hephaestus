@@ -1,5 +1,7 @@
 import { XIcon } from "lucide-react";
 import { useState } from "react";
+import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
+import { useIsMobile } from "@/hooks/use-mobile";
 
 import type { FacetSource } from "@/areas/reviews/admin/practice-reviews/facet-source";
 import { DateRangeFacet, dateRangeLabel } from "@/components/patterns/results/DateRangeFacet";
@@ -73,13 +75,13 @@ export interface ScopeRecordFilter {
 const RECORD_TITLES: Record<ScopeRecordFilter["facet"], string> = {
 	review: "Review",
 	item: "Work",
-	result: "Observation",
+	result: "Result",
 };
 
 const RECORD_UNNAMED: Record<ScopeRecordFilter["facet"], string> = {
 	review: "one review",
 	item: "one piece of work",
-	result: "one observation",
+	result: "one result",
 };
 
 const TIME_ORDER_ITEMS: readonly [ReviewSortItem<TimeOrder>, ...ReviewSortItem<TimeOrder>[]] = [
@@ -152,11 +154,9 @@ function ScopeFacetControls({
 					title="Group"
 					options={groups.options}
 					selected={scope.groupSlug ?? []}
-					onChange={(values) => onChange({ groupSlug: nonEmpty(values) })}
+					onChange={(values) => onChange({ groupSlug: nonEmpty(values.slice(-1)) })}
 					disabled={groups.status === "pending"}
-					emptyLabel={
-						groups.status === "error" ? "We could not load groups" : "No groups available"
-					}
+					emptyLabel={groups.status === "error" ? "Couldn’t load groups" : "No groups available"}
 				/>
 			)}
 			{applies.includes("practice") && (
@@ -164,10 +164,12 @@ function ScopeFacetControls({
 					title="Practice"
 					options={practiceOptions}
 					selected={chosen}
-					onChange={(values) => onChange({ practiceSlug: nonEmpty(values) })}
+					onChange={(values) =>
+						onChange({ practiceSlug: nonEmpty(values.slice(-1)), selectedPractice: undefined })
+					}
 					disabled={practices.status === "pending"}
 					emptyLabel={
-						practices.status === "error" ? "We could not load practices" : "No practices available"
+						practices.status === "error" ? "Couldn’t load practices" : "No practices available"
 					}
 				/>
 			)}
@@ -272,12 +274,24 @@ function ScopePills({
  */
 export function ReviewScopeFilters(props: ReviewScopeFiltersProps) {
 	const { tab, scope, onClear, notAppliedNote } = props;
+	const mobile = useIsMobile();
 	const hasScope = setScopeFacets(scope).length > 0;
 	const reordered = ORDERED_TABS.includes(tab) && scope.order === "OLDEST";
 	return (
 		<GlobalScopeRow
 			empty={SCOPE_APPLIES[tab].length === 0 && !hasScope}
-			controls={<ScopeFacetControls {...props} />}
+			controls={
+				mobile && SCOPE_APPLIES[tab].length > 0 ? (
+					<Collapsible className="contents">
+						<CollapsibleSummary>Filters and sort</CollapsibleSummary>
+						<CollapsibleContent className="flex basis-full flex-wrap items-center gap-2">
+							<ScopeFacetControls {...props} />
+						</CollapsibleContent>
+					</Collapsible>
+				) : (
+					<ScopeFacetControls {...props} />
+				)
+			}
 			onClear={hasScope || reordered ? onClear : undefined}
 			pills={
 				<>

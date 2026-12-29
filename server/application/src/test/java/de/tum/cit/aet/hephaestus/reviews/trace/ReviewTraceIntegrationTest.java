@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackOfResults;
+import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewDetailQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
@@ -23,6 +24,8 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepFixtures;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepQuery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -107,6 +110,9 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
         assertThat(content.path("results").path("total").asInt()).isEqualTo(1);
         assertThat(content.path("results").path("shown")).singleElement().satisfies(shown -> {
             assertThat(shown.path("id").asString()).isEqualTo(result.getId().toString());
+            assertThat(shown.path("subject").path("person").path("accountId").asString())
+                    .isEqualTo(
+                            Objects.requireNonNull(scenario.account().getId()).toString());
             assertThat(shown.path("practiceSlug").asString())
                     .isEqualTo(scenario.practice().getSlug());
             assertThat(shown.path("outcome").asString()).isEqualTo("NOT_MET");
@@ -211,6 +217,7 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
                 .singleElement()
                 .satisfies(shown -> {
                     assertThat(shown.path("evidenceHidden").asBoolean()).isTrue();
+                    assertThat(shown.path("subject").isNull()).isTrue();
                     assertThat(shown.path("outcome").asString()).isEqualTo("NOT_MET");
                     assertThat(shown.path("summary").isNull()).isTrue();
                     assertThat(shown.path("problems")).isEmpty();
@@ -224,6 +231,38 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
                 });
         assertThat(trace.toString())
                 .doesNotContain("Recorded result", "A recorded problem", "src/Main.java", "Words about the work");
+    }
+
+    @Test
+    void shouldLinkOnlyToARetainedCallInTheSameReviewAndCopy() {
+        var origin = new ReviewIntegrationData.CallOrigin(UUID.randomUUID(), UUID.randomUUID());
+        var result = data.resultCitingCall(scenario, AT, false, origin);
+        var other = data.resultCitingCall(scenario, AT.plusSeconds(1), true, origin);
+        permit(result, other);
+        var ws = result.getWorkspaceId();
+        var call = origin.callId();
+        ReviewStepFixtures.store(ws, data.job(result), origin.copyId(), call);
+        String place = "/content/results/shown/0/places/0";
+        var initial = trace(result);
+        assertThat(initial.at("/content/results/shown/0/subject/person").isNull())
+                .isTrue();
+        assertThat(initial.at(place).path("callId").asString()).isEqualTo(call.toString());
+
+        var unrelated = trace(other).at(place);
+        assertThat(unrelated.path("path").asString()).isEqualTo("src/Main.java");
+        assertThat(unrelated.path("callId").isNull()).isTrue();
+
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        owner.update(
+                "UPDATE review_step SET evidence_copy_id=gen_random_uuid() WHERE workspace_id=? AND id=?", ws, call);
+        assertThat(trace(result).at(place).path("callId").isNull()).isTrue();
+
+        owner.update(
+                "UPDATE review_step SET evidence_copy_id=?, content=NULL WHERE workspace_id=? AND id=?",
+                origin.copyId(),
+                ws,
+                call);
+        assertThat(trace(result).at(place).path("callId").isNull()).isTrue();
     }
 
     @Test
@@ -260,6 +299,8 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
             @Autowired ReviewDetailQueryService details,
             @Autowired ReviewResultQueryService results,
             @Autowired ResultRepository resultRows,
+            @Autowired ReviewStepQuery steps,
+            @Autowired ProductReferenceQuery references,
             @Autowired ResultEvidenceQuery evidence) {
         var result = data.operationalResult(scenario, ResultOutcome.NOT_MET, AT);
         permit(result);
@@ -268,8 +309,8 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
         var unavailable = mock(FeedbackOfResults.class);
         when(unavailable.forStaff(anyLong(), anyCollection()))
                 .thenThrow(new IllegalStateException("The feedback cannot be read"));
-        var service =
-                new ReviewTraceService(reviews, details, results, resultRows, evidence, unavailable, json, meters);
+        var service = new ReviewTraceService(
+                reviews, details, results, resultRows, steps, references, evidence, unavailable, json, meters);
 
         var content = Objects.requireNonNull(service.forStaff(
                         result.getWorkspaceId(),

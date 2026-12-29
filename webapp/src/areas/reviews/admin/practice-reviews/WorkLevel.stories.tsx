@@ -141,6 +141,10 @@ export const WithEvents = meta.story({
 	play: async ({ args, userEvent }) => {
 		const panelElement = await settledDrawerPanel();
 		const panel = within(panelElement);
+		await expect(panel.getByRole("link", { name: "Open work and review history" })).toHaveAttribute(
+			"href",
+			`/w/demo/work/${reviewItem.id}`,
+		);
 		await expect(
 			panel.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent),
 		).toStrictEqual([
@@ -219,7 +223,7 @@ export const FoldedFactsFail = meta.story({
 		);
 		panel = within(await settledDrawerPanel());
 		await expect(
-			panel.getByText("We could not load what the provider reports about this work"),
+			panel.getByText("Couldn’t load the provider’s details for this work"),
 		).toBeVisible();
 		await expect(panel.getByRole("button", { name: "Retry" })).toBeVisible();
 		await expect(panel.getByRole("button", { name: "Retry" })).toBeEnabled();
@@ -264,7 +268,7 @@ export const FoldedEventsFail = meta.story({
 			</InLevelStack>,
 		);
 		panel = within(await settledDrawerPanel());
-		await expect(panel.getByText("We could not load the events on this work")).toBeVisible();
+		await expect(panel.getByText("Couldn’t load the events on this work")).toBeVisible();
 		await expect(panel.getByRole("button", { name: "Retry" })).toBeVisible();
 		await expect(panel.getByRole("button", { name: "Retry" })).toBeEnabled();
 		await mount(
@@ -368,7 +372,7 @@ export const ProviderFactsFailed = meta.story({
 	},
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		panel.getByText(/what the provider reports about this work/u);
+		panel.getByText(/the provider’s details for this work/u);
 		panel.getByRole("list", { name: "History" });
 	},
 });
@@ -426,7 +430,7 @@ export const RequestedReviewRunning = meta.story({
 		const panel = within(panelElement);
 		await expect(panelElement.querySelector("[data-sheet-status]")).toHaveTextContent("Running");
 		await expect(panel.getByRole("list", { name: "Reviews of this work" })).toHaveTextContent(
-			/Running.*Requested · .*No observations yet/u,
+			/Running.*Requested · .*No results yet/u,
 		);
 		const history = within(panel.getByRole("list", { name: "History" }));
 		history.getByText("Running");

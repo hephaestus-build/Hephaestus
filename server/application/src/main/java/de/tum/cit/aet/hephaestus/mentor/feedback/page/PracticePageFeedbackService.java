@@ -87,6 +87,12 @@ public class PracticePageFeedbackService {
      */
     @Transactional
     public List<PracticePageCardDTO> getOwnPracticePageFeedback(long workspaceId) {
+        return getOwnPracticePageFeedback(workspaceId, null);
+    }
+
+    /** Opening a piece of work must not mark feedback on other work as read. */
+    @Transactional
+    public List<PracticePageCardDTO> getOwnPracticePageFeedback(long workspaceId, @Nullable Long itemId) {
         var current = currentDeveloperLookup.currentDeveloperId();
         if (current.isEmpty()) {
             return List.of();
@@ -116,6 +122,7 @@ public class PracticePageFeedbackService {
         var references = items.items(workspaceId, itemIds);
         var shown = new HashMap<UUID, PracticePageCardDTO>();
         for (var card : page) {
+            if (itemId != null && card.evidence().stream().noneMatch(result -> result.itemId() == itemId)) continue;
             Instant readAt = card.feedback().getDeliveredAt();
             if (!card.withdrawn()
                     && card.feedback().getState() == FeedbackState.READY
@@ -129,6 +136,8 @@ public class PracticePageFeedbackService {
                 .filter(piece -> !shown.containsKey(piece.getId()))
                 .forEach(piece -> {
                     var copy = Objects.requireNonNull(copies.cards().get(piece.getId()));
+                    if (itemId != null
+                            && !Long.toString(itemId).equals(copy.item().id())) return;
                     shown.put(
                             piece.getId(),
                             new PracticePageCopyOnlyDTO(

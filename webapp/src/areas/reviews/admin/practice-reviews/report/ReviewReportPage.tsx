@@ -112,6 +112,26 @@ export function ReviewReportPage({
 }: ReviewReportPageProps) {
 	const review = state.status === "ready" || state.status === "withheld" ? state.review : undefined;
 	const report = state.status === "ready" ? state.report : undefined;
+	const content = (
+		<>
+			{state.status === "loading" && <ReviewReportSkeleton />}
+			{state.status === "error" && <QueryErrorAlert {...state} title="Couldn’t load this report" />}
+			{state.status === "withheld" && (
+				<p className="text-sm text-muted-foreground">
+					{withheldContentWords(state.review.contentState)}
+				</p>
+			)}
+			{state.status === "ready" && (
+				<LoadedReport
+					workspaceSlug={workspaceSlug}
+					state={state}
+					exportSarif={exportSarif}
+					{...tables}
+				/>
+			)}
+		</>
+	);
+
 	return (
 		<PageLayout>
 			<PageHeader
@@ -119,7 +139,7 @@ export function ReviewReportPage({
 					<PageBackLink
 						render={
 							<Link
-								to="/w/$workspaceSlug/admin/practices/reviews"
+								to="/w/$workspaceSlug/reviews"
 								params={{ workspaceSlug }}
 								search={detailSearch(reviewLevel(reviewId))}
 							/>
@@ -148,32 +168,13 @@ export function ReviewReportPage({
 					)
 				}
 			/>
-			{state.status === "loading" && <ReviewReportSkeleton />}
-			{state.status === "error" && (
-				<QueryErrorAlert
-					error={state.error}
-					title="We could not load this report"
-					pending={state.pending}
-					onRetry={state.onRetry}
-				/>
-			)}
-			{state.status === "withheld" && (
-				<p className="text-sm text-muted-foreground">
-					{withheldContentWords(state.review.contentState)}
-				</p>
-			)}
-			{state.status === "ready" && (
-				<LoadedReport
-					workspaceSlug={workspaceSlug}
-					state={state}
-					exportSarif={exportSarif}
-					{...tables}
-				/>
-			)}
+			{content}
 		</PageLayout>
 	);
 }
 
+const WITHHELD_REASONS = "review-report-withheld";
+const NOT_REVIEWED_REASONS = "review-report-not-reviewed";
 const EXPORT_REFUSAL_ID = "review-report-export-refusal";
 
 function ExportSarif({ report, exportSarif }: { report: ScanReport; exportSarif: SarifExport }) {
@@ -207,13 +208,21 @@ function ExportSarif({ report, exportSarif }: { report: ScanReport; exportSarif:
 }
 
 function ReportMetadata({ review, report }: { review: ReviewDetail; report?: ScanReport }) {
-	const { itemVersion } = review;
+	const commit =
+		review.itemVersion !== null && /^[a-f0-9]{7,64}$/iu.test(review.itemVersion)
+			? review.itemVersion
+			: null;
 	return (
 		<span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-			{report !== undefined && itemVersion !== null && (
+			{report !== undefined && (
 				<span>
 					{report.ref}
-					<span className="font-mono"> · {shortVersion(itemVersion)}</span>
+					{commit !== null && (
+						<span className="font-mono" title={commit}>
+							{" "}
+							· {shortVersion(commit)}
+						</span>
+					)}
 				</span>
 			)}
 			{showsTimes(review.contentState) ? (
@@ -257,7 +266,7 @@ function LoadedReport({
 				{exportSarif.error !== undefined && (
 					<Alert variant="destructive">
 						<AlertCircleIcon />
-						<AlertTitle>We could not export the SARIF file</AlertTitle>
+						<AlertTitle>Couldn’t export the SARIF file</AlertTitle>
 						<AlertDescription>
 							{problemDetailOf(exportSarif.error, "Try again in a moment.")}
 						</AlertDescription>
@@ -278,6 +287,10 @@ function LoadedReport({
 					recorded={!active && report.recordedCounts !== null}
 					progress={progress}
 					countedNothing={nothingCounted}
+					withheldReasonsId={report.withheldReasons.length > 0 ? WITHHELD_REASONS : undefined}
+					notReviewedReasonsId={
+						!active && report.notReviewedReasons.length > 0 ? NOT_REVIEWED_REASONS : undefined
+					}
 				/>
 			</div>
 			<Tabs
@@ -366,7 +379,7 @@ function StoppedNote({
 			</AlertTitle>
 			<AlertDescription>
 				{nothingCounted
-					? `The review stopped before it reviewed any file.${reason} Nothing here says the code is clean. Request a new review to try again.`
+					? `The review stopped before checking any files.${reason} No conclusions can be drawn about the code. Request another review.`
 					: `${PARTIAL_SENTENCE}${reason}`}
 			</AlertDescription>
 		</Alert>
@@ -430,14 +443,15 @@ function ReportNotes({
 			<AlertRegion>
 				{report.availability.expired && (
 					<Note title="Details no longer kept">
-						This review’s file and problem lists and its SARIF export are past their retention. The
-						counts stay.
+						The retention period for file lists, problem lists and the SARIF export has ended. The
+						counts are still available.
 					</Note>
 				)}
 			</AlertRegion>
 			{report.withheldReasons.length > 0 && (
 				<ReasonList
-					title="Why pairs were withheld"
+					id={WITHHELD_REASONS}
+					title="Why practice and file pairs were withheld"
 					reasons={report.withheldReasons.map((reason) => ({
 						key: reason.reason,
 						sentence: withheldSentence(reason.reason),
@@ -456,7 +470,8 @@ function ReportNotes({
 			)}
 			{report.notReviewedReasons.length > 0 && progress !== "active" && (
 				<ReasonList
-					title="Why pairs were not reviewed"
+					id={NOT_REVIEWED_REASONS}
+					title="Why practice and file pairs weren’t reviewed"
 					reasons={report.notReviewedReasons.map((reason) => ({
 						key: reason.reason,
 						sentence:
@@ -471,14 +486,21 @@ function ReportNotes({
 }
 
 function ReasonList({
+	id,
 	title,
 	reasons,
 }: {
+	id?: string;
 	title: string;
 	reasons: { key: string; sentence: string; count: number }[];
 }) {
 	return (
-		<section aria-label={title} className="space-y-1 text-sm">
+		<section
+			id={id}
+			tabIndex={id === undefined ? undefined : -1}
+			aria-label={title}
+			className="scroll-mt-20 space-y-1 text-sm"
+		>
 			<h2 className="font-medium">{title}</h2>
 			<ul className="space-y-0.5 text-muted-foreground">
 				{reasons.map((reason) => (

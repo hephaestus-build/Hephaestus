@@ -362,6 +362,12 @@ export const zAuthEventView = z.object({
 	workspaceId: z.int().optional(),
 });
 
+export const zAuthor = z.object({
+	avatarUrl: z.string().optional(),
+	login: z.string().optional(),
+	name: z.string().optional(),
+});
+
 /**
  * Connection-level backfill rollup
  */
@@ -1178,6 +1184,7 @@ export const zEvidenceCitation = z.object({
  * Where a piece of evidence is, without its words.
  */
 export const zEvidencePlace = z.object({
+	callId: z.uuid().nullable(),
 	endLine: z
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
@@ -6319,6 +6326,10 @@ export const zReviewTraceFeedback = z.object({
 	onWork: z.array(zReviewTraceFeedbackOnWork),
 });
 
+export const zReviewTraceSubject = z.object({
+	person: zReviewPerson.nullable(),
+});
+
 export const zReviewVersionKind = z.enum([
 	"REPOSITORY_COMMIT",
 	"SUBMITTED_VERSION",
@@ -6869,6 +6880,7 @@ export const zReviewTraceResult = z.object({
 	problems: z.array(zProblemSummary),
 	recordedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	severity: zSeverity.nullable(),
+	subject: zReviewTraceSubject.nullable(),
 	summary: z.string().nullable(),
 });
 
@@ -8784,6 +8796,13 @@ export const zWorkOption = z.object({
 
 export const zWorkOptions = z.object({
 	kinds: z.array(zWorkOption),
+});
+
+export const zWorkPage = z.object({
+	author: zAuthor.optional(),
+	item: zItemRef,
+	reviews: zOffsetPageDtoProfileReview,
+	state: z.string().optional(),
 });
 
 export const zWorkSource = z.object({

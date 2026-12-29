@@ -66,7 +66,7 @@ The design has one exception, which a person chooses for Slack.
 
 A model assesses the work against the practices, writes the feedback and suggests a next step.
 It can also propose a noted record from the person's own words.
-The server admits each observation and each record before anyone reads it.
+The server admits each result and each record before anyone reads it.
 A model never decides access, timing, dispatch or readers, and it never states a result that the rows do not hold.
 
 ## What works today
@@ -79,7 +79,7 @@ This figure answers which parts of the mentoring design a person can use now. Lo
 
 | Part | Status |
 | --- | --- |
-| Practice reviews that record observations with cited evidence | Exists |
+| Practice reviews that record results with cited evidence | Exists |
 | Feedback on the work, on the Practice profile and in conversation | Exists. One composition run writes all three destinations. |
 | One private conversation in each workspace, in the web app and in a Slack direct message, with threads | Exists ([Ask Hephaestus](/user/ask-hephaestus)) |
 | Feedback on a board review (ADR 0160) | The mentor writes one feedback for everybody on the board. |
@@ -110,7 +110,7 @@ The **copy on the work** is the copy that Hephaestus posts on the pull request o
 | Question | Answer |
 | --- | --- |
 | Who do I talk to? | Hephaestus. You have one private conversation in each workspace. |
-| Does a review post comments? | No. A review returns observations, and the server seals them. The review posts nothing. |
+| Does a review post comments? | No. A review returns results, and the server seals them. The review posts nothing. |
 | Who writes the copy on my pull request? | The composer. It works on the shared thread of that pull request, and it cannot read your private data. |
 | Does a review result interrupt my conversation? | No. A result shows on its item card at once. A question gets its own answer, and background work does not hold it back. |
 | Can my conversation change the copy on my work? | Only through a command that you confirm on a card, after a preview. The command never carries your reasons. |
@@ -119,7 +119,7 @@ The **copy on the work** is the copy that Hephaestus posts on the pull request o
 
 ### From the seal to the person
 
-The server seals the observations before it prepares feedback (ADR 0160).
+The server seals the results before it prepares feedback (ADR 0160).
 One composition run writes feedback for a person. A separate call writes feedback for a board.
 
 ```mermaid
@@ -135,9 +135,9 @@ flowchart TD
   M --> D[Board feedback]
 ```
 
-1. **A review produces observations.** The server checks the evidence and stores the results in one transaction at the seal.
+1. **A review produces results.** The server checks the evidence and stores the results in one transaction at the seal.
 2. **The result is available at once.** The planned item card shows it at the seal, before any model runs. In On request mode, it shows when the person asks, within what the destinations allow (ADR 0137).
-3. **The seal chooses one producer, once** (ADR 0160). The server checks who can receive feedback at each destination. It can withhold feedback and keep the observations.
+3. **The seal chooses one producer, once** (ADR 0160). The server checks who can receive feedback at each destination. It can withhold feedback and keep the results.
 
 ### The concepts
 
@@ -147,7 +147,7 @@ Each concept links to the one entry that defines it.
 | --- | --- |
 | [Workspace](./practice-feedback-language.mdx#people-and-product-surfaces) | Exists |
 | [Practice](./practice-feedback-language.mdx#practices) | Exists. It is the unit of learning. |
-| [Observation](./practice-feedback-language.mdx#observations) | Exists |
+| [Result](./practice-feedback-language.mdx#results) | Exists |
 | [Item](./practice-review-glossary.mdx#review-terms) | Exists. Issues as an opt-in kind with private delivery only are planned. |
 | [Personal space](./practice-feedback-language.mdx#mentoring-planned) | Built in part, off. The server has the workspace kind, and nothing creates one. |
 | [Conversation](./practice-feedback-language.mdx#conversation) | Exists. The design adds to it. |
@@ -274,7 +274,7 @@ These principles come from the research above. The design keeps each one with a 
 | --- | --- |
 | The relationship is the intervention. | No engagement target. Only outcome measures, at instance level. |
 | Goals belong to the person. | Only the person's act writes a goal or lets a record travel. |
-| Evidence before opinion. | Observations, private check outcomes and self-reports are separate records. Admission checks every candidate observation. |
+| Evidence before opinion. | Results, private check outcomes and self-reports are separate records. Admission checks every candidate result. |
 | Reach out when it helps, and never nag. | Results show at once. An agreed notification has no daily limit. Messages about a Mentoring Plan come at most once a day (ADR 0196). |
 | Scaffold, then fade. | Each turn picks the form of help. After later work with no recorded help from Hephaestus, Hephaestus offers to step back, and only the person's act does it (ADR 0173). |
 | What Hephaestus cannot see is not a failure. | Missing later work is never read as a practice not applied. Hephaestus asks, waits or stays silent (ADR 0173). |
@@ -380,7 +380,7 @@ Under each answer, **What Hephaestus used** lists what the answer cited, read an
 
 Item cards are planned.
 
-[Observations render as item cards](./practice-review-glossary.mdx#shared-rules-planned) (ADR 0150).
+[Results render as item cards](./practice-review-glossary.mdx#shared-rules-planned) (ADR 0150).
 The card exists from the first queued review, so "Reviewing #42" is a state of the card. An On request result is the exception (ADR 0137).
 
 The same card shows in four places: each message that cites it, a new section of Activity, the practice page and the extension.
@@ -441,7 +441,7 @@ A review is not a task. It is its own run on the server ([ADR 0086](https://gith
 | [Private check](./practice-feedback-language.mdx#mentoring-planned) | Returns a private check outcome | Only the person |
 | Research task | Reads items that the person can read and returns a report | Only the person |
 
-A private check has no copy on the work and writes no observation.
+A private check has no copy on the work and writes no result.
 It starts only from the person's request or an agreed check-in.
 
 ### Saving, and where a card is needed
@@ -468,8 +468,8 @@ Each one is the mechanism of one trust commitment.
 | Access is checked again before it is used. | Stale permissions act | An authorization recheck at context read, model request and every send to another person. The [authorization context](./practice-review-glossary.mdx#shared-rules-planned) says which records carry it. | Authority is never inherited | ADR 0134 |
 | A contact change is not a permission change. | A pause stops a running answer | Pause, quiet hours and **Not now** change contact only. They never stop work in progress. | Authority is never inherited | ADR 0134 |
 | Learning travels only as the person's own words or closed fields. | One employer's content reaches another employer | The source workspace's export policy decides. **Closed** blocks all transfer. Noted records never travel. | Learning travels with the person | ADR 0129 |
-| Claims about results come from rows. | A model writes a wrong outcome | [Observations render as item cards](./practice-review-glossary.mdx#shared-rules-planned). A citation token renders the outcome from current rows. | Feedback earns trust or it is not sent | ADR 0150 |
-| Each candidate observation passes admission. | A capture failure becomes a claim about the work | A capture failure says "Could not check" | Feedback earns trust or it is not sent | ADR 0124 |
+| Claims about results come from rows. | A model writes a wrong outcome | [Results render as item cards](./practice-review-glossary.mdx#shared-rules-planned). A citation token renders the outcome from current rows. | Feedback earns trust or it is not sent | ADR 0150 |
+| Each candidate result passes admission. | A capture failure becomes a claim about the work | A capture failure says "Could not check" | Feedback earns trust or it is not sent | ADR 0124 |
 
 Without a journal bucket, a restore uses the hand-written manifest of the [erasure recovery](/admin/erasure-recovery), and the instance cannot turn on delivery experiments or research datasets.
 The manual path covers **Forget**, a withdrawal from an experiment and the destruction of an experiment key. ADR 0140 says how an operator gets them.
@@ -493,7 +493,7 @@ The design splits the work between a review, the composer and the mentor runtime
 
 | Writer | Writes | Never writes |
 | --- | --- | --- |
-| A review | Candidate observations. The server admits and seals them. | Anything that another person reads |
+| A review | Candidate results. The server admits and seals them. | Anything that another person reads |
 | The composer | On a work place: the copy on the work, and replies to it. In a channel thread: one complete answer. | Anything from private data |
 | The mentor runtime | Answers, messages from Hephaestus, tasks, personal records and advice on the Practice profile | Anything on the work. It starts the composer for that copy. |
 
@@ -509,7 +509,7 @@ Sam's review of pull request #412 has a Major problem and a Minor problem.
 The Major problem goes on the work. The Minor problem goes only to Sam.
 The feedback mode is Automatic, and the producer is the mentor runtime.
 
-1. **The review seals.** In one transaction the server records the observations and hands the review to the mentor runtime.
+1. **The review seals.** In one transaction the server records the results and hands the review to the mentor runtime.
 2. **The result is available.** Sam's item card shows both problems at once, with no model.
 3. **The composer writes the copy.** The mentor runtime starts it as a task. The composer reads the eligible problems of #412 at the reviewed version.
 4. **The outbox posts the copy.** After GitHub confirms, the card says "Posted on PR #412 · View".
@@ -641,7 +641,7 @@ This table answers who owns each kind of intent. Look at the Home column: no two
 | Team goal | A shared commitment of a team | A member, by an explicit act | The team | None | Not built |
 | Course or project intent | What people do, and when | The author | A brief, or a Mentoring Plan | ADR 0196 | Admins can publish a plan on the page **Manage mentoring plans**, and its people see it on **Mentoring plans**. No message uses it yet |
 | Practice | A recurring way of working, with versioned criteria | Workspace admins | The workspace | ADR 0130 | Exists |
-| Observation | What a review found in one version of the work | Practice Review | The review | ADR 0085 | Exists |
+| Result | What a review found in one version of the work | Practice Review | The review | ADR 0085 | Exists |
 
 - Nothing merges these kinds into one goal object. Each read names the owner of what it reads.
 - A milestone is the author's intent, never the person's commitment.
@@ -651,17 +651,17 @@ This table answers who owns each kind of intent. Look at the Home column: no two
 - An MCP client can draft a plan. Only the app publishes it (ADR 0196).
 - A personal goal meets each workspace through the practices of that workspace. Hephaestus matches them on request and stores no match (ADR 0173 decision 4).
 
-### From observation to support
+### From result to support
 
 A review observes. It does not decide what Hephaestus does ([ADR 0160](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0160-a-sealed-review-hands-off-to-the-mentor.md) decision 3).
 A review can observe only authorized, versioned work.
 A chance to apply a practice can be real and still be out of view.
 
-This figure answers how an observation leads to support. Look at the state of each path: each state leads to a different act.
+This figure answers how a result leads to support. Look at the state of each path: each state leads to a different act.
 
 ```mermaid
 flowchart LR
-  accTitle: From observation to support
+  accTitle: From result to support
   accDescr: Practice Review reads authorized, versioned work and records one outcome. Met can lead to a note of what went well, or to silence. Not met can lead to support. Does not apply leads to silence. Could not determine leads to a statement of what Hephaestus could not tell. Work in view whose review stopped leads to a statement that Hephaestus could not check it, and why. Work out of view leads to a question, a wait or silence. Support and questions end in a decision that a person or a team makes.
   W[Authorized, versioned work] -->|Practice Review| O{Outcome}
   O -->|Met| M[Name what went well, or stay silent]
@@ -688,8 +688,8 @@ Several routes lead to support. They do not establish the same claims, because a
 
 | Route | What it can establish | Record |
 | --- | --- | --- |
-| Real work in a connected source, such as a pull request or a code review that the person wrote | A claim about one version of that work | Observation |
-| A board that a member sends | A claim about the board, never about one member | Observation of the board (ADR 0165) |
+| Real work in a connected source, such as a pull request or a code review that the person wrote | A claim about one version of that work | Result |
+| A board that a member sends | A claim about the board, never about one member | Result of the board (ADR 0165) |
 | A private check of the person's own draft | A claim for its requester only | Private check outcome |
 | The person's own account of work elsewhere | What the person says. It never counts in a total. | Self-report |
 | A question in the conversation | Nothing about the work. The answer helps. | None |
@@ -762,10 +762,10 @@ Each case below tests the rules of this section. A new tool, client or kind of w
 | Case | What is scarce | What holds |
 | --- | --- | --- |
 | A nine-day solo course | Time. Today's work goes on while yesterday's review waits. | No milestone waits for an earlier one. A late review is feedback on its own version. |
-| A longer team project | Attribution | Board observations name no member. |
+| A longer team project | Attribution | Board results name no member. |
 | A thesis or a design studio | Evidence. Versions are few, and much work is out of view. | Hephaestus asks or waits. A self-report shapes help and never counts. No surface reads a gap as failure. |
 | A handoff at work, with a cause in the system | Control. The cause can be the process, not the person. | Feedback names the work, not the person. Hephaestus hands off to a person who can change the process. |
-| Communication without a project, or a rare simulated case | Real work | A question or a simulated case gets help. Neither one creates an observation or a count. |
+| Communication without a project, or a rare simulated case | Real work | A question or a simulated case gets help. Neither one creates a result or a count. |
 
 ### One contract for every tool
 
@@ -786,7 +786,7 @@ The research on Hephaestus stays in software engineering. It measures later work
 | Part | Status | Evidence |
 | --- | --- | --- |
 | Personal goal | Exists | `PersonalGoalController` at `/user/personal-goal`, the route `our-work.tsx`, and `TurnGoal` for a turn in the app |
-| Observation outcomes and **Not reviewed** | Exists | `ResultOutcome`, `ScanReportItemsService` |
+| Result outcomes and **Not reviewed** | Exists | `ResultOutcome`, `ScanReportItemsService` |
 | Board reviews | Each member on the board reads its feedback. | ADR 0165 |
 | Help before review, later work, Could not check, out of view and the goal match | Not built | ADR 0173 |
 | Help mode as the person's choice | Not built. No code holds a help mode. | ADR 0173 decision 3 |

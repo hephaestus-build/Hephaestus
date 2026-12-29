@@ -187,6 +187,16 @@ export function ReviewCallDetail({
 	const { asked, answer, refused, did, log, failure } = call;
 	return (
 		<dl className="min-w-0 space-y-3 border-l pl-4 text-sm wrap-anywhere [&_dt]:font-medium">
+			{failure && (
+				<div>
+					<dt>Failure</dt>
+					<dd>
+						{failureLabel !== undefined && <>{failureLabel} · </>}
+						{failure.message}
+						{failure.at !== null && <> · {failure.at}</>}
+					</dd>
+				</div>
+			)}
 			<div>
 				<dt>Times</dt>
 				<dd>
@@ -297,16 +307,6 @@ export function ReviewCallDetail({
 							<Answer names={names} value={attempt} />
 						</dd>
 					))}
-				</div>
-			)}
-			{failure && (
-				<div>
-					<dt>Failure</dt>
-					<dd>
-						{failureLabel !== undefined && <>{failureLabel} · </>}
-						{failure.message}
-						{failure.at !== null && <> · {failure.at}</>}
-					</dd>
 				</div>
 			)}
 			{log.length > 0 && (

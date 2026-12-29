@@ -36,7 +36,7 @@ export const Default = meta.story({
 			"Controllers stay thin",
 		);
 		await expect(panel.getByRole("list", { name: "Path" })).toHaveTextContent(
-			"Practice reviewsObservation",
+			"Practice reviewsResult",
 		);
 	},
 });
@@ -47,7 +47,7 @@ export const Loading = meta.story({
 	play: async () => {
 		const panel = await settledDrawerPanel();
 		await expect(within(panel).getByRole("heading", { level: 2 })).toHaveTextContent(
-			"Loading observation",
+			"Loading result",
 		);
 		await expect(panel.querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThan(0);
 	},

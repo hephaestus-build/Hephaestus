@@ -1,6 +1,7 @@
 import { createRouter } from "@tanstack/react-router";
 
 import { COMPLETE_REVIEW } from "@/areas/reviews/admin/practice-reviews/report/fixtures";
+import { ownItemTrace } from "@/areas/reviews/practice-trace/fixtures";
 import { commandList } from "@/lib/commands/command-list";
 import { isRecord } from "@/lib/is-record";
 import { openablePages } from "@/lib/page-tools/openable-pages";
@@ -207,8 +208,8 @@ export const GITLAB_WORKSPACE_ROUTES = {
  * Its own file sweeps them in shares, which a test shard can run apart from the other practice pages.
  */
 export const PRACTICE_REVIEW_ROUTES = {
-	"/_authenticated/w/$workspaceSlug/admin/practices/review": {
-		url: "/w/acme/admin/practices/review",
+	"/_authenticated/w/$workspaceSlug/reviews/settings": {
+		url: "/w/acme/reviews/settings",
 		heading: "Reviews",
 		parts: 12,
 		mustReach: [
@@ -235,8 +236,16 @@ export const PRACTICE_ADMIN_ROUTES = {
 		url: "/w/acme/admin/practices/releases",
 		heading: "Catalog updates",
 	},
+	"/_authenticated/w/$workspaceSlug/admin/practices/review": {
+		url: "/w/acme/admin/practices/review?section=past-work",
+		heading: "Reviews",
+	},
 	"/_authenticated/w/$workspaceSlug/admin/practices/reviews/": {
 		url: "/w/acme/admin/practices/reviews",
+		heading: "Reviews",
+	},
+	"/_authenticated/w/$workspaceSlug/reviews/": {
+		url: "/w/acme/reviews",
 		heading: "Reviews",
 	},
 	"/_authenticated/w/$workspaceSlug/admin/practices/reviews/overview": {
@@ -254,6 +263,10 @@ export const PRACTICE_ADMIN_ROUTES = {
 	"/_authenticated/w/$workspaceSlug/admin/practices/reviews/results": {
 		url: "/w/acme/admin/practices/reviews/results",
 		heading: "Reviews",
+	},
+	"/_authenticated/w/$workspaceSlug/reviews/$reviewId_/report": {
+		url: `/w/acme/reviews/${COMPLETE_REVIEW.id}/report`,
+		heading: COMPLETE_REVIEW.item.label,
 	},
 	"/_authenticated/w/$workspaceSlug/admin/practices/reviews_/$reviewId/report": {
 		url: `/w/acme/admin/practices/reviews/${COMPLETE_REVIEW.id}/report`,
@@ -277,11 +290,23 @@ export const MEMBER_ROUTES = {
 		heading: "Example: from feedback to its evidence",
 	},
 	"/_authenticated/w/$workspaceSlug/feedback/$itemId": {
-		url: "/w/acme/feedback/101",
-		heading: "Your feedback on this work",
+		url: `/w/acme/feedback/${ownItemTrace.item.id}`,
+		heading: ownItemTrace.item.title ?? ownItemTrace.item.label,
+	},
+	"/_authenticated/w/$workspaceSlug/work_/$itemId": {
+		url: `/w/acme/work/${ownItemTrace.item.id}`,
+		heading: ownItemTrace.item.title ?? ownItemTrace.item.label,
+	},
+	"/_authenticated/w/$workspaceSlug/reviews/$reviewId": {
+		url: `/w/acme/reviews/${ownItemTrace.review.id}?mine=true`,
+		heading: ownItemTrace.item.title ?? ownItemTrace.item.label,
 	},
 	"/_authenticated/w/$workspaceSlug/my-reviews": {
 		url: "/w/acme/my-reviews",
+		heading: "Work",
+	},
+	"/_authenticated/w/$workspaceSlug/work_/reviews": {
+		url: "/w/acme/work/reviews",
 		heading: "Work",
 	},
 	"/_authenticated/w/$workspaceSlug/onboarding": {

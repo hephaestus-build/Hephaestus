@@ -33,12 +33,12 @@ const meta = preview.meta({
 
 export const Stopped = meta.story({
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("heading", { name: "Why this was not sent" })).toBeVisible();
+		await expect(canvas.getByRole("heading", { name: "Why this wasn’t sent" })).toBeVisible();
 		await openCheck(canvas, /Final send/u);
 		await expect(canvas.getByText("Stopped")).toBeVisible();
 		await expect(
 			await canvas.findByText(
-				"Hephaestus could not confirm that the result still applied, so it did not send this feedback.",
+				"Couldn’t confirm that the result still applied, so it didn’t send this feedback.",
 			),
 		).toBeVisible();
 		await expect(canvas.getByText("Reviewed version is current").nextSibling).toHaveTextContent(
@@ -73,7 +73,7 @@ export const InChecksSection = meta.story({
 export const StoppedInChecksSection = meta.story({
 	args: { checks: [deniedFeedbackCheck], inChecksSection: true },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("heading", { name: "Why this was not sent" })).toBeVisible();
+		await expect(canvas.getByRole("heading", { name: "Why this wasn’t sent" })).toBeVisible();
 		await expect(canvas.getByRole("heading", { level: 5, name: /Final send/u })).toBeVisible();
 	},
 });
@@ -81,7 +81,7 @@ export const StoppedInChecksSection = meta.story({
 export const PassedThenStopped = meta.story({
 	args: { checks: [{ ...allowedCheck, stage: "COMPOSITION" }, outOfScopeCheck] },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("heading", { name: "Why this was not sent" })).toBeVisible();
+		await expect(canvas.getByRole("heading", { name: "Why this wasn’t sent" })).toBeVisible();
 		const composition = canvas.getByRole("button", { name: /^Composition .*Allowed$/u });
 		const automatic = canvas.getByRole("button", { name: /^Automatic approval .*Stopped$/u });
 		await userEvent.tab();

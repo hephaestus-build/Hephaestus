@@ -53,6 +53,7 @@ export function ReviewSelectToggle({ selection, name }: ReviewSelectToggleProps)
 			}}
 		>
 			<TrackIcon aria-hidden />
+			Track
 		</Toggle>
 	);
 }

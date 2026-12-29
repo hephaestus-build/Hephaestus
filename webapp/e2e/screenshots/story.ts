@@ -359,7 +359,7 @@ const pullRequestWork = [
 	},
 	{
 		item: pullRequest(232, "Set a client timeout for the retry policy"),
-		person: story.people.jonas,
+		person: story.people.alex,
 	},
 	{
 		item: pullRequest(233, "Report failed dashboard requests", dashboard),
@@ -486,12 +486,17 @@ function observationsOfReview(
 			return [];
 		}
 		// A review of a pull request leaves some of its many practices out.
-		const leftOut = practice.itemKind === ITEM_KIND.pullRequest && (index + position) % 3 === 0;
+		const earlierTimeout = review.item.label === "#232" && review.id !== courseId(1, 5);
+		const leftOut =
+			practice.itemKind === ITEM_KIND.pullRequest &&
+			(earlierTimeout ? position === 2 || !practice.active : (index + position) % 3 === 0);
 		if (leftOut || (!practice.active && index < 19)) {
 			return [];
 		}
 		const number = index * pullRequestPractices.length + position;
-		const outcome = courseOutcome(index, position);
+		const earlierOutcome = position === 6 ? "MET" : "NOT_MET";
+		const problemSummary: string = practice.problem;
+		const outcome: ResultOutcome = earlierTimeout ? earlierOutcome : courseOutcome(index, position);
 		const markedIncorrect = outcome === "NOT_MET" && number % 13 === 1;
 		return [
 			{
@@ -502,7 +507,7 @@ function observationsOfReview(
 				recordedAt: completedAt,
 				markedIncorrectAt: markedIncorrect ? minutesAgo(1).toISOString() : null,
 				problem:
-					outcome === "NOT_MET" ? { id: courseId(3, number), summary: practice.problem } : null,
+					outcome === "NOT_MET" ? { id: courseId(3, number), summary: problemSummary } : null,
 			},
 		];
 	});
@@ -551,6 +556,7 @@ function courseFeedback(observations: readonly CourseObservation[]) {
 		observations.filter(
 			(row) =>
 				judged(row) &&
+				!row.id.startsWith("73000000-") &&
 				(row.practice.itemKind === ITEM_KIND.pullRequest ||
 					row.practice.itemKind === ITEM_KIND.issue ||
 					row.practice.itemKind === ITEM_KIND.thread),
@@ -601,6 +607,24 @@ const pullRequestReviews = reviewsOf(pullRequestWork, [
 	...previousReviewDays,
 ]).toSorted(newestFirst);
 const pullRequestObservations = observationsOf(pullRequestReviews, pullRequestPractices);
+const reply = pullRequestObservations.find(
+	({ reviewId, practice }) =>
+		reviewId === courseId(1, 5) && practice.slug === "engaging-with-inline-review-comments",
+);
+if (reply) {
+	pullRequestObservations.push(
+		{
+			...reply,
+			id: "73000000-0000-4000-8000-000000000001",
+			outcome: "NOT_MET",
+			problem: {
+				id: "73100000-0000-4000-8000-000000000001",
+				summary: "The reply does not explain why the settings change belongs here.",
+			},
+		},
+		{ ...reply, id: "73000000-0000-4000-8000-000000000002", outcome: "MET", problem: null },
+	);
+}
 
 /** The first number of the reviews of other work in Orbit Labs; pull requests stay below it. */
 const OTHER = 100;

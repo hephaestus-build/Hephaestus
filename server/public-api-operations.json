@@ -961,6 +961,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /workspaces/{workspaceSlug}/practices/items/{itemId}",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /workspaces/{workspaceSlug}/practices/items/{itemId}/facts",
 		"access": "internal"
 	},
@@ -2119,6 +2123,10 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/my-reviews",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/my-reviews/{reviewId}",
 		"access": "internal"
 	},
 	{

@@ -90,7 +90,7 @@ export const Default = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(
 			canvas.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent),
-		).toEqual(["Queue", "What the reviews did", "Delivery", "Practices"]);
+		).toEqual(["Queue", "Reviews and results", "Delivery", "Practices"]);
 		// The range heads the page, above what it governs and what it does not.
 		const rangeControl = canvas.getByRole("radio", { name: "30 days" });
 		await expect(precedes(rangeControl, canvas.getByRole("heading", { name: "Queue" }))).toBe(true);
@@ -298,7 +298,7 @@ export const NeedsAttention = meta.story({
 	play: async ({ canvas }) => {
 		const banner = canvas.getByText("No review model is ready");
 		await expect(precedes(banner, canvas.getByRole("heading", { name: "Queue" }))).toBe(true);
-		canvas.getByText("Mostly does not apply");
+		canvas.getByText("Mostly doesn’t apply");
 	},
 });
 
@@ -332,7 +332,7 @@ export const Loading = meta.story({
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent),
-		).toEqual(["Queue", "What the reviews did", "Delivery", "Practices"]);
+		).toEqual(["Queue", "Reviews and results", "Delivery", "Practices"]);
 		await expect(canvas.getByRole("radio", { name: "30 days" })).toBeEnabled();
 		canvas.getByText("Loading the queue…");
 		canvas.getByText("Loading the review time…");
@@ -391,10 +391,10 @@ export const Empty = meta.story({
 	},
 	play: async ({ canvas }) => {
 		for (const said of [
-			"Nothing waits or runs.",
+			"No reviews queued, running or on hold for budget",
 			"No measured review time in the last 30 days.",
-			"Nothing delivered in the last 30 days",
-			"Nothing withheld in the last 30 days",
+			"No feedback delivered in the last 30 days",
+			"No feedback withheld in the last 30 days",
 			"No practice figures in this range",
 		]) {
 			await expect(canvas.getByText(said)).toBeVisible();
@@ -418,7 +418,7 @@ export const OverviewFailed = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		canvas.getByText("We could not load what the reviews did");
+		canvas.getByText("Couldn’t load the totals for reviews, results and delivery");
 		await expect(canvas.queryByRole("heading", { name: "Practices" })).not.toBeInTheDocument();
 		// Delivery counts from the same overview, so its failure is not said a second time.
 		await expect(canvas.queryByRole("heading", { name: "Delivery" })).not.toBeInTheDocument();
@@ -468,7 +468,7 @@ function OverviewReadChanges(args: PracticeReviewOverviewPageProps) {
  * The overview's long sections fold, one choice per viewer and section.
  *
  * The overview's failure is the only thing said for the stages, Delivery and the practices, so a
- * fold the reader chose for What the reviews did never hides it or its retry. The fold stays the
+ * fold the reader chose for Reviews and results never hides it or its retry. The fold stays the
  * reader's: once the overview is back, the section is still folded until they open it.
  */
 export const FoldedOverviewStillSaysItFailed = meta.story({
@@ -478,7 +478,7 @@ export const FoldedOverviewStillSaysItFailed = meta.story({
 	},
 	render: (args) => <OverviewReadChanges {...args} />,
 	play: async ({ canvas, userEvent }) => {
-		for (const title of ["Queue", "What the reviews did", "Delivery", "Practices"]) {
+		for (const title of ["Queue", "Reviews and results", "Delivery", "Practices"]) {
 			await expect(canvas.getByRole("button", { name: title })).toHaveAttribute(
 				"aria-expanded",
 				"true",
@@ -496,7 +496,7 @@ export const FoldedOverviewStillSaysItFailed = meta.story({
 			"true",
 		);
 
-		const whatTheReviewsDid = () => canvas.getByRole("button", { name: "What the reviews did" });
+		const whatTheReviewsDid = () => canvas.getByRole("button", { name: "Reviews and results" });
 		await userEvent.click(whatTheReviewsDid());
 		await expect(whatTheReviewsDid()).toHaveAttribute("aria-expanded", "false");
 		await expect(canvas.queryByRole("list", { name: "Stages" })).toBeNull();
@@ -504,13 +504,17 @@ export const FoldedOverviewStillSaysItFailed = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "Make the overview read fail" }));
 		await expect(canvas.queryByRole("heading", { name: "Delivery" })).toBeNull();
 		await expect(canvas.queryByRole("heading", { name: "Practices" })).toBeNull();
-		await expect(canvas.getByText("We could not load what the reviews did")).toBeVisible();
+		await expect(
+			canvas.getByText("Couldn’t load the totals for reviews, results and delivery"),
+		).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeVisible();
 
 		await userEvent.click(canvas.getByRole("button", { name: "Make the overview read succeed" }));
 		await expect(whatTheReviewsDid()).toHaveAttribute("aria-expanded", "false");
 		await expect(canvas.queryByRole("list", { name: "Stages" })).toBeNull();
-		await expect(canvas.queryByText("We could not load what the reviews did")).toBeNull();
+		await expect(
+			canvas.queryByText("Couldn’t load the totals for reviews, results and delivery"),
+		).toBeNull();
 
 		await userEvent.click(whatTheReviewsDid());
 		await expect(whatTheReviewsDid()).toHaveAttribute("aria-expanded", "true");
