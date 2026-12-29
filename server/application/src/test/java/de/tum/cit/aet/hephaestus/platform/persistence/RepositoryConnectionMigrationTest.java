@@ -19,7 +19,7 @@ class RepositoryConnectionMigrationTest {
     private static final String CHANGELOG = "-refactor-repositories-belong-to-their-connection.xml";
 
     @Test
-    void shouldBindByConnectionAndKeepOnlyCurrentProofsWhenServersReuseNamesAndNumbers() throws Exception {
+    void shouldKeepOnlyProvenOwnersAndRequireFreshReadersWhenServersReuseNamesAndNumbers() throws Exception {
         String name = "monitor_owner_" + UUID.randomUUID().toString().replace("-", "");
         var db = PostgreSQLTestContainer.createDatabase(name);
         PostgreSQLTestContainer.applyDatabaseRoles(name);
@@ -88,11 +88,34 @@ class RepositoryConnectionMigrationTest {
             SELECT n,n,'lab/api',42,'[]' FROM generate_series(981013,981015) n;
             UPDATE repository_to_monitor SET proof_connection_id=981030,proof_access_generation=1 WHERE id=981013;
             INSERT INTO item(id,workspace_id,kind,source_id) VALUES
-                (981001,981001,'scm.repository',981001),(981002,981001,'scm.repository',981002),
+                (981001,981001,'scm.repository',981001),(981002,981002,'scm.repository',981002),
                 (981012,981012,'scm.repository',981001),(981004,981004,'scm.repository',981002),(981005,981005,'scm.repository',981001);
             UPDATE item SET removed_at='2024-01-01' WHERE id=981012;
             INSERT INTO item(id,workspace_id,kind,parent_id,path) VALUES
                 (981014,981004,'scm.file',981004,'src/app'),(981015,981005,'scm.file',981005,'src/app');
+            INSERT INTO workspace_sync_state(workspace_id,repository_selection,teams_synced_at)
+            VALUES (981013,'SELECTED',now()),(981014,'SELECTED',now()),(981003,'SELECTED',now()),
+                (981007,'SELECTED',now()),(981015,'SELECTED',now());
+            INSERT INTO item(id,workspace_id,kind,source_id) VALUES
+                (981021,981014,'scm.repository',981002),(981022,981006,'scm.repository',981101),
+                (981023,981011,'scm.repository',999111),(981024,981010,'scm.repository',981001);
+            UPDATE item SET source_provider_id=981002,source_native_id=42 WHERE id=981024;
+            INSERT INTO item(id,workspace_id,kind,parent_id,path) VALUES (981025,981011,'scm.file',981023,'missing');
+            INSERT INTO item_event(id,workspace_id,item_id,name,occurred_at,found_by,item_version,evidence)
+            VALUES (gen_random_uuid(),981011,981025,'scm.issue.updated',now(),'SYNC','synthetic','{}');
+            INSERT INTO activity_event(id,workspace_id,repository_id,event_key,event_type,occurred_at)
+            SELECT gen_random_uuid(),w,981002,'synthetic','ISSUE_CREATED',now() FROM unnest(ARRAY[981004,981014]) w;
+            UPDATE repository_to_monitor SET generated_paths='["build/**"]' WHERE id=981014;
+            INSERT INTO review_scope_repository(workspace_id,repository_monitor_id,base_branches)
+            VALUES (981014,981014,'[]'),(981013,981013,'["release"]'),(981006,981006,'[]');
+            UPDATE repository_to_monitor SET readers_synced_at=now()-interval '10 days' WHERE id=981001;
+            UPDATE repository_to_monitor SET readers_synced_at=now()+interval '1 day' WHERE id=981002;
+            INSERT INTO repository_to_monitor(id,workspace_id,name_with_owner,native_id,generated_paths,
+                proof_connection_id,proof_access_generation)
+            VALUES (981025,981015,'LAB/API',43,'[]',981034,1);
+            UPDATE repository_to_monitor SET proof_connection_id=981034,proof_access_generation=1 WHERE id=981015;
+            INSERT INTO gitlab_item_retry(workspace_id,monitor_id,kind,iid,last_attempt_at)
+            VALUES (981015,981015,'ISSUE',2,now()),(981014,981014,'ISSUE',2,now());
             """);
         try (var connection = DriverManager.getConnection(owner.jdbcUrl(), owner.username(), owner.password());
                 var liquibase = new Liquibase(
@@ -109,8 +132,36 @@ class RepositoryConnectionMigrationTest {
                 SELECT connection_id::text FROM repository_to_monitor WHERE id BETWEEN 981013 AND 981015
                     AND proof_connection_id IS NULL ORDER BY id
                 """))
-                .as("the recorded source wins, then the only active source, otherwise neither")
-                .containsExactly("981030", "981033");
+                .as("the proof and the item each identify an ended owner")
+                .containsExactly("981030", "981032");
+        assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT workspace_id::text FROM workspace_sync_state
+                WHERE workspace_id IN (981003,981013,981014,981015) AND repository_selection='SELECTED'
+                    AND connection_id IS NULL AND teams_synced_at IS NULL ORDER BY workspace_id
+                """)).containsExactly("981003", "981013", "981014", "981015");
+        assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT connection_id::text FROM workspace_sync_state WHERE workspace_id=981007
+                    AND repository_selection='SELECTED' AND teams_synced_at IS NULL
+                """)).containsExactly("981007");
+        assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT m.id::text FROM repository_to_monitor m JOIN review_scope_repository q
+                    ON (m.workspace_id,m.id)=(q.workspace_id,q.repository_monitor_id)
+                WHERE (m.id=981014 AND q.base_branches='[]' AND m.generated_paths='["build/**"]')
+                   OR (m.id=981013 AND q.base_branches='["release"]') ORDER BY m.id
+                """)).containsExactly("981013", "981014");
+        assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT workspace_id::text FROM activity_event WHERE workspace_id IN (981004,981014) AND event_key='synthetic'
+                """)).containsExactly("981014");
+        assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT monitor_id::text FROM gitlab_item_retry WHERE monitor_id IN (981014,981015)
+                """)).containsExactly("981014");
+        assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT id::text FROM item WHERE id BETWEEN 981021 AND 981025
+                    AND removed_at IS NOT NULL AND connection_id IS NULL ORDER BY id
+                """)).containsExactly("981022", "981023", "981024", "981025");
+        assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT item_id::text FROM item_event WHERE workspace_id=981011 AND item_id=981025 AND evidence IS NULL
+                """)).containsExactly("981025");
         var app = PostgreSQLTestContainer.asApplication(db);
         assertThat(PracticeMigrationFixture.column(app, """
                 SELECT workspace_id::text FROM workspace_sync_state WHERE workspace_id IN (981001,981002)
@@ -132,21 +183,19 @@ class RepositoryConnectionMigrationTest {
         assertThat(PracticeMigrationFixture.column(owner, """
                 SELECT connection_id::text FROM repository_to_monitor WHERE id BETWEEN 981001 AND 981012 ORDER BY id
                 """))
-                .containsExactly(
-                        "981001", "981002", "981003", "981005", "981006", "981007", "981008", "981009", "981010",
-                        "981011");
+                .containsExactly("981001", "981002", "981003", "981005", "981007", "981008", "981009");
         assertThat(PracticeMigrationFixture.column(owner, """
                 SELECT monitor_id::text FROM repository_proof WHERE monitor_id BETWEEN 981001 AND 981012
                 AND is_current AND proof_state='PROVEN' ORDER BY monitor_id
-                """)).containsExactly("981001", "981003", "981008");
+                """)).isEmpty();
         assertThat(PracticeMigrationFixture.column(owner, """
                 SELECT repository_to_monitor_id::text FROM resource_reader
                 WHERE workspace_id BETWEEN 981001 AND 981012 ORDER BY repository_to_monitor_id
-                """)).containsExactly("981001", "981003", "981008");
+                """)).isEmpty();
         assertThat(PracticeMigrationFixture.column(owner, """
-                SELECT proof_reason FROM repository_proof WHERE monitor_id IN (981009,981011) ORDER BY monitor_id
+                SELECT proof_reason FROM repository_proof WHERE monitor_id=981009 ORDER BY monitor_id
                 """))
-                .containsExactly("PROVIDER_SUSPENDED", "RESOURCE_UNAVAILABLE");
+                .containsExactly("PROVIDER_SUSPENDED");
         assertThat(PracticeMigrationFixture.column(owner, """
                 SELECT id::text FROM item WHERE id BETWEEN 981001 AND 981015 AND removed_at > '2024-01-01' ORDER BY id
                 """)).containsExactly("981004", "981014");
@@ -158,8 +207,8 @@ class RepositoryConnectionMigrationTest {
                 """)).containsExactly("SELECTED");
         assertThat(PracticeMigrationFixture.column(owner, """
                 SELECT coalesce(connection_id::text,'unassigned') FROM stopped_repository
-                WHERE workspace_id IN (981001,981005,981012) AND receipt IS NOT NULL ORDER BY workspace_id
-                """)).containsExactly("unassigned", "981005", "unassigned");
+                WHERE workspace_id IN (981001,981005,981012) AND native_id IN (91,92) AND receipt IS NULL ORDER BY workspace_id
+                """)).containsExactly("unassigned", "unassigned", "unassigned");
         PracticeMigrationFixture.execute(owner, """
                 INSERT INTO repository_to_monitor(id,workspace_id,connection_id,name_with_owner,native_id,generated_paths)
                 VALUES (981020,981001,981020,'lab/api',42,'[]');
@@ -169,7 +218,7 @@ class RepositoryConnectionMigrationTest {
                 """)).containsExactly("981001");
         assertThat(PracticeMigrationFixture.column(owner, """
                 SELECT m::text FROM monitors_of_repository(981002,42) m ORDER BY m
-                """)).containsExactly("981002", "981020");
+                """)).containsExactly("981002", "981014", "981020");
         assertThatThrownBy(() -> PracticeMigrationFixture.execute(owner, """
                 INSERT INTO item(workspace_id,connection_id,kind,parent_id,path) VALUES (981001,981020,'scm.file',981001,'other')
                 """))
