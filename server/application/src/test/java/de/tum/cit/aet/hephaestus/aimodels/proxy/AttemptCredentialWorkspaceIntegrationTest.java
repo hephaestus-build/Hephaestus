@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
@@ -85,6 +86,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -201,6 +203,9 @@ class AttemptCredentialWorkspaceIntegrationTest extends AbstractResultAdmissionI
         doReturn(true).when(reviewCopies).vouchesForLiveAttempt(any(ResultAdmissionService.AdmissionIdentity.class));
         doReturn(Optional.of(UUID.randomUUID())).when(reviewCopies).completeReceipt(any());
         doReturn(true).when(reviewCopies).holdVouchingReceipt(any(), any());
+        doAnswer(call -> call.<Supplier<?>>getArgument(1).get())
+                .when(reviewCopies)
+                .readLiveCopy(any(), any());
         var results = new ReviewAnswersController(
                 new ReviewAnswerGate(
                         beans.getBean(ResultAdmissionService.class),
@@ -262,6 +267,29 @@ class AttemptCredentialWorkspaceIntegrationTest extends AbstractResultAdmissionI
         assertThat(practiceReason(attempt)).isEqualTo("WORKFLOW_FAILED");
         assertThat(rows(other)).isEqualTo(before);
         assertThat(TenancyViolations.count(meters)).isEqualTo(refused);
+    }
+
+    @Test
+    void shouldRefuseToSaveWhenTheCopyIsGoneAfterTheFirstCheck() throws Exception {
+        var scenario = data.scenario();
+        var attempt = attempt(scenario);
+        // Only the first check sees the copy. Reading and rechecking use the actual empty receipt store.
+        doReturn(true)
+                .doCallRealMethod()
+                .when(reviewCopies)
+                .vouchesForLiveAttempt(any(ResultAdmissionService.AdmissionIdentity.class));
+        doCallRealMethod().when(reviewCopies).readLiveCopy(any(), any());
+
+        var saved = save(attempt, scenario);
+
+        assertThat(saved.statusCode()).as(saved.body()).isEqualTo(409);
+        assertThat(jdbc.queryForObject(
+                        "SELECT state FROM review_item WHERE workspace_id = ? AND review_id = ? AND practice_id = ?",
+                        String.class,
+                        attempt.workspaceId(),
+                        attempt.pending().review().getId(),
+                        scenario.practice().getId()))
+                .isEqualTo("LISTED");
     }
 
     /** A capture read that catches a refused statement still leaves a count before the gateway saves. */
