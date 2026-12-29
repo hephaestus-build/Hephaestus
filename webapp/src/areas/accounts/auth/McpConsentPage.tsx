@@ -290,10 +290,7 @@ function Request({
 			</div>
 			<div className="space-y-2 text-sm text-muted-foreground">
 				{currentScopes.length > 0 && (
-					<p>
-						Permissions may vary by installation. Only the permissions you select apply to this
-						connection.
-					</p>
+					<p>Permissions may vary by installation. Your choices apply only to this connection.</p>
 				)}
 				<p>
 					The client cannot read private conversations, answers hidden from workspace admins or

@@ -28,7 +28,7 @@ public record McpConsentRequestDTO(
         @NonNull
         @Schema(
                 description = "Permissions of this account's active connections for the same client and workspace. "
-                        + "Each new connection gets only the permissions chosen for it.")
+                        + "Choices apply only to the new connection. Change access includes read access.")
         List<String> currentScopes,
 
         @Schema(description = "Why this account cannot approve the request; absent when it can") @Nullable

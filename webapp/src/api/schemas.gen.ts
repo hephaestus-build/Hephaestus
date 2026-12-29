@@ -9086,7 +9086,7 @@ export const McpConsentRequestSchema = {
 		currentScopes: {
 			type: "array",
 			description:
-				"Permissions of this account's active connections for the same client and workspace. Each new connection gets only the permissions chosen for it.",
+				"Permissions of this account's active connections for the same client and workspace. Choices apply only to the new connection. Change access includes read access.",
 			items: {
 				type: "string",
 			},
