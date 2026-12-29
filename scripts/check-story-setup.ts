@@ -64,16 +64,18 @@ async function checkPreview(page: Page, id: string, entries: Record<string, unkn
 		const links = await page
 			.locator("a[href*='?path=']")
 			.evaluateAll((anchors) =>
-				anchors.map((anchor) =>
-					new URL(anchor.getAttribute("href") ?? "", document.baseURI).searchParams.get("path"),
+				anchors.map(
+					(anchor) =>
+						new URL(anchor.getAttribute("href") ?? "", document.baseURI).searchParams.get("path") ??
+						"",
 				),
 			);
-		if (!links.length) {
+		if (links.length === 0) {
 			throw new Error("The integration overview has no Storybook links");
 		}
 		for (const link of new Set(links)) {
-			const [, type, target] = link?.split("/") ?? [];
-			const entry = target && entries[target];
+			const [, type, target = ""] = link.split("/");
+			const entry = entries[target];
 			if (!isRecord(entry) || entry.type !== type) {
 				throw new Error(`Unknown Storybook destination ${link}`);
 			}
