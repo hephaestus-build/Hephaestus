@@ -46,18 +46,12 @@ class WorkspaceOnboardingLinks {
             boolean linked = team != null
                     && !team.isBlank()
                     && origin(server) != null
-                    && links.stream()
-                            .anyMatch(link -> type.equals(instances
-                                            .get(link.providerId())
-                                            .type()
-                                            .name())
-                                    && Objects.equals(
-                                            origin(instances
-                                                    .get(link.providerId())
-                                                    .address()
-                                                    .orElse(null)),
-                                            origin(server))
-                                    && team.equals(link.providerTeamId()));
+                    && links.stream().anyMatch(link -> {
+                        var instance = Objects.requireNonNull(instances.get(link.providerId()));
+                        return type.equals(instance.type().name())
+                                && Objects.equals(origin(instance.address().orElse(null)), origin(server))
+                                && team.equals(link.providerTeamId());
+                    });
             long id = connection.id();
             String name = connection.displayName();
             result.add(new WorkspaceOnboardingDTO.WorkspaceOnboardingLinkDTO(

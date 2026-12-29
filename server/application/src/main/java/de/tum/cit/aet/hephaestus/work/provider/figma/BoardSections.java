@@ -1,13 +1,13 @@
 package de.tum.cit.aet.hephaestus.work.provider.figma;
 
-import static de.tum.cit.aet.hephaestus.work.spi.EvidencePieceDTO.UNAVAILABLE;
+import static de.tum.cit.aet.hephaestus.work.spi.EvidencePiece.UNAVAILABLE;
 import static de.tum.cit.aet.hephaestus.work.spi.EvidenceReader.plain;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.registry.WorkReferences;
 import de.tum.cit.aet.hephaestus.work.spi.BoardSectionReader;
-import de.tum.cit.aet.hephaestus.work.spi.EvidencePieceDTO;
+import de.tum.cit.aet.hephaestus.work.spi.EvidencePiece;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.SnapshotBoard;
 import de.tum.cit.aet.hephaestus.work.submission.capture.CapturedContents;
@@ -32,7 +32,7 @@ class BoardSections implements BoardSectionReader {
     private final WorkReferences references;
 
     @Override
-    public EvidencePieceDTO section(long workspaceId, long boardId, UUID versionId, String elementId) {
+    public EvidencePiece section(long workspaceId, long boardId, UUID versionId, String elementId) {
         var capture = versions.ofVersions(workspaceId, List.of(versionId), CapturedVersionFacts.Lock.NONE).stream()
                 .filter(v -> v.available()
                         && v.versionId().equals(versionId)
@@ -48,7 +48,7 @@ class BoardSections implements BoardSectionReader {
         return excerpt(capture.board().orElseThrow(), source, versionId, elementId, capture.capturedAt());
     }
 
-    static EvidencePieceDTO excerpt(
+    static EvidencePiece excerpt(
             SnapshotBoard board,
             ProviderReference.Visible source,
             UUID versionId,
@@ -75,7 +75,7 @@ class BoardSections implements BoardSectionReader {
             }
             if (before == ids.size()) break;
         }
-        var result = new ArrayList<EvidencePieceDTO.Node>();
+        var result = new ArrayList<EvidencePiece.Node>();
         int budget = 16384;
         for (var node : board.elements()) {
             if (!ids.contains(node.id())) continue;
@@ -113,14 +113,14 @@ class BoardSections implements BoardSectionReader {
                     null,
                     source.asPlace());
             var edge = node instanceof SnapshotBoard.Connector c ? c : null;
-            result.add(new EvidencePieceDTO.Node(
+            result.add(new EvidencePiece.Node(
                     ref,
                     shown,
                     link(versionId, ids, node.parent()),
                     edge == null ? null : link(versionId, ids, edge.from().element()),
                     edge == null ? null : link(versionId, ids, edge.to().element())));
         }
-        return new EvidencePieceDTO.Section(
+        return new EvidencePiece.Section(
                 "SECTION",
                 source,
                 versionId.toString(),

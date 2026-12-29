@@ -50,10 +50,10 @@ public class WorkOptionsController {
     }
 
     WorkOptionsDTO options(Map<IntegrationKind, List<ProviderReference>> providers) {
-        return new WorkOptionsDTO(providers.keySet().stream()
-                .sorted()
-                .flatMap(provider -> manifests.manifestFor(provider).stream())
-                .flatMap(manifest -> optionsFor(manifest, providers.get(manifest.kind())))
+        return new WorkOptionsDTO(providers.entrySet().stream()
+                .sorted(Map.Entry.comparingByKey())
+                .flatMap(entry -> manifests.manifestFor(entry.getKey()).stream()
+                        .flatMap(manifest -> optionsFor(manifest, entry.getValue())))
                 .toList());
     }
 
@@ -83,12 +83,17 @@ public class WorkOptionsController {
                 kind.value(),
                 manifest.kind(),
                 List.copyOf(origins),
-                descriptor.group(),
+                descriptor.words().group(),
                 WorkNounDTO.from(manifest.nameFor(descriptor)),
                 WorkNounDTO.from(descriptor.words().part()),
                 events,
                 descriptor.roles().stream().sorted().toList(),
-                descriptor.peopleRoles(),
+                // Only the roles from the descriptor participate in practice selection.
+                Stream.concat(
+                                descriptor.roles().stream().sorted().map(Enum::name),
+                                descriptor.words().additionalRoles().stream())
+                        .distinct()
+                        .toList(),
                 copies);
     }
 }

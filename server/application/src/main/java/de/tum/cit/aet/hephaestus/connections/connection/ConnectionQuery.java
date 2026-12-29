@@ -29,7 +29,7 @@ public class ConnectionQuery implements EndedConnections, SyncConnections, Ident
                         .sourceOrigin(row.kind())
                         .map(origin -> new IdentityProviderLookup.WorkspaceSources.Source(
                                 row.connectionId(),
-                                row.kind(),
+                                row.kind().providerType(),
                                 origin,
                                 row.config()
                                         .accountLink()

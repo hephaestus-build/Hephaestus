@@ -15,7 +15,7 @@ import de.tum.cit.aet.hephaestus.work.outline.documentation.OutlineDocumentAcces
 import de.tum.cit.aet.hephaestus.work.outline.documentation.OutlineDocumentPermission;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.outline.item.DocumentReferences;
-import de.tum.cit.aet.hephaestus.work.spi.EvidencePieceDTO;
+import de.tum.cit.aet.hephaestus.work.spi.EvidencePiece;
 import de.tum.cit.aet.hephaestus.work.spi.EvidenceReader;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.util.List;
@@ -55,27 +55,28 @@ class DocumentEvidenceTest {
     void shouldRequireTheWritersTheServerAndTheCollection() {
         when(documents.findAccess(1, 4))
                 .thenReturn(Optional.of(new OutlineDocumentAccess(1, 4, 3, "a", null, null, null)));
-        assertThat(reader.read(request)).isEqualTo(EvidencePieceDTO.UNAVAILABLE);
+        assertThat(reader.read(request)).isEqualTo(EvidencePiece.UNAVAILABLE);
         when(access.permits(1, 4)).thenReturn(true);
-        assertThat(reader.read(request)).isEqualTo(EvidencePieceDTO.UNAVAILABLE);
+        assertThat(reader.read(request)).isEqualTo(EvidencePiece.UNAVAILABLE);
         when(servers.recorded(1, 3))
-                .thenReturn(Optional.of(OutlineClientFixture.server(3, 9, true, "https://other.example.org", null, null)));
-        assertThat(reader.read(request)).isEqualTo(EvidencePieceDTO.UNAVAILABLE);
+                .thenReturn(
+                        Optional.of(OutlineClientFixture.server(3, 9, true, "https://other.example.org", null, null)));
+        assertThat(reader.read(request)).isEqualTo(EvidencePiece.UNAVAILABLE);
         when(servers.recorded(1, 3)).thenReturn(Optional.of(server));
-        assertThat(reader.read(request)).isEqualTo(EvidencePieceDTO.UNAVAILABLE);
+        assertThat(reader.read(request)).isEqualTo(EvidencePiece.UNAVAILABLE);
         when(references.references(1, 5, List.of(request.item())))
                 .thenReturn(
                         Map.of(2L, new ProviderReference.Origin("3", "tool", "Tool", null).tool("Document", false)));
-        assertThat(reader.read(request)).isEqualTo(EvidencePieceDTO.UNAVAILABLE);
+        assertThat(reader.read(request)).isEqualTo(EvidencePiece.UNAVAILABLE);
         when(documents.findPassage(1, 4, server, 0))
                 .thenReturn(Optional.of(
                         new OutlineDocumentRepository.Passage("6", "Docs", "Title", "hash", "a", false, BODY)));
-        assertThat(reader.read(request)).isInstanceOfSatisfying(EvidencePieceDTO.Passage.class, p -> {
+        assertThat(reader.read(request)).isInstanceOfSatisfying(EvidencePiece.Passage.class, p -> {
             assertThat(p.headings()).containsExactly("Root", "Now");
             assertThat(p.text()).contains("Target").doesNotContain("Old");
         });
         when(access.permits(1, 4)).thenReturn(false);
-        assertThat(reader.read(request)).isEqualTo(EvidencePieceDTO.UNAVAILABLE);
+        assertThat(reader.read(request)).isEqualTo(EvidencePiece.UNAVAILABLE);
     }
 
     @Test
@@ -87,13 +88,13 @@ class DocumentEvidenceTest {
         when(references.references(1, 5, List.of(request.item())))
                 .thenReturn(
                         Map.of(2L, new ProviderReference.Origin("3", "tool", "Tool", null).tool("Document", false)));
-        assertThat(reader.read(request)).isEqualTo(EvidencePieceDTO.UNAVAILABLE);
+        assertThat(reader.read(request)).isEqualTo(EvidencePiece.UNAVAILABLE);
         when(documents.findPassage(1, 4, server, 0))
                 .thenReturn(Optional.of(
                         new OutlineDocumentRepository.Passage("6", "Docs", "Title", "new", "a", false, "new text")))
                 .thenReturn(Optional.of(
                         new OutlineDocumentRepository.Passage("6", "Docs", "Title", "hash", "a", false, null)));
-        assertThat(reader.read(request)).isInstanceOf(EvidencePieceDTO.Quote.class);
-        assertThat(reader.read(request)).isInstanceOf(EvidencePieceDTO.Quote.class);
+        assertThat(reader.read(request)).isInstanceOf(EvidencePiece.Quote.class);
+        assertThat(reader.read(request)).isInstanceOf(EvidencePiece.Quote.class);
     }
 }

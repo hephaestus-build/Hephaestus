@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.architecture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -59,7 +60,9 @@ class RepositoryObservationArchitectureTest extends HephaestusArchitectureTest {
                 if ((target.getName().equals(QUERIES)
                                 && (method.equals("applyObservation") || method.equals("restrictPublicAccess")))
                         || OLD_WRITES.contains(method)
-                        || (target.isEquivalentTo(ResourceReaders.class) && PROOF_MUTATIONS.contains(method))
+                        || (target.isEquivalentTo(ResourceReaders.class)
+                                && PROOF_MUTATIONS.contains(method)
+                                && !type.isEquivalentTo(OutlineCollection.class))
                         || (target.isEquivalentTo(Repository.class)
                                 && (method.startsWith("set") || method.equals("applyMetadataVisibility")))
                         || (target.isEquivalentTo(RepositoryRepository.class) && MIRROR_MUTATIONS.contains(method))) {

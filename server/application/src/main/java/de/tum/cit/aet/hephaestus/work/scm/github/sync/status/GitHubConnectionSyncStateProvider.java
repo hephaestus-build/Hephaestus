@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.github.sync.backfill.GitHubHistoricalBackfillService.BackfillProgress;
@@ -15,6 +16,7 @@ import de.tum.cit.aet.hephaestus.work.scm.sync.status.ScmResourceCountReader;
 import de.tum.cit.aet.hephaestus.work.scm.sync.status.ScmResourceCountReader.ScmResourceCounts;
 import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncDetails;
 import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncStateProvider;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.RepoBackfillProgress;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResourceState;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryMonitors;
@@ -25,6 +27,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -65,6 +68,11 @@ public class GitHubConnectionSyncStateProvider implements ConnectionSyncStatePro
         this.repositoryRepository = repositoryRepository;
         this.countReader = countReader;
         this.clock = clock;
+    }
+
+    @Override
+    public Optional<ItemKind> monitoredKind() {
+        return Optional.of(ScmItemEvents.REPOSITORY);
     }
 
     @Override

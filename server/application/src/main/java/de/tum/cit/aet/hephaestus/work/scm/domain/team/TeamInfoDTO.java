@@ -56,6 +56,8 @@ public record TeamInfoDTO(
 
         @NonNull @Schema(description = "Count of repository permissions")
         Integer repoPermissionCount) {
+    public record Scope(Set<Long> hiddenRepoIds, Set<Long> monitoredRepoIds, Set<Long> hiddenMemberIds) {}
+
     /**
      * Creates a TeamInfoDTO from a Team entity using scope-specific settings.
      *
@@ -65,26 +67,21 @@ public record TeamInfoDTO(
      * @param team the team entity
      * @param isHidden whether the team is hidden in this scope
      * @param scopeLabels labels configured as filters for this team in this scope
-     * @param hiddenRepoIds repository IDs hidden from contributions in this scope
-     * @param hiddenMemberIds user IDs hidden from workspace activity and team views in this workspace
+     * @param scope repositories and members visible in this workspace
      * @return the DTO with scope-specific settings applied
      */
     public static TeamInfoDTO fromTeamWithScopeSettings(
-            Team team,
-            boolean isHidden,
-            Set<Label> scopeLabels,
-            Set<Long> hiddenRepoIds,
-            Set<Long> monitoredRepoIds,
-            Set<Long> hiddenMemberIds,
-            ScmReferences.Page page) {
+            Team team, boolean isHidden, Set<Label> scopeLabels, Scope scope, ScmReferences.Page page) {
         // A team's permissions span its whole organization; the workspace shows only the repositories it monitors.
         List<TeamRepositoryPermission> monitored = team.getRepoPermissions().stream()
-                .filter(permission ->
-                        monitoredRepoIds.contains(permission.getRepository().getId()))
+                .filter(permission -> scope.monitoredRepoIds()
+                        .contains(permission.getRepository().getId()))
                 .toList();
         List<UserInfoDTO> members = team.getMemberships().stream()
                 .map(m -> m.getUser())
-                .filter(u -> u != null && !User.Type.BOT.equals(u.getType()) && !hiddenMemberIds.contains(u.getId()))
+                .filter(u -> u != null
+                        && !User.Type.BOT.equals(u.getType())
+                        && !scope.hiddenMemberIds().contains(u.getId()))
                 .map(user -> UserInfoDTO.fromUser(user, page))
                 .toList();
         return new TeamInfoDTO(
@@ -101,8 +98,8 @@ public record TeamInfoDTO(
                                 permission.getRepository(),
                                 page,
                                 true,
-                                hiddenRepoIds.contains(
-                                        permission.getRepository().getId())))
+                                scope.hiddenRepoIds()
+                                        .contains(permission.getRepository().getId())))
                         .toList(),
                 scopeLabels.stream()
                         .map(label -> LabelInfoDTO.fromLabel(label, page, true))

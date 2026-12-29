@@ -42,10 +42,11 @@ class MemberWorkSources {
         for (var source : current) {
             if (current.stream()
                     .anyMatch(other -> other.connectionId() != source.connectionId()
-                            && other.kind() == source.kind()
+                            && other.type() == source.type()
                             && other.origin().equals(source.origin())
                             && other.teamId().equals(source.teamId()))) continue;
-            var kind = source.kind();
+            var kind = IntegrationKind.of(source.type());
+            if (kind == null) continue;
             boolean visible = kind.family() == IntegrationFamily.SCM
                     ? readable.stream().anyMatch(id -> matches(byId.get(id), source))
                     : !source.teamId().isBlank()
@@ -67,7 +68,7 @@ class MemberWorkSources {
     private static boolean matches(
             IdentityProviderLookup.@Nullable Provider provider, IdentityProviderLookup.WorkspaceSources.Source source) {
         return provider != null
-                && IntegrationKind.of(provider.type()) == source.kind()
+                && provider.type() == source.type()
                 && ScmOrigin.same(provider.serverUrl(), source.origin());
     }
 }

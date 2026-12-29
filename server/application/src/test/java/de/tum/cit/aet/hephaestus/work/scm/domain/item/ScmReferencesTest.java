@@ -35,7 +35,7 @@ class ScmReferencesTest extends BaseUnitTest {
             new WorkReferences(ScmLabelFixtures.manifests(), ScmLabelFixtures.descriptors()));
 
     private void connect(IntegrationKind kind) {
-        when(connections.activeSources(4L)).thenReturn(List.of(new Source(8L, kind, SERVER, "")));
+        when(connections.activeSources(4L)).thenReturn(List.of(new Source(8L, kind.providerType(), SERVER, "")));
         var type = kind.scmProviderType();
         when(providers.atOrigins(type, Set.of(SERVER)))
                 .thenReturn(List.of(new IdentityProviderLookup.Provider(7L, type, SERVER)));
@@ -87,8 +87,8 @@ class ScmReferencesTest extends BaseUnitTest {
     @Test
     void shouldRejectMissingAndAmbiguousConnections() {
         connect(IntegrationKind.GITHUB);
-        var first = new Source(8L, IntegrationKind.GITHUB, SERVER, "");
-        when(connections.activeSources(4L)).thenReturn(List.of(first, new Source(9L, first.kind(), SERVER, "")));
+        var first = new Source(8L, IntegrationKind.GITHUB.providerType(), SERVER, "");
+        when(connections.activeSources(4L)).thenReturn(List.of(first, new Source(9L, first.type(), SERVER, "")));
         var page = references.page(4L);
         assertThat(page.repository(7L, 9L, "hidden/name")).isEqualTo(ProviderReference.UNAVAILABLE);
         assertThat(page.person(7L, 1L, "private", null, null, null)).isEqualTo(ProviderReference.UNAVAILABLE);

@@ -26,7 +26,12 @@ public class DocumentItemDescriptor implements ItemDescriptor {
 
     @Override
     public WorkWords words() {
-        return new WorkWords("Document", new Words("document", "documents"), new Words("section", "sections"));
+        return new WorkWords(
+                "Document",
+                new Words("document", "documents"),
+                new Words("section", "sections"),
+                "Document",
+                List.of("EDITOR"));
     }
 
     @Override
@@ -56,11 +61,6 @@ public class DocumentItemDescriptor implements ItemDescriptor {
                         false,
                         true,
                         OccasionKind.IMMEDIATE));
-    }
-
-    @Override
-    public List<String> peopleRoles() {
-        return List.of(AboutRole.AUTHOR.name(), "EDITOR");
     }
 
     @Override

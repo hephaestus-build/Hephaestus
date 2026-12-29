@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.registry.WorkReferences;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncDetails;
 import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncStateProvider;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationSyncRunner;
@@ -190,7 +189,7 @@ public class SyncStatusService {
         Duration interval = provider.describe(connection.toRef(), connectionId).syncInterval();
         Instant now = Instant.now();
         var origin = ProviderReference.Origin.connection(connectionId, connection.kind(), connection.origin());
-        var repository = words.noun(connection.kind(), ScmItemEvents.REPOSITORY);
+        var repository = provider.monitoredKind().map(kind -> words.noun(connection.kind(), kind));
         return provider.resources(connection.toRef(), connectionId).stream()
                 .map(resource -> SyncResourceStateDTO.from(resource, interval, now, origin, repository))
                 .toList();

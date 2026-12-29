@@ -105,5 +105,3 @@ de/tum/cit/aet/hephaestus/mentor/spi/FeedbackLocation.java GITLAB
 de/tum/cit/aet/hephaestus/operations/productfeedback/GitHubLogins.java GITHUB
 de/tum/cit/aet/hephaestus/workspaces/dto/WorkspaceDTO.java GITHUB
 de/tum/cit/aet/hephaestus/workspaces/dto/WorkspaceDTO.java GITLAB
-de/tum/cit/aet/hephaestus/workspaces/dto/WorkspaceListItemDTO.java GITHUB
-de/tum/cit/aet/hephaestus/workspaces/dto/WorkspaceListItemDTO.java GITLAB

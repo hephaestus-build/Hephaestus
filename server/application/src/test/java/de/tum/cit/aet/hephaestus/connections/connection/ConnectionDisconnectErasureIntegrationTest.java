@@ -542,7 +542,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
         storeActiveUnreadableConnection();
 
         assertThat(connectionQuery.activeSources(workspace.getId())).anySatisfy(source -> {
-            assertThat(source.kind()).isEqualTo(IntegrationKind.GITHUB);
+            assertThat(source.type()).isEqualTo(IntegrationKind.GITHUB.providerType());
             assertThat(source.origin()).isEqualTo("https://github.com");
         });
     }

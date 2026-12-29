@@ -42,8 +42,8 @@ class WorkOptionsControllerTest extends BaseUnitTest {
         String url = "https://gitlab.example.test";
         when(scm.activeSources(31L))
                 .thenReturn(List.of(
-                        new Source(1L, IntegrationKind.GITLAB, url, ""),
-                        new Source(2L, IntegrationKind.GITLAB, "https://private.example.test", "")));
+                        new Source(1L, IdentityProviderType.GITLAB, url, ""),
+                        new Source(2L, IdentityProviderType.GITLAB, "https://private.example.test", "")));
         when(providers.requireByIds(Set.of(42L)))
                 .thenReturn(Map.of(42L, new IdentityProviderLookup.Provider(42L, IdentityProviderType.GITLAB, url)));
         var access = mock(RepositoryReadAccess.class);
@@ -88,12 +88,12 @@ class WorkOptionsControllerTest extends BaseUnitTest {
                         20L, new IdentityProviderLookup.Provider(20L, IdentityProviderType.OUTLINE, docs)));
         when(connections.activeSources(31L))
                 .thenReturn(List.of(
-                        new Source(1L, IntegrationKind.SLACK, chat, "T1"),
-                        new Source(2L, IntegrationKind.OUTLINE, "https://other.example.test", "D1")));
+                        new Source(1L, IdentityProviderType.SLACK, chat, "T1"),
+                        new Source(2L, IdentityProviderType.OUTLINE, "https://other.example.test", "D1")));
         when(connections.activeSources(32L))
                 .thenReturn(List.of(
-                        new Source(3L, IntegrationKind.SLACK, chat, "T2"),
-                        new Source(4L, IntegrationKind.OUTLINE, docs, "D1")));
+                        new Source(3L, IdentityProviderType.SLACK, chat, "T2"),
+                        new Source(4L, IdentityProviderType.OUTLINE, docs, "D1")));
 
         assertThat(controller.options(sources.visible(31L, 7L)).kinds())
                 .extracting(WorkOptionsDTO.WorkOptionDTO::kind)

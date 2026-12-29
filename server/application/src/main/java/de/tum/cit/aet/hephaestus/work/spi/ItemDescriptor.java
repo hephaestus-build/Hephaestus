@@ -9,12 +9,13 @@ public interface ItemDescriptor {
 
     WorkWords words();
 
-    default String group() {
-        return words().displayName();
-    }
+    record WorkWords(String displayName, Words name, Words part, String group, List<String> additionalRoles) {
+        public WorkWords(String displayName, Words name, Words part) {
+            this(displayName, name, part, displayName, List.of());
+        }
 
-    record WorkWords(String displayName, Words name, Words part) {
         public WorkWords {
+            additionalRoles = List.copyOf(additionalRoles);
             if (displayName.isBlank()) throw new IllegalArgumentException("Work needs a display name");
         }
     }
@@ -28,11 +29,6 @@ public interface ItemDescriptor {
     List<ItemEventDefinition> events();
 
     Set<AboutRole> roles();
-
-    /** Display vocabulary only. Practice selection uses roles(). */
-    default List<String> peopleRoles() {
-        return roles().stream().sorted().map(AboutRole::name).toList();
-    }
 
     Set<CopyCapability> copyCapabilities();
 

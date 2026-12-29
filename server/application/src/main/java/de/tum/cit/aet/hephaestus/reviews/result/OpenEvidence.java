@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.result;
 
-import static de.tum.cit.aet.hephaestus.work.spi.EvidencePieceDTO.UNAVAILABLE;
+import static de.tum.cit.aet.hephaestus.work.spi.EvidencePiece.UNAVAILABLE;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
@@ -11,7 +11,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
-import de.tum.cit.aet.hephaestus.work.spi.EvidencePieceDTO;
+import de.tum.cit.aet.hephaestus.work.spi.EvidencePiece;
 import de.tum.cit.aet.hephaestus.work.spi.EvidenceReader;
 import java.util.List;
 import java.util.Objects;
@@ -67,10 +67,10 @@ public class OpenEvidence {
     private record Selection(UUID reviewId, EvidenceReader owner, EvidenceReader.Request request) {}
 
     @Transactional(propagation = Propagation.NEVER)
-    public EvidencePieceDTO own(
+    public EvidencePiece own(
             long workspaceId, UUID id, Piece piece, int index, @Nullable UUID problemId, boolean discussion) {
         Supplier<@Nullable Selection> select = () -> select(workspaceId, id, piece, index, problemId, discussion);
-        Supplier<EvidencePieceDTO> finish = snapshot.read(() -> {
+        Supplier<EvidencePiece> finish = snapshot.read(() -> {
             var selected = select.get();
             if (selected == null) return () -> UNAVAILABLE;
             if (selected.owner() instanceof EvidenceReader.Checked checked) {
@@ -136,14 +136,14 @@ public class OpenEvidence {
                         discussion));
     }
 
-    private EvidencePieceDTO comment(UUID id, Selection selected, EvidencePieceDTO opened) {
-        if (!(opened instanceof EvidencePieceDTO.Header header)) return UNAVAILABLE;
+    private EvidencePiece comment(UUID id, Selection selected, EvidencePiece opened) {
+        if (!(opened instanceof EvidencePiece.Header header)) return UNAVAILABLE;
         var request = selected.request();
         var item = request.item();
         var copy = feedback.summary(item.workspaceId(), request.reader(), selected.reviewId(), item.itemId(), id)
                 .orElse(null);
         if (copy == null) return UNAVAILABLE;
-        return new EvidencePieceDTO.Comment(
+        return new EvidencePiece.Comment(
                 "COMMENT",
                 header.source(),
                 request.version(),

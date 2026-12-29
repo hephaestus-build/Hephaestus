@@ -17,26 +17,28 @@ import org.jspecify.annotations.Nullable;
  * <p>Never rename a value. Its name is authenticated with each stored credential. If it changes, no stored credential can
  * be read.
  */
-public enum IntegrationKind {
+public enum IntegrationKind implements ProviderReference.Tool {
     /** GitHub.com or GitHub Enterprise Server (host disambiguates). */
-    GITHUB(IntegrationFamily.SCM, IdentityProviderType.GITHUB, "GitHub"),
+    GITHUB(IntegrationFamily.SCM, IdentityProviderType.GITHUB),
     /** GitLab.com or self-hosted GitLab (host disambiguates). */
-    GITLAB(IntegrationFamily.SCM, IdentityProviderType.GITLAB, "GitLab"),
+    GITLAB(IntegrationFamily.SCM, IdentityProviderType.GITLAB),
     /** Slack workspace. */
-    SLACK(IntegrationFamily.MESSAGING, IdentityProviderType.SLACK, "Slack"),
+    SLACK(IntegrationFamily.MESSAGING, IdentityProviderType.SLACK),
     /** Outline knowledge base (getoutline.com cloud or a self-hosted host). */
-    OUTLINE(IntegrationFamily.DOCUMENTATION, IdentityProviderType.OUTLINE, "Outline"),
+    OUTLINE(IntegrationFamily.DOCUMENTATION, IdentityProviderType.OUTLINE),
     /** Boards that the Figma plugin sends. */
-    FIGMA(IntegrationFamily.SUBMISSION, IdentityProviderType.FIGMA, "Figma");
+    FIGMA(IntegrationFamily.SUBMISSION, IdentityProviderType.FIGMA);
 
     private final IntegrationFamily family;
     private final IdentityProviderType providerType;
-    private final String displayName;
 
-    IntegrationKind(IntegrationFamily family, IdentityProviderType providerType, String displayName) {
+    IntegrationKind(IntegrationFamily family, IdentityProviderType providerType) {
         this.family = family;
         this.providerType = providerType;
-        this.displayName = displayName;
+    }
+
+    public IdentityProviderType providerType() {
+        return providerType;
     }
 
     /** The integration that serves this provider. Null for an OIDC issuer, which is no integration. */
@@ -74,6 +76,6 @@ public enum IntegrationKind {
 
     /** The name that a message to a person gives the tool. */
     public String displayName() {
-        return displayName;
+        return providerType.displayName();
     }
 }

@@ -24,6 +24,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -374,5 +375,21 @@ public class AccountService implements AccountDeletion {
                 .details("{\"reason\":\"ADMIN_REVOKE\",\"count\":" + revoked + "}")
                 .record();
         return revoked;
+    }
+
+    public Map<Identity, GitProviderRegistry.IdentityProfile> identityProfiles(List<Identity> identities) {
+        var profiles =
+                providers.profiles(identities.stream().map(AccountService::key).toList());
+        var result = new HashMap<Identity, GitProviderRegistry.IdentityProfile>();
+        for (var identity : identities) {
+            var profile = profiles.get(key(identity));
+            if (profile != null) result.put(identity, profile);
+        }
+        return result;
+    }
+
+    private static GitProviderRegistry.IdentityKey key(Identity identity) {
+        return new GitProviderRegistry.IdentityKey(
+                identity.getProviderId(), identity.getProviderUserKey(), identity.getProviderTeamId());
     }
 }

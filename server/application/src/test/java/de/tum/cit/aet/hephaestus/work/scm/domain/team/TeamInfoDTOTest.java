@@ -33,9 +33,7 @@ class TeamInfoDTOTest extends BaseUnitTest {
                         team,
                         false,
                         Set.of(),
-                        Set.of(),
-                        Set.of(),
-                        Set.of(HIDDEN),
+                        new TeamInfoDTO.Scope(Set.of(), Set.of(), Set.of(HIDDEN)),
                         Mockito.mock(ScmReferences.Page.class)));
 
         assertThat(sent.path("members").size()).isEqualTo(2);

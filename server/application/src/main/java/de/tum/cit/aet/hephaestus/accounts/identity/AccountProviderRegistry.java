@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.ScmIdentityLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import java.util.Collection;
 import java.util.HashMap;
@@ -146,18 +145,18 @@ public class AccountProviderRegistry implements GitProviderRegistry {
         for (var key : keys) {
             var provider = instances.get(key.providerId());
             if (provider == null) continue;
-            var kind = IntegrationKind.of(provider.type());
+            var type = provider.type();
             var origin = provider.type().sourceOrigin(provider.serverUrl());
-            if (kind == null || origin.isEmpty()) continue;
+            if (type == IdentityProviderType.OIDC || origin.isEmpty()) continue;
             var matches = active.stream()
-                    .filter(source -> source.kind() == kind
+                    .filter(source -> source.type() == type
                             && source.origin().equals(origin.get())
                             && source.teamId().equals(key.providerTeamId()))
                     .toList();
             if (matches.size() == 1)
                 visible.put(
                         key,
-                        ProviderReference.Origin.connection(matches.getFirst().connectionId(), kind, origin.get()));
+                        ProviderReference.Origin.connection(matches.getFirst().connectionId(), type, origin.get()));
         }
         return Map.copyOf(visible);
     }

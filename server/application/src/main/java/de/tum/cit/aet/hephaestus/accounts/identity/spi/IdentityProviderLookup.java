@@ -40,7 +40,7 @@ public interface IdentityProviderLookup {
     interface WorkspaceSources {
         List<Source> activeSources(long workspaceId);
 
-        record Source(long connectionId, IntegrationKind kind, String origin, String teamId) {}
+        record Source(long connectionId, IdentityProviderType type, String origin, String teamId) {}
     }
 
     record Provider(long id, IdentityProviderType type, String serverUrl) {

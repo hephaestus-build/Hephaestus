@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.provider.scm;
 
-import static de.tum.cit.aet.hephaestus.work.spi.EvidencePieceDTO.UNAVAILABLE;
+import static de.tum.cit.aet.hephaestus.work.spi.EvidencePiece.UNAVAILABLE;
 import static de.tum.cit.aet.hephaestus.work.spi.EvidenceReader.plain;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
@@ -23,7 +23,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
-import de.tum.cit.aet.hephaestus.work.spi.EvidencePieceDTO;
+import de.tum.cit.aet.hephaestus.work.spi.EvidencePiece;
 import de.tum.cit.aet.hephaestus.work.spi.EvidenceReader;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
@@ -63,7 +63,7 @@ class ChangeEvidence implements EvidenceReader.Local {
     }
 
     @Override
-    public EvidencePieceDTO read(Request request) {
+    public EvidencePiece read(Request request) {
         var item = request.item();
         long ws = item.workspaceId();
         var work = store.work(
@@ -121,7 +121,7 @@ class ChangeEvidence implements EvidenceReader.Local {
         return discussion(request, work, source, citation);
     }
 
-    private EvidencePieceDTO.Header header(Visible source, ScmEvidenceStore.Work work) {
+    private EvidencePiece.Header header(Visible source, ScmEvidenceStore.Work work) {
         var omissions = new ArrayList<String>();
         omissions.add("The stored header can differ from the version reviewed.");
         omissions.add("The current state isn’t available.");
@@ -154,7 +154,7 @@ class ChangeEvidence implements EvidenceReader.Local {
                 if (!runs.complete() || checks.size() < runs.runs().size()) omissions.add("Some checks are missing.");
             }
         }
-        return new EvidencePieceDTO.Header(
+        return new EvidencePiece.Header(
                 "HEADER",
                 source,
                 sha,
@@ -199,7 +199,7 @@ class ChangeEvidence implements EvidenceReader.Local {
                 && authors.partlyErased(items).isEmpty();
     }
 
-    private EvidencePieceDTO diff(
+    private EvidencePiece diff(
             Request request,
             ScmEvidenceStore.Work work,
             Visible source,
@@ -214,8 +214,7 @@ class ChangeEvidence implements EvidenceReader.Local {
                 location);
     }
 
-    private EvidencePieceDTO discussion(
-            Request request, ScmEvidenceStore.Work work, Visible source, Citation citation) {
+    private EvidencePiece discussion(Request request, ScmEvidenceStore.Work work, Visible source, Citation citation) {
         long ws = request.item().workspaceId();
         var provider = providers.findById(work.providerId()).orElse(null);
         var kind = provider == null ? null : IntegrationKind.of(provider.type());
@@ -281,9 +280,9 @@ class ChangeEvidence implements EvidenceReader.Local {
                     side == CitationSide.NEW && suggestion.matches() ? suggestion.group(1) : null,
                     side == CitationSide.OLD ? thread.originalCommit() : fields[3]);
             var result = diff(request, work, source, citation, location);
-            if (result instanceof EvidencePieceDTO.Diff) return result;
+            if (result instanceof EvidencePiece.Diff) return result;
         }
-        var turns = new ArrayList<EvidencePieceDTO.Turn>();
+        var turns = new ArrayList<EvidencePiece.Turn>();
         int selected = -1;
         for (var entry : record) {
             if (entry.path("thread").asLong(0) != threadId) continue;
@@ -295,7 +294,7 @@ class ChangeEvidence implements EvidenceReader.Local {
         if (selected < 0) return UNAVAILABLE;
         int first = Math.max(0, selected - 2);
         var observed = thread.changedAt() != null ? thread.changedAt() : work.discussionAt();
-        return new EvidencePieceDTO.ReviewThread(
+        return new EvidencePiece.ReviewThread(
                 "THREAD",
                 source,
                 request.version(),
@@ -306,7 +305,7 @@ class ChangeEvidence implements EvidenceReader.Local {
                 observed == null ? null : "RESOLVED".equals(thread.state()));
     }
 
-    private static EvidencePieceDTO.@Nullable Turn turn(Visible source, JsonNode row, Map<Long, Long> writers) {
+    private static EvidencePiece.@Nullable Turn turn(Visible source, JsonNode row, Map<Long, Long> writers) {
         String body = row.path("body").asString("");
         String login = row.path("author").asString("");
         if (body.isBlank()
@@ -336,6 +335,6 @@ class ChangeEvidence implements EvidenceReader.Local {
         var sent = row.hasNonNull("created_at")
                 ? Instant.parse(row.path("created_at").asString())
                 : null;
-        return new EvidencePieceDTO.Turn(message, author, plain(body), sent);
+        return new EvidencePiece.Turn(message, author, plain(body), sent);
     }
 }

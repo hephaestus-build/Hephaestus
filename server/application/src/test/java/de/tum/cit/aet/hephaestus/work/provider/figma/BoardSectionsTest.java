@@ -6,7 +6,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
-import de.tum.cit.aet.hephaestus.work.spi.EvidencePieceDTO;
+import de.tum.cit.aet.hephaestus.work.spi.EvidencePiece;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.SnapshotBoard;
 import de.tum.cit.aet.hephaestus.work.submission.capture.CapturedContents;
@@ -39,18 +39,16 @@ class BoardSectionsTest {
             nodes.add(new SnapshotBoard.Note(Integer.toString(i), "sticky", "a", "Note", null, List.of()));
         var board = new SnapshotBoard(nodes, List.of());
         assertThat(BoardSections.excerpt(board, source, version, "50", Instant.EPOCH))
-                .isInstanceOfSatisfying(EvidencePieceDTO.Section.class, s -> {
+                .isInstanceOfSatisfying(EvidencePiece.Section.class, s -> {
                     assertThat(s.nodes()).hasSize(40);
                     assertThat(s.observedAt()).isEqualTo(Instant.EPOCH);
                     assertThat(s.selectedId()).isEqualTo(version + "/50");
                     assertThat(s.nodes().get(1).fromId()).isEqualTo(s.selectedId());
                     assertThat(s.nodes().get(1).toId()).isNull();
-                    assertThat(s.nodes())
-                            .extracting(EvidencePieceDTO.Node::text)
-                            .doesNotContain("Other");
+                    assertThat(s.nodes()).extracting(EvidencePiece.Node::text).doesNotContain("Other");
                 });
         assertThat(BoardSections.excerpt(board, source, version, "missing", Instant.EPOCH))
-                .isEqualTo(EvidencePieceDTO.UNAVAILABLE);
+                .isEqualTo(EvidencePiece.UNAVAILABLE);
     }
 
     @Test
@@ -61,8 +59,8 @@ class BoardSectionsTest {
         when(versions.ofVersions(1, List.of(version), CapturedVersionFacts.Lock.NONE))
                 .thenReturn(List.of(new CapturedVersionFacts.Fact(4, ItemKind.CAPTURED_BOARD, 9, version, 1, true)))
                 .thenReturn(List.of(new CapturedVersionFacts.Fact(3, ItemKind.CAPTURED_BOARD, 9, version, 1, false)));
-        assertThat(reader.section(1, 3, version, "a")).isEqualTo(EvidencePieceDTO.UNAVAILABLE);
-        assertThat(reader.section(1, 3, version, "a")).isEqualTo(EvidencePieceDTO.UNAVAILABLE);
+        assertThat(reader.section(1, 3, version, "a")).isEqualTo(EvidencePiece.UNAVAILABLE);
+        assertThat(reader.section(1, 3, version, "a")).isEqualTo(EvidencePiece.UNAVAILABLE);
         verifyNoInteractions(contents);
     }
 }

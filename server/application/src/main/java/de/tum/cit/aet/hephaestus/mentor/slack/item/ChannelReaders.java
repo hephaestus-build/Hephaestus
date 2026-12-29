@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.mentor.provider.slack;
+package de.tum.cit.aet.hephaestus.mentor.slack.item;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
 import java.util.Optional;

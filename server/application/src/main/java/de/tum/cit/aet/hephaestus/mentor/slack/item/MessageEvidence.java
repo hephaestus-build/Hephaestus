@@ -1,19 +1,18 @@
-package de.tum.cit.aet.hephaestus.mentor.provider.slack;
+package de.tum.cit.aet.hephaestus.mentor.slack.item;
 
-import static de.tum.cit.aet.hephaestus.work.spi.EvidencePieceDTO.UNAVAILABLE;
+import static de.tum.cit.aet.hephaestus.work.spi.EvidencePiece.UNAVAILABLE;
 import static de.tum.cit.aet.hephaestus.work.spi.EvidenceReader.plain;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
-import de.tum.cit.aet.hephaestus.mentor.slack.item.ThreadReferences;
 import de.tum.cit.aet.hephaestus.mentor.slack.thread.SlackThreadProjector;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadProjection;
-import de.tum.cit.aet.hephaestus.work.spi.EvidencePieceDTO;
+import de.tum.cit.aet.hephaestus.work.spi.EvidencePiece;
 import de.tum.cit.aet.hephaestus.work.spi.EvidenceReader;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.time.Clock;
@@ -50,7 +49,7 @@ public class MessageEvidence implements EvidenceReader.Checked {
     }
 
     @Override
-    public Optional<Supplier<EvidencePieceDTO>> authorize(Request request) {
+    public Optional<Supplier<EvidencePiece>> authorize(Request request) {
         var citation = request.citation();
         var id = request.item().sourceId();
         if (id == null || citation == null || !ThreadItemDescriptor.RECORD_SOURCE.equals(citation.source()))
@@ -62,7 +61,7 @@ public class MessageEvidence implements EvidenceReader.Checked {
                 .map(proof -> () -> read(request, id, citation, at, proof));
     }
 
-    private EvidencePieceDTO read(Request request, long id, Citation citation, int at, ChannelReaders.Proof proof) {
+    private EvidencePiece read(Request request, long id, Citation citation, int at, ChannelReaders.Proof proof) {
         long ws = request.item().workspaceId();
         var team = connections.findUse(ws).allowed().orElse(null);
         var thread = threads.findConsentedCandidateRow(ws, id).orElse(null);
@@ -91,7 +90,7 @@ public class MessageEvidence implements EvidenceReader.Checked {
         var oldest = now.minus(Duration.ofDays(89));
         var all = payload.path("messages");
         var origin = source.origin();
-        var turns = new ArrayList<EvidencePieceDTO.Turn>();
+        var turns = new ArrayList<EvidencePiece.Turn>();
         int selected = -1;
         for (int i = Math.max(0, at - 2); i < Math.min(all.size(), at + 3); i++) {
             var row = all.path(i);
@@ -102,7 +101,7 @@ public class MessageEvidence implements EvidenceReader.Checked {
             if (sent == null || sent.isAfter(now)) continue;
             if (!sent.isAfter(oldest)) {
                 if (i == at && citation.matches(text))
-                    return new EvidencePieceDTO.Message(
+                    return new EvidencePiece.Message(
                             "MESSAGE",
                             source,
                             request.version(),
@@ -123,10 +122,10 @@ public class MessageEvidence implements EvidenceReader.Checked {
             String label = row.path("authorName").asString("");
             var person =
                     origin.person(author, null, label.isBlank() || label.length() > 128 ? null : plain(label), null);
-            turns.add(new EvidencePieceDTO.Turn(message(source, stamp), person, plain(text), sent));
+            turns.add(new EvidencePiece.Turn(message(source, stamp), person, plain(text), sent));
         }
         if (selected < 0) return UNAVAILABLE;
-        return new EvidencePieceDTO.Message(
+        return new EvidencePiece.Message(
                 "MESSAGE",
                 source,
                 request.version(),

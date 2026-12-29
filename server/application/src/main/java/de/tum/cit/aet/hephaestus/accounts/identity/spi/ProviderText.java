@@ -38,7 +38,7 @@ public final class ProviderText {
         return references.stream()
                 .map(reference -> {
                     String text = write(reference, detail);
-                    return ambiguous.contains(text) && detail.ordinal() < Detail.PLACED.ordinal()
+                    return ambiguous.contains(text) && detail != Detail.PLACED && detail != Detail.RICH
                             ? write(reference, Detail.PLACED)
                             : text;
                 })

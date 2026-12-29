@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSourc
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
-import de.tum.cit.aet.hephaestus.work.spi.EvidencePieceDTO;
+import de.tum.cit.aet.hephaestus.work.spi.EvidencePiece;
 import de.tum.cit.aet.hephaestus.work.spi.EvidenceReader;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.io.ByteArrayOutputStream;
@@ -47,7 +47,7 @@ class ReviewedDiff {
             CitationSide side,
             int first,
             int last,
-            EvidencePieceDTO.@Nullable Turn comment,
+            EvidencePiece.@Nullable Turn comment,
             @Nullable String suggestion,
             @Nullable String revision) {
         boolean matches(String base, String head) {
@@ -55,7 +55,7 @@ class ReviewedDiff {
         }
     }
 
-    EvidencePieceDTO open(
+    EvidencePiece open(
             RepositoryKey key,
             ProviderReference source,
             EvidenceReader.Request request,
@@ -87,7 +87,7 @@ class ReviewedDiff {
                 }
             });
             if (hunk != null)
-                return new EvidencePieceDTO.Diff(
+                return new EvidencePiece.Diff(
                         "DIFF",
                         source,
                         request.version(),

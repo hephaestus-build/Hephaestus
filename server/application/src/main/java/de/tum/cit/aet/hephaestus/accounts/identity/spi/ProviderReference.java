@@ -67,21 +67,27 @@ public sealed interface ProviderReference {
         }
     }
 
+    interface Tool {
+        String name();
+
+        String displayName();
+    }
+
     @Schema(name = "ProviderOrigin")
     record Origin(
             @NonNull String sourceKey,
             @NonNull String provider,
             @NonNull String name,
             @Nullable String host) {
-        public static Origin connection(long id, IntegrationKind kind, @Nullable String server) {
+        public static Origin connection(long id, Tool kind, @Nullable String server) {
             return of(Long.toString(id), kind, server);
         }
 
-        public static Origin submission(IntegrationKind kind) {
+        public static Origin submission(Tool kind) {
             return of("submission:" + kind.name(), kind, null);
         }
 
-        public static Origin of(String key, IntegrationKind kind, @Nullable String server) {
+        public static Origin of(String key, Tool kind, @Nullable String server) {
             var host = ScmOrigin.serverUrl(server)
                     .map(url -> URI.create(url).getRawAuthority())
                     .orElse(null);

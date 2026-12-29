@@ -6,6 +6,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
@@ -56,23 +57,25 @@ public record SyncResourceStateDTO(
             @Nullable Duration interval,
             Instant now,
             ProviderReference.Origin origin,
-            ProviderReference.Noun repository) {
+            Optional<ProviderReference.Noun> repository) {
         var reference = switch (state.type()) {
             case REPOSITORY ->
-                new ProviderReference.Visible(
-                        "AVAILABLE",
-                        state.id().toString(),
-                        "scm.monitor",
-                        origin,
-                        repository,
-                        null,
-                        state.name(),
-                        state.externalId(),
-                        null,
-                        null,
-                        null,
-                        null,
-                        null);
+                repository
+                        .<ProviderReference>map(noun -> new ProviderReference.Visible(
+                                "AVAILABLE",
+                                state.id().toString(),
+                                "monitor",
+                                origin,
+                                noun,
+                                null,
+                                state.name(),
+                                state.externalId(),
+                                null,
+                                null,
+                                null,
+                                null,
+                                null))
+                        .orElse(ProviderReference.UNAVAILABLE);
             case COLLECTION -> origin.collection(state.externalId(), state.name(), "DELETED".equals(state.state()));
             case CHANNEL -> origin.channel(state.externalId(), state.name());
         };

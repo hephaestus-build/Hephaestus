@@ -17,12 +17,12 @@ public interface EvidenceReader {
     boolean supports(ItemKind kind);
 
     interface Local extends EvidenceReader {
-        EvidencePieceDTO read(Request request);
+        EvidencePiece read(Request request);
     }
 
     interface Checked extends EvidenceReader {
         /** Obtain proof outside the snapshot. Only the returned read runs in the new, authorized snapshot. */
-        Optional<Supplier<EvidencePieceDTO>> authorize(Request request);
+        Optional<Supplier<EvidencePiece>> authorize(Request request);
     }
 
     record Request(
@@ -43,8 +43,8 @@ public interface EvidenceReader {
             int endLine,
             String quote,
             String digest) {
-        public EvidencePieceDTO quoteOnly() {
-            return new EvidencePieceDTO.Quote("QUOTE", plain(quote), List.of("The surrounding text isn’t available."));
+        public EvidencePiece quoteOnly() {
+            return new EvidencePiece.Quote("QUOTE", plain(quote), List.of("The surrounding text isn’t available."));
         }
 
         /** A digest identifies a file or a field. The line range must identify a single occurrence inside it. */

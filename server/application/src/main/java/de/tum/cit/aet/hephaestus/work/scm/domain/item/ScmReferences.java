@@ -33,11 +33,11 @@ public class ScmReferences {
     public Page page(long workspaceId) {
         var matched = new HashMap<Long, Source>();
         var sites = connections.activeSources(workspaceId).stream()
-                .filter(site -> site.kind().family() == IntegrationFamily.SCM)
                 .collect(Collectors.groupingBy(
-                        WorkspaceSources.Source::kind, Collectors.groupingBy(WorkspaceSources.Source::origin)));
+                        WorkspaceSources.Source::type, Collectors.groupingBy(WorkspaceSources.Source::origin)));
         for (var entry : sites.entrySet()) {
-            var kind = entry.getKey();
+            var kind = IntegrationKind.of(entry.getKey());
+            if (kind == null || kind.family() != IntegrationFamily.SCM) continue;
             var manifest = ScmManifest.find(manifests, kind);
             if (manifest.isEmpty()) continue;
             var origins = entry.getValue();

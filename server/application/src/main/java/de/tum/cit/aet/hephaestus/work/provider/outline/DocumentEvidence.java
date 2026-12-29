@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.provider.outline;
 
-import static de.tum.cit.aet.hephaestus.work.spi.EvidencePieceDTO.UNAVAILABLE;
+import static de.tum.cit.aet.hephaestus.work.spi.EvidencePiece.UNAVAILABLE;
 import static de.tum.cit.aet.hephaestus.work.spi.EvidenceReader.plain;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
@@ -11,7 +11,7 @@ import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.outline.documentation.OutlineDocumentPermission;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.outline.item.DocumentReferences;
-import de.tum.cit.aet.hephaestus.work.spi.EvidencePieceDTO;
+import de.tum.cit.aet.hephaestus.work.spi.EvidencePiece;
 import de.tum.cit.aet.hephaestus.work.spi.EvidenceReader;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.PublicRepositoryVisibility;
@@ -43,7 +43,7 @@ class DocumentEvidence implements EvidenceReader.Local {
     }
 
     @Override
-    public EvidencePieceDTO read(Request request) {
+    public EvidencePiece read(Request request) {
         var citation = request.citation();
         var id = request.item().sourceId();
         long ws = request.item().workspaceId();
@@ -71,7 +71,7 @@ class DocumentEvidence implements EvidenceReader.Local {
                 || !doc.collection().equals(plain(doc.collection()))) return UNAVAILABLE;
         var version = DocumentEvents.version(doc.title(), doc.hash(), doc.archived(), doc.author());
         if (!version.value().equals(request.version()))
-            return new EvidencePieceDTO.Quote(
+            return new EvidencePiece.Quote(
                     "QUOTE", plain(citation.quote()), List.of("The document has changed since this review."));
         var body = doc.body();
         if (body == null || !"context/document.md".equals(citation.path()) || !citation.matches(body))
@@ -100,7 +100,7 @@ class DocumentEvidence implements EvidenceReader.Local {
                 reference.state(),
                 null,
                 place.asPlace());
-        return new EvidencePieceDTO.Passage(
+        return new EvidencePiece.Passage(
                 "PASSAGE",
                 source,
                 request.version(),

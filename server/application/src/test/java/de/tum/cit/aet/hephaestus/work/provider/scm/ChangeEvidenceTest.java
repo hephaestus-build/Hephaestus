@@ -27,7 +27,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.work.spi.EvidencePieceDTO;
+import de.tum.cit.aet.hephaestus.work.spi.EvidencePiece;
 import de.tum.cit.aet.hephaestus.work.spi.EvidenceReader;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
@@ -119,16 +119,16 @@ class ChangeEvidenceTest {
         when(access.confirmedForAll(eq(1L), eq(List.of(5L)), any()))
                 .thenReturn(Set.of())
                 .thenReturn(Set.of(5L));
-        assertThat(evidence.read(header)).isEqualTo(EvidencePieceDTO.UNAVAILABLE);
+        assertThat(evidence.read(header)).isEqualTo(EvidencePiece.UNAVAILABLE);
         when(page.repository(6, 5, "repo")).thenReturn(ProviderReference.UNAVAILABLE);
-        assertThat(evidence.read(header)).isEqualTo(EvidencePieceDTO.UNAVAILABLE);
+        assertThat(evidence.read(header)).isEqualTo(EvidencePiece.UNAVAILABLE);
         verifyNoInteractions(comments, diffs);
     }
 
     @Test
     void shouldKeepOnlyChecksForTheStoredHead() {
         work("NONE", HEAD);
-        assertThat(evidence.read(header)).isInstanceOfSatisfying(EvidencePieceDTO.Header.class, h -> {
+        assertThat(evidence.read(header)).isInstanceOfSatisfying(EvidencePiece.Header.class, h -> {
             assertThat(h.version()).isEqualTo(HEAD);
             assertThat(h.checks()).singleElement().isInstanceOfSatisfying(ProviderReference.Visible.class, check -> {
                 assertThat(Objects.requireNonNull(check.state()).name()).isEqualTo("failed");
@@ -138,8 +138,7 @@ class ChangeEvidenceTest {
         work("NONE", "b".repeat(40));
         assertThat(evidence.read(header))
                 .isInstanceOfSatisfying(
-                        EvidencePieceDTO.Header.class,
-                        h -> assertThat(h.checks()).isEmpty());
+                        EvidencePiece.Header.class, h -> assertThat(h.checks()).isEmpty());
     }
 
     @Test
@@ -158,9 +157,9 @@ class ChangeEvidenceTest {
         when(authors.partlyWithheld(List.of(item), SourceReadAudience.PROCESSING))
                 .thenReturn(Set.of(item))
                 .thenReturn(Set.of());
-        assertThat(evidence.read(request)).isEqualTo(EvidencePieceDTO.UNAVAILABLE);
+        assertThat(evidence.read(request)).isEqualTo(EvidencePiece.UNAVAILABLE);
         when(authors.partlyErased(List.of(item))).thenReturn(Set.of(item));
-        assertThat(evidence.read(request)).isEqualTo(EvidencePieceDTO.UNAVAILABLE);
+        assertThat(evidence.read(request)).isEqualTo(EvidencePiece.UNAVAILABLE);
         verifyNoInteractions(diffs);
     }
 
@@ -200,7 +199,7 @@ class ChangeEvidenceTest {
         var request = new EvidenceReader.Request(
                 item, 8, "reviewed", null, Map.of(PullRequestContentSource.COMMENTS, fingerprint), citation, true);
         work("INTERNAL", HEAD);
-        assertThat(evidence.read(request)).isEqualTo(EvidencePieceDTO.UNAVAILABLE);
+        assertThat(evidence.read(request)).isEqualTo(EvidencePiece.UNAVAILABLE);
         verifyNoInteractions(comments);
         work("NONE", HEAD);
         when(store.boundedComments(1, 3, item.kind().value())).thenReturn(true);
@@ -213,10 +212,10 @@ class ChangeEvidenceTest {
             Predicate<User> refused = call.getArgument(2);
             return refused.test(writer) ? json.createArrayNode() : rows;
         });
-        assertThat(evidence.read(request)).isEqualTo(EvidencePieceDTO.UNAVAILABLE);
+        assertThat(evidence.read(request)).isEqualTo(EvidencePiece.UNAVAILABLE);
         when(consent.mayRead(writer, provider)).thenReturn(true);
-        assertThat(evidence.read(request)).isInstanceOfSatisfying(EvidencePieceDTO.ReviewThread.class, t -> {
-            assertThat(t.turns()).extracting(EvidencePieceDTO.Turn::text).containsExactly("Reply");
+        assertThat(evidence.read(request)).isInstanceOfSatisfying(EvidencePiece.ReviewThread.class, t -> {
+            assertThat(t.turns()).extracting(EvidencePiece.Turn::text).containsExactly("Reply");
             assertThat(t.resolved()).isTrue();
         });
         String suggestion = "```suggestion\nreturn 2;\n```";
@@ -249,7 +248,7 @@ class ChangeEvidenceTest {
                 false);
         when(diffs.open(any(), eq(source), eq(onLine), eq(inline), any())).thenAnswer(call -> {
             ReviewedDiff.Location location = call.getArgument(4);
-            return new EvidencePieceDTO.Diff(
+            return new EvidencePiece.Diff(
                     "DIFF",
                     source,
                     onLine.version(),
@@ -263,12 +262,12 @@ class ChangeEvidenceTest {
                     location.comment(),
                     location.suggestion());
         });
-        assertThat(evidence.read(onLine)).isInstanceOfSatisfying(EvidencePieceDTO.Diff.class, d -> {
+        assertThat(evidence.read(onLine)).isInstanceOfSatisfying(EvidencePiece.Diff.class, d -> {
             assertThat(d.suggestion()).isEqualTo("return 2;");
             assertThat(d.startLine()).isEqualTo(5);
             assertThat(Objects.requireNonNull(d.comment()).text()).isEqualTo(suggestion);
         });
         row.put("body", "Later edit");
-        assertThat(evidence.read(request)).isEqualTo(EvidencePieceDTO.UNAVAILABLE);
+        assertThat(evidence.read(request)).isEqualTo(EvidencePiece.UNAVAILABLE);
     }
 }

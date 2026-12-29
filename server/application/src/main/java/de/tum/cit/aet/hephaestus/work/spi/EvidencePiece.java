@@ -13,29 +13,29 @@ import org.jspecify.annotations.Nullable;
 /** One opened occurrence. The renderer treats every string as text. */
 @Schema(
         oneOf = {
-            EvidencePieceDTO.Unavailable.class,
-            EvidencePieceDTO.Quote.class,
-            EvidencePieceDTO.Diff.class,
-            EvidencePieceDTO.Message.class,
-            EvidencePieceDTO.ReviewThread.class,
-            EvidencePieceDTO.Passage.class,
-            EvidencePieceDTO.Section.class,
-            EvidencePieceDTO.Header.class,
-            EvidencePieceDTO.Comment.class
+            EvidencePiece.Unavailable.class,
+            EvidencePiece.Quote.class,
+            EvidencePiece.Diff.class,
+            EvidencePiece.Message.class,
+            EvidencePiece.ReviewThread.class,
+            EvidencePiece.Passage.class,
+            EvidencePiece.Section.class,
+            EvidencePiece.Header.class,
+            EvidencePiece.Comment.class
         },
         discriminatorProperty = "kind",
         discriminatorMapping = {
-            @DiscriminatorMapping(value = "UNAVAILABLE", schema = EvidencePieceDTO.Unavailable.class),
-            @DiscriminatorMapping(value = "QUOTE", schema = EvidencePieceDTO.Quote.class),
-            @DiscriminatorMapping(value = "DIFF", schema = EvidencePieceDTO.Diff.class),
-            @DiscriminatorMapping(value = "MESSAGE", schema = EvidencePieceDTO.Message.class),
-            @DiscriminatorMapping(value = "THREAD", schema = EvidencePieceDTO.ReviewThread.class),
-            @DiscriminatorMapping(value = "PASSAGE", schema = EvidencePieceDTO.Passage.class),
-            @DiscriminatorMapping(value = "SECTION", schema = EvidencePieceDTO.Section.class),
-            @DiscriminatorMapping(value = "HEADER", schema = EvidencePieceDTO.Header.class),
-            @DiscriminatorMapping(value = "COMMENT", schema = EvidencePieceDTO.Comment.class)
+            @DiscriminatorMapping(value = "UNAVAILABLE", schema = EvidencePiece.Unavailable.class),
+            @DiscriminatorMapping(value = "QUOTE", schema = EvidencePiece.Quote.class),
+            @DiscriminatorMapping(value = "DIFF", schema = EvidencePiece.Diff.class),
+            @DiscriminatorMapping(value = "MESSAGE", schema = EvidencePiece.Message.class),
+            @DiscriminatorMapping(value = "THREAD", schema = EvidencePiece.ReviewThread.class),
+            @DiscriminatorMapping(value = "PASSAGE", schema = EvidencePiece.Passage.class),
+            @DiscriminatorMapping(value = "SECTION", schema = EvidencePiece.Section.class),
+            @DiscriminatorMapping(value = "HEADER", schema = EvidencePiece.Header.class),
+            @DiscriminatorMapping(value = "COMMENT", schema = EvidencePiece.Comment.class)
         })
-public sealed interface EvidencePieceDTO {
+public sealed interface EvidencePiece {
     String kind();
 
     Unavailable UNAVAILABLE = new Unavailable("UNAVAILABLE");
@@ -61,7 +61,7 @@ public sealed interface EvidencePieceDTO {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     record Unavailable(
             @NonNull @Schema(allowableValues = "UNAVAILABLE")
-            String kind) implements EvidencePieceDTO {}
+            String kind) implements EvidencePiece {}
 
     @Schema(name = "EvidenceQuoteDTO")
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -69,7 +69,7 @@ public sealed interface EvidencePieceDTO {
             @NonNull @Schema(allowableValues = "QUOTE") String kind,
             @NonNull String quote,
             @NonNull List<String> omissions)
-            implements EvidencePieceDTO {}
+            implements EvidencePiece {}
 
     @Schema(name = "EvidenceDiffDTO")
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -86,7 +86,7 @@ public sealed interface EvidencePieceDTO {
             @NonNull Integer endLine,
             @Nullable Turn comment,
             @Nullable String suggestion)
-            implements EvidencePieceDTO {}
+            implements EvidencePiece {}
 
     @Schema(name = "EvidenceMessageDTO")
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -98,7 +98,7 @@ public sealed interface EvidencePieceDTO {
             @NonNull List<String> omissions,
             @NonNull List<Turn> turns,
             @NonNull Integer selected)
-            implements EvidencePieceDTO {}
+            implements EvidencePiece {}
 
     @Schema(name = "EvidenceThreadDTO")
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -111,7 +111,7 @@ public sealed interface EvidencePieceDTO {
             @NonNull List<Turn> turns,
             @NonNull Integer selected,
             @Nullable Boolean resolved)
-            implements EvidencePieceDTO {}
+            implements EvidencePiece {}
 
     @Schema(name = "EvidencePassageDTO")
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -124,7 +124,7 @@ public sealed interface EvidencePieceDTO {
             @NonNull List<String> headings,
             @NonNull String text,
             @NonNull String quote)
-            implements EvidencePieceDTO {}
+            implements EvidencePiece {}
 
     @Schema(name = "EvidenceSectionDTO")
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -136,7 +136,7 @@ public sealed interface EvidencePieceDTO {
             @NonNull List<String> omissions,
             @NonNull List<Node> nodes,
             @NonNull String selectedId)
-            implements EvidencePieceDTO {}
+            implements EvidencePiece {}
 
     @Schema(name = "EvidenceHeaderDTO")
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -149,7 +149,7 @@ public sealed interface EvidencePieceDTO {
             @Nullable ProviderReference base,
             @Nullable ProviderReference head,
             @NonNull List<ProviderReference> checks)
-            implements EvidencePieceDTO {}
+            implements EvidencePiece {}
 
     @Schema(name = "EvidenceCommentDTO")
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -161,5 +161,5 @@ public sealed interface EvidencePieceDTO {
             @NonNull List<String> omissions,
             @NonNull String text,
             @Nullable Instant sentAt)
-            implements EvidencePieceDTO {}
+            implements EvidencePiece {}
 }

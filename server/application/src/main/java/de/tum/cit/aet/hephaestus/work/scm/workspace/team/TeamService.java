@@ -167,7 +167,11 @@ public class TeamService {
         Set<Label> workspaceLabels = labelFiltersByTeam.getOrDefault(team.getId(), Set.of());
 
         return TeamInfoDTO.fromTeamWithScopeSettings(
-                team, isHidden, workspaceLabels, hiddenRepoIds, monitoredRepoIds, hiddenMemberIds, page);
+                team,
+                isHidden,
+                workspaceLabels,
+                new TeamInfoDTO.Scope(hiddenRepoIds, monitoredRepoIds, hiddenMemberIds),
+                page);
     }
 
     @Transactional(readOnly = true)

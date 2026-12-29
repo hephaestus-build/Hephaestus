@@ -50,7 +50,7 @@ abstract class ConnectedManifestContractTest extends IntegrationManifestContract
         assertThat(query.activeSources(WORKSPACE)).singleElement().satisfies(source -> {
             assertThat(source.connectionId()).isEqualTo(11L);
             assertThat(source.origin()).isEqualTo(origin());
-            assertThat(source.kind()).isEqualTo(kind);
+            assertThat(source.type()).isEqualTo(kind.providerType());
         });
     }
 }

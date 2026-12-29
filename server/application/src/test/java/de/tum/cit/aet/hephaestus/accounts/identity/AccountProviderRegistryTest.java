@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry.IdentityK
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.ScmIdentityLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -68,14 +67,14 @@ class AccountProviderRegistryTest {
         when(providers.requireByIds(Set.of(4L)))
                 .thenReturn(Map.of(4L, stamped(IdentityProviderType.GITLAB, "HTTPS://GitLab.Example.test:443/", 4L)));
         var source = new IdentityProviderLookup.WorkspaceSources.Source(
-                3L, IntegrationKind.GITLAB, "https://gitlab.example.test", "");
+                3L, IdentityProviderType.GITLAB, "https://gitlab.example.test", "");
         when(connections.activeSources(7L)).thenReturn(List.of(source));
         assertThat(resolver.visibleOrigins(7L, List.of(key))).containsOnlyKeys(key);
         assertThat(resolver.visibleOrigins(8L, List.of(key))).isEmpty();
         when(connections.activeSources(7L))
                 .thenReturn(List.of(
                         source,
-                        new IdentityProviderLookup.WorkspaceSources.Source(4L, source.kind(), source.origin(), "")));
+                        new IdentityProviderLookup.WorkspaceSources.Source(4L, source.type(), source.origin(), "")));
         assertThat(resolver.visibleOrigins(7L, List.of(key))).isEmpty();
     }
 

@@ -1,10 +1,12 @@
 package de.tum.cit.aet.hephaestus.reviews.result;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.ResultDetailDTO;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.ResultListDTO;
-import de.tum.cit.aet.hephaestus.work.spi.EvidencePieceDTO;
+import de.tum.cit.aet.hephaestus.work.spi.EvidencePiece;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
@@ -71,9 +73,10 @@ public class ResultController {
         return ResponseEntity.ok(resultQueryService.ownResult(workspaceContext.id(), resultId));
     }
 
+    @RateLimited(RateLimit.PROVIDER_CALL)
     @GetMapping("/{resultId}/evidence/{piece}")
     @Operation(operationId = "getOwnEvidence", summary = "Open one piece of evidence from your result")
-    public ResponseEntity<EvidencePieceDTO> evidence(
+    public ResponseEntity<EvidencePiece> evidence(
             WorkspaceContext workspace,
             @PathVariable UUID resultId,
             @PathVariable OpenEvidence.Piece piece,

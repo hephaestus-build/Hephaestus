@@ -10,7 +10,7 @@ import de.tum.cit.aet.hephaestus.reviews.host.dto.HostBoardReviewSummaryDTO;
 import de.tum.cit.aet.hephaestus.reviews.host.dto.HostPracticeChoiceDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardReviewRequestService;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.BoardReviewReads;
-import de.tum.cit.aet.hephaestus.work.spi.EvidencePieceDTO;
+import de.tum.cit.aet.hephaestus.work.spi.EvidencePiece;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
@@ -192,7 +192,7 @@ public class HostBoardReviewController {
     @RateLimited(RateLimit.HOST_REVIEW_READ)
     @GetMapping("/boards/{boardKey}/reviews/{reviewId}/results/{resultId}/evidence/{index}")
     @Operation(operationId = "getBoardEvidence", summary = "Open a cited section of the board in the editor")
-    public ResponseEntity<EvidencePieceDTO> evidence(
+    public ResponseEntity<EvidencePiece> evidence(
             WorkspaceContext workspace,
             @PathVariable UUID boardKey,
             @PathVariable UUID reviewId,

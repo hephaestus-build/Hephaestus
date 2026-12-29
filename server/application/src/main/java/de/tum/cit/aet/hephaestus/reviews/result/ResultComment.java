@@ -8,6 +8,7 @@ import org.springframework.modulith.NamedInterface;
 
 @NamedInterface(name = "result", propagate = false)
 public interface ResultComment {
+    @NamedInterface(name = "result", propagate = false)
     record Summary(String text, Instant createdAt, @Nullable Instant sentAt) {}
 
     Optional<Summary> summary(long workspaceId, long developerId, UUID reviewId, long itemId, UUID resultId);

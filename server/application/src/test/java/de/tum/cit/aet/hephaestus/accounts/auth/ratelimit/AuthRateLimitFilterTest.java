@@ -165,6 +165,8 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
                         Map.entry("listHostPractices", "host-review-read"),
                         Map.entry("listHostBoardReviews", "host-review-read"),
                         Map.entry("getHostBoardReview", "host-review-read"),
+                        Map.entry("getBoardEvidence", "host-review-read"),
+                        Map.entry("getOwnEvidence", "provider-call"),
                         Map.entry("callbackGet", "open-request"),
                         Map.entry("getProvenanceKeys", "open-request"),
                         Map.entry("getProviders", "open-request"),

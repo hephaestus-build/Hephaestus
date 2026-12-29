@@ -65,13 +65,15 @@ public class WorkspaceWorkSources {
             var row = remaining.remove(team.connection().connectionId());
             if (row != null) sources.add(channels(team, row));
         });
-        collections.active(workspaceId, id -> {
-            var row = remaining.get(id);
-            return row != null && row.state() == SourceState.ACTIVE && readableToken(workspaceId, row.kind());
-        }).forEach(state -> {
-            var row = remaining.remove(state.connectionId());
-            if (row != null) sources.add(collections(state, row));
-        });
+        collections
+                .active(workspaceId, id -> {
+                    var row = remaining.get(id);
+                    return row != null && row.state() == SourceState.ACTIVE && readableToken(workspaceId, row.kind());
+                })
+                .forEach(state -> {
+                    var row = remaining.remove(state.connectionId());
+                    if (row != null) sources.add(collections(state, row));
+                });
         for (var row : remaining.values()) {
             boolean connected = row.state() != SourceState.DISCONNECTED;
             sources.add(new WorkSourceDTO(connected, false, false, null, connected, false, row.reference()));

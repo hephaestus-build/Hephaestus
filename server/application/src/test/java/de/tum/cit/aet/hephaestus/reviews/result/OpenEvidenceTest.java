@@ -12,7 +12,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
-import de.tum.cit.aet.hephaestus.work.spi.EvidencePieceDTO;
+import de.tum.cit.aet.hephaestus.work.spi.EvidencePiece;
 import de.tum.cit.aet.hephaestus.work.spi.EvidenceReader;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -62,27 +62,27 @@ class OpenEvidenceTest {
     @Test
     void shouldRefuseOtherTenantsOtherReadersAndHistoryBeforeOpeningTheSource() {
         assertThat(evidence.own(2, id, OpenEvidence.Piece.HEADER, 0, null, false))
-                .isEqualTo(EvidencePieceDTO.UNAVAILABLE);
+                .isEqualTo(EvidencePiece.UNAVAILABLE);
         when(result.getDeveloperId()).thenReturn(8L);
         assertThat(evidence.own(1, id, OpenEvidence.Piece.HEADER, 0, null, false))
-                .isEqualTo(EvidencePieceDTO.UNAVAILABLE);
+                .isEqualTo(EvidencePiece.UNAVAILABLE);
         when(result.getDeveloperId()).thenReturn(7L);
         when(result.isMigratedHistory()).thenReturn(true);
         assertThat(evidence.own(1, id, OpenEvidence.Piece.COMMENT, 0, null, false))
-                .isEqualTo(EvidencePieceDTO.UNAVAILABLE);
+                .isEqualTo(EvidencePiece.UNAVAILABLE);
         verifyNoInteractions(authorization, items, adapter, feedback);
     }
 
     @Test
     void shouldRefuseWithheldSourcesAndAnItemFromAnotherWorkspace() {
         assertThat(evidence.own(1, id, OpenEvidence.Piece.COMMENT, 0, null, false))
-                .isEqualTo(EvidencePieceDTO.UNAVAILABLE);
+                .isEqualTo(EvidencePiece.UNAVAILABLE);
         verifyNoInteractions(items);
         when(authorization.permits(1, result, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .thenReturn(true);
         when(items.find(1, 3)).thenReturn(Optional.of(new ItemRef(2, 3, new ItemKind("test.work"), 4L, null, null)));
         assertThat(evidence.own(1, id, OpenEvidence.Piece.COMMENT, 0, null, false))
-                .isEqualTo(EvidencePieceDTO.UNAVAILABLE);
+                .isEqualTo(EvidencePiece.UNAVAILABLE);
         verifyNoInteractions(adapter, feedback);
     }
 
@@ -90,7 +90,7 @@ class OpenEvidenceTest {
     void shouldRecheckResultAndVersionAfterAnIndependentReaderCheck() {
         var item = new ItemRef(1, 3, new ItemKind("test.work"), 4L, null, null);
         EvidenceReader.Checked checked = mock();
-        Supplier<EvidencePieceDTO> body = mock();
+        Supplier<EvidencePiece> body = mock();
         var guarded = new OpenEvidence(
                 developer,
                 results,
@@ -122,12 +122,12 @@ class OpenEvidenceTest {
         when(authorization.permits(1, result, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .thenReturn(true, false, true);
         assertThat(guarded.own(1, id, OpenEvidence.Piece.CITATION, 0, null, false))
-                .isEqualTo(EvidencePieceDTO.UNAVAILABLE);
+                .isEqualTo(EvidencePiece.UNAVAILABLE);
         when(result.getItemVersion()).thenReturn("version", "changed");
         assertThat(guarded.own(1, id, OpenEvidence.Piece.CITATION, 0, null, false))
-                .isEqualTo(EvidencePieceDTO.UNAVAILABLE);
+                .isEqualTo(EvidencePiece.UNAVAILABLE);
         verifyNoInteractions(body);
-        var quote = new EvidencePieceDTO.Quote("QUOTE", "Text", List.of());
+        var quote = new EvidencePiece.Quote("QUOTE", "Text", List.of());
         when(body.get()).thenReturn(quote);
         assertThat(guarded.own(1, id, OpenEvidence.Piece.CITATION, 0, null, false))
                 .isEqualTo(quote);
@@ -155,21 +155,21 @@ class OpenEvidenceTest {
             return Objects.requireNonNull(request.citation()).quoteOnly();
         });
         assertThat(evidence.own(1, id, OpenEvidence.Piece.CITATION, 0, null, false))
-                .isEqualTo(EvidencePieceDTO.UNAVAILABLE);
+                .isEqualTo(EvidencePiece.UNAVAILABLE);
         entry.putObject("verification")
                 .put("status", "VERIFIED")
                 .put("quoteSha256", CanonicalDigest.sha256Hex("Text"))
                 .put("itemSha256", "a".repeat(64));
         entry.put("quote", "Wrong text");
         assertThat(evidence.own(1, id, OpenEvidence.Piece.CITATION, 0, null, false))
-                .isEqualTo(EvidencePieceDTO.UNAVAILABLE);
+                .isEqualTo(EvidencePiece.UNAVAILABLE);
         entry.put("quote", "Text").put("path", "p".repeat(1025));
         assertThat(evidence.own(1, id, OpenEvidence.Piece.CITATION, 0, null, false))
-                .isEqualTo(EvidencePieceDTO.UNAVAILABLE);
+                .isEqualTo(EvidencePiece.UNAVAILABLE);
         entry.put("path", "file");
         assertThat(evidence.own(1, id, OpenEvidence.Piece.CITATION, 0, null, false))
-                .isInstanceOf(EvidencePieceDTO.Quote.class);
+                .isInstanceOf(EvidencePiece.Quote.class);
         assertThat(evidence.own(1, id, OpenEvidence.Piece.CITATION, 1, null, false))
-                .isEqualTo(EvidencePieceDTO.UNAVAILABLE);
+                .isEqualTo(EvidencePiece.UNAVAILABLE);
     }
 }
