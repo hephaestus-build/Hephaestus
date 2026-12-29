@@ -97,6 +97,11 @@ public class PrivateFeedbackCalls {
                         && enabled.getOrDefault(row.practiceId(), FeedbackMode.OFF) != FeedbackMode.OFF)
                 .map(ResultHistoryEntry::resultId)
                 .collect(Collectors.toSet());
+        var allowedPriorResults = current.values().stream()
+                .filter(row -> allowedResults.contains(row.resultId())
+                        && !row.activeMarks().contains(ResultMarkKind.INCORRECT))
+                .map(ResultHistoryEntry::resultId)
+                .collect(Collectors.toSet());
         var earlier = calls.stream().flatMap(call -> call.earlier().stream()).collect(Collectors.toSet());
         var heldEarlier = removals.heldInSnapshot(Removals.Held.FEEDBACK, earlier);
         earlier.removeAll(heldEarlier);
@@ -105,9 +110,7 @@ public class PrivateFeedbackCalls {
         return calls.stream()
                 .filter(call -> !heldJobs.contains(call.job())
                         && allowedResults.containsAll(call.results())
-                        && call.priorResults().stream()
-                                .allMatch(id -> allowedResults.contains(id)
-                                        && !current.get(id).activeMarks().contains(ResultMarkKind.INCORRECT))
+                        && allowedPriorResults.containsAll(call.priorResults())
                         && allowedEarlier.containsAll(call.earlier()))
                 .map(Binding::id)
                 .collect(Collectors.toUnmodifiableSet());

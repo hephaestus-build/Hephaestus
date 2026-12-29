@@ -1057,6 +1057,8 @@ It includes only public results and public history for a reader on the work.
 
 `feedback.ts` gets each reader's ID, person and place.
 The host adds that reader's results and earlier feedback to its model prompt.
+A practice-page prompt also gets earlier results of the same person on other work for those practices.
+The work calls go first. If a work call gives an answer, the host adds its comment and line notes to the practice-page prompt of that person.
 The model has no tools to read other data.
 The host stores the answer in that reader's agent call and returns an empty completion to the workflow.
 A private answer cannot be passed to another agent call.
@@ -1110,6 +1112,8 @@ The check returns a correction when a field is invalid.
 The server checks the recorded answer again when it stores the feedback.
 A result ID must belong to that reader. A line note names stored evidence and uses its line.
 Each card on the practice page uses results of one practice.
+The model names this review's results. The server links the card to those results and to each earlier result of its practice that the model read.
+If an earlier result loses permission before the write, the server withholds that reader's answer.
 
 The sandbox sends the accepted answers in one request. The server stores them in one transaction.
 A repeat has no effect after the first commit.
