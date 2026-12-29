@@ -100,11 +100,11 @@ public class GitHubIssueCommentEventHandler extends MentorEventHandling<GitHubIs
 
     @Override
     protected void handlePayload(Event delivery, GitHubIssueCommentEventDTO event, EventSteps attempt) {
-        event.deletedItem().ifPresent(item -> waitingEvents.end(item, attempt));
-        writeOnce(attempt, () -> handleEvent(event, attempt));
+        event.deletedItem().ifPresent(item -> waitingEvents.end(delivery, item, attempt));
+        writeOnce(attempt, () -> handleEvent(delivery, event, attempt));
     }
 
-    private void handleEvent(GitHubIssueCommentEventDTO event, EventSteps attempt) {
+    private void handleEvent(Event delivery, GitHubIssueCommentEventDTO event, EventSteps attempt) {
         var commentDto = event.comment();
         var issueDto = event.issue();
         var repository = event.repository();
@@ -123,7 +123,8 @@ public class GitHubIssueCommentEventHandler extends MentorEventHandling<GitHubIs
                 repository != null ? sanitizeForLog(repository.fullName()) : "unknown",
                 issueDto.isPullRequest());
 
-        ProcessingContext context = contextFactory.forWebhookEvent(event).orElse(null);
+        ProcessingContext context =
+                contextFactory.forWebhookEvent(delivery, event).orElse(null);
         if (context == null) {
             return;
         }

@@ -52,6 +52,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumerProperties;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventProof;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.ScriptedGitLabNotes;
@@ -5903,8 +5904,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                     .put("login", author.getLogin())
                     .put("type", "User");
             var event = mapper.treeToValue(payload, GitHubIssueCommentEventDTO.class);
-            return () -> transactions.executeWithoutResult(
-                    status -> TestEventAttempt.handle(context.getBean(GitHubIssueCommentEventHandler.class), event));
+            return () -> transactions.executeWithoutResult(status -> handleIn(
+                    prepared.item().workspaceId(), context.getBean(GitHubIssueCommentEventHandler.class), event));
         }
 
         payload.putObject("project")
@@ -5934,7 +5935,10 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 context.getBean(GitLabProjectAdmission.class),
                 mapper,
                 transactions,
-                context.getBean(GitLabCalls.class).defaultServerUrl());
+                context.getBean(GitLabCalls.class).defaultServerUrl(),
+                context.getBeanProvider(ProviderEventProof.class)
+                        .orderedStream()
+                        .toList());
         return () -> route.handle(
                 workspace,
                 repository,

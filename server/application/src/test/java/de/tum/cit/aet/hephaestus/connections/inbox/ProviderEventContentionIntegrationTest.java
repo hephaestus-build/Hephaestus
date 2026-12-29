@@ -170,8 +170,8 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow();
         assertThat(claimed.workspaceId()).isEqualTo(first.getId());
         String copy = "fixture/" + unique;
-        var handler = StoredEventHandling.handler(new EventTypeKey(kind, "message"), attempt -> {
-            Long workspaceId = IntegrationDispatchScope.current().orElseThrow().workspaceId();
+        var handler = StoredEventHandling.handler(new EventTypeKey(kind, "message"), (deliveryEvent, attempt) -> {
+            Long workspaceId = deliveryEvent.workspaceId();
             Workspace target = Objects.equals(workspaceId, first.getId()) ? first : other;
             if (realCapture) captureCopy(attempt, target, copy, unique.replace("-", "") + "a".repeat(8));
             else

@@ -58,10 +58,10 @@ public class GitHubPullRequestReviewEventHandler extends WorkEventHandling<GitHu
 
     @Override
     protected void handlePayload(Event delivery, GitHubPullRequestReviewEventDTO event, EventSteps attempt) {
-        writeOnce(attempt, () -> handleEvent(event));
+        writeOnce(attempt, () -> handleEvent(delivery, event));
     }
 
-    private void handleEvent(GitHubPullRequestReviewEventDTO event) {
+    private void handleEvent(Event delivery, GitHubPullRequestReviewEventDTO event) {
         var reviewDto = event.review();
         var prDto = event.pullRequest();
 
@@ -77,7 +77,8 @@ public class GitHubPullRequestReviewEventHandler extends WorkEventHandling<GitHu
                 reviewDto.id(),
                 event.repository() != null ? sanitizeForLog(event.repository().fullName()) : "unknown");
 
-        ProcessingContext context = contextFactory.forWebhookEvent(event).orElse(null);
+        ProcessingContext context =
+                contextFactory.forWebhookEvent(delivery, event).orElse(null);
         if (context == null) {
             return;
         }

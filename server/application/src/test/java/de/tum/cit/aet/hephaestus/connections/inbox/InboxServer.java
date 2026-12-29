@@ -41,7 +41,7 @@ final class InboxServer implements AutoCloseable {
     InboxServer(
             ApplicationContext context,
             ProviderEventConsumerProperties properties,
-            List<ProviderEventInterceptor> interceptors,
+            List<ProviderEventProof> proofs,
             EventHandler... handlers) {
         jdbc = context.getBean(JdbcTemplate.class);
         var clock = context.getBean(Clock.class);
@@ -63,7 +63,7 @@ final class InboxServer implements AutoCloseable {
         consumer = new ProviderEventConsumer(
                 store,
                 resolver,
-                interceptors,
+                proofs,
                 context.getBean(ProviderEventDispatch.class),
                 new ProviderEventErrorHandler(properties, meters, store, clock),
                 context.getBean(EventTraceContext.class),

@@ -77,6 +77,8 @@ class GitHubSubIssuesEventHandlerIntegrationTest extends BaseIntegrationTest {
     private IdentityProvider gitProvider;
     private Repository testRepository;
 
+    private long workspaceId;
+
     @BeforeEach
     void setUp() {
         databaseTestUtils.cleanDatabase();
@@ -125,7 +127,7 @@ class GitHubSubIssuesEventHandlerIntegrationTest extends BaseIntegrationTest {
         workspace.setOrganizationId(org.getId());
         workspace.setAccountLogin("HephaestusTest");
         workspace.setAccountType(AccountType.ORG);
-        workspaceRepository.save(workspace);
+        workspaceId = workspaceRepository.save(workspace).getId();
     }
 
     private Issue createTestIssue(Long issueId, int number, String title) {
@@ -156,7 +158,7 @@ class GitHubSubIssuesEventHandlerIntegrationTest extends BaseIntegrationTest {
                 event.parentIssue().number(),
                 "Parent Issue");
 
-        handle(handler, event);
+        handleIn(workspaceId, handler, event);
 
         Issue parent = issueRepository
                 .findByRepositoryIdAndNumber(
@@ -179,7 +181,7 @@ class GitHubSubIssuesEventHandlerIntegrationTest extends BaseIntegrationTest {
         var noSummary = objectMapper.treeToValue(withoutSummary, GitHubSubIssuesEventDTO.class);
         assertThat(noSummary.parentIssue().subIssuesSummary()).isNull();
 
-        handle(handler, noSummary);
+        handleIn(workspaceId, handler, noSummary);
 
         var retained = issueRepository.findById(parent.getId()).orElseThrow();
         assertThat(retained.getSubIssuesTotal()).isEqualTo(summary.total());
@@ -199,7 +201,7 @@ class GitHubSubIssuesEventHandlerIntegrationTest extends BaseIntegrationTest {
         issueRepository.saveAndFlush(unlinked);
         assertThat(issueRepository.findById(child.getId()).orElseThrow().getParentIssue())
                 .isNull();
-        handle(handler, noSummary);
+        handleIn(workspaceId, handler, noSummary);
 
         var changed = issueRepository.findById(parent.getId()).orElseThrow();
         assertThat(changed.getSubIssuesTotal()).isNull();
@@ -219,7 +221,7 @@ class GitHubSubIssuesEventHandlerIntegrationTest extends BaseIntegrationTest {
         GitHubSubIssuesEventDTO event = loadPayload("sub_issues.sub_issue_removed");
         var summary = required(event.parentIssue().subIssuesSummary());
         // Hydrate native text before monitoring, so a metadata edit cannot disguise the summary occasion.
-        handle(handler, event);
+        handleIn(workspaceId, handler, event);
         var parent = issueRepository
                 .findByRepositoryIdAndNumber(
                         testRepository.getId(), event.parentIssue().number())
@@ -236,7 +238,7 @@ class GitHubSubIssuesEventHandlerIntegrationTest extends BaseIntegrationTest {
         var workspace = monitoredWorkspace();
         assertThat(parentOccasions(workspace, parent)).isEmpty();
 
-        handle(handler, event);
+        handleIn(workspaceId, handler, event);
 
         parent = issueRepository.findById(parent.getId()).orElseThrow();
         assertThat(parent.getSubIssuesTotal()).isEqualTo(summary.total());
@@ -253,7 +255,7 @@ class GitHubSubIssuesEventHandlerIntegrationTest extends BaseIntegrationTest {
                 "A different stored parent");
         child.setParentIssue(retainedParent);
         issueRepository.saveAndFlush(child);
-        handle(handler, event);
+        handleIn(workspaceId, handler, event);
         assertThat(required(issueRepository
                                 .findById(child.getId())
                                 .orElseThrow()
@@ -264,7 +266,7 @@ class GitHubSubIssuesEventHandlerIntegrationTest extends BaseIntegrationTest {
         // No tracked relationship changes and no provider summary means no new progress fact.
         ObjectNode withoutSummary = (ObjectNode) objectMapper.readTree(json("sub_issues.sub_issue_removed"));
         ((ObjectNode) withoutSummary.required("parent_issue")).putNull("sub_issues_summary");
-        handle(handler, objectMapper.treeToValue(withoutSummary, GitHubSubIssuesEventDTO.class));
+        handleIn(workspaceId, handler, objectMapper.treeToValue(withoutSummary, GitHubSubIssuesEventDTO.class));
         var unchanged = issueRepository.findById(parent.getId()).orElseThrow();
         assertThat(unchanged.getSubIssuesTotal()).isEqualTo(summary.total());
         assertThat(unchanged.getSubIssuesCompleted()).isEqualTo(summary.completed());
@@ -320,7 +322,7 @@ class GitHubSubIssuesEventHandlerIntegrationTest extends BaseIntegrationTest {
                 event.parentIssue().number(),
                 "Parent Issue");
 
-        handle(handler, event);
+        handleIn(workspaceId, handler, event);
 
         assertThat(issueRepository.findByRepositoryIdAndNumber(
                         testRepository.getId(), event.subIssue().number()))

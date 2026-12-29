@@ -1,17 +1,19 @@
 package de.tum.cit.aet.hephaestus.work.outline.webhook;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentGrant;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
-import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineChanges;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineDeletion;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient.Deliveries;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventType;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.events.WorkEventHandling;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentNotice;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncService;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineMirrorRetentionService;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
+import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -25,20 +27,45 @@ import tools.jackson.databind.JsonNode;
 @Component
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true", matchIfMissing = false)
-public class OutlineMirrorChanges implements OutlineChanges {
+public class OutlineWebhookEventHandler extends WorkEventHandling<JsonNode> {
 
-    private static final Logger log = LoggerFactory.getLogger(OutlineMirrorChanges.class);
+    private static final Logger log = LoggerFactory.getLogger(OutlineWebhookEventHandler.class);
 
+    private final Deliveries access;
     private final OutlineDocumentSyncService syncService;
     private final OutlineMirrorRetentionService retention;
 
     @Override
-    public void delete(WorkspaceConnectionRef source, OutlineDeletion deletion, EventSteps attempt) {
-        retention.applyDeletion(source, deletion, attempt);
+    public String tool() {
+        return "outline";
     }
 
     @Override
-    public void refresh(DocumentGrant grant, JsonNode root, EventSteps attempt) {
+    public String eventName() {
+        return OutlineEventType.KEY.eventType();
+    }
+
+    @Override
+    protected Class<JsonNode> payloadType() {
+        return JsonNode.class;
+    }
+
+    @Override
+    protected void handlePayload(Event delivery, JsonNode root, EventSteps attempt) {
+        var connection = Objects.requireNonNull(delivery.connection());
+        var removal = access.removal(connection);
+        if (removal.isPresent()) {
+            retention.applyDeletion(removal.get(), attempt);
+            return;
+        }
+        // A credential can change after the proof. A retry checks the route again before it asks for a grant.
+        var grant = access.grant(connection)
+                .orElseThrow(() -> new ConnectionEndedException(Objects.requireNonNull(delivery.workspaceId())));
+        refresh(grant, root, attempt);
+        access.requireCurrent(grant);
+    }
+
+    private void refresh(DocumentGrant grant, JsonNode root, EventSteps attempt) {
         Delivery delivery = parse(root);
         String event = delivery.event();
         OutlineEventType type = OutlineEventType.of(event).orElse(null);

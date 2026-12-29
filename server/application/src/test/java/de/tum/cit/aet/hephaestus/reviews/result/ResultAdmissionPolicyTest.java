@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewCoverageService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewScopeMode;
+import de.tum.cit.aet.hephaestus.reviews.review.SavedTrialInputs;
 import de.tum.cit.aet.hephaestus.reviews.review.WorkspaceReviewScope;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
@@ -59,10 +60,14 @@ class ResultAdmissionPolicyTest extends BaseUnitTest {
     void shouldThrowWhenTheBoardSwitchCannotBeRead() {
         var workspaces = mock(WorkspaceQueries.class);
         var custody = mock(HistoryCustodyQuery.class);
-        var policy =
-                new ResultAdmissionPolicy(workspaces, mock(PracticeReviewCoverageService.class), custody, (ws, id) -> {
+        var policy = new ResultAdmissionPolicy(
+                workspaces,
+                mock(PracticeReviewCoverageService.class),
+                custody,
+                (ws, id) -> {
                     throw new IllegalStateException("The rule cannot be read");
-                });
+                },
+                mock(SavedTrialInputs.class));
 
         assertThatThrownBy(() ->
                         policy.assess(1L, Review.builder().id(UUID.randomUUID()).build(), UUID.randomUUID()))

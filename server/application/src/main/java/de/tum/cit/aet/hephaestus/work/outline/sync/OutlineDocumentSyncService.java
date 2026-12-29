@@ -6,8 +6,8 @@ import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineDeletion;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineDeletionCheck;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventType;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineCollectionModel;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineDocumentModel;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -386,9 +386,9 @@ public class OutlineDocumentSyncService {
         Optional<OutlineDocumentSnapshot> mirrored =
                 documentRepository.findSnapshotByDocumentId(workspaceId, ctx.connectionId(), documentId);
         boolean archives = ARCHIVE_EVENT.equals(eventName);
-        // OutlineMirrorRetentionService#applyDeletion takes each deletion that OutlineDeletion#in can read. One that
+        // OutlineMirrorRetentionService#applyDeletion takes each deletion that the delivery proves. One that
         // arrives here has no time, or does not show the document as deleted.
-        boolean removes = OutlineDeletion.isOfDocument(eventName) || UNPUBLISH_EVENT.equals(eventName);
+        boolean removes = OutlineEventType.deletesDocument(eventName) || UNPUBLISH_EVENT.equals(eventName);
         if (mirrored.isEmpty() && (removes || archives)) return;
         // An undated lifecycle event cannot prove deletion or archival of the current document, and an unpublish event
         // does not say whether somebody published the document again.
